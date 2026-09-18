@@ -48,6 +48,7 @@ class DocGroundedChat(FakeMessagesListChatModel):
     responses: list = Field(default_factory=list)
     score: int = 4
     bad_rubric_first: bool = False
+    bad_rubric_always: bool = False
     interrupt_grade: bool = False
     calls: int = 0
     seen: list = Field(default_factory=list)
@@ -63,7 +64,7 @@ class DocGroundedChat(FakeMessagesListChatModel):
             ids = _DOC_ID.findall(text)
             chunk_id = ids[0] if ids else "missing"
             if schema is Question:
-                bad = self.bad_rubric_first and self.calls == 1
+                bad = (self.bad_rubric_first and self.calls == 1) or self.bad_rubric_always
                 payload = {
                     "topic": "placeholder",
                     "style": "technical",
@@ -269,3 +270,16 @@ def test_ctrl_c_during_grading_pauses_and_a_fresh_session_resumes(runtime):
         assert model2.calls == 1  # only the cut-off grade step re-ran
     finally:
         session2.close()
+
+
+def test_a_rubric_never_grounded_after_retries_is_a_structured_failure(runtime):
+    from slop_academy.screener.graph import ScreenerGenerationError
+
+    model = DocGroundedChat(bad_rubric_always=True)
+    session = ScreenerSession(runtime, model=model)
+    try:
+        sid = session.start(1)
+        with pytest.raises(ScreenerGenerationError):
+            session.pending(sid)
+    finally:
+        session.close()

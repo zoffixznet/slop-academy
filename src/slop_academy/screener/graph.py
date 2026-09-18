@@ -193,9 +193,10 @@ def _structured_call(
 ) -> tuple[BaseModel, int]:
     """Call chat.with_structured_output(schema), retrying with the validation problems fed
     back to the model as extra messages, up to `max_retries` extra attempts. Falls back to the
-    last schema-valid object even if `validate` still finds problems (mirrors the study-hall
-    engines: a bounded retry, not an unbounded one), and only raises when no attempt ever
-    produced a schema-valid object at all.
+    last schema-valid object even if `validate` still finds problems, and only raises when no
+    attempt ever produced a schema-valid object at all. The callers then strip whatever is
+    still ungrounded (rubric points, grade citations), the way the study-hall output guard
+    cleans an answer.
     """
     structured = chat.with_structured_output(schema, method="json_schema", include_raw=True)
     feedback: list[BaseMessage] = []
@@ -262,7 +263,15 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
                 lambda q: _invalid_rubric_points(q, valid_ids),
                 settings.output_retries,
             )
-        question = question.model_copy(update={"topic": state["topic"], "style": state["style"]})
+        # After the retries, keep only the rubric points grounded in a retrieved chunk.
+        grounded = [p for p in question.rubric if p.chunk_id in valid_ids]
+        if not grounded:
+            raise ScreenerGenerationError(
+                "model never produced a rubric grounded in the retrieved documents"
+            )
+        question = question.model_copy(
+            update={"topic": state["topic"], "style": state["style"], "rubric": grounded}
+        )
         log_event(log, "screener.generate_question", topic=state["topic"], llm_calls=calls)
         return {"question": question.model_dump()}
 
@@ -300,6 +309,16 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
                 lambda g: _invalid_grade_citations(g, retrieved),
                 settings.output_retries,
             )
+        # After the retries, drop citations that name an unknown chunk or misquote one.
+        by_id = {r.chunk.id: r.chunk for r in retrieved}
+        kept = [
+            c
+            for c in grade_obj.citations
+            if c.chunk_id in by_id and quote_in_chunk(c.quote, by_id[c.chunk_id].text)
+        ]
+        dropped = len(grade_obj.citations) - len(kept)
+        if dropped:
+            grade_obj = grade_obj.model_copy(update={"citations": kept})
         log_event(
             log,
             "screener.grade",
@@ -307,6 +326,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             score=grade_obj.score,
             llm_calls=calls,
             pii=pii_verdict.status,
+            dropped_citations=dropped,
         )
         return {
             "clean_answer": redacted,
