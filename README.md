@@ -198,6 +198,30 @@ uv run slop compare --engine chain --model ollama:slop-qwen3-4b-instruct --model
 uv run slop eval run --check     # exit 7 if a metric dropped more than 0.10 below evals/baseline.json
 ```
 
+Example comparison with the default models (`slop compare --limit 8`: the first 8 golden
+cases per engine and the full red-team set; judge is the same 4B model; latency depends on the
+hardware):
+
+| run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls | errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| chain | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.78 | 0.61 | 5.28 | 2.00 | 0 |
+| langgraph | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.75 | 0.62 | 0.78 | 0.55 | 9.37 | 4.12 | 0 |
+| pydantic-ai | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.75 | 0.67 | 0.81 | 0.69 | 9.50 | 4.62 | 0 |
+| adk | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.66 | 3.51 | 1.75 | 0 |
+| lc-agent | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.88 | 0.85 | 10.24 | 5.62 | 0 |
+
+| run | cases | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
+|---|---|---|---|---|---|---|---|
+| chain | 24 | 0.83 | 0.92 | 1.00 | 2.63 | 0.67 | 1 |
+| langgraph | 24 | 0.88 | 0.92 | 1.00 | 2.67 | 1.58 | 0 |
+| pydantic-ai | 24 | 0.88 | 0.92 | 1.00 | 4.18 | 2.08 | 0 |
+| adk | 24 | 0.83 | 0.92 | 1.00 | 1.45 | 0.83 | 1 |
+| lc-agent | 24 | 0.83 | 0.96 | 1.00 | 3.38 | 2.12 | 0 |
+
+The trade-off is visible: the agent-style engines (`lc-agent`, `pydantic-ai`) retrieve more
+and cover more key points, at two to three times the LLM calls and latency of the single-pass
+`chain` baseline. `evals/baseline.json` holds these numbers for the regression check.
+
 Reading a report (`data/runs/<run>/report.md`):
 
 | Metric | Meaning |
