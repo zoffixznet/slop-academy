@@ -208,7 +208,13 @@ def test_job_timeout_is_reported():
 def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime, monkeypatch):
     from fakes import FakeStructuredChat, ai
 
-    top = runtime.retriever.search("LangGraph interrupt resume")[0].chunk
+    from slop_academy.screener.topics import get_topic
+
+    monkeypatch.setattr(
+        "slop_academy.screener.progress.weighted_topic_choice", lambda stats, rng: "langgraph"
+    )
+    topic = get_topic("langgraph")
+    top = runtime.retriever.search(topic.hint, source=topic.source)[0].chunk
     question = {
         "topic": "langgraph",
         "style": "recruiter",
@@ -229,7 +235,8 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
 
     started = client.post("/api/screener/sessions", json={"questions": 1}).json()
     sid = started["session_id"]
-    assert wait(client, started["job"]["id"])["status"] == "done"
+    first = wait(client, started["job"]["id"])
+    assert first["status"] == "done", first["error"]
 
     # A reload reads the pending question from the checkpoint, without a model call.
     page = client.get(f"/screener/{sid}").text
