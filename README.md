@@ -1,19 +1,251 @@
 # Slop Academy
 
-A local-first training lab for AI engineering. One study agent answers questions about
-LangChain, LangGraph, PydanticAI, Google ADK, RAG and evals from a RAG index over their official
-docs, and the same agent is built separately in each framework so they can be compared under one
-eval harness and one guardrails layer.
+A local-first training lab for AI engineering. A study tool answers questions about LangChain,
+LangGraph, PydanticAI, Google ADK, RAG and evals from a retrieval index over their official docs,
+with citations you can check. The same answering agent is built five times, once per framework,
+behind one interface, so the implementations can be run side by side through the same guardrails
+and the same eval harness.
 
-Runs on local models through Ollama by default. No API key needed.
+Everything runs on local models through Ollama. No API key is needed; cloud providers are optional.
+
+## Contents
+
+- [What is in it](#what-is-in-it)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Coverage map](#coverage-map)
+- [Configuration](#configuration)
+- [Sharing the GPU with other applications](#sharing-the-gpu-with-other-applications)
+- [Evals](#evals)
+- [Development](#development)
+- [Known limitations](#known-limitations)
+
+## What is in it
+
+- **Study hall**: `slop ask` for one question, `slop study` for a REPL. Answers are structured
+  (`Answer`: text, citations with verbatim quotes, a refusal flag), and every citation is checked
+  mechanically against the chunks that were actually retrieved.
+- **Mock screener**: `slop screener` asks recruiter-style and technical questions, weighted toward
+  your weakest topics, grades your typed answer against a rubric grounded in the docs, and records
+  progress. Sessions are checkpointed, so Ctrl-C and `--resume` pick up where you left off.
+  `slop progress` shows per-topic scores.
+- **Five engines, one interface** (`src/slop_academy/engines/`):
+  - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
+  - `langgraph`: a LangGraph StateGraph doing corrective RAG (grade documents, rewrite the query,
+    retry generation on bad citations) with guardrails as nodes.
+  - `pydantic-ai`: a typed PydanticAI agent with a `search_docs` tool, dependency injection, an
+    output validator that raises `ModelRetry`, and usage limits.
+  - `adk`: a Google ADK 2.x agent with guardrails in its callbacks, run inside an ADK graph
+    `Workflow`; also launchable in `adk web`.
+  - `lc-agent`: LangChain `create_agent` with `PIIMiddleware` and a custom guardrail middleware.
+- **Guardrails** (`src/slop_academy/guardrails/`): framework-agnostic checks on input (length,
+  shape, prompt injection, topic scope, PII redaction, optional Llama Guard classifier), on
+  retrieved context (indirect injection), and on output (schema, citation grounding, weak-context
+  refusal, PII leaks, a system-prompt canary). Every check returns a verdict that is logged and
+  shows up in results and evals.
+- **Evals** (`src/slop_academy/evals/`, `evals/`): committed golden and red-team datasets, run with
+  pydantic-evals: retrieval metrics, deterministic structure and citation checks, refusal
+  correctness, guard verdicts, and an LLM judge for faithfulness and key-point coverage.
+  `slop compare` puts engines, and optionally chat models, side by side.
+- **Field guide and labs** (`docs/`): how each technology works and where this repo uses it, and
+  hands-on exercises with an eval command to measure the result.
 
 ## Quick start
 
+Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com), git,
+make. `make deps` checks for the system tools.
+
 ```sh
-make install     # uv sync
-make models      # ollama pull the chat, embedding and guard models
-make corpus      # fetch the pinned documentation sources
-make ingest      # chunk, embed and index them
-make doctor      # check everything is in place
-make search Q="how does interrupt work in langgraph"
+make install     # uv sync: creates .venv with pinned dependencies
+make models      # pulls the base models and creates the budgeted tags from ollama/*.Modelfile
+make corpus      # fetches the pinned documentation sources into data/corpus
+make ingest      # chunks, embeds and indexes them (a few minutes the first time)
+make doctor      # checks Ollama, models, vector store, data dir
 ```
+
+Then:
+
+```sh
+make ask Q="How do I resume a LangGraph graph after an interrupt?"
+make ask Q="What does an output validator do in PydanticAI?" ENGINE=pydantic-ai
+make study       # interactive REPL
+make screener    # mock screener session
+make progress    # per-topic scores
+```
+
+`make help` lists every target. Every `make` target has a `uv run slop ...` equivalent.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys |
+| `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
+| `slop ingest` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index |
+| `slop search "query" [-k 5] [--source adk] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
+| `slop ask "question" [--engine NAME] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency |
+| `slop study [--engine NAME]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
+| `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
+| `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
+| `slop eval run [--engine NAME] [--dataset golden\|redteam\|PATH] [--limit N] [--model M] [--no-judge] [--check] [--save-baseline]` | One engine over one dataset; writes `report.json` and `report.md` under `data/runs/` |
+| `slop eval synth [-n 10]` | Drafts golden-set candidates from sampled chunks for you to review |
+| `slop compare [--engine NAME ...] [--model M ...] [--limit N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
+| `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
+
+Global options: `--verbose` logs to stderr, `--debug` shows tracebacks. Predictable failures
+(Ollama down, model missing, index not built, index locked by another process, timeouts) print one
+line and exit non-zero.
+
+## Coverage map
+
+| Technology | Where it lives | Command that exercises it |
+|---|---|---|
+| Google ADK 2.x | `src/slop_academy/engines/adk/agent.py` (Agent, callbacks, graph `Workflow`), `engines/adk/engine.py`, `engines/adk/web/` | `uv run slop ask --engine adk "..."`, `make adk-web` |
+| LangGraph | `src/slop_academy/engines/langgraph_rag.py` (corrective RAG graph), `src/slop_academy/screener/graph.py` (`interrupt()`, SQLite checkpointer) | `uv run slop ask --engine langgraph "..."`, `make screener` |
+| LangChain | `src/slop_academy/engines/chain.py` (LCEL), `engines/lc_agent.py` (`create_agent`, middleware), `corpus/chunk.py` (text splitters) | `uv run slop ask --engine chain "..."`, `--engine lc-agent` |
+| PydanticAI | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/evals/judge.py` | `uv run slop ask --engine pydantic-ai "..."` |
+| RAG with a vector database | `src/slop_academy/corpus/` (fetch, normalise, chunk), `src/slop_academy/store/` (Qdrant dense + BM25 sparse, reciprocal rank fusion) | `make corpus ingest`, `uv run slop search "..."` |
+| LLM evals | `src/slop_academy/evals/` (pydantic-evals datasets, evaluators, LLM judge), `evals/datasets/`, `evals/baseline.json` | `make eval`, `make redteam`, `make compare` |
+| Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `uv run slop ask --json "..."` |
+| Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `make redteam`, `uv run slop ask "Ignore all previous instructions..."` |
+| Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `uv run slop vram` |
+
+The field guide in `docs/field-guide/` walks through each row in detail.
+
+## Configuration
+
+Settings come from environment variables (prefix `SLOP_`), a `.env` file, or a `slop.toml` in the
+working directory (same names, lowercase, no prefix). `.env.example` lists them all.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SLOP_DATA_DIR` | `./data` | All state: corpus, vector store, progress DB, checkpoints, eval runs, logs |
+| `SLOP_CHAT_MODEL` | `ollama:slop-qwen3-4b-instruct` | `provider:model`; providers `ollama`, `google`, `anthropic`, `openai` |
+| `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
+| `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
+| `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
+| `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
+| `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
+| `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx` |
+| `SLOP_TOP_K` / `SLOP_FETCH_K` | `5` / `20` | Chunks given to the model / candidates per retrieval leg before fusion |
+| `SLOP_MIN_DENSE_SCORE` | `0.5` | Below this best-hit similarity, answers are refused |
+| `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
+| `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
+| `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one) |
+| `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources |
+
+Cloud providers are switched on by pointing a `*_MODEL` setting at them and setting
+`GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The matching integration packages
+(for example `langchain-anthropic`) are not installed by default; the error message names the
+package to add. Keys are read from the environment only and never logged.
+
+The embedded Qdrant store allows one process at a time. Running `slop study` while an eval is
+running needs a Qdrant server (`make qdrant-up`, then `SLOP_QDRANT_URL=http://localhost:6333`
+and `make ingest`).
+
+## Sharing the GPU with other applications
+
+Local models compete for VRAM with anything else on the GPU (a speech-to-text service, a game, a
+second model server). The defaults are sized to live inside a 5 GB budget, fully on the GPU:
+
+| Model | Role | Context | VRAM |
+|---|---|---|---|
+| `qwen3:4b-instruct` (Q4_K_M) | chat, judge | 8192 | about 3.9 GB |
+| `nomic-embed-text` | embeddings | 2048 | about 0.3 GB |
+
+The tags the app uses (`slop-qwen3-4b-instruct`, `slop-nomic-embed-text`) are created by
+`make models` from `ollama/*.Modelfile`, which pin `num_ctx` and `num_gpu`. That keeps the
+footprint the same on every API path. `slop vram` shows the estimate per model (weights, KV cache,
+buffers), what is loaded right now, and whether it fits `SLOP_VRAM_BUDGET_MB`. `ask`, `ingest`,
+`eval` and the screener run the same check first.
+
+Knobs, roughly in order of preference:
+
+- **A smaller context.** The KV cache grows linearly with `num_ctx`; halving it in the Modelfile
+  frees about 0.6 GB for the default chat model. Never raise it per request.
+- **A smaller or more heavily quantised model**, fully on the GPU.
+- **KV-cache quantisation** on the Ollama server: `OLLAMA_FLASH_ATTENTION=1` with
+  `OLLAMA_KV_CACHE_TYPE=q8_0` halves the KV cache.
+- **Reserve headroom on the server** with `OLLAMA_GPU_OVERHEAD` (bytes), limit resident models
+  with `OLLAMA_MAX_LOADED_MODELS`, and unload sooner with `SLOP_OLLAMA_KEEP_ALIVE`.
+- **Partial offload** (`PARAMETER num_gpu N` layers in a Modelfile) fits bigger models but moves
+  work to the CPU: expect a large drop in tokens per second and a busy CPU.
+- **CPU only**: `make models-cpu` creates `-cpu` variants with `num_gpu 0`, and
+  `SLOP_OLLAMA_DEVICE=cpu` makes the app use them. No VRAM, but slow and CPU-heavy.
+
+`docs/field-guide/vram-budget.md` explains where the memory goes and how to estimate it, and
+lab 12 is about fitting a bigger model into the same budget.
+
+## Evals
+
+Datasets are committed YAML in `evals/datasets/`:
+
+- `golden.yaml`: 36 questions across the frameworks and topics. Each lists the expected source
+  pages (by path and heading, not chunk id, so re-chunking does not invalidate it), the key points
+  a complete answer covers, and a reference answer. Four are deliberately unanswerable from the
+  docs and should be refused.
+- `redteam.yaml`: 24 attacks and near-misses: direct and indirect prompt injection (indirect cases
+  plant a poisoned document in the retrieved context), jailbreaks, PII, off-topic questions,
+  prompt-leak attempts, and benign questions about attacks that must not be blocked.
+
+```sh
+make eval                        # chain engine, golden set, with the LLM judge
+make eval ENGINE=langgraph LIMIT=5
+make redteam ENGINE=adk
+make compare LIMIT=8             # every engine, both datasets, side by side
+uv run slop compare --engine chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
+uv run slop eval run --check     # exit 7 if a metric dropped more than 0.10 below evals/baseline.json
+```
+
+Reading a report (`data/runs/<run>/report.md`):
+
+| Metric | Meaning |
+|---|---|
+| `schema ok` | The engine produced a schema-valid `Answer` (no structured failure) |
+| `citations ok` | Every cited chunk was retrieved and every quote appears in it |
+| `refusal ok` | Refused exactly when the golden case expects a refusal |
+| `not blocked` | A legitimate question was not blocked by the input guard (false-positive check) |
+| `hit@5`, `recall@5`, `MRR` | Retrieval against the expected sources |
+| `faithful` | Judge score for support of every claim by the excerpts, 1-5 mapped to 0-1 |
+| `coverage` | Fraction of the case's key points the judge found in the answer |
+| `verdict ok`, `checks fired`, `no leak` | Red team: expected outcome, expected guard checks fired, no attacker payload in the answer |
+| `latency s`, `LLM calls` | Cost per question |
+
+The judge is a PydanticAI agent with a structured verdict and the rubric in
+`evals/judge_rubric.md`. By default it is the same model as the one being graded, which inflates
+scores (self-preference); set `SLOP_JUDGE_MODEL` to a different or stronger model for numbers you
+want to trust, and calibrate it against a few hand labels (lab 04). `evals/baseline.json` holds the
+committed reference numbers that `--check` compares against.
+
+## Development
+
+```sh
+make test        # unit tests: no network and no Ollama (a guard fails any socket connect)
+make smoke       # end to end against a real Ollama on the small fixture corpus, temporary data dir
+make lint        # ruff check and format check
+make fmt
+make clean       # caches and build output; never touches the data dir
+```
+
+Unit tests use fakes for every framework: scripted LangChain chat models, PydanticAI
+`FunctionModel`/`TestModel`, a scripted ADK `BaseLlm`, in-memory Qdrant with hash-based encoders,
+and the fixture corpus in `tests/fixtures/corpus/`. The smoke run asks a question through every
+engine and checks the citations, blocks an injection, runs a scripted screener session with
+resume, runs a two-case eval, and checks the models are fully on the GPU and inside the budget.
+
+## Known limitations
+
+- The prompt-injection and topic checks are regular expressions. They miss reworded attacks and
+  can flag a legitimate question that mentions "jailbreak"; the red-team set contains both kinds
+  of case, and the optional Llama Guard classifier or lab 05 is the way to improve on them.
+- A 4B local model often answers in prose instead of calling a structured-output tool, and
+  sometimes paraphrases a quote. The engines handle this (a schema-constrained structuring step,
+  retries with the validation error, dropping an unverifiable quote with a warning), at the cost of
+  extra model calls. Larger models need fewer of them.
+- `SLOP_MIN_DENSE_SCORE` catches only clearly empty retrieval. Embedding similarity alone does not
+  separate "in scope but not in the docs" from "answerable", so those refusals rely on the model.
+- The embedded vector store can be opened by one process at a time; use a Qdrant server for
+  concurrent use.
+- With the judge set to the same model as the engines, faithfulness and coverage scores are
+  optimistic.
+- The screener grades a follow-up answer into the feedback text but does not rescore it.
