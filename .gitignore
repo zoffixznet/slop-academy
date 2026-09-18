@@ -20,6 +20,9 @@ slop.toml
 *.sqlite
 *.sqlite-journal
 
+# ADK dev UI session data (adk web)
+.adk/
+
 # Editors
 .idea/
 .vscode/
