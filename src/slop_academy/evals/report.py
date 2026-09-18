@@ -41,17 +41,24 @@ def _fmt(v: Any) -> str:
     return str(v)
 
 
+def _at_k(key: str, k: int) -> str:
+    """`hit@5` -> `hit@<k>`: RetrievalMetrics names its keys after the run's top-k."""
+    return key.replace("@5", f"@{k}") if key.endswith("@5") else key
+
+
 def summary_table(results: list[dict[str, Any]]) -> str:
     if not results:
         return "(no results)\n"
     kind = results[0]["kind"]
     cols = (GOLDEN_COLUMNS if kind == "golden" else REDTEAM_COLUMNS) + COST_COLUMNS
-    header = "| run | cases | " + " | ".join(label for _, label, _ in cols) + " |"
+    k0 = results[0].get("top_k") or 5
+    header = "| run | cases | " + " | ".join(_at_k(label, k0) for _, label, _ in cols) + " |"
     sep = "|" + "---|" * (len(cols) + 2)
     lines = [header, sep]
     for r in results:
         s = r["summary"]
-        cells = [_fmt(s.get(key)) for key, _, _ in cols]
+        k = r.get("top_k") or 5
+        cells = [_fmt(s.get(_at_k(key, k))) for key, _, _ in cols]
         lines.append(f"| {r['label']} | {s['cases']} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
@@ -125,8 +132,11 @@ def render_compare(results: list[dict[str, Any]]) -> str:
 
 
 def baseline_key(result: dict[str, Any]) -> str:
-    """Includes the case count, so a --limit run is only ever compared with the same subset."""
-    return f"{result['label']}/{result['dataset']}/{result['summary']['cases']}"
+    """Includes the case count, so a --limit run is only ever compared with the same subset,
+    and a non-default top-k, so MRR@3 is never compared with MRR@5."""
+    k = result.get("top_k") or 5
+    suffix = f"/k{k}" if k != 5 else ""
+    return f"{result['label']}/{result['dataset']}/{result['summary']['cases']}{suffix}"
 
 
 def load_baseline(path: Path | None = None) -> dict[str, Any]:

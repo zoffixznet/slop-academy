@@ -261,3 +261,19 @@ def test_retrieval_metrics_use_the_first_retriever_call(runtime):
     result = run.blocked("n/a")
     first = [(h.chunk.source, h.chunk.path, h.chunk.heading) for h in hits]
     assert ranked_sources(result) == first
+
+
+def test_report_columns_and_baseline_key_follow_top_k():
+    from slop_academy.evals.report import baseline_key, summary_table
+
+    result = {
+        "label": "chain",
+        "dataset": "golden",
+        "kind": "golden",
+        "top_k": 10,
+        "summary": {"cases": 2, "hit@10": 0.5, "recall@10": 0.25},
+    }
+    table = summary_table([result])
+    assert "hit@10" in table and "0.50" in table and "0.25" in table
+    assert baseline_key(result) == "chain/golden/2/k10"
+    assert baseline_key({**result, "top_k": 5}) == "chain/golden/2"
