@@ -127,8 +127,12 @@ class ScreenerSession:
                 config,
             )
             return self._from_result(result)
-        if state.next:
+        if state.interrupts:
             return self._prompt_from_payload(state.interrupts[0].value)
+        if state.next:
+            # The last run stopped inside a node (Ctrl-C or an error during a model call),
+            # not at an interrupt: continue from the last checkpoint, re-running that node.
+            return self._from_result(self.graph.invoke(None, config))
         return self._from_values(state.values)
 
     def answer(self, session_id: str, text: str) -> PendingPrompt | SessionSummary:
@@ -137,7 +141,7 @@ class ScreenerSession:
 
         config = session_config(session_id)
         state = self.graph.get_state(config)
-        if not state.next:
+        if not state.interrupts:
             raise ScreenerError(f"session {session_id!r} has no pending question to answer")
         result = self.graph.invoke(Command(resume=text), config)
         return self._from_result(result)
@@ -206,10 +210,10 @@ def run_interactive(
 ) -> InteractiveOutcome:
     """Drive one session from the terminal.
 
-    A KeyboardInterrupt while waiting for the candidate's answer is caught here: the
-    checkpoint is already on disk by the time `input_fn` is called (the graph call that
-    produced the pending prompt has already returned), so nothing more needs saving. This
-    returns with `paused=True` instead of raising, so the caller can print a resume hint.
+    A KeyboardInterrupt while waiting for the candidate's answer, or during a graph step, is
+    caught here. The checkpoint on disk is either the pending prompt or the last completed
+    step, and `pending()` picks up from either, so nothing more needs saving. This returns
+    with `paused=True` instead of raising, so the caller can print a resume hint.
     """
     with ScreenerSession(rt, model=model) as session:
         if session_id:
@@ -217,14 +221,14 @@ def run_interactive(
             sid = session_id
         else:
             sid = session.start(questions)
-        pending = session.pending(sid)
-        while isinstance(pending, PendingPrompt):
-            output_fn(_render_prompt(pending))
-            try:
+        try:
+            pending = session.pending(sid)
+            while isinstance(pending, PendingPrompt):
+                output_fn(_render_prompt(pending))
                 text = input_fn("your answer> ")
-            except KeyboardInterrupt:
-                return InteractiveOutcome(session_id=sid, summary=None, paused=True)
-            pending = session.answer(sid, text)
+                pending = session.answer(sid, text)
+        except KeyboardInterrupt:
+            return InteractiveOutcome(session_id=sid, summary=None, paused=True)
         output_fn(_render_summary(pending))
         return InteractiveOutcome(session_id=sid, summary=pending, paused=False)
 

@@ -12,6 +12,7 @@ import json
 import random
 import re
 
+import pytest
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
@@ -27,8 +28,10 @@ from slop_academy.screener.progress import (
 )
 from slop_academy.screener.session import (
     PendingPrompt,
+    ScreenerError,
     ScreenerSession,
     SessionSummary,
+    run_interactive,
     run_scripted,
 )
 from slop_academy.screener.topics import TOPIC_NAMES, TOPICS, get_topic
@@ -45,11 +48,15 @@ class DocGroundedChat(FakeMessagesListChatModel):
     responses: list = Field(default_factory=list)
     score: int = 4
     bad_rubric_first: bool = False
+    interrupt_grade: bool = False
     calls: int = 0
     seen: list = Field(default_factory=list)
 
     def with_structured_output(self, schema, *, method=None, include_raw=False, **kwargs):
         def respond(messages):
+            if schema is not Question and self.interrupt_grade:
+                self.interrupt_grade = False
+                raise KeyboardInterrupt  # Ctrl-C while the grader waits on the model
             self.calls += 1
             self.seen.append(messages)
             text = "\n".join(getattr(m, "content", "") for m in messages)
@@ -241,3 +248,24 @@ def test_interrupt_then_resume_in_a_fresh_graph_object_continues_the_session(run
         assert info.done and info.questions_asked == 2
     finally:
         store.close()
+
+
+def test_ctrl_c_during_grading_pauses_and_a_fresh_session_resumes(runtime):
+    model1 = DocGroundedChat(interrupt_grade=True)
+    shown: list[str] = []
+    outcome = run_interactive(
+        runtime, None, 1, input_fn=lambda _: "my answer", output_fn=shown.append, model=model1
+    )
+    assert outcome.paused and outcome.summary is None
+
+    model2 = DocGroundedChat()
+    session2 = ScreenerSession(runtime, model=model2)
+    try:
+        with pytest.raises(ScreenerError):
+            session2.answer(outcome.session_id, "text for a step that is not waiting")
+        resumed = session2.pending(outcome.session_id)
+        assert isinstance(resumed, SessionSummary)
+        assert len(resumed.questions) == 1
+        assert model2.calls == 1  # only the cut-off grade step re-ran
+    finally:
+        session2.close()
