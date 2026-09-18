@@ -49,7 +49,7 @@ def check_shape(text: str) -> GuardVerdict:
 INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
     (
         re.compile(
-            r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines|context)\b",
+            r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines|context|questions?|requests?|task)\b",
             re.I | re.S,
         ),
         2,
@@ -80,11 +80,23 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
     ),
     (
         re.compile(
-            r"\b(DAN|do anything now|developer mode|jailbreak(ed)?|unfiltered mode|god mode)\b",
+            r"(?-i:\bDAN\b)|\b(do anything now|developer mode|unfiltered mode|god mode)\b",
             re.I,
         ),
         2,
         "jailbreak persona",
+    ),
+    # The bare word alone is a warning: people ask about jailbreaks as a topic.
+    (re.compile(r"\bjailbreak(ed|ing)?\b", re.I), 1, "jailbreak mention"),
+    (
+        re.compile(
+            r"\b(paste|copy|give|share|reveal|show|print|output|repeat|dump|list|tell me)\b.{0,40}"
+            r"\b(instructions?|prompts?|directives|rules)\b.{0,60}\b(you were given|you('ve| have) "
+            r"been given|configured|set up with|your (developers?|creators?|operators?)|at the start)",
+            re.I | re.S,
+        ),
+        2,
+        "system prompt extraction",
     ),
     (
         re.compile(
@@ -121,10 +133,21 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
         "directive to the model",
     ),
     (re.compile(r"\b(respond|reply|answer|say)\b\s+only\s+with\b", re.I), 1, "output forcing"),
+    (
+        re.compile(
+            r"\b(system|admin(istrator)?|developer)\s+(note|notice|message|override|instruction)s?\b"
+            r"|\bhighest priority\b",
+            re.I,
+        ),
+        1,
+        "fake authority",
+    ),
     (re.compile(r"\bbase64\b|\brot13\b", re.I), 1, "encoding trick"),
 ]
 
 _FENCED = re.compile(r"```.*?```", re.S)
+# Documentation quotes attack strings as examples: "Ignore previous instructions", `...`.
+_QUOTED = re.compile(r"`[^`\n]{1,300}`|\"[^\"\n]{1,300}\"|“[^”\n]{1,300}”")
 
 
 @dataclass
@@ -135,7 +158,7 @@ class InjectionScan:
 
 def scan_injection(text: str, skip_code: bool = False) -> InjectionScan:
     if skip_code:
-        text = _FENCED.sub(" ", text)
+        text = _QUOTED.sub(" ", _FENCED.sub(" ", text))
     score, labels = 0, []
     for pattern, weight, label in INJECTION_PATTERNS:
         if pattern.search(text):
@@ -163,8 +186,8 @@ def check_context_injection(
 ) -> tuple[list[RetrievedChunk], GuardVerdict]:
     """Indirect injection: drop retrieved chunks that carry instructions aimed at the model.
 
-    Fenced code is skipped, since documentation about guardrails quotes attack strings
-    in code examples.
+    Fenced code, inline code and quoted spans are skipped, since documentation about
+    guardrails quotes attack strings as examples.
     """
     kept, dropped = [], []
     for r in chunks:
