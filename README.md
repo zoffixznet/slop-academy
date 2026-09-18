@@ -116,7 +116,8 @@ The field guide in `docs/field-guide/` walks through each row in detail.
 ## Configuration
 
 Settings come from environment variables (prefix `SLOP_`), a `.env` file, or a `slop.toml` in the
-working directory (same names, lowercase, no prefix). `.env.example` lists them all.
+working directory (same names, lowercase, no prefix). `.env.example` lists them all, except
+`SLOP_CORPUS_MANIFEST`, which is read from the environment only.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -133,7 +134,7 @@ working directory (same names, lowercase, no prefix). `.env.example` lists them 
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one) |
-| `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources |
+| `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources (environment variable only; `.env` and `slop.toml` don't set it) |
 
 Cloud providers are switched on by pointing a `*_MODEL` setting at them and setting
 `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The matching integration packages

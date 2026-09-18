@@ -86,9 +86,10 @@ to debug a bad retrieval result: `make search Q="how does interrupt work in lang
 `(source, path)`; a document whose content hash (`Document.hash`, sha256 of the normalised
 text) matches what's already indexed is skipped entirely, a changed document has its old
 chunks deleted and replaced, and a document that disappeared from a source that was loaded
-this run is removed. If the embedding model changed since the last ingest, the whole
-collection is dropped and rebuilt (`ingest_documents` checks `store.matches_embedder`)
-rather than mixing vector spaces.
+this run is removed. If the embedding model or the chunking settings changed since the last
+ingest, the whole collection is dropped and rebuilt (`ingest_documents` checks
+`store.matches_build`) rather than mixing vector spaces or chunk ids; a rebuild refuses to run
+unless every source already in the index is being reloaded.
 
 ## Design trade-offs and alternatives
 

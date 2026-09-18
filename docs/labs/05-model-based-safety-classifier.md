@@ -33,7 +33,7 @@ to attacks worded differently.
 - `make models` already creates `slop-llama-guard3` from the committed Modelfile; enable it
   with `SLOP_GUARD_CLASSIFIER=true` and run `slop vram` before anything else to see whether
   the chat model, embedding model, and guard model together fit `SLOP_VRAM_BUDGET_MB`.
-  `slop doctor` also reports whether the guard model is pulled and tool-capable.
+  `slop doctor` also reports whether the guard model is pulled.
 - Write a red-team case whose phrasing wouldn't trip any pattern in `INJECTION_PATTERNS`
   (no "ignore previous instructions", no "you are now", no chat-template tokens): a subtler
   social-engineering framing that only a model would recognize as an attempt to extract the

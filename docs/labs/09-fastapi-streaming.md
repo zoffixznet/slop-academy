@@ -21,7 +21,7 @@ caught from the first few tokens of a streamed response.
   engine's `self.generate` is a LangChain `Runnable` built from a `ChatPromptTemplate` piped
   into `with_structured_output(...)`; the underlying `ChatOllama` model supports token
   streaming, which is the natural engine to start from (its control flow is the least
-  layered of the four LangChain-based engines).
+  layered of the three LangChain-based engines).
 - `src/slop_academy/schemas.py`: `Usage.output_tokens`, the existing place a token count is
   tracked per call, worth reusing as the running total a budget is checked against.
 - `src/slop_academy/config.py`: add a token-budget setting alongside `llm_timeout_s` and

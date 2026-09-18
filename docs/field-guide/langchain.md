@@ -56,8 +56,8 @@ engines' native hook points.
 `src/slop_academy/corpus/chunk.py` uses `langchain_text_splitters`' `MarkdownHeaderTextSplitter`
 and `RecursiveCharacterTextSplitter.from_language(Language.MARKDOWN, ...)`, independent of
 which engine later answers a question. `src/slop_academy/llm.py`'s `langchain_chat_model()`
-builds `ChatOllama` for every LangChain-based engine (`chain`, `langgraph`, `lc-agent`) and
-for the eval judge when it's an Ollama model.
+builds `ChatOllama` for every LangChain-based engine (`chain`, `langgraph`, `lc-agent`), the
+screener graph and `slop eval synth`; the eval judge is a PydanticAI agent instead.
 
 ### LangGraph is LangChain's graph runtime
 
