@@ -35,7 +35,11 @@ def recall_at_k(ranked: list[tuple[str, str, str]], case: GoldenCase, k: int) ->
 
 
 def ranked_sources(result: EngineResult) -> list[tuple[str, str, str]]:
-    ordered = sorted(result.retrieved, key=lambda r: r.rank)
+    """The first retriever call's ranking when the engine recorded one. Agentic engines merge
+    several searches (each ranked from 1) and langgraph keeps only graded chunks, so neither
+    `retrieved` list is a ranking that compares across engines."""
+    hits = result.first_retrieval if result.first_retrieval is not None else result.retrieved
+    ordered = sorted(hits, key=lambda r: r.rank)
     return [(r.chunk.source, r.chunk.path, r.chunk.heading) for r in ordered]
 
 

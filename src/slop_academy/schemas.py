@@ -91,6 +91,8 @@ class EngineResult(BaseModel):
     status: ResultStatus
     answer: Answer | None = None
     retrieved: list[RetrievedChunk] = Field(default_factory=list)
+    # the first retriever call's ranked hits, before any merge, grading or context guard
+    first_retrieval: list[RetrievedChunk] | None = None
     verdicts: list[GuardVerdict] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
     error: str | None = None

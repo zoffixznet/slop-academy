@@ -52,10 +52,15 @@ rest of the dataset.
 - `RetrievalMetrics`: `hit@k` (did any top-k chunk match an expected source), `recall@k`
   (fraction of expected sources found in the top k), `mrr` (reciprocal rank of the first
   match). Pure functions (`first_relevant_rank`, `recall_at_k`), unit tested without any
-  model or network.
-- `StructureChecks`: `schema_valid` (did the engine produce an `Answer` at all) and, when it
-  answered, `citations_valid` (does `citation_problems()` from `citations.py` come back
-  empty).
+  model or network. They score `EngineResult.first_retrieval`, the first retriever call's
+  own ranking: agentic engines merge several searches that are each ranked from 1, and
+  `langgraph` keeps only the chunks its grader found relevant, so the final `retrieved` list
+  would not compare across engines.
+- `StructureChecks`: `schema_valid` (did the engine produce an `Answer` at all; a crashed
+  case counts as a failure) and `citations_valid`, read from the output guard's `citations`
+  verdict rather than re-checked on the final answer. By the time the guard returns, a bad
+  quote has been blanked and an unknown id turned into a refusal, so re-checking would always
+  pass; a `warn` (quote removed) or `block` (unknown or missing citation) counts as a failure.
 - `RefusalCorrect`: did the engine refuse exactly when `case.should_refuse` says it should,
   plus a `not_blocked` assertion (a golden question tripping an input guard is a false
   positive worth surfacing separately from a wrong refusal decision).

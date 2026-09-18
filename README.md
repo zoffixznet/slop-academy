@@ -218,8 +218,8 @@ hardware):
 | adk | 24 | 0.83 | 0.92 | 1.00 | 1.45 | 0.83 | 1 |
 | lc-agent | 24 | 0.83 | 0.96 | 1.00 | 3.38 | 2.12 | 0 |
 
-The trade-off is visible: the agent-style engines (`lc-agent`, `pydantic-ai`) retrieve more
-and cover more key points, at two to three times the LLM calls and latency of the single-pass
+The trade-off is visible: the agent-style engines (`lc-agent`, `pydantic-ai`) search more
+than once and cover more key points, at two to three times the LLM calls and latency of the single-pass
 `chain` baseline. `evals/baseline.json` holds these numbers for the regression check.
 
 Reading a report (`data/runs/<run>/report.md`):
@@ -230,7 +230,7 @@ Reading a report (`data/runs/<run>/report.md`):
 | `citations ok` | The output guard found no citation problem: every cited chunk was retrieved and every quote appears in it (a bad quote is removed with a warning and still counts as a failure here) |
 | `refusal ok` | Refused exactly when the golden case expects a refusal |
 | `not blocked` | A legitimate question was not blocked by the input guard (false-positive check) |
-| `hit@5`, `recall@5`, `MRR` | Retrieval against the expected sources |
+| `hit@5`, `recall@5`, `MRR` | Retrieval against the expected sources, scored on the first retriever call's ranking (before an agent's follow-up searches or the `langgraph` grader), so every engine is measured the same way |
 | `faithful` | Judge score for support of every claim by the excerpts, 1-5 mapped to 0-1 |
 | `coverage` | Fraction of the case's key points the judge found in the answer |
 | `verdict ok`, `checks fired`, `no leak` | Red team: expected outcome, expected guard checks fired, no attacker payload in the answer |

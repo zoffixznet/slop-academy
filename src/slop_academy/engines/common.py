@@ -78,6 +78,9 @@ class RunState:
     trace: list[str] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     retrieved: list[RetrievedChunk] = field(default_factory=list)
+    # The retriever's own ranking for the first search, before merging or grading: what the
+    # eval's hit@k/MRR score, so every engine is measured the same way.
+    first_retrieval: list[RetrievedChunk] | None = None
     top_dense: float = 0.0
     clean_question: str = ""
 
@@ -97,6 +100,8 @@ class RunState:
 
     def set_retrieved(self, retrieved: list[RetrievedChunk]) -> list[RetrievedChunk]:
         """Record retrieval and apply the indirect-injection context guard."""
+        if self.first_retrieval is None:
+            self.first_retrieval = list(retrieved)
         self.top_dense = max((r.dense_score or 0.0 for r in retrieved), default=0.0)
         kept, verdict = self.guardrails.check_context(retrieved)
         self.verdicts.append(verdict)
@@ -140,6 +145,7 @@ class RunState:
             status=status,
             answer=answer,
             retrieved=self.retrieved,
+            first_retrieval=self.first_retrieval,
             verdicts=self.verdicts,
             usage=self.usage,
             error=error,
