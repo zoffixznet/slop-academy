@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ..corpus.chunk import chunk_document
 from ..corpus.load import Document
+from ..errors import ConfigError
 from ..logs import get_logger, log_event
 from .embeddings import DenseEncoder, SparseEncoder
 from .qdrant import VectorStore
@@ -48,6 +49,16 @@ def ingest_documents(
     # change of embedder or chunking has to rebuild the whole collection to take effect.
     chunking = {"chunk_size": chunk_size, "chunk_overlap": chunk_overlap}
     if store.exists() and not store.matches_build(dense.name, chunking):
+        # A rebuild drops every source, so it must reload every source already indexed;
+        # otherwise the ones not loaded this time would silently vanish from retrieval.
+        indexed = {p["source"] for p in store.iter_payloads(["source"])}
+        left_out = sorted(indexed - sources)
+        if left_out:
+            raise ConfigError(
+                "the embedder or chunking settings changed, so the whole index must be rebuilt, "
+                f"but these indexed sources are not being loaded: {', '.join(left_out)}",
+                hint="run `slop ingest` without --source, after `make corpus`",
+            )
         store.drop()
         report.rebuilt = True
     existing: dict[tuple[str, str], tuple[str, list[str]]] = {}

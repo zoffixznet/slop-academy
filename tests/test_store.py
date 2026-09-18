@@ -91,6 +91,23 @@ def test_embedder_mismatch_is_a_clear_error_and_ingest_rebuilds():
     assert Retriever(store, other, HashingBM25()).search("chunking")
 
 
+def test_rebuild_refuses_to_drop_sources_that_are_not_reloaded():
+    import pytest
+
+    from slop_academy.errors import ConfigError
+
+    store = VectorStore(QdrantClient(":memory:"), "t")
+    dense, sparse = HashEmbedder(), HashingBM25()
+    other = Document(
+        "t", "c.md", "C", None, "# C\n\nGamma document about retrieval, long enough.\n"
+    )
+    ingest_documents([*_docs(), other], store, dense, sparse)
+    before = store.count()
+    with pytest.raises(ConfigError, match="rebuilt"):
+        ingest_documents(_docs(), store, dense, sparse, chunk_size=400, chunk_overlap=40)
+    assert store.count() == before  # nothing was dropped
+
+
 def test_changing_chunking_settings_rebuilds_the_index():
     store = VectorStore(QdrantClient(":memory:"), "t")
     dense, sparse = HashEmbedder(), HashingBM25()
