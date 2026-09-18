@@ -18,7 +18,10 @@ with `Command(resume=<value>)` fed back into wherever `interrupt()` was called.
 `src/slop_academy/engines/langgraph_rag.py` implements corrective RAG as a graph: retrieve,
 grade the retrieved documents with one structured-output call, and if fewer than two chunks
 grade as relevant, rewrite the search query and retrieve again, up to `MAX_REWRITES = 2`
-times, before giving up and refusing rather than generating from thin context.
+times. Once that budget is spent it generates from whatever graded relevant, even a single
+chunk, and routes to `refuse` only when nothing did (`_route_grade`). The fixture corpus
+often has exactly one relevant chunk per question, so a strict "two or refuse" rule would
+refuse answerable questions.
 
 ```mermaid
 ---
@@ -100,8 +103,12 @@ def ask(state: ScreenerState) -> dict:
     return {"raw_answer": answer_text}
 ```
 
-`interrupt(payload)` pauses the graph and surfaces `payload` to whoever is driving it;
-resuming feeds a value back as `answer_text` exactly where the call paused. `session.py`'s
+`interrupt(payload)` pauses the graph and surfaces `payload` to whoever is driving it.
+Resuming does not continue mid-function: LangGraph re-runs the interrupted node from its first
+line, and this time `interrupt()` returns the resume value instead of pausing. Code before
+`interrupt()` therefore has to be idempotent or free of side effects, which is why `ask()`
+only rebuilds its payload from state before the call (its comment says so). Several
+`interrupt()` calls in one node are matched to resume values in order. `session.py`'s
 `ScreenerSession.answer()` resumes with `self.graph.invoke(Command(resume=text), config)`.
 `follow_up_ask` uses the identical mechanism for the grader's optional follow-up question.
 
@@ -167,7 +174,8 @@ question at a time.
 ## Gotchas actually hit in this codebase
 
 - **Per-run state does not belong in graph state.** `RunState` (guard verdicts, usage, trace)
-  is read through `config["configurable"]["run"]` instead of the `TypedDict` state; the
+  is read through `config["configurable"]["run"]` instead of the `TypedDict` state (LangGraph
+  1.x's `context_schema` and `Runtime.context` would be the newer way to pass it); the
   retriever and the LCEL model chains reach node methods through the closure over `self`
   (the engine instance) instead. Neither needs to be serialised for a single-shot run
   without a checkpointer, which is the whole reason to keep them out of `GraphState`.
@@ -186,6 +194,12 @@ question at a time.
   produced the current `interrupt()` payload is already committed by the time the terminal is
   waiting for input, so `run_interactive()` can catch `KeyboardInterrupt` there and return a
   clean "paused" outcome instead of losing state.
+- **A paused thread is not always paused at an interrupt.** A Ctrl-C or a timeout while
+  `grade` or `generate_question` waits on the model leaves a checkpoint whose `next` names that
+  node but whose `interrupts` is empty. `pending()` checks `state.interrupts` first, and when
+  only `next` is set it calls `graph.invoke(None, config)`, the LangGraph way to continue from
+  the last checkpoint, which re-runs the cut-off node. `answer()` refuses to send
+  `Command(resume=...)` unless an interrupt is actually pending.
 - **The follow-up round skips a second grading call by design.** `fold_follow_up()` folds
   the candidate's follow-up reply directly into the existing grade's feedback text rather
   than issuing another structured `Grade` call, keeping the follow-up round cheap.
@@ -193,27 +207,36 @@ question at a time.
 ## Questions you should be able to answer
 
 - **Tell me about something you built with LangGraph.** A corrective-RAG answering engine
-  (grade retrieved documents, rewrite and retry the search up to twice, refuse rather than
-  answer from weak context) and a multi-turn mock interview graph that pauses for a human's
+  (grade retrieved documents, rewrite and retry the search up to twice while fewer than two
+  chunks are relevant, then answer from what's relevant and refuse only when nothing is) and a multi-turn mock interview graph that pauses for a human's
   typed answer with `interrupt()` and survives a restart via a SQLite checkpointer keyed by
   session id.
 - **How does `interrupt()` work, and how do you resume?** Calling `interrupt(payload)` inside
   a node pauses the graph there and surfaces `payload` to whatever is driving it; resuming
-  calls `graph.invoke(Command(resume=<value>), config)`, and execution continues from exactly
-  where `interrupt()` was called, with its return value now equal to `<value>`.
+  calls `graph.invoke(Command(resume=<value>), config)`. LangGraph then re-runs the interrupted
+  node from its first line, and this time `interrupt()` returns `<value>` instead of pausing,
+  so anything before the call must be safe to repeat (the screener's `ask()` node only rebuilds
+  its payload from state). Several interrupts in one node are matched to resume values in
+  order.
 - **How do you make a LangGraph session survive a process restart?** Compile the graph with a
   checkpointer (here, `SqliteSaver` over a plain sqlite3 connection) and a `thread_id` in the
   run config that identifies the session; `get_state`/`invoke` against that same `thread_id`
   from a fresh process picks up exactly where the last one left off.
 - **What's corrective RAG, and how did you implement the retry bound?** Grading retrieved
   documents for relevance and, when too few are relevant, rewriting the search query and
-  retrieving again, bounded to a fixed number of rewrites (2 here) before refusing instead of
-  generating from weak context; implemented as a conditional edge routing between
+  retrieving again, bounded to a fixed number of rewrites (2 here). After that the engine
+  generates if at least one chunk is relevant and refuses only when none are, a deliberate
+  trade-off because the corpus often has exactly one relevant chunk; implemented as a
+  conditional edge routing between
   `grade_documents`, `rewrite_query`, `generate` and a terminal `refuse` node.
 - **Why keep some state out of the graph's `TypedDict` state?** Anything that doesn't need to
   survive a checkpoint (open resources, closures over collaborators, working state, for a
   single-shot run without persistence) doesn't need to round-trip through the state
-  dictionary; it can be threaded through `config["configurable"]` instead.
+  dictionary. In LangGraph 1.x the idiomatic home for run-scoped dependencies is
+  `StateGraph(..., context_schema=Ctx)` with `invoke(..., context=Ctx(...))` and nodes that
+  take `runtime: Runtime[Ctx]`; this engine still threads `RunState` through
+  `config["configurable"]`, the older mechanism, which remains the right place for
+  `thread_id` and checkpoint settings.
 - **How would you test a graph that pauses for human input?** Drive it with a scripted
   sequence of answers fed to `Command(resume=...)` in place of a real human, and assert on the
   state after each resume; this codebase's `run_scripted()` and its screener tests do exactly

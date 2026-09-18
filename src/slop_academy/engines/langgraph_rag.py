@@ -187,8 +187,8 @@ class LangGraphEngine(Engine):
         kept = run.set_retrieved(hits)  # applies the indirect-injection context guard
         pool = _merge_chunks(state.get("pool", []), kept)
         top_dense = max(state.get("top_dense", 0.0), run.top_dense)
-        # run.retrieved must hold every chunk shown to the model so far; grade/generate
-        # narrow it further, but citation checks always run against the full pool.
+        # run.retrieved holds the whole pool until generate narrows it to the chunks graded
+        # relevant; citations are then checked against exactly the chunks generate was shown.
         run.retrieved = pool
         run.top_dense = top_dense
         return {"pool": pool, "top_dense": top_dense}
