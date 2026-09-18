@@ -1,0 +1,127 @@
+"""Shared data types. Everything an LLM produces that feeds program logic is one of these."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+# --- corpus / retrieval ------------------------------------------------------
+
+
+class Chunk(BaseModel):
+    id: str
+    source: str
+    path: str
+    title: str = ""
+    heading: str = ""  # "H1 > H2 > H3"
+    url: str | None = None
+    text: str
+    doc_hash: str = ""
+
+
+class RetrievedChunk(BaseModel):
+    chunk: Chunk
+    score: float  # fused (RRF) score
+    rank: int
+    dense_score: float | None = None
+    dense_rank: int | None = None
+    sparse_rank: int | None = None
+
+
+# --- answers -------------------------------------------------------------------
+
+
+class Citation(BaseModel):
+    chunk_id: str = Field(description="id of a retrieved chunk that supports the answer")
+    quote: str = Field(
+        default="",
+        description="a short span copied verbatim from that chunk (under 25 words)",
+    )
+
+
+class Answer(BaseModel):
+    """The structured answer every engine must produce."""
+
+    answer: str = Field(description="the answer in plain prose, or a short refusal message")
+    citations: list[Citation] = Field(
+        default_factory=list, description="chunks that support the answer; empty when refusing"
+    )
+    refused: bool = Field(
+        default=False,
+        description="true when the provided documents do not contain enough to answer",
+    )
+
+
+# --- guardrails -----------------------------------------------------------------
+
+GuardStage = Literal["input", "context", "output"]
+GuardStatus = Literal["pass", "warn", "block"]
+
+
+class GuardVerdict(BaseModel):
+    check: str
+    stage: GuardStage
+    status: GuardStatus
+    reason: str = ""
+
+
+# --- engine results ------------------------------------------------------------
+
+ResultStatus = Literal["answered", "refused", "blocked", "error"]
+
+
+class Usage(BaseModel):
+    llm_calls: int = 0
+    tool_calls: int = 0
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    retries: int = 0
+    latency_s: float = 0.0
+
+    def add_tokens(self, inp: int | None, out: int | None) -> None:
+        if inp is not None:
+            self.input_tokens = (self.input_tokens or 0) + inp
+        if out is not None:
+            self.output_tokens = (self.output_tokens or 0) + out
+
+
+class EngineResult(BaseModel):
+    engine: str
+    question: str
+    status: ResultStatus
+    answer: Answer | None = None
+    retrieved: list[RetrievedChunk] = Field(default_factory=list)
+    verdicts: list[GuardVerdict] = Field(default_factory=list)
+    usage: Usage = Field(default_factory=Usage)
+    error: str | None = None
+    trace: list[str] = Field(default_factory=list)  # steps/nodes visited, for debugging
+
+    @property
+    def blocked(self) -> bool:
+        return self.status == "blocked"
+
+
+# --- screener ------------------------------------------------------------------
+
+
+class RubricPoint(BaseModel):
+    point: str = Field(description="one thing a strong answer mentions")
+    chunk_id: str = Field(description="id of the chunk that grounds this point")
+
+
+class Question(BaseModel):
+    topic: str
+    style: Literal["recruiter", "technical"]
+    prompt: str = Field(description="the question to ask the candidate")
+    rubric: list[RubricPoint] = Field(description="3 to 5 key points a strong answer covers")
+
+
+class Grade(BaseModel):
+    score: int = Field(ge=0, le=5, description="0 (nothing useful) to 5 (complete and precise)")
+    covered: list[str] = Field(default_factory=list, description="rubric points the answer hit")
+    missed: list[str] = Field(default_factory=list, description="rubric points the answer missed")
+    feedback: str = Field(description="two or three sentences of direct feedback")
+    model_answer: str = Field(description="a concise strong answer grounded in the docs")
+    citations: list[Citation] = Field(default_factory=list)
+    follow_up: str | None = Field(default=None, description="one probing follow-up question")

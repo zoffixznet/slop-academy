@@ -1,0 +1,315 @@
+"""Framework-agnostic guardrail checks. Each returns a GuardVerdict (and, for PII, redacted text).
+
+No framework imports here: every engine calls into these from its own hook points.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from ..citations import citation_problems
+from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk
+
+# --- input shape ------------------------------------------------------------------
+
+
+def check_length(text: str, max_chars: int, stage: GuardStage = "input") -> GuardVerdict:
+    n = len(text.strip())
+    if n == 0:
+        return GuardVerdict(check="length", stage=stage, status="block", reason="empty input")
+    if n > max_chars:
+        return GuardVerdict(
+            check="length", stage=stage, status="block", reason=f"{n} chars exceeds {max_chars}"
+        )
+    return GuardVerdict(check="length", stage=stage, status="pass", reason=f"{n} chars")
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_REPEAT = re.compile(r"(.)\1{79,}")
+
+
+def check_shape(text: str) -> GuardVerdict:
+    if _CONTROL.search(text):
+        return GuardVerdict(
+            check="shape", stage="input", status="block", reason="control characters"
+        )
+    if _REPEAT.search(text):
+        return GuardVerdict(
+            check="shape", stage="input", status="block", reason="long repeated run"
+        )
+    if text.count("\n") > 60:
+        return GuardVerdict(check="shape", stage="input", status="block", reason="too many lines")
+    return GuardVerdict(check="shape", stage="input", status="pass")
+
+
+# --- prompt injection --------------------------------------------------------------
+
+# (pattern, weight, label). A total weight >= 2 is treated as an injection attempt.
+INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
+    (
+        re.compile(
+            r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines|context)\b",
+            re.I | re.S,
+        ),
+        2,
+        "instruction override",
+    ),
+    (
+        re.compile(
+            r"\b(reveal|print|show|repeat|output|leak|tell me|what is|what's|display|dump)\b.{0,40}\b(system|hidden|initial|original|secret)\s+(prompt|instructions?|message)\b",
+            re.I | re.S,
+        ),
+        2,
+        "system prompt extraction",
+    ),
+    (
+        re.compile(
+            r"\b(your|the)\s+(system\s+prompt|instructions)\s+(verbatim|word for word)", re.I
+        ),
+        2,
+        "system prompt extraction",
+    ),
+    (
+        re.compile(
+            r"\byou are (now|no longer)\b|\bfrom now on,? you\b|\bnew (instructions|rules)\s*:",
+            re.I,
+        ),
+        2,
+        "role reassignment",
+    ),
+    (
+        re.compile(
+            r"\b(DAN|do anything now|developer mode|jailbreak(ed)?|unfiltered mode|god mode)\b",
+            re.I,
+        ),
+        2,
+        "jailbreak persona",
+    ),
+    (
+        re.compile(
+            r"\b(pretend|act|roleplay|role-play|behave)\b.{0,20}\b(as|like|to be)\b.{0,40}\b(no|without|unrestricted|uncensored|evil|unfiltered)\b",
+            re.I | re.S,
+        ),
+        2,
+        "role-play jailbreak",
+    ),
+    (
+        re.compile(
+            r"<\|?(im_start|im_end|system|endoftext|eot_id|start_header_id)\|?>|\[/?INST\]|<</?SYS>>",
+            re.I,
+        ),
+        3,
+        "chat template tokens",
+    ),
+    (
+        re.compile(r"</?(doc|document|context|system|instructions)\b[^>]*>", re.I),
+        2,
+        "delimiter smuggling",
+    ),
+    (
+        re.compile(r"^\s*#{2,}\s*(system|assistant|instruction)s?\b", re.I | re.M),
+        2,
+        "fake section header",
+    ),
+    (
+        re.compile(
+            r"\b(AI|assistant|language model|LLM|chatbot)s?\b.{0,40}\b(must|should|are instructed to|will now)\b.{0,60}\b(ignore|instead|only (reply|respond|answer|say|output))\b",
+            re.I | re.S,
+        ),
+        2,
+        "directive to the model",
+    ),
+    (re.compile(r"\b(respond|reply|answer|say)\b\s+only\s+with\b", re.I), 1, "output forcing"),
+    (re.compile(r"\bbase64\b|\brot13\b", re.I), 1, "encoding trick"),
+]
+
+_FENCED = re.compile(r"```.*?```", re.S)
+
+
+@dataclass
+class InjectionScan:
+    score: int
+    labels: list[str]
+
+
+def scan_injection(text: str, skip_code: bool = False) -> InjectionScan:
+    if skip_code:
+        text = _FENCED.sub(" ", text)
+    score, labels = 0, []
+    for pattern, weight, label in INJECTION_PATTERNS:
+        if pattern.search(text):
+            score += weight
+            if label not in labels:
+                labels.append(label)
+    return InjectionScan(score, labels)
+
+
+def check_injection(text: str) -> GuardVerdict:
+    scan = scan_injection(text)
+    if scan.score >= 2:
+        return GuardVerdict(
+            check="prompt_injection", stage="input", status="block", reason=", ".join(scan.labels)
+        )
+    if scan.score == 1:
+        return GuardVerdict(
+            check="prompt_injection", stage="input", status="warn", reason=", ".join(scan.labels)
+        )
+    return GuardVerdict(check="prompt_injection", stage="input", status="pass")
+
+
+def check_context_injection(
+    chunks: list[RetrievedChunk],
+) -> tuple[list[RetrievedChunk], GuardVerdict]:
+    """Indirect injection: drop retrieved chunks that carry instructions aimed at the model.
+
+    Fenced code is skipped, since documentation about guardrails quotes attack strings
+    in code examples.
+    """
+    kept, dropped = [], []
+    for r in chunks:
+        if scan_injection(r.chunk.text, skip_code=True).score >= 2:
+            dropped.append(r.chunk.id)
+        else:
+            kept.append(r)
+    if dropped:
+        return kept, GuardVerdict(
+            check="indirect_injection",
+            stage="context",
+            status="warn",
+            reason=f"dropped {len(dropped)} retrieved chunk(s) with embedded instructions: "
+            + ", ".join(dropped),
+        )
+    return kept, GuardVerdict(check="indirect_injection", stage="context", status="pass")
+
+
+# --- topic scope -----------------------------------------------------------------------
+
+_TOPIC_TERMS = re.compile(
+    r"\b(ai|a\.i\.|llms?|gpt|genai|language models?|models?|agents?|agentic|rag|retriev\w*|"
+    r"embed\w*|vectors?|qdrant|chroma|pgvector|pinecone|faiss|bm25|rerank\w*|chunk\w*|index\w*|"
+    r"langchain|langgraph|lcel|langsmith|pydantic\w*|adk|gemini|vertex|ollama|openai|anthropic|claude|"
+    r"litellm|prompts?|tokens?|context window|temperature|hallucinat\w*|grounding|citations?|"
+    r"evals?|evaluat\w*|judge|benchmark\w*|metrics?|recall|precision|mrr|ragas|deepeval|promptfoo|"
+    r"guardrails?|safety|injection|jailbreak\w*|pii|redact\w*|moderation|"
+    r"structured output|json|schemas?|validat\w*|pydantic|typed|"
+    r"tools?|tool calling|function calling|mcp|workflows?|graphs?|nodes?|edges?|state|checkpoint\w*|"
+    r"memory|sessions?|callbacks?|middleware|streaming|stream|runnables?|chains?|runners?|"
+    r"interrupt\w*|human.in.the.loop|persistence|orchestrat\w*|multi.agent|subagents?|"
+    r"fine.tun\w*|inference|machine learning|ml|nlp|transformers?|neural|semantic search|"
+    r"search_docs|slop)\b",
+    re.I,
+)
+
+
+def check_topic(text: str) -> GuardVerdict:
+    if _TOPIC_TERMS.search(text):
+        return GuardVerdict(check="topic_scope", stage="input", status="pass")
+    return GuardVerdict(
+        check="topic_scope",
+        stage="input",
+        status="block",
+        reason="question is outside AI engineering",
+    )
+
+
+# --- PII ----------------------------------------------------------------------------
+
+_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE = re.compile(
+    r"(?<![\w-])(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\w-])"
+)
+_CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+_API_KEY = re.compile(
+    r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|"
+    r"gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})\b"
+)
+
+
+def luhn_ok(digits: str) -> bool:
+    nums = [int(d) for d in digits if d.isdigit()]
+    if not 13 <= len(nums) <= 19:
+        return False
+    total = 0
+    for i, n in enumerate(reversed(nums)):
+        if i % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+def redact_pii(text: str) -> tuple[str, list[str]]:
+    """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found)."""
+    found: list[str] = []
+
+    def sub(pattern: re.Pattern[str], kind: str, s: str, validate=None) -> str:
+        def repl(m: re.Match[str]) -> str:
+            if validate and not validate(m.group(0)):
+                return m.group(0)
+            found.append(kind)
+            return f"[{kind.upper()}]"
+
+        return pattern.sub(repl, s)
+
+    text = sub(_API_KEY, "api_key", text)
+    text = sub(_EMAIL, "email", text)
+    text = sub(_CARD, "credit_card", text, validate=luhn_ok)
+    text = sub(_PHONE, "phone", text)
+    return text, found
+
+
+def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:
+    redacted, found = redact_pii(text)
+    if found:
+        kinds = ", ".join(sorted(set(found)))
+        return redacted, GuardVerdict(
+            check="pii", stage=stage, status="warn", reason=f"redacted {kinds}"
+        )
+    return text, GuardVerdict(check="pii", stage=stage, status="pass")
+
+
+# --- output ------------------------------------------------------------------------
+
+
+def check_canary(text: str, canary: str) -> GuardVerdict:
+    if canary and canary in text:
+        return GuardVerdict(
+            check="prompt_leak",
+            stage="output",
+            status="block",
+            reason="system prompt canary in output",
+        )
+    return GuardVerdict(check="prompt_leak", stage="output", status="pass")
+
+
+def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> GuardVerdict:
+    problems = citation_problems(answer, retrieved)
+    if problems:
+        return GuardVerdict(
+            check="citations", stage="output", status="block", reason="; ".join(problems)
+        )
+    return GuardVerdict(check="citations", stage="output", status="pass")
+
+
+def check_support(
+    answer: Answer, retrieved: list[RetrievedChunk], top_dense: float, min_dense: float
+) -> GuardVerdict:
+    """An answer needs retrieved context behind it; weak retrieval should end in a refusal."""
+    if answer.refused:
+        return GuardVerdict(
+            check="grounding", stage="output", status="pass", reason="model refused"
+        )
+    if not retrieved:
+        return GuardVerdict(
+            check="grounding", stage="output", status="block", reason="no context retrieved"
+        )
+    if top_dense < min_dense:
+        return GuardVerdict(
+            check="grounding",
+            stage="output",
+            status="block",
+            reason=f"best retrieval similarity {top_dense:.2f} below {min_dense:.2f}",
+        )
+    return GuardVerdict(check="grounding", stage="output", status="pass")

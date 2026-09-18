@@ -1,0 +1,140 @@
+"""Qdrant access: embedded on-disk by default, a server when SLOP_QDRANT_URL is set."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterator
+
+from qdrant_client import QdrantClient, models
+
+from ..config import Settings
+from ..errors import StoreLocked, StoreNotBuilt
+from ..schemas import Chunk
+from .embeddings import SparseVec
+
+DENSE = "dense"
+SPARSE = "sparse"
+_NS = uuid.UUID("5b0c0a1e-7c64-4c39-9a53-3f4a8f1f2d11")
+
+
+def open_client(settings: Settings, create: bool = False) -> QdrantClient:
+    if settings.qdrant_url:
+        return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=30)
+    path = settings.qdrant_dir
+    if not path.exists():
+        if not create:
+            raise StoreNotBuilt("the vector store has not been built", hint="run `make ingest`")
+        path.mkdir(parents=True, exist_ok=True)
+    try:
+        return QdrantClient(path=str(path))
+    except RuntimeError as exc:
+        if "already accessed" in str(exc):
+            raise StoreLocked(
+                f"the vector store at {path} is in use by another slop process",
+                hint="close it, or run a Qdrant server and set SLOP_QDRANT_URL",
+            ) from exc
+        raise
+
+
+def point_id(chunk_id: str) -> str:
+    return str(uuid.uuid5(_NS, chunk_id))
+
+
+class VectorStore:
+    """Collection management and raw dense/sparse queries. Knows nothing about embeddings."""
+
+    def __init__(self, client: QdrantClient, collection: str) -> None:
+        self.client = client
+        self.collection = collection
+
+    def exists(self) -> bool:
+        return self.client.collection_exists(self.collection)
+
+    def require(self) -> None:
+        if not self.exists() or self.count() == 0:
+            raise StoreNotBuilt(
+                f"collection {self.collection} is empty or missing", hint="run `make ingest`"
+            )
+
+    def ensure(self, dim: int) -> None:
+        if self.exists():
+            return
+        self.client.create_collection(
+            self.collection,
+            vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
+            sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+        )
+        for field in ("source", "path", "doc_hash"):
+            self.client.create_payload_index(
+                self.collection, field, field_schema=models.PayloadSchemaType.KEYWORD
+            )
+
+    def count(self) -> int:
+        return self.client.count(self.collection).count
+
+    def upsert(
+        self, chunks: list[Chunk], dense: list[list[float]], sparse: list[SparseVec]
+    ) -> None:
+        points = [
+            models.PointStruct(
+                id=point_id(c.id),
+                vector={
+                    DENSE: d,
+                    SPARSE: models.SparseVector(indices=s.indices, values=s.values),
+                },
+                payload=c.model_dump(),
+            )
+            for c, d, s in zip(chunks, dense, sparse, strict=True)
+        ]
+        for i in range(0, len(points), 128):
+            self.client.upsert(self.collection, points=points[i : i + 128], wait=True)
+
+    def delete_chunks(self, chunk_ids: list[str]) -> None:
+        if chunk_ids:
+            self.client.delete(
+                self.collection,
+                points_selector=models.PointIdsList(points=[point_id(c) for c in chunk_ids]),
+                wait=True,
+            )
+
+    def iter_payloads(self, fields: list[str]) -> Iterator[dict]:
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                self.collection, limit=512, offset=offset, with_payload=fields, with_vectors=False
+            )
+            for p in points:
+                yield p.payload or {}
+            if offset is None:
+                break
+
+    def all_chunks(self) -> list[Chunk]:
+        return [Chunk.model_validate(p) for p in self.iter_payloads(list(Chunk.model_fields))]
+
+    def dense_search(
+        self, vector: list[float], limit: int, flt: models.Filter | None = None
+    ) -> list[tuple[Chunk, float]]:
+        res = self.client.query_points(
+            self.collection,
+            query=vector,
+            using=DENSE,
+            limit=limit,
+            with_payload=True,
+            query_filter=flt,
+        )
+        return [(Chunk.model_validate(p.payload), p.score) for p in res.points]
+
+    def sparse_search(
+        self, vec: SparseVec, limit: int, flt: models.Filter | None = None
+    ) -> list[tuple[Chunk, float]]:
+        if not vec.indices:
+            return []
+        res = self.client.query_points(
+            self.collection,
+            query=models.SparseVector(indices=vec.indices, values=vec.values),
+            using=SPARSE,
+            limit=limit,
+            with_payload=True,
+            query_filter=flt,
+        )
+        return [(Chunk.model_validate(p.payload), p.score) for p in res.points]

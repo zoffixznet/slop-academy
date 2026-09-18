@@ -1,0 +1,115 @@
+"""Hybrid retrieval: dense + BM25-style sparse, fused with reciprocal rank fusion.
+
+Every engine retrieves through `Retriever.search`, so engine comparisons measure
+orchestration, not data access.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Protocol
+
+from qdrant_client import models
+
+from ..logs import get_logger, log_event
+from ..schemas import Chunk, RetrievedChunk
+from .embeddings import DenseEncoder, SparseEncoder
+from .qdrant import VectorStore
+
+log = get_logger("retrieval")
+
+RRF_K = 60
+
+
+def rrf_fuse(rankings: dict[str, list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
+    """Reciprocal rank fusion: score(d) = sum over rankings of 1 / (k + rank(d)), rank from 1."""
+    scores: dict[str, float] = {}
+    for ranking in rankings.values():
+        for rank, doc_id in enumerate(ranking, start=1):
+            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+    return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+class Reranker(Protocol):
+    """Extension point: reorder fused candidates (for example with a cross-encoder)."""
+
+    def rerank(self, query: str, candidates: list[RetrievedChunk]) -> list[RetrievedChunk]: ...
+
+
+class Retriever:
+    def __init__(
+        self,
+        store: VectorStore,
+        dense: DenseEncoder,
+        sparse: SparseEncoder,
+        top_k: int = 5,
+        fetch_k: int = 20,
+        reranker: Reranker | None = None,
+    ) -> None:
+        self.store = store
+        self.dense = dense
+        self.sparse = sparse
+        self.top_k = top_k
+        self.fetch_k = fetch_k
+        self.reranker = reranker
+
+    def search(
+        self, query: str, k: int | None = None, source: str | None = None
+    ) -> list[RetrievedChunk]:
+        k = k or self.top_k
+        started = time.perf_counter()
+        flt = (
+            models.Filter(
+                must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))]
+            )
+            if source
+            else None
+        )
+        dense_hits = self.store.dense_search(self.dense.embed_query(query), self.fetch_k, flt)
+        sparse_hits = self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
+
+        chunks: dict[str, Chunk] = {}
+        dense_rank: dict[str, int] = {}
+        dense_score: dict[str, float] = {}
+        sparse_rank: dict[str, int] = {}
+        for i, (c, s) in enumerate(dense_hits, start=1):
+            chunks[c.id] = c
+            dense_rank[c.id] = i
+            dense_score[c.id] = s
+        for i, (c, _) in enumerate(sparse_hits, start=1):
+            chunks.setdefault(c.id, c)
+            sparse_rank[c.id] = i
+
+        fused = rrf_fuse(
+            {"dense": [c.id for c, _ in dense_hits], "sparse": [c.id for c, _ in sparse_hits]}
+        )
+        limit = self.fetch_k if self.reranker else k
+        results = [
+            RetrievedChunk(
+                chunk=chunks[cid],
+                score=score,
+                rank=rank,
+                dense_score=dense_score.get(cid),
+                dense_rank=dense_rank.get(cid),
+                sparse_rank=sparse_rank.get(cid),
+            )
+            for rank, (cid, score) in enumerate(fused[:limit], start=1)
+        ]
+        if self.reranker:
+            results = self.reranker.rerank(query, results)[:k]
+            for i, r in enumerate(results, start=1):
+                r.rank = i
+        log_event(
+            log,
+            "retrieval",
+            query=query,
+            k=k,
+            hits=len(results),
+            top=[r.chunk.id for r in results],
+            top_dense=max(dense_score.values(), default=0.0),
+            ms=round((time.perf_counter() - started) * 1000),
+        )
+        return results
+
+    def max_dense_score(self, results: list[RetrievedChunk]) -> float:
+        return max((r.dense_score or 0.0 for r in results), default=0.0)

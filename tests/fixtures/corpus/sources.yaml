@@ -1,0 +1,7 @@
+# Small corpus for unit tests and smoke runs. Point SLOP_CORPUS_MANIFEST here.
+sources:
+  - {name: langchain, kind: local, path: langchain, format: markdown, include: ["*.md"], url_base: "https://example.com/langchain/"}
+  - {name: langgraph, kind: local, path: langgraph, format: markdown, include: ["*.md"], url_base: "https://example.com/langgraph/"}
+  - {name: pydantic-ai, kind: local, path: pydantic-ai, format: mkdocs, include: ["*.md"], url_base: "https://example.com/pydantic-ai/"}
+  - {name: adk, kind: local, path: adk, format: mkdocs, include: ["*.md"], url_base: "https://example.com/adk/"}
+  - {name: guide, kind: local, path: guide, format: markdown, include: ["*.md"]}

@@ -1,0 +1,90 @@
+# Documentation sources for the knowledge base. Each git source is pinned to a
+# commit so the eval datasets keep pointing at the same pages. Bump a `ref`
+# deliberately, then re-run `make corpus ingest eval` and check the numbers.
+#
+# Only the listed `paths` are fetched (sparse, shallow). `include`/`exclude`
+# are globs relative to the repo root. `url_base` + the path below `url_root`
+# (without extension, with a trailing "/index" dropped) gives the public URL.
+
+sources:
+  - name: langchain
+    kind: git
+    repo: https://github.com/langchain-ai/docs
+    ref: 743946175180ce0660b4152c8b649dcd6b9603cd
+    license: MIT
+    format: mintlify
+    paths: [src/oss/langchain, src/oss/langgraph, src/oss/concepts]
+    include:
+      - "src/oss/langchain/*.mdx"
+      - "src/oss/langchain/middleware/*.mdx"
+      - "src/oss/langgraph/*.mdx"
+      - "src/oss/concepts/*.mdx"
+    exclude:
+      - "**/changelog-js.mdx"
+      - "**/academy.mdx"
+      - "**/get-help.mdx"
+      - "**/case-studies.mdx"
+      - "**/voice-agent.mdx"
+    url_root: src/oss
+    url_base: https://docs.langchain.com/oss/python/
+
+  - name: pydantic-ai
+    kind: git
+    repo: https://github.com/pydantic/pydantic-ai
+    ref: 41da7485fbc3b6aff7a98793c874e090171d7f84
+    license: MIT
+    format: mkdocs
+    paths: [docs]
+    include:
+      - "docs/*.md"
+      - "docs/evals/**/*.md"
+      - "docs/models/*.md"
+      - "docs/graph/**/*.md"
+      - "docs/capabilities/*.md"
+    exclude:
+      - "docs/AGENTS.md"
+      - "docs/CLAUDE.md"
+      - "docs/changelog.md"
+      - "docs/contributing.md"
+      - "docs/help.md"
+    url_root: docs
+    url_base: https://ai.pydantic.dev/
+    url_trailing_slash: true
+
+  - name: adk
+    kind: git
+    repo: https://github.com/google/adk-docs
+    ref: 562a3727b494efb85936ecb169ef1c970cf4c329
+    license: Apache-2.0
+    format: mkdocs
+    paths: [docs]
+    include:
+      - "docs/*.md"
+      - "docs/2.0/**/*.md"
+      - "docs/agents/**/*.md"
+      - "docs/callbacks/**/*.md"
+      - "docs/context/**/*.md"
+      - "docs/evaluate/**/*.md"
+      - "docs/events/**/*.md"
+      - "docs/get-started/**/*.md"
+      - "docs/graphs/**/*.md"
+      - "docs/workflows/**/*.md"
+      - "docs/runtime/**/*.md"
+      - "docs/safety/**/*.md"
+      - "docs/sessions/**/*.md"
+      - "docs/tools/**/*.md"
+      - "docs/tools-custom/**/*.md"
+      - "docs/mcp/**/*.md"
+      - "docs/plugins/**/*.md"
+    exclude:
+      - "docs/release-notes.md"
+    url_root: docs
+    url_base: https://adk.dev/
+    url_trailing_slash: true
+
+  - name: field-guide
+    kind: local
+    path: docs/field-guide
+    license: MIT
+    format: markdown
+    include: ["*.md"]
