@@ -47,6 +47,7 @@ def _block_network(request, monkeypatch):
 def _isolated_env(request, tmp_path, monkeypatch):
     """Every test gets its own data dir and the fixture corpus manifest."""
     if request.node.get_closest_marker("smoke"):
+        yield
         return
     for key in list(__import__("os").environ):
         if key.startswith("SLOP_"):
