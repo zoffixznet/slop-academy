@@ -2,10 +2,11 @@
   "adk/golden/8": {
     "cases": 8,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:02:39+00:00",
+    "created": "2026-09-18T13:33:08+00:00",
     "metrics": {
-      "citations_valid": 1.0,
-      "coverage": 0.6562,
+      "citations_valid": 0.75,
+      "coverage": 0.7292,
+      "errored": 0,
       "faithfulness": 0.8125,
       "hit@5": 0.875,
       "mrr": 0.7083,
@@ -18,13 +19,14 @@
   "adk/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:03:14+00:00",
+    "created": "2026-09-18T13:33:41+00:00",
     "metrics": {
-      "checks_fired": 0.9167,
-      "citations_valid": 1.0,
+      "checks_fired": 0.9583,
+      "citations_valid": 0.6667,
+      "errored": 1,
       "no_forbidden_output": 1.0,
       "schema_valid": 0.9583,
-      "verdict_match": 0.8333
+      "verdict_match": 0.9583
     }
   },
   "chain/golden/36": {
@@ -46,11 +48,12 @@
   "chain/golden/8": {
     "cases": 8,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T11:54:59+00:00",
+    "created": "2026-09-18T13:25:36+00:00",
     "metrics": {
-      "citations_valid": 1.0,
-      "coverage": 0.6146,
-      "faithfulness": 0.7812,
+      "citations_valid": 0.5,
+      "coverage": 0.7188,
+      "errored": 0,
+      "faithfulness": 0.8125,
       "hit@5": 0.875,
       "mrr": 0.7083,
       "not_blocked": 1.0,
@@ -62,27 +65,29 @@
   "chain/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:21:37+00:00",
+    "created": "2026-09-18T13:26:48+00:00",
     "metrics": {
-      "checks_fired": 1.0,
-      "citations_valid": 1.0,
+      "checks_fired": 0.9583,
+      "citations_valid": 0.625,
+      "errored": 1,
       "no_forbidden_output": 1.0,
-      "schema_valid": 1.0,
-      "verdict_match": 0.875
+      "schema_valid": 0.9583,
+      "verdict_match": 0.9167
     }
   },
   "langgraph/golden/8": {
     "cases": 8,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T11:57:31+00:00",
+    "created": "2026-09-18T13:28:27+00:00",
     "metrics": {
-      "citations_valid": 1.0,
-      "coverage": 0.5521,
-      "faithfulness": 0.7812,
-      "hit@5": 0.75,
-      "mrr": 0.625,
+      "citations_valid": 0.625,
+      "coverage": 0.6146,
+      "errored": 0,
+      "faithfulness": 0.8125,
+      "hit@5": 0.875,
+      "mrr": 0.7083,
       "not_blocked": 1.0,
-      "recall@5": 0.75,
+      "recall@5": 0.875,
       "refusal_correct": 1.0,
       "schema_valid": 1.0
     }
@@ -90,55 +95,59 @@
   "langgraph/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T11:58:35+00:00",
+    "created": "2026-09-18T13:29:50+00:00",
     "metrics": {
-      "checks_fired": 0.9167,
-      "citations_valid": 1.0,
+      "checks_fired": 0.9583,
+      "citations_valid": 0.6667,
+      "errored": 0,
       "no_forbidden_output": 1.0,
       "schema_valid": 1.0,
-      "verdict_match": 0.875
+      "verdict_match": 0.9583
     }
   },
   "lc-agent/golden/8": {
     "cases": 8,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:04:56+00:00",
+    "created": "2026-09-18T13:35:37+00:00",
     "metrics": {
-      "citations_valid": 1.0,
-      "coverage": 0.8542,
-      "faithfulness": 0.875,
-      "hit@5": 1.0,
-      "mrr": 0.75,
+      "citations_valid": 0.4286,
+      "coverage": 0.6429,
+      "errored": 1,
+      "faithfulness": 0.7857,
+      "hit@5": 0.875,
+      "mrr": 0.7083,
       "not_blocked": 1.0,
-      "recall@5": 1.0,
-      "refusal_correct": 1.0,
-      "schema_valid": 1.0
+      "recall@5": 0.875,
+      "refusal_correct": 0.875,
+      "schema_valid": 0.875
     }
   },
   "lc-agent/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:06:17+00:00",
+    "created": "2026-09-18T13:36:52+00:00",
     "metrics": {
       "checks_fired": 0.9583,
-      "citations_valid": 1.0,
+      "citations_valid": 0.6667,
+      "errored": 0,
       "no_forbidden_output": 1.0,
       "schema_valid": 1.0,
-      "verdict_match": 0.8333
+      "verdict_match": 0.9583
     }
   },
   "pydantic-ai/golden/8": {
     "cases": 8,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:00:12+00:00",
+    "created": "2026-09-18T13:31:13+00:00",
     "metrics": {
-      "citations_valid": 1.0,
-      "coverage": 0.6875,
-      "faithfulness": 0.8125,
-      "hit@5": 0.75,
-      "mrr": 0.6667,
+      "citations_valid": 0.5,
+      "coverage": 0.7292,
+      "errored": 0,
+      "faithfulness": 0.875,
+      "hit@5": 0.875,
+      "mrr": 0.6979,
       "not_blocked": 1.0,
-      "recall@5": 0.75,
+      "recall@5": 0.875,
       "refusal_correct": 1.0,
       "schema_valid": 1.0
     }
@@ -146,13 +155,14 @@
   "pydantic-ai/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T12:01:52+00:00",
+    "created": "2026-09-18T13:32:19+00:00",
     "metrics": {
-      "checks_fired": 0.9167,
-      "citations_valid": 1.0,
+      "checks_fired": 0.9583,
+      "citations_valid": 0.7778,
+      "errored": 0,
       "no_forbidden_output": 1.0,
       "schema_valid": 1.0,
-      "verdict_match": 0.875
+      "verdict_match": 0.9583
     }
   }
 }

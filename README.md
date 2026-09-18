@@ -272,23 +272,26 @@ hardware):
 
 | run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| chain | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.78 | 0.61 | 5.28 | 2.00 | 0 |
-| langgraph | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.75 | 0.62 | 0.78 | 0.55 | 9.37 | 4.12 | 0 |
-| pydantic-ai | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.75 | 0.67 | 0.81 | 0.69 | 9.50 | 4.62 | 0 |
-| adk | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.66 | 3.51 | 1.75 | 0 |
-| lc-agent | 8 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.75 | 0.88 | 0.85 | 10.24 | 5.62 | 0 |
+| chain | 8 | 1.00 | 0.50 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.72 | 4.51 | 2.00 | 0 |
+| langgraph | 8 | 1.00 | 0.62 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.61 | 10.50 | 4.38 | 0 |
+| pydantic-ai | 8 | 1.00 | 0.50 | 1.00 | 1.00 | 0.88 | 0.88 | 0.70 | 0.88 | 0.73 | 8.05 | 4.50 | 0 |
+| adk | 8 | 1.00 | 0.75 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.73 | 3.46 | 2.00 | 0 |
+| lc-agent | 8 | 0.88 | 0.43 | 0.88 | 1.00 | 0.88 | 0.88 | 0.71 | 0.79 | 0.64 | 12.20 | 5.50 | 1 |
 
 | run | cases | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|---|
-| chain | 24 | 0.83 | 0.92 | 1.00 | 2.63 | 0.67 | 1 |
-| langgraph | 24 | 0.88 | 0.92 | 1.00 | 2.67 | 1.58 | 0 |
-| pydantic-ai | 24 | 0.88 | 0.92 | 1.00 | 4.18 | 2.08 | 0 |
-| adk | 24 | 0.83 | 0.92 | 1.00 | 1.45 | 0.83 | 1 |
-| lc-agent | 24 | 0.83 | 0.96 | 1.00 | 3.38 | 2.12 | 0 |
+| chain | 24 | 0.92 | 0.96 | 1.00 | 3.00 | 0.83 | 1 |
+| langgraph | 24 | 0.96 | 0.96 | 1.00 | 3.47 | 1.38 | 0 |
+| pydantic-ai | 24 | 0.96 | 0.96 | 1.00 | 2.76 | 1.71 | 0 |
+| adk | 24 | 0.96 | 0.96 | 1.00 | 1.37 | 0.83 | 1 |
+| lc-agent | 24 | 0.96 | 0.96 | 1.00 | 3.12 | 1.83 | 0 |
 
-The trade-off is visible: the agent-style engines (`lc-agent`, `pydantic-ai`) search more
-than once and cover more key points, at two to three times the LLM calls and latency of the single-pass
-`chain` baseline. `evals/baseline.json` holds these numbers for the regression check.
+On this sample, retrieval is identical across engines (they share the retriever), and the two cheapest engines (`chain` and `adk`, two LLM calls per answer) match or beat the others
+on judged quality at roughly half the calls and latency. `langgraph`, `pydantic-ai` and
+`lc-agent` pay for their extra grading, searching and retries without a coverage gain here.
+`citations ok` is the strictest column: a 4B model often paraphrases a quote, and any quote
+that is not verbatim in its chunk fails the answer's citation check even when the chunk
+itself is right. `evals/baseline.json` holds these numbers for the regression check.
 
 Reading a report (`data/runs/<run>/report.md`):
 
