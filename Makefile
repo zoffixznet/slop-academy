@@ -108,7 +108,8 @@ clean: ## Remove caches and build artifacts (never the data dir)
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
 
 adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
-	$(UV) run adk web src/slop_academy/engines/adk/web
+	$(UV) run adk web --session_service_uri memory:// --artifact_service_uri memory:// \
+		src/slop_academy/engines/adk/web
 
 qdrant-up: ## Start a Qdrant server in docker (then set SLOP_QDRANT_URL=http://localhost:6333)
 	docker run -d --name slop-qdrant -p 6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1

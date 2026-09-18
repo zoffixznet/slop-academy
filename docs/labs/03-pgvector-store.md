@@ -7,14 +7,23 @@ retrieves.
 
 ## Background
 
-`src/slop_academy/store/retriever.py`'s `Retriever` depends only on a `VectorStore`'s public
-methods: `dense_search`, `sparse_search`, `ensure`, `upsert`, `count`, `exists`, `require`,
-`check_embedder`, `matches_embedder`, `meta`, `all_chunks`/`iter_payloads`, `delete_chunks`.
-`src/slop_academy/store/qdrant.py`'s `VectorStore` is a concrete class built around
-`qdrant_client.QdrantClient`, not a formal `Protocol` (unlike `Reranker`,
-`DenseEncoder`/`SparseEncoder`, which are); but nothing in `Retriever` or `store/ingest.py`
-imports `qdrant_client` directly except through `VectorStore`, so a second class with the
-same method surface is a drop-in as far as the rest of the app is concerned.
+`src/slop_academy/store/retriever.py`'s `Retriever` and `store/ingest.py` use these
+`VectorStore` methods: `dense_search`, `sparse_search`, `ensure`, `upsert`, `count`, `exists`,
+`require`, `check_embedder`, `matches_embedder`, `matches_build`, `drop`, `meta`,
+`all_chunks`/`iter_payloads`, `delete_chunks`. `src/slop_academy/store/qdrant.py`'s
+`VectorStore` is a concrete class built around `qdrant_client.QdrantClient`, not a formal
+`Protocol` (unlike `Reranker`, `DenseEncoder`/`SparseEncoder`, which are).
+
+Three places still know about Qdrant, and the lab has to deal with them first:
+
+- `Retriever.search()` imports `qdrant_client.models` and builds a `models.Filter` for the
+  optional `source` filter, which it passes into `dense_search`/`sparse_search`. Change those
+  two methods to take a backend-neutral `source: str | None` and build the filter inside the
+  store, so a pgvector store never receives Qdrant filter objects.
+- The sparse query vector format is backend-specific too; the pgvector store has to turn a
+  `SparseVec` into whatever its sparse search uses.
+- `runtime.py` types `Runtime.client` as `QdrantClient` and `close()` closes it, so
+  `build_runtime()`/`open_client()` need to branch on the configured backend.
 
 ## Where to work
 

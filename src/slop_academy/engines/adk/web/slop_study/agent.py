@@ -4,7 +4,10 @@
 ../../engine.py): a search_docs tool, guardrails through ADK's native callbacks, and the
 guard/agent/validate/finalize graph. Launch it with:
 
-    uv run adk web src/slop_academy/engines/adk/web
+    make adk-web
+
+It serves one question at a time: the per-run state lives on the one shared ADKEngine, so
+concurrent sessions would overwrite each other's run.
 
 `root_agent` is a `Workflow`, not a plain `Agent`: ADK 2.9.1's agent loader explicitly
 accepts a `BaseNode` (which `Workflow` subclasses) as the root, so the graph runs as-is

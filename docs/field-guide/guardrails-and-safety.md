@@ -36,7 +36,7 @@ stage, status, reason)`:
   (not the question) with the same pattern scanner, skipping fenced code blocks so that
   documentation which quotes an attack string as an example isn't itself flagged, and drops
   any chunk that scores as an injection attempt before it ever reaches the prompt.
-- **Output**: `check_canary()` (does a per-run random token that was embedded in the system
+- **Output**: `check_canary()` (does a random per-process token that was embedded in the system
   prompt show up in the output, meaning the system prompt leaked), `check_citations()`
   (delegates to `citations.py`; blocks on an unknown chunk id or no citations, silently
   strips a bad quote otherwise), `check_support()` (refuse when nothing was retrieved, or the
@@ -47,8 +47,9 @@ stage, status, reason)`:
 `src/slop_academy/guardrails/policy.py`'s `Guardrails` class runs the right checks for a
 stage and turns verdicts into a `Decision` (input) or `OutputDecision` (output). Every engine
 builds one `Guardrails.from_settings()` per `Runtime` and calls `check_input`,
-`check_context`, and `check_output` from its own guard points. A per-run canary token
-(`secrets.token_hex(6)`, embedded in the system prompt by `engines/common.py`'s
+`check_context`, and `check_output` from its own guard points. A random canary token
+(`secrets.token_hex(6)`, generated once per `Guardrails`, so once per `Runtime` and process,
+and embedded in the system prompt by `engines/common.py`'s
 `system_prompt()`) makes leak detection possible without depending on the literal system
 prompt text ever appearing verbatim in a check.
 
@@ -161,8 +162,9 @@ defense; installation alone can be the attack surface.
   framework-agnostic check library on whatever native hook each framework offers (LangGraph
   nodes, PydanticAI output validators, ADK callbacks, LangChain middleware) rather than
   wrapping every framework in an identical outer shell that ignores its own extension points.
-- **What's a canary token and what does it actually prove?** A random, per-run string
-  embedded in the system prompt; if it shows up in the output, the system prompt (or enough
+- **What's a canary token and what does it actually prove?** A random string, generated once
+  per process here (one per `Guardrails`/`Runtime`) so the system prompt stays constant across
+  questions, embedded in the system prompt; if it shows up in the output, the system prompt (or enough
   of it) leaked. It only catches a literal leak of that token, not every possible leak of the
   underlying instructions.
 - **How do you detect PII, and what do you do when you find it?** Regex for common shapes

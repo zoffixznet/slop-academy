@@ -121,8 +121,14 @@ loader accepts any `BaseNode` (which `Workflow` subclasses) as the root, so the 
 runs under `adk web` exactly as it does everywhere else, not a stripped-down agent-only
 fallback. Building it does not itself talk to Ollama (constructing the `Agent`/`Workflow`
 graph and the LiteLLM model object is pure Python); answering a question through the web UI
-does reach the configured Ollama server and vector store. Launch with `uv run adk web
-src/slop_academy/engines/adk/web`.
+does reach the configured Ollama server and vector store. Launch with `make adk-web`, which
+keeps the dev UI's sessions in memory rather than writing them next to the source.
+
+`adk web` serves one question at a time. The per-run state (`run`, `final`,
+`input_guard_ran`, `canary_leak`) lives on the one shared `ADKEngine`, so two browser
+sessions asking at the same moment would overwrite each other's run. The idiomatic ADK fix
+is per-invocation state: keep it in a dict keyed by `ctx.invocation_id` (callbacks and tools
+see the same id through their context) or in `ctx.state` under `temp:` keys.
 
 ## Design trade-offs and alternatives
 

@@ -106,8 +106,8 @@ hybrid search story (no built-in sparse vectors with IDF; you'd fuse yourself or
 newer full-text search). **pgvector** turns "the database" into Postgres you likely already
 run, trading a purpose-built vector engine (HNSW tuning, payload indexes, built-in sparse
 vectors) for one less moving part in a stack that already has a relational database; lab 03
-is exactly this swap, done behind the `VectorStore`/`Retriever` interfaces so the rest of
-the app doesn't change. **Pinecone** and similar hosted services remove the "run a database"
+is exactly this swap, done mostly behind the `VectorStore` interface (the source filter and
+the runtime's client type are the Qdrant-specific pieces it has to move first). **Pinecone** and similar hosted services remove the "run a database"
 problem entirely at the cost of a network hop per query and a bill; not a fit for a
 local-first tool, but worth naming in an interview as the managed-service point on the same
 spectrum.
