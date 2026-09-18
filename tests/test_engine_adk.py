@@ -82,6 +82,8 @@ def test_answers_with_valid_citation_and_tool_call(runtime):
     assert result.usage.llm_calls == 2
     assert result.usage.retries == 0
     assert any(v.check == "citations" and v.status == "pass" for v in result.verdicts)
+    topic_checks = [v for v in result.verdicts if v.check == "topic_scope"]
+    assert len(topic_checks) == 1  # the input guard runs once, in the workflow's guard node
 
 
 def test_workflow_trace_shows_the_node_path(runtime):

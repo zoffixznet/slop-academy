@@ -75,13 +75,13 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
     ) -> LlmResponse | None:
         """Input guard, run through ADK's native pre-model hook.
 
-        Only the run's first model call re-checks the question: later calls are either
-        further rounds of the same agent turn (after a tool call) or a validation retry,
-        neither of which is fresh user input. Going through the full engine.answer() flow,
-        the workflow's own guard node already keeps bad input from reaching the agent at
-        all, so this mainly matters when the Agent runs standalone (adk web, adk run).
+        This is a fallback for when the bare Agent runs without the Workflow: the Workflow's
+        guard_input node already checked the question (and marks input_guard_ran), and a
+        blocked question never reaches the agent. Only the run's first model call checks:
+        later calls are further rounds of the same turn or a validation retry, not fresh
+        user input.
         """
-        if engine.input_guard_ran:
+        if engine.input_guard_ran or engine.run is None:
             return None
         engine.input_guard_ran = True
         run = engine.run
@@ -163,6 +163,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         engine.begin(node_input)
         run = engine.run
         decision = run.guard_input()
+        engine.input_guard_ran = True  # before_model_callback must not check it a second time
         if decision.blocked:
             return Event(route="blocked", output=decision.message)
         return Event(route="ok", output=run.clean_question)

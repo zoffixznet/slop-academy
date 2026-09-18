@@ -100,10 +100,8 @@ def adk_model(spec: ModelSpec, settings: Settings):
     if spec.provider == "google":
         _require_key(spec)
         return spec.name  # ADK talks to Gemini natively
-    import litellm
     from google.adk.models.lite_llm import LiteLlm
 
-    litellm.suppress_debug_info = True  # no "Give Feedback / Get Help" banner on stdout
     if spec.provider == "ollama":
         os.environ.setdefault("OLLAMA_API_BASE", settings.ollama_base_url)
         extra: dict[str, Any] = {"num_ctx": settings.num_ctx} if settings.num_ctx else {}
@@ -118,6 +116,16 @@ def adk_model(spec: ModelSpec, settings: Settings):
         )
     _require_key(spec)
     return LiteLlm(model=f"{spec.provider}/{spec.name}", timeout=settings.llm_timeout_s)
+
+
+def quiet_litellm() -> None:
+    """Stop LiteLLM printing its "Give Feedback / Get Help" banner to stdout when it maps an
+    error. ADK imports LiteLLM lazily (its import fetches data), so call this just before a
+    run rather than when the model object is built."""
+    os.environ.setdefault("LITELLM_MODE", "PRODUCTION")  # as ADK does: no implicit .env load
+    import litellm
+
+    litellm.suppress_debug_info = True
 
 
 # --- error translation -------------------------------------------------------------

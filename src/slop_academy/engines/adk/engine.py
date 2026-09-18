@@ -14,7 +14,7 @@ from google.adk import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from ...llm import adk_model, translate_errors
+from ...llm import adk_model, quiet_litellm, translate_errors
 from ...schemas import EngineResult
 from ..base import Engine
 from ..common import RunState
@@ -33,6 +33,7 @@ class ADKEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or adk_model(self.settings.chat, self.settings)
+        self._uses_litellm = model is None and not isinstance(llm, str)
 
         # Per-run state, read and written by the Agent's callbacks and the Workflow's node
         # closures (agent.py). Reset at the top of every answer() call. This engine answers
@@ -59,6 +60,8 @@ class ADKEngine(Engine):
 
     def answer(self, question: str) -> EngineResult:
         self.begin(question)
+        if self._uses_litellm:
+            quiet_litellm()
 
         with translate_errors(self.settings):
             asyncio.run(self._drive(question))

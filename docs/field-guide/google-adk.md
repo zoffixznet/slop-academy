@@ -35,10 +35,11 @@ into the run's accumulated retrieved set (deduped by chunk id), and returns form
 context. The three callbacks are where the guardrail layer plugs into ADK's own mechanism
 rather than wrapping the agent from outside:
 
-- `before_model_callback` runs the input guard on the run's first model call only (a
-  citation retry or a tool-call round is not fresh user input); returning a non-`None`
-  `LlmResponse` here short-circuits the call entirely, so a blocked question costs zero real
-  model calls.
+- `before_model_callback` is a fallback input guard for when the bare `Agent` runs without
+  the Workflow: returning a non-`None` `LlmResponse` short-circuits the model call. Inside the
+  Workflow, the `guard_input` node is the operative input guard (a blocked question routes to
+  `refuse` and costs zero model calls), and it marks the question as checked so the callback
+  doesn't run the same checks again.
 - `before_tool_callback` validates `search_docs`'s `query` argument (length, then an
   injection scan) before the tool runs, and can substitute a rejection message for the tool's
   real return value.
@@ -46,35 +47,41 @@ rather than wrapping the agent from outside:
   `llm_response.usage_metadata`, and scans the response text for the system-prompt canary,
   substituting a safe refusal (as a fresh `LlmResponse`) if it leaked.
 
-### The Workflow: guard, route, run the agent, validate, retry or finalize
+### The Workflow: guard, retrieve, run the agent, validate, retry or finalize
 
-`build_workflow()` wires a five-node graph:
+`build_workflow()` wires a six-node graph:
 
 ```python
 return Workflow(
     name="slop_study_workflow",
     edges=[
         (START, guard_input),
-        (guard_input, {"blocked": refuse, "ok": agent}),
+        (guard_input, {"blocked": refuse, "ok": retrieve}),
+        (retrieve, agent),
         (refuse, finalize),
         (agent, validate),
-        (validate, {"ok": finalize, "retry": agent, "failed": finalize}),
+        (validate, {"done": finalize, "retry": agent}),
     ],
 )
 ```
 
-`guard_input` returns `Event(route="blocked" | "ok", output=...)`; `validate` parses the
-agent's final text as JSON against the `Answer` schema, runs the same citation checks every
-other engine runs (`citation_problems()` from `citations.py`), and routes to `"retry"` (loop
-back into the agent with the validation problem as feedback, bounded by
-`settings.output_retries`), `"ok"`, or `"failed"`. The agent node itself is a node in this
+`guard_input` returns `Event(route="blocked" | "ok", output=...)`. `retrieve` is a
+deterministic function node that always pre-fetches excerpts before the agent runs, because
+small local models often skip the search tool and refuse from an empty context; `search_docs`
+stays available for follow-up searches. This is also why the ADK engine makes fewer LLM calls
+than the other agentic engines. `validate` parses the agent's final text as JSON against the
+`Answer` schema, runs the same citation checks every other engine runs
+(`citation_problems()` from `citations.py`), and routes to `"retry"` (loop back into the
+agent with the validation problem as feedback, bounded by `settings.output_retries`) or
+`"done"`. ADK 2.9.1 rejects two routes from one node to the same target ("Duplicate edge
+found"), so success and a spent retry budget share the single `"done"` route. The agent node itself is a node in this
 graph, not a separate framework object being driven from outside it. `finalize` reads
 whatever `engine.final` was set to by whichever terminal node ran (`refuse` or `validate`)
 and returns the text ADK expects as the workflow's output.
 
 `src/slop_academy/engines/adk/engine.py`'s `ADKEngine` owns the per-run state the callbacks
 and node closures read and write (`self.run`, `self.final`, `self.input_guard_ran`,
-`self.canary_leak`, all reset at the top of `answer()`), builds the `Agent` and `Workflow`
+`self.canary_leak`, all reset by `begin()`, which the `guard_input` node calls), builds the `Agent` and `Workflow`
 once in `__init__`, and drives one question through a `Runner`:
 
 ```python
@@ -162,8 +169,8 @@ the real trade-offs. See the other engine pages for the direct comparison.
 - **Tell me about something you built with Google ADK.** A study-answering agent with a
   retrieval tool and guardrails wired through ADK's native callback hooks
   (`before_model_callback`, `before_tool_callback`, `after_model_callback`), run inside a 2.x
-  graph Workflow (guard input, run the agent, validate and retry the structured output,
-  finalize) rather than as a bare agent loop.
+  graph Workflow (guard input, retrieve, run the agent, validate and retry the structured
+  output, finalize) rather than as a bare agent loop.
 - **What's new in ADK 2.0?** A graph-based Workflow runtime: agents, tools and plain
   functions become nodes in an explicit graph with routing, retries, and human-in-the-loop
   support, alongside the existing `Agent`/callback model from 1.x.
