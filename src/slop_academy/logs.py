@@ -36,6 +36,9 @@ def log_event(logger: logging.Logger, event: str, level: int = logging.INFO, **f
     logger.log(level, " ".join(parts), extra={"slop": {"event": event, **fields}})
 
 
+_LIBRARY_LOGGERS = ("google_adk", "LiteLLM", "litellm")
+
+
 def setup_logging(logs_dir: Path | None, verbose: bool = False, debug: bool = False) -> None:
     """File log under the data dir always; stderr only with --verbose/--debug."""
     global _configured_file
@@ -44,9 +47,12 @@ def setup_logging(logs_dir: Path | None, verbose: bool = False, debug: bool = Fa
     root.propagate = True
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
 
-    for h in list(root.handlers):
-        if getattr(h, "_slop", False):
-            root.removeHandler(h)
+    py_root = logging.getLogger()
+    library_loggers = [logging.getLogger(n) for n in _LIBRARY_LOGGERS]
+    for lg in (root, py_root, *library_loggers):
+        for h in list(lg.handlers):
+            if getattr(h, "_slop", False):
+                lg.removeHandler(h)
 
     if logs_dir is not None:
         try:
@@ -56,6 +62,8 @@ def setup_logging(logs_dir: Path | None, verbose: bool = False, debug: bool = Fa
             fh.setFormatter(fmt)
             fh._slop = True  # type: ignore[attr-defined]
             root.addHandler(fh)
+            for lg in library_loggers:
+                lg.addHandler(fh)  # library errors (with tracebacks) go to the log file
             _configured_file = logs_dir / "slop.log"
         except OSError:
             _configured_file = None
@@ -66,6 +74,14 @@ def setup_logging(logs_dir: Path | None, verbose: bool = False, debug: bool = Fa
         sh.setFormatter(fmt)
         sh._slop = True  # type: ignore[attr-defined]
         root.addHandler(sh)
+
+    if not debug:
+        # With no handler anywhere, a library's ERROR record (ADK logs every failed node with
+        # its traceback) falls through to logging.lastResort and prints to stderr, ahead of
+        # the one-line error the CLI shows. Tracebacks are for --debug only.
+        nh = logging.NullHandler()
+        nh._slop = True  # type: ignore[attr-defined]
+        py_root.addHandler(nh)
 
     # Third-party libraries are chatty at INFO; keep them quiet unless debugging.
     for noisy in ("httpx", "httpcore", "LiteLLM", "litellm", "google_adk", "urllib3"):

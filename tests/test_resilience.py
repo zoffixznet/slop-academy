@@ -141,3 +141,22 @@ class _Ctx:
 
     def __exit__(self, *exc):
         return False
+
+
+def test_library_errors_never_print_tracebacks_without_debug(tmp_path, capfd, monkeypatch):
+    import logging
+
+    from slop_academy.logs import setup_logging
+
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])  # as in the CLI: no handlers on the root logger
+    setup_logging(tmp_path, debug=False)
+    try:
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            logging.getLogger("google_adk.workflow").exception("Node execution failed")
+        assert "Traceback" not in capfd.readouterr().err
+        assert "Node execution failed" in (tmp_path / "slop.log").read_text(encoding="utf-8")
+    finally:
+        setup_logging(None)
