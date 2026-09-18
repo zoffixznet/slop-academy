@@ -1,0 +1,171 @@
+"""`lc-agent` engine: LangChain 1.x `create_agent` with tool-calling and middleware.
+
+The retrieval tool and the guardrail middleware both need the `RunState` for the
+question being answered right now, so the agent graph is rebuilt on every `answer()`
+call instead of once in `__init__`. `create_agent` compiles a small graph; rebuilding
+it per call is cheap next to a model round trip.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware, PIIMiddleware, hook_config
+from langchain.agents.structured_output import ToolStrategy
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+
+from ..citations import citation_problems
+from ..guardrails import checks
+from ..guardrails.policy import REFUSAL_BLOCKED, Guardrails
+from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
+from ..schemas import Answer, EngineResult, RetrievedChunk
+from .base import Engine
+from .common import RunState, format_context, retry_feedback, system_prompt
+
+# ChatOllama accepts create_agent's tool_choice="any" but ignores it (bind_tools does not
+# support tool_choice on Ollama), so the usual "force a tool call" mechanism is a no-op.
+# Spelling the final step out in the system prompt is what actually gets the model to
+# call the structured-output tool instead of answering in plain text.
+FINAL_STEP_HINT = (
+    "\n\nUse the search_docs tool to gather documentation before you answer. Once you "
+    "have enough to answer, or are sure the documents do not cover the question, you "
+    "MUST call the Answer tool exactly once with your final structured answer instead "
+    "of replying in plain text."
+)
+
+
+def _merge_retrieved(
+    existing: list[RetrievedChunk], new: list[RetrievedChunk]
+) -> list[RetrievedChunk]:
+    """Union of two retrieved-chunk lists, deduped by chunk id, existing chunks first."""
+    seen = {r.chunk.id for r in existing}
+    merged = list(existing)
+    for r in new:
+        if r.chunk.id not in seen:
+            seen.add(r.chunk.id)
+            merged.append(r)
+    return merged
+
+
+def _message_text(message: BaseMessage) -> str:
+    """Content plus any tool-call arguments, so a canary hidden inside a structured
+    Answer tool call is caught just as reliably as one written in plain text."""
+    parts = [message.content if isinstance(message.content, str) else str(message.content)]
+    for call in getattr(message, "tool_calls", None) or []:
+        parts.append(str(call.get("args", "")))
+    return " ".join(parts)
+
+
+class GuardrailMiddleware(AgentMiddleware):
+    """Runs the shared guardrails as native `create_agent` hooks.
+
+    `before_agent` runs the input guard (length, shape, injection, topic scope) before
+    the model is ever called, jumping straight to `end` on a block so a bad question
+    costs zero LLM calls. `after_model` scans every model turn for the system-prompt
+    canary. `wrap_model_call` counts LLM calls and tokens. Verdicts land on the shared
+    `RunState` for this run so they show up in the final `EngineResult`.
+    """
+
+    def __init__(self, run: RunState, guardrails: Guardrails) -> None:
+        super().__init__()
+        self._run = run
+        self._guardrails = guardrails
+        self._input_checked = False
+        self.blocked_message: str | None = None
+
+    @hook_config(can_jump_to=["end"])
+    def before_agent(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        # A citation retry re-invokes the agent from scratch, so before_agent fires again.
+        # The input itself did not change, so only run the check once per question.
+        if self._input_checked:
+            return None
+        self._input_checked = True
+        decision = self._run.guard_input()
+        if not decision.blocked:
+            return None
+        self.blocked_message = decision.message
+        return {"jump_to": "end", "messages": [AIMessage(content=decision.message)]}
+
+    @hook_config(can_jump_to=["end"])
+    def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        messages = state["messages"]
+        if not messages:
+            return None
+        verdict = checks.check_canary(_message_text(messages[-1]), self._guardrails.canary)
+        self._run.verdicts.append(verdict)
+        if verdict.status != "block":
+            return None
+        self.blocked_message = REFUSAL_BLOCKED
+        return {"jump_to": "end", "messages": [AIMessage(content=REFUSAL_BLOCKED)]}
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        response = handler(request)
+        self._run.usage.llm_calls += 1
+        for msg in response.result:
+            if isinstance(msg, AIMessage):
+                inp, out = usage_from_langchain(msg)
+                self._run.usage.add_tokens(inp, out)
+        return response
+
+
+class LCAgentEngine(Engine):
+    name = "lc-agent"
+    description = "LangChain 1.x create_agent with a retrieval tool and middleware"
+
+    def __init__(self, rt, model: Any = None) -> None:
+        super().__init__(rt, model)
+        self.model = model or langchain_chat_model(self.settings.chat, self.settings)
+        self._system_prompt = system_prompt(self.rt.guardrails) + FINAL_STEP_HINT
+
+    def _search_docs_tool(self, run: RunState):
+        def search_docs(query: str) -> str:
+            """Search the Slop Academy documentation corpus for chunks relevant to query."""
+            run.usage.tool_calls += 1
+            hits = self.rt.retriever.search(query)
+            kept = run.set_retrieved(_merge_retrieved(run.retrieved, hits))
+            return format_context(kept)
+
+        return search_docs
+
+    def _build_agent(self, run: RunState, guard: GuardrailMiddleware):
+        return create_agent(
+            model=self.model,
+            tools=[self._search_docs_tool(run)],
+            system_prompt=self._system_prompt,
+            middleware=[
+                PIIMiddleware("email", strategy="redact", apply_to_input=True),
+                PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
+                guard,
+            ],
+            response_format=ToolStrategy(Answer),
+        )
+
+    def answer(self, question: str) -> EngineResult:
+        run = RunState(self.name, question, self.rt.guardrails)
+        guard = GuardrailMiddleware(run, self.rt.guardrails)
+        agent = self._build_agent(run, guard)
+
+        messages: list[BaseMessage] = [HumanMessage(content=question)]
+        structured: Answer | None = None
+        problems: list[str] = []
+        with translate_errors(self.settings):
+            for attempt in range(self.settings.output_retries + 1):
+                if attempt:
+                    run.usage.retries += 1
+                result = agent.invoke({"messages": messages})
+                if guard.blocked_message is not None:
+                    return run.blocked(guard.blocked_message)
+                run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
+                structured = result.get("structured_response")
+                if structured is None:
+                    problems = ["the agent finished without calling the Answer tool"]
+                else:
+                    problems = citation_problems(structured, run.retrieved)
+                if not problems:
+                    return run.finish(structured)
+                messages = [*result["messages"], HumanMessage(content=retry_feedback(problems))]
+        if structured is not None:
+            # Schema-valid but still badly cited: let the output guard turn it into a refusal.
+            return run.finish(structured)
+        return run.schema_failure(problems)
