@@ -1,4 +1,4 @@
-{% from "macros.html" import state, verdict_list, trace, usage, failure %}
+{% from "macros.html" import state, verdict_list, trace, usage, failure, cite_chip, source_card %}
 {% set by_id = {} %}{% for h in r.retrieved %}{% set _ = by_id.update({h.chunk.id: h.chunk}) %}{% endfor %}
 <template data-slot="result">
 <article class="sheet" data-status="{{ r.status }}">
@@ -10,14 +10,11 @@
   {{ failure(r.error, None) }}
   {% else %}
   {% if r.status == "refused" %}<div class="callout" style="margin-bottom:.8rem"><strong>Refused:</strong> the retrieved documentation does not support an answer.</div>{% endif %}
-  {% if r.answer %}<div class="answer-text">{{ r.answer.answer|code }}{% for c in r.answer.citations %} <button class="cite" type="button" data-cite="{{ loop.index }}" aria-expanded="false" aria-controls="src-{{ loop.index }}" title="{{ c.chunk_id }}">{{ loop.index }}</button>{% endfor %}</div>{% endif %}
+  {% if r.answer %}<div class="answer-text">{{ r.answer.answer|code }}{% for c in r.answer.citations %} {{ cite_chip(loop.index, "src-" ~ loop.index, c.chunk_id) }}{% endfor %}</div>{% endif %}
   {% if r.answer and r.answer.citations %}
   <div class="sources">
     {% for c in r.answer.citations %}{% set ch = by_id.get(c.chunk_id) %}
-    <section class="source-card" id="src-{{ loop.index }}" hidden>
-      <header><span class="cite" aria-hidden="true">{{ loop.index }}</span>{% if ch %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ c.chunk_id }}</span>{% endif %}</header>
-      {% if ch %}<pre class="chunk-text">{{ highlight(ch.text, c.quote) }}</pre>{% else %}<p class="quote">"{{ c.quote }}"</p>{% endif %}
-    </section>
+    {{ source_card("src-" ~ loop.index, loop.index, ch, c.quote, c.chunk_id) }}
     {% endfor %}
   </div>
   {% endif %}

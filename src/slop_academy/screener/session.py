@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 from ..errors import SessionNotFound, SlopError
 from ..runtime import Runtime
+from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
 from . import progress
 from .graph import build_graph, session_config
 from .progress import ProgressStore, SessionInfo, TopicStats
@@ -28,17 +29,42 @@ class ScreenerError(SlopError):
 
 
 @dataclass(frozen=True)
+class GradeSource:
+    """A chunk the grade relies on: what a citation chip opens."""
+
+    n: int
+    chunk_id: str
+    quote: str = ""
+    source: str = ""
+    path: str = ""
+    heading: str = ""
+    url: str | None = None
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class GradePoint:
+    """A rubric point, and the number of the source that grounds it (None if unknown)."""
+
+    text: str
+    source: int | None = None
+
+
+@dataclass(frozen=True)
 class GradeFeedback:
     topic: str
     style: str
     prompt: str
     score: int
-    covered: list[str]
-    missed: list[str]
-    feedback: str
+    summary: str
+    covered: list[GradePoint]
+    missed: list[GradePoint]
+    notes: str  # the grader's longer reasoning
     model_answer: str
-    citations: list[dict] = field(default_factory=list)
+    sources: list[GradeSource] = field(default_factory=list)
+    answer_sources: list[int] = field(default_factory=list)  # sources behind the model answer
     follow_up: str | None = None
+    follow_up_answer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,17 +88,50 @@ class SessionSummary:
 
 
 def _grade_feedback(entry: dict) -> GradeFeedback:
+    """Read a graded entry from the checkpoint. Entries written before grades were structured
+    (rubric points as prose with inline chunk ids, the follow-up reply folded into the notes)
+    are converted on the way out, so old sessions render like new ones."""
+    if "sources" in entry:
+        sources = [GradeSource(**s) for s in entry["sources"]]
+        answer_sources = list(entry.get("answer_sources") or [])
+    else:
+        sources = [
+            GradeSource(
+                n=i,
+                chunk_id=c["chunk_id"],
+                quote=c.get("quote", ""),
+                source=c.get("source", ""),
+                path=c.get("path", ""),
+                heading=c.get("heading", ""),
+                url=c.get("url"),
+            )
+            for i, c in enumerate(entry.get("citations") or [], start=1)
+        ]
+        answer_sources = [s.n for s in sources]
+    by_chunk = {s.chunk_id: s.n for s in sources}
+    known = set(by_chunk)
+
+    def point(p: dict | str) -> GradePoint:
+        if isinstance(p, dict):
+            return GradePoint(text=scrub_chunk_ids(p["point"], known), source=p.get("source"))
+        ids = [i for i in chunk_ids_in(p) if i in by_chunk]
+        return GradePoint(text=scrub_chunk_ids(p, known), source=by_chunk[ids[0]] if ids else None)
+
+    notes, folded_reply = split_notes(entry.get("feedback", ""), entry.get("follow_up"), known)
     return GradeFeedback(
         topic=entry["topic"],
         style=entry["style"],
         prompt=entry["prompt"],
         score=entry["score"],
-        covered=entry["covered"],
-        missed=entry["missed"],
-        feedback=entry["feedback"],
-        model_answer=entry["model_answer"],
-        citations=entry.get("citations") or [],
+        summary=scrub_chunk_ids(entry.get("summary") or "", known) or first_sentences(notes),
+        covered=[point(p) for p in entry.get("covered") or []],
+        missed=[point(p) for p in entry.get("missed") or []],
+        notes=notes,
+        model_answer=tidy_fences(scrub_chunk_ids(entry.get("model_answer", ""), known)),
+        sources=sources,
+        answer_sources=answer_sources,
         follow_up=entry.get("follow_up"),
+        follow_up_answer=entry.get("follow_up_answer") or folded_reply,
     )
 
 
@@ -284,12 +343,12 @@ def run_interactive(
         try:
             pending = session.pending(sid)
             while isinstance(pending, PendingPrompt):
-                output_fn(_render_prompt(pending))
+                output_fn(render_prompt(pending))
                 text = input_fn("your answer> ")
                 pending = session.answer(sid, text)
         except KeyboardInterrupt:
             return InteractiveOutcome(session_id=sid, summary=None, paused=True)
-        output_fn(_render_summary(pending))
+        output_fn(render_summary(pending))
         return InteractiveOutcome(session_id=sid, summary=pending, paused=False)
 
 
@@ -322,10 +381,45 @@ def run_scripted(
         return pending
 
 
-def _render_prompt(p: PendingPrompt) -> str:
+def render_grade(g: GradeFeedback, show_follow_up: bool = True) -> str:
+    """A grade as plain text, in the same order as the web feedback card: score and verdict,
+    covered and missed points with [n] source markers, the follow-up, the sources, and the
+    grader's notes last."""
+
+    def ref(n: int | None) -> str:
+        return f" [{n}]" if n else ""
+
+    lines = [f"score: {g.score}/5  {g.summary}".rstrip(), ""]
+    lines.append("covered:")
+    lines += [f"  + {p.text}{ref(p.source)}" for p in g.covered] or ["  (nothing yet)"]
+    lines.append("missed:")
+    lines += [f"  - {p.text}{ref(p.source)}" for p in g.missed] or ["  (nothing)"]
+    if show_follow_up and g.follow_up:
+        lines += ["", f"follow-up: {g.follow_up}"]
+        if g.follow_up_answer:
+            lines.append(f"your reply: {g.follow_up_answer}")
+    if g.model_answer:
+        refs = "".join(ref(n) for n in g.answer_sources)
+        lines += ["", f"model answer: {g.model_answer}{refs}"]
+    if g.sources:
+        lines += ["", "sources:"]
+        for s in g.sources:
+            where = f"{s.source}:{s.path}" if s.source else s.chunk_id
+            heading = f" > {s.heading}" if s.heading else ""
+            lines.append(f"  [{s.n}] {where}{heading}")
+            if s.quote:
+                lines.append(f'      "{s.quote}"')
+    if g.notes:
+        lines += ["", f"grader notes: {g.notes}"]
+    return "\n".join(lines)
+
+
+def render_prompt(p: PendingPrompt) -> str:
     lines = []
-    if p.previous is not None:
-        lines.append(f"score: {p.previous.score}/5 - {p.previous.feedback}")
+    # A grade is shown once: before its follow-up question if it has one, otherwise before
+    # the next question.
+    if p.previous is not None and (p.kind == "follow_up" or not p.previous.follow_up):
+        lines.append(render_grade(p.previous, show_follow_up=False))
         lines.append("")
     label = (
         "follow-up"
@@ -337,8 +431,12 @@ def _render_prompt(p: PendingPrompt) -> str:
     return "\n".join(lines)
 
 
-def _render_summary(s: SessionSummary) -> str:
-    lines = [f"session complete: {len(s.questions)} question(s)"]
+def render_summary(s: SessionSummary) -> str:
+    lines = []
+    if s.questions and not s.questions[-1].follow_up:
+        # The last grade has not been shown yet (a grade with a follow-up was shown before it).
+        lines += [render_grade(s.questions[-1]), ""]
+    lines.append(f"session complete: {len(s.questions)} question(s)")
     if s.mean_score is not None:
         lines.append(f"mean score: {s.mean_score:.1f}/5")
     for q in s.questions:

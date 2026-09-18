@@ -77,7 +77,7 @@ function wireTabs(root) {
   }));
 }
 
-function wireCitations(root) {
+function wireCitations(root, openFirst = true) {
   $$("button.cite[data-cite]", root).forEach((btn) => {
     const card = document.getElementById(btn.getAttribute("aria-controls"));
     if (!card) return;
@@ -94,7 +94,7 @@ function wireCitations(root) {
     btn.addEventListener("mouseenter", () => show(true));
   });
   const first = $("button.cite[data-cite]", root);
-  if (first) first.click();
+  if (first && openFirst) first.click();
 }
 
 function fill(html) {
@@ -194,6 +194,7 @@ function initCompare() {
 
 // --- Screener ---------------------------------------------------------------------------------
 function initScreener() {
+  $$("[data-feedback]").forEach((card) => wireCitations(card, false));
   const start = $("#start-form");
   if (start) {
     start.addEventListener("submit", async (ev) => {

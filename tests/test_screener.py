@@ -50,6 +50,10 @@ class DocGroundedChat(FakeMessagesListChatModel):
     bad_rubric_first: bool = False
     bad_rubric_always: bool = False
     interrupt_grade: bool = False
+    # Scripted grade payloads, used in order before falling back to the default grade.
+    # "{id}" in any string is replaced with the chunk id the prompt grounds in.
+    grades: list = Field(default_factory=list)
+    rubric_points: list = Field(default_factory=lambda: ["a key point"])
     calls: int = 0
     seen: list = Field(default_factory=list)
 
@@ -69,12 +73,18 @@ class DocGroundedChat(FakeMessagesListChatModel):
                     "topic": "placeholder",
                     "style": "technical",
                     "prompt": "Tell me about this topic.",
-                    "rubric": [{"point": "a key point", "chunk_id": "nope" if bad else chunk_id}],
+                    "rubric": [
+                        {"point": point, "chunk_id": "nope" if bad else chunk_id}
+                        for point in self.rubric_points
+                    ],
                 }
+            elif self.grades:
+                payload = json.loads(json.dumps(self.grades.pop(0)).replace("{id}", chunk_id))
             else:
                 payload = {
                     "score": self.score,
-                    "covered": ["a key point"],
+                    "summary": "Solid, specific answer.",
+                    "covered": [1],
                     "missed": [],
                     "feedback": "solid, specific answer",
                     "model_answer": "a concise correct answer",
@@ -283,3 +293,82 @@ def test_a_rubric_never_grounded_after_retries_is_a_structured_failure(runtime):
             session.pending(sid)
     finally:
         session.close()
+
+
+# -- readable grades -------------------------------------------------------------------------
+
+
+def _chunk_text(runtime, chunk_id):
+    return next(c.text for c in runtime.store.all_chunks() if c.id == chunk_id)
+
+
+def test_grade_points_resolve_to_rubric_text_and_sources(runtime):
+    """Rubric points come back by number and turn into bullets with a source number; ids in
+    the prose are scrubbed, a follow-up pasted into the notes is dropped, and a grade that
+    names a point in both lists is sent back once."""
+    confused = {
+        "score": 3,
+        "summary": "Good start (chunk_id: {id}). Needs testing detail. More words here.",
+        "covered": [1, 2],
+        "missed": [2, 9],
+        "feedback": "Covers the agent setup (chunk_id: {id}).\n\nFollow-up question: How?",
+        "model_answer": "Use TestModel.```",
+        "citations": [],
+        "follow_up": "How did you test it?",
+    }
+    fixed = {**confused, "covered": [1], "missed": []}  # point 2 left out: counts as missed
+    model = DocGroundedChat(
+        grades=[confused, fixed], rubric_points=["names the Agent class", "tests with TestModel"]
+    )
+    summary = run_scripted(
+        runtime, answers=["I built an agent.", "With TestModel."], questions=1, model=model
+    )
+    g = summary.questions[0]
+    assert model.calls == 3  # question, rejected grade, fixed grade
+    retry = model.seen[-1][-1].content
+    assert "in both covered and missed" in retry and "[9] do not exist" in retry
+    assert [p.text for p in g.covered] == ["names the Agent class"]
+    assert [p.text for p in g.missed] == ["tests with TestModel"]
+    assert g.covered[0].source == 1 and g.missed[0].source == 1
+    assert g.sources[0].text == _chunk_text(runtime, g.sources[0].chunk_id)
+    assert g.summary == "Good start. Needs testing detail."
+    assert g.notes == "Covers the agent setup."
+    assert g.follow_up == "How did you test it?" and g.follow_up_answer == "With TestModel."
+    assert g.model_answer == "Use TestModel."
+
+
+def test_old_style_grade_entries_render_like_new_ones():
+    from slop_academy.screener.session import _grade_feedback, render_grade
+
+    entry = {
+        "topic": "pydantic-ai",
+        "style": "recruiter",
+        "prompt": "Tell me about an agent you built.",
+        "score": 3,
+        "covered": ["Agent bundles a model and tools (chunk_id: d6472adcd995)"],
+        "missed": ["Tests with TestModel (chunk_id: b60a4f35ff10)."],
+        "feedback": "Concrete but thin on testing — see (chunk_id: b60a4f35ff10). "
+        "It covers two points.\n\nFollow-up: How did you test it?\nCandidate: With TestModel.",
+        "model_answer": "Use TestModel.",
+        "citations": [
+            {
+                "chunk_id": "b60a4f35ff10",
+                "quote": "TestModel",
+                "source": "pydantic-ai",
+                "path": "testing.md",
+                "heading": "Testing",
+                "url": None,
+            }
+        ],
+        "follow_up": "How did you test it?",
+    }
+    g = _grade_feedback(entry)
+    assert g.covered[0].text == "Agent bundles a model and tools" and g.covered[0].source is None
+    assert g.missed[0].text == "Tests with TestModel." and g.missed[0].source == 1
+    assert g.notes == "Concrete but thin on testing — see. It covers two points."
+    assert g.summary == "Concrete but thin on testing — see. It covers two points."
+    assert g.follow_up_answer == "With TestModel."
+    text = render_grade(g)
+    assert "chunk_id" not in text and "d6472adcd995" not in text
+    assert "score: 3/5" in text and "  - Tests with TestModel. [1]" in text
+    assert "follow-up: How did you test it?" in text and "[1] pydantic-ai:testing.md" in text

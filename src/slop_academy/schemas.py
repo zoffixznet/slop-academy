@@ -119,10 +119,15 @@ class Question(BaseModel):
 
 
 class Grade(BaseModel):
+    """The grader's structured verdict. Rubric points are referenced by their number in the
+    question's rubric, so the points (and the chunks that ground them) stay structured instead
+    of being retyped, chunk ids and all, into prose."""
+
     score: int = Field(ge=0, le=5, description="0 (nothing useful) to 5 (complete and precise)")
-    covered: list[str] = Field(default_factory=list, description="rubric points the answer hit")
-    missed: list[str] = Field(default_factory=list, description="rubric points the answer missed")
-    feedback: str = Field(description="two or three sentences of direct feedback")
+    summary: str = Field(description="the verdict in one or two short sentences")
+    covered: list[int] = Field(description="numbers of the rubric points the answer covered")
+    missed: list[int] = Field(description="numbers of the rubric points the answer missed")
+    feedback: str = Field(description="grader notes: why this score, in a few sentences")
     model_answer: str = Field(description="a concise strong answer grounded in the docs")
     citations: list[Citation] = Field(default_factory=list)
     follow_up: str | None = Field(default=None, description="one probing follow-up question")

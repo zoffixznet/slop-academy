@@ -28,6 +28,14 @@ from ..llm import langchain_chat_model, translate_errors
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import Grade, Question, RetrievedChunk
+from ..text import (
+    chunk_ids_in,
+    clean_notes,
+    first_sentences,
+    scrub_chunk_ids,
+    split_notes,
+    tidy_fences,
+)
 from . import progress
 from .topics import get_topic
 
@@ -113,18 +121,20 @@ def _question_system_prompt(topic: str, style: str, context: str) -> str:
 
 def _grade_system_prompt(topic: str, style: str, question: Question, context: str) -> str:
     rule = _RECRUITER_GRADE_RULE if style == "recruiter" else _TECHNICAL_GRADE_RULE
-    rubric = "\n".join(f"- {p.point} (chunk_id: {p.chunk_id})" for p in question.rubric)
+    rubric = "\n".join(f"{i}. {p.point}" for i, p in enumerate(question.rubric, start=1))
     return (
         "You are grading a candidate's answer in a mock screening interview for AI "
         "engineering.\n"
         f"Topic: {topic}. Style: {style}. Question asked: {question.prompt}\n\n"
-        f"Rubric, what a strong answer covers:\n{rubric}\n\n"
+        f"Rubric, what a strong answer covers (numbered):\n{rubric}\n\n"
         f"{rule}\n\n"
-        "Score from 0 (nothing useful) to 5 (complete and precise). List which rubric points "
-        "the answer covered and which it missed, using the rubric point text. Ground your "
-        "feedback and model answer in the documents below and cite the chunk ids you rely on "
-        "with a short verbatim quote. If one more question would meaningfully probe a gap, set "
-        "follow_up to that question; otherwise leave it null.\n\n"
+        "Score from 0 (nothing useful) to 5 (complete and precise). Put the verdict in summary: "
+        "one or two short sentences to the candidate. Put the number of every rubric point in "
+        "exactly one of covered or missed. Put your reasoning for the score in feedback, in a "
+        "few sentences of plain prose with no document ids. Ground the model answer in the "
+        "documents below, and list the documents you rely on in citations, each with its id "
+        "and a short verbatim quote. If one more question would meaningfully probe a gap, put "
+        "that question in follow_up and nowhere else; otherwise leave follow_up null.\n\n"
         f"{context}"
     )
 
@@ -184,6 +194,39 @@ def _invalid_grade_citations(grade: Grade, retrieved: list[RetrievedChunk]) -> l
     return problems
 
 
+def _invalid_rubric_numbers(grade: Grade, points: int) -> list[str]:
+    problems = []
+    listed = [*grade.covered, *grade.missed]
+    unknown = sorted({n for n in listed if not 1 <= n <= points})
+    if unknown:
+        problems.append(
+            f"rubric point numbers {unknown} do not exist; the rubric has points 1 to {points}"
+        )
+    both = sorted(set(grade.covered) & set(grade.missed))
+    if both:
+        problems.append(f"rubric points {both} are in both covered and missed; pick one")
+    return problems
+
+
+def _tidy_grade(grade: Grade, points: int, known_ids: set[str]) -> Grade:
+    """The grade as stored: each rubric point in exactly one list (a point the grader left out,
+    or put in both, counts as missed), and prose without raw chunk ids or stray fences."""
+    covered = sorted({n for n in grade.covered if 1 <= n <= points} - set(grade.missed))
+    notes = clean_notes(grade.feedback, grade.follow_up, known_ids)
+    summary = first_sentences(scrub_chunk_ids(grade.summary, known_ids)) or first_sentences(notes)
+    follow_up = (grade.follow_up or "").strip() or None
+    return grade.model_copy(
+        update={
+            "covered": covered,
+            "missed": [n for n in range(1, points + 1) if n not in covered],
+            "summary": summary,
+            "feedback": notes,
+            "model_answer": tidy_fences(scrub_chunk_ids(grade.model_answer, known_ids)),
+            "follow_up": follow_up,
+        }
+    )
+
+
 def _structured_call(
     chat: Any,
     schema: type[BaseModel],
@@ -229,33 +272,76 @@ def _structured_call(
 
 
 def _feedback_entry(state: ScreenerState) -> dict:
-    """The graded question as the candidate sees it, with each citation's source attached."""
+    """The graded question as the candidate sees it. Rubric points and the grader's citations
+    point into one numbered list of sources (the chunk, its location, and the quote to
+    highlight), so every screen can show them as citation chips instead of raw ids."""
     grade_d = state["grade"]
     chunks = {r["chunk"]["id"]: r["chunk"] for r in state.get("retrieved", [])}
-    citations = []
-    for c in grade_d.get("citations") or []:
-        chunk = chunks.get(c["chunk_id"], {})
-        citations.append(
+    rubric = state["question"].get("rubric") or []
+    sources: list[dict] = []
+
+    def source_no(chunk_id: str, quote: str = "") -> int | None:
+        for s in sources:
+            if s["chunk_id"] == chunk_id:
+                s["quote"] = s["quote"] or quote
+                return s["n"]
+        chunk = chunks.get(chunk_id)
+        if chunk is None:
+            return None
+        sources.append(
             {
-                "chunk_id": c["chunk_id"],
-                "quote": c["quote"],
+                "n": len(sources) + 1,
+                "chunk_id": chunk_id,
+                "quote": quote,
                 "source": chunk.get("source", ""),
                 "path": chunk.get("path", ""),
                 "heading": chunk.get("heading", ""),
                 "url": chunk.get("url"),
+                "text": chunk.get("text", ""),
             }
         )
+        return sources[-1]["n"]
+
+    def points(items: list) -> list[dict]:
+        out = []
+        for item in items:
+            if isinstance(item, int) and 1 <= item <= len(rubric):
+                p = rubric[item - 1]
+                out.append({"point": p["point"], "source": source_no(p["chunk_id"])})
+            elif isinstance(item, str):  # grades stored before rubric points were numbered
+                ids = chunk_ids_in(item)
+                out.append(
+                    {
+                        "point": scrub_chunk_ids(item, set(chunks)),
+                        "source": source_no(ids[0]) if ids else None,
+                    }
+                )
+        return out
+
+    covered = points(grade_d.get("covered") or [])
+    missed = points(grade_d.get("missed") or [])
+    answer_sources = [
+        n
+        for c in grade_d.get("citations") or []
+        if (n := source_no(c["chunk_id"], c.get("quote", ""))) is not None
+    ]
+    notes, folded_reply = split_notes(
+        grade_d.get("feedback", ""), grade_d.get("follow_up"), set(chunks)
+    )
     return {
         "topic": state["topic"],
         "style": state["style"],
         "prompt": state["question"]["prompt"],
         "score": grade_d["score"],
-        "covered": grade_d["covered"],
-        "missed": grade_d["missed"],
-        "feedback": grade_d["feedback"],
+        "summary": grade_d.get("summary") or first_sentences(notes),
+        "covered": covered,
+        "missed": missed,
+        "feedback": notes,
         "model_answer": grade_d["model_answer"],
-        "citations": citations,
+        "sources": sources,
+        "answer_sources": answer_sources,
         "follow_up": grade_d.get("follow_up"),
+        "follow_up_answer": grade_d.get("follow_up_answer") or folded_reply,
     }
 
 
@@ -337,7 +423,10 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
                 chat,
                 Grade,
                 [SystemMessage(system), HumanMessage(human)],
-                lambda g: _invalid_grade_citations(g, retrieved),
+                lambda g: [
+                    *_invalid_grade_citations(g, retrieved),
+                    *_invalid_rubric_numbers(g, len(question.rubric)),
+                ],
                 settings.output_retries,
             )
         # After the retries, drop citations that name an unknown chunk or misquote one.
@@ -350,6 +439,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         dropped = len(grade_obj.citations) - len(kept)
         if dropped:
             grade_obj = grade_obj.model_copy(update={"citations": kept})
+        grade_obj = _tidy_grade(grade_obj, len(question.rubric), set(by_id))
         log_event(
             log,
             "screener.grade",
@@ -382,12 +472,9 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
 
     def fold_follow_up(state: ScreenerState) -> dict:
         # Keep the follow-up round cheap: no second grading call, just redact the reply and
-        # fold it into the feedback the candidate already earned on the main question.
+        # keep it next to the follow-up question on the grade the candidate already earned.
         redacted, _ = check_pii(state["follow_up_answer"], "input")
-        grade_d = dict(state["grade"])
-        grade_d["feedback"] = (
-            f"{grade_d['feedback']}\n\nFollow-up: {grade_d['follow_up']}\nCandidate: {redacted}"
-        )
+        grade_d = {**state["grade"], "follow_up_answer": redacted}
         log_event(log, "screener.follow_up", topic=state["topic"])
         return {"grade": grade_d}
 

@@ -1,17 +1,19 @@
-{% extends "base.html" %}{% from "macros.html" import failure %}
+{% extends "base.html" %}{% from "macros.html" import failure, cite_chip, source_card %}
 {% block title %}Screener - Slop Academy{% endblock %}
-{% macro feedback(g) %}
-<section class="sheet" data-feedback>
-  <div class="grade">
+{% macro feedback(g, key, show_follow_up=true) %}
+<section class="sheet feedback" data-feedback>
+  <div class="verdict">
     <div class="bigscore" aria-label="score {{ g.score }} of 5">{{ g.score }}<small>/5</small></div>
-    <div class="rich"><p>{{ g.feedback|code }}</p>
-      <div class="pts"><div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li class="rich">{{ p|code }}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
-      <div class="miss"><h3>Missed</h3><ul>{% for p in g.missed %}<li class="rich">{{ p|code }}</li>{% else %}<li>Nothing missed.</li>{% endfor %}</ul></div></div>
-    </div>
+    <p class="summary rich" data-verdict>{{ g.summary|code }}</p>
   </div>
-  <details style="margin-top:.8rem"><summary><strong>Model answer</strong></summary><p class="rich" style="margin-top:.5rem">{{ g.model_answer|code }}</p>
-  {% if g.citations %}<ul class="list small">{% for c in g.citations %}<li><span class="cite">{{ loop.index }}</span> <strong>{{ c.source }}</strong> <span class="mono">{{ c.path }}</span>{% if c.url %} <a href="{{ c.url }}" target="_blank" rel="noopener">source</a>{% endif %}<div class="quote">"{{ c.quote }}"</div></li>{% endfor %}</ul>{% endif %}</details>
-  {% if g.follow_up %}<p class="small" style="margin:.6rem 0 0"><strong>Follow-up:</strong> {{ g.follow_up }}</p>{% endif %}
+  <div class="pts">
+    <div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li class="rich">{{ p.text|code }}{% if p.source %} {{ cite_chip(p.source, key ~ "-src-" ~ p.source, "Show the source") }}{% endif %}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
+    <div class="miss"><h3>Missed</h3><ul>{% for p in g.missed %}<li class="rich">{{ p.text|code }}{% if p.source %} {{ cite_chip(p.source, key ~ "-src-" ~ p.source, "Show the source") }}{% endif %}</li>{% else %}<li>Nothing missed.</li>{% endfor %}</ul></div>
+  </div>
+  {% if g.sources %}<div class="sources">{% for s in g.sources %}{{ source_card(key ~ "-src-" ~ s.n, s.n, s, s.quote, s.chunk_id) }}{% endfor %}</div>{% endif %}
+  {% if show_follow_up and g.follow_up %}<div class="followup" data-follow-up><h3>Follow-up question</h3><p>{{ g.follow_up }}</p>{% if g.follow_up_answer %}<p class="small"><strong>Your reply:</strong> {{ g.follow_up_answer }}</p>{% endif %}</div>{% endif %}
+  <details class="more"><summary>Model answer</summary><div class="rich">{{ g.model_answer|code }}{% for n in g.answer_sources %} {{ cite_chip(n, key ~ "-src-" ~ n, "Show the source") }}{% endfor %}</div></details>
+  {% if g.notes %}<details class="more" data-notes><summary>Grader notes</summary><div class="rich">{{ g.notes|code }}</div></details>{% endif %}
 </section>
 {% endmacro %}
 {% macro qcard(topic, style, prompt, label) %}
@@ -33,9 +35,9 @@
   {% if not view %}
     <div class="empty"><h2>Pick a session or start one</h2><p>A session asks a few questions in a row. Type your answer the way you would say it in a screen; the grade lists what you covered and what you missed.</p></div>
   {% else %}
-    {% for g in view.history %}{{ qcard(g.topic, g.style, g.prompt, "question " ~ loop.index) }}{{ feedback(g) }}{% endfor %}
+    {% for g in view.history %}{{ qcard(g.topic, g.style, g.prompt, "question " ~ loop.index) }}{{ feedback(g, "fb" ~ loop.index) }}{% endfor %}
     {% if view.pending %}{% set p = view.pending %}
-      {% if p.kind == "follow_up" and p.previous %}{{ qcard(p.previous.topic, p.previous.style, p.previous.prompt, "question " ~ p.question_index) }}{{ feedback(p.previous) }}{% endif %}
+      {% if p.kind == "follow_up" and p.previous %}{{ qcard(p.previous.topic, p.previous.style, p.previous.prompt, "question " ~ p.question_index) }}{{ feedback(p.previous, "fb-now", show_follow_up=false) }}{% endif %}
       {{ qcard(p.topic, p.style, p.prompt, "follow-up" if p.kind == "follow_up" else "question " ~ p.question_index ~ " of " ~ p.questions_target) }}
       <form id="answer-form" class="answer-box" data-session="{{ session_id }}"{% if running %} hidden{% endif %}>
         <label for="answer" class="hint">Your answer</label>
@@ -44,7 +46,7 @@
       </form>
     {% elif view.summary %}
       <section class="sheet" data-summary><h2>Session complete</h2><p class="bigscore">{{ "%.1f"|format(view.summary.mean_score or 0) }}<small>/5 mean</small></p>
-      <ul>{% for q in view.summary.questions %}<li>{{ q.score }}/5 <strong>{{ q.topic }}</strong>: {{ q.prompt }}</li>{% endfor %}</ul>
+      <ul class="recap">{% for q in view.summary.questions %}<li><strong>{{ q.score }}/5 {{ q.topic }}</strong>: {{ q.prompt }}{% if q.summary %}<div class="small">{{ q.summary|code }}</div>{% endif %}</li>{% endfor %}</ul>
       <p><a href="/progress">See your progress by topic</a></p></section>
     {% elif not running %}
       <div class="empty"><h2>No question yet</h2><p>The first question is generated from the docs for your weakest topic.</p><button class="btn" type="button" data-start-session="{{ session_id }}">Ask the first question</button></div>

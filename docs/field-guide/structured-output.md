@@ -154,6 +154,19 @@ citations while still looking clean in the code.
   separately from schema validity everywhere; `src/slop_academy/evals/evaluators.py`'s `StructureChecks`
   reports `schema_valid` and `citations_valid` as two different assertions for exactly this
   reason.
+- **Anything you ask for as prose comes back as prose.** The screener's `Grade` used to take
+  covered and missed points as free text, with the rubric shown to the grader as
+  `point (chunk_id: ...)`. A small model copied those ids into its points and notes, wrote
+  one long paragraph, and repeated its follow-up question inside it. The fix was more
+  structure, not more prompt: rubric points are referenced by number (`covered: list[int]`,
+  checked against the rubric and retried like any citation problem), the verdict has its
+  own short `summary` field, and the chunks behind each point are resolved in code.
+  `src/slop_academy/text.py` still scrubs raw ids out of whatever prose remains.
+- **Free-text fields need their own clean-up.** A schema-valid `answer` string can still end
+  with an unmatched ```` ``` ````. `tidy_fences()` in `src/slop_academy/text.py` drops a stray
+  trailing fence and closes an unclosed block without touching well-formed code; every
+  engine calls it in `RunState.finish()`, and the CLI and web app apply it again when they
+  display text (it is idempotent), so older saved results render the same way.
 
 ## Questions you should be able to answer
 

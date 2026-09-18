@@ -104,9 +104,11 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 - **Compare**: one question through several engines, one after another. Columns fill in as each
   engine finishes; chunks every engine cited, the fewest LLM calls and the fastest answer are
   marked.
-- **Screener**: question cards, a multi-line answer box (Ctrl+Enter submits), graded feedback
-  with covered and missed points, a model answer with citations, and follow-ups. Sessions are
-  listed for resuming; reloading mid-session picks up from the checkpoint.
+- **Screener**: question cards, a multi-line answer box (Ctrl+Enter submits), and a feedback
+  card per answer: the score with a one-line verdict, covered and missed rubric points with
+  citation chips that open the cited docs, the follow-up question on its own, and the model
+  answer and grader notes folded away. Sessions are listed for resuming; reloading
+  mid-session picks up from the checkpoint.
 - **Progress**: mean score per topic, the weak spots, and the trend across sessions.
 - **Evals**: the reports under the data dir, a comparison table across engines and model
   configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
@@ -361,4 +363,4 @@ resume, runs a two-case eval, and checks the models are fully on the GPU and ins
   concurrent use.
 - With the judge set to the same model as the engines, faithfulness and coverage scores are
   optimistic.
-- The screener grades a follow-up answer into the feedback text but does not rescore it.
+- The screener records your reply to a follow-up question alongside the grade but does not rescore it.

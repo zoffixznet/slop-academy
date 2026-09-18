@@ -130,6 +130,14 @@ def test_screener_scripted_session_with_resume(ingested, tmp_path):
     assert done["session_id"] == sid and done["status"] == "complete"
     assert len(done["questions"]) == 2
     assert all(0 <= q["score"] <= 5 for q in done["questions"])
+    # Grades are structured: a short verdict, rubric points pointing at numbered sources, and
+    # no raw chunk ids left in the prose a person reads.
+    for q in done["questions"]:
+        assert q["summary"] and q["covered"] + q["missed"]
+        numbers = {s["n"] for s in q["sources"]}
+        assert all(p["source"] in numbers for p in q["covered"] + q["missed"] if p["source"])
+        prose = " ".join([q["summary"], q["notes"], *(p["text"] for p in q["covered"])])
+        assert "chunk_id" not in prose
 
     progress = slop_json(ingested, "progress", "--json")
     attempted = [t for t, s in progress["topics"].items() if s and s["attempts"]]

@@ -9,6 +9,7 @@ from typing import Any
 from markupsafe import Markup, escape
 
 from ..schemas import EngineResult
+from ..text import tidy_fences
 
 _WORD = re.compile(r"\w+", re.UNICODE)
 
@@ -31,10 +32,22 @@ def highlight(text: str, quote: str) -> Markup:
     )
 
 
+_FENCED = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n`]*\n(.*?)\n {0,3}\1[`~]*[ \t]*$", re.M | re.S)
+
+
 def inline_code(text: str | None) -> Markup:
-    """Escape model-written text and render its `backtick` spans as <code>."""
-    escaped = str(escape(text or ""))
-    return Markup(re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped))
+    """Escape model-written text (fences tidied first) and render its fenced blocks as <pre>
+    and its `backtick` spans as <code>."""
+    escaped = str(escape(tidy_fences(text or "")))
+    blocks: list[str] = []
+
+    def stash(m: re.Match) -> str:
+        blocks.append(f'<pre class="codeblock"><code>{m.group(2)}</code></pre>')
+        return f"\x00{len(blocks) - 1}\x00"
+
+    escaped = _FENCED.sub(stash, escaped)
+    escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
+    return Markup(re.sub(r"\x00(\d+)\x00", lambda m: blocks[int(m.group(1))], escaped))
 
 
 def verdict_counts(result: EngineResult) -> dict[str, int]:

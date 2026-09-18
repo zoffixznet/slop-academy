@@ -27,3 +27,13 @@
 <div class="callout block" role="alert"><strong>{{ message }}</strong>
 {% if fix %}<div class="fix small">Fix it with:<pre><code>{{ fix }}</code></pre></div>{% endif %}</div>
 {% endmacro %}
+
+{# A citation chip and the source card it opens (wired up by wireCitations in app.js). #}
+{% macro cite_chip(n, card_id, title) %}<button class="cite" type="button" data-cite="{{ n }}" aria-expanded="false" aria-controls="{{ card_id }}" title="{{ title }}">{{ n }}</button>{% endmacro %}
+
+{% macro source_card(card_id, n, ch, quote, chunk_id) %}
+<section class="source-card" id="{{ card_id }}" hidden>
+  <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
+  {% if ch and ch.text %}<pre class="chunk-text">{{ highlight(ch.text, quote) }}</pre>{% elif quote %}<p class="quote">"{{ quote }}"</p>{% endif %}
+</section>
+{% endmacro %}

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from ..guardrails.policy import Decision, Guardrails
 from ..logs import get_logger, log_event
 from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, Usage
+from ..text import tidy_fences
 
 log = get_logger("engine")
 
@@ -122,9 +123,13 @@ class RunState:
         return self._result("error", None, error=error)
 
     def finish(self, answer: Answer) -> EngineResult:
-        """Run the output guard on a schema-valid answer and build the result."""
+        """Tidy the answer text, run the output guard on it and build the result. Every engine
+        ends here, so they all hand back the same clean text."""
         self.step("output_guard")
         self.verdicts.append(GuardVerdict(check="schema", stage="output", status="pass"))
+        tidy = tidy_fences(answer.answer)
+        if tidy != answer.answer:
+            answer = answer.model_copy(update={"answer": tidy})
         out = self.guardrails.check_output(answer, self.retrieved, self.top_dense)
         self.verdicts.extend(out.verdicts)
         if out.blocked:

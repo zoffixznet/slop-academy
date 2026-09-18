@@ -222,9 +222,10 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     }
     grade = {
         "score": 4,
-        "covered": ["interrupt() pauses"],
+        "summary": "Solid and specific.",
+        "covered": [1],
         "missed": [],
-        "feedback": "Solid.",
+        "feedback": f"Solid (chunk_id: {top.id}).",
         "model_answer": "Use interrupt() and Command(resume=...).",
         "citations": [{"chunk_id": top.id, "quote": " ".join(top.text.split()[:5])}],
         "follow_up": None,
@@ -249,6 +250,11 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     assert wait(client, answered["job"]["id"])["status"] == "done"
     page = client.get(f"/screener/{sid}").text
     assert "Session complete" in page and "4<small>/5</small>" in page
+    # The feedback card: verdict next to the score, rubric points with citation chips that
+    # open the cited chunk, grader notes collapsed, and no raw chunk ids anywhere in the prose.
+    assert "Solid and specific." in page and '<details class="more" data-notes>' in page
+    assert 'aria-controls="fb1-src-1"' in page and 'id="fb1-src-1"' in page
+    assert "<mark>" in page and "chunk_id" not in page
     assert (
         client.post(f"/api/screener/sessions/{sid}/answer", json={"text": "again"}).status_code
         == 409

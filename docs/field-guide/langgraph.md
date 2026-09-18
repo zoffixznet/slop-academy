@@ -145,7 +145,8 @@ from a list of answers, no human involved, for `--answers-file` and for tests.
 `with_structured_output(schema, method="json_schema", include_raw=True)` plus bounded,
 feedback-fed retry shape used everywhere else in this codebase, validating that every rubric
 point's `chunk_id` and every grading citation actually comes from the retrieved chunks
-(`_invalid_rubric_points`, `_invalid_grade_citations`). The candidate's typed answer is
+(`_invalid_rubric_points`, `_invalid_grade_citations`), and that the grade's covered and
+missed rubric point numbers exist and do not overlap (`_invalid_rubric_numbers`). The candidate's typed answer is
 redacted for PII (`check_pii`, from `guardrails/checks.py`) before it ever reaches a grading
 prompt, the same treatment any other untrusted input gets.
 
@@ -205,9 +206,9 @@ question at a time.
   only `next` is set it calls `graph.invoke(None, config)`, the LangGraph way to continue from
   the last checkpoint, which re-runs the cut-off node. `answer()` refuses to send
   `Command(resume=...)` unless an interrupt is actually pending.
-- **The follow-up round skips a second grading call by design.** `fold_follow_up()` folds
-  the candidate's follow-up reply directly into the existing grade's feedback text rather
-  than issuing another structured `Grade` call, keeping the follow-up round cheap.
+- **The follow-up round skips a second grading call by design.** `fold_follow_up()` stores
+  the candidate's follow-up reply next to the follow-up question on the existing grade
+  rather than issuing another structured `Grade` call, keeping the follow-up round cheap.
 
 ## Questions you should be able to answer
 

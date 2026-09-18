@@ -113,3 +113,11 @@ def test_structured_log_records(runtime, caplog):
         r for r in caplog.records if getattr(r, "slop", {}).get("event") == "engine.result"
     )
     assert "event=engine.result engine=chain status=answered" in result_rec.getMessage()
+
+
+def test_stray_trailing_code_fence_is_dropped_from_the_answer(runtime):
+    c = top_chunk(runtime)
+    raw = answer_json(c, text="RRF adds 1 / (k + rank), with rank from 1.```")
+    result = engine(runtime, ai(raw)).answer(Q)
+    assert result.status == "answered"
+    assert result.answer.answer == "RRF adds 1 / (k + rank), with rank from 1."

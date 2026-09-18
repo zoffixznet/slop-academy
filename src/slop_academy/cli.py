@@ -296,11 +296,13 @@ def vram_preflight(s: Settings | None = None) -> None:
 def render_result(result, show_context: bool = False) -> None:
     from rich.panel import Panel
 
+    from .text import tidy_fences
+
     by_id = {r.chunk.id: r.chunk for r in result.retrieved}
     color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
         result.status
     ]
-    body = result.answer.answer if result.answer else (result.error or "")
+    body = tidy_fences(result.answer.answer) if result.answer else (result.error or "")
     console.print(
         Panel(body, title=f"[{color}]{result.status}[/] via {result.engine}", title_align="left")
     )
@@ -474,8 +476,19 @@ def screener(
 
     Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume ID`.
     """
+    from dataclasses import asdict
+
     from .runtime import build_runtime
-    from .screener.session import PendingPrompt, ScreenerSession, run_interactive
+    from .screener.session import (
+        PendingPrompt,
+        ScreenerSession,
+        render_prompt,
+        render_summary,
+        run_interactive,
+    )
+
+    def plain(text: str) -> None:
+        console.print(text, markup=False, highlight=False)
 
     if list_sessions:
         from .screener.session import list_sessions as all_sessions
@@ -497,7 +510,7 @@ def screener(
                 resume,
                 questions,
                 input_fn=lambda prompt: console.input(f"[bold]{prompt}[/]"),
-                output_fn=lambda text: console.print(text, markup=False, highlight=False),
+                output_fn=plain,
             )
             if outcome.paused:
                 err.print(
@@ -518,10 +531,8 @@ def screener(
                 if not isinstance(pending, PendingPrompt):
                     break
                 if not as_json:
-                    console.print(
-                        f"[{pending.topic}/{pending.style}] {pending.prompt}", markup=False
-                    )
-                    console.print(f"> {text}\n", markup=False)
+                    plain(render_prompt(pending))
+                    plain(f"> {text}\n")
                 pending = session.answer(sid, text)
         if isinstance(pending, PendingPrompt):
             if as_json:
@@ -537,14 +548,13 @@ def screener(
             "session_id": sid,
             "status": "complete",
             "mean_score": pending.mean_score,
-            "questions": [q.__dict__ for q in pending.questions],
+            "questions": [asdict(q) for q in pending.questions],
         }
         if as_json:
             print(json.dumps(summary, default=str))
         else:
-            console.print(f"session {sid} complete, mean score {pending.mean_score}")
-            for q in pending.questions:
-                console.print(f"- [{q.topic}/{q.style}] {q.score}/5  {q.prompt}", markup=False)
+            plain(render_summary(pending))
+            plain(f"session id: {sid}")
 
 
 @app.command(epilog=examples("slop progress", "slop progress --json"))
