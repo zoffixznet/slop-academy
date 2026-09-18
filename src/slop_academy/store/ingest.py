@@ -48,7 +48,10 @@ def ingest_documents(
     # Chunk ids depend on the chunking settings, and unchanged documents are skipped, so a
     # change of embedder or chunking has to rebuild the whole collection to take effect.
     chunking = {"chunk_size": chunk_size, "chunk_overlap": chunk_overlap}
-    if store.exists() and not store.matches_build(dense.name, chunking):
+    # The probe embedding catches a same-named embedder whose vector size changed.
+    if store.exists() and not store.matches_build(
+        dense.name, chunking, dim=len(dense.embed_query("dimension probe"))
+    ):
         # A rebuild drops every source, so it must reload every source already indexed;
         # otherwise the ones not loaded this time would silently vanish from retrieval.
         indexed = {p["source"] for p in store.iter_payloads(["source"])}

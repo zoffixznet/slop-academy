@@ -53,6 +53,7 @@ class Retriever:
         self.fetch_k = fetch_k
         self.reranker = reranker
         self._checked = False
+        self._dim_checked = False
 
     def search(
         self, query: str, k: int | None = None, source: str | None = None
@@ -69,7 +70,11 @@ class Retriever:
             if source
             else None
         )
-        dense_hits = self.store.dense_search(self.dense.embed_query(query), self.fetch_k, flt)
+        qvec = self.dense.embed_query(query)
+        if not self._dim_checked:
+            self.store.check_dim(len(qvec))
+            self._dim_checked = True
+        dense_hits = self.store.dense_search(qvec, self.fetch_k, flt)
         sparse_hits = self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
 
         chunks: dict[str, Chunk] = {}

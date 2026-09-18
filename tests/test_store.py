@@ -137,3 +137,19 @@ def test_sparse_model_load_failure_is_a_one_line_error(monkeypatch, tmp_path):
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
     with pytest.raises(SlopError, match="bm25"):
         FastEmbedBM25()
+
+
+def test_same_name_with_a_new_dimension_is_caught_and_rebuilt():
+    import pytest
+
+    from slop_academy.errors import StoreMismatch
+
+    store = VectorStore(QdrantClient(":memory:"), "t")
+    ingest_documents(_docs(), store, HashEmbedder(dim=64), HashingBM25())
+    repointed = HashEmbedder(dim=32)
+    repointed.name = "hash:64"  # same tag name, different model behind it
+    with pytest.raises(StoreMismatch, match="dimensions"):
+        Retriever(store, repointed, HashingBM25()).search("chunking")
+    report = ingest_documents(_docs(), store, repointed, HashingBM25())
+    assert report.rebuilt
+    assert Retriever(store, repointed, HashingBM25()).search("chunking")

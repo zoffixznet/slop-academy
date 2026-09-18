@@ -62,12 +62,25 @@ class VectorStore:
     def matches_embedder(self, embedder: str) -> bool:
         return self.meta().get("embed_model") == embedder
 
-    def matches_build(self, embedder: str, chunking: dict) -> bool:
-        """Same embedder and same chunking settings as the collection was built with."""
+    def matches_build(self, embedder: str, chunking: dict, dim: int | None = None) -> bool:
+        """Same embedder (name and, when given, vector size) and same chunking settings as the
+        collection was built with."""
         meta = self.meta()
+        if dim is not None and meta.get("dim") not in (None, dim):
+            return False
         return meta.get("embed_model") == embedder and all(
             meta.get(k) == v for k, v in chunking.items()
         )
+
+    def check_dim(self, dim: int) -> None:
+        """A tag re-pointed at another model can keep its name and change its vector size."""
+        built = self.meta().get("dim")
+        if built is not None and built != dim:
+            raise StoreMismatch(
+                f"the vector store holds {built}-dimensional vectors, but the configured "
+                f"embedder returns {dim} dimensions",
+                hint="run `make ingest` to rebuild it",
+            )
 
     def check_embedder(self, embedder: str) -> None:
         """Vectors from different embedding models are not comparable: refuse to mix them."""
