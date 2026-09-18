@@ -197,3 +197,10 @@ def test_regression_check_ignores_a_different_subset(tmp_path):
     baseline = __import__("json").loads(path.read_text())
     limited = {**result, "summary": {"cases": 5, "hit@5": 0.2}}
     assert regressions(limited, baseline) == []
+
+
+def test_retrieval_only_run_makes_no_model_calls(runtime, tmp_path):
+    result = run_eval(runtime, "chain", golden(tmp_path), retrieval_only=True)
+    assert result["engine"] == "retrieval" and result["summary"]["cases"] == 1
+    assert result["summary"]["hit@5"] == 1.0 and result["summary"]["mean_llm_calls"] == 0
+    assert "none (retrieval only)" in render_run(result)

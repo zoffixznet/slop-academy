@@ -17,6 +17,7 @@ from typing import Any
 from pydantic_evals import Case, Dataset
 
 from ..engines.base import build_engine
+from ..errors import EvalError
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import Chunk, EngineResult, RetrievedChunk
@@ -122,11 +123,18 @@ def run_eval(
     case_ids: list[str] | None = None,
     engine_model: Any = None,
     label: str | None = None,
+    retrieval_only: bool = False,
 ) -> dict[str, Any]:
-    """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows)."""
+    """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
+
+    With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
+    with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
+    """
     ds = load_dataset(dataset)
     cases = [c for c in ds.cases if not case_ids or c.id in case_ids][: limit or None]
     by_question = {c.question: c for c in cases}
+    if retrieval_only:
+        return _run_retrieval_only(rt, ds, cases, label or "retrieval")
     engine = build_engine(engine_name, rt, model=engine_model)
 
     def task(question: str) -> EngineResult:
@@ -197,6 +205,57 @@ def run_eval(
         **{k: v for k, v in summary.items() if isinstance(v, (int, float))},
     )
     return result
+
+
+def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
+    if not isinstance(ds, GoldenSet):
+        raise EvalError("--retrieval-only needs a golden dataset (cases with expected sources)")
+
+    def task(question: str) -> EngineResult:
+        hits = rt.retriever.search(question)
+        return EngineResult(
+            engine="retrieval", question=question, status="answered", retrieved=hits
+        )
+
+    pe_dataset = Dataset(
+        name=ds.name,
+        cases=[Case(name=c.id, inputs=c.question, metadata=c) for c in cases if c.expected_sources],
+        evaluators=[RetrievalMetrics(k=rt.settings.top_k)],
+    )
+    started = time.perf_counter()
+    report = pe_dataset.evaluate_sync(
+        task, name=f"retrieval:{ds.name}", max_concurrency=1, progress=False
+    )
+    rows = [
+        {
+            "id": rc.name,
+            "status": "retrieved",
+            "top": [
+                f"{r.chunk.source}:{r.chunk.path} > {r.chunk.heading}" for r in rc.output.retrieved
+            ],
+            "scores": {k: v.value for k, v in rc.scores.items()},
+            "assertions": {},
+            "latency_s": 0.0,
+            "llm_calls": 0,
+            "tool_calls": 0,
+        }
+        for rc in report.cases
+    ]
+    s = rt.settings
+    return {
+        "engine": "retrieval",
+        "label": label,
+        "dataset": ds.name,
+        "kind": "golden",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "duration_s": round(time.perf_counter() - started, 1),
+        "chat_model": None,
+        "judge_model": None,
+        "embed_model": s.embed_model,
+        "top_k": s.top_k,
+        "summary": aggregate(rows),
+        "cases": rows,
+    }
 
 
 def write_run(result: dict[str, Any], runs_dir: Path) -> Path:

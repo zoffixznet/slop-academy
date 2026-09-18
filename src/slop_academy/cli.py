@@ -570,6 +570,10 @@ def eval_run(
     save_baseline: Annotated[
         bool, typer.Option("--save-baseline", help="Record this run as the baseline.")
     ] = False,
+    retrieval_only: Annotated[
+        bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
+    ] = False,
+    top_k: Annotated[int | None, typer.Option("--top-k", help="Override SLOP_TOP_K.")] = None,
 ) -> None:
     """Run one engine over an eval dataset and write JSON and markdown reports."""
     from .evals.report import load_baseline, regressions, summary_table, update_baseline
@@ -577,8 +581,12 @@ def eval_run(
     from .runtime import build_runtime
 
     s = _eval_settings(model)
+    if top_k:
+        s = s.model_copy(update={"top_k": top_k})
     vram_preflight()
     label = f"{engine}@{_short(model)}" if model else engine
+    if retrieval_only:
+        label = f"retrieval@k{s.top_k}"
     with build_runtime(s) as rt:
         rt.store.require()
         result = run_eval(
@@ -586,9 +594,10 @@ def eval_run(
             engine,
             dataset,
             limit=limit,
-            judge_model=_judge_for(s, judge),
+            judge_model=None if retrieval_only else _judge_for(s, judge),
             case_ids=case,
             label=label,
+            retrieval_only=retrieval_only,
         )
     out = write_run(result, s.runs_dir)
     console.print(summary_table([result]), markup=False)

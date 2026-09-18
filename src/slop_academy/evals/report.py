@@ -61,7 +61,8 @@ def render_run(result: dict[str, Any]) -> str:
         f"# Eval: {result['label']} on {result['dataset']}",
         "",
         f"- created: {result['created']}, duration {result['duration_s']}s",
-        f"- chat model: `{result['chat_model']}`, embeddings: `{result['embed_model']}`, "
+        f"- chat model: `{result['chat_model'] or 'none (retrieval only)'}`, "
+        f"embeddings: `{result['embed_model']}`, "
         f"top-k: {result['top_k']}",
         f"- judge: `{result['judge_model']}`" if result.get("judge_model") else "- judge: off",
         "",
