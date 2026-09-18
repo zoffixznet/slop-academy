@@ -139,10 +139,13 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
             "created": r["created"],
             "cases": s["cases"],
             "metrics": {
-                k: v
-                for k, v in s.items()
-                if isinstance(v, float)
-                and k not in ("mean_latency_s", "mean_llm_calls", "mean_tool_calls")
+                **{
+                    k: v
+                    for k, v in s.items()
+                    if isinstance(v, float)
+                    and k not in ("mean_latency_s", "mean_llm_calls", "mean_tool_calls")
+                },
+                **({"errored": s["errored"]} if "errored" in s else {}),
             },
         }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,17 +154,23 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
 
 
 def regressions(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
-    """Metrics that dropped by more than the tolerance compared with the baseline."""
+    """Metrics that dropped by more than the tolerance compared with the baseline, metrics the
+    baseline has but this run could not compute (every case crashed, say), and any rise in the
+    number of errored cases."""
     base = baseline.get(baseline_key(result))
     if not base:
         return []  # no baseline for this engine, dataset and number of cases
     out = []
+    name = baseline_key(result)
     for key, old in base["metrics"].items():
         new = result["summary"].get(key)
-        if (
-            isinstance(new, (int, float))
-            and isinstance(old, (int, float))
-            and new < old - REGRESSION_TOLERANCE
-        ):
-            out.append(f"{baseline_key(result)} {key}: {old:.2f} -> {new:.2f}")
+        if not isinstance(old, (int, float)):
+            continue
+        if not isinstance(new, (int, float)):
+            out.append(f"{name} {key}: {old:.2f} -> missing")
+        elif key == "errored":
+            if new > old:
+                out.append(f"{name} errored cases: {old} -> {new}")
+        elif new < old - REGRESSION_TOLERANCE:
+            out.append(f"{name} {key}: {old:.2f} -> {new:.2f}")
     return out

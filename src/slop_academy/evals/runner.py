@@ -177,7 +177,13 @@ def run_eval(
         for f in getattr(rc, "evaluator_failures", None) or []:
             rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
     for failure in report.failures:
-        rows.append(_summary_row(failure.name, None, {}, {}, error=failure.error_message))
+        # A crashed case produced no valid output, so it counts against the pass rate
+        # instead of silently dropping out of every mean.
+        rows.append(
+            _summary_row(
+                failure.name, None, {}, {"schema_valid": False}, error=failure.error_message
+            )
+        )
     order = {c.id: i for i, c in enumerate(cases)}
     rows.sort(key=lambda r: order.get(r["id"], 0))
 

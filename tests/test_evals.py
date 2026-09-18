@@ -6,7 +6,7 @@ from slop_academy.engines.chain import ChainEngine
 from slop_academy.evals.datasets import ExpectedSource, GoldenCase, load_dataset
 from slop_academy.evals.evaluators import first_relevant_rank, recall_at_k
 from slop_academy.evals.report import regressions, render_compare, render_run, update_baseline
-from slop_academy.evals.runner import aggregate, run_eval
+from slop_academy.evals.runner import _summary_row, aggregate, run_eval
 
 Q1 = "How does interrupt and Command resume work in LangGraph?"
 Q2 = "What is the default chunk size of a made-up splitter called FooSplit?"
@@ -66,10 +66,28 @@ def test_aggregate_means_and_errors():
             "llm_calls": 1,
             "tool_calls": 0,
         },
-        {"status": "crashed", "scores": {}, "assertions": {"ok": False}},
+        _summary_row("c2", None, {}, {"schema_valid": False}, error="boom"),
     ]
+    rows[0]["assertions"]["schema_valid"] = True
     s = aggregate(rows)
-    assert s["mrr"] == 1.0 and s["ok"] == 0.5 and s["errored"] == 1 and s["mean_llm_calls"] == 1
+    assert s["mrr"] == 1.0 and s["ok"] == 1.0 and s["errored"] == 1 and s["mean_llm_calls"] == 1
+    assert s["schema_valid"] == 0.5  # the crash counts against the pass rate
+
+
+def test_regression_check_flags_crashes_and_missing_metrics(tmp_path):
+    result = {
+        "label": "chain",
+        "dataset": "golden",
+        "chat_model": "m",
+        "created": "t",
+        "summary": {"cases": 2, "errored": 0, "hit@5": 0.9, "schema_valid": 1.0},
+    }
+    path = update_baseline([result], tmp_path / "baseline.json")
+    baseline = __import__("json").loads(path.read_text())
+    crashed = {**result, "summary": {"cases": 2, "errored": 2, "schema_valid": 0.0}}
+    found = " ".join(regressions(crashed, baseline))
+    assert "errored" in found and "hit@5" in found and "missing" in found
+    assert "schema_valid" in found
 
 
 def test_golden_run_with_judge(runtime, tmp_path):
