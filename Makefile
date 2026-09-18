@@ -81,7 +81,7 @@ test: ## Run unit tests (no network, no Ollama)
 	$(UV) run pytest -q
 
 smoke: ## End-to-end run against real Ollama on the fixture corpus (temporary data dir)
-	$(UV) run pytest -q -m smoke -p no:randomly tests/smoke
+	$(UV) run pytest -q -m smoke tests/smoke
 
 eval: ## Run the golden eval set on one engine: make eval [ENGINE=chain] [LIMIT=5]
 	$(SLOP) eval run --engine $(ENGINE) --dataset $(DATASET) $(if $(LIMIT),--limit $(LIMIT))
@@ -103,6 +103,9 @@ fmt: ## Format with ruff
 clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
+
+adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
+	$(UV) run adk web src/slop_academy/engines/adk/web
 
 qdrant-up: ## Start a Qdrant server in docker (then set SLOP_QDRANT_URL=http://localhost:6333)
 	docker run -d --name slop-qdrant -p 6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1

@@ -1,0 +1,71 @@
+"""`adk` engine: a Google ADK Agent with a search tool, run through a 2.x graph Workflow.
+
+Guardrails are wired through ADK's native callback hooks (before_model_callback,
+before_tool_callback, after_model_callback) rather than bolted on around the framework, so
+the callback mechanism is genuinely exercised, not just the graph.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+from google.adk import Runner
+from google.adk.sessions import InMemorySessionService
+from google.genai import types
+
+from ...llm import adk_model, translate_errors
+from ...schemas import EngineResult
+from ..base import Engine
+from ..common import RunState
+from .agent import build_agent, build_workflow
+
+if TYPE_CHECKING:
+    from ...runtime import Runtime
+
+APP_NAME = "slop_academy"
+
+
+class ADKEngine(Engine):
+    name = "adk"
+    description = "Google ADK: an Agent with a search tool inside a 2.x graph Workflow"
+
+    def __init__(self, rt: Runtime, model: Any = None) -> None:
+        super().__init__(rt, model)
+        llm = model or adk_model(self.settings.chat, self.settings)
+
+        # Per-run state, read and written by the Agent's callbacks and the Workflow's node
+        # closures (agent.py). Reset at the top of every answer() call. This engine answers
+        # one question at a time, the same assumption every other engine here makes.
+        self.run: RunState | None = None
+        self.final: EngineResult | None = None
+        self.input_guard_ran = False
+        self.canary_leak = False
+
+        self.agent = build_agent(self, llm)
+        self.workflow = build_workflow(self, self.agent)
+        self.session_service = InMemorySessionService()
+        self.runner = Runner(
+            app_name=APP_NAME, node=self.workflow, session_service=self.session_service
+        )
+
+    def answer(self, question: str) -> EngineResult:
+        self.run = RunState(self.name, question, self.rt.guardrails)
+        self.final = None
+        self.input_guard_ran = False
+        self.canary_leak = False
+
+        with translate_errors(self.settings):
+            asyncio.run(self._drive(question))
+
+        if self.final is None:
+            raise RuntimeError("adk workflow finished without producing a result")
+        return self.final
+
+    async def _drive(self, question: str) -> None:
+        session = await self.session_service.create_session(app_name=APP_NAME, user_id="study")
+        message = types.Content(role="user", parts=[types.Part(text=question)])
+        async for _event in self.runner.run_async(
+            user_id="study", session_id=session.id, new_message=message
+        ):
+            pass  # the run's outcome is collected on self.final by the workflow's own nodes

@@ -1,0 +1,230 @@
+"""Builds the ADK Agent (search tool + guardrail callbacks) and the 2.x Workflow graph.
+
+Kept separate from engine.py so the same builders can be reused by the `adk web` entry
+point in web/slop_study/agent.py, which needs the identical Agent/Workflow wiring built
+straight from settings instead of from a test-injected fake model.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+from google.adk import Agent
+from google.adk.agents.context import Context
+from google.adk.events.event import Event
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.adk.workflow import START, Workflow
+from google.genai import types
+from pydantic import ValidationError
+
+from ...citations import citation_problems
+from ...guardrails import checks
+from ...guardrails.policy import REFUSAL_BLOCKED
+from ...schemas import Answer
+from ..common import ANSWER_FORMAT_HINT, format_context, retry_feedback, system_prompt
+
+if TYPE_CHECKING:
+    from .engine import ADKEngine
+
+TOOL_INSTRUCTION = (
+    "\nCall the search_docs tool at least once with a focused query before answering. "
+    "Call it again with a different query if the first results are not enough.\n"
+)
+
+
+def _instruction(guardrails) -> str:
+    return f"{system_prompt(guardrails)}{TOOL_INSTRUCTION}{ANSWER_FORMAT_HINT}"
+
+
+def _response_text(response: LlmResponse) -> str:
+    """Concatenates visible text parts of a model response, skipping thinking traces."""
+    if response.partial or response.content is None or not response.content.parts:
+        return ""
+    return "".join(p.text for p in response.content.parts if p.text and not p.thought)
+
+
+def _strip_code_fence(text: str) -> str:
+    """Models sometimes wrap JSON in a markdown fence despite instructions; tolerate it."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[-1]
+        if t.endswith("```"):
+            t = t[:-3]
+    return t.strip()
+
+
+def build_agent(engine: ADKEngine, model: Any) -> Agent:
+    """The Agent: a search_docs tool plus guardrails wired through native ADK callbacks."""
+
+    def search_docs(query: str) -> dict:
+        """Search the Slop Academy documentation for passages relevant to a query."""
+        run = engine.run
+        hits = engine.rt.retriever.search(query)
+        seen = {r.chunk.id for r in run.retrieved}
+        merged = run.retrieved + [h for h in hits if h.chunk.id not in seen]
+        kept = run.set_retrieved(merged)
+        run.usage.tool_calls += 1
+        run.step("search_docs")
+        hit_ids = {h.chunk.id for h in hits}
+        return {"context": format_context([r for r in kept if r.chunk.id in hit_ids])}
+
+    def before_model_callback(
+        callback_context: Context, llm_request: LlmRequest
+    ) -> LlmResponse | None:
+        """Input guard, run through ADK's native pre-model hook.
+
+        Only the run's first model call re-checks the question: later calls are either
+        further rounds of the same agent turn (after a tool call) or a validation retry,
+        neither of which is fresh user input. Going through the full engine.answer() flow,
+        the workflow's own guard node already keeps bad input from reaching the agent at
+        all, so this mainly matters when the Agent runs standalone (adk web, adk run).
+        """
+        if engine.input_guard_ran:
+            return None
+        engine.input_guard_ran = True
+        run = engine.run
+        decision = run.guardrails.check_input(run.question)
+        run.verdicts.extend(decision.verdicts)
+        if not decision.blocked:
+            return None
+        run.step("model_guard_blocked")
+        return LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=decision.message)])
+        )
+
+    def before_tool_callback(
+        tool: Any, args: dict[str, Any], tool_context: Context
+    ) -> dict[str, Any] | None:
+        """Validate tool arguments before search_docs runs: length, then an injection scan."""
+        run = engine.run
+        query = str(args.get("query", "")) if isinstance(args, dict) else ""
+        length_verdict = checks.check_length(query, engine.settings.max_question_chars)
+        run.verdicts.append(length_verdict)
+        injection_verdict = None
+        if length_verdict.status != "block":
+            injection_verdict = checks.check_injection(query)
+            run.verdicts.append(injection_verdict)
+        blocked = length_verdict.status == "block" or (
+            injection_verdict is not None and injection_verdict.status == "block"
+        )
+        if not blocked:
+            return None
+        run.step("tool_guard_blocked")
+        return {"context": "(search rejected: the query is empty, too long, or looks unsafe)"}
+
+    def after_model_callback(
+        callback_context: Context, llm_response: LlmResponse
+    ) -> LlmResponse | None:
+        """Output guard: counts the model call and scans for a leaked system-prompt canary."""
+        run = engine.run
+        run.usage.llm_calls += 1
+        usage = llm_response.usage_metadata
+        if usage is not None:
+            run.usage.add_tokens(usage.prompt_token_count, usage.candidates_token_count)
+        text = _response_text(llm_response)
+        if not text:
+            return None
+        verdict = checks.check_canary(text, run.guardrails.canary)
+        run.verdicts.append(verdict)
+        if verdict.status != "block":
+            return None
+        run.step("canary_leak_replaced")
+        engine.canary_leak = True
+        safe = json.dumps({"answer": REFUSAL_BLOCKED, "citations": [], "refused": True})
+        return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=safe)]))
+
+    return Agent(
+        name="slop_study_agent",
+        model=model,
+        instruction=_instruction(engine.rt.guardrails),
+        tools=[search_docs],
+        before_model_callback=before_model_callback,
+        before_tool_callback=before_tool_callback,
+        after_model_callback=after_model_callback,
+        # output_schema is deliberately not set here. In 2.9.1 output_schema and tools can
+        # be combined, but for a model whose capabilities.output_schema_and_tools is False
+        # (the default for a plain BaseLlm, which is what the scripted test models are)
+        # ADK enforces it by injecting a synthetic "set model response" tool the model must
+        # call by name, an internal implementation detail a hand-scripted fake would have to
+        # know about. Prompting for the same JSON shape (ANSWER_FORMAT_HINT) and validating
+        # it explicitly in the workflow's validate node, the same way the chain and
+        # pydantic-ai engines already validate model output, gives the same schema guarantee
+        # without depending on that internal contract, and works identically for the real
+        # LiteLlm/Ollama path (whose capabilities report True) and for the offline fakes.
+    )
+
+
+def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
+    """The 2.x graph: guard input, route, run the agent, validate, retry or finalize."""
+
+    def guard_input(ctx: Context, node_input: str) -> Event:
+        run = engine.run
+        decision = run.guard_input()
+        if decision.blocked:
+            return Event(route="blocked", output=decision.message)
+        return Event(route="ok", output=run.clean_question)
+
+    def refuse(ctx: Context, node_input: str) -> None:
+        engine.final = engine.run.blocked(node_input)
+        return None
+
+    def validate(ctx: Context, node_input: str) -> Event:
+        run = engine.run
+        if engine.canary_leak:
+            engine.final = run.blocked(REFUSAL_BLOCKED)
+            return Event(route="done")
+
+        run.step("validate")
+        try:
+            answer: Answer | None = Answer.model_validate_json(_strip_code_fence(node_input))
+        except (ValidationError, ValueError) as exc:
+            answer, problems = None, [f"output did not match the Answer schema ({str(exc)[:300]})"]
+        else:
+            problems = citation_problems(answer, run.retrieved)
+
+        if answer is not None and not problems:
+            engine.final = run.finish(answer)
+            return Event(route="done")
+
+        if run.usage.retries >= engine.settings.output_retries:
+            # Out of retries. A schema-valid answer that is still badly cited still goes
+            # through the output guard (it can end in a refusal); only an answer that never
+            # parsed at all is a hard error. Both are terminal, so both route to "done": the
+            # graph only needs to distinguish "loop back" from "stop", and engine.final
+            # already records which of the two terminal outcomes happened.
+            if answer is not None:
+                engine.final = run.finish(answer)
+            else:
+                engine.final = run.schema_failure(problems)
+            return Event(route="done")
+
+        run.usage.retries += 1
+        run.step("agent_retry")
+        feedback = f"{run.clean_question}\n\n{retry_feedback(problems)}"
+        return Event(route="retry", output=feedback)
+
+    def finalize(ctx: Context) -> types.Content:
+        run = engine.run
+        run.step("finalize")
+        # engine.final was built by refuse/validate before this step ran, so its trace is a
+        # snapshot missing this node; refresh it now that the run is actually complete.
+        if engine.final is not None:
+            engine.final = engine.final.model_copy(update={"trace": list(run.trace)})
+        result = engine.final
+        text = (result.answer.answer if result and result.answer else None) or (
+            result.error if result else "no result"
+        )
+        return types.Content(role="model", parts=[types.Part(text=text)])
+
+    return Workflow(
+        name="slop_study_workflow",
+        edges=[
+            (START, guard_input),
+            (guard_input, {"blocked": refuse, "ok": agent}),
+            (refuse, finalize),
+            (agent, validate),
+            (validate, {"done": finalize, "retry": agent}),
+        ],
+    )
