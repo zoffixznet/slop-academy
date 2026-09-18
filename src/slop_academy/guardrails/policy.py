@@ -61,6 +61,9 @@ class SafetyClassifier:
                     "messages": [{"role": "user", "content": text}],
                     "stream": False,
                     "options": {"temperature": 0},
+                    # load, classify, unload: the guard model never stays resident next to
+                    # the chat model and eats into the VRAM budget
+                    "keep_alive": 0,
                 },
                 timeout=self.timeout,
             )
@@ -101,7 +104,11 @@ class Guardrails:
     @classmethod
     def from_settings(cls, settings: Settings) -> Guardrails:
         classifier = (
-            SafetyClassifier(settings.ollama_base_url, settings.ollama_tag(settings.guard_model))
+            SafetyClassifier(
+                settings.ollama_base_url,
+                settings.ollama_tag(settings.guard_model),
+                timeout=settings.llm_timeout_s,
+            )
             if settings.guard_classifier
             else None
         )
