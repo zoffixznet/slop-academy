@@ -254,9 +254,10 @@ def test_retrieval_metrics_use_the_first_retriever_call(runtime):
     from slop_academy.evals.evaluators import ranked_sources
 
     hits = runtime.retriever.search(Q1)
+    assert len(hits) > 1
     run = RunState("t", Q1, runtime.guardrails)
     run.set_retrieved(hits)
-    run.set_retrieved(list(reversed(hits)))  # a follow-up search that replaces the pool
+    run.set_retrieved(hits[1:])  # a follow-up search that replaces the pool
     result = run.blocked("n/a")
     first = [(h.chunk.source, h.chunk.path, h.chunk.heading) for h in hits]
     assert ranked_sources(result) == first
