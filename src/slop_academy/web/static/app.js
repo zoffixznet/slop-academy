@@ -90,7 +90,7 @@ function wireCitations(root) {
       const mark = $("mark", card);
       if (mark) { const box = mark.closest(".chunk-text"); box.scrollTop = Math.max(0, mark.offsetTop - box.offsetTop - 40); }
     };
-    btn.addEventListener("click", () => show(btn.getAttribute("aria-expanded") !== "true"));
+    btn.addEventListener("click", () => show(true));
     btn.addEventListener("mouseenter", () => show(true));
   });
   const first = $("button.cite[data-cite]", root);
