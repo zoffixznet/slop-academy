@@ -121,3 +121,19 @@ def test_changing_chunking_settings_rebuilds_the_index():
     changed = ingest_documents(_docs(), store, dense, sparse, chunk_size=400, chunk_overlap=40)
     assert changed.rebuilt and changed.added == 2
     assert store.meta()["chunk_size"] == 400
+
+
+def test_sparse_model_load_failure_is_a_one_line_error(monkeypatch, tmp_path):
+    import fastembed
+    import pytest
+
+    from slop_academy.errors import SlopError
+    from slop_academy.store.embeddings import FastEmbedBM25
+
+    def offline(*a, **k):
+        raise ValueError("Could not load model Qdrant/bm25 from any source.")
+
+    monkeypatch.setattr(fastembed, "SparseTextEmbedding", offline)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    with pytest.raises(SlopError, match="bm25"):
+        FastEmbedBM25()

@@ -120,7 +120,7 @@ working directory (same names, lowercase, no prefix). `.env.example` lists them 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `SLOP_DATA_DIR` | `./data` | All state: corpus, vector store, progress DB, checkpoints, eval runs, logs |
+| `SLOP_DATA_DIR` | `./data` | All state: corpus, vector store, progress DB, checkpoints, eval runs, logs. Library model caches stay in their usual places (the BM25 sparse model downloads once to `~/.cache/fastembed`, or `FASTEMBED_CACHE_PATH`) |
 | `SLOP_CHAT_MODEL` | `ollama:slop-qwen3-4b-instruct` | `provider:model`; providers `ollama`, `google`, `anthropic`, `openai` |
 | `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |

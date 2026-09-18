@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import zlib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from ..config import cpu_base
+from ..errors import ConfigError
 from ..logs import get_logger, log_event
 from ..ollama_api import OllamaClient
 
@@ -84,15 +87,29 @@ class OllamaEncoder:
         )[0]
 
 
+def default_model_cache() -> Path:
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "fastembed"
+
+
 class FastEmbedBM25:
     """BM25 term weights from fastembed; Qdrant applies IDF at query time (Modifier.IDF)."""
 
     name = "fastembed:Qdrant/bm25"
 
-    def __init__(self) -> None:
+    def __init__(self, cache_dir: Path | None = None) -> None:
         from fastembed import SparseTextEmbedding
 
-        self._model = SparseTextEmbedding("Qdrant/bm25")
+        # fastembed defaults to a cache under the system temp dir, which is cleared on reboot
+        # and then downloaded again. Keep it in the user's cache dir unless overridden.
+        cache = os.environ.get("FASTEMBED_CACHE_PATH") or str(cache_dir or default_model_cache())
+        try:
+            self._model = SparseTextEmbedding("Qdrant/bm25", cache_dir=cache)
+        except ValueError as exc:
+            raise ConfigError(
+                "could not load the Qdrant/bm25 sparse model (it downloads once from Hugging Face)",
+                hint="connect to the network once, or set FASTEMBED_CACHE_PATH to a copy",
+            ) from exc
 
     def encode_documents(self, texts: list[str]) -> list[SparseVec]:
         return [SparseVec(e.indices.tolist(), e.values.tolist()) for e in self._model.embed(texts)]
