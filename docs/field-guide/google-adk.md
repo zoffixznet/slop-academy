@@ -93,16 +93,16 @@ async for _event in self.runner.run_async(user_id="study", session_id=session.id
 
 ### `output_schema` was deliberately left unset
 
-`build_agent()`'s comment explains the choice directly: in ADK 2.9.1, `output_schema` and
-tools *can* be combined on the same agent, but doing so on a model whose capabilities report
-`output_schema_and_tools=False` (the default for a plain `BaseLlm`, which is exactly what the
-hand-scripted test fakes subclass) makes ADK enforce the schema by injecting a synthetic
-"set model response" tool the model has to call by name, an internal implementation detail a
-scripted fake would have to know about to pass. Instead, the agent is prompted for the exact
-JSON shape (`ANSWER_FORMAT_HINT`, from `engines/common.py`) and the Workflow's `validate`
-node parses and checks it explicitly, the same schema guarantee the other three engines get
-some other way, without depending on that internal contract, and it works identically against
-the real Ollama-backed model and the offline fakes.
+`build_agent()`'s comment explains the choice. In ADK 2.9.1, `output_schema` and tools can be
+combined on one agent. `LiteLlm` reports `output_schema_and_tools=True`, so ADK would send the
+schema with the request, but Ollama does not enforce a JSON schema while tools are in the
+request (the same limit the PydanticAI engine works around), so the schema would promise more
+than the model delivers. For a model that reports `False` (the default for a plain `BaseLlm`)
+ADK instead injects a synthetic "set model response" tool; a test fake can opt out of that by
+overriding `BaseLlm.capabilities` to return `LlmCapabilities(output_schema_and_tools=True)`.
+Instead, the agent is prompted for the exact JSON shape (`ANSWER_FORMAT_HINT`, from
+`engines/common.py`) and the Workflow's `validate` node parses and checks it explicitly, with
+a bounded retry, the same guarantee the other engines get some other way.
 
 ### Local models through LiteLLM
 
@@ -149,17 +149,15 @@ the real trade-offs. See the other engine pages for the direct comparison.
 
 ## Gotchas actually hit in this codebase
 
-- **`output_schema` plus tools has a hidden cost for a scripted test model.** Combining them
-  works against a real model whose capabilities report `output_schema_and_tools=True`, but
-  falls back to an internal synthetic tool-call contract against one that doesn't (every
-  hand-scripted `BaseLlm` test fake in this codebase). Prompted JSON plus explicit validation
-  sidesteps depending on that internal contract while giving identical behavior against the
-  real model.
-- **Only the first model call in a run should re-check the input.** `before_model_callback`
-  guards with `engine.input_guard_ran` specifically because later model calls in the same run
-  (after a tool call, or a validation retry) are not fresh user input; re-running the input
-  guard on them would be both wasteful and wrong (it would check the *question*, not the
-  retry feedback, against injection patterns meant for user-authored text).
+- **`output_schema` plus tools isn't enforced on Ollama.** ADK passes the schema through
+  when the model reports `output_schema_and_tools=True` (as `LiteLlm` does), but Ollama
+  ignores a JSON schema while tools are in the request. Prompted JSON plus explicit validation
+  in the `validate` node is what actually holds the model to the shape.
+- **Check the input once per run.** The `guard_input` node sets `engine.input_guard_ran`, and
+  `before_model_callback` only checks when it's unset (the bare `Agent` without the
+  Workflow), and then only on the first model call: later calls in the same run (after a tool
+  call, or a validation retry) are not fresh user input. Without the node setting that flag,
+  every question would run the input checks, and the optional Llama Guard classifier, twice.
 - **A response part can be a thinking trace, not the real answer.** `_response_text()` skips
   any part with `.thought` set when assembling the visible text of a model response, so a
   thinking model's reasoning trace doesn't get parsed as the answer or scanned in place of it.
@@ -190,11 +188,12 @@ the real trade-offs. See the other engine pages for the direct comparison.
   (`before_model_callback` and friends) rather than either a middleware stack or graph nodes,
   and a short-circuit is expressed by returning a non-`None` response from the callback
   rather than routing to a different node.
-- **Why didn't you set `output_schema` on the agent?** Combining it with tools falls back to
-  an internal synthetic-tool contract for models whose capabilities don't report
-  `output_schema_and_tools=True`, which every hand-written test fake here is; prompting for
-  the JSON shape and validating it explicitly in the Workflow gives the identical guarantee
-  without depending on that internal detail, and behaves the same way against the real model.
+- **Why didn't you set `output_schema` on the agent?** The agent also has a search tool, and
+  Ollama doesn't enforce a JSON schema while tools are in the request, so the schema would be
+  a promise the model doesn't keep. Prompting for the JSON shape and validating it explicitly
+  in the Workflow's `validate` node, with a bounded retry, is the check that actually holds.
+  (Test fakes aren't the reason: a `BaseLlm` subclass can declare
+  `LlmCapabilities(output_schema_and_tools=True)` through its `capabilities` property.)
 - **How do you test an ADK agent without hitting a real model?** A `BaseLlm` subclass that
   replays a scripted sequence of `LlmResponse` objects from `generate_content_async`, injected
   through the engine's `model` constructor argument, drives both the `Agent` and the

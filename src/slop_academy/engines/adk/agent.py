@@ -143,16 +143,14 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         before_model_callback=before_model_callback,
         before_tool_callback=before_tool_callback,
         after_model_callback=after_model_callback,
-        # output_schema is deliberately not set here. In 2.9.1 output_schema and tools can
-        # be combined, but for a model whose capabilities.output_schema_and_tools is False
-        # (the default for a plain BaseLlm, which is what the scripted test models are)
-        # ADK enforces it by injecting a synthetic "set model response" tool the model must
-        # call by name, an internal implementation detail a hand-scripted fake would have to
-        # know about. Prompting for the same JSON shape (ANSWER_FORMAT_HINT) and validating
-        # it explicitly in the workflow's validate node, the same way the chain and
-        # pydantic-ai engines already validate model output, gives the same schema guarantee
-        # without depending on that internal contract, and works identically for the real
-        # LiteLlm/Ollama path (whose capabilities report True) and for the offline fakes.
+        # output_schema is deliberately not set here. LiteLlm reports
+        # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
+        # but Ollama does not enforce a JSON schema while tools are in the request, so the
+        # schema would promise more than the model delivers. (A test fake can report the same
+        # capability by overriding BaseLlm.capabilities.) Prompting for the JSON shape
+        # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,
+        # the way the chain and pydantic-ai engines validate model output, gives a real
+        # guarantee with a bounded retry.
     )
 
 
