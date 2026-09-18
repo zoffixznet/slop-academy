@@ -88,6 +88,7 @@ make progress    # per-topic scores
 | `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
 | `slop eval run [--engine NAME] [--dataset golden\|redteam\|PATH] [--limit N] [--model M] [--no-judge] [--check] [--save-baseline]` | One engine over one dataset; writes `report.json` and `report.md` under `data/runs/` |
+| `slop eval run --retrieval-only [--top-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval synth [-n 10]` | Drafts golden-set candidates from sampled chunks for you to review |
 | `slop compare [--engine NAME ...] [--model M ...] [--limit N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |

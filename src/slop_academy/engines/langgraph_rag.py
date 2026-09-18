@@ -3,8 +3,8 @@
 Retrieval is graded by one structured-output call per round, covering every retrieved
 chunk at once so the grading budget stays flat regardless of how many chunks come back.
 When fewer than two chunks grade relevant the query is rewritten and retrieval runs
-again, bounded to two rewrites; if the evidence is still weak after that budget the
-engine refuses instead of generating from thin context. Citation problems on the
+again, bounded to two rewrites. After that budget the engine answers from whatever was
+graded relevant, and refuses only when nothing was. Citation problems on the
 generated answer trigger a bounded retry through the same generate node, the graph
 equivalent of the chain engine's Python retry loop.
 
