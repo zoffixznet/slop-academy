@@ -114,7 +114,9 @@ def _question_system_prompt(topic: str, style: str, context: str) -> str:
         f"{rule}\n\n"
         "Ground every rubric point in one of the numbered documents below: each rubric point's "
         "chunk_id must be copied exactly from one of those documents. Write 3 to 5 rubric "
-        "points.\n\n"
+        "points. Each point is a short phrase of under 12 words naming one thing a strong "
+        'answer mentions (for example "explains how retrieval quality was measured"), not a '
+        "sample answer.\n\n"
         f"{context}"
     )
 

@@ -107,7 +107,7 @@ class EngineResult(BaseModel):
 
 
 class RubricPoint(BaseModel):
-    point: str = Field(description="one thing a strong answer mentions")
+    point: str = Field(description="one thing a strong answer mentions, in under 12 words")
     chunk_id: str = Field(description="id of the chunk that grounds this point")
 
 

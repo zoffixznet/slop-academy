@@ -76,6 +76,13 @@ def test_screener_round_survives_a_reload(server, page):
     page.keyboard.press("Control+Enter")
     page.wait_for_selector("[data-feedback]", timeout=LONG)
     assert page.locator(".bigscore").count() >= 1
+    card = page.locator("[data-feedback]").first
+    assert card.locator("[data-verdict]").inner_text().strip()
+    assert "chunk_id" not in card.inner_text()
+    chips = card.locator(".pts button.cite")
+    if chips.count():
+        chips.first.click()
+        assert card.locator(".source-card:not([hidden])").count() == 1
 
 
 def test_evals_page_drills_into_a_case(server, page):

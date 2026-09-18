@@ -126,6 +126,9 @@ def main() -> None:
             page.keyboard.press("Control+Enter")
             page.wait_for_selector("[data-feedback]", timeout=LONG)
             page.wait_for_selector("#answer-form:not([hidden]), [data-summary]", timeout=LONG)
+            chips = page.locator("[data-feedback] .pts button.cite")
+            if chips.count():
+                chips.first.click()  # show one rubric point's source, as a reader would
             shot("screener")
 
             page.goto(f"{base}/progress")

@@ -169,7 +169,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .followup p { margin: 0; font-weight: 700; }
 .followup p.small { font-weight: 400; margin-top: .4rem; }
 details.more { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
-details.more summary { cursor: pointer; font-weight: 700; min-height: 2rem; display: flex; align-items: center; }
+details.more summary { cursor: pointer; font-weight: 700; min-height: 2.25rem; display: flex; align-items: center; gap: .5rem; list-style: none; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary::before { content: ""; width: 0; height: 0; border-style: solid; border-width: .35rem 0 .35rem .5rem; border-color: transparent transparent transparent var(--ink); transition: transform .12s; }
+details.more[open] summary::before { transform: rotate(90deg); }
+details.more summary:hover { color: var(--blue); }
 details.more > div { margin-top: .4rem; max-width: 70ch; white-space: pre-line; }
 .recap { display: grid; gap: .6rem; padding-left: 1.1rem; }
 pre.codeblock { font-family: var(--mono); font-size: .9rem; white-space: pre; overflow-x: auto; background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-s); padding: .5rem .7rem; margin: .4rem 0; }
