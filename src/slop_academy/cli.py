@@ -489,16 +489,15 @@ def screener(
 @app.command()
 def progress(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
     """Per-topic screener scores and the weakest topics."""
+    from .screener.progress import topic_weight
     from .screener.session import topic_progress
     from .screener.topics import TOPICS
 
     stats = topic_progress(settings_runtime_stub())
     names = [t.name for t in TOPICS]
     rows = [stats.get(n) for n in names]
-    weak = sorted(
-        names,
-        key=lambda n: stats[n].mean_score if n in stats and stats[n].mean_score is not None else -1,
-    )[:3]
+    # the same weighting the screener's picker uses, so "picks these more often" holds
+    weak = sorted(names, key=lambda n: -topic_weight(stats.get(n)))[:3]
     if as_json:
         print(
             json.dumps(

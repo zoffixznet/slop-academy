@@ -131,8 +131,9 @@ def record_answer(
 
 
 def topic_weight(stats: TopicStats | None) -> float:
-    """A topic's chance of being picked next: highest for ones never tried, next-highest for
-    ones with a low mean score, and never zero, so every topic keeps some chance of coming up."""
+    """A topic's chance of being picked next. Untried topics get a fixed 3.0; a tried topic
+    gets 1 + 0.6 per point its mean is below 5, so a topic with a mean under about 1.7 outranks
+    an untried one. Never zero, so every topic keeps some chance of coming up."""
     floor = 1.0
     if stats is None or stats.attempts == 0:
         return floor + 2.0
