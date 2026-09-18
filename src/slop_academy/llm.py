@@ -15,7 +15,13 @@ from collections.abc import Iterator
 from typing import Any
 
 from .config import ModelSpec, Settings
-from .errors import LLMTimeout, ModelNotPulled, OllamaUnavailable, ProviderUnavailable
+from .errors import (
+    ConfigError,
+    LLMTimeout,
+    ModelNotPulled,
+    OllamaUnavailable,
+    ProviderUnavailable,
+)
 
 KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
@@ -82,15 +88,17 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
             settings.ollama_tag(spec.name), provider=provider, settings=model_settings
         )
     _require_key(spec)
-    try:
-        from pydantic_ai.models import infer_model
+    from pydantic_ai.exceptions import UserError
+    from pydantic_ai.models import infer_model
 
-        prefix = {"google": "google-gla"}.get(spec.provider, spec.provider)
-        return infer_model(f"{prefix}:{spec.name}")
+    try:
+        return infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
     except ImportError as exc:
         raise ProviderUnavailable(
             f"{spec} needs pydantic-ai-slim[{spec.provider}] installed"
         ) from exc
+    except (ValueError, UserError) as exc:
+        raise ConfigError(f"cannot build {spec}: {exc}") from exc
 
 
 # --- Google ADK ---------------------------------------------------------------------

@@ -243,10 +243,12 @@ def vram(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
         raise typer.Exit(9)
 
 
-def vram_preflight() -> None:
+def vram_preflight(s: Settings | None = None) -> None:
+    """Check the VRAM budget for `s` (the settings a command will actually use, including any
+    --model override), or for the global settings."""
     from .vram import preflight
 
-    preflight(settings(), warn=lambda msg: err.print(f"[yellow]warning:[/] {msg}"))
+    preflight(s or settings(), warn=lambda msg: err.print(f"[yellow]warning:[/] {msg}"))
 
 
 # --- ask ----------------------------------------------------------------------------
@@ -532,8 +534,19 @@ def settings_runtime_stub():
 
 
 def _eval_settings(model: str | None) -> Settings:
+    """Settings with the chat model overridden. The judge stays what it was, so every
+    configuration in a comparison is graded by the same judge rather than by itself."""
+    from .config import ModelSpec
+    from .errors import ConfigError
+
     s = settings()
-    return s.model_copy(update={"chat_model": model}) if model else s
+    if not model:
+        return s
+    try:
+        ModelSpec(model)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    return s.model_copy(update={"chat_model": model, "judge_model": s.judge_model or s.chat_model})
 
 
 def _judge_for(s: Settings, enabled: bool):
@@ -583,7 +596,7 @@ def eval_run(
     s = _eval_settings(model)
     if top_k:
         s = s.model_copy(update={"top_k": top_k})
-    vram_preflight()
+    vram_preflight(s)
     label = f"{engine}@{_short(model)}" if model else engine
     if retrieval_only:
         label = f"retrieval@k{s.top_k}"
@@ -673,7 +686,7 @@ def compare(
     results = []
     for m in model or [None]:
         s = _eval_settings(m)
-        vram_preflight()
+        vram_preflight(s)
         with build_runtime(s) as rt:
             rt.store.require()
             for name in runnable:

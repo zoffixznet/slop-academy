@@ -83,3 +83,36 @@ class _NoClose:
 
     def __exit__(self, *exc):
         return False
+
+
+def test_invalid_setting_is_a_config_error(monkeypatch):
+    from slop_academy.config import get_settings, reset_settings_cache
+    from slop_academy.errors import ConfigError
+
+    monkeypatch.setenv("SLOP_TOP_K", "abc")
+    reset_settings_cache()
+    try:
+        with pytest.raises(ConfigError, match="top_k"):
+            get_settings()
+    finally:
+        reset_settings_cache()
+
+
+def test_gemini_builds_for_pydantic_ai_without_network(monkeypatch):
+    from slop_academy.llm import pydantic_ai_model
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "placeholder-key")
+    model = pydantic_ai_model(ModelSpec("google:gemini-2.5-flash"), Settings())
+    assert "gemini-2.5-flash" in model.model_name
+
+
+def test_model_override_keeps_the_judge_and_is_validated(monkeypatch):
+    from slop_academy import cli
+    from slop_academy.errors import ConfigError
+
+    base = Settings(chat_model="ollama:base-model")
+    monkeypatch.setattr(cli, "settings", lambda: base)
+    s = cli._eval_settings("ollama:other-model")
+    assert str(s.chat) == "ollama:other-model" and str(s.judge) == "ollama:base-model"
+    with pytest.raises(ConfigError):
+        cli._eval_settings("no-provider")

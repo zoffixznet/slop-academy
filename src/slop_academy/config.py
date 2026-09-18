@@ -175,7 +175,19 @@ def cpu_base(model: str) -> str:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    from pydantic import ValidationError
+
+    from .errors import ConfigError
+
+    try:
+        return Settings()
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        field = ".".join(str(p) for p in first["loc"]) or "settings"
+        raise ConfigError(
+            f"invalid setting {field}: {first['msg']}",
+            hint="check the SLOP_* environment variables, .env and slop.toml",
+        ) from exc
 
 
 def reset_settings_cache() -> None:

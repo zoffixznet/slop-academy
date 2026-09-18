@@ -93,6 +93,13 @@ def render_run(result: dict[str, Any]) -> str:
     return "\n".join(out) + "\n"
 
 
+def _judges_line(results: list[dict[str, Any]]) -> str:
+    judges = sorted({r["judge_model"] for r in results if r.get("judge_model")})
+    if not judges:
+        return "- judge: off"
+    return "- judge: " + ", ".join(f"`{j}`" for j in judges)
+
+
 def render_compare(results: list[dict[str, Any]]) -> str:
     golden = [r for r in results if r["kind"] == "golden"]
     redteam = [r for r in results if r["kind"] == "redteam"]
@@ -102,7 +109,7 @@ def render_compare(results: list[dict[str, Any]]) -> str:
         out += [
             f"- created: {r0['created']}",
             f"- embeddings: `{r0['embed_model']}`, top-k: {r0['top_k']}",
-            f"- judge: `{r0['judge_model']}`" if r0.get("judge_model") else "- judge: off",
+            _judges_line(results),
             "",
         ]
     if golden:
