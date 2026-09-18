@@ -9,19 +9,22 @@ generated answer trigger a bounded retry through the same generate node, the gra
 equivalent of the chain engine's Python retry loop.
 
 Per-run state (`RunState`, the retriever, the model runnables) is not part of the graph
-state, since it does not need to be serialised for a single-shot, checkpointer-less run:
-node methods read the `RunState` out of `config["configurable"]["run"]` and reach the
-retriever and the LCEL chains through the closure over `self`.
+state, since it does not need to be serialised for a single-shot, checkpointer-less run.
+The graph declares `context_schema=RunContext`, `answer()` passes `context=RunContext(run)`,
+and node methods take `runtime: Runtime[RunContext]` and read `runtime.context.run` (the
+LangGraph 1.x way to pass run-scoped dependencies). They reach the retriever and the LCEL
+chains through the closure over `self`.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
 from ..citations import citation_problems
@@ -110,8 +113,16 @@ def _merge_chunks(
     return merged
 
 
-def _run(config: RunnableConfig) -> RunState:
-    return config["configurable"]["run"]
+@dataclass
+class RunContext:
+    """Run-scoped dependencies, passed with `invoke(..., context=...)` and kept out of the
+    graph state."""
+
+    run: RunState
+
+
+def _run(runtime: Runtime[RunContext]) -> RunState:
+    return runtime.context.run
 
 
 class LangGraphEngine(Engine):
@@ -173,15 +184,15 @@ class LangGraphEngine(Engine):
 
     # -- nodes ------------------------------------------------------------------------
 
-    def _input_guard_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _input_guard_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         decision = run.guard_input()
         if decision.blocked:
             return {"result": run.blocked(decision.message)}
         return {"query": run.clean_question}
 
-    def _retrieve_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _retrieve_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         run.step(RETRIEVE)
         hits = self.rt.retriever.search(state["query"])
         kept = run.set_retrieved(hits)  # applies the indirect-injection context guard
@@ -193,8 +204,8 @@ class LangGraphEngine(Engine):
         run.top_dense = top_dense
         return {"pool": pool, "top_dense": top_dense}
 
-    def _grade_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _grade_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         run.step(GRADE_DOCUMENTS)
         pool = state["pool"]
         out = self._grade_chain.invoke(
@@ -208,8 +219,8 @@ class LangGraphEngine(Engine):
         relevant = [r for r in pool if r.chunk.id in relevant_ids]
         return {"relevant": relevant}
 
-    def _rewrite_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _rewrite_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         run.step(REWRITE_QUERY)
         run.usage.retries += 1
         out = self._rewrite_chain.invoke({"question": run.clean_question, "query": state["query"]})
@@ -219,8 +230,8 @@ class LangGraphEngine(Engine):
         new_query = parsed.query if parsed and parsed.query.strip() else state["query"]
         return {"query": new_query, "rewrites": state.get("rewrites", 0) + 1}
 
-    def _generate_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _generate_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         attempt = state.get("attempt", 0)
         run.step(GENERATE if attempt == 0 else "generate_retry")
         if attempt:
@@ -250,8 +261,8 @@ class LangGraphEngine(Engine):
             "raw": raw,
         }
 
-    def _validate_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _validate_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         run.step(VALIDATE)
         answer = state.get("answer")
         if answer is None:
@@ -275,12 +286,12 @@ class LangGraphEngine(Engine):
         # warning and refuses only for unknown or missing citations.
         return {"problems": problems}
 
-    def _output_guard_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _output_guard_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         return {"result": run.finish(state["answer"])}
 
-    def _refuse_node(self, state: GraphState, config: RunnableConfig) -> dict:
-        run = _run(config)
+    def _refuse_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
+        run = _run(runtime)
         run.step(REFUSE)
         refusal = Answer(answer=REFUSAL_WEAK_RETRIEVAL, citations=[], refused=True)
         # run.finish still runs the output guard on this refusal, so its verdicts (and the
@@ -314,19 +325,19 @@ class LangGraphEngine(Engine):
 
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
-        config: RunnableConfig = {
-            "configurable": {"run": run},
-            "recursion_limit": RECURSION_LIMIT,
-        }
         with translate_errors(self.settings):
-            final_state: GraphState = self._graph.invoke(GraphState(), config=config)
+            final_state: GraphState = self._graph.invoke(
+                GraphState(),
+                config={"recursion_limit": RECURSION_LIMIT},
+                context=RunContext(run),
+            )
         return final_state["result"]
 
 
 def _build_graph(nodes: dict[str, Any], route_input, route_grade, route_validate) -> StateGraph:
     """Wire the fixed node/edge structure. Shared by the engine and `mermaid()` so the
     diagram can never drift from what actually runs."""
-    g: StateGraph = StateGraph(GraphState)
+    g: StateGraph = StateGraph(GraphState, context_schema=RunContext)
     for name, fn in nodes.items():
         g.add_node(name, fn)
     g.add_edge(START, INPUT_GUARD)
@@ -354,7 +365,7 @@ def mermaid() -> str:
     or a runtime: the diagram only depends on the graph shape, not on what the nodes do.
     """
 
-    def _placeholder_node(state: GraphState, config: RunnableConfig) -> dict:
+    def _placeholder_node(state: GraphState) -> dict:
         return {}
 
     def _placeholder_route(state: GraphState) -> str:

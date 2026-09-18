@@ -70,12 +70,18 @@ grading result, and the in-progress answer and its validation problems. Per-run 
 doesn't need to survive a checkpoint stays out of it: `RunState` (guard verdicts, usage
 counters, trace) and the retriever and the LCEL model chains (reached through the closure
 over `self`, the engine instance) are both kept outside `GraphState`. The module docstring
-explains why: none of it needs to be serialised for a single-shot, checkpointer-less run, so
-nodes read `RunState` out of `config["configurable"]["run"]` instead:
+explains why: none of it needs to be serialised for a single-shot, checkpointer-less run.
+The graph is built with `StateGraph(GraphState, context_schema=RunContext)`, `answer()` calls
+`graph.invoke(GraphState(), config={"recursion_limit": ...}, context=RunContext(run))`, and
+each node takes a `runtime: Runtime[RunContext]` parameter, which LangGraph injects:
 
 ```python
-def _run(config: RunnableConfig) -> RunState:
-    return config["configurable"]["run"]
+@dataclass
+class RunContext:
+    run: RunState
+
+def _run(runtime: Runtime[RunContext]) -> RunState:
+    return runtime.context.run
 ```
 
 Citation validation reuses the exact same retry shape as the `chain` engine (bounded by
@@ -156,8 +162,8 @@ retries is simpler to read for a linear pipeline. A graph earns its keep when th
 flow actually branches (corrective RAG's grade/rewrite/refuse decision) or needs to pause
 and resume across a process boundary (the screener's `interrupt()`); LangGraph gives that
 structure a name (nodes, edges, conditional routing) and free persistence, at the cost of a
-layer of indirection (`config["configurable"]`, reading state through a `TypedDict`) that a
-plain loop doesn't need.
+layer of indirection (a run context, reading state through a `TypedDict`) that a plain loop
+doesn't need.
 
 **A SQLite checkpointer vs. Postgres, Redis, or in-memory.** `SqliteSaver` needs no server
 process, which matches a local-first, single-user tool; a `PostgresSaver` or a
@@ -174,8 +180,8 @@ question at a time.
 ## Gotchas actually hit in this codebase
 
 - **Per-run state does not belong in graph state.** `RunState` (guard verdicts, usage, trace)
-  is read through `config["configurable"]["run"]` instead of the `TypedDict` state (LangGraph
-  1.x's `context_schema` and `Runtime.context` would be the newer way to pass it); the
+  is passed as run context (`context_schema=RunContext`, read through `runtime.context.run`)
+  instead of living in the `TypedDict` state; the
   retriever and the LCEL model chains reach node methods through the closure over `self`
   (the engine instance) instead. Neither needs to be serialised for a single-shot run
   without a checkpointer, which is the whole reason to keep them out of `GraphState`.
@@ -234,8 +240,8 @@ question at a time.
   single-shot run without persistence) doesn't need to round-trip through the state
   dictionary. In LangGraph 1.x the idiomatic home for run-scoped dependencies is
   `StateGraph(..., context_schema=Ctx)` with `invoke(..., context=Ctx(...))` and nodes that
-  take `runtime: Runtime[Ctx]`; this engine still threads `RunState` through
-  `config["configurable"]`, the older mechanism, which remains the right place for
+  take `runtime: Runtime[Ctx]`, which is how this engine passes `RunState`.
+  `config["configurable"]`, the older mechanism for this, remains the right place for
   `thread_id` and checkpoint settings.
 - **How would you test a graph that pauses for human input?** Drive it with a scripted
   sequence of answers fed to `Command(resume=...)` in place of a real human, and assert on the
