@@ -92,3 +92,17 @@ def test_paraphrased_quote_dropped_after_retries(runtime):
     assert result.status == "answered" and result.usage.retries == 2
     assert result.answer.citations[0].chunk_id == c.id and result.answer.citations[0].quote == ""
     assert any(v.check == "citations" and v.status == "warn" for v in result.verdicts)
+
+
+def test_structured_log_records(runtime, caplog):
+    import logging
+
+    c = top_chunk(runtime)
+    with caplog.at_level(logging.INFO, logger="slop"):
+        engine(runtime, ai(answer_json(c))).answer(Q)
+    events = [r.slop["event"] for r in caplog.records if hasattr(r, "slop")]
+    assert {"guard", "retrieval", "engine.result"} <= set(events)
+    result_rec = next(
+        r for r in caplog.records if getattr(r, "slop", {}).get("event") == "engine.result"
+    )
+    assert "event=engine.result engine=chain status=answered" in result_rec.getMessage()

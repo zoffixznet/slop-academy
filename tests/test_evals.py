@@ -204,3 +204,28 @@ def test_retrieval_only_run_makes_no_model_calls(runtime, tmp_path):
     assert result["engine"] == "retrieval" and result["summary"]["cases"] == 1
     assert result["summary"]["hit@5"] == 1.0 and result["summary"]["mean_llm_calls"] == 0
     assert "none (retrieval only)" in render_run(result)
+
+
+def test_synth_drafts_cases_from_chunks(runtime, monkeypatch):
+    import json as _json
+
+    from slop_academy.evals import synth
+
+    drafts = [
+        {
+            "usable": True,
+            "question": "How does a node pause?",
+            "key_points": ["interrupt()"],
+            "reference_answer": "With interrupt().",
+        },
+        {"usable": False, "question": "", "key_points": [], "reference_answer": ""},
+    ]
+    monkeypatch.setattr(
+        synth,
+        "langchain_chat_model",
+        lambda *a, **k: FakeStructuredChat(responses=[ai(_json.dumps(d)) for d in drafts]),
+    )
+    result = synth.synthesize(runtime, n=2, seed=1)
+    assert len(result.cases) == 1
+    case = result.cases[0]
+    assert case.question == "How does a node pause?" and case.expected_sources
