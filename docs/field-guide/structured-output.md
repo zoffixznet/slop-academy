@@ -43,8 +43,13 @@ its method for a reason documented in code:
   `include_raw=True` turns a parse failure into data (`{"raw": ..., "parsed": None,
   "parsing_error": ...}`) instead of an exception, so it can be fed back to the model on a
   retry rather than crashing the run.
-- `pydantic-ai` (`engines/pydantic_ai.py`) uses PydanticAI's default `ToolOutput` mode (the
-  model calls a `final_result` tool) rather than `NativeOutput`, deliberately: see Gotchas.
+- `pydantic-ai` (`engines/pydantic_ai.py`) gives the main agent
+  `output_type=[ToolOutput(Answer), str]`: the model either calls a `final_result` tool or
+  answers in prose, because Ollama can neither force a tool call nor enforce a schema while
+  tools are in the request. Prose goes to a second, tool-free agent with
+  `output_type=NativeOutput(Answer)`, where constrained decoding works, and is then
+  citation-checked with a bounded retry. On the default local model that prose path is the one
+  that usually runs. See Gotchas for why the main agent avoids `NativeOutput`.
 - `adk` (`engines/adk/agent.py`) doesn't set `output_schema` on the `Agent` at all; it
   prompts for the JSON shape (`ANSWER_FORMAT_HINT` from `engines/common.py`) and validates
   the resulting text explicitly in the Workflow's `validate` node with
@@ -131,8 +136,9 @@ citations while still looking clean in the code.
 - **`NativeOutput`/`PromptedOutput` skip the tool call.** `engines/pydantic_ai.py`'s module
   docstring: with a local qwen3 model and a `search_docs` tool in the same run, wrapping
   `output_type` in `NativeOutput`/`PromptedOutput` was observed to skip the tool entirely and
-  hallucinate an answer, while the default `ToolOutput` reliably called the tool first. The
-  engine deliberately keeps `output_type=Answer` as a plain type rather than wrapping it.
+  hallucinate an answer, while `ToolOutput` reliably called the tool first. The main agent
+  therefore uses `[ToolOutput(Answer), str]`, and `NativeOutput(Answer)` appears only on the
+  tool-free agent that structures prose answers.
 - **Ollama ignores `tool_choice`.** `engines/lc_agent.py`: `ChatOllama` accepts
   `create_agent`'s `tool_choice="any"` but `bind_tools` doesn't forward it on Ollama, so
   the usual "force a tool call" mechanism is a no-op. The engine gets the model to call the

@@ -65,11 +65,13 @@ you.
   in the `StateGraph`, wired with `add_conditional_edges` so a blocked input routes straight
   to `END`.
 - `pydantic-ai` (`engines/pydantic_ai.py`): the input guard runs *before* `agent.run()` is
-  even called (a documented finding: PydanticAI 2.31.1's `before_run`/`before_model_request`
-  hooks fire after the prompt text is already fixed, so they can't change what gets sent);
-  citation grounding is enforced by an `@agent.output_validator` that raises `ModelRetry`.
-- `adk` (`engines/adk/agent.py`): `before_model_callback` (input guard, only on the run's
-  first model call), `before_tool_callback` (validates `search_docs`'s query argument before
+  even called. That is a choice, not a limitation: a capability's `wrap_run` could skip the
+  run and `before_model_request` could rewrite the messages, but the engine needs the guard's
+  decision and redacted question for retrieval and for building the result anyway. Citation
+  grounding is enforced by an `@agent.output_validator` that raises `ModelRetry`.
+- `adk` (`engines/adk/agent.py`): the Workflow's `guard_input` node is the input guard (a
+  blocked question routes to `refuse` with zero model calls); `before_model_callback` repeats
+  it only when the bare `Agent` runs without the Workflow; `before_tool_callback` (validates `search_docs`'s query argument before
   it runs), `after_model_callback` (canary scan on every model turn). All three are ADK's
   own callback mechanism, not a wrapper around it.
 - `lc-agent` (`engines/lc_agent.py`): a `GuardrailMiddleware(AgentMiddleware)` with

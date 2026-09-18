@@ -6,23 +6,25 @@ and repeated searches accumulate context the way an agent actually works), and c
 grounding is enforced by an `@agent.output_validator` that raises `ModelRetry` until the
 answer is well-formed or the retry budget runs out.
 
-Output mode: `output_type=Answer` is a plain type, so PydanticAI uses its default
-`ToolOutput` mode (the model calls a `final_result` tool rather than using native JSON
-mode or a prompted schema). That default is not cosmetic here: with a local qwen3 model
-and a `search_docs` tool in the same run, `NativeOutput`/`PromptedOutput` were observed to
-skip the tool entirely and hallucinate the answer, while `ToolOutput` reliably called the
-tool first. Keep it as the plain type; do not wrap it in `NativeOutput`/`PromptedOutput`.
+Output mode: the main agent uses `output_type=[ToolOutput(Answer), str]`. `ToolOutput` means
+the answer normally arrives as validated arguments to a `final_result` tool; with a local
+qwen3 model and a `search_docs` tool in the same run, `NativeOutput`/`PromptedOutput` were
+observed to skip the search and hallucinate, while `ToolOutput` reliably searched first.
+`str` is in the union because Ollama can neither force a tool call nor enforce a JSON schema
+while tools are in the request, and small models often answer in prose after a tool result.
+The output validator applies `ModelRetry` only to `Answer` outputs and lets prose through;
+prose is then structured by a second, tool-free agent with `output_type=NativeOutput(Answer)`
+(constrained decoding works when no tools are sent) and citation-checked in `_structure()`
+with its own bounded retry. On the default local model the prose path is the one that
+usually runs.
 
-Input guard placement: PydanticAI 2.31.1 does have a native pre-run hook
-(`pydantic_ai.capabilities.Hooks`, with `before_run`/`before_model_request` entries), but
-it fires too late to help here. Probing it directly (`RunContext.prompt` inside a
-`before_run` hook) shows the hook receives the exact string later passed as `user_prompt`
-and that mutating `ctx.prompt` there does not change what gets sent: `agent.run()` has
-already fixed the prompt text as its first `UserPromptPart` before any hook runs. Since
-the guard also decides the redacted text that must reach both retrieval and the model
-(`run.clean_question`), it has to run before `agent.run()` is called at all, not inside a
-hook. That also gives the strongest possible "zero LLM calls" guarantee for a blocked
-input: `agent.run()` is simply never invoked.
+Input guard placement: PydanticAI 2.31.1 has hooks that could host the guard. A capability's
+`wrap_run` can skip the run entirely by not calling its handler, and `before_model_request`
+can rewrite the messages before they are sent. (`before_run` is observe-only: changing
+`ctx.prompt` there has no effect.) The guard still runs before `agent.run()` by choice: the
+engine needs its decision and the redacted `run.clean_question` for retrieval, for the
+fallback search and for building the `EngineResult`, and a blocked input that never calls
+`agent.run()` is the simplest zero-LLM-call guarantee.
 """
 
 from __future__ import annotations
@@ -80,8 +82,10 @@ class Deps:
     last_valid: Answer | None = field(default=None, init=False, repr=False)
 
 
-def _build_agent(model: Any, guardrails: Guardrails, output_retries: int) -> Agent[Deps, Answer]:
-    agent: Agent[Deps, Answer] = Agent(
+def _build_agent(
+    model: Any, guardrails: Guardrails, output_retries: int
+) -> Agent[Deps, Answer | str]:
+    agent: Agent[Deps, Answer | str] = Agent(
         model,
         deps_type=Deps,
         # ToolOutput first: the answer arrives as validated tool arguments. `str` is allowed
@@ -197,10 +201,9 @@ class PydanticAIEngine(Engine):
 
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
-        # Input guard first, and strictly before agent.run(): it decides run.clean_question,
-        # the redacted text that must be what both retrieval and the model see, and no
-        # PydanticAI hook runs early enough to change the prompt text (see module docstring).
-        # A blocked input never calls agent.run() at all, so zero LLM calls is guaranteed.
+        # Input guard first, before agent.run(): it decides run.clean_question, the redacted
+        # text that both retrieval and the model see (see the module docstring for why this is
+        # not a capability hook). A blocked input never calls agent.run(), so zero LLM calls.
         decision = run.guard_input()
         if decision.blocked:
             return run.blocked(decision.message)
