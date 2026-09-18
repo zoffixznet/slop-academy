@@ -260,9 +260,11 @@ resume, runs a two-case eval, and checks the models are fully on the GPU and ins
 
 ## Known limitations
 
-- The prompt-injection and topic checks are regular expressions. They miss reworded attacks and
-  can flag a legitimate question that mentions "jailbreak"; the red-team set contains both kinds
-  of case, and the optional Llama Guard classifier or lab 05 is the way to improve on them.
+- The prompt-injection and topic checks are regular expressions. They will miss attacks worded
+  in ways they have not seen, and the optional Llama Guard classifier or lab 05 is the way to go
+  further. The retrieved-context scan also drops the few documentation chunks that discuss
+  attacks in plain prose (quoted and code examples are skipped), so questions about injection
+  defences can end in a refusal when those chunks were the only good source.
 - A 4B local model often answers in prose instead of calling a structured-output tool, and
   sometimes paraphrases a quote. The engines handle this (a schema-constrained structuring step,
   retries with the validation error, dropping an unverifiable quote with a warning), at the cost of
