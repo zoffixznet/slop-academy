@@ -17,7 +17,7 @@ for every lab below.
 6. [Defend against indirect injection from a poisoned doc](06-indirect-injection-defense.md)
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](07-adk-workflow-screener.md)
 8. [Add OpenTelemetry tracing](08-opentelemetry-tracing.md)
-9. [Serve an engine behind FastAPI with streaming and a token budget](09-fastapi-streaming.md)
+9. [Token streaming, a token budget and an OpenAI-compatible endpoint](09-fastapi-streaming.md)
 10. [Expose search_docs as an MCP server](10-mcp-search-docs.md)
 11. [Run the same eval with RAGAS or DeepEval](11-ragas-or-deepeval.md)
 12. [Fit a bigger model into the VRAM budget](12-vram-budget-bigger-model.md)

@@ -21,6 +21,9 @@ able to answer about it after reading the page and the code it points at.
   across every engine's native hook points, plus a real supply-chain lesson.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
   it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
+- [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
+  the job queue that keeps model work inside the VRAM budget, and why Compare runs
+  sequentially.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe.

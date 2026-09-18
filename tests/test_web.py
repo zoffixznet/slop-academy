@@ -207,7 +207,6 @@ def test_job_timeout_is_reported():
 
 def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime, monkeypatch):
     from fakes import FakeStructuredChat, ai
-
     from slop_academy.screener.topics import get_topic
 
     monkeypatch.setattr(

@@ -1,62 +1,63 @@
-# Lab 09: serve an engine behind FastAPI with streaming and a token budget
+# Lab 09: token streaming, a token budget and an OpenAI-compatible endpoint
 
 ## Goal
 
-Wrap one `Engine` in a FastAPI endpoint that streams the answer as it's generated and cuts
-the response off if it exceeds a configured token budget.
+Extend the web server (`slop serve`) three ways: stream one engine's answer token by token
+into the Study screen, enforce a per-session token budget with rate limiting, and expose an
+OpenAI-compatible `/v1/chat/completions` endpoint so any OpenAI client can talk to an engine.
 
 ## Background
 
-`src/slop_academy/engines/base.py`'s `Engine.answer(question) -> EngineResult` is
-synchronous and all-or-nothing: it returns a complete, validated `EngineResult` (schema
-checked, citations checked, guardrails applied) or nothing at all. That's the right contract
-for the CLI and for evals, where a partial, unvalidated answer isn't useful. A streaming HTTP
-endpoint wants the opposite experience for a human watching text arrive, while still needing
-the same validation once the full answer is assembled: a citation or schema problem can't be
-caught from the first few tokens of a streamed response.
+The web app already streams *progress* over server-sent events: every job collects the
+structured log events of the engine it runs (steps, retrieval, guard verdicts) and the page
+renders them as they arrive. What it does not stream is the answer itself. `Engine.answer()`
+is all-or-nothing on purpose: it returns a validated `EngineResult` (schema, citations and
+guardrails checked) or a structured failure. A streamed answer has to reconcile two things:
+text that arrives early, and checks that can only run on the complete answer.
+
+Read [the serving layer](../field-guide/serving-layer.md) page first.
 
 ## Where to work
 
-- `src/slop_academy/engines/base.py` and `src/slop_academy/engines/chain.py`: the `chain`
-  engine's `self.generate` is a LangChain `Runnable` built from a `ChatPromptTemplate` piped
-  into `with_structured_output(...)`; the underlying `ChatOllama` model supports token
-  streaming, which is the natural engine to start from (its control flow is the least
-  layered of the three LangChain-based engines).
-- `src/slop_academy/schemas.py`: `Usage.output_tokens`, the existing place a token count is
-  tracked per call, worth reusing as the running total a budget is checked against.
-- `src/slop_academy/config.py`: add a token-budget setting alongside `llm_timeout_s` and
-  `output_retries`, which follow the same "a limit the app enforces, not the framework"
-  pattern.
+- `src/slop_academy/web/app.py`: the job endpoints (`/api/ask`, `/api/jobs/{id}/events`) and
+  the SSE generator. New endpoints go next to them.
+- `src/slop_academy/web/jobs.py`: `Job.emit()` is how anything running inside a job sends an
+  event to the page; the single-worker queue is where a budget or rate limit can sit.
+- `src/slop_academy/engines/chain.py`: the simplest engine to stream from. Its generation step
+  is a LangChain runnable over `ChatOllama`, which supports `.stream()`.
+- `src/slop_academy/web/static/app.js`: `describe()` and `follow()` handle incoming events.
+- `src/slop_academy/schemas.py`: `Usage.output_tokens` is the existing per-answer token count.
 
 ## Hints
 
-- The `Engine` interface as it stands doesn't support token-level streaming; you'll likely
-  need either a new streaming-capable method alongside `answer()`, or to stream the
-  underlying model call directly for one engine and run the existing guard/citation checks
-  only once the full text is assembled, exactly as `chain.py` already does for its retry
-  loop.
-- A token budget can't be enforced by watching the model's own token count claims alone,
-  since a local model doesn't always report accurate usage mid-stream; counting characters
-  or re-tokenizing the streamed text as it arrives is more reliable than trusting a running
-  total from the API.
-- Guard and citation checks still need the complete answer, so a reasonable shape is: stream
-  raw tokens to the client for perceived responsiveness, then run the same
-  `citation_problems()`/`Guardrails.check_output()` checks every other engine runs once
-  streaming finishes, and surface the verdict as a final message rather than skipping it for
-  the sake of speed.
-- Reuse `translate_errors()` (`llm.py`) around the streaming call the same way every engine
-  already does, so a timeout or a connection failure turns into the same one-line error
-  instead of a raw exception reaching an HTTP client.
+- Structured output and streaming pull in opposite directions: a JSON object is not useful
+  until it is complete. One approach streams the prose from a plain generation call and then
+  runs a second, cheap structuring step (the pattern the agent engines already use when a
+  small model answers in prose). Another streams the raw JSON and extracts the `answer` field
+  as it grows. Try one and write down what it costs in LLM calls.
+- Stream to the page, but only mark the answer as trustworthy after the same
+  `citation_problems()` and `Guardrails.check_output()` checks every engine runs. Decide what
+  the page shows when a streamed answer is later rejected.
+- A token budget belongs outside the engine: count output tokens per browser session (a
+  cookie is enough locally), refuse new jobs past the budget with a clear message, and add a
+  simple rate limit (jobs per minute) at submit time.
+- For the OpenAI-compatible endpoint, the request's last user message is the question and the
+  model name can select the engine. Citations have no standard slot; put them somewhere a
+  client can still find them. With `"stream": true`, the response is SSE with `data:` chunks
+  and a final `data: [DONE]`.
+- Everything that calls a model must still go through the job queue, or two clients can load
+  a second copy of the model and blow the VRAM budget.
 
-## Eval command
+## How to measure it
 
-There's no existing eval that scores a web endpoint. Measure success with a smoke test: hit
-the endpoint, confirm tokens arrive incrementally rather than all at once, confirm the fully
-assembled answer still passes the same citation and guardrail checks the CLI path enforces,
-and confirm a request that would exceed the token budget is cut off with a clear response
-instead of hanging or returning a truncated JSON body.
+- Add API tests in the style of `tests/test_web.py`, with a fake engine that yields tokens.
+- Point the official `openai` Python client at `http://127.0.0.1:8420/v1` and check that
+  `client.chat.completions.create(..., stream=True)` yields chunks.
+- Compare latency to first token against the full-answer latency the Study screen reports.
+- Run `slop eval run -e chain -n 10` before and after to make sure the non-streaming path did
+  not change.
 
 ## Stretch goal
 
-Add a second endpoint that kicks off `slop eval run` in the background and returns a job id
-to poll, so the same service can drive both interactive answers and eval runs.
+Stream the `langgraph` engine: send node transitions and tokens from the `generate` node on
+the same SSE connection, and show a rewrite loop happening live.

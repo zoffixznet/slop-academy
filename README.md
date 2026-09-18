@@ -12,6 +12,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 
 - [What is in it](#what-is-in-it)
 - [Quick start](#quick-start)
+- [Web app](#web-app)
 - [Commands](#commands)
 - [Coverage map](#coverage-map)
 - [Configuration](#configuration)
@@ -85,6 +86,46 @@ slop --install-completion         # tab completion for bash, zsh or fish
 `make uninstall-cli` removes the link again. `uv run slop ...` works too, from inside the
 checkout.
 
+## Web app
+
+```sh
+slop serve            # http://127.0.0.1:8420, or --port / SLOP_WEB_PORT
+```
+
+The browser UI covers the visual parts of the study loop; the CLI stays the tool for scripting
+and eval runs. Both call the same services, so answers, grades and reports are identical.
+
+- **Study**: the question box has focus when the page opens and Enter asks. Engines are chips
+  (Alt+1 to Alt+5). Citation markers open the cited chunk with the quoted span highlighted and
+  a link to the source page. The inspector shows the retrieved chunks with their fused scores,
+  every guardrail verdict, the engine's steps (rewrite loops and retries stand out) and usage.
+  Progress streams in while the engine works. Refusals and blocked questions are shown as
+  results, not errors.
+- **Compare**: one question through several engines, one after another. Columns fill in as each
+  engine finishes; chunks every engine cited, the fewest LLM calls and the fastest answer are
+  marked.
+- **Screener**: question cards, a multi-line answer box (Ctrl+Enter submits), graded feedback
+  with covered and missed points, a model answer with citations, and follow-ups. Sessions are
+  listed for resuming; reloading mid-session picks up from the checkpoint.
+- **Progress**: mean score per topic, the weak spots, and the trend across sessions.
+- **Evals**: the reports under the data dir, a comparison table across engines and model
+  configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
+  citations, evaluator scores, the judge's reasoning, guard verdicts).
+- **System**: the `slop doctor` checks and a live VRAM panel against the budget.
+
+![Study screen: a cited answer with the quoted span highlighted, and the engine's steps](docs/assets/study.png)
+
+![Compare screen: three engines side by side](docs/assets/compare.png)
+
+![Screener: a graded answer and the next question](docs/assets/screener.png)
+
+More captures: [Progress](docs/assets/progress.png), [Evals](docs/assets/evals.png),
+[System](docs/assets/system.png). `make screenshots` regenerates them all.
+
+Model work from every tab goes through one queue with a single worker, so the models stay
+inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
+server binds to localhost by default. `docs/field-guide/serving-layer.md` explains the design.
+
 ## Commands
 
 | Command | What it does |
@@ -101,6 +142,7 @@ checkout.
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval synth [-n 10]` | Drafts golden-set candidates from sampled chunks for you to review |
 | `slop compare [-e ENGINE ...] [--model M ...] [-n N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
+| `slop serve [--host H] [--port N]` | The web app (above) |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
 
 `ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. The same short flags
@@ -156,6 +198,8 @@ to the home.
 | `SLOP_MIN_DENSE_SCORE` | `0.5` | Below this best-hit similarity, answers are refused |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
+| `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
+| `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one) |
 | `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources (environment variable only; `.env` and `slop.toml` don't set it) |
 
@@ -280,6 +324,9 @@ every target:
 | `make setup` | First-time bootstrap: install, models, `slop corpus fetch`, `slop ingest`, `slop doctor` |
 | `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
+| `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
+| `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
+| `make dev-server` | The web app with auto-reload on port 8420 (`PORT=...` to change) |
 | `make lint` / `make fmt` | ruff check and format |
 | `make clean` | Caches and build output; never touches the data dir |
 | `make adk-web` | The ADK dev UI on the study workflow, port 8000 |
