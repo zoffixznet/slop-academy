@@ -13,7 +13,7 @@ from typing import Any
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, PIIMiddleware, hook_config
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
 from ..citations import citation_problems
 from ..guardrails import checks
@@ -141,6 +141,34 @@ class LCAgentEngine(Engine):
             response_format=ToolStrategy(Answer),
         )
 
+    def _structure_prose(self, run: RunState, messages: list[BaseMessage]) -> Answer | None:
+        """The agent answered in prose instead of calling the Answer tool. Small local models
+        often do, and Ollama cannot force a tool call, so one schema-constrained call turns
+        the draft into an Answer. It still goes through the same citation checks."""
+        draft = next(
+            (m.content for m in reversed(messages) if isinstance(m, AIMessage) and m.content),
+            "",
+        )
+        if not draft or not hasattr(self.model, "with_structured_output"):
+            return None
+        run.step("structure_answer")
+        structurer = self.model.with_structured_output(
+            Answer, method="json_schema", include_raw=True
+        )
+        out = structurer.invoke(
+            [
+                SystemMessage(content=self._system_prompt),
+                HumanMessage(
+                    content=f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}"
+                    f"\n\nDraft answer:\n{draft}\n\nReturn the final answer as the Answer "
+                    "object, citing the ids of the documents above that support it."
+                ),
+            ]
+        )
+        run.usage.llm_calls += 1
+        run.usage.add_tokens(*usage_from_langchain(out.get("raw")))
+        return out.get("parsed")
+
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
         guard = GuardrailMiddleware(run, self.rt.guardrails)
@@ -158,6 +186,8 @@ class LCAgentEngine(Engine):
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
                 structured = result.get("structured_response")
+                if structured is None and run.retrieved:
+                    structured = self._structure_prose(run, result["messages"])
                 if structured is None:
                     problems = ["the agent finished without calling the Answer tool"]
                 else:
