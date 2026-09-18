@@ -1,0 +1,177 @@
+"""`pydantic-ai` engine: a typed PydanticAI agent with a retrieval tool.
+
+Guardrails are wired in through PydanticAI's own extension points instead of bolted on
+around them: `search_docs` is a real `@agent.tool` (so the model chooses when to search,
+and repeated searches accumulate context the way an agent actually works), and citation
+grounding is enforced by an `@agent.output_validator` that raises `ModelRetry` until the
+answer is well-formed or the retry budget runs out.
+
+Output mode: `output_type=Answer` is a plain type, so PydanticAI uses its default
+`ToolOutput` mode (the model calls a `final_result` tool rather than using native JSON
+mode or a prompted schema). That default is not cosmetic here: with a local qwen3 model
+and a `search_docs` tool in the same run, `NativeOutput`/`PromptedOutput` were observed to
+skip the tool entirely and hallucinate the answer, while `ToolOutput` reliably called the
+tool first. Keep it as the plain type; do not wrap it in `NativeOutput`/`PromptedOutput`.
+
+Input guard placement: PydanticAI 2.31.1 does have a native pre-run hook
+(`pydantic_ai.capabilities.Hooks`, with `before_run`/`before_model_request` entries), but
+it fires too late to help here. Probing it directly (`RunContext.prompt` inside a
+`before_run` hook) shows the hook receives the exact string later passed as `user_prompt`
+and that mutating `ctx.prompt` there does not change what gets sent: `agent.run()` has
+already fixed the prompt text as its first `UserPromptPart` before any hook runs. Since
+the guard also decides the redacted text that must reach both retrieval and the model
+(`run.clean_question`), it has to run before `agent.run()` is called at all, not inside a
+hook. That also gives the strongest possible "zero LLM calls" guarantee for a blocked
+input: `agent.run()` is simply never invoked.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from pydantic_ai import (
+    Agent,
+    ModelRetry,
+    RunContext,
+    RunUsage,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+    UsageLimits,
+)
+
+from ..citations import citation_problems
+from ..guardrails import checks
+from ..llm import pydantic_ai_model, translate_errors
+from ..schemas import Answer, EngineResult
+from .base import Engine
+from .common import RunState, format_context, retry_feedback, system_prompt
+
+if TYPE_CHECKING:
+    from ..guardrails.policy import Guardrails
+    from ..runtime import Runtime
+
+# Enough headroom for a few searches plus the output-validator retries; tight enough that
+# a model stuck looping on tool calls fails fast with a structured error instead of hanging.
+_REQUEST_LIMIT = 12
+_TOOL_CALLS_LIMIT = 6
+
+
+@dataclass
+class Deps:
+    """Dependency-injected state for one run: no globals, nothing read off `self`."""
+
+    rt: Runtime
+    run: RunState
+    max_query_chars: int
+    # The last schema-valid Answer seen by the output validator, kept so a run that
+    # exhausts its retry budget still has something to fall back to (see answer()).
+    last_valid: Answer | None = field(default=None, init=False, repr=False)
+
+
+def _build_agent(model: Any, guardrails: Guardrails, output_retries: int) -> Agent[Deps, Answer]:
+    agent: Agent[Deps, Answer] = Agent(
+        model,
+        deps_type=Deps,
+        output_type=Answer,  # default ToolOutput mode -- see module docstring
+        instructions=system_prompt(guardrails),
+        retries={"output": output_retries},
+    )
+
+    @agent.tool
+    async def search_docs(ctx: RunContext[Deps], query: str) -> str:
+        """Search the AI-engineering documentation corpus for passages relevant to `query`."""
+        deps = ctx.deps
+        # Count every attempt, including ones rejected below: PydanticAI's own usage.tool_calls
+        # only counts calls that didn't end in a ModelRetry, which undercounts rejected queries.
+        deps.run.usage.tool_calls += 1
+        deps.run.step("search_docs")
+
+        length = checks.check_length(query, deps.max_query_chars)
+        if length.status == "block":
+            raise ModelRetry(f"search query rejected: {length.reason}. Use a shorter query.")
+        injection = checks.check_injection(query)
+        if injection.status == "block":
+            raise ModelRetry(
+                f"search query rejected: {injection.reason}. Rephrase it as a plain "
+                "documentation lookup, without embedded instructions."
+            )
+
+        hits = deps.rt.retriever.search(query)
+        # Merge with everything kept so far so run.retrieved ends up holding every chunk the
+        # model was ever shown, deduped by chunk id; a chunk dropped earlier is retried here
+        # too, since check_context_injection only looks at the chunk's own text.
+        merged = list(deps.run.retrieved)
+        seen = {r.chunk.id for r in merged}
+        new_hits = [h for h in hits if h.chunk.id not in seen]
+        kept = deps.run.set_retrieved(merged + new_hits)
+        kept_ids = {r.chunk.id for r in kept}
+        # Only this call's own (guard-passing) hits go back to the model: repeating the
+        # whole accumulated context on every search would blow up the prompt for no reason.
+        this_call = [h for h in new_hits if h.chunk.id in kept_ids]
+        return format_context(this_call)
+
+    @agent.output_validator
+    async def validate_output(ctx: RunContext[Deps], output: Answer) -> Answer:
+        deps = ctx.deps
+        deps.last_valid = output
+        if deps.run.usage.tool_calls == 0:
+            deps.run.usage.retries += 1
+            raise ModelRetry(
+                "You have not called search_docs yet. Call search_docs to retrieve "
+                "documentation before answering; do not answer from memory."
+            )
+        problems = citation_problems(output, deps.run.retrieved)
+        if problems:
+            deps.run.usage.retries += 1
+            raise ModelRetry(retry_feedback(problems))
+        return output
+
+    return agent
+
+
+class PydanticAIEngine(Engine):
+    name = "pydantic-ai"
+    description = "PydanticAI: typed agent, search_docs tool, retry-on-bad-citation validator"
+
+    def __init__(self, rt: Runtime, model: Any = None) -> None:
+        super().__init__(rt, model)
+        self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
+        self.agent = _build_agent(self.model, self.rt.guardrails, self.settings.output_retries)
+
+    def answer(self, question: str) -> EngineResult:
+        run = RunState(self.name, question, self.rt.guardrails)
+        # Input guard first, and strictly before agent.run(): it decides run.clean_question,
+        # the redacted text that must be what both retrieval and the model see, and no
+        # PydanticAI hook runs early enough to change the prompt text (see module docstring).
+        # A blocked input never calls agent.run() at all, so zero LLM calls is guaranteed.
+        decision = run.guard_input()
+        if decision.blocked:
+            return run.blocked(decision.message)
+
+        deps = Deps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
+        usage = RunUsage()
+        limits = UsageLimits(request_limit=_REQUEST_LIMIT, tool_calls_limit=_TOOL_CALLS_LIMIT)
+
+        with translate_errors(self.settings):
+            run.step("agent_run")
+            try:
+                result = self.agent.run_sync(
+                    run.clean_question, deps=deps, usage=usage, usage_limits=limits
+                )
+            except UsageLimitExceeded as exc:
+                run.usage.llm_calls = usage.requests
+                run.usage.add_tokens(usage.input_tokens, usage.output_tokens)
+                return run.failed(f"usage limit exceeded: {exc}")
+            except UnexpectedModelBehavior as exc:
+                run.usage.llm_calls = usage.requests
+                run.usage.add_tokens(usage.input_tokens, usage.output_tokens)
+                if deps.last_valid is not None:
+                    # Schema-valid but the model never fixed it (or never searched): let the
+                    # output guard have the final say, same as every other engine.
+                    return run.finish(deps.last_valid)
+                return run.schema_failure([str(exc)])
+
+        run.usage.llm_calls = result.usage.requests
+        run.usage.add_tokens(result.usage.input_tokens, result.usage.output_tokens)
+        return run.finish(result.output)
