@@ -229,3 +229,13 @@ def test_search_docs_merges_across_multiple_tool_calls(runtime, q):
     seen_ids = {r.chunk.id for r in result.retrieved}
     assert c1.id in seen_ids and c2.id in seen_ids
     assert result.usage.tool_calls == 2
+
+
+def test_workflow_runs_standalone_as_under_adk_web(runtime):
+    """`adk web` drives the Workflow directly, never calling ADKEngine.answer()."""
+    c = top_chunk(runtime)
+    eng = engine(runtime, fc("search_docs", {"query": Q}), text(json.dumps(answer_json(c))))
+    assert eng.run is None
+    asyncio.run(eng._drive(Q))
+    assert eng.final is not None and eng.final.status == "answered"
+    assert eng.final.question == Q

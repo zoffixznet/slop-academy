@@ -49,11 +49,16 @@ class ADKEngine(Engine):
             app_name=APP_NAME, node=self.workflow, session_service=self.session_service
         )
 
-    def answer(self, question: str) -> EngineResult:
+    def begin(self, question: str) -> None:
+        """Reset per-run state. Called by the workflow's first node, so the graph also works
+        when it is driven directly (for example by `adk web`) rather than through answer()."""
         self.run = RunState(self.name, question, self.rt.guardrails)
         self.final = None
         self.input_guard_ran = False
         self.canary_leak = False
+
+    def answer(self, question: str) -> EngineResult:
+        self.begin(question)
 
         with translate_errors(self.settings):
             asyncio.run(self._drive(question))

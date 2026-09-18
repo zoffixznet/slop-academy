@@ -160,6 +160,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
     """The 2.x graph: guard input, route, retrieve, run the agent, validate, retry or finalize."""
 
     def guard_input(ctx: Context, node_input: str) -> Event:
+        engine.begin(node_input)
         run = engine.run
         decision = run.guard_input()
         if decision.blocked:
