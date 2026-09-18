@@ -99,7 +99,11 @@ def test_rebuild_refuses_to_drop_sources_that_are_not_reloaded():
     store = VectorStore(QdrantClient(":memory:"), "t")
     dense, sparse = HashEmbedder(), HashingBM25()
     other = Document(
-        "t", "c.md", "C", None, "# C\n\nGamma document about retrieval, long enough.\n"
+        "t",
+        "c.md",
+        "C",
+        None,
+        "# C\n\nGamma document about retrieval and reranking, version one, long enough.\n",
     )
     ingest_documents([*_docs(), other], store, dense, sparse)
     before = store.count()
