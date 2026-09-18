@@ -137,7 +137,7 @@ def ingest(
             f"[yellow]warning:[/] source {name!r} has no documents locally (run `make corpus`)"
         )
     if report.rebuilt:
-        err.print("note: the embedding model changed, so the vector store was rebuilt")
+        err.print("note: the embedder or chunking settings changed, so the index was rebuilt")
     console.print(
         f"documents: {report.documents} (added {report.added}, updated {report.updated}, "
         f"unchanged {report.unchanged}, removed {report.removed}); "

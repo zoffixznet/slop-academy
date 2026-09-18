@@ -25,11 +25,10 @@ golden eval report without touching the dataset.
 
 ## Hints
 
-- Ingest is idempotent by *document content hash* (`store/ingest.py`), not by chunker
-  settings: re-running `slop ingest` after only changing `chunk_size`/`chunk_overlap` will
-  not re-chunk documents whose text hasn't changed, since their hash is unchanged. Point
-  `SLOP_DATA_DIR` at a fresh directory (or delete the existing `data/qdrant`) before
-  re-ingesting to measure a chunking change cleanly.
+- The collection records the chunking settings it was built with (`store/qdrant.py`,
+  `VectorStore.matches_build()`), so `slop ingest` after changing `SLOP_CHUNK_SIZE` or
+  `SLOP_CHUNK_OVERLAP` rebuilds the whole index instead of skipping unchanged documents. Use
+  `--retrieval-only` evals between rebuilds: they take seconds.
 - A larger `chunk_size` means fewer, more context-rich chunks (good for `mrr` when the right
   answer is spread across a paragraph) but a worse fit for the citation quote check, which
   wants a short verbatim span (`citations.py`); a smaller `chunk_size` can fragment an answer

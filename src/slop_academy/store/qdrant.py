@@ -62,6 +62,13 @@ class VectorStore:
     def matches_embedder(self, embedder: str) -> bool:
         return self.meta().get("embed_model") == embedder
 
+    def matches_build(self, embedder: str, chunking: dict) -> bool:
+        """Same embedder and same chunking settings as the collection was built with."""
+        meta = self.meta()
+        return meta.get("embed_model") == embedder and all(
+            meta.get(k) == v for k, v in chunking.items()
+        )
+
     def check_embedder(self, embedder: str) -> None:
         """Vectors from different embedding models are not comparable: refuse to mix them."""
         built_with = self.meta().get("embed_model")
@@ -76,14 +83,14 @@ class VectorStore:
         if self.exists():
             self.client.delete_collection(self.collection)
 
-    def ensure(self, dim: int, embedder: str) -> None:
+    def ensure(self, dim: int, embedder: str, chunking: dict | None = None) -> None:
         if self.exists():
             return
         self.client.create_collection(
             self.collection,
             vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
-            metadata={"embed_model": embedder, "dim": dim},
+            metadata={"embed_model": embedder, "dim": dim, **(chunking or {})},
         )
         if type(self.client._client).__name__ != "QdrantLocal":
             self._index_payload()

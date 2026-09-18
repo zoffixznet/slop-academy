@@ -89,3 +89,14 @@ def test_embedder_mismatch_is_a_clear_error_and_ingest_rebuilds():
     report = ingest_documents(_docs(), store, other, HashingBM25())
     assert report.rebuilt and report.added == 2
     assert Retriever(store, other, HashingBM25()).search("chunking")
+
+
+def test_changing_chunking_settings_rebuilds_the_index():
+    store = VectorStore(QdrantClient(":memory:"), "t")
+    dense, sparse = HashEmbedder(), HashingBM25()
+    ingest_documents(_docs(), store, dense, sparse, chunk_size=1200, chunk_overlap=150)
+    same = ingest_documents(_docs(), store, dense, sparse, chunk_size=1200, chunk_overlap=150)
+    assert not same.rebuilt and same.chunks_written == 0
+    changed = ingest_documents(_docs(), store, dense, sparse, chunk_size=400, chunk_overlap=40)
+    assert changed.rebuilt and changed.added == 2
+    assert store.meta()["chunk_size"] == 400

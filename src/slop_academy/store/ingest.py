@@ -22,7 +22,7 @@ class IngestReport:
     removed: int = 0
     chunks_written: int = 0
     chunks_deleted: int = 0
-    rebuilt: bool = False  # the collection was dropped because the embedder changed
+    rebuilt: bool = False  # dropped and rebuilt: the embedder or chunking settings changed
     per_source: dict[str, int] = field(default_factory=dict)
 
 
@@ -44,7 +44,10 @@ def ingest_documents(
     report = IngestReport(documents=len(docs))
     sources = sources if sources is not None else {d.source for d in docs}
 
-    if store.exists() and not store.matches_embedder(dense.name):
+    # Chunk ids depend on the chunking settings, and unchanged documents are skipped, so a
+    # change of embedder or chunking has to rebuild the whole collection to take effect.
+    chunking = {"chunk_size": chunk_size, "chunk_overlap": chunk_overlap}
+    if store.exists() and not store.matches_build(dense.name, chunking):
         store.drop()
         report.rebuilt = True
     existing: dict[tuple[str, str], tuple[str, list[str]]] = {}
@@ -79,7 +82,7 @@ def ingest_documents(
     chunks = [c for d in todo for c in chunk_document(d, chunk_size, chunk_overlap)]
     if chunks:
         dense_vecs = dense.embed_documents([_embed_text(c) for c in chunks])
-        store.ensure(len(dense_vecs[0]), dense.name)
+        store.ensure(len(dense_vecs[0]), dense.name, chunking)
         sparse_vecs = sparse.encode_documents([_embed_text(c) for c in chunks])
         if to_delete:
             store.delete_chunks(to_delete)
