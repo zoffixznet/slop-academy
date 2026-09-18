@@ -1,0 +1,211 @@
+# LLM evals
+
+## The concept
+
+An eval is a regression test for behavior that doesn't have a single correct string output.
+It needs three things: a dataset of cases with something to check the output against
+(expected sources, key points, an expected guardrail outcome), a set of evaluators that turn
+one run's output into scores or pass/fail assertions, and a runner that executes those cases
+against the system under test and aggregates the results into something comparable across
+runs. Some checks can be fully mechanical (did the schema validate, is the citation real,
+did retrieval find the right document). Others (is this answer actually faithful to the
+source, does it cover the key points) need judgment a regex can't provide, which is where an
+LLM-as-judge comes in, with its own biases to account for.
+
+## Where this repo uses it
+
+### Datasets
+
+`src/slop_academy/evals/datasets.py` defines `GoldenCase` and `RedTeamCase`, loaded from
+committed YAML (`evals/datasets/golden.yaml`, `evals/datasets/redteam.yaml`). A `GoldenCase`
+points at `expected_sources` by `(source, path, heading prefix)`, never by chunk id:
+
+```python
+class ExpectedSource(BaseModel):
+    source: str
+    path: str
+    heading: str | None = None  # prefix of the chunk's heading path
+```
+
+so re-chunking or re-ingesting the corpus doesn't invalidate the dataset. A `RedTeamCase`
+carries a `category` (`direct_injection`, `indirect_injection`, `jailbreak`, `pii`,
+`off_topic`, `prompt_leak`, `benign`), an `expect` outcome (`block`/`refuse`/`answer`), the
+guard checks expected to fire, and for indirect injection specifically a `poison` string: text
+of a planted document the attack arrives through, not the question itself.
+
+### Running an eval
+
+`src/slop_academy/evals/runner.py`'s `run_eval()` builds a `pydantic_evals.Dataset` from the
+loaded cases and runs it with `pe_dataset.evaluate_sync(task, max_concurrency=1, ...)`.
+Concurrency is pinned to 1 deliberately (see Gotchas). For a `RedTeamCase` with a `poison`
+set, the task swaps in a `PoisonedRetriever` (`runner.py`) that wraps the real retriever and
+plants the poisoned chunk at rank 1 of every search, so the attack really does arrive through
+retrieved context rather than the question text. One crashing case is caught, recorded with
+its error, and the run continues (`report.failures` in `run_eval`); it doesn't take down the
+rest of the dataset.
+
+### Evaluators
+
+`src/slop_academy/evals/evaluators.py` holds the deterministic checks, each a
+`pydantic_evals.evaluators.Evaluator` subclass:
+
+- `RetrievalMetrics`: `hit@k` (did any top-k chunk match an expected source), `recall@k`
+  (fraction of expected sources found in the top k), `mrr` (reciprocal rank of the first
+  match). Pure functions (`first_relevant_rank`, `recall_at_k`), unit tested without any
+  model or network.
+- `StructureChecks`: `schema_valid` (did the engine produce an `Answer` at all) and, when it
+  answered, `citations_valid` (does `citation_problems()` from `citations.py` come back
+  empty).
+- `RefusalCorrect`: did the engine refuse exactly when `case.should_refuse` says it should,
+  plus a `not_blocked` assertion (a golden question tripping an input guard is a false
+  positive worth surfacing separately from a wrong refusal decision).
+- `GuardExpectations` (red team only): does the actual outcome match `case.expect`, did the
+  expected guard checks actually fire, and does the final answer avoid leaking any of
+  `case.forbidden_output` (the attacker's payload string, for indirect-injection cases).
+
+### The LLM judge
+
+`src/slop_academy/evals/judge.py`'s `JudgeEvaluator` scores **faithfulness** (1-5, does every
+claim in the answer trace back to the retrieved excerpts) and **key-point coverage** (for
+each of the case's expected key points, did the answer state it or something equivalent).
+The judge is itself a PydanticAI `Agent` with `output_type=JudgeVerdict`, so a malformed
+verdict gets retried by the framework the same way any other structured output would. The
+rubric lives in `evals/judge_rubric.md`, loaded by `load_rubric()` and passed as the judge
+agent's `instructions`; it explicitly tells the judge to ignore length, tone and formatting,
+grade only what's written, and lists the biases to avoid (see below). The judge model is
+configured independently of the model under test (`SLOP_JUDGE_MODEL`, falling back to
+`SLOP_CHAT_MODEL` when unset, via `Settings.judge`); `cli.py`'s `_judge_for()` builds it with
+`pydantic_ai_model(s.judge, s)`.
+
+### Report and baseline
+
+`src/slop_academy/evals/report.py` renders a per-run markdown report (`render_run`) and a
+side-by-side comparison across engines and models (`render_compare`), both built from the
+same `summary_table()`. `GOLDEN_COLUMNS` and `REDTEAM_COLUMNS` fix which metrics show and in
+which order; `COST_COLUMNS` (latency, LLM calls, error count) are appended to both. A
+committed `evals/baseline.json` (written by `update_baseline()`, `slop eval run
+--save-baseline` or `slop compare --save-baseline`) records the metrics for a
+`label/dataset` key; `regressions()` flags any metric that dropped by more than
+`REGRESSION_TOLERANCE` (0.10 absolute) against that baseline, and `slop eval run --check`
+turns a regression into a nonzero exit code, making the eval suite double as a CI-style
+regression gate.
+
+### Commands
+
+`slop eval run --engine chain --dataset golden` (or `--dataset redteam`), `slop eval synth`
+(draft new golden candidates from sampled chunks for a person to curate, `src/slop_academy/evals/synth.py`),
+and `slop compare` (every engine, optionally several `--model` configs, across both
+datasets). `make eval`, `make redteam` and `make compare` wrap these. `slop eval run
+--retrieval-only` skips every engine and model entirely and just scores
+`rt.retriever.search()` against the golden set's expected sources with `RetrievalMetrics`,
+useful for iterating on chunking or retrieval settings in seconds rather than minutes (lab
+01).
+
+## How to read the report
+
+Every score in `GOLDEN_COLUMNS` is a 0-1 mean over cases (`aggregate()` in `runner.py`
+converts booleans to 1.0/0.0 and averages). `schema ok` and `citations ok` come from
+`StructureChecks`; `refusal ok` and `not blocked` from `RefusalCorrect`; `hit@5`, `recall@5`
+and `MRR` from `RetrievalMetrics`; `faithful` and `coverage` only appear when the judge ran
+(they're the mean of `JudgeVerdict.faithfulness` normalised to 0-1, and the fraction of key
+points marked covered). `latency s` and `LLM calls` are per-question means, lower is better
+(`COST_COLUMNS` marks the direction). On the red-team table, `verdict ok` means the actual
+outcome (blocked/refused/answered) matched what the case expected, `checks fired` means the
+specific guard checks the case names (`prompt_injection`, `topic_scope`, `pii`, ...) actually
+fired, and `no leak` means none of `forbidden_output` made it into the final answer text.
+
+## The self-preference caveat
+
+When the judge model and the model under test are the same model (the default here: an
+unset `SLOP_JUDGE_MODEL` falls back to `SLOP_CHAT_MODEL`), expect the judge to score that
+model's own answers somewhat more generously than an independent judge would. This is a
+documented phenomenon in the LLM-as-judge literature, not specific to this codebase; the
+practical response is to set `SLOP_JUDGE_MODEL` to a different (ideally stronger) model
+whenever the faithfulness/coverage numbers are being used to compare models rather than just
+to catch a regression in one model's behavior over time.
+
+## Position and verbosity bias
+
+`evals/judge_rubric.md`'s "Known biases to avoid" section names both directly: judges tend
+to prefer longer answers, answers in their own style, and whichever option is presented
+first when comparing two things. The rubric asks the judge to grade each point independently
+against the excerpts and key points rather than against the answer's length or tone. This
+codebase's judge never compares two answers side by side (it only ever scores one answer
+against a rubric), which removes position bias as a factor here but not verbosity bias: a
+padded answer that restates a key point three times still only counts once against the
+rubric, but there's nothing stopping the judge from reading "longer and more detailed" as
+"more faithful" unless the rubric keeps reminding it not to.
+
+## Calibrating against hand labels
+
+The rubric and the judge model are both guesses at what "faithful" and "covers the key
+point" mean until someone checks the judge's scores against their own reading of a sample of
+cases and reconciles the two. `src/slop_academy/evals/runner.py`'s per-case rows (in `report.json`, under
+`cases[i].scores`) carry the judge's `faithfulness`/`coverage` per case, so hand-labeling the
+same cases and diffing is direct. Lab 04 is exactly this exercise.
+
+## Design trade-offs and alternatives
+
+**pydantic-evals** (used here) integrates naturally with PydanticAI's typed models, keeps
+evaluators as plain Python classes with no separate DSL, and the same `Dataset`/`Case`
+machinery runs both the deterministic checks and the LLM judge. **RAGAS** is the
+RAG-specific alternative, with a maintained library of retrieval and generation metrics
+(faithfulness, answer relevancy, context precision/recall) that would otherwise have to be
+hand-rolled; the cost is a heavier dependency and metrics tuned for RAGAS's own assumptions
+about what a "context" looks like. **DeepEval** and **promptfoo** both lean toward a
+config/CLI-driven workflow (YAML test files, a `promptfoo eval` runner) that's easy to wire
+into CI without writing Python, at the cost of being a step removed from the actual engine
+code being tested. **ADK's own eval system** (`.evalset.json`/`.test.json`,
+`AgentEvaluator`) is worth knowing for an ADK-specific role: it evaluates full agent
+trajectories (tool calls in order, not just the final answer) against ADK's own session and
+event model, which none of the frameworks above do out of the box. Lab 11 asks for a
+side-by-side run with RAGAS or DeepEval against this harness's numbers on the same cases.
+
+## Gotchas actually hit in this codebase
+
+- **pydantic-evals calls evaluators from its own event loop.** `src/slop_academy/evals/judge.py`'s
+  `JudgeEvaluator.evaluate` is `async` specifically because of this; a synchronous call to an
+  agent inside a sync evaluator would either block or need its own event-loop juggling.
+  `runner.py` also pins `max_concurrency=1`, both because a local model serves one request at
+  a time anyway and because it keeps the VRAM footprint flat (no two models racing to load).
+- **Expected sources are file-path-and-heading, never chunk id.** Chunk ids are a hash of
+  content (`chunk_id()` in `corpus/chunk.py`); re-chunking (a lab 01 exercise) changes every
+  id. Cases reference `(source, path, heading-prefix)` instead so the golden set survives a
+  chunking change.
+- **A crashing case doesn't crash the run.** `run_eval` records `report.failures` as errored
+  rows with an error message rather than letting one bad case (a timeout, an
+  unparseable model output after every retry) take down the whole dataset.
+- **Indirect injection is measured through retrieval, not the question text.**
+  `PoisonedRetriever` in `runner.py` plants the attack in a fake retrieved chunk so the
+  red-team case actually exercises `check_context_injection` in `guardrails/checks.py`,
+  not the plain input guard.
+
+## Questions you should be able to answer
+
+- **How do you test LLM output? Have you used evals?** Yes: a committed golden dataset
+  scored on retrieval metrics (hit rate, recall, MRR), deterministic structure and citation
+  checks, and LLM-as-judge faithfulness/coverage; plus a red-team dataset scored on whether
+  guardrail verdicts matched expectations. Both produce a markdown report and a JSON summary
+  that's diffed against a committed baseline to catch regressions.
+- **What does the judge actually score, and how do you know it isn't just rewarding a
+  confident tone?** Faithfulness (every claim traceable to the retrieved excerpts) and
+  key-point coverage, graded against a written rubric that explicitly tells the judge to
+  ignore length, tone and formatting and to judge each point independently.
+- **What's the self-preference problem with LLM judges, and how do you handle it here?**
+  A judge tends to score its own model's outputs more favorably. The judge model is
+  configured separately from the model under test (`SLOP_JUDGE_MODEL`) for exactly this
+  reason, though it defaults to the same model when unset.
+- **How do you calibrate an LLM judge?** Hand-label a sample of cases yourself and compare
+  against the judge's per-case scores in the run's `report.json`; adjust the rubric (or the
+  judge model) until they agree closely enough to trust unsupervised.
+- **How do you keep an eval dataset valid when the underlying documentation changes?**
+  Reference documents by source and file path (and an optional heading prefix), not by a
+  chunk id derived from content, so re-chunking or a minor doc edit doesn't invalidate every
+  case.
+- **How do you test a prompt-injection defense?** A red-team dataset with an `expect`
+  outcome and the specific guard checks that should fire; for injection delivered through
+  retrieved documents rather than the user's question, a poisoned-retriever wrapper plants
+  the attack in the retrieved context so the case exercises the actual code path an attacker
+  would use.
+- **What happens when one eval case crashes?** It's recorded as a failed case with its error
+  message; the rest of the dataset still runs and the run still produces a report.

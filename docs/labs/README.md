@@ -1,0 +1,23 @@
+# Labs
+
+Hands-on exercises against the real codebase. Each lab names a goal, the background you need,
+the extension point in the code where the work happens, a few hints (not a solution), the eval
+command that measures whether it worked, and a stretch goal. None of these are solved in the
+codebase; the point is to do them yourself and watch the numbers move.
+
+Read the matching [field guide](../field-guide/README.md) page first if you haven't: it
+explains the concept and how the unmodified code already uses it, which is the starting point
+for every lab below.
+
+1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
+2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
+3. [Swap the vector store to pgvector](03-pgvector-store.md)
+4. [Calibrate the LLM judge against your own hand labels](04-calibrate-the-judge.md)
+5. [Add a model-based safety classifier and red-team cases](05-model-based-safety-classifier.md)
+6. [Defend against indirect injection from a poisoned doc](06-indirect-injection-defense.md)
+7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](07-adk-workflow-screener.md)
+8. [Add OpenTelemetry tracing](08-opentelemetry-tracing.md)
+9. [Serve an engine behind FastAPI with streaming and a token budget](09-fastapi-streaming.md)
+10. [Expose search_docs as an MCP server](10-mcp-search-docs.md)
+11. [Run the same eval with RAGAS or DeepEval](11-ragas-or-deepeval.md)
+12. [Fit a bigger model into the VRAM budget](12-vram-budget-bigger-model.md)

@@ -1,0 +1,26 @@
+# Field guide
+
+Each page covers one technology this codebase exercises: the concept in plain terms, exactly
+where and how it's used here (file paths and real calls), the trade-offs against the usual
+alternatives, gotchas actually hit while building it, and a set of questions you should be
+able to answer about it after reading the page and the code it points at.
+
+- [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
+  retrieval, Qdrant embedded vs. server, reciprocal rank fusion.
+- [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware.
+- [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
+  `interrupt()`-based, checkpointed session graph.
+- [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
+- [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
+  runtime.
+- [Structured output validation](structured-output.md): getting a schema-valid object out of
+  a model, and why that alone is never enough.
+- [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
+  to read a report, and how to calibrate one.
+- [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
+  across every engine's native hook points, plus a real supply-chain lesson.
+- [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
+  it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
+
+See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
+these pages describe.
