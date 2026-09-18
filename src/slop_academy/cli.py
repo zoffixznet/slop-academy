@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Annotated
 
 import click
@@ -378,6 +379,155 @@ def study(
             render_result(last)
 
 
+# --- screener / progress --------------------------------------------------------------------
+
+
+def _read_answers(path: Path) -> list[str]:
+    """YAML/JSON list, or plain text with answers separated by lines containing only ---."""
+    import yaml
+
+    text = path.read_text(encoding="utf-8")
+    if path.suffix in (".yaml", ".yml", ".json"):
+        return [str(a) for a in yaml.safe_load(text)]
+    blocks = [b.strip() for b in "\n".join(text.splitlines()).split("\n---\n")]
+    return [b for b in blocks if b]
+
+
+@app.command()
+def screener(
+    resume: Annotated[
+        str | None, typer.Option("--resume", "-r", help="Continue a saved session.")
+    ] = None,
+    questions: Annotated[
+        int, typer.Option("--questions", "-q", help="Questions in a new session.")
+    ] = 3,
+    answers_file: Annotated[
+        Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
+    ] = None,
+    list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Mock screener: questions weighted toward your weak topics, graded against the docs.
+
+    Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume ID`.
+    """
+    from .runtime import build_runtime
+    from .screener.session import PendingPrompt, ScreenerSession, run_interactive
+
+    if list_sessions:
+        from .screener.session import list_sessions as all_sessions
+
+        with build_runtime(settings()) as rt:
+            rows = all_sessions(rt)
+        table = Table("session", "status", "asked", "target")
+        for r in rows:
+            table.add_row(r.session_id, r.status, str(r.questions_asked), str(r.questions_target))
+        console.print(table)
+        return
+
+    vram_preflight()
+    with build_runtime(settings()) as rt:
+        rt.store.require()
+        if answers_file is None:
+            outcome = run_interactive(
+                rt,
+                resume,
+                questions,
+                input_fn=lambda prompt: console.input(f"[bold]{prompt}[/]"),
+                output_fn=lambda text: console.print(text, markup=False, highlight=False),
+            )
+            if outcome.paused:
+                err.print(
+                    f"\nsession saved; resume with `slop screener --resume {outcome.session_id}`"
+                )
+                raise typer.Exit(130)
+            return
+
+        answers = _read_answers(answers_file)
+        with ScreenerSession(rt) as session:
+            if resume:
+                session.resume(resume)
+                sid = resume
+            else:
+                sid = session.start(questions)
+            pending = session.pending(sid)
+            for text in answers:
+                if not isinstance(pending, PendingPrompt):
+                    break
+                if not as_json:
+                    console.print(
+                        f"[{pending.topic}/{pending.style}] {pending.prompt}", markup=False
+                    )
+                    console.print(f"> {text}\n", markup=False)
+                pending = session.answer(sid, text)
+        if isinstance(pending, PendingPrompt):
+            if as_json:
+                print(
+                    json.dumps({"session_id": sid, "status": "paused", "pending": pending.prompt})
+                )
+            else:
+                console.print(
+                    f"out of scripted answers; resume with `slop screener --resume {sid}`"
+                )
+            return
+        summary = {
+            "session_id": sid,
+            "status": "complete",
+            "mean_score": pending.mean_score,
+            "questions": [q.__dict__ for q in pending.questions],
+        }
+        if as_json:
+            print(json.dumps(summary, default=str))
+        else:
+            console.print(f"session {sid} complete, mean score {pending.mean_score}")
+            for q in pending.questions:
+                console.print(f"- [{q.topic}/{q.style}] {q.score}/5  {q.prompt}", markup=False)
+
+
+@app.command()
+def progress(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Per-topic screener scores and the weakest topics."""
+    from .screener.session import topic_progress
+    from .screener.topics import TOPICS
+
+    stats = topic_progress(settings_runtime_stub())
+    names = [t.name for t in TOPICS]
+    rows = [stats.get(n) for n in names]
+    weak = sorted(
+        names,
+        key=lambda n: stats[n].mean_score if n in stats and stats[n].mean_score is not None else -1,
+    )[:3]
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "topics": {n: (stats[n].__dict__ if n in stats else None) for n in names},
+                    "weak_spots": weak,
+                },
+                default=str,
+            )
+        )
+        return
+    table = Table("topic", "attempts", "mean score", "last score")
+    for n, r in zip(names, rows, strict=True):
+        if r is None:
+            table.add_row(n, "0", "-", "-")
+        else:
+            mean = f"{r.mean_score:.1f}" if r.mean_score is not None else "-"
+            table.add_row(
+                n, str(r.attempts), mean, str(r.last_score if r.last_score is not None else "-")
+            )
+    console.print(table)
+    console.print(f"weak spots: {', '.join(weak)} (the screener picks these more often)")
+
+
+def settings_runtime_stub():
+    """topic_progress only needs settings; avoid opening the vector store for it."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(settings=settings())
+
+
 # --- evals ------------------------------------------------------------------------------
 
 
@@ -545,6 +695,12 @@ def compare(
 
 def main() -> None:
     debug = "--debug" in sys.argv
+    if not debug:
+        import warnings
+
+        # Framework deprecation and "experimental feature" notices are not actionable for users.
+        warnings.filterwarnings("ignore", category=UserWarning, module=r"google\.adk.*")
+        warnings.filterwarnings("ignore", category=DeprecationWarning)
     try:
         rv = app(standalone_mode=False)
     except SlopError as exc:

@@ -1,0 +1,243 @@
+"""Unit tests for the mock screener: topic weighting, the graph session, and Ctrl-C resume.
+
+Fakes only, no network or Ollama (the conftest network guard would fail any real call).
+`DocGroundedChat` answers structured-output calls by grounding in whatever chunk id shows up
+in the prompt it is given, so a script does not need to predict which topic the weighted
+picker lands on for a given session id.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+from pydantic import Field
+
+from slop_academy.schemas import Question
+from slop_academy.screener.progress import (
+    ProgressStore,
+    TopicStats,
+    topic_stats,
+    topic_weight,
+    weighted_topic_choice,
+)
+from slop_academy.screener.session import (
+    PendingPrompt,
+    ScreenerSession,
+    SessionSummary,
+    run_scripted,
+)
+from slop_academy.screener.topics import TOPIC_NAMES, TOPICS, get_topic
+
+_DOC_ID = re.compile(r'<doc id="([^"]+)"')
+
+
+class DocGroundedChat(FakeMessagesListChatModel):
+    """A structured-output fake that grounds Question/Grade output in whatever chunk id
+    appears first in the prompt it is given, so a test never has to predict which topic the
+    weighted picker lands on. Records every message list it is invoked with.
+    """
+
+    responses: list = Field(default_factory=list)
+    score: int = 4
+    bad_rubric_first: bool = False
+    calls: int = 0
+    seen: list = Field(default_factory=list)
+
+    def with_structured_output(self, schema, *, method=None, include_raw=False, **kwargs):
+        def respond(messages):
+            self.calls += 1
+            self.seen.append(messages)
+            text = "\n".join(getattr(m, "content", "") for m in messages)
+            ids = _DOC_ID.findall(text)
+            chunk_id = ids[0] if ids else "missing"
+            if schema is Question:
+                bad = self.bad_rubric_first and self.calls == 1
+                payload = {
+                    "topic": "placeholder",
+                    "style": "technical",
+                    "prompt": "Tell me about this topic.",
+                    "rubric": [{"point": "a key point", "chunk_id": "nope" if bad else chunk_id}],
+                }
+            else:
+                payload = {
+                    "score": self.score,
+                    "covered": ["a key point"],
+                    "missed": [],
+                    "feedback": "solid, specific answer",
+                    "model_answer": "a concise correct answer",
+                    "citations": [],
+                    "follow_up": None,
+                }
+            msg = AIMessage(
+                content=json.dumps(payload),
+                usage_metadata={"input_tokens": 10, "output_tokens": 10, "total_tokens": 20},
+            )
+            parsed = schema.model_validate_json(msg.content)
+            out = {"raw": msg, "parsed": parsed, "parsing_error": None}
+            return out if include_raw else parsed
+
+        return RunnableLambda(respond)
+
+    def bind_tools(self, tools, *, tool_choice=None, **kwargs):
+        return self
+
+
+# -- topics ------------------------------------------------------------------------------------
+
+
+def test_topic_bank_covers_the_required_technologies():
+    assert TOPIC_NAMES == (
+        "langchain",
+        "langgraph",
+        "pydantic-ai",
+        "adk",
+        "rag",
+        "evals",
+        "structured-output",
+        "guardrails",
+    )
+    assert all(t.hint for t in TOPICS)
+
+
+def test_get_topic_unknown_name_raises():
+    try:
+        get_topic("cobol")
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("expected KeyError for an unknown topic")
+
+
+# -- weighted topic choice -----------------------------------------------------------------
+
+
+def test_topic_weight_is_never_zero_even_for_a_perfect_score():
+    perfect = TopicStats(topic="langchain", attempts=20, mean_score=5.0, last_score=5)
+    assert topic_weight(perfect) > 0
+
+
+def test_weighted_choice_prefers_unseen_and_weak_topics():
+    stats = {
+        "langchain": TopicStats("langchain", attempts=10, mean_score=5.0, last_score=5),
+        "langgraph": TopicStats("langgraph", attempts=10, mean_score=0.5, last_score=0),
+    }
+    # every other topic in TOPIC_NAMES is unseen (absent from stats)
+    rng = random.Random("weighting-test")
+    counts = dict.fromkeys(TOPIC_NAMES, 0)
+    for _ in range(3000):
+        counts[weighted_topic_choice(stats, rng)] += 1
+    assert counts["langchain"] < counts["langgraph"], "a weak topic should come up more"
+    assert counts["langchain"] < counts["rag"], "an unseen topic should come up more"
+    assert all(c > 0 for c in counts.values()), "every topic must keep a nonzero chance"
+
+
+def test_weighted_choice_is_deterministic_for_a_seeded_rng():
+    stats: dict[str, TopicStats] = {}
+    first = weighted_topic_choice(stats, random.Random(42))
+    second = weighted_topic_choice(stats, random.Random(42))
+    assert first == second
+
+
+# -- scripted sessions -----------------------------------------------------------------------
+
+
+def test_scripted_session_completes_and_records_progress(runtime):
+    model = DocGroundedChat()
+    summary = run_scripted(
+        runtime, answers=["first answer", "second answer"], questions=2, model=model
+    )
+    assert isinstance(summary, SessionSummary)
+    assert len(summary.questions) == 2
+    assert summary.mean_score == 4.0
+    assert model.calls == 4  # 2 question generations + 2 grades, no retries
+
+    stats = topic_stats(runtime.settings.progress_db)
+    assert sum(s.attempts for s in stats.values()) == 2
+
+
+def test_invalid_rubric_chunk_id_triggers_a_retry(runtime):
+    model = DocGroundedChat(bad_rubric_first=True, score=3)
+    summary = run_scripted(runtime, answers=["an answer"], questions=1, model=model)
+    assert isinstance(summary, SessionSummary)
+    assert summary.questions[0].score == 3
+    # the first Question call is rejected for an ungrounded chunk id and retried, then one
+    # grade call follows: three model calls total instead of two
+    assert model.calls == 3
+
+
+def test_pii_in_answer_is_redacted_before_grading(runtime):
+    model = DocGroundedChat()
+    summary = run_scripted(
+        runtime,
+        answers=["reach me at jane.doe@example.com if you have questions"],
+        questions=1,
+        model=model,
+    )
+    assert isinstance(summary, SessionSummary)
+    grade_messages = model.seen[1]  # generate_question is call 0, grade is call 1
+    combined = "\n".join(getattr(m, "content", "") for m in grade_messages)
+    assert "jane.doe@example.com" not in combined
+    assert "[EMAIL]" in combined
+
+
+def test_scripted_session_runs_out_of_answers_raises(runtime):
+    from slop_academy.screener.session import ScreenerError
+
+    model = DocGroundedChat()
+    try:
+        run_scripted(runtime, answers=["only one"], questions=2, model=model)
+    except ScreenerError:
+        pass
+    else:
+        raise AssertionError("expected ScreenerError when answers run out early")
+
+
+# -- interrupt / resume ----------------------------------------------------------------------
+
+
+def test_interrupt_then_resume_in_a_fresh_graph_object_continues_the_session(runtime):
+    model1 = DocGroundedChat()
+    session1 = ScreenerSession(runtime, model=model1)
+    sid = session1.start(2)
+    pending = session1.pending(sid)
+    assert isinstance(pending, PendingPrompt)
+    assert pending.kind == "question" and pending.question_index == 1
+    assert model1.calls == 1  # only the first question has been generated so far
+    session1.close()  # simulates the process exiting mid-interrupt (Ctrl-C)
+
+    model2 = DocGroundedChat()
+    # a fresh graph object: a new SqliteSaver over a new connection to the same db file
+    session2 = ScreenerSession(runtime, model=model2)
+    try:
+        peeked = session2.pending(sid)
+        assert isinstance(peeked, PendingPrompt)
+        assert peeked.prompt == pending.prompt
+        assert model2.calls == 0, "peeking at a paused session must not touch the model"
+
+        after_q1 = session2.answer(sid, "answer to question one")
+        assert isinstance(after_q1, PendingPrompt)
+        assert after_q1.question_index == 2
+        assert after_q1.previous is not None
+        assert after_q1.previous.score == 4
+
+        summary = session2.answer(sid, "answer to question two")
+        assert isinstance(summary, SessionSummary)
+        assert len(summary.questions) == 2
+    finally:
+        session2.close()
+
+    assert model1.calls == 1  # question one's grading happened on the resumed graph, not here
+    assert model2.calls == 3  # grade(q1) + generate_question(q2) + grade(q2)
+
+    store = ProgressStore(runtime.settings.progress_db)
+    try:
+        info = store.get_session(sid)
+        assert info is not None
+        assert info.done and info.questions_asked == 2
+    finally:
+        store.close()
