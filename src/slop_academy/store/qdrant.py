@@ -64,6 +64,11 @@ class VectorStore:
             vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
         )
+        if type(self.client._client).__name__ != "QdrantLocal":
+            self._index_payload()
+
+    def _index_payload(self) -> None:
+        # Payload indexes only matter on a Qdrant server; embedded mode scans anyway.
         for field in ("source", "path", "doc_hash"):
             self.client.create_payload_index(
                 self.collection, field, field_schema=models.PayloadSchemaType.KEYWORD

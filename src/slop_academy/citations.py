@@ -4,42 +4,74 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
+from typing import Literal
 
 from .schemas import Answer, RetrievedChunk
 
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 
 
+_MD_LINK = re.compile(r"@?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?")
+
+
 def normalise_text(text: str) -> str:
-    """Whitespace-collapsed, case-folded, with typographic quotes and dashes flattened."""
+    """Whitespace-collapsed, case-folded, typographic quotes and dashes flattened, and markdown
+    link syntax reduced to its text, so a quote of the rendered docs matches the source."""
     text = unicodedata.normalize("NFKC", text).translate(_QUOTE_CHARS)
+    text = _MD_LINK.sub(r"\1", text)
     text = re.sub(r"[`*_]", "", text)  # markdown emphasis/code markers
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
-def citation_problems(answer: Answer, retrieved: list[RetrievedChunk]) -> list[str]:
-    """Return human-readable problems; empty means the citations are valid.
+@dataclass
+class CitationIssue:
+    kind: Literal["uncited", "unknown_id", "bad_quote"]
+    chunk_id: str
+    message: str
 
-    The messages are written to be fed back to the model on a retry.
-    """
+
+def citation_issues(answer: Answer, retrieved: list[RetrievedChunk]) -> list[CitationIssue]:
     if answer.refused:
         return []
     by_id = {r.chunk.id: r.chunk for r in retrieved}
-    problems: list[str] = []
+    issues: list[CitationIssue] = []
     if not answer.citations:
-        problems.append("the answer cites no documents; cite at least one chunk id")
+        issues.append(
+            CitationIssue(
+                "uncited", "", "the answer cites no documents; cite at least one chunk id"
+            )
+        )
     for c in answer.citations:
         chunk = by_id.get(c.chunk_id.strip())
         if chunk is None:
-            problems.append(
-                f"chunk id {c.chunk_id!r} is not one of the provided documents "
-                f"(valid ids: {', '.join(by_id)})"
+            issues.append(
+                CitationIssue(
+                    "unknown_id",
+                    c.chunk_id,
+                    f"chunk id {c.chunk_id!r} is not one of the provided documents "
+                    f"(valid ids: {', '.join(by_id)})",
+                )
             )
             continue
-        quote = normalise_text(c.quote.strip().strip('"').strip("'").strip("."))
-        if quote and quote not in normalise_text(chunk.text):
-            problems.append(
-                f"the quote for chunk {c.chunk_id} does not appear in that chunk; copy a short "
-                "span verbatim or leave quote empty"
+        if not quote_in_chunk(c.quote, chunk.text):
+            issues.append(
+                CitationIssue(
+                    "bad_quote",
+                    c.chunk_id,
+                    f"the quote for chunk {c.chunk_id} does not appear in that chunk; copy a "
+                    "short span character for character from it",
+                )
             )
-    return problems
+    return issues
+
+
+def quote_in_chunk(quote: str, chunk_text: str) -> bool:
+    q = normalise_text(quote.strip().strip('"').strip("'").rstrip("."))
+    return not q or q in normalise_text(chunk_text)
+
+
+def citation_problems(answer: Answer, retrieved: list[RetrievedChunk]) -> list[str]:
+    """Human-readable problems, worded to be fed back to the model on a retry.
+    Empty means every cited id was retrieved and every quote appears in its chunk."""
+    return [i.message for i in citation_issues(answer, retrieved)]

@@ -147,7 +147,7 @@ class Guardrails:
             answer.answer + " ".join(c.quote for c in answer.citations), self.canary
         )
         verdicts.append(canary)
-        cites = checks.check_citations(answer, retrieved)
+        answer, cites = checks.check_citations(answer, retrieved)
         verdicts.append(cites)
         support = checks.check_support(answer, retrieved, top_dense, self.min_dense)
         verdicts.append(support)

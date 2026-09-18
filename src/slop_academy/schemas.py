@@ -35,7 +35,6 @@ class RetrievedChunk(BaseModel):
 class Citation(BaseModel):
     chunk_id: str = Field(description="id of a retrieved chunk that supports the answer")
     quote: str = Field(
-        default="",
         description="a short span copied verbatim from that chunk (under 25 words)",
     )
 
@@ -43,13 +42,13 @@ class Citation(BaseModel):
 class Answer(BaseModel):
     """The structured answer every engine must produce."""
 
+    # No defaults on purpose: with schema-constrained decoding, optional fields get skipped.
     answer: str = Field(description="the answer in plain prose, or a short refusal message")
     citations: list[Citation] = Field(
-        default_factory=list, description="chunks that support the answer; empty when refusing"
+        description="chunks that support the answer; empty only when refusing"
     )
     refused: bool = Field(
-        default=False,
-        description="true when the provided documents do not contain enough to answer",
+        description="true when the provided documents do not contain enough to answer"
     )
 
 

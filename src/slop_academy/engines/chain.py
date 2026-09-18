@@ -1,0 +1,90 @@
+"""`chain` engine: LangChain LCEL baseline. Guard, retrieve, one structured generation, verify.
+
+No agent loop: the only repetition is the bounded validation retry, which feeds the
+validation error back to the model as an extra message.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrough
+
+from ..citations import citation_problems
+from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
+from ..schemas import Answer, EngineResult
+from .base import Engine
+from .common import RunState, format_context, retry_feedback, system_prompt
+
+
+class ChainEngine(Engine):
+    name = "chain"
+    description = "LangChain LCEL: retrieve, then one structured-output generation"
+
+    def __init__(self, rt, model: Any = None) -> None:
+        super().__init__(rt, model)
+        llm = model or langchain_chat_model(self.settings.chat, self.settings)
+        # json_schema: Ollama constrains decoding to the schema. include_raw keeps parse errors
+        # as data instead of exceptions so they can be fed back on a retry.
+        structured = llm.with_structured_output(Answer, method="json_schema", include_raw=True)
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", "{system}"),
+                ("human", "{context}\n\nQuestion: {question}"),
+                MessagesPlaceholder("feedback", optional=True),
+            ]
+        )
+        self.generate: Runnable = prompt | structured
+        # retrieve -> context guard -> format. Kept as an LCEL pipeline so it can be
+        # inspected, batched and streamed like any other runnable.
+        self.prepare: Runnable = RunnablePassthrough.assign(
+            retrieved=RunnableLambda(
+                lambda x: x["run"].set_retrieved(self.rt.retriever.search(x["question"]))
+            )
+        ) | RunnablePassthrough.assign(
+            context=RunnableLambda(lambda x: format_context(x["retrieved"]))
+        )
+
+    def answer(self, question: str) -> EngineResult:
+        run = RunState(self.name, question, self.rt.guardrails)
+        decision = run.guard_input()
+        if decision.blocked:
+            return run.blocked(decision.message)
+
+        with translate_errors(self.settings):
+            run.step("retrieve")
+            prepared = self.prepare.invoke({"question": run.clean_question, "run": run})
+            inputs = {
+                "system": system_prompt(self.rt.guardrails),
+                "context": prepared["context"],
+                "question": run.clean_question,
+            }
+            feedback: list = []
+            problems: list[str] = []
+            for attempt in range(self.settings.output_retries + 1):
+                run.step("generate" if attempt == 0 else "generate_retry")
+                if attempt:
+                    run.usage.retries += 1
+                out = self.generate.invoke({**inputs, "feedback": feedback})
+                run.usage.llm_calls += 1
+                raw = out.get("raw")
+                run.usage.add_tokens(*usage_from_langchain(raw))
+                parsed: Answer | None = out.get("parsed")
+                if parsed is None:
+                    err = out.get("parsing_error")
+                    problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+                else:
+                    problems = citation_problems(parsed, run.retrieved)
+                    if not problems:
+                        return run.finish(parsed)
+                feedback = [
+                    *feedback,
+                    raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
+                    HumanMessage(content=retry_feedback(problems)),
+                ]
+        if parsed is not None:
+            # Schema-valid but still badly cited: let the output guard turn it into a refusal.
+            return run.finish(parsed)
+        return run.schema_failure(problems)

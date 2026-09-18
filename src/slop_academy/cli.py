@@ -178,6 +178,76 @@ def search(
         console.print(f"   {text}\n", markup=False, highlight=False)
 
 
+# --- ask ----------------------------------------------------------------------------
+
+
+def render_result(result, show_context: bool = False) -> None:
+    from rich.panel import Panel
+
+    by_id = {r.chunk.id: r.chunk for r in result.retrieved}
+    color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
+        result.status
+    ]
+    body = result.answer.answer if result.answer else (result.error or "")
+    console.print(
+        Panel(body, title=f"[{color}]{result.status}[/] via {result.engine}", title_align="left")
+    )
+    if result.answer and result.answer.citations:
+        console.print("[bold]Sources[/]")
+        for i, c in enumerate(result.answer.citations, start=1):
+            chunk = by_id.get(c.chunk_id)
+            where = f"{chunk.source}:{chunk.path}" if chunk else "(unknown chunk)"
+            heading = f" > {chunk.heading}" if chunk and chunk.heading else ""
+            console.print(f" [{i}] [cyan]{c.chunk_id}[/] {where}[dim]{heading}[/]")
+            if chunk and chunk.url:
+                console.print(f"     [dim]{chunk.url}[/]")
+            if c.quote:
+                console.print(f'     "{c.quote}"', markup=False, highlight=False)
+    flagged = [v for v in result.verdicts if v.status != "pass"]
+    for v in flagged:
+        console.print(f"[yellow]guard[/] {v.stage}/{v.check}: {v.status} ({v.reason})")
+    u = result.usage
+    tokens = (
+        f", tokens in/out {u.input_tokens}/{u.output_tokens}" if u.input_tokens is not None else ""
+    )
+    console.print(
+        f"[dim]{u.llm_calls} LLM call(s), {u.tool_calls} tool call(s), {u.retries} retries"
+        f"{tokens}, {u.latency_s:.1f}s; path: {' > '.join(result.trace)}[/]"
+    )
+    if show_context:
+        for r in result.retrieved:
+            console.print(f"[dim]{r.rank}. {r.chunk.id} {r.chunk.source}:{r.chunk.path}[/]")
+
+
+def run_question(engine_name: str, question: str):
+    from .engines.base import build_engine
+    from .runtime import build_runtime
+
+    with build_runtime(settings()) as rt:
+        rt.store.require()
+        engine = build_engine(engine_name, rt)
+        return engine.answer(question)
+
+
+@app.command()
+def ask(
+    question: Annotated[str, typer.Argument(help="Your question.")],
+    engine: Annotated[str, typer.Option("--engine", "-e", help="Which engine answers.")] = "chain",
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the full EngineResult as JSON.")
+    ] = False,
+    show_context: Annotated[bool, typer.Option("--context", help="List retrieved chunks.")] = False,
+) -> None:
+    """Ask one question and get a cited answer."""
+    result = run_question(engine, question)
+    if as_json:
+        print(result.model_dump_json(indent=2))
+    else:
+        render_result(result, show_context)
+    if result.status == "error":
+        raise typer.Exit(6)
+
+
 def main() -> None:
     debug = "--debug" in sys.argv
     try:

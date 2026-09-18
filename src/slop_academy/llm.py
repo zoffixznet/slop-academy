@@ -1,0 +1,162 @@
+"""Model factories per framework. Ollama by default; cloud providers only when configured.
+
+Qwen3 is a hybrid thinking model. Thinking is switched off on every path because it slows
+each call and its output can break JSON parsing:
+  - LangChain: ChatOllama(reasoning=False) sends `think: false` to Ollama.
+  - PydanticAI: the OpenAI-compatible endpoint gets `reasoning_effort: "none"` (see pydantic_ai_model).
+  - ADK: LiteLlm(..., think=False) is passed through to Ollama's chat API.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from collections.abc import Iterator
+from typing import Any
+
+from .config import ModelSpec, Settings
+from .errors import LLMTimeout, ModelNotPulled, OllamaUnavailable, ProviderUnavailable
+
+KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+
+
+def _require_key(spec: ModelSpec) -> None:
+    env = KEY_ENV.get(spec.provider)
+    if env and not os.environ.get(env):
+        raise ProviderUnavailable(f"{spec} needs {env} to be set")
+
+
+# --- LangChain ---------------------------------------------------------------------
+
+
+def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float | None = None):
+    temp = settings.temperature if temperature is None else temperature
+    if spec.provider == "ollama":
+        from langchain_ollama import ChatOllama
+
+        return ChatOllama(
+            model=spec.name,
+            base_url=settings.ollama_base_url,
+            temperature=temp,
+            num_ctx=settings.num_ctx,
+            num_predict=2048,
+            reasoning=False,
+            client_kwargs={"timeout": settings.llm_timeout_s},
+        )
+    _require_key(spec)
+    package = {
+        "google": "langchain-google-genai",
+        "anthropic": "langchain-anthropic",
+        "openai": "langchain-openai",
+    }[spec.provider]
+    try:
+        from langchain.chat_models import init_chat_model
+
+        provider = {"google": "google_genai"}.get(spec.provider, spec.provider)
+        return init_chat_model(
+            spec.name, model_provider=provider, temperature=temp, timeout=settings.llm_timeout_s
+        )
+    except ImportError as exc:
+        raise ProviderUnavailable(f"{spec} needs the {package} package (uv add {package})") from exc
+
+
+# --- PydanticAI --------------------------------------------------------------------
+
+
+def pydantic_ai_model(spec: ModelSpec, settings: Settings):
+    from pydantic_ai.settings import ModelSettings
+
+    model_settings = ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s)
+    if spec.provider == "ollama":
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.ollama import OllamaProvider
+
+        provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        # Ollama's OpenAI-compatible endpoint maps reasoning_effort "none" to think=false.
+        model_settings["extra_body"] = {"reasoning_effort": "none"}
+        return OpenAIChatModel(spec.name, provider=provider, settings=model_settings)
+    _require_key(spec)
+    try:
+        from pydantic_ai.models import infer_model
+
+        prefix = {"google": "google-gla"}.get(spec.provider, spec.provider)
+        return infer_model(f"{prefix}:{spec.name}")
+    except ImportError as exc:
+        raise ProviderUnavailable(
+            f"{spec} needs pydantic-ai-slim[{spec.provider}] installed"
+        ) from exc
+
+
+# --- Google ADK ---------------------------------------------------------------------
+
+
+def adk_model(spec: ModelSpec, settings: Settings):
+    if spec.provider == "google":
+        _require_key(spec)
+        return spec.name  # ADK talks to Gemini natively
+    from google.adk.models.lite_llm import LiteLlm
+
+    if spec.provider == "ollama":
+        os.environ.setdefault("OLLAMA_API_BASE", settings.ollama_base_url)
+        return LiteLlm(
+            model=f"ollama_chat/{spec.name}",
+            api_base=settings.ollama_base_url,
+            think=False,
+            temperature=settings.temperature,
+            timeout=settings.llm_timeout_s,
+            num_ctx=settings.num_ctx,
+        )
+    _require_key(spec)
+    return LiteLlm(model=f"{spec.provider}/{spec.name}", timeout=settings.llm_timeout_s)
+
+
+# --- error translation -------------------------------------------------------------
+
+
+def _chain(exc: BaseException) -> Iterator[BaseException]:
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        yield cur
+        cur = cur.__cause__ or cur.__context__
+
+
+def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
+    """Map framework/HTTP exceptions to user-facing SlopErrors, or None if unrecognised."""
+    for e in _chain(exc):
+        name = type(e).__name__
+        msg = str(e).lower()
+        if "timeout" in name.lower() or isinstance(e, TimeoutError) or "timed out" in msg:
+            return LLMTimeout(f"the model did not answer within {settings.llm_timeout_s:.0f}s")
+        if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
+            return ModelNotPulled(
+                f"model {settings.chat.name!r} is not available in Ollama", hint="run `make models`"
+            )
+        if name in (
+            "ConnectError",
+            "ConnectionError",
+            "APIConnectionError",
+            "ConnectionRefusedError",
+        ) or ("connection refused" in msg or "all connection attempts failed" in msg):
+            return OllamaUnavailable(
+                f"cannot reach Ollama at {settings.ollama_base_url}",
+                hint="start it with `ollama serve` or set SLOP_OLLAMA_BASE_URL",
+            )
+    return None
+
+
+@contextlib.contextmanager
+def translate_errors(settings: Settings) -> Iterator[None]:
+    try:
+        yield
+    except Exception as exc:
+        mapped = classify_error(exc, settings)
+        if mapped is not None:
+            raise mapped from exc
+        raise
+
+
+def usage_from_langchain(msg: Any) -> tuple[int | None, int | None]:
+    meta = getattr(msg, "usage_metadata", None) or {}
+    return meta.get("input_tokens"), meta.get("output_tokens")

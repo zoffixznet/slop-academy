@@ -77,8 +77,10 @@ class Settings(BaseSettings):
     qdrant_api_key: str | None = None
 
     max_question_chars: int = 2000
-    # Below this cosine similarity for the best dense hit, answers are refused.
-    min_dense_score: float = 0.3
+    # Answers are refused when the best dense hit scores below this cosine similarity.
+    # Calibrated for qwen3-embedding (unrelated questions land around 0.40-0.49, relevant
+    # ones 0.7-0.9); re-check it with `slop search` when switching embedding models.
+    min_dense_score: float = 0.45
 
     @field_validator("chat_model", "judge_model")
     @classmethod

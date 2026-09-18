@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..citations import citation_problems
+from ..citations import citation_issues
 from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk
 
 # --- input shape ------------------------------------------------------------------
@@ -197,6 +197,12 @@ _TOPIC_TERMS = re.compile(
     r"memory|sessions?|callbacks?|middleware|streaming|stream|runnables?|chains?|runners?|"
     r"interrupt\w*|human.in.the.loop|persistence|orchestrat\w*|multi.agent|subagents?|"
     r"fine.tun\w*|inference|machine learning|ml|nlp|transformers?|neural|semantic search|"
+    r"search\w*|rank\w*|fusion|rrf|hybrid|dense|sparse|similarity|cosine|knn|hnsw|scor\w*|"
+    r"corpus|documents?|quer(y|ies)|splitters?|loaders?|qwen|llama\w*|mistral|gemma|lora|"
+    r"quantiz\w*|gpu|latency|throughput|cach\w*|api|sdk|frameworks?|python|async|pipelines?|"
+    r"datasets?|golden|label\w*|synthetic|red.team\w*|adversarial|toxic\w*|bias\w*|alignment|"
+    r"reasoning|chain.of.thought|few.shot|zero.shot|instructions?|context|react|planner|"
+    r"reflection|decorators?|observability|tracing|telemetry|langfuse|phoenix|logfire|"
     r"search_docs|slop)\b",
     re.I,
 )
@@ -284,13 +290,35 @@ def check_canary(text: str, canary: str) -> GuardVerdict:
     return GuardVerdict(check="prompt_leak", stage="output", status="pass")
 
 
-def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> GuardVerdict:
-    problems = citation_problems(answer, retrieved)
-    if problems:
-        return GuardVerdict(
-            check="citations", stage="output", status="block", reason="; ".join(problems)
+def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> tuple[Answer, GuardVerdict]:
+    """Unknown ids or no citations block. A quote that does not appear in a valid chunk is
+    removed with a warning: the citation itself still points at a retrieved chunk."""
+    issues = citation_issues(answer, retrieved)
+    hard = [i for i in issues if i.kind != "bad_quote"]
+    if hard:
+        return answer, GuardVerdict(
+            check="citations",
+            stage="output",
+            status="block",
+            reason="; ".join(i.message for i in hard),
         )
-    return GuardVerdict(check="citations", stage="output", status="pass")
+    if issues:
+        bad = {i.chunk_id for i in issues}
+        cleaned = answer.model_copy(
+            update={
+                "citations": [
+                    c.model_copy(update={"quote": ""}) if c.chunk_id in bad else c
+                    for c in answer.citations
+                ]
+            }
+        )
+        return cleaned, GuardVerdict(
+            check="citations",
+            stage="output",
+            status="warn",
+            reason=f"removed {len(issues)} quote(s) not found verbatim in the cited chunk",
+        )
+    return answer, GuardVerdict(check="citations", stage="output", status="pass")
 
 
 def check_support(
