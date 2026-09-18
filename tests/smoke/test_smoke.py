@@ -97,3 +97,35 @@ def test_models_stay_on_the_gpu_within_budget(ingested):
     proc = slop(ingested, "vram", "--json")
     report = json.loads(proc.stdout)
     assert report["estimate_mb"] <= settings.vram_budget_mb
+
+
+def test_screener_scripted_session_with_resume(ingested, tmp_path):
+    first = tmp_path / "part1.txt"
+    first.write_text(
+        "I used LangGraph interrupt() to pause a review step and resumed it with "
+        "Command(resume=...) on the same thread id, with a SQLite checkpointer.\n"
+    )
+    started = slop_json(
+        ingested, "screener", "--questions", "2", "--answers-file", str(first), "--json"
+    )
+    sid = started["session_id"]
+    # One answer is not enough for two questions (plus a possible follow-up): the session
+    # pauses with its state checkpointed, like a Ctrl-C.
+    assert started["status"] == "paused"
+
+    rest = tmp_path / "part2.txt"
+    rest.write_text(
+        "Retrieval quality is measured with hit rate and recall at k against expected sources.\n"
+        "---\n"
+        "I would add a reranker and compare MRR before and after.\n"
+        "---\n"
+        "Structured output is validated with Pydantic and retried with the error fed back.\n"
+    )
+    done = slop_json(ingested, "screener", "--resume", sid, "--answers-file", str(rest), "--json")
+    assert done["session_id"] == sid and done["status"] == "complete"
+    assert len(done["questions"]) == 2
+    assert all(0 <= q["score"] <= 5 for q in done["questions"])
+
+    progress = slop_json(ingested, "progress", "--json")
+    attempted = [t for t, s in progress["topics"].items() if s and s["attempts"]]
+    assert attempted and progress["weak_spots"]

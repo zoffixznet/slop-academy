@@ -592,7 +592,7 @@ def eval_run(
         )
     out = write_run(result, s.runs_dir)
     console.print(summary_table([result]), markup=False)
-    console.print(f"report: {out / 'report.md'}")
+    print(f"report: {out / 'report.md'}")
     if save_baseline:
         console.print(f"baseline updated: {update_baseline([result])}")
     if check:
@@ -688,7 +688,7 @@ def compare(
         subset = [r for r in results if r["kind"] == kind]
         if subset:
             console.print(summary_table(subset), markup=False)
-    console.print(f"report: {out / 'compare.md'}")
+    print(f"report: {out / 'compare.md'}")
     if save_baseline:
         console.print(f"baseline updated: {update_baseline(results)}")
 
