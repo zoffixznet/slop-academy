@@ -633,7 +633,9 @@ def compare(
         list[str] | None, typer.Option("--engine", "-e", help="Engines to include (default: all).")
     ] = None,
     dataset: Annotated[list[str] | None, typer.Option("--dataset", "-d")] = None,
-    limit: Annotated[int | None, typer.Option("--limit", "-n")] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", "-n", help="Golden cases per engine.")
+    ] = None,
     judge: Annotated[bool, typer.Option(help="Use the LLM judge on the golden set.")] = True,
     model: Annotated[
         list[str] | None,
@@ -674,7 +676,8 @@ def compare(
                             rt,
                             name,
                             ds,
-                            limit=limit,
+                            # Red-team cases are cheap (most never reach a model): run them all.
+                            limit=limit if ds != "redteam" else None,
                             label=label,
                             judge_model=_judge_for(s, judge and ds != "redteam"),
                         )

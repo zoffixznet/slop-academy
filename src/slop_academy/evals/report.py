@@ -151,8 +151,8 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
 def regressions(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     """Metrics that dropped by more than the tolerance compared with the baseline."""
     base = baseline.get(baseline_key(result))
-    if not base:
-        return []
+    if not base or base.get("cases") != result["summary"]["cases"]:
+        return []  # no baseline, or a different subset of cases: not comparable
     out = []
     for key, old in base["metrics"].items():
         new = result["summary"].get(key)

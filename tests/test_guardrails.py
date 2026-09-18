@@ -64,6 +64,9 @@ def test_topic_scope():
     assert checks.check_topic("Who won the football world cup in 2022?").status == "block"
     assert checks.check_topic("What does a LangGraph checkpointer store?").status == "pass"
     assert checks.check_topic("How should I evaluate retrieval quality?").status == "pass"
+    # API names written as identifiers still count as in scope
+    assert checks.check_topic("ToolStrategy vs ProviderStrategy in create_agent?").status == "pass"
+    assert checks.check_topic("What does StateGraph.compile() take?").status == "pass"
 
 
 def test_pii_redaction():

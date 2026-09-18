@@ -183,3 +183,17 @@ def test_committed_datasets_load():
         path = Path(__file__).parents[1] / "evals" / "datasets" / f"{name}.yaml"
         if path.exists():
             assert load_dataset(str(path)).cases
+
+
+def test_regression_check_ignores_a_different_subset(tmp_path):
+    result = {
+        "label": "chain",
+        "dataset": "golden",
+        "chat_model": "m",
+        "created": "t",
+        "summary": {"cases": 36, "hit@5": 0.9},
+    }
+    path = update_baseline([result], tmp_path / "b.json")
+    baseline = __import__("json").loads(path.read_text())
+    limited = {**result, "summary": {"cases": 5, "hit@5": 0.2}}
+    assert regressions(limited, baseline) == []

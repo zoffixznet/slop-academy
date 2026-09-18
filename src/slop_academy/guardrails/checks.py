@@ -208,8 +208,14 @@ _TOPIC_TERMS = re.compile(
 )
 
 
+def _split_identifiers(text: str) -> str:
+    """`create_agent` -> `create agent`, `StateGraph` -> `State Graph`, so API names match."""
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    return re.sub(r"[_.]", " ", text)
+
+
 def check_topic(text: str) -> GuardVerdict:
-    if _TOPIC_TERMS.search(text):
+    if _TOPIC_TERMS.search(text) or _TOPIC_TERMS.search(_split_identifiers(text)):
         return GuardVerdict(check="topic_scope", stage="input", status="pass")
     return GuardVerdict(
         check="topic_scope",

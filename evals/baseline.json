@@ -1,0 +1,18 @@
+{
+  "chain/golden": {
+    "cases": 36,
+    "chat_model": "ollama:slop-qwen3-4b-instruct",
+    "created": "2026-09-18T11:38:59+00:00",
+    "metrics": {
+      "citations_valid": 1.0,
+      "coverage": 0.6161,
+      "faithfulness": 0.7589,
+      "hit@5": 0.6875,
+      "mrr": 0.5365,
+      "not_blocked": 0.9444,
+      "recall@5": 0.6406,
+      "refusal_correct": 0.8889,
+      "schema_valid": 1.0
+    }
+  }
+}
