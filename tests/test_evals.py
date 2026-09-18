@@ -170,7 +170,7 @@ def test_baseline_regression_check(tmp_path):
     }
     path = update_baseline([result], tmp_path / "baseline.json")
     baseline = __import__("json").loads(path.read_text())
-    assert "mean_latency_s" not in baseline["chain/golden"]["metrics"]
+    assert "mean_latency_s" not in baseline["chain/golden/2"]["metrics"]
     worse = {**result, "summary": {**result["summary"], "hit@5": 0.7, "coverage": 0.75}}
     found = regressions(worse, baseline)
     assert len(found) == 1 and "hit@5" in found[0]

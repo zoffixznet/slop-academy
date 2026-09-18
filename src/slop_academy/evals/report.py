@@ -117,7 +117,8 @@ def render_compare(results: list[dict[str, Any]]) -> str:
 
 
 def baseline_key(result: dict[str, Any]) -> str:
-    return f"{result['label']}/{result['dataset']}"
+    """Includes the case count, so a --limit run is only ever compared with the same subset."""
+    return f"{result['label']}/{result['dataset']}/{result['summary']['cases']}"
 
 
 def load_baseline(path: Path | None = None) -> dict[str, Any]:
@@ -151,8 +152,8 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
 def regressions(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     """Metrics that dropped by more than the tolerance compared with the baseline."""
     base = baseline.get(baseline_key(result))
-    if not base or base.get("cases") != result["summary"]["cases"]:
-        return []  # no baseline, or a different subset of cases: not comparable
+    if not base:
+        return []  # no baseline for this engine, dataset and number of cases
     out = []
     for key, old in base["metrics"].items():
         new = result["summary"].get(key)

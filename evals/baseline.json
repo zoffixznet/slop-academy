@@ -1,5 +1,5 @@
 {
-  "chain/golden": {
+  "chain/golden/36": {
     "cases": 36,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
     "created": "2026-09-18T11:38:59+00:00",
