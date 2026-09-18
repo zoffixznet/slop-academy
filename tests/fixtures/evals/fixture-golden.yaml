@@ -1,0 +1,77 @@
+# Fixture golden eval set used by unit tests and smoke runs.
+kind: golden
+name: fixture-golden
+description: Small golden set over the fixture corpus, for unit tests and smoke runs.
+cases:
+- id: fx-01
+  topic: langchain
+  question: What is LangChain Expression Language (LCEL) and what does the pipe operator do?
+  expected_sources:
+  - source: langchain
+    path: lcel.md
+    heading: LangChain Expression Language
+  key_points:
+  - LCEL composes runnables with the pipe operator
+  - prompt | model | parser builds a chain supporting invoke, batch and stream without extra code
+  reference_answer: 'LCEL composes runnables with the pipe operator: prompt | model | parser builds a
+    chain that supports invoke, batch and stream without extra code.'
+- id: fx-02
+  topic: langgraph
+  question: How do you make a LangGraph graph resume from where it left off after a restart?
+  expected_sources:
+  - source: langgraph
+    path: graphs.md
+    heading: LangGraph graph API > Persistence and checkpointers
+  key_points:
+  - compiling with a checkpointer such as SqliteSaver saves state after every step
+  - state is keyed by the thread_id passed in the run config
+  - running again with the same thread id continues from the saved state
+  reference_answer: 'Compile the graph with a checkpointer, for example graph.compile(checkpointer=SqliteSaver(conn)),
+    which saves state after every step under the thread_id passed in config={''configurable'': {''thread_id'':
+    ''t1''}}. Running again with the same thread id continues from that saved state.'
+- id: fx-03
+  topic: pydantic-ai
+  question: How does a PydanticAI output_validator ask the model to try again?
+  expected_sources:
+  - source: pydantic-ai
+    path: agents.md
+    heading: PydanticAI agents > Output validators
+  key_points:
+  - an @agent.output_validator function runs after the output parses
+  - raising ModelRetry sends the reason back to the model and asks for a new answer
+  - when retries run out the run fails with UnexpectedModelBehavior
+  reference_answer: An @agent.output_validator function runs after the output has parsed; raising ModelRetry('reason')
+    sends that reason back to the model and asks for a new answer, up to the configured number of output
+    retries, after which the run fails with UnexpectedModelBehavior.
+- id: fx-04
+  topic: adk
+  question: What can an ADK before_model_callback do, and what happens if it returns an LlmResponse?
+  expected_sources:
+  - source: adk
+    path: workflows.md
+    heading: Google ADK agents > Callbacks
+  key_points:
+  - before_model_callback runs before each LLM request
+  - it can return an LlmResponse to skip the model call
+  - after_model_callback can inspect or replace the response
+  reference_answer: before_model_callback runs before each LLM request and can return an LlmResponse to
+    skip the model call entirely; after_model_callback runs afterward and can inspect or replace the response.
+- id: fx-05
+  topic: rag
+  question: What's the difference between dense and sparse retrieval in a hybrid search setup, and how
+    are the rankings combined?
+  expected_sources:
+  - source: guide
+    path: rag-evals-guardrails.md
+    heading: Retrieval-augmented generation > Hybrid search
+  key_points:
+  - dense embeddings capture meaning while sparse BM25 vectors match exact terms
+  - hybrid search runs both and merges the rankings with reciprocal rank fusion (RRF)
+  - RRF scores the sum of 1 / (k + rank) over the rankings, with k usually 60
+  reference_answer: Dense embeddings capture semantic meaning while sparse BM25 vectors match exact terms
+    such as API names. Hybrid search runs both and merges the rankings with reciprocal rank fusion, summing
+    1 / (k + rank) across the rankings, with k usually 60.
+- id: fx-06
+  topic: rag
+  question: What reranking model does this system use by default to reorder the fused hybrid search candidates?
+  should_refuse: true

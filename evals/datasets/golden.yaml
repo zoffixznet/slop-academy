@@ -1,0 +1,559 @@
+# Committed golden eval set. See src/slop_academy/evals/datasets.py for the schema.
+kind: golden
+name: golden
+description: Golden question set for the study-hall answering agents. Cases are drawn from the real LangChain,
+  LangGraph, PydanticAI and Google ADK documentation shipped as the corpus, plus a handful of should_refuse
+  cases the corpus genuinely cannot answer.
+cases:
+- id: lc-01
+  topic: langchain
+  question: In LangChain 1.x, what's the relationship between an agent and its harness, and what does
+    create_agent actually build?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/agents.mdx
+  key_points:
+  - an agent is a model calling tools in a loop until the task is complete
+  - 'the harness is everything around that loop: the prompt, tools, and middleware'
+  - create_agent builds a configurable harness around a model
+  reference_answer: 'In LangChain 1.x an agent is defined as a model calling tools in a loop until a task
+    is complete, and the harness is everything around that loop: the prompt, the tools, and any middleware
+    shaping the model''s behavior. create_agent(model=..., tools=..., system_prompt=...) builds that harness,
+    and middleware extends it further.'
+- id: lc-02
+  topic: guardrails
+  question: What PII types does LangChain's PIIMiddleware detect out of the box, and what strategies can
+    it apply when it finds one?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > PII detection
+  key_points:
+  - built-in types include email, credit_card, ip, mac_address and url
+  - strategy=redact replaces the match with [REDACTED_{PII_TYPE}]
+  - strategy=mask partially masks it and strategy=hash replaces it with a deterministic hash
+  - strategy=block raises an exception instead of letting the value through
+  reference_answer: 'PIIMiddleware detects built-in types such as email, credit_card, ip, mac_address
+    and url (or a custom type via a detector function or regex), and handles a match with one of four
+    strategies: redact (replace with [REDACTED_{PII_TYPE}]), mask (partial masking), hash (deterministic
+    hash), or block (raise an exception).'
+- id: lc-03
+  topic: langchain
+  question: What's the difference between LangChain's node-style middleware hooks and its wrap-style hooks?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Hooks
+  key_points:
+  - node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially and return
+    a dict of state updates
+  - wrap-style hooks (wrap_model_call, wrap_tool_call) wrap a call and control whether the handler runs
+  - a wrap-style hook can call the handler zero times (short-circuit), once, or multiple times for retries
+  reference_answer: Node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially
+    at fixed points and return a dict merged into agent state. Wrap-style hooks (wrap_model_call, wrap_tool_call)
+    instead wrap a call and decide whether to invoke the handler zero times (short-circuit), once (normal
+    flow), or multiple times (retry logic).
+- id: lc-04
+  topic: structured-output
+  question: When you set response_format on create_agent, what's the difference between ToolStrategy and
+    ProviderStrategy?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  key_points:
+  - ToolStrategy uses tool calling to produce the structured response
+  - ProviderStrategy uses the model provider's native structured output support
+  - passing a bare schema type lets LangChain auto-select the best strategy for the model
+  - the parsed result comes back under the structured_response key
+  reference_answer: ToolStrategy gets structured output by having the model call a synthetic tool whose
+    arguments are the response, while ProviderStrategy uses the provider's own native structured-output
+    support. Passing a bare schema type to response_format lets LangChain auto-select between them based
+    on the model's capabilities, and the result lands in result['structured_response'].
+- id: lc-05
+  topic: structured-output
+  question: What does model.with_structured_output() actually return, and what does include_raw=True give
+    you?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/models.mdx
+    heading: Structured output
+  key_points:
+  - with_structured_output(Schema) wraps the model so invoke returns an instance of the schema instead
+    of a message
+  - the schema can be a Pydantic model, a TypedDict, or a JSON Schema dict
+  - include_raw=True returns a dict with the raw AIMessage, the parsed output, and any parsing_error
+  reference_answer: model.with_structured_output(Schema) returns a runnable that parses the model's response
+    into an instance of the schema (Pydantic model, TypedDict, or JSON Schema dict) instead of a plain
+    message. Setting include_raw=True changes the return value to a dict with the raw AIMessage, the parsed
+    object, and any parsing_error, so a caller can inspect what went wrong.
+- id: lc-06
+  topic: langchain
+  question: How do you turn a plain Python function into a LangChain tool, and where does the tool's description
+    come from?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Create tools > Basic tool definition
+  key_points:
+  - the @tool decorator turns a function into a tool
+  - the function's docstring becomes the tool's description by default
+  - type hints are required because they define the tool's input schema
+  reference_answer: Decorate the function with @tool from langchain.tools. By default its docstring becomes
+    the description the model sees, and type hints are required since they define the tool's input schema;
+    both the name and description can be overridden explicitly, for example @tool('web_search').
+- id: lc-07
+  topic: rag
+  question: How do you turn a LangChain vector store into something you can drop into a retrieval chain?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Use retrievers
+  key_points:
+  - vector_store.as_retriever(search_type=..., search_kwargs=...) returns a VectorStoreRetriever
+  - a VectorStoreRetriever is a Runnable, so it supports invoke and batch
+  - search_type can be similarity (default), mmr, or similarity_score_threshold
+  reference_answer: 'Calling vector_store.as_retriever(search_type=..., search_kwargs=...) returns a VectorStoreRetriever,
+    which is itself a LangChain Runnable supporting invoke and batch. search_type picks the underlying
+    search method: ''similarity'' (default), ''mmr'' for maximum marginal relevance, or ''similarity_score_threshold''
+    to filter by score, and the retriever then composes directly into a RAG chain.'
+- id: lc-08
+  topic: guardrails
+  question: How does LangChain's HumanInTheLoopMiddleware pause an agent, and how do you resume it after
+    a human approves?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Built-in guardrails > Human-in-the-loop
+  key_points:
+  - HumanInTheLoopMiddleware pauses the agent before executing a sensitive tool call and waits for approval
+  - it requires a thread_id for persistence
+  - resuming uses agent.invoke(Command(resume=...), config) with the same thread id
+  reference_answer: 'HumanInTheLoopMiddleware pauses the agent right before it executes a sensitive tool
+    call and waits for approval; this needs a thread_id passed in the config for persistence. To resume,
+    invoke the agent again with Command(resume={''decisions'': [{''type'': ''approve''}]}) using that
+    same thread id.'
+- id: lg-01
+  topic: langgraph
+  question: At a high level, what are the three building blocks LangGraph uses to model an agent workflow?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: Graphs
+  key_points:
+  - 'State: a shared data structure representing the current snapshot of the application'
+  - 'Nodes: functions that read the state and return an updated state'
+  - 'Edges: functions that decide which node runs next, either fixed or conditional'
+  - execution proceeds in discrete Pregel-style super-steps
+  reference_answer: 'LangGraph models a workflow with three pieces: State, a shared data structure for
+    the current snapshot; Nodes, functions that read the state and return updates; and Edges, functions
+    that pick the next node, either as a fixed transition or a conditional branch. Execution runs in Pregel-style
+    super-steps until no node has an incoming message.'
+- id: lg-02
+  topic: langgraph
+  question: How does add_conditional_edges decide which node to run next in a LangGraph graph?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: Edges > Conditional edges
+  key_points:
+  - add_conditional_edges(node, routing_function) calls routing_function with the current state after
+    that node runs
+  - the routing function's return value picks the next node, or nodes
+  - 'an optional mapping dict translates the routing function''s output into node names, e.g. {True: ''node_b'',
+    False: ''node_c''}'
+  reference_answer: 'graph.add_conditional_edges(''node_a'', routing_function) runs routing_function against
+    the current state after node_a executes, and its return value determines the next node (or nodes,
+    run in parallel). An optional mapping dict, like {True: ''node_b'', False: ''node_c''}, translates
+    the routing function''s return value into specific node names.'
+- id: lg-03
+  topic: langgraph
+  question: Why would you compile a LangGraph graph with a checkpointer instead of running it without
+    one?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Why use checkpointers
+  key_points:
+  - 'checkpointers are required for human-in-the-loop: a person needs to inspect and approve state before
+    resuming'
+  - checkpointers give conversation memory across a thread's turns
+  - checkpointers give fault tolerance, letting a failed run restart from the last successful super-step
+  reference_answer: A checkpointer saves graph state after every step, which is what makes human-in-the-loop
+    possible (a person inspects and approves state before the graph resumes), gives conversation memory
+    across a thread's turns, enables time travel to replay or fork prior runs, and gives fault tolerance
+    by restarting from the last successful super-step instead of the beginning.
+- id: lg-04
+  topic: langgraph
+  question: How do you turn on persistence for a LangGraph graph, and what has to be passed on every invocation?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/persistence.mdx
+    heading: Quickstart
+  key_points:
+  - compile the graph with a checkpointer, a store, or both, e.g. builder.compile(checkpointer=..., store=...)
+  - 'every invoke call needs a thread_id inside the configurable config, e.g. {''configurable'': {''thread_id'':
+    ''thread-1''}}'
+  reference_answer: 'Persistence is turned on by compiling with a checkpointer, a store, or both, for
+    example builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore()). Every invoke call then
+    needs a thread_id in the configurable config, such as {''configurable'': {''thread_id'': ''thread-1''}},
+    so the checkpointer knows which conversation to persist and resume.'
+- id: lg-05
+  topic: langgraph
+  question: How does interrupt() pause a LangGraph node, and how do you resume execution afterward?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Resuming interrupts
+  key_points:
+  - interrupt(payload) pauses graph execution at that point and the checkpointer saves state
+  - the payload surfaces under result['__interrupt__'] with invoke(), or via stream.interrupts with event
+    streaming
+  - resuming requires invoking again with Command(resume=value) using the same thread id
+  reference_answer: Calling interrupt(payload) inside a node suspends the graph at that exact point and
+    saves state through the checkpointer; the payload appears under result['__interrupt__'] with the default
+    invoke() API, or via stream.interrupts with event streaming. To continue, invoke the graph again with
+    Command(resume=value) using the same thread id, and the interrupt() call returns that value inside
+    the node.
+- id: lg-06
+  topic: langgraph
+  question: What are the different stream modes you can pass to a LangGraph graph's stream() method?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes
+  key_points:
+  - values streams the full state after each step
+  - updates streams just the state updates from each step
+  - messages streams (LLM token, metadata) tuples from model calls
+  - checkpoints and tasks stream checkpoint events and task start/finish events, and require a checkpointer
+  reference_answer: 'graph.stream(..., stream_mode=[...]) accepts a list of modes: ''values'' for the
+    full state after each step, ''updates'' for just the changed keys, ''messages'' for (token, metadata)
+    tuples from LLM calls, ''custom'' for data emitted via get_stream_writer, and ''checkpoints''/''tasks''
+    for checkpoint and task start/finish events, the latter two requiring a checkpointer.'
+- id: lg-07
+  topic: langgraph
+  question: In LangGraph's functional API, what do the @entrypoint and @task decorators each do?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Entrypoint > Definition
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Task > Definition
+  key_points:
+  - '@entrypoint marks a function as the workflow''s entry point and it must accept a single positional
+    argument'
+  - '@entrypoint(checkpointer=...) produces a Pregel instance that handles streaming, resumption and checkpointing'
+  - '@task wraps an ordinary function so it runs as a discrete unit of work inside the entrypoint'
+  reference_answer: '@entrypoint decorates the workflow''s entry function; it takes a single positional
+    argument, and passing checkpointer=... produces a Pregel instance that manages streaming, resumption,
+    and checkpointing, enabling persistence and human-in-the-loop. @task wraps ordinary functions so they
+    run as discrete, trackable units of work inside that entrypoint.'
+- id: lg-08
+  topic: rag
+  question: In a corrective RAG graph, how does the grade-and-rewrite loop decide whether to answer or
+    retry retrieval?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/agentic-rag.mdx
+    heading: Grade documents
+  - source: langchain
+    path: src/oss/langgraph/agentic-rag.mdx
+    heading: Rewrite the question
+  key_points:
+  - a grade_documents routing function uses a structured GradeDocuments schema to classify retrieved documents
+  - a conditional edge routes to generate_answer when documents are relevant or rewrite_question when
+    they are not
+  - rewrite_question turns the original question into a clearer search query and sends control back to
+    retrieval
+  reference_answer: A grade_documents routing function grades the retrieved documents with a structured
+    GradeDocuments schema, and a conditional edge sends the graph to generate_answer if they're relevant
+    or to rewrite_question if not. rewrite_question rewrites the original question into a clearer search
+    query and routes control back to retrieval, so the agent retries instead of answering from weak context.
+- id: pai-01
+  topic: pydantic-ai
+  question: What does a PydanticAI Agent actually bundle together, and how is it typed?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Introduction
+  key_points:
+  - an Agent bundles instructions, function tools/toolsets, a structured output type, a dependency type,
+    and a default model
+  - agents are generic in their dependency and output types, e.g. Agent[Foobar, list[str]]
+  reference_answer: A PydanticAI Agent bundles instructions, function tools and toolsets, a structured
+    output type, a dependency type, and a default model into one object. It is generic over its dependency
+    and output types, so Agent(deps_type=int, output_type=bool) types as Agent[int, bool].
+- id: pai-02
+  topic: pydantic-ai
+  question: What are the two main ways to register a function tool with a PydanticAI agent?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/tools.md
+    heading: Function Tools
+  key_points:
+  - the @agent.tool decorator registers a tool that gets access to the run context
+  - passing plain functions or Tool instances via the tools= keyword argument to Agent also registers
+    them
+  - function tools are described as the retrieval half of RAG, letting the model request extra information
+  reference_answer: 'You can register a function tool with the @agent.tool decorator, which gives the
+    tool access to the run context, or by passing plain functions or Tool instances through the tools=
+    keyword argument to Agent. Conceptually they''re the retrieval half of RAG: they let the model request
+    extra information instead of having it all crammed into the instructions.'
+- id: pai-03
+  topic: pydantic-ai
+  question: How does PydanticAI's dependency injection work, from declaring the type to reading it inside
+    a tool?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/dependencies.md
+    heading: Dependencies > Accessing Dependencies
+  key_points:
+  - dependencies are declared on the agent with deps_type=...
+  - they are accessed through RunContext[Deps], typically the function's first parameter, via ctx.deps
+  - the actual value is supplied per run with agent.run(prompt, deps=deps)
+  reference_answer: PydanticAI injects dependencies into system prompt functions, tools, and output validators
+    through RunContext[Deps], read via ctx.deps. The Agent declares the expected type with deps_type=...,
+    and each call supplies the concrete object with agent.run(prompt, deps=deps).
+- id: pai-04
+  topic: structured-output
+  question: What does raising ModelRetry from a PydanticAI output_validator actually do?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output validators
+  key_points:
+  - an @agent.output_validator function runs after the output parses
+  - raising ModelRetry(reason) sends the reason back to the model and asks for a new output
+  - 'each retry consumes one unit of the output retry budget, which defaults to 1 and is configurable
+    via Agent(retries={''output'': N})'
+  reference_answer: '@agent.output_validator registers a function that runs after the output has already
+    parsed successfully. Raising ModelRetry(reason) sends that reason back to the model and asks for another
+    attempt, consuming one unit of the output retry budget, which defaults to 1 and can be raised with
+    Agent(retries={''output'': N}).'
+- id: pai-05
+  topic: pydantic-ai
+  question: How do you unit test a PydanticAI agent without making a real model call?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/testing.md
+    heading: Unit testing > Unit testing with `TestModel`
+  key_points:
+  - TestModel calls every registered tool by default and generates data that satisfies each schema without
+    calling a real LLM
+  - agent.override(model=TestModel()) swaps the model inside a test
+  - setting models.ALLOW_MODEL_REQUESTS = False makes any real model request fail
+  reference_answer: 'TestModel exercises an agent without any network call: by default it calls every
+    registered tool and fabricates data satisfying each tool''s and the output type''s JSON schema. Wire
+    it in with agent.override(model=TestModel()), and set models.ALLOW_MODEL_REQUESTS = False so any test
+    that accidentally reaches a real model fails loudly instead of hanging.'
+- id: pai-06
+  topic: evals
+  question: What are the core building blocks of a pydantic-evals evaluation, from dataset to report?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Key Concepts
+  key_points:
+  - a Dataset is a collection of test cases and optional evaluators
+  - a Case is a single test scenario with inputs and optional expected outputs
+  - an Evaluator is a function that scores or validates task outputs, and results come back as an EvaluationReport
+  reference_answer: pydantic-evals runs a Dataset, a collection of Case objects each with inputs and optional
+    expected outputs, through one or more Evaluators, functions that score or validate the task's output,
+    and the run produces an EvaluationReport summarizing the results.
+- id: pai-07
+  topic: evals
+  question: How do you control which model LLMJudge uses, and what's the risk with LLM-based judges?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Configuration Options > Model Selection
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Limitations > Model Biases
+  key_points:
+  - LLMJudge(rubric=...) defaults to an OpenAI model unless a model= override is given
+  - you can swap in a cheaper model for simple checks or a stronger one for nuanced grading
+  - LLM judges inherit biases from their training data, such as length bias and style preferences
+  - mitigate judge bias with multiple judge models, reading the reasons, and validating against human
+    labels
+  reference_answer: LLMJudge(rubric=...) defaults to an OpenAI judge model but accepts a model= override,
+    for example a lightweight model for simple checks or a stronger one for nuanced evaluation. Because
+    LLM judges inherit biases from their training data, such as length and style bias, mitigate that by
+    using multiple judge models, reviewing the reasons rather than just the score, and validating against
+    a human-labeled set.
+- id: pai-08
+  topic: pydantic-ai
+  question: How does PydanticAI get schema-valid structured output out of a self-hosted Ollama model?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/models/ollama.md
+    heading: Ollama > Structured output
+  key_points:
+  - self-hosted Ollama enforces response_format's json_schema through a grammar-constrained decoder
+  - NativeOutput(Schema) on an OllamaModel produces schema-valid output because of that enforcement
+  - Ollama Cloud accepts response_format but does not enforce it, so OllamaModel disables supports_json_schema_output
+    for cloud paths
+  reference_answer: Self-hosted Ollama enforces the response_format json_schema through a grammar-constrained
+    decoder, so pydantic_ai.output.NativeOutput(Schema) on an OllamaModel produces schema-valid output
+    at generation time. Ollama Cloud accepts the same request but does not enforce it, so OllamaModel
+    automatically disables supports_json_schema_output when it detects a cloud base_url or a '-cloud'
+    model name.
+- id: adk-01
+  topic: adk
+  question: What is an ADK LlmAgent, and what forms can the tools it's given take?
+  expected_sources:
+  - source: adk
+    path: docs/agents/llm-agents.md
+    heading: Simple agents with LlmAgent
+  key_points:
+  - LlmAgent (often aliased Agent) uses an LLM to reason and dynamically decide which tools to call and
+    what to output
+  - its behavior is non-deterministic because the model drives the decisions
+  - the tools list accepts plain functions (auto-wrapped as FunctionTool), BaseTool subclasses, or another
+    agent wrapped as AgentTool
+  reference_answer: An LlmAgent (commonly aliased Agent) wraps an LLM that reasons over instructions and
+    context and dynamically decides which tools to call and what to output, so its behavior is non-deterministic
+    by design. Its tools list can hold plain Python functions, auto-wrapped as FunctionTool, instances
+    of BaseTool subclasses, or another agent wrapped in AgentTool for agent-to-agent delegation.
+- id: adk-02
+  topic: guardrails
+  question: What can a before_model_callback do in ADK, and what happens if it returns a response instead
+    of None?
+  expected_sources:
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+    heading: Types of Callbacks > LLM Interaction Callbacks > Before Model Callback
+  key_points:
+  - before_model_callback runs just before the request is sent to the LLM inside an LlmAgent's flow
+  - returning None lets the normal LLM call proceed
+  - returning an LlmResponse object skips the LLM call and that response is used directly, which is how
+    guardrails or caching are implemented
+  reference_answer: before_model_callback fires right before a request goes to the LLM inside an LlmAgent's
+    flow, and can inspect or modify that request. If it returns None the call proceeds normally; if it
+    returns an LlmResponse object the LLM call is skipped entirely and that response is used as-is, which
+    is the mechanism used to implement guardrails like profanity filters or request-level caching.
+- id: adk-03
+  topic: adk
+  question: What's new about ADK 2.0's graph-based workflow runtime compared to the older workflow agents?
+  expected_sources:
+  - source: adk
+    path: docs/graphs/index.md
+    heading: Graph-based agent workflows
+  key_points:
+  - graph-based workflows model agent logic as a graph of nodes and edges combining AI reasoning with
+    deterministic code
+  - they give more precise routing control, branching, and state management than prompt-only logic
+  - 'ADK offers three workflow styles: graph-based workflows, dynamic (code-driven) workflows, and prebuilt
+    sequential/parallel/loop agents'
+  reference_answer: 'ADK 2.0 graph-based workflows model agent logic as a graph of nodes and edges that
+    combine LLM reasoning with deterministic code and tools, giving explicit, branching routing control
+    instead of relying on prompts alone. ADK now offers three workflow styles: these declarative graphs,
+    dynamic workflows written as ordinary orchestration code, and the older prebuilt sequential, parallel
+    and loop workflow agents.'
+- id: adk-04
+  topic: adk
+  question: How do you build a conditional branch in an ADK 2.0 graph workflow?
+  expected_sources:
+  - source: adk
+    path: docs/graphs/routes.md
+    heading: Build graph routes for agent workflows > Workflow graphs syntax > Route branches and conditional
+      execution
+  key_points:
+  - a router function returns an Event(route=...) value to signal which branch to take
+  - 'the edges list maps the router to a dict from route value to the next node, e.g. {''RUN_TASK_B'':
+    task_B_node, ''RUN_TASK_C'': task_C_node}'
+  - Workflow(name=..., edges=[('START', task_A_node, router), (router, {...})]) wires the graph together
+  reference_answer: 'Branching in an ADK 2.0 graph uses a router function that returns Event(route=...);
+    the edges list then maps that router to a dict from route value to node, for example (router, {''RUN_TASK_B'':
+    task_B_node, ''RUN_TASK_C'': task_C_node}), and Workflow(name=..., edges=[...]) assembles the whole
+    graph starting from START.'
+- id: adk-05
+  topic: adk
+  question: What's the difference between an ADK Session, its state, and Memory?
+  expected_sources:
+  - source: adk
+    path: docs/sessions/index.md
+    heading: 'Conversational Context: Session, State, and Memory > Core Concepts'
+  key_points:
+  - a Session is a single ongoing conversation thread holding its chronological Events
+  - session.state is data scoped to just that current, active conversation
+  - Memory is a searchable store spanning multiple past sessions that the agent can query
+  reference_answer: A Session is one ongoing conversation thread and holds the chronological sequence
+    of Events for that interaction. session.state is data scoped to just that active conversation, like
+    items in a shopping cart during the chat. Memory is a separate, searchable store that can span multiple
+    past sessions, acting as a knowledge base the agent can query beyond the current conversation.
+- id: adk-06
+  topic: adk
+  question: 'What do the user:, app: and temp: prefixes on ADK session state keys each mean?'
+  expected_sources:
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > Organizing State with Prefixes'
+  key_points:
+  - no prefix scopes a key to the current session only
+  - 'the user: prefix ties a key to the user_id, shared across all of that user''s sessions'
+  - 'the app: prefix shares a key across all users and sessions of the app'
+  - 'the temp: prefix scopes a key to just the current invocation and it is never persisted'
+  reference_answer: 'A key with no prefix is scoped to the current session only. The user: prefix ties
+    a key to the user_id and shares it across all of that user''s sessions. The app: prefix shares a key
+    across every user and session of the application. The temp: prefix scopes a key to just the current
+    invocation and it is discarded once that invocation finishes, never persisted.'
+- id: adk-07
+  topic: evals
+  question: What two things does ADK agent evaluation actually measure, and what does an evalset file
+    contain?
+  expected_sources:
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > What to evaluate?
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How evaluation works with ADK > Evaluate with an Evalset File
+  key_points:
+  - agent evaluation covers trajectory and tool use, the steps the agent took, compared against an expected
+    list
+  - it also covers the final response's quality, relevance and correctness
+  - an evalset file holds multiple evals (sessions), each with turns of a user query, expected tool use,
+    and a reference response
+  reference_answer: ADK evaluation covers the trajectory, the sequence of steps and tool calls the agent
+    took compared against an expected list, and the final response's quality and correctness. An evalset
+    file groups multiple such evals, each a full multi-turn session with per-turn expected tool use, intermediate
+    responses and a reference response, which suits it to integration-style tests of complex conversations.
+- id: adk-08
+  topic: adk
+  question: How does ADK figure out a function tool's schema, and which parameters does it treat as required?
+  expected_sources:
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > How it works
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > Define function signatures
+  key_points:
+  - ADK inspects the function's name, docstring, parameters, type hints and default values to build the
+    schema
+  - a parameter with a type hint and no default value is required
+  - a parameter with a default value is optional
+  reference_answer: ADK builds a function tool's schema by inspecting the Python function's name, docstring,
+    parameters, type hints and default values. A parameter with a type hint but no default value is required
+    and the model must supply it; a parameter with a default value is optional.
+- id: ref-01
+  topic: rag
+  question: Walk me through how LlamaIndex's query engine performs sub-question decomposition for multi-hop
+    retrieval.
+  should_refuse: true
+- id: ref-02
+  topic: langgraph
+  question: What does the strict_grounding argument to StateGraph.compile() do, and how do I set its threshold?
+  should_refuse: true
+- id: ref-03
+  topic: adk
+  question: How do I turn on ADK's auto_reflect mode on a Workflow node so it self-critiques its output
+    before returning?
+  should_refuse: true
+- id: ref-04
+  topic: pydantic-ai
+  question: How does PydanticAI's deterministic_replay setting let me reproduce a previous agent run token-for-token?
+  should_refuse: true
