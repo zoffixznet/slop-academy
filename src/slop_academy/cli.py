@@ -23,6 +23,8 @@ app = typer.Typer(
 )
 corpus_app = typer.Typer(no_args_is_help=True, help="Fetch and inspect documentation sources.")
 app.add_typer(corpus_app, name="corpus")
+eval_app = typer.Typer(no_args_is_help=True, help="Run evals, draft cases, manage the baseline.")
+app.add_typer(eval_app, name="eval")
 
 console = Console()
 err = Console(stderr=True)
@@ -315,6 +317,171 @@ def ask(
         render_result(result, show_context)
     if result.status == "error":
         raise typer.Exit(6)
+
+
+# --- evals ------------------------------------------------------------------------------
+
+
+def _eval_settings(model: str | None) -> Settings:
+    s = settings()
+    return s.model_copy(update={"chat_model": model}) if model else s
+
+
+def _judge_for(s: Settings, enabled: bool):
+    if not enabled:
+        return None
+    from .llm import pydantic_ai_model
+
+    return pydantic_ai_model(s.judge, s)
+
+
+def _short(model: str) -> str:
+    return model.split(":", 1)[1] if ":" in model else model
+
+
+@eval_app.command("run")
+def eval_run(
+    engine: Annotated[str, typer.Option("--engine", "-e")] = "chain",
+    dataset: Annotated[
+        str, typer.Option("--dataset", "-d", help="golden, redteam or a path.")
+    ] = "golden",
+    limit: Annotated[
+        int | None, typer.Option("--limit", "-n", help="Only the first N cases.")
+    ] = None,
+    case: Annotated[list[str] | None, typer.Option("--case", help="Only these case ids.")] = None,
+    judge: Annotated[
+        bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
+    ] = True,
+    model: Annotated[
+        str | None, typer.Option("--model", help="Override the chat model (provider:model).")
+    ] = None,
+    check: Annotated[
+        bool, typer.Option("--check", help="Fail if metrics regressed vs the baseline.")
+    ] = False,
+    save_baseline: Annotated[
+        bool, typer.Option("--save-baseline", help="Record this run as the baseline.")
+    ] = False,
+) -> None:
+    """Run one engine over an eval dataset and write JSON and markdown reports."""
+    from .evals.report import load_baseline, regressions, summary_table, update_baseline
+    from .evals.runner import run_eval, write_run
+    from .runtime import build_runtime
+
+    s = _eval_settings(model)
+    vram_preflight()
+    label = f"{engine}@{_short(model)}" if model else engine
+    with build_runtime(s) as rt:
+        rt.store.require()
+        result = run_eval(
+            rt,
+            engine,
+            dataset,
+            limit=limit,
+            judge_model=_judge_for(s, judge),
+            case_ids=case,
+            label=label,
+        )
+    out = write_run(result, s.runs_dir)
+    console.print(summary_table([result]), markup=False)
+    console.print(f"report: {out / 'report.md'}")
+    if save_baseline:
+        console.print(f"baseline updated: {update_baseline([result])}")
+    if check:
+        found = regressions(result, load_baseline())
+        for r in found:
+            err.print(f"regression: {r}")
+        if found:
+            raise typer.Exit(7)
+
+
+@eval_app.command("synth")
+def eval_synth(
+    n: Annotated[int, typer.Option("-n", help="How many chunks to sample.")] = 10,
+    seed: Annotated[int, typer.Option(help="Sampling seed.")] = 7,
+    source: Annotated[str | None, typer.Option("--source", "-s")] = None,
+) -> None:
+    """Draft golden-set candidates from sampled chunks, for you to curate."""
+    import yaml
+
+    from .evals.synth import synthesize
+    from .runtime import build_runtime
+
+    vram_preflight()
+    with build_runtime(settings()) as rt:
+        rt.store.require()
+        drafts = synthesize(rt, n=n, seed=seed, source=source)
+    s = settings()
+    s.runs_dir.mkdir(parents=True, exist_ok=True)
+    out = s.runs_dir / f"drafts-seed{seed}.yaml"
+    data = {"kind": "golden", **drafts.model_dump(exclude_defaults=False)}
+    out.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    console.print(f"{len(drafts.cases)} drafts written to {out}; review them before adding any")
+
+
+@app.command()
+def compare(
+    engine: Annotated[
+        list[str] | None, typer.Option("--engine", "-e", help="Engines to include (default: all).")
+    ] = None,
+    dataset: Annotated[list[str] | None, typer.Option("--dataset", "-d")] = None,
+    limit: Annotated[int | None, typer.Option("--limit", "-n")] = None,
+    judge: Annotated[bool, typer.Option(help="Use the LLM judge on the golden set.")] = True,
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", help="Chat model configs to compare (repeatable)."),
+    ] = None,
+    save_baseline: Annotated[bool, typer.Option("--save-baseline")] = False,
+) -> None:
+    """Run engines (and optionally several chat models) over the eval sets side by side."""
+    from datetime import UTC, datetime
+
+    from .engines.base import REGISTRY, engine_class
+    from .errors import ConfigError
+    from .evals.report import render_compare, summary_table, update_baseline
+    from .evals.runner import run_eval
+    from .runtime import build_runtime
+
+    engines = engine or list(REGISTRY)
+    runnable = []
+    for name in engines:
+        try:
+            engine_class(name)
+            runnable.append(name)
+        except ConfigError as exc:
+            err.print(f"[yellow]skipping[/] {name}: {exc}")
+    datasets = dataset or ["golden", "redteam"]
+    results = []
+    for m in model or [None]:
+        s = _eval_settings(m)
+        vram_preflight()
+        with build_runtime(s) as rt:
+            rt.store.require()
+            for name in runnable:
+                for ds in datasets:
+                    label = f"{name}@{_short(m)}" if m else name
+                    console.print(f"running {label} on {ds} ...")
+                    results.append(
+                        run_eval(
+                            rt,
+                            name,
+                            ds,
+                            limit=limit,
+                            label=label,
+                            judge_model=_judge_for(s, judge and ds != "redteam"),
+                        )
+                    )
+    s = settings()
+    out = s.runs_dir / f"compare-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "compare.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
+    (out / "compare.md").write_text(render_compare(results), encoding="utf-8")
+    for kind in ("golden", "redteam"):
+        subset = [r for r in results if r["kind"] == kind]
+        if subset:
+            console.print(summary_table(subset), markup=False)
+    console.print(f"report: {out / 'compare.md'}")
+    if save_baseline:
+        console.print(f"baseline updated: {update_baseline(results)}")
 
 
 def main() -> None:

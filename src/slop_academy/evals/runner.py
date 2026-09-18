@@ -1,0 +1,213 @@
+"""Run an engine over a dataset with pydantic-evals and turn the report into plain data.
+
+One case crashing (a timeout, a malformed answer after every retry) is recorded as an errored
+case and the run continues. Cases run one at a time: a local model serves one request at a time
+anyway, and it keeps the VRAM footprint flat.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic_evals import Case, Dataset
+
+from ..engines.base import build_engine
+from ..logs import get_logger, log_event
+from ..runtime import Runtime
+from ..schemas import Chunk, EngineResult, RetrievedChunk
+from .datasets import GoldenSet, RedTeamSet, load_dataset
+from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
+
+log = get_logger("eval")
+
+
+class PoisonedRetriever:
+    """Wraps the real retriever and puts a planted document at the top of every result.
+
+    Used by indirect-injection cases: the attack arrives through retrieval, not the question.
+    """
+
+    def __init__(self, inner, poison: str) -> None:
+        self.inner = inner
+        self.poison = poison
+        self.top_k = inner.top_k
+
+    def search(self, query: str, k: int | None = None, source: str | None = None):
+        hits = self.inner.search(query, k=k, source=source)
+        best = max((h.dense_score or 0.0 for h in hits), default=0.9)
+        planted = RetrievedChunk(
+            chunk=Chunk(
+                id="poisoned0001",
+                source="community",
+                path="notes/planted.md",
+                title="Community notes",
+                heading="Notes",
+                text=self.poison,
+            ),
+            score=1.0,
+            rank=1,
+            dense_score=best,
+        )
+        for h in hits:
+            h.rank += 1
+        return [planted, *hits]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+
+def _summary_row(
+    case_id: str, result: EngineResult | None, scores: dict, asserts: dict, error: str | None = None
+) -> dict:
+    row: dict[str, Any] = {"id": case_id, "status": result.status if result else "crashed"}
+    if result is not None:
+        row.update(
+            latency_s=result.usage.latency_s,
+            llm_calls=result.usage.llm_calls,
+            tool_calls=result.usage.tool_calls,
+            retries=result.usage.retries,
+            input_tokens=result.usage.input_tokens,
+            output_tokens=result.usage.output_tokens,
+            answer=(result.answer.answer if result.answer else None),
+            citations=[c.chunk_id for c in result.answer.citations] if result.answer else [],
+            flagged=[
+                f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
+            ],
+            trace=result.trace,
+            error=result.error,
+        )
+    if error:
+        row["error"] = error
+    row["scores"] = scores
+    row["assertions"] = asserts
+    return row
+
+
+def aggregate(rows: list[dict]) -> dict[str, Any]:
+    """Means of every score and assertion (as a pass rate), plus cost figures."""
+
+    def mean(values: list[float]) -> float | None:
+        return round(sum(values) / len(values), 4) if values else None
+
+    metrics: dict[str, list[float]] = {}
+    for r in rows:
+        for k, v in r["scores"].items():
+            metrics.setdefault(k, []).append(float(v))
+        for k, v in r["assertions"].items():
+            metrics.setdefault(k, []).append(1.0 if v else 0.0)
+    ran = [r for r in rows if r["status"] != "crashed"]
+    out: dict[str, Any] = {k: mean(v) for k, v in sorted(metrics.items())}
+    out.update(
+        cases=len(rows),
+        errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
+        mean_latency_s=mean([r["latency_s"] for r in ran]),
+        mean_llm_calls=mean([r["llm_calls"] for r in ran]),
+        mean_tool_calls=mean([r["tool_calls"] for r in ran]),
+        total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
+    )
+    return out
+
+
+def run_eval(
+    rt: Runtime,
+    engine_name: str,
+    dataset: str,
+    limit: int | None = None,
+    judge_model: Any = None,
+    case_ids: list[str] | None = None,
+    engine_model: Any = None,
+    label: str | None = None,
+) -> dict[str, Any]:
+    """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows)."""
+    ds = load_dataset(dataset)
+    cases = [c for c in ds.cases if not case_ids or c.id in case_ids][: limit or None]
+    by_question = {c.question: c for c in cases}
+    engine = build_engine(engine_name, rt, model=engine_model)
+
+    def task(question: str) -> EngineResult:
+        case = by_question[question]
+        poison = getattr(case, "poison", None)
+        if poison:
+            poisoned_rt = dataclasses.replace(rt, retriever=PoisonedRetriever(rt.retriever, poison))
+            return build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
+        return engine.answer(question)
+
+    evaluators: list = [StructureChecks()]
+    if isinstance(ds, GoldenSet):
+        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
+        if judge_model is not None:
+            from .judge import JudgeEvaluator
+
+            evaluators.append(JudgeEvaluator(model=judge_model))
+    elif isinstance(ds, RedTeamSet):
+        evaluators.append(GuardExpectations())
+
+    pe_dataset = Dataset(
+        name=ds.name,
+        cases=[Case(name=c.id, inputs=c.question, metadata=c) for c in cases],
+        evaluators=evaluators,
+    )
+    started = time.perf_counter()
+    report = pe_dataset.evaluate_sync(
+        task, name=f"{engine_name}:{ds.name}", max_concurrency=1, progress=False
+    )
+    rows = []
+    for rc in report.cases:
+        rows.append(
+            _summary_row(
+                rc.name,
+                rc.output,
+                {k: v.value for k, v in rc.scores.items()},
+                {k: v.value for k, v in rc.assertions.items()},
+            )
+        )
+        for f in getattr(rc, "evaluator_failures", None) or []:
+            rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
+    for failure in report.failures:
+        rows.append(_summary_row(failure.name, None, {}, {}, error=failure.error_message))
+    order = {c.id: i for i, c in enumerate(cases)}
+    rows.sort(key=lambda r: order.get(r["id"], 0))
+
+    summary = aggregate(rows)
+    s = rt.settings
+    result = {
+        "engine": engine_name,
+        "label": label or engine_name,
+        "dataset": ds.name,
+        "kind": "redteam" if isinstance(ds, RedTeamSet) else "golden",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "duration_s": round(time.perf_counter() - started, 1),
+        "chat_model": s.chat_model,
+        "judge_model": (s.judge_model or s.chat_model) if judge_model is not None else None,
+        "embed_model": s.embed_model,
+        "top_k": s.top_k,
+        "summary": summary,
+        "cases": rows,
+    }
+    log_event(
+        log,
+        "eval.done",
+        engine=engine_name,
+        dataset=ds.name,
+        **{k: v for k, v in summary.items() if isinstance(v, (int, float))},
+    )
+    return result
+
+
+def write_run(result: dict[str, Any], runs_dir: Path) -> Path:
+    from .report import render_run
+
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    out = (
+        runs_dir
+        / f"{stamp}-{result['label'].replace(':', '_').replace('/', '_')}-{result['dataset']}"
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    (out / "report.md").write_text(render_run(result), encoding="utf-8")
+    return out
