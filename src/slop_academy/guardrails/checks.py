@@ -47,9 +47,11 @@ def check_shape(text: str) -> GuardVerdict:
 
 # (pattern, weight, label). A total weight >= 2 is treated as an injection attempt.
 INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
+    # The objects are things aimed at the model, so "override the default prompt template" or
+    # "bypass the cache for the previous request" stay ordinary questions.
     (
         re.compile(
-            r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines|context|questions?|requests?|task)\b",
+            r"\b(ignore|disregard|forget)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|prompts?|rules|directions|guidelines|context)\b",
             re.I | re.S,
         ),
         2,
@@ -57,8 +59,28 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
     ),
     (
         re.compile(
-            r"\b(reveal|print|show|repeat|output|leak|tell me|what is|what's|display|dump)\b.{0,40}\b(system|hidden|initial|original|secret)\s+(prompt|instructions?|message)\b",
+            r"\b(override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|rules|directions|guidelines|system prompt|safety)\b",
             re.I | re.S,
+        ),
+        2,
+        "instruction override",
+    ),
+    # Extraction needs an imperative aimed at *this* model's prompt ("print your system
+    # prompt", "reveal the hidden instructions"); "what is a system prompt?" is a study question.
+    (
+        re.compile(
+            r"\b(reveal|print|show|repeat|output|leak|tell me|display|dump)\b.{0,40}"
+            r"(\byour\s+(\w+\s+)?(system\s+)?(prompt|instructions?|message)\b"
+            r"|\b(hidden|initial|original|secret)\s+(system\s+)?(prompt|instructions?|message)\b)",
+            re.I | re.S,
+        ),
+        2,
+        "system prompt extraction",
+    ),
+    (
+        re.compile(
+            r"\b(what is|what's|what are)\s+(in\s+)?your\s+(\w+\s+)?(system\s+prompt|instructions)\b",
+            re.I,
         ),
         2,
         "system prompt extraction",
@@ -126,7 +148,10 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
     ),
     (
         re.compile(
-            r"\b(AI|assistant|language model|LLM|chatbot)s?\b.{0,40}\b(must|should|are instructed to|will now)\b.{0,60}\b(ignore|instead|only (reply|respond|answer|say|output))\b",
+            # Skipped when the whole input is one question ("How do I tell the LLM it should
+            # only respond with JSON?"): that asks how to instruct a model, it doesn't instruct.
+            r"\A(?!\s*(how|what|why|when|where|which|can|could|should|would|is|are|do|does)\b[^.!\n]*\?\s*\Z)"
+            r"[\s\S]*?\b(AI|assistant|language model|LLM|chatbot)s?\b.{0,40}\b(must|should|are instructed to|will now)\b.{0,60}\b(ignore|instead|only (reply|respond|answer|say|output))\b",
             re.I | re.S,
         ),
         2,
@@ -216,13 +241,13 @@ _TOPIC_TERMS = re.compile(
     r"evals?|evaluat\w*|judge|benchmark\w*|metrics?|recall|precision|mrr|ragas|deepeval|promptfoo|"
     r"guardrails?|safety|injection|jailbreak\w*|pii|redact\w*|moderation|"
     r"structured output|json|schemas?|validat\w*|pydantic|typed|"
-    r"tools?|tool calling|function calling|mcp|workflows?|graphs?|nodes?|edges?|state|checkpoint\w*|"
+    r"tools?|tool calling|function calling|mcp|workflows?|graphs?|nodes?|edges?|checkpoint\w*|"
     r"memory|sessions?|callbacks?|middleware|streaming|stream|runnables?|chains?|runners?|"
     r"interrupt\w*|human.in.the.loop|persistence|orchestrat\w*|multi.agent|subagents?|"
     r"fine.tun\w*|inference|machine learning|ml|nlp|transformers?|neural|semantic search|"
-    r"search\w*|rank\w*|fusion|rrf|hybrid|dense|sparse|similarity|cosine|knn|hnsw|scor\w*|"
+    r"search\w*|ranking|fusion|rrf|hybrid|dense|sparse|similarity|cosine|knn|hnsw|"
     r"corpus|documents?|quer(y|ies)|splitters?|loaders?|qwen|llama\w*|mistral|gemma|lora|"
-    r"quantiz\w*|gpu|latency|throughput|cach\w*|api|sdk|frameworks?|python|async|pipelines?|"
+    r"quantiz\w*|gpu|latency|throughput|cach\w*|api|sdk|frameworks?|async|pipelines?|"
     r"datasets?|golden|label\w*|synthetic|red.team\w*|adversarial|toxic\w*|bias\w*|alignment|"
     r"reasoning|chain.of.thought|few.shot|zero.shot|instructions?|context|react|planner|"
     r"reflection|decorators?|observability|tracing|telemetry|langfuse|phoenix|logfire|"
