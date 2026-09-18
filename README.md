@@ -267,6 +267,9 @@ resume, runs a two-case eval, and checks the models are fully on the GPU and ins
   sometimes paraphrases a quote. The engines handle this (a schema-constrained structuring step,
   retries with the validation error, dropping an unverifiable quote with a warning), at the cost of
   extra model calls. Larger models need fewer of them.
+- Now and then a small model breaks the JSON of an answer that quotes text containing quote
+  characters, and keeps doing so on retries. That question then ends in a structured error
+  (`status: error`), which the eval report counts under errors.
 - `SLOP_MIN_DENSE_SCORE` catches only clearly empty retrieval. Embedding similarity alone does not
   separate "in scope but not in the docs" from "answerable", so those refusals rely on the model.
 - The embedded vector store can be opened by one process at a time; use a Qdrant server for
