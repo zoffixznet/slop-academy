@@ -31,6 +31,12 @@ def highlight(text: str, quote: str) -> Markup:
     )
 
 
+def inline_code(text: str | None) -> Markup:
+    """Escape model-written text and render its `backtick` spans as <code>."""
+    escaped = str(escape(text or ""))
+    return Markup(re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped))
+
+
 def verdict_counts(result: EngineResult) -> dict[str, int]:
     return dict(Counter(v.status for v in result.verdicts))
 

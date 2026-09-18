@@ -2,7 +2,7 @@
 <section class="sheet column" data-engine="{{ r.engine }}" data-status="{{ r.status }}">
   <h2>{{ r.engine }} {{ state(r.status) }}</h2>
   <p class="small muted">{{ engine_notes[r.engine] }}</p>
-  {% if r.answer %}<div class="answer-text">{{ r.answer.answer }}</div>{% elif r.error %}<div class="callout block small">{{ r.error }}</div>{% endif %}
+  {% if r.answer %}<div class="answer-text">{{ r.answer.answer|code }}</div>{% elif r.error %}<div class="callout block small">{{ r.error }}</div>{% endif %}
   {% if r.answer and r.answer.citations %}<div class="cite-row">{% for c in r.answer.citations %}{% set n = analysis.cite_counts.get(c.chunk_id, 1) if analysis else 1 %}<span class="cite-tag{% if analysis and c.chunk_id in analysis.shared %} shared{% endif %}" title="cited by {{ n }} engine{{ '' if n == 1 else 's' }}">{{ c.chunk_id[:10] }}{% if analysis and n > 1 %} x{{ n }}{% endif %}</span>{% endfor %}</div>{% endif %}
   <table style="margin-top:.8rem"><tbody>
     <tr><th>LLM calls</th><td class="num{% if analysis and r.status == 'answered' and r.usage.llm_calls == analysis.fewest_calls %} best{% endif %}">{{ r.usage.llm_calls }}</td></tr>

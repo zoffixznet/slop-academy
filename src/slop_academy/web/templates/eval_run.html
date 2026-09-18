@@ -25,7 +25,7 @@
   <details class="case"><summary>{{ state(c.status) }}<strong>{{ c.id }}</strong>{% for k, v in c.assertions.items() if not v %}<span class="state warn">{{ k }}</span>{% endfor %}<span class="small muted">{{ c.question or "" }}</span></summary>
     <div class="case-body">
       {% if c.question %}<div><h3>Input</h3><p>{{ c.question }}</p></div>{% endif %}
-      <div><h3>Output</h3>{% if c.answer %}<p style="white-space:pre-wrap">{{ c.answer }}</p>{% else %}<p class="muted">{{ c.error or "No answer." }}</p>{% endif %}</div>
+      <div><h3>Output</h3>{% if c.answer %}<p class="rich" style="white-space:pre-wrap">{{ c.answer|code }}</p>{% else %}<p class="muted">{{ c.error or "No answer." }}</p>{% endif %}</div>
       {% if c.quotes %}<div><h3>Citations</h3><ul class="list small">{% for q in c.quotes %}<li><span class="mono">{{ q.where or q.chunk_id }}</span><div class="quote">"{{ q.quote }}"</div></li>{% endfor %}</ul></div>{% elif c.citations %}<div><h3>Citations</h3><p class="mono small">{{ c.citations|join(", ") }}</p></div>{% endif %}
       <div><h3>Evaluators</h3><table><tbody>{% for k, v in c.scores.items() %}<tr><th>{{ k }}</th><td class="num">{{ v|num }}</td><td class="small">{{ (c.reasons or {}).get(k, "") }}</td></tr>{% endfor %}
       {% for k, v in c.assertions.items() %}<tr><th>{{ k }}</th><td class="num">{{ "pass" if v else "fail" }}</td><td class="small">{{ (c.reasons or {}).get(k, "") }}</td></tr>{% endfor %}</tbody></table></div>

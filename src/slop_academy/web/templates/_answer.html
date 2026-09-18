@@ -10,7 +10,7 @@
   {{ failure(r.error, None) }}
   {% else %}
   {% if r.status == "refused" %}<div class="callout" style="margin-bottom:.8rem"><strong>Refused:</strong> the retrieved documentation does not support an answer.</div>{% endif %}
-  {% if r.answer %}<div class="answer-text">{{ r.answer.answer }}{% for c in r.answer.citations %} <button class="cite" type="button" data-cite="{{ loop.index }}" aria-expanded="false" aria-controls="src-{{ loop.index }}" title="{{ c.chunk_id }}">{{ loop.index }}</button>{% endfor %}</div>{% endif %}
+  {% if r.answer %}<div class="answer-text">{{ r.answer.answer|code }}{% for c in r.answer.citations %} <button class="cite" type="button" data-cite="{{ loop.index }}" aria-expanded="false" aria-controls="src-{{ loop.index }}" title="{{ c.chunk_id }}">{{ loop.index }}</button>{% endfor %}</div>{% endif %}
   {% if r.answer and r.answer.citations %}
   <div class="sources">
     {% for c in r.answer.citations %}{% set ch = by_id.get(c.chunk_id) %}

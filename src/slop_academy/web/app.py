@@ -28,7 +28,7 @@ from ..errors import SessionNotFound, SlopError
 from ..logs import get_logger, setup_logging
 from ..schemas import EngineResult
 from .jobs import FINAL, Job, JobManager, fix_command
-from .render import compare_analysis, highlight, verdict_counts
+from .render import compare_analysis, highlight, inline_code, verdict_counts
 
 log = get_logger("web")
 HERE = Path(__file__).parent
@@ -93,6 +93,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     )
     templates.env.filters["pct"] = lambda v: "-" if v is None else f"{v * 100:.0f}%"
     templates.env.filters["num"] = _num
+    templates.env.filters["code"] = inline_code
 
     def page(
         request: Request, template: str, active: str, status_code: int = 200, **ctx: Any

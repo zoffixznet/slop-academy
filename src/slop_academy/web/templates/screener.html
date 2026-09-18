@@ -4,12 +4,12 @@
 <section class="sheet" data-feedback>
   <div class="grade">
     <div class="bigscore" aria-label="score {{ g.score }} of 5">{{ g.score }}<small>/5</small></div>
-    <div><p>{{ g.feedback }}</p>
-      <div class="pts"><div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li>{{ p }}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
-      <div class="miss"><h3>Missed</h3><ul>{% for p in g.missed %}<li>{{ p }}</li>{% else %}<li>Nothing missed.</li>{% endfor %}</ul></div></div>
+    <div class="rich"><p>{{ g.feedback|code }}</p>
+      <div class="pts"><div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li class="rich">{{ p|code }}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
+      <div class="miss"><h3>Missed</h3><ul>{% for p in g.missed %}<li class="rich">{{ p|code }}</li>{% else %}<li>Nothing missed.</li>{% endfor %}</ul></div></div>
     </div>
   </div>
-  <details style="margin-top:.8rem"><summary><strong>Model answer</strong></summary><p style="margin-top:.5rem">{{ g.model_answer }}</p>
+  <details style="margin-top:.8rem"><summary><strong>Model answer</strong></summary><p class="rich" style="margin-top:.5rem">{{ g.model_answer|code }}</p>
   {% if g.citations %}<ul class="list small">{% for c in g.citations %}<li><span class="cite">{{ loop.index }}</span> <strong>{{ c.source }}</strong> <span class="mono">{{ c.path }}</span>{% if c.url %} <a href="{{ c.url }}" target="_blank" rel="noopener">source</a>{% endif %}<div class="quote">"{{ c.quote }}"</div></li>{% endfor %}</ul>{% endif %}</details>
   {% if g.follow_up %}<p class="small" style="margin:.6rem 0 0"><strong>Follow-up:</strong> {{ g.follow_up }}</p>{% endif %}
 </section>
