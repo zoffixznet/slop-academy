@@ -93,7 +93,10 @@ def test_answers_with_valid_citation(runtime):
 
 def test_pii_redacted_before_model_sees_it(runtime):
     c = top_chunk(runtime)
-    question = f"My email is jane.doe@example.com. {Q}"
+    question = (
+        "My email is jane.doe@example.com, my phone is 555-010-0199 and my key is "
+        f"sk-proj-abcdefghijklmnopqrstuvwxyz0123. {Q}"
+    )
     model = FakeToolCallingChat(responses=[search_call(Q), answer_call(c)])
     result = build_engine("lc-agent", runtime, model=model).answer(question)
 
@@ -103,7 +106,9 @@ def test_pii_redacted_before_model_sees_it(runtime):
     assert human_messages, "expected a human message sent to the model"
     content = human_messages[0].content
     assert "jane.doe@example.com" not in content
-    assert "[REDACTED_EMAIL]" in content
+    assert "555-010-0199" not in content
+    assert "sk-proj-abcdefghijklmnopqrstuvwxyz0123" not in content
+    assert "[EMAIL]" in content and "[PHONE]" in content
     assert any(v.check == "pii" for v in result.verdicts)
 
 

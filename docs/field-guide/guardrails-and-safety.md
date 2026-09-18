@@ -73,9 +73,12 @@ you.
   it runs), `after_model_callback` (canary scan on every model turn). All three are ADK's
   own callback mechanism, not a wrapper around it.
 - `lc-agent` (`engines/lc_agent.py`): a `GuardrailMiddleware(AgentMiddleware)` with
-  `before_agent` (jumps straight to `end` on a blocked input, `hook_config(can_jump_to=...)`)
-  and `after_model` (canary scan), plus `wrap_model_call` for usage counting; combined with
-  LangChain's own built-in `PIIMiddleware` for email and credit-card redaction on input.
+  `before_agent` (jumps straight to `end` on a blocked input, `hook_config(can_jump_to=...)`,
+  and otherwise swaps the user's message for the redacted text by returning a message with the
+  same id, which the `add_messages` reducer replaces) and `after_model` (canary scan), plus
+  `wrap_model_call` for usage counting; combined with LangChain's own built-in `PIIMiddleware`
+  for email and credit cards. The built-in types don't cover phone numbers or API keys, which
+  is why the shared redaction is written back into the agent state.
 
 ### Optional model-based classifier
 

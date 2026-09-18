@@ -44,7 +44,8 @@ idea.
 `create_agent(model, tools=[search_docs], middleware=[...], response_format=ToolStrategy(Answer))`.
 Middleware does the framework-native guardrail wiring: `GuardrailMiddleware` (defined in the
 same file) implements `before_agent` (input guard, jumps to `end` on a block via
-`hook_config(can_jump_to=["end"])`), `after_model` (canary scan), and `wrap_model_call`
+`hook_config(can_jump_to=["end"])`, and otherwise replaces the user's message with the
+redacted text by returning a `HumanMessage` with the same id), `after_model` (canary scan), and `wrap_model_call`
 (usage counting), stacked alongside LangChain's built-in `PIIMiddleware("email",
 strategy="redact", apply_to_input=True)` and a second `PIIMiddleware` for credit cards. See
 the guardrails field guide page for how these middleware hooks compare with the other

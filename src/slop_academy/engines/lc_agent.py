@@ -83,9 +83,19 @@ class GuardrailMiddleware(AgentMiddleware):
         self._input_checked = True
         decision = self._run.guard_input()
         if not decision.blocked:
-            return None
+            return self._redacted_question(state)
         self.blocked_message = decision.message
         return {"jump_to": "end", "messages": [AIMessage(content=decision.message)]}
+
+    def _redacted_question(self, state: Any) -> dict[str, Any] | None:
+        # The shared guard redacts more than the native PIIMiddleware types (phone numbers
+        # and API keys too). Swap the user's message for the redacted text: the add_messages
+        # reducer replaces a message that has the same id, so the model never sees the raw one.
+        clean = self._run.clean_question
+        first = next((m for m in state["messages"] if isinstance(m, HumanMessage)), None)
+        if first is None or clean == first.content:
+            return None
+        return {"messages": [HumanMessage(content=clean, id=first.id)]}
 
     @hook_config(can_jump_to=["end"])
     def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
