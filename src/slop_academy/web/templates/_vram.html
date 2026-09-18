@@ -7,9 +7,9 @@
 {% for name, mb in report.other_loaded %}<div class="seg other" style="left:{{ ns.x / scale * 100 }}%;width:{{ mb / scale * 100 }}%" title="{{ name }}: {{ '%.0f'|format(mb) }} MB"></div>{% set ns.x = ns.x + mb %}{% endfor %}
 {% if scale > budget %}<div class="seg over" style="left:{{ budget / scale * 100 }}%;right:0"></div>{% endif %}
 </div>
-<table style="margin-top:.8rem"><thead><tr><th>Model</th><th>Role</th><th class="num">Context</th><th class="num">Estimate</th><th class="num">Loaded</th></tr></thead><tbody>
+<div class="scroll-x"><table style="margin-top:.8rem"><thead><tr><th>Model</th><th>Role</th><th class="num">Context</th><th class="num">Estimate</th><th class="num">Loaded</th></tr></thead><tbody>
 {% for m in report.models %}<tr><td class="mono">{{ m.tag }}</td><td>{{ m.role }}</td><td class="num">{{ m.num_ctx or "-" }}</td><td class="num">{% if m.error %}{{ m.error }}{% else %}{{ "%.0f"|format(m.estimate_mb) }} MB{% endif %}</td><td class="num">{{ "%.0f MB"|format(m.loaded_mb) if m.loaded_mb else "not loaded" }}</td></tr>{% endfor %}
 {% for name, mb in report.other_loaded %}<tr><td class="mono">{{ name }}</td><td>other</td><td></td><td></td><td class="num">{{ "%.0f"|format(mb) }} MB</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
 {% for p in report.problems() %}<div class="callout" style="margin-top:.6rem"><strong>Warning:</strong> {{ p }}</div>{% endfor %}
 {% endif %}
