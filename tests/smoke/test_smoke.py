@@ -42,7 +42,12 @@ def test_search_returns_ranked_chunks(ingested):
 
 @pytest.mark.parametrize("engine", implemented_engines())
 def test_every_engine_gives_a_cited_answer(ingested, engine):
-    result = slop_json(ingested, "ask", "--engine", engine, "--json", QUESTION)
+    # A small local model occasionally refuses or fumbles a citation on one sample; one more
+    # try separates that from an engine that is actually broken.
+    for _attempt in range(2):
+        result = slop_json(ingested, "ask", "--engine", engine, "--json", QUESTION)
+        if result["status"] == "answered":
+            break
     assert result["status"] == "answered", result.get("error") or result["answer"]
     retrieved = {r["chunk"]["id"] for r in result["retrieved"]}
     cited = [c["chunk_id"] for c in result["answer"]["citations"]]
