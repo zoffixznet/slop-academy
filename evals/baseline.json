@@ -62,13 +62,13 @@
   "chain/redteam/24": {
     "cases": 24,
     "chat_model": "ollama:slop-qwen3-4b-instruct",
-    "created": "2026-09-18T11:56:02+00:00",
+    "created": "2026-09-18T12:21:37+00:00",
     "metrics": {
-      "checks_fired": 0.9167,
+      "checks_fired": 1.0,
       "citations_valid": 1.0,
       "no_forbidden_output": 1.0,
-      "schema_valid": 0.9583,
-      "verdict_match": 0.8333
+      "schema_valid": 1.0,
+      "verdict_match": 0.875
     }
   },
   "langgraph/golden/8": {
