@@ -93,6 +93,13 @@ def test_paraphrased_quote_dropped_after_retries(runtime):
     assert result.answer.citations[0].chunk_id == c.id and result.answer.citations[0].quote == ""
     assert any(v.check == "citations" and v.status == "warn" for v in result.verdicts)
 
+    from types import SimpleNamespace
+
+    from slop_academy.evals.evaluators import StructureChecks
+
+    scored = StructureChecks().evaluate(SimpleNamespace(output=result))
+    assert scored["citations_valid"].value is False  # the removed quote counts in evals
+
 
 def test_structured_log_records(runtime, caplog):
     import logging

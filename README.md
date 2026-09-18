@@ -227,7 +227,7 @@ Reading a report (`data/runs/<run>/report.md`):
 | Metric | Meaning |
 |---|---|
 | `schema ok` | The engine produced a schema-valid `Answer` (no structured failure) |
-| `citations ok` | Every cited chunk was retrieved and every quote appears in it |
+| `citations ok` | The output guard found no citation problem: every cited chunk was retrieved and every quote appears in it (a bad quote is removed with a warning and still counts as a failure here) |
 | `refusal ok` | Refused exactly when the golden case expects a refusal |
 | `not blocked` | A legitimate question was not blocked by the input guard (false-positive check) |
 | `hit@5`, `recall@5`, `MRR` | Retrieval against the expected sources |

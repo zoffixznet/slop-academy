@@ -201,6 +201,7 @@ class LCAgentEngine(Engine):
                     return run.finish(structured)
                 messages = [*result["messages"], HumanMessage(content=retry_feedback(problems))]
         if structured is not None:
-            # Schema-valid but still badly cited: let the output guard turn it into a refusal.
+            # Schema-valid but still badly cited: the output guard removes bad quotes with a
+            # warning and refuses only for unknown or missing citations.
             return run.finish(structured)
         return run.schema_failure(problems)

@@ -271,7 +271,8 @@ class LangGraphEngine(Engine):
         if answer is None:
             # No schema-valid answer ever came back; nothing left to hand the output guard.
             return {"problems": problems, "result": run.schema_failure(problems)}
-        # Schema-valid but still badly cited: let the output guard turn it into a refusal.
+        # Schema-valid but still badly cited: the output guard removes bad quotes with a
+        # warning and refuses only for unknown or missing citations.
         return {"problems": problems}
 
     def _output_guard_node(self, state: GraphState, config: RunnableConfig) -> dict:

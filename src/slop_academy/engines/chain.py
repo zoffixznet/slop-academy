@@ -85,6 +85,7 @@ class ChainEngine(Engine):
                     HumanMessage(content=retry_feedback(problems)),
                 ]
         if parsed is not None:
-            # Schema-valid but still badly cited: let the output guard turn it into a refusal.
+            # Schema-valid but still badly cited: the output guard removes bad quotes with a
+            # warning and refuses only for unknown or missing citations.
             return run.finish(parsed)
         return run.schema_failure(problems)

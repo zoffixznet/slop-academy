@@ -67,7 +67,16 @@ class StructureChecks(Evaluator):
         out = {
             "schema_valid": EvaluationReason(schema_ok, reason=result.error or result.status),
         }
-        if result.answer is not None and result.status == "answered":
+        # Score the output guard's verdict, not the answer it returns: by then bad quotes have
+        # been blanked and unknown ids turned into a refusal, so re-checking would always pass.
+        cites = next(
+            (v for v in result.verdicts if v.stage == "output" and v.check == "citations"), None
+        )
+        if cites is not None and (result.status == "answered" or cites.status != "pass"):
+            out["citations_valid"] = EvaluationReason(
+                cites.status == "pass", reason=cites.reason or cites.status
+            )
+        elif result.answer is not None and result.status == "answered":
             problems = citation_problems(result.answer, result.retrieved)
             out["citations_valid"] = EvaluationReason(not problems, reason="; ".join(problems))
         return out
