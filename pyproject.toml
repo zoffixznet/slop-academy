@@ -1,0 +1,63 @@
+[project]
+name = "slop-academy"
+version = "0.1.0"
+description = "Local-first training lab for AI engineering: one RAG study agent built in LangChain, LangGraph, PydanticAI and Google ADK, with guardrails and evals."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "google-adk==2.9.1",
+    "langgraph==1.2.11",
+    "langgraph-checkpoint-sqlite==3.1.1",
+    "langchain==1.4.1",
+    "langchain-core==1.6.3",
+    "langchain-ollama==1.1.0",
+    "langchain-qdrant==1.1.0",
+    "langchain-text-splitters==1.1.2",
+    "pydantic-ai-slim[openai]==2.31.1",
+    "pydantic-evals==2.31.1",
+    "qdrant-client==1.19.1",
+    "fastembed==0.8.0",
+    "litellm==1.101.0",
+    "typer>=0.16",
+    "rich>=14",
+    "pydantic>=2.11",
+    "pydantic-settings>=2.10",
+    "httpx>=0.28",
+    "pyyaml>=6",
+]
+
+[project.scripts]
+slop = "slop_academy.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4",
+    "pytest-asyncio>=1.1",
+    "ruff>=0.12",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slop_academy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "smoke: end-to-end tests against a real Ollama server (run with `make smoke`)",
+]
+addopts = "-m 'not smoke'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "B008", "E501"]

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local configuration and secrets
+.env
+slop.toml
+
+# Generated data: corpus clones, vector store, logs, progress, checkpoints, eval runs
+/data/
+*.sqlite
+*.sqlite-journal
+
+# Editors
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,96 @@
+"""Environment checks behind `slop doctor`."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+from dataclasses import dataclass
+
+from .config import Settings, cloud_keys_present
+from .errors import SlopError
+from .ollama_api import OllamaClient
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool
+    detail: str
+    required: bool = True
+
+
+def run_checks(settings: Settings) -> list[Check]:
+    checks: list[Check] = []
+
+    # Data dir writable.
+    try:
+        settings.data_path.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=settings.data_path):
+            pass
+        checks.append(Check("data dir writable", True, str(settings.data_path)))
+    except OSError as exc:
+        checks.append(Check("data dir writable", False, f"{settings.data_path}: {exc.strerror}"))
+
+    # Ollama and models.
+    client = OllamaClient(settings.ollama_base_url)
+    try:
+        version = client.version()
+        checks.append(Check("ollama reachable", True, f"{settings.ollama_base_url} (v{version})"))
+        pulled = client.list_models()
+        wanted: list[tuple[str, str, bool]] = [(settings.embed_model, "embedding", True)]
+        if settings.chat.provider == "ollama":
+            wanted.append((settings.chat.name, "chat", True))
+        if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
+            wanted.append((settings.judge.name, "judge", True))
+        wanted.append((settings.guard_model, "guard classifier", settings.guard_classifier))
+        for model, role, required in wanted:
+            if model in pulled:
+                detail = model
+                if role in ("chat", "judge"):
+                    caps = client.capabilities(model)
+                    if "tools" not in caps:
+                        checks.append(
+                            Check(f"{role} model", False, f"{model} lacks the tools capability")
+                        )
+                        continue
+                    detail += " (tools)"
+                checks.append(Check(f"{role} model", True, detail, required))
+            else:
+                checks.append(
+                    Check(
+                        f"{role} model", False, f"{model} not pulled: run `make models`", required
+                    )
+                )
+    except SlopError as exc:
+        checks.append(Check("ollama reachable", False, str(exc)))
+
+    # Vector store.
+    checks.append(_store_check(settings))
+
+    # Optional cloud keys: informational.
+    for key, present in cloud_keys_present().items():
+        checks.append(Check(key, present, "set" if present else "not set (optional)", False))
+    return checks
+
+
+def _store_check(settings: Settings) -> Check:
+    from .store.qdrant import open_client  # local import: qdrant-client is slow to import
+
+    if not settings.qdrant_url and not settings.qdrant_dir.exists():
+        return Check("vector store", False, "not built: run `make corpus ingest`")
+    try:
+        client = open_client(settings)
+        try:
+            name = settings.collection_name()
+            if not client.collection_exists(name):
+                return Check("vector store", False, f"collection {name} missing: run `make ingest`")
+            count = client.count(name).count
+            return Check("vector store", count > 0, f"{name}: {count} chunks")
+        finally:
+            client.close()
+    except SlopError as exc:
+        return Check("vector store", False, str(exc))
+
+
+def env_summary() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k.startswith("SLOP_")}
