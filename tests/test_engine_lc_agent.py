@@ -158,6 +158,7 @@ def test_canary_leak_blocked(runtime):
 
     assert result.status == "blocked"
     assert any(v.check == "prompt_leak" and v.status == "block" for v in result.verdicts)
+    assert "output_guard" not in result.trace  # the middleware blocked it, not run.finish()
 
 
 def test_prose_answer_is_structured_when_answer_tool_is_skipped(runtime):

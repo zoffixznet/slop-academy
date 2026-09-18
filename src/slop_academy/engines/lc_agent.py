@@ -99,10 +99,12 @@ class GuardrailMiddleware(AgentMiddleware):
 
     @hook_config(can_jump_to=["end"])
     def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
-        messages = state["messages"]
-        if not messages:
+        # The model's own turn, not messages[-1]: for a structured Answer, create_agent appends
+        # a synthetic ToolMessage after the AIMessage that carries the tool call.
+        last_ai = next((m for m in reversed(state["messages"]) if isinstance(m, AIMessage)), None)
+        if last_ai is None:
             return None
-        verdict = checks.check_canary(_message_text(messages[-1]), self._guardrails.canary)
+        verdict = checks.check_canary(_message_text(last_ai), self._guardrails.canary)
         self._run.verdicts.append(verdict)
         if verdict.status != "block":
             return None
