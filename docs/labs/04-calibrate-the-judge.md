@@ -43,7 +43,7 @@ exactly the self-preference scenario the evals field guide page warns about.
 ## Eval command
 
 ```sh
-make eval ENGINE=chain LIMIT=15
+slop eval run -e chain -n 15
 ```
 
 then compare `report.json`'s per-case `scores.faithfulness`/`scores.coverage` against your

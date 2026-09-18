@@ -31,7 +31,7 @@ def test_settings_from_toml(tmp_path):
 def test_search_without_store_is_one_line_error():
     result = CliRunner().invoke(app, ["search", "anything"], standalone_mode=False)
     assert result.exception is not None
-    assert "make ingest" in str(result.exception)
+    assert "slop ingest" in str(result.exception)
 
 
 def test_cpu_device_maps_ollama_tags(monkeypatch):
@@ -116,3 +116,62 @@ def test_model_override_keeps_the_judge_and_is_validated(monkeypatch):
     assert str(s.chat) == "ollama:other-model" and str(s.judge) == "ollama:base-model"
     with pytest.raises(ConfigError):
         cli._eval_settings("no-provider")
+
+
+def _fake_result(engine, question):
+    from slop_academy.schemas import Answer, EngineResult
+
+    return EngineResult(
+        engine=engine,
+        question=question,
+        status="answered",
+        answer=Answer(answer=f"echo: {question}", citations=[], refused=False),
+    )
+
+
+def test_ask_reads_the_question_from_stdin(monkeypatch):
+    seen = {}
+
+    def fake(engine, question, top_k=None):
+        seen.update(engine=engine, question=question, top_k=top_k)
+        return _fake_result(engine, question)
+
+    monkeypatch.setattr("slop_academy.cli.run_question", fake)
+    result = CliRunner().invoke(
+        app, ["ask", "--json", "-e", "langgraph", "-k", "7"], input="Why RRF?\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == {"engine": "langgraph", "question": "Why RRF?", "top_k": 7}
+    assert '"status": "answered"' in result.output
+
+    result = CliRunner().invoke(app, ["ask", "--json", "positional wins"], input="ignored")
+    assert seen["question"] == "positional wins"
+
+
+def test_engine_is_a_closed_choice():
+    result = CliRunner().invoke(app, ["ask", "-e", "nope", "q"])
+    assert result.exit_code == 2
+    assert "lc-agent" in result.output
+
+
+def test_every_command_help_has_examples():
+    import typer.main
+
+    group = typer.main.get_command(app)
+    commands = [("",), *[(name,) for name in group.commands]]
+    for sub in ("corpus", "eval"):
+        commands += [(sub, name) for name in group.commands[sub].commands]
+    for path in commands:
+        out = CliRunner().invoke(app, [*filter(None, path), "--help"]).output
+        assert "Examples" in out, f"slop {' '.join(path)} --help has no examples"
+
+
+def test_bare_command_and_groups_print_help(monkeypatch, capsys):
+    from slop_academy import cli
+
+    for argv in (["slop"], ["slop", "eval"], ["slop", "corpus"]):
+        monkeypatch.setattr("sys.argv", argv)
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+        assert exc.value.code == 0
+        assert "Usage" in capsys.readouterr().out

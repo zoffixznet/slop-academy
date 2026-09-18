@@ -47,13 +47,13 @@ golden eval report without touching the dataset.
 ## Eval command
 
 ```sh
-uv run slop corpus fetch && uv run slop ingest
-uv run slop eval run --dataset golden --retrieval-only
+slop corpus fetch && slop ingest
+slop eval run --dataset golden --retrieval-only
 ```
 
 Compare `hit@5`, `recall@5`, and `mrr` in the printed summary (or `report.md`) against a run
 with the default chunk settings. Once retrieval looks better, run a normal
-`make eval ENGINE=chain LIMIT=15` to confirm generation quality moved too, not just the
+`slop eval run -e chain -n 15` to confirm generation quality moved too, not just the
 retrieval numbers in isolation.
 
 ## Stretch goal

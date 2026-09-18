@@ -4,28 +4,61 @@ from __future__ import annotations
 
 import json
 import sys
+from enum import Enum
 from pathlib import Path
 from typing import Annotated
 
-import click
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from .config import Settings, get_settings
+from .engines.base import REGISTRY
 from .errors import SlopError
 from .logs import setup_logging
 
+
+def examples(*lines: str) -> str:
+    """Help epilog listing example invocations, one paragraph each."""
+    return "\n\n".join(["[bold]Examples[/]", *lines])
+
+
 app = typer.Typer(
     no_args_is_help=True,
-    add_completion=False,
     pretty_exceptions_enable=False,
+    rich_markup_mode="rich",
     help="Slop Academy: a local-first lab for RAG, agents, evals and guardrails.",
+    epilog=examples(
+        'slop ask "How do I resume a LangGraph graph after an interrupt?"',
+        "slop serve",
+        "slop COMMAND --help",
+    ),
 )
-corpus_app = typer.Typer(no_args_is_help=True, help="Fetch and inspect documentation sources.")
+corpus_app = typer.Typer(
+    no_args_is_help=True,
+    help="Fetch and inspect documentation sources.",
+    epilog=examples("slop corpus fetch", "slop corpus list"),
+)
 app.add_typer(corpus_app, name="corpus")
-eval_app = typer.Typer(no_args_is_help=True, help="Run evals, draft cases, manage the baseline.")
+eval_app = typer.Typer(
+    no_args_is_help=True,
+    help="Run evals, draft cases, manage the baseline.",
+    epilog=examples("slop eval run -e langgraph -n 5", "slop eval synth -n 10"),
+)
 app.add_typer(eval_app, name="eval")
+
+# The engines as a closed set: shown in --help, validated, and tab-completed.
+EngineName = Enum("EngineName", {name.replace("-", "_"): name for name in REGISTRY}, type=str)
+DEFAULT_ENGINE = EngineName("chain")
+
+EngineOpt = Annotated[
+    EngineName, typer.Option("--engine", "-e", help="Which engine answers.", show_default=True)
+]
+LimitOpt = Annotated[int | None, typer.Option("--limit", "-n", help="Only the first N cases.")]
+TopKOpt = Annotated[
+    int | None, typer.Option("--top-k", "-k", help="Chunks to retrieve (default: SLOP_TOP_K).")
+]
+JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")]
 
 console = Console()
 err = Console(stderr=True)
@@ -52,10 +85,8 @@ def _root(
 # --- doctor -----------------------------------------------------------------------
 
 
-@app.command()
-def doctor(
-    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
-) -> None:
+@app.command(epilog=examples("slop doctor", "slop doctor --json"))
+def doctor(as_json: JsonOpt = False) -> None:
     """Check Ollama, models, the vector store and the data dir."""
     from .doctor import run_checks
 
@@ -79,7 +110,9 @@ def doctor(
 # --- corpus ---------------------------------------------------------------------------
 
 
-@corpus_app.command("fetch")
+@corpus_app.command(
+    "fetch", epilog=examples("slop corpus fetch", "slop corpus fetch -s adk --force")
+)
 def corpus_fetch(
     source: Annotated[
         list[str] | None, typer.Option("--source", "-s", help="Only these sources.")
@@ -102,7 +135,7 @@ def corpus_fetch(
         raise typer.Exit(5)
 
 
-@corpus_app.command("list")
+@corpus_app.command("list", epilog=examples("slop corpus list"))
 def corpus_list() -> None:
     """Show the sources in the manifest and how many documents each has locally."""
     from .corpus.load import load_source
@@ -119,7 +152,7 @@ def corpus_list() -> None:
 # --- ingest / search ------------------------------------------------------------------
 
 
-@app.command()
+@app.command(epilog=examples("slop ingest", "slop ingest -s field-guide"))
 def ingest(
     source: Annotated[
         list[str] | None, typer.Option("--source", "-s", help="Only these sources.")
@@ -134,7 +167,7 @@ def ingest(
         total = rt.store.count() if rt.store.exists() else 0
     for name in missing:
         err.print(
-            f"[yellow]warning:[/] source {name!r} has no documents locally (run `make corpus`)"
+            f"[yellow]warning:[/] source {name!r} has no documents locally (run `slop corpus fetch`)"
         )
     if report.rebuilt:
         err.print("note: the embedder or chunking settings changed, so the index was rebuilt")
@@ -145,16 +178,22 @@ def ingest(
         f"collection now holds {total} chunks"
     )
     if report.documents == 0:
-        err.print("error: nothing to ingest (run `make corpus` first)")
+        err.print("error: nothing to ingest (run `slop corpus fetch` first)")
         raise typer.Exit(4)
 
 
-@app.command()
+@app.command(
+    epilog=examples(
+        'slop search "interrupt and Command resume"',
+        'slop search -k 10 -s pydantic-ai --full "output validators"',
+        'slop search --json "hybrid retrieval" | jq ".[0].chunk.path"',
+    )
+)
 def search(
     query: Annotated[str, typer.Argument(help="Search query.")],
-    k: Annotated[int, typer.Option("-k", help="Number of results.")] = 5,
+    top_k: TopKOpt = None,
     source: Annotated[str | None, typer.Option("--source", "-s", help="Only this source.")] = None,
-    as_json: Annotated[bool, typer.Option("--json")] = False,
+    as_json: JsonOpt = False,
     full: Annotated[bool, typer.Option("--full", help="Print whole chunks.")] = False,
 ) -> None:
     """Show the ranked chunks hybrid retrieval returns for a query."""
@@ -162,7 +201,7 @@ def search(
 
     with build_runtime(settings()) as rt:
         rt.store.require()
-        hits = rt.retriever.search(query, k=k, source=source)
+        hits = rt.retriever.search(query, k=top_k or settings().top_k, source=source)
     if as_json:
         console.print_json(json.dumps([h.model_dump() for h in hits]))
         return
@@ -187,8 +226,8 @@ def search(
 # --- vram -------------------------------------------------------------------------------
 
 
-@app.command()
-def vram(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+@app.command(epilog=examples("slop vram", "SLOP_VRAM_BUDGET_MB=4000 slop vram --json"))
+def vram(as_json: JsonOpt = False) -> None:
     """Estimate each configured model's VRAM, compare with what is loaded and the budget."""
     from . import vram as planner
 
@@ -292,28 +331,52 @@ def render_result(result, show_context: bool = False) -> None:
             console.print(f"[dim]{r.rank}. {r.chunk.id} {r.chunk.source}:{r.chunk.path}[/]")
 
 
-def run_question(engine_name: str, question: str):
+def run_question(engine_name: str, question: str, top_k: int | None = None):
     from .engines.base import build_engine
     from .runtime import build_runtime
 
+    s = settings()
+    if top_k:
+        s = s.model_copy(update={"top_k": top_k})
     vram_preflight()
-    with build_runtime(settings()) as rt:
+    with build_runtime(s) as rt:
         rt.store.require()
         engine = build_engine(engine_name, rt)
         return engine.answer(question)
 
 
-@app.command()
+def _question_arg(question: str | None) -> str:
+    """The positional question, or stdin when it is piped (or given as `-`)."""
+    if question in (None, "-"):
+        if question is None and sys.stdin.isatty():
+            raise typer.BadParameter("give a question, or pipe one on stdin", param_hint="QUESTION")
+        question = sys.stdin.read()
+    question = question.strip()
+    if not question:
+        raise typer.BadParameter("the question is empty", param_hint="QUESTION")
+    return question
+
+
+@app.command(
+    epilog=examples(
+        'slop ask "How do I resume a LangGraph graph after an interrupt?"',
+        'slop ask -e pydantic-ai --context "What does an output validator do?"',
+        'echo "What is reciprocal rank fusion?" | slop ask --json -k 8',
+    )
+)
 def ask(
-    question: Annotated[str, typer.Argument(help="Your question.")],
-    engine: Annotated[str, typer.Option("--engine", "-e", help="Which engine answers.")] = "chain",
+    question: Annotated[
+        str | None, typer.Argument(help="Your question. Omit it (or use -) to read stdin.")
+    ] = None,
+    engine: EngineOpt = DEFAULT_ENGINE,
+    top_k: TopKOpt = None,
     as_json: Annotated[
-        bool, typer.Option("--json", help="Print the full EngineResult as JSON.")
+        bool, typer.Option("--json", help="Print the full engine result as JSON.")
     ] = False,
     show_context: Annotated[bool, typer.Option("--context", help="List retrieved chunks.")] = False,
 ) -> None:
     """Ask one question and get a cited answer."""
-    result = run_question(engine, question)
+    result = run_question(engine.value, _question_arg(question), top_k)
     if as_json:
         print(result.model_dump_json(indent=2))
     else:
@@ -331,18 +394,16 @@ STUDY_HELP = (
 )
 
 
-@app.command()
-def study(
-    engine: Annotated[str, typer.Option("--engine", "-e", help="Engine to start with.")] = "chain",
-) -> None:
+@app.command(epilog=examples("slop study", "slop study -e langgraph"))
+def study(engine: EngineOpt = DEFAULT_ENGINE) -> None:
     """Interactive study REPL with cited answers. Switch engines on the fly."""
-    from .engines.base import REGISTRY, build_engine
+    from .engines.base import build_engine
     from .runtime import build_runtime
 
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()
-        current = build_engine(engine, rt)
+        current = build_engine(engine.value, rt)
         last = None
         console.print(STUDY_HELP, markup=False)
         while True:
@@ -395,7 +456,14 @@ def _read_answers(path: Path) -> list[str]:
     return [b for b in blocks if b]
 
 
-@app.command()
+@app.command(
+    epilog=examples(
+        "slop screener",
+        "slop screener --list",
+        "slop screener --resume SESSION_ID",
+        "slop screener -q 2 --answers-file answers.txt --json",
+    )
+)
 def screener(
     resume: Annotated[
         str | None, typer.Option("--resume", "-r", help="Continue a saved session.")
@@ -407,7 +475,7 @@ def screener(
         Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
     ] = None,
     list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
-    as_json: Annotated[bool, typer.Option("--json")] = False,
+    as_json: JsonOpt = False,
 ) -> None:
     """Mock screener: questions weighted toward your weak topics, graded against the docs.
 
@@ -486,8 +554,8 @@ def screener(
                 console.print(f"- [{q.topic}/{q.style}] {q.score}/5  {q.prompt}", markup=False)
 
 
-@app.command()
-def progress(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+@app.command(epilog=examples("slop progress", "slop progress --json"))
+def progress(as_json: JsonOpt = False) -> None:
     """Per-topic screener scores and the weakest topics."""
     from .screener.progress import topic_weight
     from .screener.session import topic_progress
@@ -560,15 +628,22 @@ def _short(model: str) -> str:
     return model.split(":", 1)[1] if ":" in model else model
 
 
-@eval_app.command("run")
+@eval_app.command(
+    "run",
+    epilog=examples(
+        "slop eval run",
+        "slop eval run -e langgraph -n 5",
+        "slop eval run -d redteam -e adk",
+        "slop eval run --retrieval-only -k 8",
+        "slop eval run --model ollama:qwen3:8b -n 10 --json",
+    ),
+)
 def eval_run(
-    engine: Annotated[str, typer.Option("--engine", "-e")] = "chain",
+    engine: EngineOpt = DEFAULT_ENGINE,
     dataset: Annotated[
         str, typer.Option("--dataset", "-d", help="golden, redteam or a path.")
     ] = "golden",
-    limit: Annotated[
-        int | None, typer.Option("--limit", "-n", help="Only the first N cases.")
-    ] = None,
+    limit: LimitOpt = None,
     case: Annotated[list[str] | None, typer.Option("--case", help="Only these case ids.")] = None,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
@@ -585,7 +660,10 @@ def eval_run(
     retrieval_only: Annotated[
         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
     ] = False,
-    top_k: Annotated[int | None, typer.Option("--top-k", help="Override SLOP_TOP_K.")] = None,
+    top_k: TopKOpt = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the run's summary and report paths as JSON.")
+    ] = False,
 ) -> None:
     """Run one engine over an eval dataset and write JSON and markdown reports."""
     from .evals.report import load_baseline, regressions, summary_table, update_baseline
@@ -596,14 +674,15 @@ def eval_run(
     if top_k:
         s = s.model_copy(update={"top_k": top_k})
     vram_preflight(s)
-    label = f"{engine}@{_short(model)}" if model else engine
+    engine_name = engine.value
+    label = f"{engine_name}@{_short(model)}" if model else engine_name
     if retrieval_only:
         label = f"retrieval@k{s.top_k}"
     with build_runtime(s) as rt:
         rt.store.require()
         result = run_eval(
             rt,
-            engine,
+            engine_name,
             dataset,
             limit=limit,
             judge_model=None if retrieval_only else _judge_for(s, judge),
@@ -612,21 +691,37 @@ def eval_run(
             retrieval_only=retrieval_only,
         )
     out = write_run(result, s.runs_dir)
-    console.print(summary_table([result]), markup=False)
-    print(f"report: {out / 'report.md'}")
+    found = regressions(result, load_baseline()) if check else []
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "label": result.get("label"),
+                    "summary": result["summary"],
+                    "report_md": str(out / "report.md"),
+                    "report_json": str(out / "report.json"),
+                    "regressions": found,
+                },
+                indent=2,
+                default=str,
+            )
+        )
+    else:
+        console.print(summary_table([result]), markup=False)
+        print(f"report: {out / 'report.md'}")
     if save_baseline:
-        console.print(f"baseline updated: {update_baseline([result])}")
-    if check:
-        found = regressions(result, load_baseline())
-        for r in found:
-            err.print(f"regression: {r}")
-        if found:
-            raise typer.Exit(7)
+        err.print(f"baseline updated: {update_baseline([result])}")
+    for r in found:
+        err.print(f"regression: {r}")
+    if found:
+        raise typer.Exit(7)
 
 
-@eval_app.command("synth")
+@eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
 def eval_synth(
-    n: Annotated[int, typer.Option("-n", help="How many chunks to sample.")] = 10,
+    n: Annotated[
+        int, typer.Option("--limit", "-n", help="How many chunks to sample (one draft each).")
+    ] = 10,
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 7,
     source: Annotated[str | None, typer.Option("--source", "-s")] = None,
 ) -> None:
@@ -648,10 +743,17 @@ def eval_synth(
     console.print(f"{len(drafts.cases)} drafts written to {out}; review them before adding any")
 
 
-@app.command()
+@app.command(
+    epilog=examples(
+        "slop compare -n 8",
+        "slop compare -e chain -e langgraph -d golden --no-judge",
+        "slop compare -n 5 --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b",
+    )
+)
 def compare(
     engine: Annotated[
-        list[str] | None, typer.Option("--engine", "-e", help="Engines to include (default: all).")
+        list[EngineName] | None,
+        typer.Option("--engine", "-e", help="Engines to include (repeatable; default: all)."),
     ] = None,
     dataset: Annotated[list[str] | None, typer.Option("--dataset", "-d")] = None,
     limit: Annotated[
@@ -667,13 +769,13 @@ def compare(
     """Run engines (and optionally several chat models) over the eval sets side by side."""
     from datetime import UTC, datetime
 
-    from .engines.base import REGISTRY, engine_class
+    from .engines.base import engine_class
     from .errors import ConfigError
     from .evals.report import render_compare, summary_table, update_baseline
     from .evals.runner import run_eval
     from .runtime import build_runtime
 
-    engines = engine or list(REGISTRY)
+    engines = [e.value for e in engine] if engine else list(REGISTRY)
     runnable = []
     for name in engines:
         try:
@@ -732,12 +834,14 @@ def main() -> None:
             raise
         err.print(f"error: {exc}", markup=False, highlight=False)
         sys.exit(exc.exit_code)
-    except (KeyboardInterrupt, click.exceptions.Abort):
+    except (KeyboardInterrupt, typer.Abort):
         err.print("interrupted")
         sys.exit(130)
-    except click.exceptions.Exit as exc:
+    except typer.Exit as exc:
         sys.exit(exc.exit_code)
-    except click.ClickException as exc:
+    except typer.TyperException as exc:
+        if type(exc).__name__ == "NoArgsIsHelpError":
+            sys.exit(0)  # help for a bare command or group has already been printed
         exc.show()
         sys.exit(exc.exit_code)
     sys.exit(rv if isinstance(rv, int) else 0)

@@ -48,7 +48,7 @@ than only the results RRF already ranked highest.
 ## Eval command
 
 ```sh
-make eval ENGINE=chain LIMIT=15
+slop eval run -e chain -n 15
 ```
 
 Compare `hit@5`, `recall@5`, and `mrr` against a baseline run without the reranker, and check

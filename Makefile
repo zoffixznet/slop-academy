@@ -1,14 +1,15 @@
-# Slop Academy front door. `make` or `make help` lists every target.
+# Repository operations: install, models, tests, dev servers. The product itself is the
+# `slop` command (`./slop --help`). `make` or `make help` lists every target.
 
-# Settings in a local .env (SLOP_CHAT_MODEL, SLOP_OLLAMA_DEVICE, ...) apply to make targets too.
+# Settings in a local .env (SLOP_CHAT_MODEL, SLOP_WEB_PORT, ...) apply to make targets too.
 -include .env
 
 UV       ?= uv
-SLOP     := $(UV) run slop
-ENGINE   ?= chain
-LIMIT    ?=
-Q        ?=
-DATASET  ?= golden
+SLOP     := ./slop
+PREFIX   ?= $(HOME)/.local
+BINDIR   := $(PREFIX)/bin
+LAUNCHER := $(CURDIR)/slop
+PORT     ?= $(or $(SLOP_WEB_PORT),8420)
 
 CHAT_MODEL  ?= $(or $(SLOP_CHAT_MODEL),ollama:slop-qwen3-4b-instruct)
 EMBED_MODEL ?= $(or $(SLOP_EMBED_MODEL),slop-nomic-embed-text)
@@ -17,11 +18,11 @@ MODELFILES  := $(wildcard ollama/*.Modelfile)
 CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
-.PHONY: help deps install models models-cpu corpus ingest doctor vram ask study screener progress search \
-        test smoke eval redteam compare lint fmt clean qdrant-up qdrant-down adk-web
+.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
+        lint fmt clean screenshots dev-server adk-web qdrant-up qdrant-down
 
 help: ## List every target
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 deps: ## Check system tools (git, curl, make); print and run the apt-get line if any are missing
 	@missing=""; \
@@ -39,6 +40,31 @@ deps: ## Check system tools (git, curl, make); print and run the apt-get line if
 install: ## Create the virtualenv and install pinned dependencies (uv sync)
 	$(UV) sync
 
+install-cli: ## Put `slop` on your PATH: link PREFIX/bin/slop to ./slop (PREFIX=~/.local)
+	@mkdir -p "$(BINDIR)"
+	@target="$(BINDIR)/slop"; \
+	if [ -L "$$target" ] && [ "$$(readlink "$$target")" = "$(LAUNCHER)" ]; then \
+		echo "already installed: $$target -> $(LAUNCHER)"; \
+	elif [ -e "$$target" ] || [ -L "$$target" ]; then \
+		echo "refusing to overwrite $$target: it is not a link to $(LAUNCHER); remove it first" >&2; \
+		exit 1; \
+	else \
+		ln -s "$(LAUNCHER)" "$$target" && echo "installed $$target -> $(LAUNCHER)"; \
+	fi; \
+	case ":$$PATH:" in *":$(BINDIR):"*) ;; \
+		*) echo "warning: $(BINDIR) is not on your PATH; add it in your shell profile" >&2 ;; \
+	esac
+
+uninstall-cli: ## Remove the PREFIX/bin/slop link (only if it points at this checkout)
+	@target="$(BINDIR)/slop"; \
+	if [ -L "$$target" ] && [ "$$(readlink "$$target")" = "$(LAUNCHER)" ]; then \
+		rm "$$target" && echo "removed $$target"; \
+	elif [ -e "$$target" ] || [ -L "$$target" ]; then \
+		echo "leaving $$target alone: it is not a link to $(LAUNCHER)" >&2; exit 1; \
+	else \
+		echo "nothing to remove: $$target does not exist"; \
+	fi
+
 models: ## Pull base models and create the budgeted model tags from ollama/*.Modelfile
 	@for f in $(MODELFILES); do \
 		base=$$(awk '/^FROM /{print $$2; exit}' $$f); \
@@ -51,61 +77,38 @@ models-cpu: models ## Optional: CPU-only variants of the models (use with SLOP_O
 	scripts/ollama-cpu-models.sh --threads $(CPU_THREADS) \
 		$(patsubst ollama:%,%,$(CHAT_MODEL)) $(EMBED_MODEL) $(GUARD_MODEL)
 
-corpus: ## Fetch the pinned documentation sources into the data dir
+setup: install models ## First-time bootstrap: install, models, fetch the docs, build the index
 	$(SLOP) corpus fetch
-
-ingest: ## Chunk, embed and index the fetched docs (only changed docs are re-embedded)
 	$(SLOP) ingest
-
-doctor: ## Check Ollama, models, vector store and data dir
 	$(SLOP) doctor
 
-vram: ## Estimate the models' VRAM and check it against SLOP_VRAM_BUDGET_MB
-	$(SLOP) vram
-
-ask: ## Ask one question: make ask Q="..." [ENGINE=chain]
-	@test -n "$(Q)" || { echo 'usage: make ask Q="your question" [ENGINE=chain]'; exit 2; }
-	$(SLOP) ask --engine $(ENGINE) "$(Q)"
-
-search: ## Show hybrid retrieval results: make search Q="..."
-	@test -n "$(Q)" || { echo 'usage: make search Q="your query"'; exit 2; }
-	$(SLOP) search "$(Q)"
-
-study: ## Start the interactive study REPL [ENGINE=chain]
-	$(SLOP) study --engine $(ENGINE)
-
-screener: ## Start (or resume) a mock screener session
-	$(SLOP) screener
-
-progress: ## Show per-topic screener scores and weak spots
-	$(SLOP) progress
-
-test: ## Run unit tests (no network, no Ollama)
+test: ## Run unit and API tests (no network, no Ollama)
 	$(UV) run pytest -q
 
-smoke: ## End-to-end run against real Ollama on the fixture corpus (temporary data dir)
+smoke: ## CLI end to end against real Ollama on the fixture corpus (temporary data dir)
 	$(UV) run pytest -q -m smoke tests/smoke
 
-eval: ## Run the golden eval set on one engine: make eval [ENGINE=chain] [LIMIT=5]
-	$(SLOP) eval run --engine $(ENGINE) --dataset $(DATASET) $(if $(LIMIT),--limit $(LIMIT))
-
-redteam: ## Run the guardrail red-team set on one engine
-	$(SLOP) eval run --engine $(ENGINE) --dataset redteam $(if $(LIMIT),--limit $(LIMIT))
-
-compare: ## Run every engine over the eval sets and write a comparison report [LIMIT=5]
-	$(SLOP) compare $(if $(LIMIT),--limit $(LIMIT))
+e2e: ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
+	$(UV) run pytest -q -m e2e tests/e2e
 
 lint: ## Lint with ruff
-	$(UV) run ruff check src tests
-	$(UV) run ruff format --check src tests
+	$(UV) run ruff check src tests scripts
+	$(UV) run ruff format --check src tests scripts
 
 fmt: ## Format with ruff
-	$(UV) run ruff format src tests
-	$(UV) run ruff check --fix src tests
+	$(UV) run ruff format src tests scripts
+	$(UV) run ruff check --fix src tests scripts
 
 clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
+
+screenshots: ## Regenerate the README screenshots (headless browser, temporary data dir)
+	$(UV) run python scripts/screenshots.py --out docs/assets
+
+dev-server: ## Run the web app with auto-reload on http://127.0.0.1:8420 (PORT=... to change)
+	$(UV) run uvicorn slop_academy.web.app:create_app --factory --reload \
+		--reload-dir src/slop_academy --host 127.0.0.1 --port $(PORT)
 
 adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
 	$(UV) run adk web --session_service_uri memory:// --artifact_service_uri memory:// \

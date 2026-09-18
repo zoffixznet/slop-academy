@@ -59,7 +59,13 @@ def test_unknown_engine_is_config_error(monkeypatch, capsys, runtime):
     monkeypatch.setattr("slop_academy.runtime.build_runtime", lambda s: _Ctx(runtime))
     monkeypatch.setattr(cli, "vram_preflight", lambda: None)
     code, out = run_main(monkeypatch, capsys, "ask", "--engine", "nope", "what is RAG?")
-    assert code == 2 and "unknown engine" in out.err
+    assert code == 2 and "is not one of" in out.err  # rejected by the CLI's closed choice
+
+    from slop_academy.engines.base import build_engine
+    from slop_academy.errors import ConfigError
+
+    with pytest.raises(ConfigError, match="unknown engine"):
+        build_engine("nope", runtime)
 
 
 def test_debug_flag_shows_traceback(monkeypatch, capsys):

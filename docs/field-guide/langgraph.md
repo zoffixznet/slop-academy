@@ -152,8 +152,7 @@ prompt, the same treatment any other untrusted input gets.
 `slop screener` starts a new session (or resumes one with `--resume ID`, after a Ctrl-C or
 a crash); `--answers-file` replaces the interactive prompt with a scripted list of answers,
 the same no-human-involved idea `run_scripted()` gives unit tests and the CLI itself gives
-the smoke tests. `slop progress` shows per-topic scores and the weakest topics. `make
-screener` and `make progress` wrap them.
+the smoke tests. `slop progress` shows per-topic scores and the weakest topics.
 
 ## Design trade-offs and alternatives
 

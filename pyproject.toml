@@ -51,8 +51,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "smoke: end-to-end tests against a real Ollama server (run with `make smoke`)",
+    "e2e: browser tests against the real web app and Ollama (run with `make e2e`)",
 ]
-addopts = "-m 'not smoke'"
+addopts = "-m 'not smoke and not e2e'"
 
 [tool.ruff]
 line-length = 100

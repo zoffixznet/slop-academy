@@ -79,9 +79,12 @@ def load_manifest(path: Path | None = None) -> Manifest:
 
 
 def local_source_dir(manifest: Manifest, source: Source) -> Path | None:
-    """Local sources resolve against the manifest's directory first, then the working dir."""
+    """Local sources resolve against the manifest's directory, then the app home, then the
+    working dir."""
+    from ..config import slop_home
+
     assert source.path is not None
-    for base in (manifest.base_dir, Path.cwd()):
+    for base in (manifest.base_dir, slop_home(), Path.cwd()):
         candidate = (base / source.path).resolve()
         if candidate.is_dir():
             return candidate

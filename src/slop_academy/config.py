@@ -1,4 +1,8 @@
-"""Settings: environment variables (SLOP_*), an optional .env, and an optional slop.toml."""
+"""Settings: environment variables (SLOP_*), an optional .env, and an optional slop.toml.
+
+The `.env`, `slop.toml` and the default data dir live in the app's home directory, not the
+current directory, so `slop` behaves the same wherever it is run from. See `slop_home()`.
+"""
 
 from __future__ import annotations
 
@@ -10,12 +14,67 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import (
     BaseSettings,
+    DotEnvSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     TomlConfigSettingsSource,
 )
 
 PROVIDERS = ("ollama", "google", "anthropic", "openai")
+APP_NAME = "slop-academy"
+
+
+def checkout_root() -> Path | None:
+    """The source checkout this package runs from, or None for a regular (non-editable) install.
+
+    In a checkout this file is <root>/src/slop_academy/config.py next to <root>/pyproject.toml.
+    """
+    root = Path(__file__).resolve().parents[2]
+    if (root / "pyproject.toml").is_file() and (root / "src" / "slop_academy").is_dir():
+        return root
+    return None
+
+
+def slop_home() -> Path:
+    """Where `.env`, `slop.toml` and the default data dir live.
+
+    `SLOP_HOME` if set; otherwise the source checkout when running from one; otherwise the XDG
+    data dir (`~/.local/share/slop-academy`).
+    """
+    explicit = os.environ.get("SLOP_HOME")
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    root = checkout_root()
+    if root is not None:
+        return root
+    xdg = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(xdg).expanduser() / APP_NAME
+
+
+def _anchor_data_dir(values: dict, home: Path) -> dict:
+    """A relative data_dir written in a config file is relative to that file, i.e. the home."""
+    raw = values.get("data_dir")
+    if raw and not Path(str(raw)).expanduser().is_absolute():
+        values["data_dir"] = home / str(raw)
+    return values
+
+
+class _HomeDotEnv(DotEnvSettingsSource):
+    def __init__(self, settings_cls: type[BaseSettings], home: Path) -> None:
+        super().__init__(settings_cls, env_file=home / ".env")
+        self.home = home
+
+    def __call__(self) -> dict:
+        return _anchor_data_dir(super().__call__(), self.home)
+
+
+class _HomeToml(TomlConfigSettingsSource):
+    def __init__(self, settings_cls: type[BaseSettings], home: Path) -> None:
+        super().__init__(settings_cls, toml_file=home / "slop.toml")
+        self.home = home
+
+    def __call__(self) -> dict:
+        return _anchor_data_dir(super().__call__(), self.home)
 
 
 class ModelSpec:
@@ -47,13 +106,15 @@ class ModelSpec:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="SLOP_",
-        env_file=".env",
         env_file_encoding="utf-8",
-        toml_file="slop.toml",
         extra="ignore",
     )
 
-    data_dir: Path = Field(default=Path("data"), description="Root for all persistent state.")
+    # A relative SLOP_DATA_DIR in the environment resolves against the current directory (the
+    # user typed it there); one in .env or slop.toml resolves against the home directory.
+    data_dir: Path = Field(
+        default_factory=lambda: slop_home() / "data", description="Root for all persistent state."
+    )
 
     ollama_base_url: str = "http://localhost:11434"
     # Defaults are derived tags from ollama/*.Modelfile (`make models`), sized to fit together
@@ -112,11 +173,12 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        home = slop_home()
         return (
             init_settings,
             env_settings,
-            dotenv_settings,
-            TomlConfigSettingsSource(settings_cls),
+            _HomeDotEnv(settings_cls, home),
+            _HomeToml(settings_cls, home),
         )
 
     # Derived locations. Everything the app writes lives below data_dir.

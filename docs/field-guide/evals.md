@@ -100,7 +100,7 @@ regression gate.
 `slop eval run --engine chain --dataset golden` (or `--dataset redteam`), `slop eval synth`
 (draft new golden candidates from sampled chunks for a person to curate, `src/slop_academy/evals/synth.py`),
 and `slop compare` (every engine, optionally several `--model` configs, across both
-datasets). `make eval`, `make redteam` and `make compare` wrap these. `slop eval run
+datasets). `slop eval run
 --retrieval-only` skips every engine and model entirely and just scores
 `rt.retriever.search()` against the golden set's expected sources with `RetrievalMetrics`,
 useful for iterating on chunking or retrieval settings in seconds rather than minutes (lab

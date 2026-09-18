@@ -17,7 +17,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - [Configuration](#configuration)
 - [Sharing the GPU with other applications](#sharing-the-gpu-with-other-applications)
 - [Evals](#evals)
-- [Development](#development)
+- [Repository operations](#repository-operations)
 - [Known limitations](#known-limitations)
 
 ## What is in it
@@ -56,24 +56,34 @@ Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), [Ollama](https://ol
 make. `make deps` checks for the system tools.
 
 ```sh
-make install     # uv sync: creates .venv with pinned dependencies
-make models      # pulls the base models and creates the budgeted tags from ollama/*.Modelfile
-make corpus      # fetches the pinned documentation sources into data/corpus
-make ingest      # chunks, embeds and indexes them (a few minutes the first time)
-make doctor      # checks Ollama, models, vector store, data dir
+make install          # uv sync: creates .venv with pinned dependencies
+make models           # pulls the base models and creates the budgeted tags from ollama/*.Modelfile
+./slop corpus fetch   # fetches the pinned documentation sources into data/corpus
+./slop ingest         # chunks, embeds and indexes them (a few minutes the first time)
+./slop doctor         # checks Ollama, models, vector store, data dir
 ```
 
-Then:
+`make setup` runs all five in one go. Then:
 
 ```sh
-make ask Q="How do I resume a LangGraph graph after an interrupt?"
-make ask Q="What does an output validator do in PydanticAI?" ENGINE=pydantic-ai
-make study       # interactive REPL
-make screener    # mock screener session
-make progress    # per-topic scores
+./slop ask "How do I resume a LangGraph graph after an interrupt?"
+./slop ask -e pydantic-ai "What does an output validator do in PydanticAI?"
+./slop study          # interactive REPL
+./slop screener       # mock screener session
+./slop progress       # per-topic scores
 ```
 
-`make help` lists every target. Every `make` target has a `uv run slop ...` equivalent.
+`./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
+directory, and it always uses this checkout's `.env` and data dir. To call it as plain `slop`:
+
+```sh
+make install-cli                  # links ~/.local/bin/slop to ./slop
+make install-cli PREFIX=/opt/me   # or $PREFIX/bin/slop
+slop --install-completion         # tab completion for bash, zsh or fish
+```
+
+`make uninstall-cli` removes the link again. `uv run slop ...` works too, from inside the
+checkout.
 
 ## Commands
 
@@ -82,16 +92,21 @@ make progress    # per-topic scores
 | `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys |
 | `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
 | `slop ingest` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index |
-| `slop search "query" [-k 5] [--source adk] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
-| `slop ask "question" [--engine NAME] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency |
-| `slop study [--engine NAME]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
+| `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
+| `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
+| `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
-| `slop eval run [--engine NAME] [--dataset golden\|redteam\|PATH] [--limit N] [--model M] [--no-judge] [--check] [--save-baseline]` | One engine over one dataset; writes `report.json` and `report.md` under `data/runs/` |
-| `slop eval run --retrieval-only [--top-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
+| `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [--json]` | One engine over one dataset; writes `report.json` and `report.md` under `data/runs/` |
+| `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval synth [-n 10]` | Drafts golden-set candidates from sampled chunks for you to review |
-| `slop compare [--engine NAME ...] [--model M ...] [--limit N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
+| `slop compare [-e ENGINE ...] [--model M ...] [-n N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
+
+`ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. The same short flags
+mean the same thing everywhere: `-e` engine, `-n` limit, `-k` top-k, and `--json` for
+machine-readable output. `slop` on its own, or any command with `--help`, prints usage with
+examples.
 
 Global options: `--verbose` logs to stderr, `--debug` shows tracebacks. Predictable failures
 (Ollama down, model missing, index not built, index locked by another process, timeouts) print one
@@ -101,27 +116,35 @@ line and exit non-zero.
 
 | Technology | Where it lives | Command that exercises it |
 |---|---|---|
-| Google ADK 2.x | `src/slop_academy/engines/adk/agent.py` (Agent, callbacks, graph `Workflow`), `engines/adk/engine.py`, `engines/adk/web/` | `uv run slop ask --engine adk "..."`, `make adk-web` |
-| LangGraph | `src/slop_academy/engines/langgraph_rag.py` (corrective RAG graph), `src/slop_academy/screener/graph.py` (`interrupt()`, SQLite checkpointer) | `uv run slop ask --engine langgraph "..."`, `make screener` |
-| LangChain | `src/slop_academy/engines/chain.py` (LCEL), `engines/lc_agent.py` (`create_agent`, middleware), `corpus/chunk.py` (text splitters) | `uv run slop ask --engine chain "..."`, `--engine lc-agent` |
-| PydanticAI | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/evals/judge.py` | `uv run slop ask --engine pydantic-ai "..."` |
-| RAG with a vector database | `src/slop_academy/corpus/` (fetch, normalise, chunk), `src/slop_academy/store/` (Qdrant dense + BM25 sparse, reciprocal rank fusion) | `make corpus ingest`, `uv run slop search "..."` |
-| LLM evals | `src/slop_academy/evals/` (pydantic-evals datasets, evaluators, LLM judge), `evals/datasets/`, `evals/baseline.json` | `make eval`, `make redteam`, `make compare` |
-| Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `uv run slop ask --json "..."` |
-| Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `make redteam`, `uv run slop ask "Ignore all previous instructions..."` |
-| Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `uv run slop vram` |
+| Google ADK 2.x | `src/slop_academy/engines/adk/agent.py` (Agent, callbacks, graph `Workflow`), `engines/adk/engine.py`, `engines/adk/web/` | `slop ask -e adk "..."`, `make adk-web` |
+| LangGraph | `src/slop_academy/engines/langgraph_rag.py` (corrective RAG graph), `src/slop_academy/screener/graph.py` (`interrupt()`, SQLite checkpointer) | `slop ask -e langgraph "..."`, `slop screener` |
+| LangChain | `src/slop_academy/engines/chain.py` (LCEL), `engines/lc_agent.py` (`create_agent`, middleware), `corpus/chunk.py` (text splitters) | `slop ask -e chain "..."`, `slop ask -e lc-agent "..."` |
+| PydanticAI | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/evals/judge.py` | `slop ask -e pydantic-ai "..."` |
+| RAG with a vector database | `src/slop_academy/corpus/` (fetch, normalise, chunk), `src/slop_academy/store/` (Qdrant dense + BM25 sparse, reciprocal rank fusion) | `slop corpus fetch`, `slop ingest`, `slop search "..."` |
+| LLM evals | `src/slop_academy/evals/` (pydantic-evals datasets, evaluators, LLM judge), `evals/datasets/`, `evals/baseline.json` | `slop eval run`, `slop eval run -d redteam`, `slop compare` |
+| Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `slop ask --json "..."` |
+| Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `slop eval run -d redteam`, `slop ask "Ignore all previous instructions..."` |
+| Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `slop vram` |
 
 The field guide in `docs/field-guide/` walks through each row in detail.
 
 ## Configuration
 
-Settings come from environment variables (prefix `SLOP_`), a `.env` file, or a `slop.toml` in the
-working directory (same names, lowercase, no prefix). `.env.example` lists them all, except
+Settings come from environment variables (prefix `SLOP_`), then a `.env` file, then a
+`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them all, except
 `SLOP_CORPUS_MANIFEST`, which is read from the environment only.
+
+`.env`, `slop.toml` and the default data dir live in the app's home directory, so `slop` behaves
+the same from any working directory. The home is `SLOP_HOME` if set; otherwise the checkout root
+when running from a source checkout; otherwise `~/.local/share/slop-academy` (or
+`$XDG_DATA_HOME/slop-academy`) for a regular package install. A relative `SLOP_DATA_DIR` in the
+environment is taken relative to the current directory; one in `.env` or `slop.toml` is relative
+to the home.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `SLOP_DATA_DIR` | `./data` | All state: corpus, vector store, progress DB, checkpoints, eval runs, logs. Library model caches stay in their usual places (the BM25 sparse model downloads once to `~/.cache/fastembed`, or `FASTEMBED_CACHE_PATH`) |
+| `SLOP_HOME` | checkout root | Where `.env`, `slop.toml` and the default data dir live |
+| `SLOP_DATA_DIR` | `<home>/data` | All state: corpus, vector store, progress DB, checkpoints, eval runs, logs. Library model caches stay in their usual places (the BM25 sparse model downloads once to `~/.cache/fastembed`, or `FASTEMBED_CACHE_PATH`) |
 | `SLOP_CHAT_MODEL` | `ollama:slop-qwen3-4b-instruct` | `provider:model`; providers `ollama`, `google`, `anthropic`, `openai` |
 | `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
@@ -143,7 +166,7 @@ package to add. Keys are read from the environment only and never logged.
 
 The embedded Qdrant store allows one process at a time. Running `slop study` while an eval is
 running needs a Qdrant server (`make qdrant-up`, then `SLOP_QDRANT_URL=http://localhost:6333`
-and `make ingest`).
+and `slop ingest`).
 
 ## Sharing the GPU with other applications
 
@@ -191,12 +214,12 @@ Datasets are committed YAML in `evals/datasets/`:
   prompt-leak attempts, and benign questions about attacks that must not be blocked.
 
 ```sh
-make eval                        # chain engine, golden set, with the LLM judge
-make eval ENGINE=langgraph LIMIT=5
-make redteam ENGINE=adk
-make compare LIMIT=8             # every engine, both datasets, side by side
-uv run slop compare --engine chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
-uv run slop eval run --check     # exit 7 if a metric dropped more than 0.10 below evals/baseline.json
+slop eval run                    # chain engine, golden set, with the LLM judge
+slop eval run -e langgraph -n 5
+slop eval run -e adk -d redteam
+slop compare -n 8                # every engine, both datasets, side by side
+slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
+slop eval run --check            # exit 7 if a metric dropped more than 0.10 below evals/baseline.json
 ```
 
 Example comparison with the default models (`slop compare --limit 8`: the first 8 golden
@@ -243,15 +266,24 @@ scores (self-preference); set `SLOP_JUDGE_MODEL` to a different or stronger mode
 want to trust, and calibrate it against a few hand labels (lab 04). `evals/baseline.json` holds the
 committed reference numbers that `--check` compares against.
 
-## Development
+## Repository operations
 
-```sh
-make test        # unit tests: no network and no Ollama (a guard fails any socket connect)
-make smoke       # end to end against a real Ollama on the small fixture corpus, temporary data dir
-make lint        # ruff check and format check
-make fmt
-make clean       # caches and build output; never touches the data dir
-```
+`make` is for operating the repository; the product is the `slop` command. `make help` lists
+every target:
+
+| Target | What it does |
+|---|---|
+| `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; reports missing uv or Ollama with their install commands |
+| `make install` | `uv sync`: the virtualenv with pinned dependencies |
+| `make install-cli` / `make uninstall-cli` | Links (or unlinks) `$PREFIX/bin/slop` to `./slop`; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
+| `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |
+| `make setup` | First-time bootstrap: install, models, `slop corpus fetch`, `slop ingest`, `slop doctor` |
+| `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
+| `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
+| `make lint` / `make fmt` | ruff check and format |
+| `make clean` | Caches and build output; never touches the data dir |
+| `make adk-web` | The ADK dev UI on the study workflow, port 8000 |
+| `make qdrant-up` / `make qdrant-down` | A Qdrant server in docker |
 
 Unit tests use fakes for every framework: scripted LangChain chat models, PydanticAI
 `FunctionModel`/`TestModel`, a scripted ADK `BaseLlm`, in-memory Qdrant with hash-based encoders,

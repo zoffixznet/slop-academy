@@ -52,6 +52,7 @@ def _isolated_env(request, tmp_path, monkeypatch):
     for key in list(__import__("os").environ):
         if key.startswith("SLOP_"):
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SLOP_HOME", str(tmp_path))
     monkeypatch.setenv("SLOP_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SLOP_CORPUS_MANIFEST", str(FIXTURE_MANIFEST))
     monkeypatch.chdir(tmp_path)

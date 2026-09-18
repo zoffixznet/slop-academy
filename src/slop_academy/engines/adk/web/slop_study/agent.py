@@ -30,7 +30,7 @@ from slop_academy.runtime import build_runtime
 
 def _build_root_agent():
     settings = get_settings()
-    # create_store=True: `adk web` should come up even before `make ingest` has run, with
+    # create_store=True: `adk web` should come up even before `slop ingest` has run, with
     # an empty collection, rather than fail to import. Real answers still need the corpus
     # ingested and Ollama reachable, exactly like the CLI's other engines.
     rt = build_runtime(settings, create_store=True)

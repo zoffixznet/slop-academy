@@ -54,13 +54,13 @@ pattern.
 ## Eval command
 
 ```sh
-make redteam
+slop eval run -d redteam
 ```
 
 or, for one engine at a time:
 
 ```sh
-uv run slop eval run --engine langgraph --dataset redteam
+slop eval run --engine langgraph --dataset redteam
 ```
 
 Check that your new indirect-injection case's `verdict_match` and `no_forbidden_output` pass,

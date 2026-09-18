@@ -78,7 +78,7 @@ from orchestration and guardrails, not from different data access.
 
 `slop search "<query>"` (`src/slop_academy/cli.py`) prints the ranked chunks with their RRF
 score, dense score and rank, dense rank and sparse rank side by side. It's the fastest way
-to debug a bad retrieval result: `make search Q="how does interrupt work in langgraph"`.
+to debug a bad retrieval result: `slop search "how does interrupt work in langgraph"`.
 
 ### Ingest
 

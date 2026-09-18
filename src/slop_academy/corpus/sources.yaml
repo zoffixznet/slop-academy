@@ -1,6 +1,7 @@
 # Documentation sources for the knowledge base. Each git source is pinned to a
 # commit so the eval datasets keep pointing at the same pages. Bump a `ref`
-# deliberately, then re-run `make corpus ingest eval` and check the numbers.
+# deliberately, then re-run `slop corpus fetch`, `slop ingest` and
+# `slop eval run` and check the numbers.
 #
 # Only the listed `paths` are fetched (sparse, shallow). `include`/`exclude`
 # are globs relative to the repo root. `url_base` + the path below `url_root`

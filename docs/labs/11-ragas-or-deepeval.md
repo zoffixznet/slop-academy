@@ -47,7 +47,7 @@ line up against the ones already produced here.
 ## Eval command
 
 ```sh
-make eval ENGINE=chain LIMIT=15   # this project's own numbers, for the same cases
+slop eval run -e chain -n 15    # this project's own numbers, for the same cases
 ```
 
 then your RAGAS/DeepEval script over the same golden cases; present both sets of scores side

@@ -23,7 +23,7 @@ def open_client(settings: Settings, create: bool = False) -> QdrantClient:
     path = settings.qdrant_dir
     if not path.exists():
         if not create:
-            raise StoreNotBuilt("the vector store has not been built", hint="run `make ingest`")
+            raise StoreNotBuilt("the vector store has not been built", hint="run `slop ingest`")
         path.mkdir(parents=True, exist_ok=True)
     try:
         return QdrantClient(path=str(path))
@@ -53,7 +53,7 @@ class VectorStore:
     def require(self) -> None:
         if not self.exists() or self.count() == 0:
             raise StoreNotBuilt(
-                f"collection {self.collection} is empty or missing", hint="run `make ingest`"
+                f"collection {self.collection} is empty or missing", hint="run `slop ingest`"
             )
 
     def meta(self) -> dict:
@@ -79,7 +79,7 @@ class VectorStore:
             raise StoreMismatch(
                 f"the vector store holds {built}-dimensional vectors, but the configured "
                 f"embedder returns {dim} dimensions",
-                hint="run `make ingest` to rebuild it",
+                hint="run `slop ingest` to rebuild it",
             )
 
     def check_embedder(self, embedder: str) -> None:
@@ -89,7 +89,7 @@ class VectorStore:
             raise StoreMismatch(
                 f"the vector store was built with {built_with or 'an unknown embedder'}, "
                 f"but the configured embedder is {embedder}",
-                hint="run `make ingest` to rebuild it, or set SLOP_EMBED_MODEL back",
+                hint="run `slop ingest` to rebuild it, or set SLOP_EMBED_MODEL back",
             )
 
     def drop(self) -> None:

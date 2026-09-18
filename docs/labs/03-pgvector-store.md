@@ -55,8 +55,8 @@ Three places still know about Qdrant, and the lab has to deal with them first:
 ## Eval command
 
 ```sh
-uv run slop ingest   # against the new pgvector-backed store
-make eval ENGINE=chain LIMIT=15
+slop ingest   # against the new pgvector-backed store
+slop eval run -e chain -n 15
 ```
 
 Compare `hit@5`/`recall@5`/`mrr` against a Qdrant-backed run on the same dataset; they should

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run the slop CLI from this checkout's virtualenv, from any directory. Symlink this file
+# onto your PATH (`make install-cli`) to use `slop` everywhere.
+set -euo pipefail
+
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    [[ $src != /* ]] && src="$dir/$src"
+done
+root="$(cd -P "$(dirname "$src")" && pwd)"
+
+exe="$root/.venv/bin/slop"
+if [ ! -x "$exe" ]; then
+    echo "slop: no virtualenv in $root yet; run \`make install\` in that directory first" >&2
+    exit 1
+fi
+export SLOP_HOME="${SLOP_HOME:-$root}"
+exec "$exe" "$@"

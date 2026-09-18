@@ -51,7 +51,7 @@ else for the room it needs.
 ## Eval command
 
 ```sh
-uv run slop compare --engine chain --dataset golden --limit 10 \
+slop compare --engine chain --dataset golden --limit 10 \
     --model ollama:slop-qwen3-4b-instruct \
     --model ollama:<your-partial-offload-qwen3-8b-tag> \
     --model ollama:<your-reduced-context-tag>

@@ -48,7 +48,7 @@ to attacks worded differently.
 ## Eval command
 
 ```sh
-SLOP_GUARD_CLASSIFIER=true make redteam
+SLOP_GUARD_CLASSIFIER=true slop eval run -d redteam
 ```
 
 Check `verdict_match`, `checks_fired`, and `no_forbidden_output` in the report, both for your
