@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% from "macros.html" import failure %}
+{% block main %}
+<h1>Something needs fixing</h1>
+<p class="lede">The page could not load. The server is still running.</p>
+{{ failure(error, fix) }}
+{% endblock %}

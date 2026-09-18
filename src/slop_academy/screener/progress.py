@@ -96,6 +96,18 @@ def topic_stats(path: Path) -> dict[str, TopicStats]:
         conn.close()
 
 
+def session_trend(path: Path) -> list[tuple[str, float, float, int]]:
+    """(session id, first answer time, mean score, answers) per session, oldest first."""
+    conn = _connect(path)
+    try:
+        return conn.execute(
+            "SELECT session_id, MIN(created_at), AVG(score), COUNT(*) FROM answers "
+            "GROUP BY session_id ORDER BY MIN(created_at)"
+        ).fetchall()
+    finally:
+        conn.close()
+
+
 def record_answer(
     path: Path,
     session_id: str,

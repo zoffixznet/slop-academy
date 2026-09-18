@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Compare - Slop Academy{% endblock %}
+{% block main %}
+<h1>Compare engines</h1>
+<p class="lede">One question through several engines, one after another so only one model is ever loaded. Columns fill in as each engine finishes.</p>
+<form id="compare-form" class="askbar">
+  <label for="question" class="hint">Question</label>
+  <textarea id="question" rows="1" required placeholder="What does an output validator do in PydanticAI?"></textarea>
+  <div class="row">
+    <fieldset class="chips" aria-label="Engines to include">
+      {% for e in engines %}<label class="chip" title="{{ engine_notes[e] }}"><input type="checkbox" name="engines" value="{{ e }}" checked><span>{{ e }}</span></label>{% endfor %}
+    </fieldset>
+    <span class="spacer"></span><button class="btn" type="submit">Compare</button>
+  </div>
+</form>
+<div id="compare-grid" class="compare-grid" aria-live="polite">
+  <div class="empty" style="grid-column:1/-1"><h2>No comparison yet</h2><p>Pick the engines, type a question and press Enter. Shared citations, the fewest LLM calls and the fastest answer are marked when all engines are done.</p></div>
+</div>
+{% endblock %}

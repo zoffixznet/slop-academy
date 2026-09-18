@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import time
 from dataclasses import dataclass, field
 
@@ -86,6 +87,8 @@ class RunState:
 
     def step(self, name: str) -> None:
         self.trace.append(name)
+        # Live progress for anything watching the log (the web app streams these).
+        log_event(log, "engine.step", level=logging.DEBUG, engine=self.engine, step=name)
 
     # -- input --------------------------------------------------------------------------
 

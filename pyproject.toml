@@ -19,7 +19,10 @@ dependencies = [
     "qdrant-client==1.19.1",
     "fastembed==0.8.0",
     "litellm==1.101.0",
-    "typer>=0.16",
+    "typer==0.27.2",
+    "fastapi==0.141.1",
+    "uvicorn==0.53.0",
+    "jinja2==3.1.6",
     "rich>=14",
     "pydantic>=2.11",
     "pydantic-settings>=2.10",
@@ -34,6 +37,7 @@ slop = "slop_academy.cli:main"
 dev = [
     "pytest>=8.4",
     "pytest-asyncio>=1.1",
+    "playwright==1.63.0",
     "ruff>=0.12",
 ]
 

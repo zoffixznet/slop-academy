@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Study - Slop Academy{% endblock %}
+{% block main %}
+<h1>Study</h1>
+<p class="lede">Ask about LangChain, LangGraph, PydanticAI, Google ADK, RAG, evals or guardrails. Every answer cites the documentation it came from.</p>
+<form id="ask-form" class="askbar" data-job-form="ask">
+  <label for="question" class="hint">Your question</label>
+  <textarea id="question" name="question" rows="1" autofocus required placeholder="How do I resume a LangGraph graph after an interrupt?"></textarea>
+  <div class="row">
+    <fieldset class="chips" aria-label="Engine">
+      {% for e in engines %}
+      <label class="chip" title="{{ engine_notes[e] }}"><input type="radio" name="engine" value="{{ e }}"{% if e == engine %} checked{% endif %} data-key="{{ loop.index }}"><span><b>{{ loop.index }}</b>{{ e }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <span class="spacer"></span>
+    <button class="btn" type="submit">Ask</button>
+  </div>
+  <p class="hint" style="margin:0"><kbd>Enter</kbd> asks, <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a line, <kbd>Alt</kbd>+<kbd>1</kbd>-<kbd>{{ engines|length }}</kbd> switches engine.</p>
+</form>
+<div class="study">
+  <section id="result" aria-live="polite">
+    <div class="empty"><h2>Nothing asked yet</h2><p>Type a question above and press Enter. Progress shows here as the engine works: guard checks, retrieval, model calls, retries.</p></div>
+  </section>
+  <aside class="inspector sheet" id="inspector" aria-label="How the answer was made">
+    <h2>Inspector</h2>
+    <p class="muted small">Retrieved chunks, guardrail verdicts, the engine's steps and its cost appear here after an answer.</p>
+  </aside>
+</div>
+{% endblock %}

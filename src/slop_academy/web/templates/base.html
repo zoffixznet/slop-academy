@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{% block title %}Slop Academy{% endblock %}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/htmx-2.0.10.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body data-page="{{ active }}">
+<header class="rail">
+  <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Slop Academy</a>
+  <nav aria-label="Screens">
+    {% for key, href, label in nav %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="status" hx-get="/partials/status" hx-trigger="load, every 3s" aria-live="polite"></div>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

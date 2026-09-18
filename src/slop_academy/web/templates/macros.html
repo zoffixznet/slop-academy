@@ -1,0 +1,29 @@
+{% macro state(s) %}<span class="state {{ s }}">{{ s }}</span>{% endmacro %}
+
+{% macro verdict_list(verdicts) %}
+<ul class="list">
+{% for v in verdicts %}
+  <li><span class="state {{ v.status }}">{{ v.status }}</span> <strong>{{ v.check }}</strong> <span class="muted small">{{ v.stage }}</span>
+  {% if v.reason %}<div class="small">{{ v.reason }}</div>{% endif %}</li>
+{% else %}<li class="muted">No checks ran.</li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro trace(steps) %}
+<ol class="trace">{% for s in steps %}<li{% if s in steps[:loop.index0] %} class="again"{% endif %}>{{ s }}</li>{% endfor %}</ol>
+{% endmacro %}
+
+{% macro usage(u) %}
+<dl class="kv">
+  <dt>LLM calls</dt><dd>{{ u.llm_calls }}</dd>
+  <dt>Tool calls</dt><dd>{{ u.tool_calls }}</dd>
+  <dt>Retries</dt><dd>{{ u.retries }}</dd>
+  <dt>Tokens in / out</dt><dd>{{ u.input_tokens if u.input_tokens is not none else "-" }} / {{ u.output_tokens if u.output_tokens is not none else "-" }}</dd>
+  <dt>Latency</dt><dd>{{ "%.1f"|format(u.latency_s) }} s</dd>
+</dl>
+{% endmacro %}
+
+{% macro failure(message, fix) %}
+<div class="callout block" role="alert"><strong>{{ message }}</strong>
+{% if fix %}<div class="fix small">Fix it with:<pre><code>{{ fix }}</code></pre></div>{% endif %}</div>
+{% endmacro %}

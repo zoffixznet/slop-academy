@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Literal
 
 from ..errors import SessionNotFound, SlopError
@@ -36,6 +37,8 @@ class GradeFeedback:
     missed: list[str]
     feedback: str
     model_answer: str
+    citations: list[dict] = field(default_factory=list)
+    follow_up: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,8 @@ def _grade_feedback(entry: dict) -> GradeFeedback:
         missed=entry["missed"],
         feedback=entry["feedback"],
         model_answer=entry["model_answer"],
+        citations=entry.get("citations") or [],
+        follow_up=entry.get("follow_up"),
     )
 
 
@@ -152,7 +157,8 @@ class ScreenerSession:
             return self._prompt_from_payload(interrupts[0].value)
         return self._from_values(result)
 
-    def _from_values(self, values: dict) -> SessionSummary:
+    @staticmethod
+    def _from_values(values: dict) -> SessionSummary:
         summary = values["summary"]
         return SessionSummary(
             session_id=summary["session_id"],
@@ -160,7 +166,8 @@ class ScreenerSession:
             mean_score=summary["mean_score"],
         )
 
-    def _prompt_from_payload(self, payload: dict) -> PendingPrompt:
+    @staticmethod
+    def _prompt_from_payload(payload: dict) -> PendingPrompt:
         previous = payload.get("previous")
         return PendingPrompt(
             kind=payload["kind"],
@@ -175,6 +182,59 @@ class ScreenerSession:
 
 # -- CLI-facing convenience functions ---------------------------------------------------------
 # These avoid building a full ScreenerSession (which loads a chat model) for read-only queries.
+
+
+class _NoModel:
+    """Stands in for the chat model when a graph is only built to read its checkpoint."""
+
+
+@dataclass(frozen=True)
+class SessionView:
+    """Everything a screen needs to show a session, read from its checkpoint."""
+
+    info: SessionInfo
+    history: list[GradeFeedback]
+    pending: PendingPrompt | None
+    summary: SessionSummary | None
+
+    @property
+    def started(self) -> bool:
+        return bool(self.history or self.pending or self.summary)
+
+
+def session_view(settings: Any, session_id: str) -> SessionView:
+    """Read a session from its checkpoint alone: no model, no vector store, no graph step."""
+    from ..guardrails.policy import Guardrails
+
+    store = ProgressStore(settings.progress_db)
+    try:
+        info = store.get_session(session_id)
+    finally:
+        store.close()
+    if info is None:
+        raise SessionNotFound(f"no screener session {session_id!r}")
+    stub = SimpleNamespace(
+        settings=settings, guardrails=Guardrails.from_settings(settings), retriever=None
+    )
+    graph, conn = build_graph(stub, model=_NoModel())  # type: ignore[arg-type]
+    try:
+        state = graph.get_state(session_config(session_id))
+    finally:
+        conn.close()
+    values = state.values or {}
+    history = [_grade_feedback(e) for e in values.get("history", [])]
+    pending = summary = None
+    if state.next and state.interrupts:
+        pending = ScreenerSession._prompt_from_payload(state.interrupts[0].value)
+    elif values.get("summary"):
+        summary = ScreenerSession._from_values(values)
+    return SessionView(info=info, history=history, pending=pending, summary=summary)
+
+
+def peek(settings: Any, session_id: str) -> PendingPrompt | SessionSummary | None:
+    """What a session is waiting for; None when it has not produced a question yet."""
+    view = session_view(settings, session_id)
+    return view.pending or view.summary
 
 
 def list_sessions(rt: Runtime) -> list[SessionInfo]:

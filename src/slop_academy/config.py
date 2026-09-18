@@ -147,6 +147,12 @@ class Settings(BaseSettings):
     chunk_overlap: int = 150
     collection: str = "docs"
 
+    # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
+    web_host: str = "127.0.0.1"
+    web_port: int = 8420
+    # Upper bound for one queued job (an answer, a comparison, a screener step).
+    web_job_timeout_s: float = 900.0
+
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
 

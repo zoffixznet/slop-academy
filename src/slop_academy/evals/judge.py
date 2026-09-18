@@ -78,9 +78,18 @@ class JudgeEvaluator(Evaluator):
         run = await self._agent.run(judge_prompt(case.question, result, case.key_points))
         verdict: JudgeVerdict = run.output
         out: dict[str, float | EvaluationReason] = {
-            "faithfulness": (verdict.faithfulness - 1) / 4,
+            "faithfulness": EvaluationReason(
+                value=(verdict.faithfulness - 1) / 4, reason=verdict.faithfulness_reason
+            ),
         }
         if case.key_points:
-            covered = [kp.covered for kp in verdict.key_points[: len(case.key_points)]]
-            out["coverage"] = sum(covered) / len(case.key_points)
+            checks = verdict.key_points[: len(case.key_points)]
+            covered = [kp.covered for kp in checks]
+            marks = "; ".join(
+                f"{'covered' if ok else 'missed'}: {point}"
+                for point, ok in zip(case.key_points, covered, strict=False)
+            )
+            out["coverage"] = EvaluationReason(
+                value=sum(covered) / len(case.key_points), reason=marks
+            )
         return out

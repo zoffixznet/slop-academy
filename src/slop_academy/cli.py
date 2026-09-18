@@ -332,17 +332,10 @@ def render_result(result, show_context: bool = False) -> None:
 
 
 def run_question(engine_name: str, question: str, top_k: int | None = None):
-    from .engines.base import build_engine
-    from .runtime import build_runtime
+    from .services import answer_question
 
-    s = settings()
-    if top_k:
-        s = s.model_copy(update={"top_k": top_k})
     vram_preflight()
-    with build_runtime(s) as rt:
-        rt.store.require()
-        engine = build_engine(engine_name, rt)
-        return engine.answer(question)
+    return answer_question(settings(), engine_name, question, top_k)
 
 
 def _question_arg(question: str | None) -> str:
@@ -557,44 +550,24 @@ def screener(
 @app.command(epilog=examples("slop progress", "slop progress --json"))
 def progress(as_json: JsonOpt = False) -> None:
     """Per-topic screener scores and the weakest topics."""
-    from .screener.progress import topic_weight
-    from .screener.session import topic_progress
-    from .screener.topics import TOPICS
+    from .services import progress_overview
 
-    stats = topic_progress(settings_runtime_stub())
-    names = [t.name for t in TOPICS]
-    rows = [stats.get(n) for n in names]
-    # the same weighting the screener's picker uses, so "picks these more often" holds
-    weak = sorted(names, key=lambda n: -topic_weight(stats.get(n)))[:3]
+    overview = progress_overview(settings())
     if as_json:
-        print(
-            json.dumps(
-                {
-                    "topics": {n: (stats[n].__dict__ if n in stats else None) for n in names},
-                    "weak_spots": weak,
-                },
-                default=str,
-            )
-        )
+        print(json.dumps(overview, default=str))
         return
     table = Table("topic", "attempts", "mean score", "last score")
-    for n, r in zip(names, rows, strict=True):
+    for name, r in overview["topics"].items():
         if r is None:
-            table.add_row(n, "0", "-", "-")
+            table.add_row(name, "0", "-", "-")
         else:
-            mean = f"{r.mean_score:.1f}" if r.mean_score is not None else "-"
-            table.add_row(
-                n, str(r.attempts), mean, str(r.last_score if r.last_score is not None else "-")
-            )
+            mean = f"{r['mean_score']:.1f}" if r["mean_score"] is not None else "-"
+            last = r["last_score"]
+            table.add_row(name, str(r["attempts"]), mean, str(last if last is not None else "-"))
     console.print(table)
-    console.print(f"weak spots: {', '.join(weak)} (the screener picks these more often)")
-
-
-def settings_runtime_stub():
-    """topic_progress only needs settings; avoid opening the vector store for it."""
-    from types import SimpleNamespace
-
-    return SimpleNamespace(settings=settings())
+    console.print(
+        f"weak spots: {', '.join(overview['weak_spots'])} (the screener picks these more often)"
+    )
 
 
 # --- evals ------------------------------------------------------------------------------
@@ -817,6 +790,27 @@ def compare(
     print(f"report: {out / 'compare.md'}")
     if save_baseline:
         console.print(f"baseline updated: {update_baseline(results)}")
+
+
+@app.command(
+    epilog=examples("slop serve", "slop serve --port 9000", "SLOP_WEB_PORT=9000 slop serve")
+)
+def serve(
+    host: Annotated[
+        str | None, typer.Option("--host", help="Interface to bind (default: 127.0.0.1).")
+    ] = None,
+    port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
+) -> None:
+    """Run the web app: study, compare, screener, progress, evals and system screens."""
+    import uvicorn
+
+    from .web.app import create_app
+
+    s = settings()
+    host = host or s.web_host
+    port = port or s.web_port
+    err.print(f"Slop Academy is running at http://{host}:{port}/ (Ctrl-C stops it)")
+    uvicorn.run(create_app(s), host=host, port=port, log_level="warning")
 
 
 def main() -> None:

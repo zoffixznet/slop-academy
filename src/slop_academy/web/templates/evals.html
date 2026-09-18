@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Evals - Slop Academy{% endblock %}
+{% block main %}
+<h1>Eval reports</h1>
+<p class="lede">Runs from <code>slop eval run</code> and <code>slop compare</code>, newest first.</p>
+{% if runs %}
+<div class="sheet scroll-x"><table>
+  <thead><tr><th>Report</th><th>Kind</th><th>Runs</th><th>Datasets</th><th class="num">Cases</th><th>Created</th></tr></thead>
+  <tbody>{% for r in runs %}<tr><td><a href="/evals/{{ r.name }}">{{ r.name }}</a></td><td>{{ "comparison" if r.kind == "compare" else "single run" }}</td><td>{{ r.labels|join(", ") }}</td><td>{{ r.datasets|join(", ") }}</td><td class="num">{{ r.cases }}</td><td>{{ r.created }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<div class="empty"><h2>No eval reports yet</h2><p>Run one from a terminal, then reload this page:</p><pre><code>slop eval run -n 5
+slop compare -n 5</code></pre></div>
+{% endif %}
+{% endblock %}

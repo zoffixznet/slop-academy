@@ -63,11 +63,30 @@ class PoisonedRetriever:
 
 
 def _summary_row(
-    case_id: str, result: EngineResult | None, scores: dict, asserts: dict, error: str | None = None
+    case_id: str,
+    result: EngineResult | None,
+    scores: dict,
+    asserts: dict,
+    error: str | None = None,
+    reasons: dict | None = None,
 ) -> dict:
     row: dict[str, Any] = {"id": case_id, "status": result.status if result else "crashed"}
     if result is not None:
+        by_id = {r.chunk.id: r.chunk for r in result.retrieved}
         row.update(
+            question=result.question,
+            quotes=[
+                {
+                    "chunk_id": c.chunk_id,
+                    "quote": c.quote,
+                    "where": f"{by_id[c.chunk_id].source}:{by_id[c.chunk_id].path}"
+                    if c.chunk_id in by_id
+                    else "",
+                }
+                for c in (result.answer.citations if result.answer else [])
+            ],
+            verdicts=[v.model_dump() for v in result.verdicts],
+            retrieved=[f"{r.chunk.source}:{r.chunk.path}" for r in result.retrieved],
             latency_s=result.usage.latency_s,
             llm_calls=result.usage.llm_calls,
             tool_calls=result.usage.tool_calls,
@@ -86,6 +105,8 @@ def _summary_row(
         row["error"] = error
     row["scores"] = scores
     row["assertions"] = asserts
+    if reasons:
+        row["reasons"] = reasons  # evaluator explanations, including the judge's
     return row
 
 
@@ -172,6 +193,11 @@ def run_eval(
                 rc.output,
                 {k: v.value for k, v in rc.scores.items()},
                 {k: v.value for k, v in rc.assertions.items()},
+                reasons={
+                    k: v.reason
+                    for k, v in {**rc.scores, **rc.assertions}.items()
+                    if getattr(v, "reason", None)
+                },
             )
         )
         for f in getattr(rc, "evaluator_failures", None) or []:

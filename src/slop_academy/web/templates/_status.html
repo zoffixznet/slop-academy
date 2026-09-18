@@ -1,0 +1,2 @@
+{% if current %}<span class="busy" data-busy="1">Model busy: {{ current.label }}{% if queued %}<br>{{ queued|length }} waiting{% endif %}</span>
+{% else %}<span class="idle" data-busy="0">Model idle</span>{% endif %}

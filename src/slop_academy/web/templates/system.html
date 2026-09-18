@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}System - Slop Academy{% endblock %}
+{% block main %}
+<h1>System</h1>
+<p class="lede">The same checks as <code>slop doctor</code>, and the models the Ollama server has in VRAM right now against the budget.</p>
+<div class="stack">
+<section class="sheet"><h2>VRAM budget</h2><div id="vram" hx-get="/partials/vram" hx-trigger="load, every 5s">Measuring</div></section>
+<section class="sheet scroll-x"><h2>Checks</h2><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+{% for c in checks %}<tr><td>{{ c.name }}</td><td>{% if c.ok %}<span class="state pass">ok</span>{% elif c.required %}<span class="state block">failed</span>{% else %}<span class="state cancelled">optional</span>{% endif %}</td><td>{{ c.detail }}</td></tr>{% endfor %}
+</tbody></table></section>
+</div>
+{% endblock %}

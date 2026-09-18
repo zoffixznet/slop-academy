@@ -19,7 +19,7 @@ class Check:
     required: bool = True
 
 
-def run_checks(settings: Settings) -> list[Check]:
+def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     checks: list[Check] = []
 
     # Data dir writable.
@@ -69,7 +69,8 @@ def run_checks(settings: Settings) -> list[Check]:
         checks.append(Check("ollama reachable", False, str(exc)))
 
     # Vector store.
-    checks.append(_store_check(settings))
+    if check_store:
+        checks.append(_store_check(settings))
 
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():

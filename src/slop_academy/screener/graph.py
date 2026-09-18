@@ -228,6 +228,37 @@ def _structured_call(
 # -- nodes ----------------------------------------------------------------------------------
 
 
+def _feedback_entry(state: ScreenerState) -> dict:
+    """The graded question as the candidate sees it, with each citation's source attached."""
+    grade_d = state["grade"]
+    chunks = {r["chunk"]["id"]: r["chunk"] for r in state.get("retrieved", [])}
+    citations = []
+    for c in grade_d.get("citations") or []:
+        chunk = chunks.get(c["chunk_id"], {})
+        citations.append(
+            {
+                "chunk_id": c["chunk_id"],
+                "quote": c["quote"],
+                "source": chunk.get("source", ""),
+                "path": chunk.get("path", ""),
+                "heading": chunk.get("heading", ""),
+                "url": chunk.get("url"),
+            }
+        )
+    return {
+        "topic": state["topic"],
+        "style": state["style"],
+        "prompt": state["question"]["prompt"],
+        "score": grade_d["score"],
+        "covered": grade_d["covered"],
+        "missed": grade_d["missed"],
+        "feedback": grade_d["feedback"],
+        "model_answer": grade_d["model_answer"],
+        "citations": citations,
+        "follow_up": grade_d.get("follow_up"),
+    }
+
+
 def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
     settings = rt.settings
     guardrails = rt.guardrails
@@ -343,7 +374,8 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             "prompt": grade_d["follow_up"],
             "question_index": state.get("questions_asked", 0) + 1,
             "questions_target": state["questions_target"],
-            "previous": None,
+            # The grade for the main answer, shown alongside its follow-up question.
+            "previous": _feedback_entry(state),
         }
         answer_text = interrupt(payload)
         return {"follow_up_answer": answer_text}
@@ -373,16 +405,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             questions_asked,
             state["questions_target"],
         )
-        entry = {
-            "topic": state["topic"],
-            "style": state["style"],
-            "prompt": question["prompt"],
-            "score": grade_d["score"],
-            "covered": grade_d["covered"],
-            "missed": grade_d["missed"],
-            "feedback": grade_d["feedback"],
-            "model_answer": grade_d["model_answer"],
-        }
+        entry = _feedback_entry(state)
         history = [*state.get("history", []), entry]
         log_event(
             log,

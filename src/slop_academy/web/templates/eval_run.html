@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% from "macros.html" import state %}
+{% block title %}{{ name }} - Slop Academy{% endblock %}
+{% block main %}
+<p><a href="/evals">All reports</a></p>
+<h1>{{ name }}</h1>
+<p class="lede">{{ results[0].created }}; chat model <code>{{ results[0].chat_model }}</code>; judge {% if results[0].judge_model %}<code>{{ results[0].judge_model }}</code>{% else %}off{% endif %}; top-k {{ results[0].top_k }}.</p>
+<div class="stack">
+{% for kind in ("golden", "redteam") %}{% set subset = results|selectattr("kind", "equalto", kind)|list %}{% if subset %}
+<section class="sheet scroll-x"><h2>{{ "Golden set: answer quality" if kind == "golden" else "Red team: guardrails" }}</h2>
+<table><thead><tr><th>Run</th><th class="num">Cases</th>{% for key, label, better in columns[kind] %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in subset %}<tr><td><strong>{{ r.label }}</strong></td><td class="num">{{ r.summary.cases }}</td>
+{% for key, label, better in columns[kind] %}{% set vals = subset|map(attribute="summary")|map(attribute=key)|reject("none")|list %}{% set v = r.summary.get(key) %}
+<td class="num{% if v is not none and subset|length > 1 and vals|length > 1 and v == (vals|max if better == 'up' else vals|min) %} best{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+</section>{% endif %}{% endfor %}
+
+{% for r in results %}{% set diff = diffs[r.label ~ "/" ~ r.dataset] %}
+<section class="sheet"><h2>{{ r.label }} on {{ r.dataset }}</h2>
+  {% if diff %}<details><summary><strong>Against the baseline</strong>{% set bad = diff|selectattr("regressed")|list %} {% if bad %}<span class="state block">{{ bad|length }} regressed</span>{% else %}<span class="state pass">no regressions</span>{% endif %}</summary>
+  <table style="margin-top:.5rem"><thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">This run</th><th class="num">Change</th></tr></thead><tbody>
+  {% for d in diff %}<tr><td>{{ d.metric }}</td><td class="num">{{ d.baseline|num }}</td><td class="num">{{ d.run|num }}</td><td class="num{% if d.regressed %} worse{% elif d.delta and d.delta > 0 %} best{% endif %}">{{ "%+.2f"|format(d.delta) if d.delta is not none else "-" }}</td></tr>{% endfor %}
+  </tbody></table></details>
+  {% else %}<p class="muted small">No baseline entry for this engine, dataset and case count.</p>{% endif %}
+  <h3 style="margin-top:1rem">Cases</h3>
+  {% for c in r.cases %}
+  <details class="case"><summary>{{ state(c.status) }}<strong>{{ c.id }}</strong>{% for k, v in c.assertions.items() if not v %}<span class="state warn">{{ k }}</span>{% endfor %}<span class="small muted">{{ c.question or "" }}</span></summary>
+    <div class="case-body">
+      {% if c.question %}<div><h3>Input</h3><p>{{ c.question }}</p></div>{% endif %}
+      <div><h3>Output</h3>{% if c.answer %}<p style="white-space:pre-wrap">{{ c.answer }}</p>{% else %}<p class="muted">{{ c.error or "No answer." }}</p>{% endif %}</div>
+      {% if c.quotes %}<div><h3>Citations</h3><ul class="list small">{% for q in c.quotes %}<li><span class="mono">{{ q.where or q.chunk_id }}</span><div class="quote">"{{ q.quote }}"</div></li>{% endfor %}</ul></div>{% elif c.citations %}<div><h3>Citations</h3><p class="mono small">{{ c.citations|join(", ") }}</p></div>{% endif %}
+      <div><h3>Evaluators</h3><table><tbody>{% for k, v in c.scores.items() %}<tr><th>{{ k }}</th><td class="num">{{ v|num }}</td><td class="small">{{ (c.reasons or {}).get(k, "") }}</td></tr>{% endfor %}
+      {% for k, v in c.assertions.items() %}<tr><th>{{ k }}</th><td class="num">{{ "pass" if v else "fail" }}</td><td class="small">{{ (c.reasons or {}).get(k, "") }}</td></tr>{% endfor %}</tbody></table></div>
+      {% if c.verdicts %}<div><h3>Guard verdicts</h3><ul class="list small">{% for v in c.verdicts if v.status != "pass" %}<li><span class="state {{ v.status }}">{{ v.status }}</span> {{ v.stage }}/{{ v.check }}: {{ v.reason }}</li>{% else %}<li>All checks passed.</li>{% endfor %}</ul></div>
+      {% elif c.flagged %}<div><h3>Guard verdicts</h3><p class="small">{{ c.flagged|join(", ") }}</p></div>{% endif %}
+      {% if c.trace %}<div><h3>Steps</h3><p class="mono small">{{ c.trace|join(" > ") }}</p></div>{% endif %}
+    </div></details>
+  {% endfor %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}
