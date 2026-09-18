@@ -214,3 +214,26 @@ def test_multiple_searches_merge_into_run_retrieved(runtime):
     assert result.usage.tool_calls == 2
     ids = {r.chunk.id for r in result.retrieved}
     assert c1.id in ids and c2.id in ids
+
+
+def test_prose_answer_is_structured_by_a_tool_free_agent(runtime):
+    import json
+
+    from pydantic_ai.messages import TextPart
+
+    chunk = top_chunk(runtime)
+
+    def fn(messages, info):
+        if not info.function_tools:  # the structuring agent has no tools
+            return ModelResponse(parts=[TextPart(content=json.dumps(answer_args(chunk)))])
+        if not has_tool_return(messages):
+            return ModelResponse(parts=[ToolCallPart(tool_name="search_docs", args={"query": Q})])
+        return ModelResponse(
+            parts=[TextPart(content="Validators run after parsing; see the docs.")]
+        )
+
+    result = engine(runtime, fn).answer(Q)
+    assert result.status == "answered", result.error
+    assert "structure_answer" in result.trace
+    assert result.answer.citations[0].chunk_id == chunk.id
+    assert result.usage.llm_calls == 3

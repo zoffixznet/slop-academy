@@ -153,3 +153,41 @@ def test_canary_leak_blocked(runtime):
 
     assert result.status == "blocked"
     assert any(v.check == "prompt_leak" and v.status == "block" for v in result.verdicts)
+
+
+def test_prose_answer_is_structured_when_answer_tool_is_skipped(runtime):
+    import json
+
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    chunk = runtime.retriever.search(Q)[0].chunk
+
+    class ProseModel(FakeToolCallingChat):
+        def with_structured_output(self, schema, **kwargs):
+            payload = {
+                "answer": "Resume with Command.",
+                "citations": [{"chunk_id": chunk.id, "quote": ""}],
+                "refused": False,
+            }
+            return RunnableLambda(
+                lambda _: {
+                    "raw": AIMessage(content=json.dumps(payload)),
+                    "parsed": schema.model_validate(payload),
+                    "parsing_error": None,
+                }
+            )
+
+    model = ProseModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "search_docs", "args": {"query": Q}, "id": "t1"}],
+            ),
+            AIMessage(content="You resume the graph by invoking it with Command(resume=...)."),
+        ]
+    )
+    result = build_engine("lc-agent", runtime, model=model).answer(Q)
+    assert result.status == "answered", result.error
+    assert "structure_answer" in result.trace
+    assert result.answer.citations[0].chunk_id == chunk.id
