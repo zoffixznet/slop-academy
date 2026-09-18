@@ -319,6 +319,65 @@ def ask(
         raise typer.Exit(6)
 
 
+# --- study REPL -------------------------------------------------------------------------
+
+STUDY_HELP = (
+    "Ask anything about LangChain, LangGraph, PydanticAI, ADK, RAG, evals or guardrails.\n"
+    "Commands: /engine NAME (switch engine), /engines (list), /context (chunks behind the last "
+    "answer), /help, /quit"
+)
+
+
+@app.command()
+def study(
+    engine: Annotated[str, typer.Option("--engine", "-e", help="Engine to start with.")] = "chain",
+) -> None:
+    """Interactive study REPL with cited answers. Switch engines on the fly."""
+    from .engines.base import REGISTRY, build_engine
+    from .runtime import build_runtime
+
+    vram_preflight()
+    with build_runtime(settings()) as rt:
+        rt.store.require()
+        current = build_engine(engine, rt)
+        last = None
+        console.print(STUDY_HELP, markup=False)
+        while True:
+            try:
+                line = console.input(f"[bold]{current.name}>[/] ").strip()
+            except (EOFError, KeyboardInterrupt):
+                console.print()
+                break
+            if not line:
+                continue
+            if line in ("/quit", "/exit", "/q"):
+                break
+            if line == "/help":
+                console.print(STUDY_HELP, markup=False)
+                continue
+            if line == "/engines":
+                console.print(", ".join(REGISTRY))
+                continue
+            if line.startswith("/engine"):
+                name = line.split(maxsplit=1)[1] if " " in line else ""
+                try:
+                    current = build_engine(name, rt)
+                    console.print(f"switched to {current.name}")
+                except SlopError as exc:
+                    err.print(f"error: {exc}", markup=False)
+                continue
+            if line == "/context":
+                if last:
+                    render_result(last, show_context=True)
+                continue
+            try:
+                last = current.answer(line)
+            except SlopError as exc:  # keep the session alive on a failed question
+                err.print(f"error: {exc}", markup=False)
+                continue
+            render_result(last)
+
+
 # --- evals ------------------------------------------------------------------------------
 
 

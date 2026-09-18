@@ -51,3 +51,35 @@ def test_embedding_prefixes_ignore_cpu_suffix():
     assert prefixes_for("nomic-embed-text-cpu:latest") == prefixes_for("nomic-embed-text")
     assert prefixes_for("qwen3-embedding-cpu:0.6b")[1].startswith("Instruct:")
     assert prefixes_for("slop-nomic-embed-text") == ("search_document: ", "search_query: ")
+
+
+def test_study_repl_scripted(runtime, monkeypatch):
+    import slop_academy.runtime as rt_mod
+    from fakes import FakeStructuredChat, ai, answer_json
+    from slop_academy.engines import chain
+
+    q = "How does interrupt and Command resume work in LangGraph?"
+    top = runtime.retriever.search(q)[0].chunk
+    monkeypatch.setattr(rt_mod, "build_runtime", lambda s: _NoClose(runtime))
+    monkeypatch.setattr(
+        chain,
+        "langchain_chat_model",
+        lambda *a, **k: FakeStructuredChat(responses=[ai(answer_json(top))]),
+    )
+    monkeypatch.setattr("slop_academy.cli.vram_preflight", lambda: None)
+    result = CliRunner().invoke(app, ["study"], input=f"/engines\n{q}\n/engine nope\n/quit\n")
+    assert result.exit_code == 0, result.output
+    assert "lc-agent" in result.output
+    assert "answered via chain" in result.output
+    assert "unknown engine" in result.output
+
+
+class _NoClose:
+    def __init__(self, rt):
+        self.rt = rt
+
+    def __enter__(self):
+        return self.rt
+
+    def __exit__(self, *exc):
+        return False
