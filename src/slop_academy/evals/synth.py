@@ -4,11 +4,14 @@ the review step."""
 
 from __future__ import annotations
 
+import logging
 import random
 
 from pydantic import BaseModel, Field
 
+from ..errors import LLMOutputError
 from ..llm import langchain_chat_model, translate_errors
+from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from .datasets import ExpectedSource, GoldenCase, GoldenSet
 
@@ -32,6 +35,8 @@ class Draft(BaseModel):
     reference_answer: str
 
 
+log = get_logger("eval")
+
 TOPIC_BY_SOURCE = {"langchain": "langchain", "pydantic-ai": "pydantic-ai", "adk": "adk"}
 
 
@@ -42,13 +47,23 @@ def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = Non
     rng = random.Random(seed)
     sample = rng.sample(chunks, min(n, len(chunks)))
     llm = langchain_chat_model(rt.settings.chat, rt.settings, temperature=0.4)
-    structured = llm.with_structured_output(Draft, method="json_schema")
+    # include_raw turns a malformed reply into data instead of an exception, so one bad draft
+    # is retried and then skipped rather than losing every draft already made.
+    structured = llm.with_structured_output(Draft, method="json_schema", include_raw=True)
     cases = []
+    failed = 0
     with translate_errors(rt.settings):
         for i, c in enumerate(sample, start=1):
-            draft: Draft = structured.invoke(
-                PROMPT.format(source=c.source, heading=c.heading or c.title, text=c.text)
-            )
+            prompt = PROMPT.format(source=c.source, heading=c.heading or c.title, text=c.text)
+            draft: Draft | None = None
+            for _ in range(rt.settings.output_retries + 1):
+                draft = structured.invoke(prompt).get("parsed")
+                if draft is not None:
+                    break
+            if draft is None:
+                failed += 1
+                log_event(log, "synth.draft_failed", level=logging.WARNING, chunk=c.id)
+                continue
             if not draft.usable:
                 continue
             topic = "langgraph" if "/langgraph/" in c.path else TOPIC_BY_SOURCE.get(c.source, "rag")
@@ -64,6 +79,10 @@ def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = Non
                     reference_answer=draft.reference_answer,
                 )
             )
+    if sample and failed == len(sample):
+        raise LLMOutputError(
+            f"the model returned no parseable draft for any of the {failed} sampled chunks"
+        )
     return GoldenSet(
         name="drafts", description="Unreviewed drafts from `slop eval synth`", cases=cases
     )

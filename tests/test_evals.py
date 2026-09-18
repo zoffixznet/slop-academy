@@ -238,10 +238,12 @@ def test_synth_drafts_cases_from_chunks(runtime, monkeypatch):
         },
         {"usable": False, "question": "", "key_points": [], "reference_answer": ""},
     ]
+    replies = [ai('{"usable": true, "question": "trunc')]  # malformed once, then retried
+    replies += [ai(_json.dumps(d)) for d in drafts]
     monkeypatch.setattr(
         synth,
         "langchain_chat_model",
-        lambda *a, **k: FakeStructuredChat(responses=[ai(_json.dumps(d)) for d in drafts]),
+        lambda *a, **k: FakeStructuredChat(responses=replies),
     )
     result = synth.synthesize(runtime, n=2, seed=1)
     assert len(result.cases) == 1
