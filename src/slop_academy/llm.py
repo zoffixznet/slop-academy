@@ -3,7 +3,7 @@
 Qwen3 is a hybrid thinking model. Thinking is switched off on every path because it slows
 each call and its output can break JSON parsing:
   - LangChain: ChatOllama(reasoning=False) sends `think: false` to Ollama.
-  - PydanticAI: the OpenAI-compatible endpoint gets `reasoning_effort: "none"` (see pydantic_ai_model).
+  - PydanticAI: the OpenAI-compatible endpoint gets reasoning_effort "none".
   - ADK: LiteLlm(..., think=False) is passed through to Ollama's chat API.
 """
 
@@ -35,7 +35,8 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
         from langchain_ollama import ChatOllama
 
         return ChatOllama(
-            model=spec.name,
+            model=settings.ollama_tag(spec.name),
+            keep_alive=settings.ollama_keep_alive,
             base_url=settings.ollama_base_url,
             temperature=temp,
             num_ctx=settings.num_ctx,
@@ -64,17 +65,22 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
 
 
 def pydantic_ai_model(spec: ModelSpec, settings: Settings):
-    from pydantic_ai.settings import ModelSettings
-
-    model_settings = ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s)
     if spec.provider == "ollama":
-        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.models.ollama import OllamaModel
+        from pydantic_ai.models.openai import OpenAIChatModelSettings
         from pydantic_ai.providers.ollama import OllamaProvider
 
         provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
-        # Ollama's OpenAI-compatible endpoint maps reasoning_effort "none" to think=false.
-        model_settings["extra_body"] = {"reasoning_effort": "none"}
-        return OpenAIChatModel(spec.name, provider=provider, settings=model_settings)
+        # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort "none" is
+        # forwarded as-is and Ollama honours it.
+        model_settings = OpenAIChatModelSettings(
+            temperature=settings.temperature,
+            timeout=settings.llm_timeout_s,
+            openai_reasoning_effort="none",
+        )
+        return OllamaModel(
+            settings.ollama_tag(spec.name), provider=provider, settings=model_settings
+        )
     _require_key(spec)
     try:
         from pydantic_ai.models import infer_model
@@ -98,13 +104,15 @@ def adk_model(spec: ModelSpec, settings: Settings):
 
     if spec.provider == "ollama":
         os.environ.setdefault("OLLAMA_API_BASE", settings.ollama_base_url)
+        extra: dict[str, Any] = {"num_ctx": settings.num_ctx} if settings.num_ctx else {}
         return LiteLlm(
-            model=f"ollama_chat/{spec.name}",
+            model=f"ollama_chat/{settings.ollama_tag(spec.name)}",
             api_base=settings.ollama_base_url,
             think=False,
             temperature=settings.temperature,
             timeout=settings.llm_timeout_s,
-            num_ctx=settings.num_ctx,
+            keep_alive=settings.ollama_keep_alive,
+            **extra,
         )
     _require_key(spec)
     return LiteLlm(model=f"{spec.provider}/{spec.name}", timeout=settings.llm_timeout_s)
@@ -131,7 +139,9 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
             return LLMTimeout(f"the model did not answer within {settings.llm_timeout_s:.0f}s")
         if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
             return ModelNotPulled(
-                f"model {settings.chat.name!r} is not available in Ollama", hint="run `make models`"
+                f"model {settings.ollama_tag(settings.chat.name)!r} is not available in Ollama",
+                hint="run `make models`"
+                + (" and `make models-cpu`" if settings.ollama_device == "cpu" else ""),
             )
         if name in (
             "ConnectError",

@@ -51,6 +51,12 @@ class OllamaClient:
                 names.add(name.removesuffix(":latest"))
         return names
 
+    def loaded(self) -> list[dict[str, Any]]:
+        """Models currently in memory, with how much of each sits in VRAM (`size_vram`)."""
+        resp = self._request("GET", "/api/ps", timeout=10.0)
+        resp.raise_for_status()
+        return list(resp.json().get("models") or [])
+
     def capabilities(self, model: str) -> list[str]:
         resp = self._request("POST", "/api/show", json={"model": model}, timeout=10.0)
         if resp.status_code == 404:
@@ -58,8 +64,13 @@ class OllamaClient:
         resp.raise_for_status()
         return list(resp.json().get("capabilities") or [])
 
-    def embed(self, model: str, inputs: list[str]) -> list[list[float]]:
-        resp = self._request("POST", "/api/embed", json={"model": model, "input": inputs})
+    def embed(
+        self, model: str, inputs: list[str], keep_alive: str | None = None
+    ) -> list[list[float]]:
+        body: dict[str, Any] = {"model": model, "input": inputs}
+        if keep_alive:
+            body["keep_alive"] = keep_alive
+        resp = self._request("POST", "/api/embed", json=body)
         if resp.status_code == 404:
             raise ModelNotPulled(
                 f"embedding model {model!r} is not pulled", hint="run `make models`"

@@ -9,6 +9,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..config import cpu_base
 from ..logs import get_logger, log_event
 from ..ollama_api import OllamaClient
 
@@ -29,8 +30,13 @@ PREFIXES: dict[str, tuple[str, str]] = {
 
 
 def prefixes_for(model: str) -> tuple[str, str]:
-    family = model.split(":")[0]
-    return PREFIXES.get(family, ("", ""))
+    """Match on the family name anywhere in the tag, so derived tags such as
+    `slop-nomic-embed-text` or `nomic-embed-text-cpu:latest` get the base model's prefixes."""
+    name = model.split(":")[0]
+    for family, prefixes in PREFIXES.items():
+        if family in name:
+            return prefixes
+    return ("", "")
 
 
 class DenseEncoder(Protocol):
@@ -54,10 +60,13 @@ class SparseEncoder(Protocol):
 
 
 class OllamaEncoder:
-    def __init__(self, client: OllamaClient, model: str, batch_size: int = 32) -> None:
+    def __init__(
+        self, client: OllamaClient, model: str, batch_size: int = 32, keep_alive: str | None = None
+    ) -> None:
         self.client = client
         self.model = model
-        self.name = f"ollama:{model}"
+        self.keep_alive = keep_alive
+        self.name = f"ollama:{cpu_base(model)}"
         self.batch_size = batch_size
         self.doc_prefix, self.query_prefix = prefixes_for(model)
 
@@ -65,12 +74,14 @@ class OllamaEncoder:
         out: list[list[float]] = []
         for i in range(0, len(texts), self.batch_size):
             batch = [self.doc_prefix + t for t in texts[i : i + self.batch_size]]
-            out.extend(self.client.embed(self.model, batch))
+            out.extend(self.client.embed(self.model, batch, keep_alive=self.keep_alive))
         log_event(log, "embed.documents", model=self.model, count=len(texts))
         return out
 
     def embed_query(self, text: str) -> list[float]:
-        return self.client.embed(self.model, [self.query_prefix + text])[0]
+        return self.client.embed(
+            self.model, [self.query_prefix + text], keep_alive=self.keep_alive
+        )[0]
 
 
 class FastEmbedBM25:

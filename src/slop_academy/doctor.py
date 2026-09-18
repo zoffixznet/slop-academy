@@ -37,12 +37,14 @@ def run_checks(settings: Settings) -> list[Check]:
         version = client.version()
         checks.append(Check("ollama reachable", True, f"{settings.ollama_base_url} (v{version})"))
         pulled = client.list_models()
-        wanted: list[tuple[str, str, bool]] = [(settings.embed_model, "embedding", True)]
+        tag = settings.ollama_tag
+        wanted: list[tuple[str, str, bool]] = [(tag(settings.embed_model), "embedding", True)]
         if settings.chat.provider == "ollama":
-            wanted.append((settings.chat.name, "chat", True))
+            wanted.append((tag(settings.chat.name), "chat", True))
         if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
-            wanted.append((settings.judge.name, "judge", True))
-        wanted.append((settings.guard_model, "guard classifier", settings.guard_classifier))
+            wanted.append((tag(settings.judge.name), "judge", True))
+        wanted.append((tag(settings.guard_model), "guard classifier", settings.guard_classifier))
+        fix = "`make models-cpu`" if settings.ollama_device == "cpu" else "`make models`"
         for model, role, required in wanted:
             if model in pulled:
                 detail = model
@@ -57,10 +59,12 @@ def run_checks(settings: Settings) -> list[Check]:
                 checks.append(Check(f"{role} model", True, detail, required))
             else:
                 checks.append(
-                    Check(
-                        f"{role} model", False, f"{model} not pulled: run `make models`", required
-                    )
+                    Check(f"{role} model", False, f"{model} not found: run {fix}", required)
                 )
+        if settings.ollama_device == "cpu":
+            on_gpu = [m["name"] for m in client.loaded() if m.get("size_vram")]
+            detail = f"loaded on GPU: {', '.join(on_gpu)}" if on_gpu else "no model in VRAM"
+            checks.append(Check("cpu-only placement", not on_gpu, detail, False))
     except SlopError as exc:
         checks.append(Check("ollama reachable", False, str(exc)))
 

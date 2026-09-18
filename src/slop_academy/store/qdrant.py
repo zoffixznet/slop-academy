@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from qdrant_client import QdrantClient, models
 
 from ..config import Settings
-from ..errors import StoreLocked, StoreNotBuilt
+from ..errors import StoreLocked, StoreMismatch, StoreNotBuilt
 from ..schemas import Chunk
 from .embeddings import SparseVec
 
@@ -56,13 +56,34 @@ class VectorStore:
                 f"collection {self.collection} is empty or missing", hint="run `make ingest`"
             )
 
-    def ensure(self, dim: int) -> None:
+    def meta(self) -> dict:
+        return dict(self.client.get_collection(self.collection).config.metadata or {})
+
+    def matches_embedder(self, embedder: str) -> bool:
+        return self.meta().get("embed_model") == embedder
+
+    def check_embedder(self, embedder: str) -> None:
+        """Vectors from different embedding models are not comparable: refuse to mix them."""
+        built_with = self.meta().get("embed_model")
+        if built_with != embedder:
+            raise StoreMismatch(
+                f"the vector store was built with {built_with or 'an unknown embedder'}, "
+                f"but the configured embedder is {embedder}",
+                hint="run `make ingest` to rebuild it, or set SLOP_EMBED_MODEL back",
+            )
+
+    def drop(self) -> None:
+        if self.exists():
+            self.client.delete_collection(self.collection)
+
+    def ensure(self, dim: int, embedder: str) -> None:
         if self.exists():
             return
         self.client.create_collection(
             self.collection,
             vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+            metadata={"embed_model": embedder, "dim": dim},
         )
         if type(self.client._client).__name__ != "QdrantLocal":
             self._index_payload()

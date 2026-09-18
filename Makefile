@@ -1,5 +1,8 @@
 # Slop Academy front door. `make` or `make help` lists every target.
 
+# Settings in a local .env (SLOP_CHAT_MODEL, SLOP_OLLAMA_DEVICE, ...) apply to make targets too.
+-include .env
+
 UV       ?= uv
 SLOP     := $(UV) run slop
 ENGINE   ?= chain
@@ -7,12 +10,14 @@ LIMIT    ?=
 Q        ?=
 DATASET  ?= golden
 
-CHAT_MODEL  ?= $(or $(SLOP_CHAT_MODEL),ollama:qwen3:8b)
-EMBED_MODEL ?= $(or $(SLOP_EMBED_MODEL),qwen3-embedding:0.6b)
-GUARD_MODEL ?= $(or $(SLOP_GUARD_MODEL),llama-guard3:1b)
+CHAT_MODEL  ?= $(or $(SLOP_CHAT_MODEL),ollama:slop-qwen3-4b-instruct)
+EMBED_MODEL ?= $(or $(SLOP_EMBED_MODEL),slop-nomic-embed-text)
+GUARD_MODEL ?= $(or $(SLOP_GUARD_MODEL),slop-llama-guard3)
+MODELFILES  := $(wildcard ollama/*.Modelfile)
+CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
-.PHONY: help deps install models corpus ingest doctor ask study screener progress search \
+.PHONY: help deps install models models-cpu corpus ingest doctor ask study screener progress search \
         test smoke eval redteam compare lint fmt clean qdrant-up qdrant-down adk-web
 
 help: ## List every target
@@ -34,10 +39,17 @@ deps: ## Check system tools (git, curl, make); print and run the apt-get line if
 install: ## Create the virtualenv and install pinned dependencies (uv sync)
 	$(UV) sync
 
-models: ## Pull the configured Ollama models (chat, embedding, guard classifier)
-	ollama pull $(patsubst ollama:%,%,$(CHAT_MODEL))
-	ollama pull $(EMBED_MODEL)
-	ollama pull $(GUARD_MODEL)
+models: ## Pull base models and create the budgeted model tags from ollama/*.Modelfile
+	@for f in $(MODELFILES); do \
+		base=$$(awk '/^FROM /{print $$2; exit}' $$f); \
+		tag=$$(basename $$f .Modelfile); \
+		echo "pulling $$base"; ollama pull $$base >/dev/null || exit 1; \
+		echo "creating $$tag"; ollama create $$tag -f $$f >/dev/null || exit 1; \
+	done
+
+models-cpu: models ## Optional: CPU-only variants of the models (use with SLOP_OLLAMA_DEVICE=cpu)
+	scripts/ollama-cpu-models.sh --threads $(CPU_THREADS) \
+		$(patsubst ollama:%,%,$(CHAT_MODEL)) $(EMBED_MODEL) $(GUARD_MODEL)
 
 corpus: ## Fetch the pinned documentation sources into the data dir
 	$(SLOP) corpus fetch

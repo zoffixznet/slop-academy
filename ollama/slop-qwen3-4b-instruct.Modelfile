@@ -1,0 +1,5 @@
+# Chat model: Qwen3 4B instruct (non-thinking), Q4_K_M. Fully on the GPU with an 8k context:
+# about 3.9 GB of VRAM (2.5 GB weights + KV cache + compute buffers).
+FROM qwen3:4b-instruct
+PARAMETER num_ctx 8192
+PARAMETER num_gpu 99

@@ -52,11 +52,15 @@ class Retriever:
         self.top_k = top_k
         self.fetch_k = fetch_k
         self.reranker = reranker
+        self._checked = False
 
     def search(
         self, query: str, k: int | None = None, source: str | None = None
     ) -> list[RetrievedChunk]:
         k = k or self.top_k
+        if not self._checked:
+            self.store.check_embedder(self.dense.name)
+            self._checked = True
         started = time.perf_counter()
         flt = (
             models.Filter(

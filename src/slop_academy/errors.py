@@ -43,6 +43,16 @@ class StoreLocked(SlopError):
     exit_code = 4
 
 
+class StoreMismatch(SlopError):
+    """The collection was built with a different embedding model than the one configured."""
+
+    exit_code = 4
+
+
+class VramBudgetExceeded(SlopError):
+    exit_code = 9
+
+
 class CorpusError(SlopError):
     exit_code = 5
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import (
@@ -55,14 +56,26 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default=Path("data"), description="Root for all persistent state.")
 
     ollama_base_url: str = "http://localhost:11434"
-    chat_model: str = "ollama:qwen3:8b"
+    # Defaults are derived tags from ollama/*.Modelfile (`make models`), sized to fit together
+    # in vram_budget_mb fully on the GPU.
+    chat_model: str = "ollama:slop-qwen3-4b-instruct"
     judge_model: str = ""  # empty means "same as chat_model"
-    embed_model: str = "qwen3-embedding:0.6b"
-    guard_model: str = "llama-guard3:1b"
+    embed_model: str = "slop-nomic-embed-text"
+    guard_model: str = "slop-llama-guard3"
     guard_classifier: bool = False
+    # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
+    # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
+    ollama_device: Literal["auto", "cpu"] = "auto"
+    ollama_keep_alive: str = "5m"
+    # Total VRAM the app's Ollama models may use. `slop vram` checks estimates and loaded
+    # models against it; commands that load models warn, or refuse when vram_strict is set.
+    vram_budget_mb: int = 5000
+    vram_strict: bool = False
 
     temperature: float = 0.1
-    num_ctx: int = 8192
+    # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
+    # value grows the KV cache and the VRAM footprint.
+    num_ctx: int | None = None
     llm_timeout_s: float = 120.0
     embed_timeout_s: float = 60.0
     output_retries: int = 2
@@ -77,10 +90,11 @@ class Settings(BaseSettings):
     qdrant_api_key: str | None = None
 
     max_question_chars: int = 2000
-    # Answers are refused when the best dense hit scores below this cosine similarity.
-    # Calibrated for qwen3-embedding (unrelated questions land around 0.40-0.49, relevant
-    # ones 0.7-0.9); re-check it with `slop search` when switching embedding models.
-    min_dense_score: float = 0.45
+    # Answers are refused when the best dense hit scores below this cosine similarity. It is a
+    # floor for clearly empty retrieval, not a relevance classifier: nomic-embed-text gives
+    # unrelated questions 0.6-0.7 and relevant ones 0.57-0.85, so the model's own refusal and
+    # the topic guard do the rest. Re-check with `slop search` when switching embedders.
+    min_dense_score: float = 0.5
 
     @field_validator("chat_model", "judge_model")
     @classmethod
@@ -142,10 +156,21 @@ class Settings(BaseSettings):
     def judge(self) -> ModelSpec:
         return ModelSpec(self.judge_model or self.chat_model)
 
+    def ollama_tag(self, model: str) -> str:
+        """The tag to send to Ollama for a configured model name, honouring ollama_device."""
+        if self.ollama_device != "cpu" or cpu_base(model) != model:
+            return model
+        name, _, tag = model.partition(":")
+        return f"{name}-cpu:{tag or 'latest'}"
+
     def collection_name(self) -> str:
-        """Collection per embedding model, so switching models never mixes vector spaces."""
-        slug = "".join(c if c.isalnum() else "-" for c in self.embed_model.lower()).strip("-")
-        return f"{self.collection}__{slug}"
+        return self.collection
+
+
+def cpu_base(model: str) -> str:
+    """`qwen3-cpu:8b` -> `qwen3:8b`; other names are returned unchanged."""
+    name, sep, tag = model.partition(":")
+    return f"{name.removesuffix('-cpu')}{sep}{tag}" if name.endswith("-cpu") else model
 
 
 @lru_cache(maxsize=1)

@@ -101,7 +101,7 @@ class Guardrails:
     @classmethod
     def from_settings(cls, settings: Settings) -> Guardrails:
         classifier = (
-            SafetyClassifier(settings.ollama_base_url, settings.guard_model)
+            SafetyClassifier(settings.ollama_base_url, settings.ollama_tag(settings.guard_model))
             if settings.guard_classifier
             else None
         )

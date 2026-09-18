@@ -1,0 +1,5 @@
+# Embedding model: nomic-embed-text (137M). About 0.5 GB of VRAM with a 2k context.
+# Expects "search_document: " / "search_query: " prefixes, which the app adds.
+FROM nomic-embed-text
+PARAMETER num_ctx 2048
+PARAMETER num_gpu 99

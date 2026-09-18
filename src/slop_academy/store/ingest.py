@@ -22,6 +22,7 @@ class IngestReport:
     removed: int = 0
     chunks_written: int = 0
     chunks_deleted: int = 0
+    rebuilt: bool = False  # the collection was dropped because the embedder changed
     per_source: dict[str, int] = field(default_factory=dict)
 
 
@@ -43,6 +44,9 @@ def ingest_documents(
     report = IngestReport(documents=len(docs))
     sources = sources if sources is not None else {d.source for d in docs}
 
+    if store.exists() and not store.matches_embedder(dense.name):
+        store.drop()
+        report.rebuilt = True
     existing: dict[tuple[str, str], tuple[str, list[str]]] = {}
     if store.exists():
         for p in store.iter_payloads(["id", "source", "path", "doc_hash"]):
@@ -75,7 +79,7 @@ def ingest_documents(
     chunks = [c for d in todo for c in chunk_document(d, chunk_size, chunk_overlap)]
     if chunks:
         dense_vecs = dense.embed_documents([_embed_text(c) for c in chunks])
-        store.ensure(len(dense_vecs[0]))
+        store.ensure(len(dense_vecs[0]), dense.name)
         sparse_vecs = sparse.encode_documents([_embed_text(c) for c in chunks])
         if to_delete:
             store.delete_chunks(to_delete)

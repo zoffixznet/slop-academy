@@ -51,7 +51,9 @@ def build_runtime(
     ollama = OllamaClient(settings.ollama_base_url, timeout=settings.embed_timeout_s)
     client = client or open_client(settings, create=create_store)
     store = VectorStore(client, settings.collection_name())
-    dense = dense or OllamaEncoder(ollama, settings.embed_model)
+    dense = dense or OllamaEncoder(
+        ollama, settings.ollama_tag(settings.embed_model), keep_alive=settings.ollama_keep_alive
+    )
     sparse = sparse or FastEmbedBM25()
     retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
     guardrails = Guardrails.from_settings(settings)
