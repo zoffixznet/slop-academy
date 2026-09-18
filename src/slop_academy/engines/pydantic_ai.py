@@ -33,8 +33,10 @@ from typing import TYPE_CHECKING, Any
 from pydantic_ai import (
     Agent,
     ModelRetry,
+    NativeOutput,
     RunContext,
     RunUsage,
+    ToolOutput,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
     UsageLimits,
@@ -57,6 +59,15 @@ _REQUEST_LIMIT = 12
 _TOOL_CALLS_LIMIT = 6
 
 
+# The shared system prompt talks about "the excerpts you are given"; here the excerpts only
+# arrive through the tool, and small models skip it unless told plainly.
+SEARCH_FIRST = (
+    "\nThe excerpts come from the search_docs tool. Always call search_docs first with a "
+    "focused query, and again with a different query if the results are thin. Only then "
+    "give your final answer."
+)
+
+
 @dataclass
 class Deps:
     """Dependency-injected state for one run: no globals, nothing read off `self`."""
@@ -73,8 +84,12 @@ def _build_agent(model: Any, guardrails: Guardrails, output_retries: int) -> Age
     agent: Agent[Deps, Answer] = Agent(
         model,
         deps_type=Deps,
-        output_type=Answer,  # default ToolOutput mode -- see module docstring
-        instructions=system_prompt(guardrails),
+        # ToolOutput first: the answer arrives as validated tool arguments. `str` is allowed
+        # too, because small local models often answer in prose after a tool result and
+        # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
+        # request). Prose is structured afterwards by a tool-free agent, see _structure().
+        output_type=[ToolOutput(Answer), str],
+        instructions=system_prompt(guardrails) + SEARCH_FIRST,
         retries={"output": output_retries},
     )
 
@@ -112,8 +127,13 @@ def _build_agent(model: Any, guardrails: Guardrails, output_retries: int) -> Age
         return format_context(this_call)
 
     @agent.output_validator
-    async def validate_output(ctx: RunContext[Deps], output: Answer) -> Answer:
+    async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
         deps = ctx.deps
+        if isinstance(output, str):
+            if deps.run.usage.tool_calls == 0:
+                deps.run.usage.retries += 1
+                raise ModelRetry("Call search_docs to retrieve documentation before answering.")
+            return output  # structured and checked in _structure()
         deps.last_valid = output
         if deps.run.usage.tool_calls == 0:
             deps.run.usage.retries += 1
@@ -138,6 +158,42 @@ class PydanticAIEngine(Engine):
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
         self.agent = _build_agent(self.model, self.rt.guardrails, self.settings.output_retries)
+        # No tools here, so Ollama enforces the Answer schema on the response.
+        self.structurer: Agent[None, Answer] = Agent(
+            self.model,
+            output_type=NativeOutput(Answer),
+            instructions=system_prompt(self.rt.guardrails),
+            retries={"output": 1},
+        )
+
+    def _structure(self, run: RunState, draft: str) -> EngineResult:
+        """Turn a prose draft into an Answer grounded in the retrieved chunks, with the same
+        bounded citation retry as the main agent."""
+        problems: list[str] = []
+        answer: Answer | None = None
+        for attempt in range(self.settings.output_retries + 1):
+            run.step("structure_answer")
+            if attempt:
+                run.usage.retries += 1
+            feedback = f"\n\n{retry_feedback(problems)}" if problems else ""
+            try:
+                out = self.structurer.run_sync(
+                    f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
+                    f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
+                    f"the documents above that support it.{feedback}"
+                )
+            except UnexpectedModelBehavior as exc:
+                problems = [str(exc)]
+                continue
+            run.usage.llm_calls += out.usage.requests
+            run.usage.add_tokens(out.usage.input_tokens, out.usage.output_tokens)
+            answer = out.output
+            problems = citation_problems(answer, run.retrieved)
+            if not problems:
+                break
+        if answer is None:
+            return run.schema_failure(problems)
+        return run.finish(answer)
 
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
@@ -174,4 +230,7 @@ class PydanticAIEngine(Engine):
 
         run.usage.llm_calls = result.usage.requests
         run.usage.add_tokens(result.usage.input_tokens, result.usage.output_tokens)
+        if isinstance(result.output, str):
+            with translate_errors(self.settings):
+                return self._structure(run, result.output)
         return run.finish(result.output)

@@ -292,11 +292,13 @@ class LangGraphEngine(Engine):
         return "blocked" if state.get("result") is not None else "ok"
 
     def _route_grade(self, state: GraphState) -> str:
-        if len(state.get("relevant", [])) >= 2:
+        relevant = len(state.get("relevant", []))
+        if relevant >= 2:
             return "generate"
         if state.get("rewrites", 0) < MAX_REWRITES:
             return "rewrite"
-        return "refuse"
+        # Out of rewrites: one relevant chunk is still worth answering from; none is not.
+        return "generate" if relevant else "refuse"
 
     def _route_validate(self, state: GraphState) -> str:
         if state.get("result") is not None:
