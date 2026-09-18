@@ -17,7 +17,7 @@ MODELFILES  := $(wildcard ollama/*.Modelfile)
 CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
-.PHONY: help deps install models models-cpu corpus ingest doctor ask study screener progress search \
+.PHONY: help deps install models models-cpu corpus ingest doctor vram ask study screener progress search \
         test smoke eval redteam compare lint fmt clean qdrant-up qdrant-down adk-web
 
 help: ## List every target
@@ -59,6 +59,9 @@ ingest: ## Chunk, embed and index the fetched docs (only changed docs are re-emb
 
 doctor: ## Check Ollama, models, vector store and data dir
 	$(SLOP) doctor
+
+vram: ## Estimate the models' VRAM and check it against SLOP_VRAM_BUDGET_MB
+	$(SLOP) vram
 
 ask: ## Ask one question: make ask Q="..." [ENGINE=chain]
 	@test -n "$(Q)" || { echo 'usage: make ask Q="your question" [ENGINE=chain]'; exit 2; }
