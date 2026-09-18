@@ -226,6 +226,13 @@ class PydanticAIEngine(Engine):
                     # Schema-valid but the model never fixed it (or never searched): let the
                     # output guard have the final say, same as every other engine.
                     return run.finish(deps.last_valid)
+                if not run.retrieved:
+                    # The model kept answering without searching; search on its behalf and
+                    # let the tool-free structuring agent answer from the excerpts.
+                    run.step("fallback_search")
+                    run.set_retrieved(self.rt.retriever.search(run.clean_question))
+                if run.retrieved:
+                    return self._structure(run, "(no draft: answer from the excerpts)")
                 return run.schema_failure([str(exc)])
 
         run.usage.llm_calls = result.usage.requests

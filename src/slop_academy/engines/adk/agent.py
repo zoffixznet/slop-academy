@@ -29,8 +29,8 @@ if TYPE_CHECKING:
     from .engine import ADKEngine
 
 TOOL_INSTRUCTION = (
-    "\nCall the search_docs tool at least once with a focused query before answering. "
-    "Call it again with a different query if the first results are not enough.\n"
+    "\nDocumentation excerpts retrieved for the question come with it. If they are not "
+    "enough, call the search_docs tool with a focused query before answering.\n"
 )
 
 
@@ -157,7 +157,7 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
 
 
 def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
-    """The 2.x graph: guard input, route, run the agent, validate, retry or finalize."""
+    """The 2.x graph: guard input, route, retrieve, run the agent, validate, retry or finalize."""
 
     def guard_input(ctx: Context, node_input: str) -> Event:
         run = engine.run
@@ -165,6 +165,15 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         if decision.blocked:
             return Event(route="blocked", output=decision.message)
         return Event(route="ok", output=run.clean_question)
+
+    def retrieve(ctx: Context, node_input: str) -> str:
+        # A deterministic function node: small local models often skip the search tool and
+        # refuse from an empty context, so the agent always starts with retrieved excerpts
+        # and keeps search_docs for follow-up searches.
+        run = engine.run
+        run.step("retrieve")
+        kept = run.set_retrieved(engine.rt.retriever.search(node_input))
+        return f"{format_context(kept)}\n\nQuestion: {node_input}"
 
     def refuse(ctx: Context, node_input: str) -> None:
         engine.final = engine.run.blocked(node_input)
@@ -202,7 +211,11 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
 
         run.usage.retries += 1
         run.step("agent_retry")
-        feedback = f"{run.clean_question}\n\n{retry_feedback(problems)}"
+        # Each agent visit is a fresh turn (no replayed history), so resend the excerpts.
+        feedback = (
+            f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
+            f"{retry_feedback(problems)}"
+        )
         return Event(route="retry", output=feedback)
 
     def finalize(ctx: Context) -> types.Content:
@@ -222,7 +235,8 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         name="slop_study_workflow",
         edges=[
             (START, guard_input),
-            (guard_input, {"blocked": refuse, "ok": agent}),
+            (guard_input, {"blocked": refuse, "ok": retrieve}),
+            (retrieve, agent),
             (refuse, finalize),
             (agent, validate),
             (validate, {"done": finalize, "retry": agent}),

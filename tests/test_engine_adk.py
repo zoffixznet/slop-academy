@@ -89,7 +89,14 @@ def test_workflow_trace_shows_the_node_path(runtime):
     result = engine(
         runtime, fc("search_docs", {"query": Q}), text(json.dumps(answer_json(c)))
     ).answer(Q)
-    assert result.trace == ["input_guard", "search_docs", "validate", "output_guard", "finalize"]
+    assert result.trace == [
+        "input_guard",
+        "retrieve",
+        "search_docs",
+        "validate",
+        "output_guard",
+        "finalize",
+    ]
 
 
 def test_validation_retry_loops_back_once_then_succeeds(runtime):
@@ -147,7 +154,11 @@ def test_before_tool_callback_rejects_bad_tool_argument(runtime):
     ]
     result = engine(runtime, *script).answer(Q)
     assert result.status == "refused"
-    assert result.retrieved == []  # the real search_docs (and rt.retriever) never ran
+    # Only the workflow's retrieve node searched; the rejected tool call never ran.
+    assert "search_docs" not in result.trace
+    assert [r.chunk.id for r in result.retrieved] == [
+        h.chunk.id for h in runtime.retriever.search(Q)
+    ]
     assert any(v.check == "length" and v.status == "block" for v in result.verdicts)
 
 

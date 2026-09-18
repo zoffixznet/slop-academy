@@ -186,6 +186,11 @@ class LCAgentEngine(Engine):
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
                 structured = result.get("structured_response")
+                if structured is None and not run.retrieved:
+                    # The model answered without searching at all (common with small local
+                    # models); search on its behalf so the structuring step has context.
+                    run.step("fallback_search")
+                    self._search_docs_tool(run)(run.clean_question)
                 if structured is None and run.retrieved:
                     structured = self._structure_prose(run, result["messages"])
                 if structured is None:
