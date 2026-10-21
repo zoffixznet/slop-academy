@@ -33,10 +33,13 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   docs, the field guide, and this repository's own code (chunked per function and class, cited
   as `path:line`), so "how does the langgraph engine decide to rewrite the query?" is answerable
   from the source.
-- **Mock screener**: `slop screener` asks recruiter-style and technical questions, weighted toward
-  your weakest topics, grades your typed answer against a rubric grounded in the docs, and records
-  progress. Sessions are checkpointed, so Ctrl-C and `--resume` pick up where you left off.
-  `slop progress` shows per-topic scores.
+- **Mock screener**: `slop screener` asks recruiter, technical, debugging (find the cause from a
+  symptom or trace), design (under stated constraints) and code-reading (a real function in this
+  repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
+  difficulty that follows each topic's level. It grades your typed answer against a rubric
+  grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
+  and `--resume` pick up where you left off. `slop progress` shows per-topic scores and levels.
+  Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):
   - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
   - `langgraph`: a LangGraph StateGraph doing corrective RAG (grade documents, rewrite the query,
@@ -150,8 +153,8 @@ server binds to localhost by default. `docs/field-guide/serving-layer.md` explai
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
-| `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
-| `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
+| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
+| `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
