@@ -66,3 +66,7 @@ for real with `uv run adk web <path to your web package>` and complete a session
 Make the topic-weighting and scoring behavior verifiably identical between the LangGraph and
 ADK versions: seed both with the same session id and scripted answers and diff the resulting
 `slop progress` output.
+
+---
+
+Solution notes: [solutions/07-adk-workflow-screener.md](solutions/07-adk-workflow-screener.md). Open them only after attempting the lab.
