@@ -8,6 +8,7 @@ straight from settings instead of from a test-injected fake model.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from google.adk import Agent
@@ -23,7 +24,13 @@ from ...citations import citation_problems
 from ...guardrails import checks
 from ...guardrails.policy import REFUSAL_BLOCKED
 from ...schemas import Answer
-from ..common import ANSWER_FORMAT_HINT, format_context, retry_feedback, system_prompt
+from ..common import (
+    ANSWER_FORMAT_HINT,
+    format_context,
+    retry_feedback,
+    strip_code_fence,
+    system_prompt,
+)
 
 if TYPE_CHECKING:
     from .engine import ADKEngine
@@ -43,16 +50,6 @@ def _response_text(response: LlmResponse) -> str:
     if response.partial or response.content is None or not response.content.parts:
         return ""
     return "".join(p.text for p in response.content.parts if p.text and not p.thought)
-
-
-def _strip_code_fence(text: str) -> str:
-    """Models sometimes wrap JSON in a markdown fence despite instructions; tolerate it."""
-    t = text.strip()
-    if t.startswith("```"):
-        t = t.split("\n", 1)[-1]
-        if t.endswith("```"):
-            t = t[:-3]
-    return t.strip()
 
 
 def build_agent(engine: ADKEngine, model: Any) -> Agent:
@@ -114,10 +111,32 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         run.step("tool_guard_blocked")
         return {"context": "(search rejected: the query is empty, too long, or looks unsafe)"}
 
+    return Agent(
+        name="slop_study_agent",
+        model=model,
+        instruction=_instruction(engine.rt.guardrails),
+        tools=[search_docs],
+        before_model_callback=before_model_callback,
+        before_tool_callback=before_tool_callback,
+        after_model_callback=after_model_guard(engine),
+        # output_schema is deliberately not set here. LiteLlm reports
+        # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
+        # but Ollama does not enforce a JSON schema while tools are in the request, so the
+        # schema would promise more than the model delivers. (A test fake can report the same
+        # capability by overriding BaseLlm.capabilities.) Prompting for the JSON shape
+        # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,
+        # the way the chain and pydantic-ai engines validate model output, gives a real
+        # guarantee with a bounded retry.
+    )
+
+
+def after_model_guard(engine: ADKEngine) -> Callable[[Context, LlmResponse], LlmResponse | None]:
+    """The after-model hook every agent of an engine gets: counts the model call and its
+    tokens, and replaces a response that leaks the system-prompt canary."""
+
     def after_model_callback(
         callback_context: Context, llm_response: LlmResponse
     ) -> LlmResponse | None:
-        """Output guard: counts the model call and scans for a leaked system-prompt canary."""
         run = engine.run
         run.usage.llm_calls += 1
         usage = llm_response.usage_metadata
@@ -135,28 +154,15 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         safe = json.dumps({"answer": REFUSAL_BLOCKED, "citations": [], "refused": True})
         return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=safe)]))
 
-    return Agent(
-        name="slop_study_agent",
-        model=model,
-        instruction=_instruction(engine.rt.guardrails),
-        tools=[search_docs],
-        before_model_callback=before_model_callback,
-        before_tool_callback=before_tool_callback,
-        after_model_callback=after_model_callback,
-        # output_schema is deliberately not set here. LiteLlm reports
-        # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
-        # but Ollama does not enforce a JSON schema while tools are in the request, so the
-        # schema would promise more than the model delivers. (A test fake can report the same
-        # capability by overriding BaseLlm.capabilities.) Prompting for the JSON shape
-        # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,
-        # the way the chain and pydantic-ai engines validate model output, gives a real
-        # guarantee with a bounded retry.
-    )
+    return after_model_callback
 
 
-def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
-    """The 2.x graph: guard input, route, retrieve, run the agent, validate, retry or finalize."""
+# The workflow nodes every ADK engine here starts and ends with. Each factory closes over
+# the engine, whose per-run state (`run`, `final`, ...) the nodes read and write; the inner
+# function's name is the node's name in the graph.
 
+
+def guard_input_node(engine: ADKEngine):
     def guard_input(ctx: Context, node_input: str) -> Event:
         engine.begin(node_input)
         run = engine.run
@@ -166,18 +172,21 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
             return Event(route="blocked", output=decision.message)
         return Event(route="ok", output=run.clean_question)
 
-    def retrieve(ctx: Context, node_input: str) -> str:
-        # A deterministic function node: small local models often skip the search tool and
-        # refuse from an empty context, so the agent always starts with retrieved excerpts
-        # and keeps search_docs for follow-up searches.
-        run = engine.run
-        run.step("retrieve")
-        kept = run.set_retrieved(engine.rt.retriever.search(node_input))
-        return f"{format_context(kept)}\n\nQuestion: {node_input}"
+    return guard_input
 
+
+def refuse_node(engine: ADKEngine):
     def refuse(ctx: Context, node_input: str) -> None:
         engine.final = engine.run.blocked(node_input)
         return None
+
+    return refuse
+
+
+def validate_node(engine: ADKEngine):
+    """Parses the agent's reply as an `Answer`, checks its citations against what the run
+    retrieved, and routes "done" or "retry" (with the excerpts and the problems as the
+    agent's next input)."""
 
     def validate(ctx: Context, node_input: str) -> Event:
         run = engine.run
@@ -187,7 +196,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
 
         run.step("validate")
         try:
-            answer: Answer | None = Answer.model_validate_json(_strip_code_fence(node_input))
+            answer: Answer | None = Answer.model_validate_json(strip_code_fence(node_input))
         except (ValidationError, ValueError) as exc:
             answer, problems = None, [f"output did not match the Answer schema ({str(exc)[:300]})"]
         else:
@@ -218,6 +227,10 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         )
         return Event(route="retry", output=feedback)
 
+    return validate
+
+
+def finalize_node(engine: ADKEngine):
     def finalize(ctx: Context) -> types.Content:
         run = engine.run
         run.step("finalize")
@@ -230,6 +243,25 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
             result.error if result else "no result"
         )
         return types.Content(role="model", parts=[types.Part(text=text)])
+
+    return finalize
+
+
+def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
+    """The 2.x graph: guard input, route, retrieve, run the agent, validate, retry or finalize."""
+    guard_input = guard_input_node(engine)
+    refuse = refuse_node(engine)
+    validate = validate_node(engine)
+    finalize = finalize_node(engine)
+
+    def retrieve(ctx: Context, node_input: str) -> str:
+        # A deterministic function node: small local models often skip the search tool and
+        # refuse from an empty context, so the agent always starts with retrieved excerpts
+        # and keeps search_docs for follow-up searches.
+        run = engine.run
+        run.step("retrieve")
+        kept = run.set_retrieved(engine.rt.retriever.search(node_input))
+        return f"{format_context(kept)}\n\nQuestion: {node_input}"
 
     return Workflow(
         name="slop_study_workflow",

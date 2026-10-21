@@ -113,6 +113,18 @@ def _merge_chunks(
     return merged
 
 
+def answer_prompt() -> ChatPromptTemplate:
+    """The generate node's prompt: system rules, the context and question, and the retry
+    feedback turns when validation sent the answer back."""
+    return ChatPromptTemplate.from_messages(
+        [
+            ("system", "{system}"),
+            ("human", "{context}\n\nQuestion: {question}"),
+            MessagesPlaceholder("feedback", optional=True),
+        ]
+    )
+
+
 @dataclass
 class RunContext:
     """Run-scoped dependencies, passed with `invoke(..., context=...)` and kept out of the
@@ -144,14 +156,7 @@ class LangGraphEngine(Engine):
             RewriteQuery, method="json_schema", include_raw=True
         )
 
-        answer_prompt = ChatPromptTemplate.from_messages(
-            [
-                ("system", "{system}"),
-                ("human", "{context}\n\nQuestion: {question}"),
-                MessagesPlaceholder("feedback", optional=True),
-            ]
-        )
-        self._generate_chain = answer_prompt | structured_answer
+        self._generate_chain = answer_prompt() | structured_answer
 
         grade_prompt = ChatPromptTemplate.from_messages(
             [("system", GRADE_SYSTEM_PROMPT), ("human", "{context}\n\nQuestion: {question}")]

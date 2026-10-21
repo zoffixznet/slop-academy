@@ -39,6 +39,8 @@ ENGINE_NOTES = {
     "pydantic-ai": "PydanticAI agent + tool",
     "adk": "Google ADK agent in a Workflow",
     "lc-agent": "LangChain create_agent + middleware",
+    "lg-multi": "LangGraph supervisor + Send workers",
+    "adk-multi": "Google ADK planner, workers, JoinNode",
 }
 NAV = [
     ("study", "/", "Study"),

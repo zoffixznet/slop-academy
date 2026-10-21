@@ -60,6 +60,16 @@ def user_prompt(question: str, chunks: list[RetrievedChunk]) -> str:
     return f"{format_context(chunks)}\n\nQuestion: {question}"
 
 
+def strip_code_fence(text: str) -> str:
+    """Models sometimes wrap JSON in a markdown fence despite instructions; tolerate it."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[-1]
+        if t.endswith("```"):
+            t = t[:-3]
+    return t.strip()
+
+
 def retry_feedback(problems: list[str]) -> str:
     return (
         "Your previous answer was rejected: "
