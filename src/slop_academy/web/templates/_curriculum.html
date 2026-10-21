@@ -46,7 +46,7 @@
           {% endfor %}
           </ul>
         </details>
-        {% elif lab.status != "not-started" %}
+        {% elif lab.status == "attempted" %}
         <p class="small muted">No experiments yet. Name a run after the lab to see it here: <code>slop eval run -x lab{{ lab.code }}-first-try</code></p>
         {% endif %}
         {% if lab.solution and lab.status != "not-started" %}<p class="small"><a href="/docs/{{ lab.solution }}">Reference solution notes</a></p>{% endif %}

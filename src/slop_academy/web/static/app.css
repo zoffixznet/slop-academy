@@ -249,6 +249,7 @@ details.case[open] summary { margin-bottom: .6rem; }
 .status-switch button + button { border-left: 2px solid var(--ink); }
 .status-switch button:hover { background: var(--wash); }
 .status-switch button[aria-pressed="true"] { background: var(--ink); color: #FFFFFF; }
+.status-switch button.not-started[aria-pressed="true"] { background: var(--wash); color: var(--ink); box-shadow: inset 0 -4px 0 var(--ink-2); }
 .status-switch button.attempted[aria-pressed="true"] { background: var(--marker); color: var(--ink); }
 .status-switch button.done[aria-pressed="true"] { background: var(--pass); color: #FFFFFF; }
 .status-switch button:focus-visible { outline: 3px solid var(--blue); outline-offset: -5px; }
