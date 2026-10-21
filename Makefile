@@ -123,17 +123,17 @@ adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
 	$(UV) run adk web --session_service_uri memory:// --artifact_service_uri memory:// \
 		src/slop_academy/engines/adk/web
 
-phoenix-up: ## Start Arize Phoenix in docker (UI and OTLP on http://localhost:6006; traces kept under the data dir)
+phoenix-up: ## Start Arize Phoenix in docker, bound to localhost (UI and OTLP on http://localhost:6006; traces kept under the data dir)
 	mkdir -p "$(PHOENIX_DIR)"
-	docker run -d --name slop-phoenix -p 6006:6006 -p 4317:4317 \
+	docker run -d --name slop-phoenix -p 127.0.0.1:6006:6006 -p 127.0.0.1:4317:4317 \
 		-e PHOENIX_WORKING_DIR=/mnt/data -v "$(PHOENIX_DIR):/mnt/data" $(PHOENIX_IMAGE)
-	@echo "Phoenix is starting at http://localhost:6006; set SLOP_TRACING=phoenix to send traces"
+	@echo "Phoenix is starting at http://localhost:6006 (localhost only); set SLOP_TRACING=phoenix to send traces"
 
 phoenix-down: ## Stop and remove the Phoenix docker container (traces stay under the data dir)
 	-docker rm -f slop-phoenix
 
-qdrant-up: ## Start a Qdrant server in docker (then set SLOP_QDRANT_URL=http://localhost:6333)
-	docker run -d --name slop-qdrant -p 6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1
+qdrant-up: ## Start a Qdrant server in docker, bound to localhost (then set SLOP_QDRANT_URL=http://localhost:6333)
+	docker run -d --name slop-qdrant -p 127.0.0.1:6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1
 
 qdrant-down: ## Stop and remove the Qdrant docker container
 	-docker rm -f slop-qdrant

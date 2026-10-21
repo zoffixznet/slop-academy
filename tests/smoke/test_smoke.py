@@ -142,3 +142,35 @@ def test_screener_scripted_session_with_resume(ingested, tmp_path):
     progress = slop_json(ingested, "progress", "--json")
     attempted = [t for t, s in progress["topics"].items() if s and s["attempts"]]
     assert attempted and progress["weak_spots"]
+
+
+def test_trace_reaches_phoenix(ingested):
+    """One real answer with SLOP_TRACING=phoenix, then the trace is looked up through
+    Phoenix's REST API. Skips unless a Phoenix server answers (`make phoenix-up`)."""
+    import time
+
+    settings = Settings()
+    base = settings.phoenix_url.rstrip("/")
+    try:
+        httpx.get(f"{base}/v1/projects", timeout=3).raise_for_status()
+    except Exception as exc:
+        pytest.skip(f"Phoenix is not reachable at {base}: {exc} (run `make phoenix-up`)")
+    project = "slop-academy-smoke"
+    env = {**ingested, "SLOP_TRACING": "phoenix", "SLOP_TRACE_PROJECT": project}
+    result = slop_json(env, "ask", "--json", "-e", "chain", "What is reciprocal rank fusion?")
+    trace_id = result["trace_id"]
+    assert trace_id and len(trace_id) == 32
+
+    spans: list[dict] = []
+    for _ in range(30):  # the exporter batches; Phoenix ingests asynchronously
+        res = httpx.get(f"{base}/v1/projects/{project}/spans", params={"limit": 500}, timeout=10)
+        if res.status_code == 200:
+            spans = [s for s in res.json()["data"] if s["context"]["trace_id"] == trace_id]
+            if any(s["name"] == "engine.answer" for s in spans):
+                break
+        time.sleep(1)
+    names = {s["name"] for s in spans}
+    assert "engine.answer" in names and "retrieval" in names and "guard.output" in names, names
+    assert any("RunnableSequence" in n or "ChatOllama" in n for n in names), names
+    run = next(s for s in spans if s["name"] == "engine.answer")
+    assert run["attributes"]["engine"] == "chain" and run["attributes"]["status"] == "answered"
