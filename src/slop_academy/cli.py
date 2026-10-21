@@ -399,6 +399,106 @@ def ask(
         raise typer.Exit(6)
 
 
+# --- explain ------------------------------------------------------------------------------
+
+
+def run_explain(spec: str, question: str | None, source: str):
+    from .explain import explain_code
+
+    vram_preflight()
+    return explain_code(settings(), spec, question, source)
+
+
+def render_explanation(exp, show_context: bool = False) -> None:
+    from rich.panel import Panel
+
+    from .text import tidy_fences
+
+    result = exp.result
+    color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
+        result.status
+    ]
+    body = tidy_fences(result.answer.answer) if result.answer else (result.error or "")
+    where = exp.target
+    if exp.symbol and exp.lines:
+        where += f" (L{exp.lines[0]}-L{exp.lines[1]})"
+    console.print(Panel(body, title=f"[{color}]{result.status}[/] {where}", title_align="left"))
+    if exp.stale:
+        console.print(
+            f"[yellow]note:[/] {exp.path} changed since the last ingest; related code comes "
+            f"from the index (`slop ingest -s {exp.source}` refreshes it)"
+        )
+    if exp.omitted:
+        console.print(f"[yellow]note:[/] too long to show whole; left out {', '.join(exp.omitted)}")
+    if exp.citations:
+        console.print("[bold]Sources[/]")
+        for i, c in enumerate(exp.citations, start=1):
+            role = f" [dim]({c.role})[/]" if c.role and c.role != "target" else ""
+            console.print(f" [{i}] [cyan]{c.locator}[/]{role}", highlight=False)
+            if c.quote:
+                console.print(f'     "{c.quote}"', markup=False, highlight=False)
+    for v in result.verdicts:
+        if v.status != "pass":
+            console.print(f"[yellow]guard[/] {v.stage}/{v.check}: {v.status} ({v.reason})")
+    if show_context:
+        console.print("[bold]Context[/]")
+        for entry in exp.context:
+            console.print(
+                f" [dim]{entry.role:<10}[/] [cyan]{entry.locator}[/] [dim]{entry.reason}[/]",
+                highlight=False,
+            )
+    u = result.usage
+    tokens = (
+        f", tokens in/out {u.input_tokens}/{u.output_tokens}" if u.input_tokens is not None else ""
+    )
+    console.print(
+        f"[dim]{len(exp.context)} excerpt(s), {u.llm_calls} LLM call(s), {u.retries} retries"
+        f"{tokens}, {u.latency_s:.1f}s[/]"
+    )
+
+
+@app.command(
+    epilog=examples(
+        "slop explain src/slop_academy/store/retriever.py:rrf_fuse",
+        "slop explain src/slop_academy/engines/chain.py:ChainEngine.answer "
+        '-q "When does it stop retrying?"',
+        "slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context",
+        "slop explain src/slop_academy/citations.py --json",
+    )
+)
+def explain(
+    target: Annotated[
+        str,
+        typer.Argument(
+            help="A file, path:symbol (Class.method for a method) or path:L10-L40.",
+        ),
+    ],
+    question: Annotated[
+        str | None,
+        typer.Option("--question", "-q", help="Ask something specific about the code."),
+    ] = None,
+    source: Annotated[
+        str, typer.Option("--source", "-s", help="Corpus source the file belongs to.")
+    ] = "repo",
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the explanation, context and result as JSON.")
+    ] = False,
+    show_context: Annotated[
+        bool, typer.Option("--context", help="List the excerpts the model saw, and why.")
+    ] = False,
+) -> None:
+    """Explain a piece of this repository's code, with path:Lx-Ly citations."""
+    if question is not None and not question.strip():
+        raise typer.BadParameter("the question is empty", param_hint="--question")
+    exp = run_explain(target, question.strip() if question else None, source)
+    if as_json:
+        print(exp.model_dump_json(indent=2))
+    else:
+        render_explanation(exp, show_context)
+    if exp.result.status == "error":
+        raise typer.Exit(6)
+
+
 # --- study REPL -------------------------------------------------------------------------
 
 STUDY_HELP = (

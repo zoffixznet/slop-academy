@@ -143,11 +143,16 @@ class VectorStore:
                 wait=True,
             )
 
-    def iter_payloads(self, fields: list[str]) -> Iterator[dict]:
+    def iter_payloads(self, fields: list[str], flt: models.Filter | None = None) -> Iterator[dict]:
         offset = None
         while True:
             points, offset = self.client.scroll(
-                self.collection, limit=512, offset=offset, with_payload=fields, with_vectors=False
+                self.collection,
+                limit=512,
+                offset=offset,
+                with_payload=fields,
+                with_vectors=False,
+                scroll_filter=flt,
             )
             for p in points:
                 yield p.payload or {}
@@ -165,8 +170,9 @@ class VectorStore:
         by_id = {chunk.id: chunk for chunk in (Chunk.model_validate(p.payload) for p in points)}
         return [by_id[c] for c in chunk_ids if c in by_id]
 
-    def all_chunks(self) -> list[Chunk]:
-        return [Chunk.model_validate(p) for p in self.iter_payloads(list(Chunk.model_fields))]
+    def all_chunks(self, flt: models.Filter | None = None) -> list[Chunk]:
+        """Every stored chunk, or those matching a payload filter."""
+        return [Chunk.model_validate(p) for p in self.iter_payloads(list(Chunk.model_fields), flt)]
 
     def dense_search(
         self, vector: list[float], limit: int, flt: models.Filter | None = None

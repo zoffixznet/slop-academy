@@ -214,3 +214,26 @@ def test_screener_debugging_design_and_code_reading_session(ingested, tmp_path):
     progress = slop_json(ingested, "progress", "--json")
     assert progress["levels"]["rag"] in ("basic", "intermediate", "advanced")
     assert sum(v["attempts"] for v in progress["styles"].values() if v) >= 3
+
+
+def test_explain_cites_code_lines(ingested):
+    # The fixture corpus's Python source plays the repository: same chunking, same lookup.
+    for _attempt in range(2):
+        exp = slop_json(
+            ingested,
+            "explain",
+            "--source",
+            "code",
+            "--json",
+            "ranking.py:rrf_fuse",
+            "--question",
+            "Why does a chunk found by both rankings end up first?",
+        )
+        if exp["result"]["status"] == "answered":
+            break
+    assert exp["result"]["status"] == "answered", exp["result"].get("error")
+    assert exp["path"] == "ranking.py" and exp["lines"]
+    assert any(e["role"] == "target" for e in exp["context"])
+    assert exp["citations"], exp["result"]["answer"]
+    for c in exp["citations"]:
+        assert c["locator"].startswith("ranking.py:L")
