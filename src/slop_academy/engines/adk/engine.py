@@ -7,20 +7,22 @@ the callback mechanism is genuinely exercised, not just the graph.
 
 from __future__ import annotations
 
-import asyncio
+from collections.abc import AsyncIterator, Iterator
 from typing import TYPE_CHECKING, Any
 
 from google.adk import Runner
 from google.adk.agents.invocation_context import LlmCallsLimitExceededError
-from google.adk.agents.run_config import RunConfig
+from google.adk.agents.run_config import RunConfig, StreamingMode
+from google.adk.events.event import Event
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from ...guardrails import checks
 from ...llm import adk_model, quiet_litellm, translate_errors
 from ...schemas import EngineResult
-from ..base import Engine
+from ..base import Engine, drain
 from ..common import RunState
+from ..streaming import AnswerTap, drive
 from .agent import build_agent, build_workflow
 
 if TYPE_CHECKING:
@@ -68,7 +70,11 @@ class ADKEngine(Engine):
         self.input_guard_ran = False
         self.canary_leak = False
 
-    def answer(self, question: str) -> EngineResult:
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
+        """`StreamingMode.SSE` makes the runner yield a partial event per model chunk, each
+        carrying that chunk's text, before the whole response; a function call arrives as a
+        whole event. The run's outcome is still collected on self.final by the workflow's
+        own nodes."""
         self.begin(question)
         if self._uses_litellm:
             quiet_litellm()
@@ -76,10 +82,21 @@ class ADKEngine(Engine):
         # The runner's input is recorded on the trace spans, so it gets the PII-redacted text
         # (the same text the input guard settles on); the guard node checks the original.
         self.answering = True
+        tap = AnswerTap()
         try:
             with translate_errors(self.settings):
                 try:
-                    asyncio.run(self._drive(checks.redact_pii(question)[0]))
+                    for event in drive(self._events(checks.redact_pii(question)[0])):
+                        if event.partial:
+                            for part in (event.content.parts if event.content else None) or []:
+                                if part.text and not part.thought and (text := tap.feed(part.text)):
+                                    yield self.run.token(text)
+                            continue
+                        tap = (
+                            AnswerTap()
+                        )  # a whole event ends the model turn; a retry starts afresh
+                        for call in event.get_function_calls():
+                            yield "step", call.name or "tool"
                 except LlmCallsLimitExceededError as exc:
                     self.final = self.run.failed(f"usage limit exceeded: {exc}")
         finally:
@@ -87,15 +104,18 @@ class ADKEngine(Engine):
 
         if self.final is None:
             raise RuntimeError("adk workflow finished without producing a result")
-        return self.final
+        yield "result", self.final
 
-    async def _drive(self, question: str) -> None:
+    def answer(self, question: str) -> EngineResult:
+        return drain(self.stream(question))
+
+    async def _events(self, question: str) -> AsyncIterator[Event]:
         session = await self.session_service.create_session(app_name=APP_NAME, user_id="study")
         message = types.Content(role="user", parts=[types.Part(text=question)])
-        async for _event in self.runner.run_async(
+        async for event in self.runner.run_async(
             user_id="study",
             session_id=session.id,
             new_message=message,
-            run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT),
+            run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT, streaming_mode=StreamingMode.SSE),
         ):
-            pass  # the run's outcome is collected on self.final by the workflow's own nodes
+            yield event

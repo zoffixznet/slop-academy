@@ -29,15 +29,25 @@ fallback search and for building the `EngineResult`, and a blocked input that ne
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from pydantic_ai import (
     Agent,
+    AgentRunResultEvent,
+    FunctionToolCallEvent,
     ModelRetry,
     NativeOutput,
+    PartDeltaEvent,
+    PartStartEvent,
     RunContext,
     RunUsage,
+    TextPart,
+    TextPartDelta,
+    ToolCallPart,
+    ToolCallPartDelta,
     ToolOutput,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
@@ -49,8 +59,9 @@ from ..citations import citation_problems
 from ..guardrails import checks
 from ..llm import pydantic_ai_model, translate_errors
 from ..schemas import Answer, EngineResult
-from .base import Engine
+from .base import Engine, drain
 from .common import RunState, format_context, retry_feedback, system_prompt
+from .streaming import AnswerTap, drive
 
 if TYPE_CHECKING:
     from ..guardrails.policy import Guardrails
@@ -169,6 +180,55 @@ def _build_agent(
     return agent
 
 
+async def _events(agent: Agent, prompt: str, **kwargs: Any) -> AsyncIterator[Any]:
+    """Every event of one agent run, ending with the `AgentRunResultEvent`. Unlike
+    `run_stream`, this runs the graph to completion: a tool call after some text is still
+    executed, and the output validator still gets its retries."""
+    async with agent.run_stream_events(prompt, **kwargs) as events:
+        async for event in events:
+            yield event
+
+
+class _Parts:
+    """Routes a run's part events to answer taps. A text part is the prose draft; a
+    `final_result` tool call carries the Answer as JSON arguments; a search call or a thought
+    is not answer text. Parts are numbered per model response, so a new response's part 0
+    replaces the last one's."""
+
+    def __init__(self) -> None:
+        self.names: dict[int, str] = {}
+        self.taps: dict[int, AnswerTap] = {}
+
+    def feed(self, event: Any) -> str:
+        if isinstance(event, PartStartEvent):
+            part = event.part
+            self.taps[event.index] = AnswerTap()
+            if isinstance(part, TextPart):
+                self.names[event.index] = ""
+                return self.taps[event.index].feed(part.content)
+            if isinstance(part, ToolCallPart):
+                self.names[event.index] = part.tool_name
+                return self._args(event.index, part.args)
+            self.names[event.index] = "-"
+        elif isinstance(event, PartDeltaEvent):
+            delta = event.delta
+            if isinstance(delta, TextPartDelta) and self.names.get(event.index) == "":
+                return self.taps[event.index].feed(delta.content_delta)
+            if isinstance(delta, ToolCallPartDelta):
+                if delta.tool_name_delta:
+                    self.names[event.index] = (
+                        self.names.get(event.index, "") + delta.tool_name_delta
+                    )
+                return self._args(event.index, delta.args_delta)
+        return ""
+
+    def _args(self, index: int, args: Any) -> str:
+        if self.names.get(index) != "final_result" or not args:
+            return ""
+        tap = self.taps.setdefault(index, AnswerTap())
+        return tap.feed(args if isinstance(args, str) else json.dumps(args))
+
+
 class PydanticAIEngine(Engine):
     name = "pydantic-ai"
     description = "PydanticAI: typed agent, search_docs tool, retry-on-bad-citation validator"
@@ -198,22 +258,29 @@ class PydanticAIEngine(Engine):
         with `NativeOutput` Ollama enforces the Answer schema on the response."""
         return NativeOutput(Answer)
 
-    def _structure(self, run: RunState, draft: str) -> EngineResult:
+    def _structure(self, run: RunState, draft: str) -> Iterator[tuple[str, Any]]:
         """Turn a prose draft into an Answer grounded in the retrieved chunks, with the same
-        bounded citation retry as the main agent."""
+        bounded citation retry as the main agent. The structured answer streams too: with
+        `NativeOutput` it arrives as one text part of JSON, which the tap reads."""
         problems: list[str] = []
         answer: Answer | None = None
         for attempt in range(self.settings.output_retries + 1):
-            run.step("structure_answer")
+            yield "step", run.step("structure_answer")
             if attempt:
                 run.usage.retries += 1
             feedback = f"\n\n{retry_feedback(problems)}" if problems else ""
+            prompt = (
+                f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
+                f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
+                f"the documents above that support it.{feedback}"
+            )
+            parts, out = _Parts(), None
             try:
-                out = self.structurer.run_sync(
-                    f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
-                    f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
-                    f"the documents above that support it.{feedback}"
-                )
+                for event in drive(_events(self.structurer, prompt)):
+                    if isinstance(event, AgentRunResultEvent):
+                        out = event.result
+                    elif text := parts.feed(event):
+                        yield run.token(text)
             except UnexpectedModelBehavior as exc:
                 problems = [str(exc)]
                 continue
@@ -227,47 +294,63 @@ class PydanticAIEngine(Engine):
             if not problems:
                 break
         if answer is None:
-            return run.schema_failure(problems)
-        return run.finish(answer)
+            yield "result", run.schema_failure(problems)
+            return
+        yield "result", run.finish(answer)
 
-    def answer(self, question: str) -> EngineResult:
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
         run = RunState(self.name, question, self.rt.guardrails)
-        # Input guard first, before agent.run(): it decides run.clean_question, the redacted
+        # Input guard first, before the agent runs: it decides run.clean_question, the redacted
         # text that both retrieval and the model see (see the module docstring for why this is
-        # not a capability hook). A blocked input never calls agent.run(), so zero LLM calls.
+        # not a capability hook). A blocked input never starts the agent, so zero LLM calls.
         decision = run.guard_input()
         if decision.blocked:
-            return run.blocked(decision.message)
+            yield "result", run.blocked(decision.message)
+            return
 
         deps = Deps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
         usage = RunUsage()
         limits = UsageLimits(request_limit=_REQUEST_LIMIT, tool_calls_limit=_TOOL_CALLS_LIMIT)
 
         with translate_errors(self.settings):
-            run.step("agent_run")
+            yield "step", run.step("agent_run")
+            parts, result = _Parts(), None
             try:
-                result = self.agent.run_sync(
-                    run.clean_question, deps=deps, usage=usage, usage_limits=limits
+                events = _events(
+                    self.agent, run.clean_question, deps=deps, usage=usage, usage_limits=limits
                 )
+                for event in drive(events):
+                    if isinstance(event, FunctionToolCallEvent):
+                        yield "step", event.part.tool_name
+                    elif isinstance(event, AgentRunResultEvent):
+                        result = event.result
+                    elif text := parts.feed(event):
+                        yield run.token(text)
             except UsageLimitExceeded as exc:
                 run.usage.llm_calls = usage.requests
                 run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
-                return run.failed(f"usage limit exceeded: {exc}")
+                yield "result", run.failed(f"usage limit exceeded: {exc}")
+                return
             except UnexpectedModelBehavior as exc:
                 run.usage.llm_calls = usage.requests
                 run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
                 if deps.last_valid is not None:
                     # Schema-valid but the model never fixed it (or never searched): let the
                     # output guard have the final say, same as every other engine.
-                    return run.finish(deps.last_valid)
+                    yield "result", run.finish(deps.last_valid)
+                    return
                 if not run.retrieved:
                     # The model kept answering without searching; search on its behalf and
                     # let the tool-free structuring agent answer from the excerpts.
-                    run.step("fallback_search")
+                    yield "step", run.step("fallback_search")
                     run.set_retrieved(self.rt.retriever.search(run.clean_question))
                 if run.retrieved:
-                    return self._structure(run, "(no draft: answer from the excerpts)")
-                return run.schema_failure([str(exc)])
+                    yield from self._structure(run, "(no draft: answer from the excerpts)")
+                    return
+                yield "result", run.schema_failure([str(exc)])
+                return
+        if result is None:
+            raise RuntimeError("pydantic-ai run finished without a result")
 
         run.usage.llm_calls = result.usage.requests
         run.usage.add_tokens(
@@ -276,5 +359,9 @@ class PydanticAIEngine(Engine):
         _note_prompts(run, result.all_messages())
         if isinstance(result.output, str):
             with translate_errors(self.settings):
-                return self._structure(run, result.output)
-        return run.finish(result.output)
+                yield from self._structure(run, result.output)
+            return
+        yield "result", run.finish(result.output)
+
+    def answer(self, question: str) -> EngineResult:
+        return drain(self.stream(question))

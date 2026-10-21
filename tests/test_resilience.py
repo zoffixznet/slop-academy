@@ -133,6 +133,8 @@ def test_llm_timeout_surfaces_as_llm_timeout(runtime):
         def _generate(self, *a, **k):
             raise httpx.ReadTimeout("timed out")
 
+        _stream = _generate  # the engines stream, so the timeout comes from here
+
     engine = build_engine("chain", runtime, model=SlowModel(responses=[]))
     with pytest.raises(LLMTimeout):
         engine.answer("How does interrupt and Command resume work in LangGraph?")

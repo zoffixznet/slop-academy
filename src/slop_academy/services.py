@@ -15,17 +15,35 @@ from .schemas import EngineResult
 
 
 def answer_question(
-    settings: Settings, engine: str, question: str, top_k: int | None = None
+    settings: Settings,
+    engine: str,
+    question: str,
+    top_k: int | None = None,
+    on_event: Callable[[str, Any], None] | None = None,
 ) -> EngineResult:
-    """Open the runtime, answer one question with one engine, close the runtime."""
-    from .engines.base import build_engine
+    """Open the runtime, answer one question with one engine, close the runtime.
+
+    With `on_event`, the engine's `stream()` is consumed instead of `answer()` and every
+    event before the result (`("token", text)`, `("step", name)`) is passed to it as it
+    happens; the result is the same either way."""
+    from .engines.base import build_engine, drain
     from .runtime import build_runtime
 
     if top_k:
         settings = settings.model_copy(update={"top_k": top_k})
     with build_runtime(settings) as rt:
         rt.store.require()
-        return build_engine(engine, rt).answer(question)
+        eng = build_engine(engine, rt)
+        if on_event is None:
+            return eng.answer(question)
+
+        def forward():
+            for event, payload in eng.stream(question):
+                if event != "result":
+                    on_event(event, payload)
+                yield event, payload
+
+        return drain(forward())
 
 
 def compare_question(

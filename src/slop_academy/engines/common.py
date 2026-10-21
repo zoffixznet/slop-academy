@@ -87,10 +87,17 @@ class RunState:
     top_dense: float = 0.0
     clean_question: str = ""
 
-    def step(self, name: str) -> None:
+    def step(self, name: str) -> str:
         self.trace.append(name)
         # Live progress for anything watching the log (the web app streams these).
         log_event(log, "engine.step", level=logging.DEBUG, engine=self.engine, step=name)
+        return name  # so a stream can `yield "step", run.step(...)` in one line
+
+    def token(self, text: str) -> tuple[str, str]:
+        """The `("token", text)` stream event, stamping the first token's time once per run."""
+        if self.usage.first_token_s is None:
+            self.usage.first_token_s = round(time.perf_counter() - self.started, 3)
+        return "token", text
 
     def record_tool_call(
         self,

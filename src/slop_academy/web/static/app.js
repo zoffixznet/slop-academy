@@ -34,7 +34,7 @@ function describe(e) {
 function follow(jobId, onEvent) {
   return new Promise((resolve) => {
     const es = new EventSource(`/api/jobs/${jobId}/events`);
-    const types = ["queued", "running", "cancelling", "warning", "engine", "column", "progress", "status"];
+    const types = ["queued", "running", "cancelling", "warning", "engine", "column", "progress", "token", "step", "status"];
     for (const t of types) {
       es.addEventListener(t, (msg) => {
         const data = JSON.parse(msg.data);
@@ -54,7 +54,14 @@ function progressView(container, jobId) {
   container.innerHTML = `<div class="sheet"><div class="answer-head"><span class="state cancelled" data-live-state>working</span><span class="spacer"></span><button class="btn quiet" type="button" data-cancel>Cancel</button></div><ol class="progress-log" data-log></ol></div>`;
   $("[data-cancel]", container).addEventListener("click", () => postJSON(`/api/jobs/${jobId}/cancel`, {}).catch(() => {}));
   const log = $("[data-log]", container);
+  let draft = null; // the answer as the model writes it; a new phase starts a new one
   return (e) => {
+    if (e.type === "token") {
+      if (!draft) { draft = document.createElement("li"); draft.className = "draft"; log.append(draft); }
+      draft.textContent += e.data.text;
+      return;
+    }
+    if (e.type === "step" || (e.type === "progress" && e.data.event === "engine.step")) draft = null;
     const text = describe(e);
     if (!text) return;
     const li = document.createElement("li");

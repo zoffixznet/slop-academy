@@ -164,39 +164,27 @@ def test_canary_leak_blocked(runtime):
 def test_prose_answer_is_structured_when_answer_tool_is_skipped(runtime):
     import json
 
-    from langchain_core.messages import AIMessage
-    from langchain_core.runnables import RunnableLambda
-
     chunk = runtime.retriever.search(Q)[0].chunk
-
-    class ProseModel(FakeToolCallingChat):
-        def with_structured_output(self, schema, **kwargs):
-            payload = {
-                "answer": "Resume with Command.",
-                "citations": [{"chunk_id": chunk.id, "quote": ""}],
-                "refused": False,
-            }
-            return RunnableLambda(
-                lambda _: {
-                    "raw": AIMessage(content=json.dumps(payload)),
-                    "parsed": schema.model_validate(payload),
-                    "parsing_error": None,
-                }
-            )
-
-    model = ProseModel(
+    payload = {
+        "answer": "Resume with Command.",
+        "citations": [{"chunk_id": chunk.id, "quote": ""}],
+        "refused": False,
+    }
+    model = FakeToolCallingChat(
         responses=[
             AIMessage(
                 content="",
                 tool_calls=[{"name": "search_docs", "args": {"query": Q}, "id": "t1"}],
             ),
             AIMessage(content="You resume the graph by invoking it with Command(resume=...)."),
+            AIMessage(content=json.dumps(payload)),  # the schema-bound structuring call
         ]
     )
     result = build_engine("lc-agent", runtime, model=model).answer(Q)
     assert result.status == "answered", result.error
     assert "structure_answer" in result.trace
     assert result.answer.citations[0].chunk_id == chunk.id
+    assert model.seen[-1][0].type == "system"  # the structuring call carries the system prompt
 
 
 def test_looping_model_is_stopped_by_the_call_limits(runtime):

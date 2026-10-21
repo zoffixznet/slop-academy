@@ -6,6 +6,7 @@ validation error back to the model as an extra message.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -15,8 +16,9 @@ from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrou
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
 from ..schemas import Answer, EngineResult
-from .base import Engine
+from .base import Engine, drain
 from .common import RunState, format_context, retry_feedback, system_prompt
+from .streaming import stream_structured
 
 
 class ChainEngine(Engine):
@@ -30,11 +32,6 @@ class ChainEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(self.settings.chat, self.settings)
-        # include_raw keeps parse errors as data instead of exceptions so they can be fed
-        # back on a retry.
-        structured = llm.with_structured_output(
-            Answer, method=self.structured_method, include_raw=True
-        )
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", "{system}"),
@@ -42,7 +39,18 @@ class ChainEngine(Engine):
                 MessagesPlaceholder("feedback", optional=True),
             ]
         )
-        self.generate: Runnable = prompt | structured
+        if self.structured_method == "json_schema":
+            # format=<schema>: Ollama constrains decoding to the Answer schema, which is what
+            # with_structured_output(method="json_schema") binds. The parse runs after the
+            # stream in stream_structured(), keeping a parse error as data for the retry; the
+            # structured runnable would do the same, but its parser cannot stream.
+            self.generate: Runnable = prompt | llm.bind(format=Answer.model_json_schema())
+        else:
+            # The other methods go through with_structured_output (include_raw keeps parse
+            # errors as data); its parser cannot stream, so the answer arrives whole.
+            self.generate = prompt | llm.with_structured_output(
+                Answer, method=self.structured_method, include_raw=True
+            )
         # retrieve -> context guard -> format. Kept as an LCEL pipeline so it can be
         # inspected, batched and streamed like any other runnable.
         self.prepare: Runnable = RunnablePassthrough.assign(
@@ -63,14 +71,15 @@ class ChainEngine(Engine):
         citations it cannot accept. Returns the answer unchanged by default."""
         return answer
 
-    def answer(self, question: str) -> EngineResult:
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
         run = RunState(self.name, question, self.rt.guardrails)
         decision = run.guard_input()
         if decision.blocked:
-            return run.blocked(decision.message)
+            yield "result", run.blocked(decision.message)
+            return
 
         with translate_errors(self.settings):
-            run.step("retrieve")
+            yield "step", run.step("retrieve")
             prepared = self.prepare.invoke({"question": run.clean_question, "run": run})
             inputs = {
                 "system": system_prompt(self.rt.guardrails),
@@ -82,22 +91,28 @@ class ChainEngine(Engine):
             # The last schema-valid answer, kept even when a later retry comes back malformed.
             last_valid: Answer | None = None
             for attempt in range(self.settings.output_retries + 1):
-                run.step("generate" if attempt == 0 else "generate_retry")
+                yield "step", run.step("generate" if attempt == 0 else "generate_retry")
                 if attempt:
                     run.usage.retries += 1
-                out = self.generate.invoke({**inputs, "feedback": feedback})
+                if self.structured_method == "json_schema":
+                    raw, parsed, err = yield from stream_structured(
+                        run, self.generate, {**inputs, "feedback": feedback}, Answer
+                    )
+                else:
+                    out = self.generate.invoke({**inputs, "feedback": feedback})
+                    raw, parsed, err = out.get("raw"), out.get("parsed"), out.get("parsing_error")
+                    if parsed is not None:
+                        yield run.token(parsed.answer)
                 run.usage.llm_calls += 1
-                raw = out.get("raw")
                 run.usage.add_tokens(*usage_from_langchain(raw))
-                parsed: Answer | None = out.get("parsed")
                 if parsed is None:
-                    err = out.get("parsing_error")
                     problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
                 else:
                     last_valid = parsed
                     problems = citation_problems(parsed, run.retrieved)
                     if not problems:
-                        return run.finish(self.revise(run, inputs, parsed))
+                        yield "result", run.finish(self.revise(run, inputs, parsed))
+                        return
                 feedback = [
                     *feedback,
                     raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
@@ -106,5 +121,9 @@ class ChainEngine(Engine):
         if last_valid is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            return run.finish(last_valid)
-        return run.schema_failure(problems)
+            yield "result", run.finish(last_valid)
+            return
+        yield "result", run.schema_failure(problems)
+
+    def answer(self, question: str) -> EngineResult:
+        return drain(self.stream(question))

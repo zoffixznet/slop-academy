@@ -8,6 +8,8 @@ it per call is cheap next to a model round trip.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Generator, Iterator
 from typing import Any
 
 from langchain.agents import create_agent
@@ -20,15 +22,22 @@ from langchain.agents.middleware import (
 )
 from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+)
 
 from ..citations import citation_problems
 from ..guardrails import checks
 from ..guardrails.policy import REFUSAL_BLOCKED, Guardrails
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
 from ..schemas import Answer, EngineResult, RetrievedChunk
-from .base import Engine
+from .base import Engine, drain
 from .common import RunState, format_context, retry_feedback, system_prompt
+from .streaming import AnswerTap, stream_structured
 
 # ChatOllama accepts create_agent's tool_choice="any" but ignores it (bind_tools does not
 # support tool_choice on Ollama), so the usual "force a tool call" mechanism is a no-op.
@@ -135,6 +144,41 @@ class GuardrailMiddleware(AgentMiddleware):
         return response
 
 
+class _TurnTaps:
+    """Answer taps for the messages of one agent turn: prose content and the arguments of the
+    `Answer` tool are answer text; a search call and the tool message with its results are
+    not. Each model response gets fresh taps, keyed on the message id the chunks share."""
+
+    def __init__(self) -> None:
+        self.message_id: str | None = None
+        self.text = AnswerTap()
+        self.args = AnswerTap()
+        self.tool = ""
+
+    def feed(self, message: BaseMessage) -> str:
+        if not isinstance(message, AIMessage):
+            return ""
+        if message.id != self.message_id:
+            self.message_id, self.text, self.args, self.tool = (
+                message.id,
+                AnswerTap(),
+                AnswerTap(),
+                "",
+            )
+        out = self.text.feed(message.content) if isinstance(message.content, str) else ""
+        if isinstance(message, AIMessageChunk):
+            for chunk in message.tool_call_chunks:
+                if chunk.get("name"):
+                    self.tool = chunk["name"]
+                if self.tool == "Answer" and chunk.get("args"):
+                    out += self.args.feed(chunk["args"])
+        else:  # a whole message, from a model that did not stream
+            for call in message.tool_calls:
+                if call["name"] == "Answer":
+                    out += self.args.feed(json.dumps(call["args"]))
+        return out
+
+
 class LCAgentEngine(Engine):
     name = "lc-agent"
     description = "LangChain 1.x create_agent with a retrieval tool and middleware"
@@ -187,7 +231,9 @@ class LCAgentEngine(Engine):
         uses the provider's native structured output instead. A subclass can switch."""
         return ToolStrategy(Answer)
 
-    def _structure_prose(self, run: RunState, messages: list[BaseMessage]) -> Answer | None:
+    def _structure_prose(
+        self, run: RunState, messages: list[BaseMessage]
+    ) -> Generator[tuple[str, Any], None, Answer | None]:
         """The agent answered in prose instead of calling the Answer tool. Small local models
         often do, and Ollama cannot force a tool call, so one schema-constrained call turns
         the draft into an Answer. It still goes through the same citation checks."""
@@ -195,27 +241,27 @@ class LCAgentEngine(Engine):
             (m.content for m in reversed(messages) if isinstance(m, AIMessage) and m.content),
             "",
         )
-        if not draft or not hasattr(self.model, "with_structured_output"):
+        if not draft:
             return None
-        run.step("structure_answer")
-        structurer = self.model.with_structured_output(
-            Answer, method="json_schema", include_raw=True
-        )
-        out = structurer.invoke(
-            [
-                SystemMessage(content=self._system_prompt),
-                HumanMessage(
-                    content=f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}"
-                    f"\n\nDraft answer:\n{draft}\n\nReturn the final answer as the Answer "
-                    "object, citing the ids of the documents above that support it."
-                ),
-            ]
-        )
+        yield "step", run.step("structure_answer")
+        structurer = self.model.bind(format=Answer.model_json_schema())
+        prompt = [
+            SystemMessage(content=self._system_prompt),
+            HumanMessage(
+                content=f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}"
+                f"\n\nDraft answer:\n{draft}\n\nReturn the final answer as the Answer "
+                "object, citing the ids of the documents above that support it."
+            ),
+        ]
+        raw, parsed, _error = yield from stream_structured(run, structurer, prompt, Answer)
         run.usage.llm_calls += 1
-        run.usage.add_tokens(*usage_from_langchain(out.get("raw")))
-        return out.get("parsed")
+        run.usage.add_tokens(*usage_from_langchain(raw))
+        return parsed
 
-    def answer(self, question: str) -> EngineResult:
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
+        """`create_agent` is a LangGraph graph, so `stream_mode="messages"` yields every token
+        of every model call (and each tool message) and `"values"` the state after each step;
+        the last value is what `invoke()` would have returned."""
         run = RunState(self.name, question, self.rt.guardrails)
         guard = GuardrailMiddleware(run, self.rt.guardrails)
         agent = self._build_agent(run, guard)
@@ -230,30 +276,44 @@ class LCAgentEngine(Engine):
             for attempt in range(self.settings.output_retries + 1):
                 if attempt:
                     run.usage.retries += 1
+                taps, result = _TurnTaps(), {}
                 try:
-                    result = agent.invoke({"messages": messages})
+                    for mode, data in agent.stream(
+                        {"messages": messages}, stream_mode=["messages", "values"]
+                    ):
+                        if mode == "values":
+                            result = data
+                        elif text := taps.feed(data[0]):
+                            yield run.token(text)
                 except ModelCallLimitExceededError as exc:
-                    return run.failed(f"usage limit exceeded: {exc}")
+                    yield "result", run.failed(f"usage limit exceeded: {exc}")
+                    return
                 if guard.blocked_message is not None:
-                    return run.blocked(guard.blocked_message)
-                run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
+                    yield "result", run.blocked(guard.blocked_message)
+                    return
+                yield "step", run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
                 structured = result.get("structured_response")
                 if structured is None and not run.retrieved:
                     # The model answered without searching at all (common with small local
                     # models); search on its behalf so the structuring step has context.
-                    run.step("fallback_search")
+                    yield "step", run.step("fallback_search")
                     self._search_docs_tool(run, by="engine")(run.clean_question)
                 if structured is None and run.retrieved:
-                    structured = self._structure_prose(run, result["messages"])
+                    structured = yield from self._structure_prose(run, result["messages"])
                 if structured is None:
                     problems = ["the agent finished without calling the Answer tool"]
                 else:
                     problems = citation_problems(structured, run.retrieved)
                 if not problems:
-                    return run.finish(structured)
+                    yield "result", run.finish(structured)
+                    return
                 messages = [*result["messages"], HumanMessage(content=retry_feedback(problems))]
         if structured is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            return run.finish(structured)
-        return run.schema_failure(problems)
+            yield "result", run.finish(structured)
+            return
+        yield "result", run.schema_failure(problems)
+
+    def answer(self, question: str) -> EngineResult:
+        return drain(self.stream(question))

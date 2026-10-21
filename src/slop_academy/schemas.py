@@ -93,6 +93,9 @@ class Usage(BaseModel):
     # them: what has to fit in the context window, where `input_tokens` is the run's sum.
     # None when no call reported its own count (a framework that only reports run totals).
     peak_input_tokens: int | None = None
+    # seconds from the start of the run to the first answer token leaving the model; None
+    # when nothing was generated (a blocked question) or the engine ran unstreamed
+    first_token_s: float | None = None
 
     def add_tokens(self, inp: int | None, out: int | None, calls: int = 1) -> None:
         """Add the counts of `calls` model calls. Only a single call's count says how big

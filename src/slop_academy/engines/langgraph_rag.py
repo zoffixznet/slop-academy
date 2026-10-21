@@ -18,6 +18,7 @@ chains through the closure over `self`.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
@@ -30,8 +31,9 @@ from pydantic import BaseModel, Field
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
 from ..schemas import Answer, EngineResult, RetrievedChunk
-from .base import Engine
+from .base import Engine, drain
 from .common import RunState, format_context, retry_feedback, system_prompt
+from .streaming import AnswerTap
 
 # Node names, also used as the mermaid diagram's node labels.
 INPUT_GUARD = "input_guard"
@@ -323,15 +325,42 @@ class LangGraphEngine(Engine):
 
     # -- entry point ------------------------------------------------------------------
 
-    def answer(self, question: str) -> EngineResult:
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
+        """Two stream modes on one connection: `messages` carries every token any node's
+        model call produces (LangGraph streams them out of `invoke()` through a callback,
+        so the nodes stay as they are), and `updates` carries each node's state change as
+        it finishes, which makes a rewrite loop or a generate retry visible live."""
         run = RunState(self.name, question, self.rt.guardrails)
+        tap = AnswerTap()
+        result: EngineResult | None = None
         with translate_errors(self.settings):
-            final_state: GraphState = self._graph.invoke(
+            for mode, data in self._graph.stream(
                 GraphState(),
                 config={"recursion_limit": RECURSION_LIMIT},
                 context=RunContext(run),
-            )
-        return final_state["result"]
+                stream_mode=["messages", "updates"],
+            ):
+                if mode == "messages":
+                    message, metadata = data
+                    # grade and rewrite produce their own small JSON objects; only the
+                    # generate node's output is answer text
+                    if metadata.get("langgraph_node") != GENERATE:
+                        continue
+                    if isinstance(message.content, str) and (text := tap.feed(message.content)):
+                        yield run.token(text)
+                    continue
+                for node, update in data.items():
+                    yield "step", node
+                    if node == GENERATE:
+                        tap = AnswerTap()  # a retry writes a fresh answer
+                    if update and update.get("result") is not None:
+                        result = update["result"]
+        if result is None:
+            raise RuntimeError("langgraph run finished without producing a result")
+        yield "result", result
+
+    def answer(self, question: str) -> EngineResult:
+        return drain(self.stream(question))
 
 
 def _build_graph(nodes: dict[str, Any], route_input, route_grade, route_validate) -> StateGraph:

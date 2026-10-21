@@ -110,6 +110,7 @@ def _summary_row(
             # against exactly that context (VectorStore.get_chunks).
             retrieved_ids=[r.chunk.id for r in result.retrieved],
             latency_s=result.usage.latency_s,
+            first_token_s=result.usage.first_token_s,
             llm_calls=result.usage.llm_calls,
             tool_calls=result.usage.tool_calls,
             retries=result.usage.retries,
@@ -151,6 +152,11 @@ def aggregate(
     ran = [r for r in rows if r["status"] != "crashed"]
     metrics = dict(sorted(metrics.items()))
     metrics["mean_latency_s"] = [r["latency_s"] for r in ran]
+    # Only cases that streamed a token have a first-token time: a blocked question never
+    # generates, and a run from before streaming has none at all.
+    metrics["mean_first_token_s"] = [
+        r["first_token_s"] for r in ran if r.get("first_token_s") is not None
+    ]
     metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
     metrics["mean_tool_calls"] = [r["tool_calls"] for r in ran]
     metrics["mean_retries"] = [r.get("retries", 0) for r in ran]

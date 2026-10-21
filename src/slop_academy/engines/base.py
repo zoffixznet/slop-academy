@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import functools
 import importlib
 import importlib.util
@@ -58,10 +60,14 @@ class Engine(ABC):
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        # Every engine's answer() runs inside one `engine.answer` span, so traces carry the
+        # Every engine run happens inside one `engine.answer` span, so traces carry the
         # engine, model, case id and outcome without each engine knowing about tracing.
+        # Whichever of answer() and stream() is called from outside opens it; answer()
+        # draining stream() does not nest a second one.
         if "answer" in cls.__dict__:
             cls.answer = _traced(_cached(cls.__dict__["answer"]))  # type: ignore[method-assign]
+        if "stream" in cls.__dict__:
+            cls.stream = _traced_stream(_cached_stream(cls.__dict__["stream"]))  # type: ignore[method-assign]
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
@@ -71,75 +77,171 @@ class Engine(ABC):
         `("result", EngineResult)`.
 
         The default yields only the final result, so every engine streams in the loosest
-        sense. An engine that overrides this can yield `("token", str)` for generated text and
+        sense. An engine that overrides this yields `("token", str)` for answer text and
         `("step", str)` for phase changes as they happen; consumers (the web app's job queue,
-        a CLI flag) treat anything but "result" as progress. Each framework has its own way to
-        get tokens out (LangChain's `stream`/`astream_events`, LangGraph stream modes,
-        PydanticAI's `run_stream`, ADK's `run_async` events); wiring those in is lab 16.
+        a CLI flag) treat anything but "result" as progress. The engines here do the work in
+        `stream()` with each framework's own streaming API and define `answer()` as
+        `drain(self.stream(question))`, so both views run the same code and the result is the
+        same object either way.
         """
         yield "result", self.answer(question)
+
+
+# Like the span: whichever of answer() and stream() is called from outside asks the cache,
+# and answer() draining stream() does not look up or store a second time.
+_in_cache: contextvars.ContextVar[bool] = contextvars.ContextVar("engine_cache", default=False)
+
+
+def _answer_cache(engine: Engine) -> AnswerCache | None:
+    if _in_cache.get():
+        return None
+    return getattr(engine.rt, "answer_cache", None)
+
+
+def _lookup(engine: Engine, cache: AnswerCache, question: str) -> EngineResult | None:
+    from ..schemas import Usage
+
+    started = time.perf_counter()
+    hit = cache.lookup(engine.name, question)
+    if hit is None:
+        return None
+    return hit.model_copy(
+        deep=True,
+        update={
+            "question": question,
+            "cache_hit": True,
+            "usage": Usage(latency_s=round(time.perf_counter() - started, 4)),
+            "trace": ["cache_hit", *hit.trace],
+            "trace_id": None,
+        },
+    )
 
 
 def _cached(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
     @functools.wraps(answer)
     def wrapper(self: Engine, question: str) -> EngineResult:
-        cache: AnswerCache | None = getattr(self.rt, "answer_cache", None)
+        cache = _answer_cache(self)
         if cache is None:
             return answer(self, question)
-        from ..schemas import Usage
-
-        started = time.perf_counter()
-        hit = cache.lookup(self.name, question)
-        if hit is not None:
-            return hit.model_copy(
-                deep=True,
-                update={
-                    "question": question,
-                    "cache_hit": True,
-                    "usage": Usage(latency_s=round(time.perf_counter() - started, 4)),
-                    "trace": ["cache_hit", *hit.trace],
-                    "trace_id": None,
-                },
-            )
-        result = answer(self, question)
+        token = _in_cache.set(True)
+        try:
+            hit = _lookup(self, cache, question)
+            if hit is not None:
+                return hit
+            result = answer(self, question)
+        finally:
+            _in_cache.reset(token)
         cache.store(self.name, question, result)
         return result
 
     return wrapper
 
 
-def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
-    @functools.wraps(answer)
-    def wrapper(self: Engine, question: str) -> EngineResult:
+def _cached_stream(stream: Callable[..., Iterator[tuple[str, Any]]]) -> Callable[..., Iterator]:
+    @functools.wraps(stream)
+    def wrapper(self: Engine, question: str) -> Iterator[tuple[str, Any]]:
+        cache = _answer_cache(self)
+        if cache is None:
+            yield from stream(self, question)
+            return
+        token = _in_cache.set(True)
+        result: EngineResult | None = None
+        try:
+            hit = _lookup(self, cache, question)
+            if hit is not None:
+                yield "step", "cache_hit"
+                yield "result", hit
+                return
+            for event, payload in stream(self, question):
+                if event == "result":
+                    result = payload
+                yield event, payload
+        finally:
+            _in_cache.reset(token)
+        if result is not None:
+            cache.store(self.name, question, result)
+
+    return wrapper
+
+
+def drain(events: Iterator[tuple[str, Any]]) -> EngineResult:
+    """Run a stream to its end and return its final result."""
+    result: EngineResult | None = None
+    for event, payload in events:
+        if event == "result":
+            result = payload
+    if result is None:
+        raise RuntimeError("the engine's stream ended without a result")
+    return result
+
+
+_in_span: contextvars.ContextVar[bool] = contextvars.ContextVar("engine_span", default=False)
+
+
+@contextlib.contextmanager
+def _engine_span(engine: Engine, question: str) -> Iterator[Any]:
+    """The run's `engine.answer` span, or None when one is already open for this run."""
+    if _in_span.get():
+        yield None
+        return
+    token = _in_span.set(True)
+    try:
         with tracing.span(
             "engine.answer",
-            engine=self.name,
-            model=self.settings.chat_model,
+            engine=engine.name,
+            model=engine.settings.chat_model,
             case_id=tracing.current_case_id(),
             question_chars=len(question),
         ) as span:
+            yield span
+    finally:
+        _in_span.reset(token)
+
+
+def _record(engine: Engine, span: Any, result: EngineResult, trace_id: str | None) -> None:
+    if result.model is None:
+        result.model = engine.settings.chat_model
+    if span is None:
+        return
+    tracing.set_attributes(
+        span,
+        status=result.status,
+        llm_calls=result.usage.llm_calls,
+        tool_calls=result.usage.tool_calls,
+        retries=result.usage.retries,
+        latency_s=result.usage.latency_s,
+        first_token_s=result.usage.first_token_s,
+        cache_hit=result.cache_hit,
+        answered_by=result.model,
+        citations=len(result.answer.citations) if result.answer else 0,
+        flagged=[f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"],
+        steps=result.trace,
+    )
+    if trace_id and result.trace_id is None:
+        result.trace_id = trace_id
+
+
+def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+    @functools.wraps(answer)
+    def wrapper(self: Engine, question: str) -> EngineResult:
+        with _engine_span(self, question) as span:
             trace_id = tracing.current_trace_id()
             result = answer(self, question)
-            if result.model is None:
-                result.model = self.settings.chat_model
-            tracing.set_attributes(
-                span,
-                status=result.status,
-                llm_calls=result.usage.llm_calls,
-                tool_calls=result.usage.tool_calls,
-                retries=result.usage.retries,
-                latency_s=result.usage.latency_s,
-                citations=len(result.answer.citations) if result.answer else 0,
-                cache_hit=result.cache_hit,
-                answered_by=result.model,
-                flagged=[
-                    f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
-                ],
-                steps=result.trace,
-            )
-            if trace_id and result.trace_id is None:
-                result.trace_id = trace_id
+            _record(self, span, result, trace_id)
             return result
+
+    return wrapper
+
+
+def _traced_stream(stream: Callable[..., Iterator[tuple[str, Any]]]) -> Callable[..., Iterator]:
+    @functools.wraps(stream)
+    def wrapper(self: Engine, question: str) -> Iterator[tuple[str, Any]]:
+        with _engine_span(self, question) as span:
+            trace_id = tracing.current_trace_id()
+            for event, payload in stream(self, question):
+                if event == "result":
+                    _record(self, span, payload, trace_id)
+                yield event, payload
 
     return wrapper
 

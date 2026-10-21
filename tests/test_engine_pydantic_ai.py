@@ -13,6 +13,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from fakes import streamed
 from slop_academy.engines.base import build_engine
 
 Q = "How do output validators work in PydanticAI?"
@@ -23,7 +24,9 @@ def top_chunk(runtime, q=Q):
 
 
 def engine(runtime, fn):
-    return build_engine("pydantic-ai", runtime, model=FunctionModel(fn))
+    return build_engine(
+        "pydantic-ai", runtime, model=FunctionModel(fn, stream_function=streamed(fn))
+    )
 
 
 def answer_args(chunk, text="An answer grounded in the docs.", quote=None, refused=False):

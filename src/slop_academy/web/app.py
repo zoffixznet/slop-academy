@@ -391,7 +391,19 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
 
         def run(job: Job) -> EngineResult:
             preflight(job, settings)
-            return services.answer_question(settings, body.engine, question, body.top_k)
+
+            def forward(event: str, payload: Any) -> None:
+                # Raising here unwinds the engine's stream, which closes the model request
+                # instead of letting a cancelled answer finish in the background.
+                job.check_cancelled()
+                if event == "token":
+                    job.emit("token", text=payload)
+                elif event == "step":
+                    job.emit("step", step=payload)
+
+            return services.answer_question(
+                settings, body.engine, question, body.top_k, on_event=forward
+            )
 
         job = jobs.submit("ask", f"{body.engine}: {question[:60]}", run)
         return job_json(job)

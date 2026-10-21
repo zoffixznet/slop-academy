@@ -18,7 +18,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import Field
 
-from fakes import answer_json
+from fakes import answer_json, pieces
 from slop_academy.engines.base import build_engine
 from slop_academy.engines.common import RunState
 
@@ -30,16 +30,26 @@ def top_chunk(runtime, q=Q):
 
 
 class ScriptedAdkModel(BaseLlm):
-    """Replays a fixed sequence of LlmResponses, one per generate_content_async call."""
+    """Replays a fixed sequence of LlmResponses, one per generate_content_async call. With
+    `partials`, a streamed text response arrives the way LiteLLM delivers it: one partial
+    response per chunk of text, then the whole response."""
 
     script: list[LlmResponse] = Field(default_factory=list)
     calls: int = 0
+    partials: bool = False
 
     async def generate_content_async(
         self, llm_request, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
         response = self.script[self.calls]
         self.calls += 1
+        parts = response.content.parts if response.content else []
+        if stream and self.partials and parts and parts[0].text:
+            for piece in pieces(parts[0].text):
+                yield LlmResponse(
+                    content=types.Content(role="model", parts=[types.Part(text=piece)]),
+                    partial=True,
+                )
         yield response
 
 
@@ -244,7 +254,12 @@ def test_workflow_runs_standalone_as_under_adk_web(runtime):
     c = top_chunk(runtime)
     eng = engine(runtime, fc("search_docs", {"query": Q}), text(json.dumps(answer_json(c))))
     assert eng.run is None
-    asyncio.run(eng._drive(Q))
+
+    async def drive():
+        async for _event in eng._events(Q):
+            pass
+
+    asyncio.run(drive())
     assert eng.final is not None and eng.final.status == "answered"
     assert eng.final.question == Q
 

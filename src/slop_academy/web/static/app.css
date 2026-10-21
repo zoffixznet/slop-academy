@@ -80,6 +80,8 @@ main { padding: 2rem clamp(1rem, 3vw, 2.75rem) 3rem; min-width: 0; max-width: 88
 .progress-log li { padding: .2rem 0 .2rem 1.1rem; position: relative; color: var(--ink); }
 .progress-log li::before { content: ""; position: absolute; left: 0; top: .72em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--line-2); }
 .progress-log li:last-child::before { background: var(--blue); }
+.progress-log li.draft { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 70ch; line-height: 1.55; }
+.progress-log li.draft::before { background: var(--blue); }
 .empty { border: 2px dashed var(--line-2); border-radius: var(--r-m); padding: 2rem 1.5rem; color: var(--ink-2); background: transparent; }
 .empty h2 { color: var(--ink); }
 

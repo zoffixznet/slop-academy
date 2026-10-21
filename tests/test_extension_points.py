@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from langgraph.store.memory import InMemoryStore
 
-from fakes import FakeStructuredChat, ai, answer_json
-from slop_academy.engines.base import build_engine
+from slop_academy.engines.base import Engine
+from slop_academy.engines.common import RunState
+from slop_academy.schemas import Answer, Citation
 from slop_academy.screener.session import ScreenerSession
 
 Q = "How does interrupt and Command resume work in LangGraph?"
@@ -28,31 +29,40 @@ def test_screener_graph_accepts_a_long_term_store(runtime):
         assert plain.graph.store is None
 
 
+class Unstreamed(Engine):
+    """An engine that only implements answer(): the base class streams it in the loosest sense."""
+
+    name = "unstreamed"
+
+    def answer(self, question):
+        run = RunState(self.name, question, self.rt.guardrails)
+        run.guard_input()
+        kept = run.set_retrieved(self.rt.retriever.search(run.clean_question))
+        top = kept[0].chunk
+        quote = " ".join(top.text.split()[:6])
+        citation = Citation(chunk_id=top.id, quote=quote)
+        return run.finish(Answer(answer="An answer.", citations=[citation], refused=False))
+
+
 def test_default_stream_yields_only_the_final_result(runtime):
     chunk = runtime.retriever.search(Q)[0].chunk
-    engine = build_engine(
-        "chain", runtime, model=FakeStructuredChat(responses=[ai(answer_json(chunk))])
-    )
-    events = list(engine.stream(Q))
+    events = list(Unstreamed(runtime).stream(Q))
     assert [e for e, _ in events] == ["result"]
     result = events[0][1]
     assert result.status == "answered" and result.answer.citations[0].chunk_id == chunk.id
+    assert result.usage.first_token_s is None  # nothing was streamed
 
 
 def test_an_engine_can_override_stream_with_tokens(runtime):
-    from slop_academy.engines.chain import ChainEngine
-
-    class Streaming(ChainEngine):
-        name = "chain-stream"
+    class Streaming(Unstreamed):
+        name = "streamed"
 
         def stream(self, question):
             for word in ("one", "two"):
                 yield "token", word
             yield "step", "output_guard"
-            yield "result", self.answer(question)
+            yield from super().stream(question)
 
-    chunk = runtime.retriever.search(Q)[0].chunk
-    engine = Streaming(runtime, model=FakeStructuredChat(responses=[ai(answer_json(chunk))]))
-    events = list(engine.stream(Q))
+    events = list(Streaming(runtime).stream(Q))
     assert events[:3] == [("token", "one"), ("token", "two"), ("step", "output_guard")]
-    assert events[-1][0] == "result" and events[-1][1].engine == "chain-stream"
+    assert events[-1][0] == "result" and events[-1][1].engine == "streamed"

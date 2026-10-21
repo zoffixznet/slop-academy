@@ -10,7 +10,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from fakes import FakeStructuredChat, ai, answer_json
+from fakes import FakeStructuredChat, ai, answer_json, streamed
 from slop_academy import tracing
 from slop_academy.config import Settings
 from slop_academy.engines.base import build_engine
@@ -57,7 +57,7 @@ def fake_for(engine: str, runtime):
             return ModelResponse(parts=[ToolCallPart(tool_name="search_docs", args={"query": Q})])
         return ModelResponse(parts=[ToolCallPart(tool_name="final_result", args=answer_args(c))])
 
-    return FunctionModel(fn)
+    return FunctionModel(fn, stream_function=streamed(fn))
 
 
 # What each framework's own instrumentation contributes, by a span name it is known to emit.

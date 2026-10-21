@@ -42,12 +42,19 @@ REDTEAM_COLUMNS = [
 ]
 COST_COLUMNS = [
     ("mean_latency_s", "latency s", "down"),
+    ("mean_first_token_s", "first token s", "down"),
     ("mean_llm_calls", "LLM calls", "down"),
     ("errored", "errors", "down"),
 ]
 LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} | {"mean_retries"}
 # Metrics kept out of the baseline: they depend on the hardware, not the code.
-COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retries")
+COST_KEYS = (
+    "mean_latency_s",
+    "mean_first_token_s",
+    "mean_llm_calls",
+    "mean_tool_calls",
+    "mean_retries",
+)
 # Only used for a baseline recorded without per-case values and a run without intervals.
 REGRESSION_TOLERANCE = 0.10
 # Scored by the LLM judge, so a baseline recorded under another judge is not comparable.
@@ -414,7 +421,7 @@ def diff_results(
     keys = sorted(
         set(metric_keys(a))
         | set(metric_keys(b))
-        | {"mean_latency_s", "mean_llm_calls"}
+        | {"mean_latency_s", "mean_first_token_s", "mean_llm_calls"}
         | ({"mean_retries"} & set(a["summary"]) & set(b["summary"]))
     )
     metrics = []

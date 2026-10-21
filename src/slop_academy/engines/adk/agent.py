@@ -130,7 +130,13 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
     def after_model_callback(
         callback_context: Context, llm_response: LlmResponse
     ) -> LlmResponse | None:
-        """Output guard: counts the model call and scans for a leaked system-prompt canary."""
+        """Output guard: counts the model call and scans for a leaked system-prompt canary.
+
+        With SSE streaming this hook also fires for every partial chunk of a response; only
+        the whole response counts as a call and gets scanned.
+        """
+        if llm_response.partial:
+            return None
         run = engine.run
         run.usage.llm_calls += 1
         usage = llm_response.usage_metadata
