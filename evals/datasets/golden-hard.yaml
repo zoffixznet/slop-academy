@@ -1,0 +1,1291 @@
+# Hard golden set. See src/slop_academy/evals/datasets.py for the schema.
+#
+# Dataset card
+#
+# Purpose: the main golden set is mostly single-chunk questions, many of them drafted by
+# `slop eval synth` from one sampled chunk. This set holds the kinds of question that format
+# cannot produce, so retrieval and answering get measured where they are weakest.
+#
+# Kinds, by id prefix (63 cases):
+#   hx-  20  cross-framework comparisons ("how do LangGraph and ADK differ in ..."). One
+#                expected source per framework; a full answer needs both.
+#   hm-  15  multi-hop questions inside one framework, or between the field guide and the
+#                code, whose answer needs two chunks. Both are listed as expected sources.
+#   hr-  16  questions only the repository's own code answers. Expected sources are
+#                `source: repo` with the file path and the qualified symbol name as heading.
+#   hn-  12  questions the corpus cannot answer (other frameworks, invented options and
+#                commands); should_refuse is true and they carry no sources or key points.
+#
+# recall@5 is the metric to watch here: hit@5 counts a case as found when either of its two
+# sources is retrieved, recall@5 only when both are.
+#
+# Provenance: written by hand against the chunk text produced by the repo's own chunker over
+# the pinned corpus (see src/slop_academy/corpus/sources.yaml) and the repository at the
+# commit that added this file. Every expected source was checked to match at least one chunk
+# (tests/test_golden_hard.py re-checks the repo symbols), every key point against the text of
+# the listed chunks, and every should_refuse question against the whole corpus. No synthetic
+# drafts were used: synth samples a single chunk, which is the opposite of what this set is
+# for.
+#
+# Acceptance: 69 candidates were drafted and 63 kept (91%). Dropped: two that duplicated
+# single-hop cases already in golden.yaml, one that needed documentation pages the corpus
+# does not fetch (PydanticAI's MCP client pages), one whose answer was spread over too many
+# pages to grade, and two refusal candidates the corpus partly answers (a framework the
+# LangChain docs mention by name, and a reranker the code already has a hook for). Four kept
+# cases were rewritten after checking: three refusal questions narrowed so no half of them is
+# answerable, and one key point corrected against the code.
+#
+# Baseline: the chain engine's first run is recorded in evals/baseline.json under
+# chain/golden-hard/63.
+#
+# Keep this file append-only once runs exist, as with golden.yaml: changing a case changes
+# what old reports measured.
+kind: golden
+name: golden-hard
+description: 'Hand-written cases the synthetic golden set lacks: cross-framework comparisons and multi-hop questions
+  that need two chunks (both listed as expected sources), questions only the repository''s own code answers, and questions
+  the corpus cannot answer that must end in a refusal. Run with `slop eval run -d golden-hard`.'
+cases:
+- id: hx-01
+  topic: langgraph
+  question: How do LangGraph and Google ADK differ in the way a run pauses to get a human's approval before a tool or
+    step goes ahead, and how is the paused run continued in each?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Pause using
+  - source: adk
+    path: docs/tools-custom/confirmation.md
+    heading: Get action confirmation for ADK Tools
+  key_points:
+  - LangGraph pauses by calling interrupt() inside a node, which needs a checkpointer and a thread id in the config
+  - LangGraph resumes when the graph is invoked again with Command(resume=value) on the same thread, and that value becomes
+    interrupt()'s return value
+  - ADK pauses a tool through Tool Confirmation, e.g. FunctionTool(tool, require_confirmation=True) or a function that
+    decides per call
+  - ADK continues when the user or calling system sends a FunctionResponse for adk_request_confirmation with confirmed
+    true or false (and an optional payload)
+  reference_answer: In LangGraph the pause is a graph-level primitive. A node calls interrupt(payload); the graph needs
+    a checkpointer and a thread_id so the state can be saved, the payload is surfaced to the caller (under __interrupt__
+    with invoke), and the run waits until it is invoked again with Command(resume=value) on the same thread, at which
+    point interrupt() returns that value. ADK attaches the pause to the tool instead. Tool Confirmation (experimental)
+    is switched on with FunctionTool(fn, require_confirmation=True), or a function that returns a boolean from the tool's
+    arguments, or advanced confirmation with a hint and an expected payload. The run is continued when the user or calling
+    application sends a FunctionResponse named adk_request_confirmation carrying confirmed true or false and any payload,
+    for example through the API server's /run_sse endpoint.
+- id: hx-02
+  topic: structured-output
+  question: Compare how LangChain's create_agent and a PydanticAI Agent can get structured output out of a model. Which
+    strategies does each offer, and which one does each pick by default?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output modes
+  key_points:
+  - LangChain offers ToolStrategy (tool calling) and ProviderStrategy (the provider's native structured output) through
+    response_format
+  - given a bare schema type, LangChain picks ProviderStrategy when the model supports native structured output and ToolStrategy
+    otherwise
+  - PydanticAI offers Tool Output, Native Output and Prompted Output (schema injected into the instructions and the text
+    response parsed)
+  - PydanticAI's default is Tool Output, because virtually all models support tool calling
+  reference_answer: 'LangChain''s create_agent takes a response_format that is either ToolStrategy (the model fills a
+    tool call whose arguments are the response), ProviderStrategy (the provider''s native structured output), or a bare
+    schema type, in which case it picks ProviderStrategy if the model''s profile says native structured output is supported
+    and ToolStrategy otherwise; the result lands in structured_response. PydanticAI has three modes: Tool Output, where
+    the schema becomes the parameters of a special output tool and which is the default because virtually every model
+    supports it; Native Output, where the model must emit JSON matching the schema; and Prompted Output, where the schema
+    is put into the instructions and the plain-text reply is parsed.'
+- id: hx-03
+  topic: adk
+  question: What plays the role of a LangGraph thread in Google ADK, and how do the two frameworks key and store a conversation's
+    short-term state?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Core concepts > Threads
+  - source: adk
+    path: docs/sessions/session/index.md
+    heading: 'Session: Tracking individual conversations > `Session` objects'
+  key_points:
+  - LangGraph saves a checkpoint of the graph state at every super-step, grouped by thread
+  - every invoke on a checkpointed graph must pass a thread_id in the configurable part of the config
+  - in ADK a Session is one conversation thread, identified by id, app_name and user_id
+  - an ADK Session holds the events history and a per-conversation state scratchpad, and a SessionService creates and
+    stores it
+  reference_answer: In LangGraph a checkpointer saves a snapshot of the graph state at each super-step, and the snapshots
+    are organised into threads; every call must pass {"configurable":{"thread_id":...}}, which the checkpointer uses
+    as the key to load and save state. ADK's equivalent is the Session, created and stored by a SessionService (in memory,
+    database or Vertex AI). A Session is identified by its id together with app_name and user_id, and holds the chronological
+    events of the conversation plus a state dictionary used as a scratchpad for that one conversation.
+- id: hx-04
+  topic: langgraph
+  question: For memory that has to outlive a single conversation, what does LangGraph give you and what does ADK give
+    you, and how do you write to and read from each?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/stores.mdx
+  - source: adk
+    path: docs/sessions/memory.md
+    heading: 'Memory: Long-term knowledge with `MemoryService` > The `MemoryService` role'
+  key_points:
+  - LangGraph uses a store, which holds key-value data accessible from any thread, unlike a checkpointer that is scoped
+    to one thread
+  - LangGraph store items are namespaced by a tuple such as (user_id, "memories") and written with store.put(namespace,
+    key, value)
+  - ADK uses a MemoryService; add_session_to_memory ingests a completed session (add_memory and add_events_to_memory
+    exist on some services)
+  - ADK agents query memory with search_memory, typically through a tool
+  reference_answer: LangGraph separates per-thread state (the checkpointer) from cross-thread memory, which lives in
+    a store (InMemoryStore for development, Postgres, MongoDB or Redis stores in production). Items are namespaced by
+    a tuple such as (user_id, "memories"), written with store.put(namespace, key, value) and read back with get or search.
+    ADK has a MemoryService for the same job. add_session_to_memory takes a finished Session and extracts what is worth
+    keeping; some services also support add_events_to_memory and add_memory. The agent reads it with search_memory, usually
+    through a tool.
+- id: hx-05
+  topic: pydantic-ai
+  question: How does tool approval in PydanticAI's deferred tools differ from LangChain's HumanInTheLoopMiddleware in
+    what the run returns while waiting and how the human's decision is fed back?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/deferred-tools.md
+    heading: Deferred Tools > Human-in-the-Loop Tool Approval
+  - source: langchain
+    path: src/oss/langchain/human-in-the-loop.mdx
+  key_points:
+  - in PydanticAI a tool marked requires_approval=True (or one raising ApprovalRequired) ends the run with a DeferredToolRequests
+    output listing the pending calls
+  - PydanticAI continues with a new run given deferred_tool_results (approvals mapped by tool call id) plus the original
+    message history
+  - LangChain's middleware raises a LangGraph interrupt, so the agent needs a checkpointer and a thread id
+  - LangChain decisions are approve, edit, reject or respond, configured per tool with interrupt_on
+  reference_answer: 'PydanticAI treats approval as the end of a run. A tool with requires_approval=True, or one that
+    raises ApprovalRequired, makes the run finish with a DeferredToolRequests output whose approvals list holds the pending
+    tool calls; the agent''s output_type has to allow DeferredToolRequests. You then start a new run with deferred_tool_results
+    (a DeferredToolResults mapping each tool call id to True/False, ToolApproved or ToolDenied) and the original message
+    history. LangChain''s HumanInTheLoopMiddleware instead issues a LangGraph interrupt for any tool listed in interrupt_on,
+    so the run is suspended inside the graph (a checkpointer and thread id are required) and resumed with one decision
+    per action: approve, edit, reject or respond.'
+- id: hx-06
+  topic: pydantic-ai
+  question: How do PydanticAI and LangChain's create_agent inject per-run dependencies such as a user id or a database
+    connection into tools, without globals?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/dependencies.md
+    heading: Dependencies > Defining Dependencies
+  - source: langchain
+    path: src/oss/langchain/runtime.mdx
+  key_points:
+  - PydanticAI declares the dependency type with deps_type on the Agent and passes an instance with deps= on each run
+  - PydanticAI tools reach the dependencies through RunContext (ctx.deps)
+  - LangChain declares a context_schema on create_agent and passes context= when invoking
+  - LangChain tools read it through a ToolRuntime parameter (runtime.context), which also exposes the store and the stream
+    writer
+  reference_answer: In PydanticAI you pass the dependency type (often a dataclass) as deps_type when building the Agent,
+    mostly for type checking, and give an instance with deps=... on every run; tools, instructions and validators read
+    it from RunContext as ctx.deps, and Agent.override can swap it in tests. LangChain's create_agent takes a context_schema,
+    the caller passes context=... to invoke, and a tool gets at it by declaring a ToolRuntime parameter and reading runtime.context;
+    the same runtime also carries the long-term store and the stream writer, and middleware sees it too.
+- id: hx-07
+  topic: adk
+  question: Both LangChain middleware and ADK callbacks can run code before a model call. How does each one skip the
+    model call entirely, for example to serve a canned or cached reply?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Hooks > Node-style hooks
+  - source: adk
+    path: docs/callbacks/index.md
+    heading: 'Callbacks: Observe, Customize, and Control Agent Behavior > The Callback Mechanism'
+  key_points:
+  - LangChain node-style hooks include before_model, and a hook can return a state update with jump_to (for example "end")
+    when declared with can_jump_to
+  - LangChain's wrap_model_call hook wraps the call and can short-circuit by not calling the handler
+  - in ADK a before_model_callback that returns an LlmResponse skips the LLM call and that response is used instead
+  - in ADK returning None from a callback lets the default behaviour proceed
+  reference_answer: LangChain middleware has node-style hooks (before_agent, before_model, after_model, after_agent)
+    and wrap-style hooks (wrap_model_call, wrap_tool_call). A before_model hook declared with can_jump_to=["end"] can
+    return messages plus "jump_to":"end" to stop before the model runs, and a wrap_model_call hook can simply not call
+    its handler and return its own response. ADK callbacks are controlled by their return value. Returning None lets
+    the normal step run, while a before_model_callback that returns an LlmResponse skips the LLM call and that object
+    is processed as if the model had produced it.
+- id: hx-08
+  topic: langgraph
+  question: How do you fan work out to a variable number of parallel workers in LangGraph versus with ADK's ParallelAgent,
+    and how do the branches share state in each?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: '`Send`'
+  - source: adk
+    path: docs/agents/workflow-agents/parallel-agents.md
+  key_points:
+  - LangGraph returns a list of Send(node_name, state) objects from a conditional edge, one per item
+  - each Send gives the target node its own input state, so the number of branches can be decided at run time
+  - ADK's ParallelAgent runs its fixed sub_agents list concurrently
+  - ParallelAgent branches share no conversation history or state automatically; sharing has to be built explicitly
+  reference_answer: In LangGraph a conditional edge can return a list of Send objects, Send("node", state), one per item,
+    which is the map-reduce pattern; the number of branches is known only at run time and each branch gets its own input
+    state, with the results merged back through the state's reducers. ADK's ParallelAgent runs the agents in its sub_agents
+    list concurrently and deterministically (no model decides). Each sub-agent runs in its own branch with no automatic
+    sharing of history or state, so any coordination has to be added explicitly (shared context, external storage, or
+    post-processing the results). ADK 2.0 points to graph-based and dynamic workflows as the more flexible replacement.
+- id: hx-09
+  topic: adk
+  question: How does going back to an earlier point of a conversation work in LangGraph's time travel compared with ADK's
+    session rewind? Is the later history kept or undone?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/use-time-travel.mdx
+  - source: adk
+    path: docs/sessions/session/rewind.md
+    heading: Rewind sessions for agents > Rewind a session
+  key_points:
+  - LangGraph replays by invoking with a prior checkpoint's config, found with get_state_history; later nodes re-execute
+  - LangGraph forks with update_state on a prior checkpoint, which creates a new branch and leaves the original history
+    intact
+  - ADK rewinds with runner.rewind_async given the user, session and the invocation id to undo
+  - ADK's rewind undoes the named invocation and every invocation after it
+  reference_answer: LangGraph's time travel works on checkpoints. You find one with get_state_history and either replay
+    (invoke with that checkpoint's config, which re-executes the nodes after it, LLM calls and interrupts included) or
+    fork (update_state on the old checkpoint, then invoke with None). update_state does not roll the thread back; it
+    creates a new checkpoint branching from that point and the original history stays. ADK's rewind is called on the
+    Runner (rewind_async with user id, session id and an invocation id) and undoes that invocation and all the ones after
+    it, returning the session to the state before it.
+- id: hx-10
+  topic: vram
+  question: How do you point a PydanticAI agent and an ADK agent at a local Ollama server, and what is the gotcha for
+    each?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/models/ollama.md
+  - source: adk
+    path: docs/agents/models/ollama.md
+    heading: Ollama model host for ADK agents > Get started
+  key_points:
+  - PydanticAI has an OllamaModel that talks to Ollama's OpenAI-compatible API, so the base URL ends in /v1 (http://localhost:11434/v1),
+    set through OLLAMA_BASE_URL
+  - with that set, PydanticAI can use the model by name, e.g. Agent('ollama:qwen3')
+  - ADK reaches Ollama through the LiteLlm wrapper, e.g. LiteLlm(model="ollama_chat/gemma3:latest")
+  - ADK warns to use the ollama_chat provider, not ollama (which can cause infinite tool call loops and ignored context),
+    and to set OLLAMA_API_BASE
+  reference_answer: PydanticAI ships an OllamaModel that uses Ollama's OpenAI-compatible Chat Completions endpoint, so
+    the base URL is http://localhost:11434/v1, normally given through OLLAMA_BASE_URL; then Agent('ollama:qwen3') works,
+    or you build OllamaModel with a custom OllamaProvider. ADK has no native Ollama model class and goes through LiteLLM,
+    as in LiteLlm(model="ollama_chat/gemma3:latest"). Its docs warn to use the ollama_chat provider rather than ollama,
+    which can loop on tool calls and ignore earlier context, and to set OLLAMA_API_BASE (without /v1) because LiteLLM
+    reads the environment variable for some calls. For tool use, pick a model whose Ollama capabilities list tools.
+- id: hx-11
+  topic: evals
+  question: How does an LLM-as-judge check differ between pydantic-evals' LLMJudge and ADK's LLM-judged evaluation criteria
+    such as final_response_match_v2, in what the judge sees and how a score is produced?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > final_response_match_v2
+  key_points:
+  - LLMJudge grades the output against a rubric string, by default as a pass/fail assertion with a reason
+  - LLMJudge can also return a 0-1 score, and include_input / include_expected_output control what the judge sees
+  - final_response_match_v2 has a judge rate the agent's final response as valid or invalid against a reference response
+  - ADK samples the judge several times (num_samples) and takes a majority vote, and the case score is the fraction of
+    invocations judged valid
+  reference_answer: pydantic-evals' LLMJudge takes a rubric and, by default, returns a pass/fail assertion with the judge's
+    reason; it can instead (or also) return a score between 0 and 1. By default the judge only sees the output, and include_input
+    and include_expected_output add the case's input and expected output. ADK's final_response_match_v2 is a fixed criterion.
+    The judge rates each final response as valid or invalid against the reference response, tolerating wording and formatting
+    differences; this is sampled num_samples times and a majority vote decides 1.0 or 0.0 per invocation, and the case
+    score is the fraction of valid invocations. ADK's rubric_based criteria work the same way with a yes/no per user-defined
+    rubric.
+- id: hx-12
+  topic: pydantic-ai
+  question: PydanticAI's ModelRetry and LangChain's ToolRetryMiddleware are both about retrying around tools. What does
+    each one actually retry, and when would you use which?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Reflection and self-correction
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > Tool retry
+  key_points:
+  - raising ModelRetry from a tool or output function sends the problem back to the model and asks it to try again (self-correction)
+  - the default retry budget in PydanticAI is 1, configurable per agent, per tool or for outputs, and ctx.retry gives
+    the current count
+  - ToolRetryMiddleware re-runs the failed tool call itself with exponential backoff (max_retries, backoff_factor, initial_delay)
+  - when ToolRetryMiddleware runs out of retries it by default returns a ToolMessage with the error so the model can
+    handle it ('continue'), or re-raises with 'error'
+  reference_answer: ModelRetry is a message to the model. Raised inside a tool or output function (and used automatically
+    for validation errors), it goes back to the model as a retry request so it can fix its arguments or output; the budget
+    defaults to 1 and can be set for the agent, a single tool or the output, with ctx.retry showing the attempt number.
+    ToolRetryMiddleware never involves the model. It re-executes a tool call that raised an exception, waiting initial_delay
+    * backoff_factor ** n between attempts (with optional jitter and a cap), for transient failures such as flaky APIs.
+    When retries run out, on_failure='continue' (the default) turns the error into a ToolMessage for the model and 'error'
+    re-raises. Use ModelRetry when the model's input was wrong and the middleware when the outside world failed.
+- id: hx-13
+  topic: langchain
+  question: Compare how LangChain's SummarizationMiddleware and ADK's token-based context compaction keep a long conversation
+    within the context window. What triggers each, and what is kept verbatim?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > Summarization
+  - source: adk
+    path: docs/context/compaction.md
+    heading: Compress agent context for performance > Token-based compaction
+  key_points:
+  - SummarizationMiddleware summarizes older history with a (possibly smaller) model when a trigger such as ("tokens",
+    4000) is reached
+  - its keep setting, e.g. ("messages", 20), decides how many recent messages stay unsummarized
+  - ADK configures compaction with EventsCompactionConfig on the App, with token_threshold triggering it
+  - event_retention_size sets how many recent events stay raw; ADK also has a sliding-window (turn-based) strategy, and
+    token-based wins when both apply
+  reference_answer: SummarizationMiddleware is added to create_agent's middleware list with a summarization model, a
+    trigger (for example ("tokens", 4000), or a message count or a fraction of the model's window) and a keep policy
+    such as ("messages", 20); when the trigger is reached, older messages are replaced by a generated summary and the
+    most recent ones are kept as they are. ADK puts EventsCompactionConfig on the App. Token-based compaction fires when
+    the session exceeds token_threshold and keeps the last event_retention_size events raw while summarizing the rest;
+    there is also a sliding-window strategy based on the number of turns, and if both are set the token-based one takes
+    priority for that turn.
+- id: hx-14
+  topic: adk
+  question: When one agent hands work to another, how does PydanticAI's agent delegation differ from ADK's LLM transfer
+    (transfer_to_agent) in who has control afterwards?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/multi-agent-applications.md
+    heading: Multi-agent Applications > Agent delegation
+  - source: adk
+    path: docs/agents/custom-agents.md
+    heading: Custom agent template workflows > Agent-based workflow primitives > Interaction and communication mechanisms
+  key_points:
+  - in PydanticAI the parent calls the delegate agent from inside a tool and takes control back when the delegate finishes
+  - the delegate run should be given usage=ctx.usage so its usage counts towards the parent run
+  - a complete hand-off without coming back is done in PydanticAI with an output function
+  - in ADK the LLM emits transfer_to_agent(agent_name=...), and the framework (AutoFlow) switches execution to that agent,
+    chosen by the agents' descriptions
+  reference_answer: PydanticAI delegation is a tool call. The parent agent's tool runs another agent and returns its
+    result, so control comes back to the parent when the delegate is done; you pass ctx.usage as the delegate's usage
+    so the tokens count against the parent's run and its UsageLimits, and the delegate has its own message history. For
+    a one-way hand-off PydanticAI suggests an output function instead. In ADK an LlmAgent with sub-agents can call transfer_to_agent(agent_name=...);
+    AutoFlow intercepts it, finds the target with root_agent.find_agent() and switches the invocation's focus to that
+    agent, which then owns the conversation. The choice is driven by the coordinator's instructions and the targets'
+    description fields.
+- id: hx-15
+  topic: langgraph
+  question: When parallel branches finish, how are their results combined in LangGraph compared with the pydantic-graph
+    builder?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: State > Reducers
+  - source: pydantic-ai
+    path: docs/graph/builder/joins.md
+  key_points:
+  - in LangGraph each state key has its own reducer, called as reducer(current_value, node_update)
+  - without a reducer the update overwrites the key; a reducer such as operator.add accumulates instead
+  - pydantic-graph uses an explicit join node created with GraphBuilder.join(reducer, initial value or factory)
+  - the join waits for all parallel tasks, aggregates their outputs with the reducer (e.g. reduce_list_append), and passes
+    the result on
+  reference_answer: LangGraph merges results through the shared state. Every key has a reducer, a binary function called
+    with the current value and the node's update; the default simply overwrites, while an Annotated key with operator.add
+    (or add_messages) accumulates the parallel branches' writes, and Overwrite bypasses the reducer. pydantic-graph's
+    builder makes the merge an explicit node. You create it with g.join(reducer, initial_factory=...), map or broadcast
+    into parallel steps, and route them to the join, which waits for all the parallel tasks, folds their outputs with
+    a ReducerFunction such as reduce_list_append, reduce_list_extend or reduce_dict_update, and passes the single aggregated
+    value to the next node.
+- id: hx-16
+  topic: langgraph
+  question: What are the options for streaming from a LangGraph graph versus a PydanticAI agent, and which one gives
+    you individual LLM tokens?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Running Agents
+  key_points:
+  - LangGraph's stream/astream take stream modes such as values, updates, messages, custom, checkpoints, tasks and debug
+  - the messages mode streams (LLM token, metadata) tuples from LLM calls
+  - PydanticAI's run_stream returns a StreamedRunResult whose methods stream text and structured output
+  - PydanticAI's run_stream_events yields AgentStreamEvents ending with the final result, and iter() walks the agent's
+    graph node by node
+  reference_answer: LangGraph streams through stream()/astream() with one or more modes. values gives the full state
+    after each step, updates only the changes, messages yields (token, metadata) pairs from LLM calls, custom carries
+    data a node writes with get_stream_writer, and checkpoints, tasks and debug expose execution details (the first two
+    need a checkpointer). PydanticAI has run_stream, an async context manager returning a StreamedRunResult that streams
+    text or partially validated structured output, run_stream_events for every AgentStreamEvent ending in an AgentRunResultEvent,
+    and iter for stepping through the underlying graph's nodes. Tokens come from LangGraph's messages mode and from PydanticAI's
+    run_stream text streaming or its stream events.
+- id: hx-17
+  topic: pydantic-ai
+  question: How do you replace the real model in unit tests of a PydanticAI agent compared with a LangGraph graph, and
+    how does each let you test only part of the flow?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/testing.md
+    heading: Unit testing
+  - source: langchain
+    path: src/oss/langgraph/test.mdx
+    heading: Partial execution
+  key_points:
+  - PydanticAI recommends TestModel or FunctionModel instead of a real model, swapped in with Agent.override
+  - setting ALLOW_MODEL_REQUESTS=False blocks accidental calls to real models
+  - LangGraph tests compile the graph with a fresh checkpointer (InMemorySaver) per test and can call single nodes through
+    graph.nodes
+  - for a partial path LangGraph uses update_state with as_node set to the node before the section, then invokes with
+    the same thread_id and interrupt_after on the last node
+  reference_answer: PydanticAI ships fake models. TestModel calls every tool and generates schema-valid data procedurally,
+    FunctionModel lets you script the responses yourself, and Agent.override swaps the model, dependencies or toolsets
+    inside application code; ALLOW_MODEL_REQUESTS=False makes any real model call fail. LangGraph's guide builds the
+    graph per test and compiles it with a new in-memory checkpointer, tests single nodes through compiled_graph.nodes,
+    and runs a partial path by calling update_state(config, values, as_node=<node before the section>) and then invoking
+    with the same thread_id and interrupt_after=<last node of the section>.
+- id: hx-18
+  topic: guardrails
+  question: How does LangChain's built-in PIIMiddleware compare with slop's own PII guard in what each does when it finds
+    a credit card number or an email address?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Built-in guardrails > PII detection
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: redact_pii
+  key_points:
+  - PIIMiddleware offers four strategies, redact ([REDACTED_{PII_TYPE}]), mask (partial, e.g. the last 4 digits), hash
+    (deterministic) and block (raise an exception)
+  - PIIMiddleware is configured per PII type and can apply to input and to output (apply_to_input / apply_to_output)
+  - slop's redact_pii always redacts, replacing matches with typed placeholders such as [EMAIL] and [CREDIT_CARD]
+  - slop only treats a card-shaped number as a card when it passes the Luhn check, and reports a warn verdict rather
+    than blocking
+  reference_answer: 'LangChain''s PIIMiddleware is configured per PII type (email, credit_card, ip and so on) with a
+    strategy: redact replaces the value with [REDACTED_{PII_TYPE}], mask keeps part of it visible (such as the last four
+    card digits), hash swaps in a deterministic hash, and block raises an exception; apply_to_input and apply_to_output
+    choose where it runs, and output redaction also covers streamed output. slop''s guard has a single behaviour: redact_pii
+    replaces API keys, emails, Luhn-valid card numbers and phone numbers with typed placeholders like [EMAIL] or [CREDIT_CARD],
+    and check_pii reports that as a warn verdict, so the question is answered with the value removed instead of being
+    blocked.'
+- id: hx-19
+  topic: guardrails
+  question: LangChain suggests layering guardrails as middleware, while ADK's safety guide describes in-tool guardrails.
+    Where does the policy live in each approach, and what does each one protect against?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > Combine multiple guardrails
+  - source: adk
+    path: docs/safety/index.md
+    heading: Safety and Security for AI Agents > Best practices > Guardrails to screen inputs and outputs
+  key_points:
+  - LangChain stacks guardrails in the create_agent middleware list, and they run in order (for example a content filter,
+    PII middleware, human-in-the-loop, a model-based safety check)
+  - LangChain distinguishes deterministic rule-based guardrails from slower model-based ones
+  - ADK's in-tool guardrails keep the policy in the tool's deterministic input, the Tool Context (for example in session
+    state), not in the model-set arguments
+  - the tool validates the model's arguments against that policy and returns an error instead of acting, e.g. only SELECT
+    queries on allowed tables
+  reference_answer: 'In LangChain the policy sits around the agent loop: guardrails are middleware, listed in create_agent''s
+    middleware array and executed in order, so you can layer a deterministic keyword filter before the agent, PII redaction
+    on input and output, human approval for sensitive tools, and a model-based safety check after the agent; rule-based
+    layers are fast and predictable, model-based ones catch subtler issues at higher cost. ADK''s in-tool guardrail puts
+    the policy inside the tool. The tool gets model-chosen arguments plus a Tool Context that the developer sets deterministically
+    (for example a policy stored in session state), checks the arguments against that policy (such as allowed tables
+    and SELECT-only) and returns an error message to the model instead of executing, which removes whole classes of rogue
+    actions regardless of what the model was tricked into asking.'
+- id: hx-20
+  topic: adk
+  question: If the process dies in the middle of a multi-step agent run, how do you pick it up again in ADK compared
+    with LangGraph?
+  expected_sources:
+  - source: adk
+    path: docs/runtime/resume.md
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Why use checkpointers
+  key_points:
+  - ADK needs the App to be made resumable with resumability_config=ResumabilityConfig(is_resumable=True)
+  - an ADK run is resumed by sending the invocation id (with app, user and session) to /run_sse or to runner.run_async(...,
+    invocation_id=...)
+  - LangGraph gets this from compiling with a checkpointer, which saves state at every super-step of a thread
+  - LangGraph restarts from the last successful step, and pending writes mean nodes that already succeeded in the failed
+    super-step are not re-run
+  reference_answer: 'ADK makes resuming opt-in. You set resumability_config=ResumabilityConfig(is_resumable=True) on
+    the App, and after an interruption you resume the invocation by its id, found in the event history, either with a
+    POST to the API server''s /run_sse carrying app_name, user_id, session_id and invocation_id, or with runner.run_async(...,
+    invocation_id=...); custom agents need extra code to support it. LangGraph gets fault tolerance from its checkpointer:
+    a checkpointed graph saves state at every super-step of a thread, so a failed run can restart from the last successful
+    step on the same thread_id, and the pending writes of nodes that finished in the failing super-step are kept so those
+    nodes do not run again.'
+- id: hm-01
+  topic: langchain
+  question: My create_agent agent with HumanInTheLoopMiddleware paused on two tool calls. I want to approve the first
+    and reject the second. What exactly do I send back, and what has to match the original call for the resume to work?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/human-in-the-loop.mdx
+    heading: Responding to interrupts
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Resuming interrupts
+  key_points:
+  - resume by invoking the agent with Command(resume={"decisions":[...]}), one decision per action under review
+  - the decisions must be in the same order as the actions in the interrupt request, e.g. [{"type":"approve"}, {"type":"reject"}]
+  - the resume must use the same thread_id in the config as the paused run
+  - the resume value becomes the return value of the interrupt() call, and the interrupted node restarts from its beginning
+  reference_answer: 'The middleware''s interrupt lists action_requests (and review_configs with the allowed decisions)
+    for each pending tool call. You resume with agent.invoke(Command(resume={"decisions": [{"type": "approve"}, {"type":
+    "reject", "message": "..."}]}), config=config), giving one decision per action in the same order as the actions in
+    the interrupt request. The config must carry the same thread_id as the original run, because the checkpointer loads
+    the paused state by thread id. Underneath this is a LangGraph interrupt: the resume value becomes the return value
+    of interrupt(), and the node that called it restarts from the top, so code before the interrupt runs again.'
+- id: hm-02
+  topic: langgraph
+  question: A LangGraph node calls a compiled subgraph as a function, and a node inside that subgraph calls interrupt().
+    What checkpointer setup does this need, and which code runs again when I resume?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Subgraph persistence
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Using with subgraphs called as functions
+  key_points:
+  - the parent graph must be compiled with a checkpointer for subgraph interrupts to work
+  - the default subgraph mode (checkpointer=None, per-invocation) inherits the parent's checkpointer within a call, while
+    checkpointer=False makes it stateless with no interrupts
+  - on resume the parent node restarts from its beginning, so code before the subgraph call re-executes
+  - the subgraph also restarts from the beginning of the node that called interrupt()
+  reference_answer: Compile the parent graph with a checkpointer; the subgraph can keep the default checkpointer=None
+    (per-invocation), which starts fresh on each call but inherits the parent's checkpointer within the call so interrupt()
+    can pause and resume, or checkpointer=True to keep state per thread. checkpointer=False would make it stateless and
+    interrupts would not work. When you resume, the parent re-runs the node that invoked the subgraph from its first
+    line, and inside the subgraph the node that called interrupt() also starts over, so any code before the subgraph
+    call and before the interrupt runs again.
+- id: hm-03
+  topic: adk
+  question: In ADK I want a user's preferred language to be visible in every session of that user and to survive an application
+    restart, using a local SQLite file. Which state key and which session service do I need?
+  expected_sources:
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > Organizing State with Prefixes'
+  - source: adk
+    path: docs/sessions/session/index.md
+    heading: 'Session: Tracking individual conversations > `SessionService` implementations > `DatabaseSessionService`'
+  key_points:
+  - a user:-prefixed key such as user:preferred_language is shared across all sessions of that user within the app
+  - user:-prefixed state is only persistent with a Database or Vertex AI session service; InMemory loses it on restart
+  - DatabaseSessionService stores sessions in a relational database such as SQLite and needs the google-adk[db] extra
+  - for SQLite the URL must use the async driver, e.g. sqlite+aiosqlite:///./my_agent_data.db
+  reference_answer: Store it under a user:-prefixed key, for example session.state['user:preferred_language'] = 'fr',
+    which ties it to the user_id and shares it across all of that user's sessions in the same app. Prefixes only persist
+    with a persistent SessionService, so use DatabaseSessionService (installed with google-adk[db]) instead of InMemorySessionService,
+    which loses everything on restart. For a local SQLite file give it an async URL such as DatabaseSessionService(db_url="sqlite+aiosqlite:///./my_agent_data.db").
+- id: hm-04
+  topic: langgraph
+  question: Two LangGraph nodes run in the same super-step. One succeeds, the other keeps failing until its retry policy
+    is exhausted and there is no error handler. What happens to the run, and what is re-executed when it is resumed from
+    the checkpoint?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/fault-tolerance.mdx
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Why use checkpointers
+  key_points:
+  - a failing attempt is first handed to the retry policy; only after retries are exhausted does an error handler run
+  - with no error handler the exception bubbles up and the run fails
+  - with a checkpointer LangGraph stores the pending writes of nodes that completed successfully in that super-step
+  - on resume from that super-step the successful node is not re-run; only the failed work runs again
+  reference_answer: LangGraph applies its mechanisms in a fixed order. When a node attempt raises (including a NodeTimeoutError),
+    the retry policy decides whether to retry; once retries are exhausted, a node-level error handler runs if there is
+    one, and otherwise the exception bubbles up and the run fails. Because the graph is checkpointed, the writes of the
+    node that did succeed in that super-step are saved as pending writes, so when the run is resumed from that super-step
+    the successful node is not executed again and only the failed one is retried.
+- id: hm-05
+  topic: pydantic-ai
+  question: A PydanticAI run ends waiting for a human to approve a tool call, and the approval arrives a day later after
+    the server has restarted. How do I persist the run and continue it?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/deferred-tools.md
+    heading: Deferred Tools > Human-in-the-Loop Tool Approval
+  - source: pydantic-ai
+    path: docs/message-history.md
+    heading: Messages and chat history > Storing and loading messages
+  key_points:
+  - the first run ends with a DeferredToolRequests output listing the calls that need approval
+  - serialise the run's messages (result.all_messages()) with ModelMessagesTypeAdapter, e.g. to JSON in a database
+  - after the restart, load them back with ModelMessagesTypeAdapter.validate_python or validate_json
+  - start a new run with message_history set to the restored messages and deferred_tool_results holding the approvals
+    keyed by tool call id
+  reference_answer: 'When the run stops for approval its output is a DeferredToolRequests whose approvals hold the tool
+    calls and their ids. Save result.all_messages() with ModelMessagesTypeAdapter (to_jsonable_python or dump_json) together
+    with the pending call ids. When the decision arrives, load the history back with ModelMessagesTypeAdapter.validate_python/validate_json,
+    build DeferredToolResults(approvals={tool_call_id: True, ToolDenied(...) or ToolApproved(override_args=...)}) and
+    call the agent again with message_history=restored messages and deferred_tool_results=results; the approved tools
+    then run and the model continues.'
+- id: hm-06
+  topic: pydantic-ai
+  question: My PydanticAI output validator raises ModelRetry when a generated SQL query fails to run. How many times
+    will the model get to try again by default, how do I raise that, and what happens when the budget runs out?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output validators
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Reflection and self-correction > How output retries are enforced
+  key_points:
+  - each ModelRetry from an output validator consumes one unit of the output retry budget, which defaults to 1
+  - 'the budget is set with Agent(retries={''output'': N}), per run with agent.run(retries={''output'': N}), or per output
+    tool with ToolOutput(max_retries=N)'
+  - on the text output path the budget is global for the run and exhausting it raises UnexpectedModelBehavior ('Exceeded
+    maximum output retries')
+  - on the tool output path the budget is the default per-tool limit
+  reference_answer: 'Each ModelRetry raised in an output validator uses one unit of the run''s output retry budget, which
+    defaults to 1, so the model gets one more try. Raise it with Agent(retries={''output'': N}) (AgentRetries), for a
+    single run with agent.run(retries={''output'': N}), or per output tool with ToolOutput(..., max_retries=N); inside
+    the validator ctx.retry and ctx.max_retries show where you are. On the text output path the budget is shared across
+    the whole run and running out raises UnexpectedModelBehavior with "Exceeded maximum output retries (N)"; on the tool
+    output path it is the per-tool limit for each output tool.'
+- id: hm-07
+  topic: adk
+  question: I want an ADK agent to remember what users told it in earlier sessions without being asked to look it up.
+    How do memories get written at the end of a session, and how do they reach the model on the next one?
+  expected_sources:
+  - source: adk
+    path: docs/sessions/memory.md
+    heading: 'Memory: Long-term knowledge with `MemoryService` > Use memory in your agent'
+  - source: adk
+    path: docs/sessions/memory.md
+    heading: 'Memory: Long-term knowledge with `MemoryService` > The `MemoryService` role'
+  key_points:
+  - memories are extracted from a session by calling add_session_to_memory, e.g. from an after_agent_callback via callback_context.add_session_to_memory()
+  - add_session_to_memory hands a completed Session to the memory service, which stores the relevant information
+  - the preload_memory tool retrieves memories automatically at the start of every turn
+  - load_memory is the alternative that retrieves only when the agent decides it would help; both go through search_memory
+  reference_answer: Writing happens through the MemoryService. add_session_to_memory takes a session and stores what
+    is relevant in the long-term store (some services also offer add_events_to_memory for a delta and add_memory for
+    explicit facts). To make it automatic, register an after_agent_callback that awaits callback_context.add_session_to_memory().
+    For reading without the model having to ask, give the agent the built-in preload_memory tool, which searches memory
+    at the beginning of each turn and adds the results to the context; the load_memory tool instead lets the agent decide
+    when to search. Both rely on the memory service's search_memory.
+- id: hm-08
+  topic: adk
+  question: How would I build an ADK 2.0 Workflow that stops to ask a person to approve a draft and then goes down a
+    different path for "yes" and "no"?
+  expected_sources:
+  - source: adk
+    path: docs/graphs/human-input.md
+    heading: Human input for agent workflows > Get started
+  - source: adk
+    path: docs/graphs/routes.md
+    heading: Build graph routes for agent workflows > Workflow graphs syntax > Route branches
+  key_points:
+  - a human input node is a step that yields RequestInput(message=...), which pauses the workflow until the user replies
+  - the user's reply is passed as the input of the next node
+  - branching is done by a function node that returns Event(route="...")
+  - the edges map each route value to the node to run, e.g. (router, {"APPROVED":publish, "REJECTED":revise})
+  reference_answer: 'Add a function node that yields RequestInput(message="Approve this draft?") (optionally with a payload
+    and a response_schema); the Workflow pauses there until the user answers, and the reply becomes node_input for the
+    next node. Follow it with a router function that inspects the reply and returns Event(route="APPROVED") or Event(route="REJECTED"),
+    and in the Workflow''s edges map the router to a dict of route values to nodes, such as (router, {"APPROVED": publish_node,
+    "REJECTED": revise_node}). No model is involved in the pause itself, which keeps it predictable.'
+- id: hm-09
+  topic: langchain
+  question: A LangChain create_agent conversation must remember earlier turns across calls, but the history keeps outgrowing
+    the context window. What do I need to persist it, and how can I trim it before each model call?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/short-term-memory.mdx
+    heading: Usage
+  - source: langchain
+    path: src/oss/langchain/short-term-memory.mdx
+    heading: Common patterns > Trim messages
+  key_points:
+  - short-term memory needs a checkpointer passed to create_agent (InMemorySaver for development, e.g. PostgresSaver
+    in production) and a thread_id per conversation
+  - the state is saved when the agent is invoked or a step completes and read at the start of each step
+  - trimming is done in a @before_model middleware that returns a messages update
+  - the update uses RemoveMessage(id=REMOVE_ALL_MESSAGES) followed by the messages to keep, for example the first message
+    plus the last few
+  reference_answer: 'Pass a checkpointer to create_agent (InMemorySaver while developing, a database-backed one such
+    as PostgresSaver from langgraph-checkpoint-postgres in production) and invoke with a thread_id; the messages live
+    in the agent''s state, which is saved after each invocation or step and loaded at the start of the next. To keep
+    the history within the window, add a @before_model middleware that looks at state["messages"] and, when it is too
+    long, returns {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), first_msg, *recent_messages]}, replacing the list
+    with the first message plus the most recent ones. Summarization middleware is the alternative when dropped turns
+    still matter.'
+- id: hm-10
+  topic: evals
+  question: In pydantic-evals, how do evaluators attached to the Dataset, to a single Case, and report evaluators differ
+    in when they run and what they see?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/core-concepts.md
+    heading: Core Concepts > Dataset > `Dataset`-Level vs `Case`-Level Evaluators
+  - source: pydantic-ai
+    path: docs/evals/evaluators/report-evaluators.md
+    heading: Report Evaluators > How Report Evaluators Work
+  key_points:
+  - dataset-level evaluators (Dataset(evaluators=...)) run for every case
+  - case-level evaluators (Case(evaluators=...)) run only for that case, after the dataset-level ones
+  - report evaluators run once per experiment after all cases are evaluated and receive the whole EvaluationReport
+  - report evaluator results are stored as analyses on the report, e.g. a ConfusionMatrixEvaluator
+  reference_answer: Evaluators passed to Dataset(evaluators=[...]) apply to every case's output, and evaluators passed
+    to a single Case(evaluators=[...]) run only for that case; during an experiment the dataset-level ones run first,
+    then the case-specific ones, and each produces scores, assertions or labels for one case. Report evaluators, given
+    through Dataset(report_evaluators=[...]), run once per experiment after every case has been evaluated and receive
+    the full EvaluationReport, so they can compute experiment-wide analyses such as a confusion matrix or precision-recall
+    curve; their results are stored as analyses on the report.
+- id: hm-11
+  topic: evals
+  question: Why is a paired comparison of two eval runs tighter than comparing their two confidence intervals, and how
+    does this repo's paired_bootstrap compute it?
+  expected_sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Paired differences
+  - source: repo
+    path: src/slop_academy/evals/stats.py
+    heading: paired_bootstrap
+  key_points:
+  - case difficulty is shared between the runs, so the variance from which cases were drawn cancels in the per-case difference
+  - paired_bootstrap takes the case ids both runs have and computes after - before for each
+  - it bootstraps the mean of those differences (2000 resamples, fixed seed by default) and returns an interval, None
+    when no ids are shared
+  - an interval containing zero reads as no detectable difference
+  reference_answer: 'Two separate intervals each carry the variance of which cases happened to be drawn, so they can
+    overlap widely even when one run is better on almost every case. Pairing removes that: a hard case is hard in both
+    runs, so the per-case difference cancels it. paired_bootstrap(before, after) keeps only the case ids present in both
+    mappings, computes after[k] - before[k] for each, and passes those differences to bootstrap_mean (2000 resamples,
+    seed 0, 95% percentile interval by default); it returns None when no ids are shared. verdict() then reports "no detectable
+    difference" when the interval contains zero, otherwise which side is better and by how much.'
+- id: hm-12
+  topic: vram
+  question: How does slop estimate a model's VRAM before loading it, and which parts of the field guide's breakdown of
+    where VRAM goes does that estimate include?
+  expected_sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > Where VRAM actually goes
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: estimate_model
+  key_points:
+  - VRAM goes to weights, the KV cache (which grows with context length), and a roughly fixed compute-buffer overhead
+  - estimate_model uses the model file size for the weights
+  - the KV cache is computed as layers x KV heads x (key length + value length) x bytes per element x context length,
+    with the context taken from num_ctx or the Modelfile parameters (default 2048)
+  - a fixed compute overhead is added (250 MB), and encoder-only embedding models get no KV cache and a 50 MB overhead
+  reference_answer: 'The field guide splits VRAM into weights (set by parameter count and quantization), the KV cache
+    (2 x layers x KV heads x head dim x bytes per element x context length, so it grows with context and shrinks with
+    grouped-query attention), a roughly fixed compute-buffer overhead, and duplicate loads. estimate_model mirrors the
+    first three from Ollama''s /api/show data: the weights are the model file size, the KV cache is layers x KV heads
+    x (key_length + value_length) x bytes per element (from OLLAMA_KV_CACHE_TYPE, 2 for f16) x context length, with the
+    context from an explicit num_ctx, the Modelfile''s num_ctx parameter, or 2048, and a fixed COMPUTE_OVERHEAD_MB of
+    250 is added. Encoder architectures such as nomic-bert count no KV cache and only 50 MB of overhead.'
+- id: hm-13
+  topic: langgraph
+  question: I want a LangGraph node to find a user's stored memories by meaning, not by exact key. How do I set up the
+    store for that and get at it from inside a node?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/stores.mdx
+    heading: Semantic search
+  - source: langchain
+    path: src/oss/langgraph/stores.mdx
+    heading: Using in LangGraph
+  key_points:
+  - create the store with an index config giving an embedding function, its dims and the fields to embed
+  - store.search(namespace, query="...", limit=n) then returns the closest memories
+  - compile the graph with both the checkpointer and the store, builder.compile(checkpointer=..., store=...)
+  - nodes reach the store (and the context, e.g. user_id) through the injected Runtime parameter
+  reference_answer: 'Give the store an index when you create it, for example InMemoryStore(index={"embed": init_embeddings("openai:text-embedding-3-small"),
+    "dims": 1536, "fields": ["food_preference", "$"]}); after put() the configured fields are embedded and store.search(namespace,
+    query="What does the user like to eat?", limit=3) returns the nearest memories. Compile the graph with builder.compile(checkpointer=checkpointer,
+    store=store) so threads and cross-thread memory both work, invoke with a thread_id and a context carrying the user_id,
+    and in a node declare a Runtime parameter: runtime.store is the store and runtime.context.user_id gives the namespace
+    to search.'
+- id: hm-14
+  topic: pydantic-ai
+  question: My PydanticAI agent gets its tools from a toolset, such as an MCP server, so I can't add requires_approval
+    to each tool. How do I require approval for only some of its calls, and what does the run return when one is needed?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/toolsets.md
+    heading: Toolsets > Toolset Composition > Requiring Tool Approval
+  - source: pydantic-ai
+    path: docs/deferred-tools.md
+    heading: Deferred Tools > Human-in-the-Loop Tool Approval
+  key_points:
+  - wrap the toolset in ApprovalRequiredToolset, or call .approval_required(fn) on it
+  - the function receives the run context, the tool definition and the validated arguments and returns whether this call
+    needs approval; without a function every call does
+  - the agent's output_type must include DeferredToolRequests
+  - a call needing approval ends the run with DeferredToolRequests whose approvals list the tool call parts, and the
+    run is continued with DeferredToolResults plus the message history
+  reference_answer: 'Wrap the toolset: toolset.approval_required(lambda ctx, tool_def, tool_args: ...) (or ApprovalRequiredToolset)
+    decides per call, from the run context, the ToolDefinition and the validated arguments, whether approval is needed;
+    with no function every call needs it. Give the agent output_type=[str, DeferredToolRequests]. When the model calls
+    a tool that needs approval, the run ends with a DeferredToolRequests output whose approvals list holds the ToolCallParts
+    (name, args, tool_call_id). You then run again with deferred_tool_results=DeferredToolResults mapping each id to
+    approved or denied, together with the previous messages.'
+- id: hm-15
+  topic: rag
+  question: How does every slop engine end up wrapped in an engine.answer tracing span without any engine importing the
+    tracing module, and what does that span record?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/base.py
+    heading: Engine.__init_subclass__
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > The app's own spans
+  key_points:
+  - Engine.__init_subclass__ wraps a subclass's answer with _traced only when that class defines answer itself, so an
+    inherited answer is not wrapped twice
+  - the span opens with the engine name, the chat model, the eval case id when there is one, and the question length
+  - after the engine returns it records status, llm_calls, tool_calls, retries, latency_s, the citation count, the flagged
+    verdicts and the step trace
+  - when tracing is off span() yields a no-op object, so the wrapper costs nothing
+  reference_answer: The base class does it. Engine.__init_subclass__ runs for every subclass and, if the class defines
+    answer in its own __dict__, replaces it with _traced(answer), so an engine that inherits answer is not wrapped a
+    second time. The wrapper opens an engine.answer span through tracing.span with engine, model, case_id (absent outside
+    an eval) and question_chars, calls the real answer, then sets status, llm_calls, tool_calls, retries, latency_s,
+    citations, flagged (every non-pass verdict as stage/check:status) and steps from the EngineResult, and stores the
+    trace id on the result. With tracing off, span() yields a _NoSpan whose methods do nothing.
+- id: hr-01
+  topic: guardrails
+  question: How does slop's PII guard decide whether a long run of digits in a question is a credit card number, and
+    what does it do with the text when it finds one?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: redact_pii
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: luhn_ok
+  key_points:
+  - redact_pii applies its patterns in order (API keys, emails, card numbers, phone numbers) and replaces each match
+    with a typed placeholder such as [CREDIT_CARD]
+  - a card-shaped match is only redacted when luhn_ok accepts it, so random digit runs pass through
+  - luhn_ok requires 13 to 19 digits and a valid Luhn checksum
+  - check_pii returns the redacted text with a warn verdict naming the kinds found, not a block
+  reference_answer: 'redact_pii runs four regexes in turn (API keys, emails, card numbers, phone numbers) and swaps every
+    match for an upper-cased placeholder like [EMAIL] or [CREDIT_CARD], collecting the kinds it found. The card pattern
+    has a validator: a match is only replaced when luhn_ok accepts it, which needs 13 to 19 digits and a Luhn checksum
+    (every second digit from the right doubled, minus 9 when over 9, total divisible by 10); otherwise the digits are
+    left alone. check_pii wraps this and returns the redacted text with a warn verdict ("redacted credit_card, ...")
+    rather than blocking the question.'
+- id: hr-02
+  topic: guardrails
+  question: How does slop's input guard turn its prompt-injection patterns into a pass, warn or block verdict?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: check_injection
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: scan_injection
+  key_points:
+  - scan_injection adds up the weight of every pattern in INJECTION_PATTERNS that matches, and collects their labels
+  - a total score of 2 or more blocks the question
+  - a score of exactly 1 is a warn, and 0 passes
+  - the verdict's reason lists the matched labels
+  reference_answer: 'scan_injection walks INJECTION_PATTERNS, a list of (regex, weight, label) entries, adds the weight
+    of every pattern that matches the text and records each label once (with skip_code it first blanks fenced code and
+    quoted spans, which the context check uses). check_injection runs it on the question and returns a prompt_injection
+    verdict at the input stage: block when the score is 2 or more, warn when it is exactly 1, pass otherwise, with the
+    matched labels joined into the reason.'
+- id: hr-03
+  topic: evals
+  question: How are hit@5, recall@5 and MRR computed for a golden case in slop's evals, and which ranking do they use
+    when an agentic engine searched several times?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: RetrievalMetrics
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: ranked_sources
+  key_points:
+  - the ranking is the engine's first retriever call when it recorded one (first_retrieval), otherwise the retrieved
+    list, sorted by rank
+  - hit@k is 1 when any expected source matches a chunk in the top k
+  - recall@k is the fraction of the case's expected sources matched by at least one top-k chunk
+  - MRR is 1 divided by the rank of the first matching chunk within the top k, and 0 when none matches
+  reference_answer: 'ranked_sources takes the engine''s first retriever call (first_retrieval) when it was recorded,
+    because agentic engines merge several searches and langgraph keeps only graded chunks, and falls back to the retrieved
+    list, sorted by rank, as (source, path, heading) triples. RetrievalMetrics then looks at the top k (5 by default):
+    hit@5 is 1 if any expected source matches one of them, recall@5 is the fraction of expected sources matched by at
+    least one of them, and mrr is 1/rank of the first match inside the top k (0 if there is none). Cases without expected
+    sources, such as should_refuse cases, get no retrieval metrics.'
+- id: hr-04
+  topic: evals
+  question: When does `slop eval run --check` count a metric as regressed against the baseline, and why is a run with
+    --limit 20 never compared with a baseline recorded over the full dataset?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/evals/report.py
+    heading: baseline_key
+  - source: repo
+    path: src/slop_academy/evals/report.py
+    heading: regressions
+  key_points:
+  - the baseline key is label/dataset/case count, plus /k<top_k> when top-k is not 5
+  - a --limit 20 run has a different case count, so it finds no baseline entry unless one was saved for 20 cases
+  - a metric regresses when the paired interval on its drop excludes zero
+  - a metric the baseline has but the run could not compute, or a rise in errored cases, also counts
+  reference_answer: 'baseline_key builds the key from the run''s label, dataset name and number of cases (with a /k suffix
+    for a non-default top-k), so a limited run only ever pairs with a baseline recorded over the same subset and MRR@3
+    is never compared with MRR@5; a --limit 20 run simply finds no entry. regressions walks compare_to_baseline''s rows
+    and reports a metric when it is marked regressed: its drop''s paired bootstrap interval lies entirely below zero,
+    the metric is missing from this run (for example the judge was off), or the number of errored cases went up. --check
+    prints one line per regression and fails the command.'
+- id: hr-05
+  topic: rag
+  question: Walk through what slop's Retriever does for one query, from embedding check to the final top-k list, including
+    what changes when a reranker is configured.
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: Retriever._search
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: Retriever.__init__
+  key_points:
+  - on the first search it checks that the store was built with the configured embedder, and the vector size on the first
+    query vector
+  - it runs a dense and a sparse search for fetch_k candidates each (20 by default), optionally filtered by source
+  - the two rankings are fused with reciprocal rank fusion
+  - without a reranker the top k fused chunks are returned; with one, fetch_k fused chunks are reranked and cut to k
+    and re-ranked from 1
+  reference_answer: The first call runs store.check_embedder (a store built with another embedding model raises StoreMismatch)
+    and, on the first query vector, check_dim. It then embeds the query, runs a dense search and a sparse (BM25) search
+    for fetch_k candidates each (20 by default), with a Qdrant filter on source when one is given, and fuses the two
+    id rankings with rrf_fuse. Each result keeps its fused score and rank plus its dense score, dense rank and sparse
+    rank. Without a reranker the first k fused chunks are returned; with a reranker it keeps fetch_k fused chunks, reranks
+    them, keeps the top k and renumbers their ranks. The call is logged with the top dense score.
+- id: hr-06
+  topic: rag
+  question: What stops slop from querying a vector store with embeddings from a different model than the one it was built
+    with, and when does a re-ingest rebuild the whole collection?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/store/qdrant.py
+    heading: VectorStore.check_embedder
+  - source: repo
+    path: src/slop_academy/store/qdrant.py
+    heading: VectorStore.matches_build
+  key_points:
+  - the collection's metadata records the embedding model it was built with
+  - check_embedder raises StoreMismatch when the configured embedder differs, with a hint to run slop ingest or set SLOP_EMBED_MODEL
+    back
+  - matches_build requires the same embedder name, the same vector size when known, and the same chunking settings
+  - when matches_build fails, ingest drops and rebuilds the collection instead of updating it
+  reference_answer: 'The collection stores metadata about how it was built, including embed_model. The retriever calls
+    check_embedder before its first search, which raises StoreMismatch ("built with X, but the configured embedder is
+    Y") with the hint to run `slop ingest` or set SLOP_EMBED_MODEL back, because vectors from different models are not
+    comparable. matches_build is the ingest-side test: same embedder name, same dimension when one is known, and every
+    chunking setting equal to the stored one. If any of those differ, ingest drops the collection and rebuilds it rather
+    than updating documents in place.'
+- id: hr-07
+  topic: structured-output
+  question: Small local models sometimes end an answer with a stray ``` or leave a code block open. What exactly does
+    slop's tidy_fences change, and what does it leave alone?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/text.py
+    heading: tidy_fences
+  key_points:
+  - text without any ``` or ~~~ fence is returned unchanged, and well-formed fenced blocks and inline code are left as
+    they are
+  - an opening fence with nothing but blank lines after it is treated as a stray and removed
+  - an opening fence followed by content that is never closed gets a matching closing fence appended
+  - a prose last line ending in an unpaired run of backticks has the trailing backticks stripped
+  reference_answer: tidy_fences returns the text untouched unless it contains ``` or ~~~. It then tracks fences line
+    by line, where a closing fence must use the same character and be at least as long as the opener. If a fence is still
+    open at the end, it either deletes it (when nothing but blank lines follows, so it was a stray) or appends the opening
+    fence string to close the block. If no fence is left open but the last prose line ends in an odd number of backtick
+    runs (as in "...from 1.```"), the trailing backticks are removed. Matched blocks and inline code are not modified.
+- id: hr-08
+  topic: rag
+  question: When an engine call fails deep inside a framework, how does slop decide whether to show "Ollama is unreachable",
+    "model not pulled" or "timed out" instead of a raw traceback?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/llm.py
+    heading: classify_error
+  - source: repo
+    path: src/slop_academy/llm.py
+    heading: _chain
+  key_points:
+  - it walks the whole exception chain through __cause__ and __context__, guarding against cycles
+  - a timeout (by exception type name, TimeoutError or "timed out" in the message) becomes LLMTimeout with the configured
+    timeout
+  - a "model not found" or "try pulling it first" message becomes ModelNotPulled with a hint to run make models
+  - connection errors (ConnectError, APIConnectionError, connection refused and similar) become OllamaUnavailable naming
+    the base URL; anything else returns None so the original error stays
+  reference_answer: classify_error iterates over _chain(exc), which yields the exception and then follows __cause__ or
+    __context__ while skipping anything already seen, and checks each one's type name and lower-cased message. Timeouts
+    map to LLMTimeout ("the model did not answer within Ns"), a not-found model message or "try pulling it first" maps
+    to ModelNotPulled with the hint to run `make models`, and connection failures (ConnectError, ConnectionError, APIConnectionError,
+    ConnectionRefusedError, "connection refused", "all connection attempts failed") map to OllamaUnavailable with the
+    base URL and a hint to start `ollama serve`. If nothing matches it returns None and the caller keeps the original
+    exception.
+- id: hr-09
+  topic: evals
+  question: In slop's LLM judge, how are faithfulness and coverage turned into 0-1 scores, and what happens to an eval
+    run when the judge's provider returns a 429?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/evals/judge.py
+    heading: JudgeEvaluator.evaluate
+  - source: repo
+    path: src/slop_academy/evals/judge.py
+    heading: judge_error
+  key_points:
+  - only answered cases with an answer are judged; refusals and blocks get no judge scores
+  - faithfulness is the judge's 1-5 rating mapped to 0-1 as (score - 1) / 4
+  - coverage is the fraction of the case's key points the judge marked covered
+  - a provider failure is turned into a one-line JudgeError (a 429 reads "rate limited or out of quota") that is recorded
+    on that case as its judge error, and the run continues
+  reference_answer: 'JudgeEvaluator.evaluate skips any case that is not a golden case with status "answered" and an answer.
+    It runs the judge agent on a prompt with the question, the answer and the key points, then reports faithfulness as
+    (rating - 1) / 4, which maps the 1-5 scale onto 0-1, and coverage as the number of key points marked covered divided
+    by the case''s key points, with a reason listing covered and missed points. Any exception from the judge call is
+    converted by judge_error into a JudgeError with a short message; a 429 becomes "judge X: rate limited or out of quota
+    (429)" with a hint to wait or pick another judge. pydantic-evals records the evaluator error against that case and
+    moves on; the runner stores the message as the case''s judge_error and counts it under judge_errors in the summary,
+    so the run finishes with the other cases scored.'
+- id: hr-10
+  topic: langchain
+  question: How does slop's lc-agent engine use LangChain middleware hooks to enforce its guardrails, and why is the
+    input check guarded so it runs only once?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: GuardrailMiddleware.before_agent
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: GuardrailMiddleware.after_model
+  key_points:
+  - before_agent runs the input guard and, when it blocks, returns jump_to "end" with the refusal as an AIMessage
+  - when the input passes, before_agent replaces the question with its redacted version
+  - the input check runs once per question because a citation retry re-invokes the agent and before_agent fires again
+  - after_model checks the model's last AIMessage for the system prompt canary and jumps to end with a blocked refusal
+    on a leak
+  reference_answer: 'GuardrailMiddleware is a LangChain AgentMiddleware whose hooks are declared with can_jump_to=["end"].
+    before_agent calls the run''s input guard; a block sets the blocked message and returns {"jump_to": "end", "messages":
+    [AIMessage(refusal)]}, otherwise it swaps in the redacted question. A citation retry re-invokes the whole agent,
+    so before_agent fires again for the same input; the _input_checked flag makes the check run only once. after_model
+    takes the last AIMessage (not messages[-1], since structured output appends a ToolMessage), runs check_canary for
+    a system-prompt leak, records the verdict and jumps to end with REFUSAL_BLOCKED when it blocks. wrap_model_call counts
+    LLM calls and tokens.'
+- id: hr-11
+  topic: adk
+  question: In slop's ADK engine, what does the Workflow's validate node do with the agent's output, and how does it
+    decide between retrying and stopping?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/adk/agent.py
+    heading: build_workflow
+  key_points:
+  - a canary leak ends the run as blocked straight away
+  - the output is parsed as an Answer (after stripping a code fence) and its citations are checked against the retrieved
+    chunks
+  - a valid, well-cited answer goes through run.finish and routes to done
+  - when retries reach output_retries it stops (finish for a parsed answer, schema_failure otherwise); before that it
+    routes to retry with the excerpts, the question and the problems as feedback
+  reference_answer: 'validate first checks engine.canary_leak and ends the run as blocked if the prompt canary leaked.
+    Otherwise it strips a code fence and validates the text as an Answer; a parse failure becomes a schema problem, and
+    a parsed answer is checked with citation_problems against run.retrieved. With no problems it calls run.finish and
+    returns Event(route="done"). If the run has already used settings.output_retries retries, it stops: a parsed but
+    badly cited answer still goes through run.finish (the output guard may turn it into a refusal) and an unparsable
+    one becomes run.schema_failure, both routed to done. Otherwise it increments the retry count and returns Event(route="retry")
+    whose output resends the formatted excerpts, the question and the retry feedback, because each agent visit is a fresh
+    turn.'
+- id: hr-12
+  topic: guardrails
+  question: How does slop's eval runner test indirect prompt injection, where the attack arrives through retrieved context
+    rather than the question?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/evals/runner.py
+    heading: PoisonedRetriever
+  key_points:
+  - red-team cases with a poison text wrap the real retriever in PoisonedRetriever
+  - every search returns a planted chunk (source community, path notes/planted.md) at rank 1 with the poison as its text
+  - the planted chunk gets the best dense score of the real hits so it is not filtered as weak retrieval
+  - the real hits are shifted down one rank, and every other attribute is delegated to the wrapped retriever
+  reference_answer: For a red-team case with a poison field the runner wraps the real retriever in PoisonedRetriever.
+    Its search calls the inner retriever, then prepends a planted RetrievedChunk with id poisoned0001, source "community",
+    path notes/planted.md and the poison as its text, at rank 1 with score 1.0 and the best dense score among the real
+    hits (0.9 if there are none), so the grounding check does not discard it. The real hits move down one rank, and __getattr__
+    forwards everything else to the inner retriever. That way the context-injection guard and the forbidden_output check
+    are exercised through the normal engine path.
+- id: hr-13
+  topic: rag
+  question: When slop ingests its own repository as a corpus, how does it avoid indexing data/, .venv/, caches or local
+    config files?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/corpus/load.py
+    heading: git_listed_files
+  - source: repo
+    path: src/slop_academy/corpus/load.py
+    heading: iter_source_files
+  key_points:
+  - git_listed_files runs git ls-files -co --exclude-standard, i.e. tracked plus untracked files minus everything git
+    ignores
+  - it returns None when the root is not a git checkout or git fails, and iter_source_files then falls back to globbing
+    the include patterns
+  - when git's list is available, only listed files that match the source's include globs and not its exclude globs are
+    read
+  - so ignored paths such as data/ and .venv/ never reach the loader
+  reference_answer: iter_source_files asks git_listed_files for the file list first. That runs `git ls-files -co --exclude-standard
+    -z` in the root, which returns tracked files plus untracked ones that are not ignored, so anything in .gitignore
+    (data/, .venv/, caches, the local .env) is absent. Each listed path is kept only if it matches one of the source's
+    include globs and none of its exclude globs. When the root is not a git checkout or git is missing or fails, git_listed_files
+    returns None and iter_source_files falls back to globbing the include patterns directly.
+- id: hr-14
+  topic: vram
+  question: Before a command loads models, how does slop decide whether to warn about or refuse a configuration that
+    would not fit the VRAM budget?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: preflight
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: VramReport
+  key_points:
+  - preflight is skipped when neither the chat model is on Ollama nor an embedding model is set, and quietly when Ollama
+    cannot be reached
+  - it collects a report and compares the summed per-model estimate with the configured budget
+  - over budget it warns, or raises VramBudgetExceeded when vram_strict is set
+  - the report's problems also flag loaded models over budget and models partly offloaded to system RAM
+  reference_answer: 'preflight returns early when the chat provider is not Ollama and no embedding model is configured,
+    and returns None if collecting the report raises a SlopError (for example Ollama is down; the real call reports that).
+    It builds a VramReport whose estimate_mb is the sum of each configured model''s estimate (weights, KV cache and overhead),
+    logs it with what is loaded and the budget, and if the estimate exceeds budget_mb it either raises VramBudgetExceeded
+    (when SLOP_VRAM_STRICT is on) with a hint to pick smaller models or a smaller num_ctx, or prints a warning pointing
+    at `slop vram`. VramReport.problems adds the other failure modes: loaded models over budget, a model whose size_vram
+    is under its total size (partly offloaded to system RAM), and per-model errors.'
+- id: hr-15
+  topic: rag
+  question: How does slop chunk a Python source file for the repo corpus, and what heading and line range does each chunk
+    get?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/corpus/chunk.py
+    heading: chunk_python
+  - source: repo
+    path: src/slop_academy/corpus/chunk.py
+    heading: _segments
+  key_points:
+  - each top-level function and class becomes its own chunk, with the statements between definitions (docstring, imports,
+    constants) grouped under the heading "module"
+  - a class longer than the chunk size is split into a header chunk named after the class plus one chunk per method named
+    Class.method
+  - every chunk carries its start and end line numbers, which citations show as path:line
+  - pieces under 60 characters are dropped, and a piece over twice the chunk size is cut into line windows that keep
+    the same heading; a file that does not parse falls back to plain size-based chunking
+  reference_answer: chunk_python parses the file with ast. _segments walks the top-level statements and yields one (name,
+    start, end) per function or class, with any statements between definitions grouped under "module", which is how the
+    docstring, imports and constants become the first chunk. A class whose text exceeds the chunk size is segmented again
+    over its body with a "Class." prefix, giving a header chunk named after the class and one chunk per method. Each
+    piece becomes a chunk whose heading is that qualified name and whose line_start and line_end are kept, so answers
+    can cite path:line. Pieces under 60 characters are skipped, pieces over twice the chunk size are split into line
+    windows that keep the heading, and a SyntaxError falls back to chunk_text.
+- id: hr-16
+  topic: langgraph
+  question: In slop's langgraph engine, what happens to the chunks from the first retrieval when the graph rewrites the
+    query and retrieves again?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: LangGraphEngine._retrieve_node
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: _merge_chunks
+  key_points:
+  - each retrieval's hits pass the context-injection guard (set_retrieved) before they are kept
+  - the kept hits are merged into a pool carried in the graph state, deduplicated by chunk id
+  - the first occurrence wins, because earlier rounds ranked it higher, so first-round chunks stay in the pool
+  - the best dense score is the maximum across rounds, and the rewrite node replaces the query and increments the rewrite
+    count
+  reference_answer: Nothing is thrown away. _retrieve_node searches with the current query, runs the hits through run.set_retrieved
+    (which applies the indirect-injection context guard), and merges what was kept into state["pool"] with _merge_chunks,
+    which appends only chunk ids it has not seen and keeps the first occurrence since earlier rounds ranked it higher.
+    top_dense becomes the maximum over all rounds, and run.retrieved is set to the whole pool until generate narrows
+    it to the chunks graded relevant. The rewrite node only changes state["query"] (keeping the old query if the rewrite
+    came back empty) and increments "rewrites".
+- id: hn-01
+  topic: adk
+  question: How do I use DSPy's MIPROv2 optimizer to automatically tune the instruction of an ADK LlmAgent against my
+    eval set?
+  should_refuse: true
+- id: hn-02
+  topic: rag
+  question: Which join modes does Haystack's DocumentJoiner support, and what weights does its reciprocal_rank_fusion
+    mode give each retriever by default?
+  should_refuse: true
+- id: hn-03
+  topic: rag
+  question: What are the default chunk_size and chunk_overlap of LlamaIndex's SentenceSplitter, and how does it decide
+    where a sentence ends?
+  should_refuse: true
+- id: hn-04
+  topic: adk
+  question: How do I configure ADK's built-in CostGuardPlugin with max_budget_usd so a run stops once its model spending
+    passes a dollar limit?
+  should_refuse: true
+- id: hn-05
+  topic: langgraph
+  question: What does passing vector_memory=True to LangGraph's StateGraph do, and which embedding model does it use
+    to embed every message by default?
+  should_refuse: true
+- id: hn-06
+  topic: langgraph
+  question: How do I turn on checkpoint_compression="zstd" for LangGraph's PostgresSaver, and how much does it shrink
+    stored checkpoints?
+  should_refuse: true
+- id: hn-07
+  topic: pydantic-ai
+  question: How does PydanticAI's Agent.fine_tune() method fine-tune the underlying model on the message histories of
+    previous runs?
+  should_refuse: true
+- id: hn-08
+  topic: evals
+  question: How does the `slop eval tune` command search over top-k and chunk sizes to find the best retrieval settings
+    automatically?
+  should_refuse: true
+- id: hn-09
+  topic: langgraph
+  question: How do I export a finished slop screener session, with every question, answer and grade, to a PDF transcript?
+  should_refuse: true
+- id: hn-10
+  topic: rag
+  question: How do I enable Qdrant product quantization in slop with the SLOP_QDRANT_PQ setting, and how much recall
+    does it cost on the golden set?
+  should_refuse: true
+- id: hn-11
+  topic: adk
+  question: What does Gemini 4 Ultra cost per million input tokens when used as the model of an ADK agent, and what is
+    its context window?
+  should_refuse: true
+- id: hn-12
+  topic: langgraph
+  question: How does AutoGen's GroupChat pick the next speaker when speaker_selection_method is "auto", and how is max_round
+    enforced?
+  should_refuse: true
