@@ -55,7 +55,9 @@ def free_port() -> int:
 
 
 def run(env: dict[str, str], *args: str) -> None:
-    proc = subprocess.run([SLOP, *args], env=env, capture_output=True, text=True, timeout=900)
+    proc = subprocess.run(
+        [SLOP, *args], cwd=ROOT, env=env, capture_output=True, text=True, timeout=900
+    )
     if proc.returncode != 0:
         sys.exit(f"slop {' '.join(args)} failed: {proc.stderr.strip()}")
 
@@ -74,13 +76,14 @@ def main() -> None:
         "SLOP_TOP_K": "4",
     }
     run(env, "ingest")
-    fixture_eval = ROOT / "tests" / "fixtures" / "evals" / "fixture-golden.yaml"
+    # Relative to the checkout (the cwd of every `slop` call here), as a reader would type it.
+    fixture_eval = "tests/fixtures/evals/fixture-golden.yaml"
     run(
         env,
         "eval",
         "run",
         "-d",
-        str(fixture_eval),
+        fixture_eval,
         "-n",
         "2",
         "-x",

@@ -428,6 +428,50 @@ def test_experiment_record_and_run_directory(tmp_path, settings):
     assert (cmp_dir / "compare.md").exists() and read_record(cmp_dir) == other
 
 
+def test_experiment_record_stores_dataset_paths_relative_to_the_checkout(
+    tmp_path, settings, monkeypatch
+):
+    from slop_academy.config import checkout_root
+    from slop_academy.evals.experiments import (
+        dataset_label,
+        dataset_version,
+        experiment_record,
+        read_record,
+        write_record,
+    )
+
+    root = checkout_root()
+    assert root is not None
+    fixture = root / "tests" / "fixtures" / "evals" / "fixture-golden.yaml"
+
+    # A path inside the checkout is recorded relative to it, however it was given.
+    assert dataset_label(str(fixture)) == "tests/fixtures/evals/fixture-golden.yaml"
+    version = dataset_version(str(fixture))
+    assert version["name"] == "tests/fixtures/evals/fixture-golden.yaml"
+    assert version["cases"] and version["sha"]
+    record = experiment_record(settings, [str(fixture)])
+    assert record["datasets"][0]["name"] == "tests/fixtures/evals/fixture-golden.yaml"
+    assert str(root) not in json.dumps(record)
+
+    # Bare names and paths outside the checkout are kept as given.
+    assert dataset_label("golden") == "golden"
+    outside = golden(tmp_path)
+    assert dataset_label(outside) == outside
+    assert dataset_label("/elsewhere/x.yaml", root=tmp_path) == "/elsewhere/x.yaml"
+    assert dataset_label(str(tmp_path / "sets" / "x.yaml"), root=tmp_path) == "sets/x.yaml"
+    monkeypatch.chdir(tmp_path)  # a relative path is resolved from the cwd before relativizing
+    assert dataset_label("sets/x.yaml", root=tmp_path) == "sets/x.yaml"
+    assert dataset_label("../x.yaml", root=tmp_path) == "../x.yaml"
+
+    # A record written before this (absolute path on disk) reads back relative.
+    old = experiment_record(settings, ["golden"])
+    old["datasets"][0]["name"] = str(fixture)
+    write_record(old, tmp_path)
+    assert read_record(tmp_path)["datasets"][0]["name"] == (
+        "tests/fixtures/evals/fixture-golden.yaml"
+    )
+
+
 def test_summary_table_prints_intervals():
     from slop_academy.evals.report import summary_table
 

@@ -180,14 +180,14 @@ def load_eval_run(settings: Settings, name: str) -> tuple[str, list[dict[str, An
 
 def load_eval_record(settings: Settings, name: str) -> dict[str, Any] | None:
     """The experiment record of a run, or the one embedded in its report, or None."""
-    from .evals.experiments import read_record
+    from .evals.experiments import read_record, relative_dataset_names
 
     path = _run_dir(settings, name)
     record = read_record(path)
     if record is None:
         _kind, results = _read_results(path)
         record = results[0].get("experiment") if results else None
-    return record
+    return relative_dataset_names(record) if isinstance(record, dict) else None
 
 
 def diff_eval_runs(settings: Settings, name_a: str, name_b: str) -> dict[str, Any]:

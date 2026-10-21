@@ -66,19 +66,47 @@ def git_state(root: Path | None = None) -> dict[str, Any]:
     return {"commit": commit.stdout.strip(), "dirty": bool(status.stdout.strip())}
 
 
+def dataset_label(name: str, root: Path | None = None) -> str:
+    """How a record names a dataset: a bare name as given, a file path relative to the checkout.
+
+    Records are shared and compared across machines, so an absolute path of a checkout is noise
+    (and a leak of where it lives). A path outside the checkout, or outside any checkout, stays
+    as given.
+    """
+    if Path(name).suffix not in (".yaml", ".yml"):
+        return name
+    root = root or checkout_root()
+    if root is None:
+        return name
+    try:
+        return Path(name).resolve().relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError):
+        return name
+
+
+def relative_dataset_names(record: dict[str, Any]) -> dict[str, Any]:
+    """Apply `dataset_label` to a record's datasets in place; records written before paths
+    were stored relative to the checkout then read the same as new ones."""
+    for ds in record.get("datasets") or []:
+        if isinstance(ds, dict) and isinstance(ds.get("name"), str):
+            ds["name"] = dataset_label(ds["name"])
+    return record
+
+
 def dataset_version(name: str, directory: Path | None = None) -> dict[str, Any]:
     """A short content hash of the dataset file plus its case count."""
     path = dataset_path(name, directory)
+    label = dataset_label(name)
     try:
         raw = path.read_bytes()
     except OSError:
-        return {"name": name, "sha": None, "cases": None}
+        return {"name": label, "sha": None, "cases": None}
     try:
         loaded = yaml.safe_load(raw.decode("utf-8", errors="replace")) or {}
         cases = len(loaded.get("cases") or []) if isinstance(loaded, dict) else None
     except yaml.YAMLError:
         cases = None
-    return {"name": name, "sha": hashlib.sha256(raw).hexdigest()[:12], "cases": cases}
+    return {"name": label, "sha": hashlib.sha256(raw).hexdigest()[:12], "cases": cases}
 
 
 def effective_settings(settings: Settings) -> dict[str, Any]:
@@ -112,9 +140,10 @@ def read_record(run_dir: Path) -> dict[str, Any] | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    return relative_dataset_names(record) if isinstance(record, dict) else None
 
 
 def settings_differences(a: dict[str, Any] | None, b: dict[str, Any] | None) -> dict[str, tuple]:
