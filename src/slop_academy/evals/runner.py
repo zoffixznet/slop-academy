@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic_evals import Case, Dataset
 
+from .. import tracing
 from ..engines.base import build_engine
 from ..errors import EvalError
 from ..logs import get_logger, log_event
@@ -100,6 +101,7 @@ def _summary_row(
                 f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
             ],
             trace=result.trace,
+            trace_id=result.trace_id,
             error=result.error,
         )
     if error:
@@ -175,10 +177,16 @@ def run_eval(
     def task(question: str) -> EngineResult:
         case = by_question[question]
         poison = getattr(case, "poison", None)
-        if poison:
-            poisoned_rt = dataclasses.replace(rt, retriever=PoisonedRetriever(rt.retriever, poison))
-            return build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
-        return engine.answer(question)
+        token = tracing.set_case_id(case.id)
+        try:
+            if poison:
+                poisoned_rt = dataclasses.replace(
+                    rt, retriever=PoisonedRetriever(rt.retriever, poison)
+                )
+                return build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
+            return engine.answer(question)
+        finally:
+            tracing.reset_case_id(token)
 
     evaluators: list = [StructureChecks()]
     if isinstance(ds, GoldenSet):
@@ -252,6 +260,7 @@ def run_eval(
         dataset=ds.name,
         **{k: v for k, v in summary.items() if isinstance(v, (int, float))},
     )
+    tracing.flush()
     return result
 
 

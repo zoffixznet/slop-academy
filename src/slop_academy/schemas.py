@@ -97,6 +97,7 @@ class EngineResult(BaseModel):
     usage: Usage = Field(default_factory=Usage)
     error: str | None = None
     trace: list[str] = Field(default_factory=list)  # steps/nodes visited, for debugging
+    trace_id: str | None = None  # OpenTelemetry trace id when tracing is on
 
     @property
     def blocked(self) -> bool:

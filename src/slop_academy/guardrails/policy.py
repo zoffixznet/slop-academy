@@ -6,6 +6,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from .. import tracing
 from ..logs import get_logger, log_event
 from ..schemas import Answer, GuardVerdict, RetrievedChunk
 from . import checks
@@ -88,6 +89,10 @@ class SafetyClassifier:
         return GuardVerdict(check="safety_classifier", stage="input", status="pass")
 
 
+def _verdict_tags(verdicts: list[GuardVerdict]) -> list[str]:
+    return [f"{v.check}:{v.status}" for v in verdicts]
+
+
 class Guardrails:
     def __init__(
         self,
@@ -121,6 +126,14 @@ class Guardrails:
     # -- input -----------------------------------------------------------------------
 
     def check_input(self, question: str) -> Decision:
+        with tracing.span("guard.input", chars=len(question)) as span:
+            decision = self._check_input(question)
+            tracing.set_attributes(
+                span, blocked=decision.blocked, verdicts=_verdict_tags(decision.verdicts)
+            )
+            return decision
+
+    def _check_input(self, question: str) -> Decision:
         verdicts = [checks.check_length(question, self.max_chars), checks.check_shape(question)]
         verdicts.append(checks.check_injection(question))
         if self.classifier is not None:
@@ -140,13 +153,32 @@ class Guardrails:
     def check_context(
         self, retrieved: list[RetrievedChunk]
     ) -> tuple[list[RetrievedChunk], GuardVerdict]:
-        kept, verdict = checks.check_context_injection(retrieved)
-        self._log([verdict])
-        return kept, verdict
+        with tracing.span("guard.context", chunks=len(retrieved)) as span:
+            kept, verdict = checks.check_context_injection(retrieved)
+            self._log([verdict])
+            tracing.set_attributes(
+                span,
+                kept=len(kept),
+                dropped=len(retrieved) - len(kept),
+                verdicts=_verdict_tags([verdict]),
+            )
+            return kept, verdict
 
     # -- output ------------------------------------------------------------------------
 
     def check_output(
+        self, answer: Answer, retrieved: list[RetrievedChunk], top_dense: float
+    ) -> OutputDecision:
+        with tracing.span(
+            "guard.output", citations=len(answer.citations), refused=answer.refused
+        ) as span:
+            decision = self._check_output(answer, retrieved, top_dense)
+            tracing.set_attributes(
+                span, blocked=decision.blocked, verdicts=_verdict_tags(decision.verdicts)
+            )
+            return decision
+
+    def _check_output(
         self, answer: Answer, retrieved: list[RetrievedChunk], top_dense: float
     ) -> OutputDecision:
         verdicts: list[GuardVerdict] = []

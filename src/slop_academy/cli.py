@@ -92,6 +92,13 @@ def _root(
     _State.debug = debug
     s = settings()
     setup_logging(s.logs_dir, verbose=verbose, debug=debug)
+    if s.tracing != "off":
+        import atexit
+
+        from .tracing import configure_tracing, shutdown_tracing
+
+        configure_tracing(s)
+        atexit.register(shutdown_tracing)
 
 
 # --- doctor -----------------------------------------------------------------------

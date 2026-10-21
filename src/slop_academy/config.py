@@ -159,6 +159,13 @@ class Settings(BaseSettings):
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
 
+    # Tracing: "phoenix" sends OpenTelemetry spans to a local Arize Phoenix (`make phoenix-up`),
+    # "otlp" to any OTLP/HTTP collector at otel_endpoint. Off by default.
+    tracing: Literal["off", "phoenix", "otlp"] = "off"
+    otel_endpoint: str = ""  # default: phoenix_url + /v1/traces
+    phoenix_url: str = "http://localhost:6006"
+    trace_project: str = "slop-academy"
+
     max_question_chars: int = 2000
     # Answers are refused when the best dense hit scores below this cosine similarity. It is a
     # floor for clearly empty retrieval, not a relevance classifier: nomic-embed-text gives

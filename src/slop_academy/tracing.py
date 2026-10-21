@@ -1,0 +1,279 @@
+"""OpenTelemetry tracing: off by default, Arize Phoenix or any OTLP/HTTP collector when on.
+
+`SLOP_TRACING=phoenix` sends spans to a local Phoenix (`make phoenix-up`); `otlp` sends them to
+`SLOP_OTEL_ENDPOINT`. Each framework is instrumented with its OpenInference instrumentor (LangChain
+and LangGraph, Google ADK, LiteLLM) or its own OpenTelemetry support (PydanticAI, converted to
+OpenInference attributes by a span processor). On top of those, the app opens its own spans:
+
+- `engine.answer` around every engine run, with the engine, model, case id, status and usage;
+- `retrieval` around every retriever call, with the query length, k and the chunk ids returned;
+- `guard.input`, `guard.context`, `guard.output` around the guardrail checks, with the verdicts;
+- `screener.step` around every screener graph invocation.
+
+Everything here is a no-op when tracing is off: no provider, no instrumentors, no imports of the
+exporters, and `current_trace_id()` returns None.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import logging
+import os
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any
+
+from .logs import get_logger
+
+if TYPE_CHECKING:
+    from .config import Settings
+
+log = get_logger("tracing")
+
+SERVICE_NAME = "slop-academy"
+DEFAULT_PHOENIX_URL = "http://localhost:6006"
+PHOENIX_TRACES_PATH = "/v1/traces"
+
+_provider: Any = None
+_instrumentors: list[Any] = []
+_mode: str = "off"
+_case_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("slop_case_id", default=None)
+
+
+def enabled() -> bool:
+    return _provider is not None
+
+
+def mode() -> str:
+    return _mode
+
+
+def otlp_endpoint(settings: Settings) -> str:
+    """Where spans go: the explicit endpoint, else Phoenix's OTLP/HTTP path."""
+    if settings.otel_endpoint:
+        return settings.otel_endpoint
+    return settings.phoenix_url.rstrip("/") + PHOENIX_TRACES_PATH
+
+
+def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
+    """Set tracing up from the settings. Returns True when spans will be recorded.
+
+    `exporter` lets tests pass an in-memory exporter (spans are then exported synchronously);
+    otherwise an OTLP/HTTP exporter is built from the settings and spans are batched. Calling
+    this again replaces the previous configuration, so a process can switch exporters.
+    """
+    global _provider, _mode
+    shutdown_tracing()
+    if settings.tracing == "off" and exporter is None:
+        return False
+
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
+
+    resource = Resource.create(
+        {
+            "service.name": SERVICE_NAME,
+            # Phoenix files spans under this project name.
+            "openinference.project.name": settings.trace_project,
+        }
+    )
+    provider = TracerProvider(resource=resource)
+    if exporter is None:
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+        exporter = OTLPSpanExporter(endpoint=otlp_endpoint(settings), timeout=5)
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+    else:
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+    _provider = provider
+    _mode = settings.tracing if settings.tracing != "off" else "memory"
+    _instrument_frameworks(provider)
+    # Nothing in the app is allowed to crash because the collector is down: the exporter logs
+    # a line and drops the batch, and that line is noise for a user who stopped Phoenix.
+    logging.getLogger("opentelemetry.exporter.otlp.proto.http.trace_exporter").setLevel(
+        logging.CRITICAL
+    )
+    logging.getLogger("opentelemetry.sdk.trace.export").setLevel(logging.CRITICAL)
+    log.info("event=tracing.on mode=%s endpoint=%s", _mode, otlp_endpoint(settings))
+    return True
+
+
+def _instrument_frameworks(provider: Any) -> None:
+    """Attach every framework's instrumentation to this provider.
+
+    LangChain's instrumentor also covers LangGraph (graphs run through the LangChain callback
+    system), so the chain, langgraph and lc-agent engines and the screener graph all report
+    through it. PydanticAI emits its own spans once `instrument_all` is on; the OpenInference
+    span processor rewrites their attributes so Phoenix shows them as LLM and agent spans.
+    Google ADK's instrumentor wraps the runner, agents, model calls and tools; LiteLLM's wraps
+    the completion call underneath, so an Ollama-backed ADK run shows the provider-level call
+    (model tag, token counts) inside ADK's model span.
+    """
+    # Importing litellm fetches its model price table unless told to use the bundled copy;
+    # tracing must never open a connection the app itself would not.
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+    from openinference.instrumentation.google_adk import GoogleADKInstrumentor
+    from openinference.instrumentation.langchain import LangChainInstrumentor
+    from openinference.instrumentation.litellm import LiteLLMInstrumentor
+    from openinference.instrumentation.pydantic_ai import OpenInferenceSpanProcessor
+    from pydantic_ai import Agent
+    from pydantic_ai.models.instrumented import InstrumentationSettings
+
+    provider.add_span_processor(OpenInferenceSpanProcessor())
+    Agent.instrument_all(InstrumentationSettings(tracer_provider=provider))
+    for cls in (LangChainInstrumentor, GoogleADKInstrumentor, LiteLLMInstrumentor):
+        inst = cls()
+        if inst.is_instrumented_by_opentelemetry:
+            inst.uninstrument()
+        inst.instrument(tracer_provider=provider)
+        _instrumentors.append(inst)
+
+
+def shutdown_tracing() -> None:
+    """Flush and drop the provider; detach the framework instrumentors."""
+    global _provider, _mode
+    if _provider is None:
+        return
+    for inst in _instrumentors:
+        with contextlib.suppress(Exception):
+            inst.uninstrument()
+    _instrumentors.clear()
+    with contextlib.suppress(Exception):
+        from pydantic_ai import Agent
+
+        Agent.instrument_all(False)
+    with contextlib.suppress(Exception):
+        _provider.force_flush(timeout_millis=5000)
+        _provider.shutdown()
+    _provider = None
+    _mode = "off"
+
+
+def flush() -> None:
+    """Push any batched spans out now (end of an eval run, before the process exits)."""
+    if _provider is not None:
+        with contextlib.suppress(Exception):
+            _provider.force_flush(timeout_millis=5000)
+
+
+# --- spans ------------------------------------------------------------------------------------
+
+
+def _tracer() -> Any:
+    return _provider.get_tracer(SERVICE_NAME) if _provider is not None else None
+
+
+def _clean(attrs: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in attrs.items():
+        if v is None:
+            continue
+        if isinstance(v, (str, bool, int, float)):
+            out[k] = v
+        elif isinstance(v, (list, tuple)) and all(
+            isinstance(x, (str, int, float, bool)) for x in v
+        ):
+            out[k] = list(v)
+        else:
+            out[k] = str(v)
+    return out
+
+
+@contextlib.contextmanager
+def span(name: str, **attributes: Any) -> Iterator[Any]:
+    """Open a span when tracing is on; yield a no-op otherwise. Attribute values that are not
+    primitives are stringified; None values are dropped."""
+    tracer = _tracer()
+    if tracer is None:
+        yield _NoSpan()
+        return
+    with tracer.start_as_current_span(name, attributes=_clean(attributes)) as s:
+        yield s
+
+
+class _NoSpan:
+    def set_attribute(self, key: str, value: Any) -> None:
+        pass
+
+    def set_attributes(self, attributes: dict[str, Any]) -> None:
+        pass
+
+    def add_event(self, name: str, attributes: dict[str, Any] | None = None) -> None:
+        pass
+
+    def get_span_context(self) -> None:
+        return None
+
+
+def set_attributes(s: Any, **attributes: Any) -> None:
+    s.set_attributes(_clean(attributes))
+
+
+def current_trace_id() -> str | None:
+    """Hex trace id of the active span, or None when tracing is off or no span is open."""
+    if _provider is None:
+        return None
+    from opentelemetry import trace
+
+    ctx = trace.get_current_span().get_span_context()
+    if ctx is None or not ctx.is_valid:
+        return None
+    return format(ctx.trace_id, "032x")
+
+
+# --- the case id an eval run is on, read by the engine span -----------------------------------
+
+
+def set_case_id(case_id: str | None) -> contextvars.Token:
+    return _case_id.set(case_id)
+
+
+def reset_case_id(token: contextvars.Token) -> None:
+    _case_id.reset(token)
+
+
+def current_case_id() -> str | None:
+    return _case_id.get()
+
+
+# --- Phoenix links ----------------------------------------------------------------------------
+
+_project_ids: dict[str, str | None] = {}
+
+
+def phoenix_trace_url(settings: Settings, trace_id: str | None) -> str | None:
+    """A link into the Phoenix UI for a trace, or None when tracing is not sent to Phoenix.
+
+    Phoenix addresses traces by its own project id, looked up once per process by project
+    name through its REST API; if that fails the link opens the projects list.
+    """
+    if settings.tracing != "phoenix" or not trace_id:
+        return None
+    base = settings.phoenix_url.rstrip("/")
+    name = settings.trace_project
+    if name not in _project_ids:
+        _project_ids[name] = _lookup_project_id(base, name)
+    project_id = _project_ids[name]
+    if project_id is None:
+        return f"{base}/projects"
+    return f"{base}/projects/{project_id}/traces/{trace_id}"
+
+
+def _lookup_project_id(base: str, name: str) -> str | None:
+    import httpx
+
+    try:
+        res = httpx.get(f"{base}/v1/projects", timeout=3)
+        res.raise_for_status()
+        for project in res.json().get("data", []):
+            if project.get("name") == name:
+                return project.get("id")
+    except (httpx.HTTPError, ValueError):
+        return None
+    return None
+
+
+def forget_project_ids() -> None:
+    _project_ids.clear()

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from .. import services
+from .. import services, tracing
 from ..config import Settings, get_settings
 from ..engines.base import REGISTRY
 from ..errors import SessionNotFound, SlopError
@@ -76,8 +76,11 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         setup_logging(settings.logs_dir)
+        if settings.tracing != "off":
+            tracing.configure_tracing(settings)
         yield
         jobs.shutdown()
+        tracing.shutdown_tracing()
 
     app = FastAPI(title="Slop Academy", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.settings = settings
@@ -94,6 +97,9 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     templates.env.filters["pct"] = lambda v: "-" if v is None else f"{v * 100:.0f}%"
     templates.env.filters["num"] = _num
     templates.env.filters["code"] = inline_code
+    templates.env.globals["trace_url"] = lambda trace_id: tracing.phoenix_trace_url(
+        settings, trace_id
+    )
 
     def page(
         request: Request, template: str, active: str, status_code: int = 200, **ctx: Any

@@ -19,9 +19,12 @@ CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
 BASELINE_SAMPLE ?= 40
+PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
+PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
-        lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down
+        lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
+        phoenix-up phoenix-down
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -119,6 +122,15 @@ dev-server: ## Run the web app with auto-reload on http://127.0.0.1:8420 (PORT=.
 adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
 	$(UV) run adk web --session_service_uri memory:// --artifact_service_uri memory:// \
 		src/slop_academy/engines/adk/web
+
+phoenix-up: ## Start Arize Phoenix in docker (UI and OTLP on http://localhost:6006; traces kept under the data dir)
+	mkdir -p "$(PHOENIX_DIR)"
+	docker run -d --name slop-phoenix -p 6006:6006 -p 4317:4317 \
+		-e PHOENIX_WORKING_DIR=/mnt/data -v "$(PHOENIX_DIR):/mnt/data" $(PHOENIX_IMAGE)
+	@echo "Phoenix is starting at http://localhost:6006; set SLOP_TRACING=phoenix to send traces"
+
+phoenix-down: ## Stop and remove the Phoenix docker container (traces stay under the data dir)
+	-docker rm -f slop-phoenix
 
 qdrant-up: ## Start a Qdrant server in docker (then set SLOP_QDRANT_URL=http://localhost:6333)
 	docker run -d --name slop-qdrant -p 6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1

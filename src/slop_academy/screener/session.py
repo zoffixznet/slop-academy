@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Literal
 
+from .. import tracing
 from ..errors import SessionNotFound, SlopError
 from ..runtime import Runtime
 from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
@@ -181,22 +182,25 @@ class ScreenerSession:
         state = self.graph.get_state(config)
         if not state.values:
             info = self.resume(session_id)
-            result = self.graph.invoke(
-                {
-                    "session_id": session_id,
-                    "questions_target": info.questions_target,
-                    "questions_asked": 0,
-                    "history": [],
-                },
-                config,
-            )
+            with tracing.span("screener.step", session_id=session_id, step="start"):
+                result = self.graph.invoke(
+                    {
+                        "session_id": session_id,
+                        "questions_target": info.questions_target,
+                        "questions_asked": 0,
+                        "history": [],
+                    },
+                    config,
+                )
             return self._from_result(result)
         if state.interrupts:
             return self._prompt_from_payload(state.interrupts[0].value)
         if state.next:
             # The last run stopped inside a node (Ctrl-C or an error during a model call),
             # not at an interrupt: continue from the last checkpoint, re-running that node.
-            return self._from_result(self.graph.invoke(None, config))
+            with tracing.span("screener.step", session_id=session_id, step="continue"):
+                result = self.graph.invoke(None, config)
+            return self._from_result(result)
         return self._from_values(state.values)
 
     def answer(self, session_id: str, text: str) -> PendingPrompt | SessionSummary:
@@ -207,7 +211,8 @@ class ScreenerSession:
         state = self.graph.get_state(config)
         if not state.interrupts:
             raise ScreenerError(f"session {session_id!r} has no pending question to answer")
-        result = self.graph.invoke(Command(resume=text), config)
+        with tracing.span("screener.step", session_id=session_id, step="answer", chars=len(text)):
+            result = self.graph.invoke(Command(resume=text), config)
         return self._from_result(result)
 
     def _from_result(self, result: dict) -> PendingPrompt | SessionSummary:

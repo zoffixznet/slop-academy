@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import importlib.util
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from .. import tracing
 from ..errors import ConfigError
 
 if TYPE_CHECKING:
@@ -37,8 +40,47 @@ class Engine(ABC):
         self.rt = rt
         self.settings = rt.settings
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # Every engine's answer() runs inside one `engine.answer` span, so traces carry the
+        # engine, model, case id and outcome without each engine knowing about tracing.
+        if "answer" in cls.__dict__:
+            cls.answer = _traced(cls.__dict__["answer"])  # type: ignore[method-assign]
+
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
+
+
+def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+    @functools.wraps(answer)
+    def wrapper(self: Engine, question: str) -> EngineResult:
+        with tracing.span(
+            "engine.answer",
+            engine=self.name,
+            model=self.settings.chat_model,
+            case_id=tracing.current_case_id(),
+            question_chars=len(question),
+        ) as span:
+            trace_id = tracing.current_trace_id()
+            result = answer(self, question)
+            tracing.set_attributes(
+                span,
+                status=result.status,
+                llm_calls=result.usage.llm_calls,
+                tool_calls=result.usage.tool_calls,
+                retries=result.usage.retries,
+                latency_s=result.usage.latency_s,
+                citations=len(result.answer.citations) if result.answer else 0,
+                flagged=[
+                    f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
+                ],
+                steps=result.trace,
+            )
+            if trace_id and result.trace_id is None:
+                result.trace_id = trace_id
+            return result
+
+    return wrapper
 
 
 def available_engines() -> list[str]:

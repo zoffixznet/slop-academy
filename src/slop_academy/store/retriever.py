@@ -11,6 +11,7 @@ from typing import Protocol
 
 from qdrant_client import models
 
+from .. import tracing
 from ..logs import get_logger, log_event
 from ..schemas import Chunk, RetrievedChunk
 from .embeddings import DenseEncoder, SparseEncoder
@@ -59,6 +60,17 @@ class Retriever:
         self, query: str, k: int | None = None, source: str | None = None
     ) -> list[RetrievedChunk]:
         k = k or self.top_k
+        with tracing.span("retrieval", query_chars=len(query), k=k, source=source) as span:
+            hits = self._search(query, k, source)
+            tracing.set_attributes(
+                span,
+                hits=len(hits),
+                chunk_ids=[h.chunk.id for h in hits],
+                top_dense=max((h.dense_score or 0.0 for h in hits), default=0.0),
+            )
+            return hits
+
+    def _search(self, query: str, k: int, source: str | None) -> list[RetrievedChunk]:
         if not self._checked:
             self.store.check_embedder(self.dense.name)
             self._checked = True

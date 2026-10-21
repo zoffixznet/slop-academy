@@ -36,5 +36,5 @@
   </ol></div>
   <div class="panel" data-panel="guards" hidden>{{ verdict_list(r.verdicts) }}</div>
   <div class="panel" data-panel="trace" hidden>{{ trace(r.trace) }}<p class="small muted" style="margin-top:.6rem">Highlighted steps ran more than once: rewrite loops, tool calls and retries.</p></div>
-  <div class="panel" data-panel="usage" hidden>{{ usage(r.usage) }}</div>
+  <div class="panel" data-panel="usage" hidden>{{ usage(r.usage) }}{% if r.trace_id %}<p class="small" style="margin-top:.6rem">Trace <span class="mono">{{ r.trace_id[:16] }}</span>{% set url = trace_url(r.trace_id) %}{% if url %} <a href="{{ url }}" target="_blank" rel="noopener">Open in Phoenix</a>{% endif %}</p>{% endif %}</div>
 </template>
