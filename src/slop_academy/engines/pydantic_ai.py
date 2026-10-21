@@ -83,7 +83,7 @@ class Deps:
 
 
 def _build_agent(
-    model: Any, guardrails: Guardrails, output_retries: int
+    model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
 ) -> Agent[Deps, Answer | str]:
     agent: Agent[Deps, Answer | str] = Agent(
         model,
@@ -92,7 +92,7 @@ def _build_agent(
         # too, because small local models often answer in prose after a tool result and
         # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
-        output_type=[ToolOutput(Answer), str],
+        output_type=output_type or [ToolOutput(Answer), str],
         instructions=system_prompt(guardrails) + SEARCH_FIRST,
         retries={"output": output_retries},
     )
@@ -108,9 +108,15 @@ def _build_agent(
 
         length = checks.check_length(query, deps.max_query_chars)
         if length.status == "block":
+            deps.run.record_tool_call(
+                "search_docs", {"query": query}, "rejected", reason=length.reason
+            )
             raise ModelRetry(f"search query rejected: {length.reason}. Use a shorter query.")
         injection = checks.check_injection(query)
         if injection.status == "block":
+            deps.run.record_tool_call(
+                "search_docs", {"query": query}, "rejected", reason=injection.reason
+            )
             raise ModelRetry(
                 f"search query rejected: {injection.reason}. Rephrase it as a plain "
                 "documentation lookup, without embedded instructions."
@@ -128,6 +134,7 @@ def _build_agent(
         # Only this call's own (guard-passing) hits go back to the model: repeating the
         # whole accumulated context on every search would blow up the prompt for no reason.
         this_call = [h for h in new_hits if h.chunk.id in kept_ids]
+        deps.run.record_tool_call("search_docs", {"query": query}, hits=len(this_call))
         return format_context(this_call)
 
     @agent.output_validator
@@ -161,14 +168,27 @@ class PydanticAIEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
-        self.agent = _build_agent(self.model, self.rt.guardrails, self.settings.output_retries)
-        # No tools here, so Ollama enforces the Answer schema on the response.
+        self.agent = _build_agent(
+            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+        )
         self.structurer: Agent[None, Answer] = Agent(
             self.model,
-            output_type=NativeOutput(Answer),
+            output_type=self.structurer_output_type(),
             instructions=system_prompt(self.rt.guardrails),
             retries={"output": 1},
         )
+
+    def output_type(self) -> Any:
+        """The main agent's output type (the agent that has the search_docs tool). See the
+        module docstring for why it is `[ToolOutput(Answer), str]`; a subclass can return
+        `NativeOutput(Answer)`, `PromptedOutput(Answer)` or another mix to compare modes.
+        Keep `str` in the mix to leave the prose path (`_structure()`) reachable."""
+        return [ToolOutput(Answer), str]
+
+    def structurer_output_type(self) -> Any:
+        """The tool-free structuring agent's output type. No tools are in its requests, so
+        with `NativeOutput` Ollama enforces the Answer schema on the response."""
+        return NativeOutput(Answer)
 
     def _structure(self, run: RunState, draft: str) -> EngineResult:
         """Turn a prose draft into an Answer grounded in the retrieved chunks, with the same

@@ -676,7 +676,10 @@ def eval_run(
         str, typer.Option("--dataset", "-d", help="golden, redteam or a path.")
     ] = "golden",
     limit: LimitOpt = None,
-    case: Annotated[list[str] | None, typer.Option("--case", help="Only these case ids.")] = None,
+    case: Annotated[
+        list[str] | None,
+        typer.Option("--case", help="Only these case ids (repeatable; globs like 'hm-*' work)."),
+    ] = None,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
     ] = True,

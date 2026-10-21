@@ -22,13 +22,19 @@ from .common import RunState, format_context, retry_feedback, system_prompt
 class ChainEngine(Engine):
     name = "chain"
     description = "LangChain LCEL: retrieve, then one structured-output generation"
+    # How `with_structured_output` gets the Answer out of the model: "json_schema" (Ollama
+    # constrains decoding to the schema), "function_calling" (the schema as a tool the model
+    # calls) or "json_mode" (valid JSON, no schema). A subclass can pick another.
+    structured_method: str = "json_schema"
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(self.settings.chat, self.settings)
-        # json_schema: Ollama constrains decoding to the schema. include_raw keeps parse errors
-        # as data instead of exceptions so they can be fed back on a retry.
-        structured = llm.with_structured_output(Answer, method="json_schema", include_raw=True)
+        # include_raw keeps parse errors as data instead of exceptions so they can be fed
+        # back on a retry.
+        structured = llm.with_structured_output(
+            Answer, method=self.structured_method, include_raw=True
+        )
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", "{system}"),

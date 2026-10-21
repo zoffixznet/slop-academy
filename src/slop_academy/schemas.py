@@ -97,6 +97,20 @@ class Usage(BaseModel):
             self.output_tokens = (self.output_tokens or 0) + out
 
 
+class ToolCall(BaseModel):
+    """One tool call a model made during a run, as the tool saw it. A call whose arguments
+    failed the framework's own validation never reaches the tool and is not listed here."""
+
+    tool: str
+    args: dict = Field(default_factory=dict)
+    status: Literal["ok", "rejected"] = "ok"
+    hits: int = 0  # chunks the call returned to the model
+    reason: str = ""  # why a rejected call was rejected
+    # "engine" marks a search the engine ran on the model's behalf through the same tool
+    # (lc-agent's fallback when the model never searched), so it is not credited to the model.
+    by: Literal["model", "engine"] = "model"
+
+
 class EngineResult(BaseModel):
     engine: str
     question: str
@@ -107,6 +121,7 @@ class EngineResult(BaseModel):
     first_retrieval: list[RetrievedChunk] | None = None
     verdicts: list[GuardVerdict] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
+    tool_log: list[ToolCall] = Field(default_factory=list)
     error: str | None = None
     trace: list[str] = Field(default_factory=list)  # steps/nodes visited, for debugging
     trace_id: str | None = None  # OpenTelemetry trace id when tracing is on

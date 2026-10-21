@@ -154,6 +154,17 @@ class VectorStore:
             if offset is None:
                 break
 
+    def get_chunks(self, chunk_ids: list[str]) -> list[Chunk]:
+        """The stored chunks with these ids, in the order given; ids not in the store are
+        skipped (the corpus was re-ingested since they were recorded)."""
+        if not chunk_ids:
+            return []
+        points = self.client.retrieve(
+            self.collection, ids=[point_id(c) for c in chunk_ids], with_payload=True
+        )
+        by_id = {chunk.id: chunk for chunk in (Chunk.model_validate(p.payload) for p in points)}
+        return [by_id[c] for c in chunk_ids if c in by_id]
+
     def all_chunks(self) -> list[Chunk]:
         return [Chunk.model_validate(p) for p in self.iter_payloads(list(Chunk.model_fields))]
 
