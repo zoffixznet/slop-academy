@@ -50,8 +50,9 @@ line, parallel branches not seeing each other's updates) falls out of that loop.
    block is the engine: `loop.tick()` plans the step, `runner.tick()` executes it and yields
    stream output as tasks finish, `loop.after_tick()` commits it. `invoke()` is `stream()`
    with the output collected. Also read the exit handling below the loop: `out_of_steps`
-   becomes `GraphRecursionError`, and the `recursion_limit` check in `_defaults` (it counts
-   supersteps, not node calls). `get_state` and `update_state` live in the same class.
+   becomes `GraphRecursionError`. The limit counts supersteps, not node calls: the loop's
+   `__enter__` sets `self.stop = self.step + recursion_limit + 1` and `tick` stops once
+   `self.step > self.stop`. `get_state` and `update_state` live in the same class.
 5. `langgraph/pregel/_loop.py`, `PregelLoop.tick`, `after_tick`, `_first`,
    `_put_checkpoint`.
    `_first` handles the input: a fresh input, a `Command(resume=...)`, or `None` meaning
