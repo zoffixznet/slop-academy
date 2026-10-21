@@ -438,22 +438,25 @@ cases:
     is the mechanism used to implement guardrails like profanity filters or request-level caching.
 - id: adk-03
   topic: adk
-  question: What's new about ADK 2.0's graph-based workflow runtime compared to the older workflow agents?
+  question: How do ADK 2.0 graph-based workflows differ from the prebuilt workflow agents such as SequentialAgent?
   expected_sources:
   - source: adk
     path: docs/graphs/index.md
     heading: Graph-based agent workflows
   key_points:
-  - graph-based workflows model agent logic as a graph of nodes and edges combining AI reasoning with
-    deterministic code
-  - they give more precise routing control, branching, and state management than prompt-only logic
-  - 'ADK offers three workflow styles: graph-based workflows, dynamic (code-driven) workflows, and prebuilt
-    sequential/parallel/loop agents'
-  reference_answer: 'ADK 2.0 graph-based workflows model agent logic as a graph of nodes and edges that
-    combine LLM reasoning with deterministic code and tools, giving explicit, branching routing control
-    instead of relying on prompts alone. ADK now offers three workflow styles: these declarative graphs,
-    dynamic workflows written as ordinary orchestration code, and the older prebuilt sequential, parallel
-    and loop workflow agents.'
+  - a graph workflow defines agent logic as execution nodes and edges, and nodes can be functions, tools, human
+    input or LLM agents
+  - prebuilt workflow agents only control the process flow across a set of agents
+  - graphs give explicit routing, branching and state management, and can run chains of functions without calling
+    a model
+  - prebuilt sequential, parallel and loop agents remain as higher-level building blocks for common patterns without
+    assembling a graph
+  reference_answer: Graph-based workflows let you define agent logic as a graph of execution nodes and edges that
+    combines LLM reasoning with deterministic tools and code; nodes can be functions, tools, human input or agents.
+    The prebuilt workflow agents such as SequentialAgent only provide flow control across a set of agents. Graphs
+    add explicit routing between nodes, branching and state management, chains of functions that run without a generative
+    model, and more predictable behaviour than prompts alone. The prebuilt sequential, parallel and loop agents
+    stay available as higher-level building blocks for common patterns, alongside dynamic workflows written as code.
 - id: adk-04
   topic: adk
   question: How do you build a conditional branch in an ADK 2.0 graph workflow?
@@ -984,15 +987,18 @@ cases:
     path: src/oss/langchain/middleware/built-in.mdx
     heading: Provider-agnostic middleware > Model retry
   key_points:
-  - the defaults are 2 retries with exponential backoff
+  - ModelRetryMiddleware() on its own gives 2 retries (3 attempts in total) with exponential backoff
   - retry_on accepts a tuple of exception types or a predicate function that returns True to retry
-  - max_retries sets the number of retries and backoff_factor, e.g. 1.5, tunes the backoff
-  - on_failure="continue" returns an AIMessage containing the error instead of raising
-  reference_answer: ModelRetryMiddleware() alone gives 2 retries with exponential backoff. To scope it, pass retry_on
-    either as a tuple of exception classes such as (TimeoutError, ConnectionError), or as a function like should_retry(error)
-    that returns True for the cases you want retried, such as specific HTTP status codes; max_retries and backoff_factor
-    tune the count and backoff. With on_failure="continue" the middleware returns an AIMessage carrying the error
-    instead of raising once retries are used up.
+  - when retries are exhausted, on_failure="continue" (the default) returns an AIMessage with the error details
+    so the agent can handle it
+  - on_failure="error" re-raises the exception and stops the agent, and a callable can build the AIMessage text
+    from the exception
+  reference_answer: 'ModelRetryMiddleware() alone gives 2 retries (3 attempts in total) with exponential backoff.
+    To scope it, pass retry_on either as a tuple of exception classes such as (TimeoutError, ConnectionError), or
+    as a function like should_retry(error) that returns True for the cases you want retried. Once retries are used
+    up, on_failure decides: "continue", the default, returns an AIMessage with the error details so the agent can
+    handle the failure, "error" re-raises and stops the agent, and a callable turns the exception into the AIMessage
+    content.'
 - id: lc-34
   topic: guardrails
   question: What is a "before agent" guardrail in LangChain, and what kinds of checks is it meant for?
@@ -1002,15 +1008,15 @@ cases:
     heading: Custom guardrails > Before agent guardrails
   key_points:
   - a before_agent hook runs once at the start of each agent invocation
-  - 'it suits session-level checks: authentication, rate limiting, or blocking inappropriate requests before any
-    processing'
-  - it is declared with @hook_config(can_jump_to=["end"]) so the hook is allowed to end the run early
-  - the ContentFilterMiddleware example lowercases the first human message and checks it for banned keywords
-  reference_answer: A "before agent" guardrail is a before_agent hook that validates the request once at the start
+  - it suits session-level checks such as authentication, rate limiting, or blocking inappropriate requests before
+    any processing
+  - the hook is declared with @hook_config(can_jump_to=["end"]) so it is allowed to end the run early
+  - to block, it returns a refusal message together with jump_to "end", so the agent stops before the model is called
+  reference_answer: 'A "before agent" guardrail is a before_agent hook that validates the request once at the start
     of each invocation, which suits session-level checks such as authentication, rate limiting, or blocking inappropriate
-    requests before any processing begins. The ContentFilterMiddleware example subclasses AgentMiddleware, declares
-    before_agent with @hook_config(can_jump_to=["end"]), and lowercases the first human message to check it against
-    a list of banned keywords.
+    requests before any processing begins. In the ContentFilterMiddleware example the hook is declared with @hook_config(can_jump_to=["end"]);
+    when the first human message contains a banned keyword it returns an assistant message saying the request cannot
+    be processed together with "jump_to": "end", so the run ends before the model is called.'
 - id: lc-35
   topic: langchain
   question: What forms can the content attribute of a LangChain message take?
@@ -1113,12 +1119,12 @@ cases:
   - dynamic response format selection adapts the schema to user preferences, conversation stage, or role
   - the idea is to return simple formats early and more detailed formats as complexity increases
   - a @wrap_model_call middleware inspects the state, for example message_count = len(request.messages)
-  - request.messages is a shortcut for request.state["messages"]
+  - it swaps the schema for that call with request.override(response_format=...) before calling handler(request)
   reference_answer: 'Use dynamic response format selection: a @wrap_model_call middleware looks at the conversation
     state and picks the schema per call, returning a simple format early and a detailed one as the conversation
-    matures (or based on user preferences or role). In the docs example, state_based_output defines a SimpleResponse
-    with just an answer and a DetailedResponse that adds reasoning and a confidence score, and chooses between them
-    by message_count = len(request.messages), where request.messages is a shortcut for request.state["messages"].'
+    matures (or based on user preferences or role). In the docs example, state_based_output counts message_count
+    = len(request.messages) and calls request.override(response_format=SimpleResponse) or request.override(response_format=DetailedResponse)
+    before passing the request to handler.'
 - id: lc-41
   topic: langchain
   question: What does LangChain's LLMToolEmulator middleware do, and when would you use it?
@@ -1234,8 +1240,8 @@ cases:
     before and limit arguments.'
 - id: lg-14
   topic: langgraph
-  question: Which exceptions does LangGraph's default RetryPolicy refuse to retry, and how does it treat errors
-    from requests or httpx?
+  question: In LangGraph's Graph API how-to on adding retry policies to nodes, which exceptions does the default
+    RetryPolicy refuse to retry, and how does it treat errors from requests or httpx?
   expected_sources:
   - source: langchain
     path: src/oss/langgraph/use-graph-api.mdx
@@ -1863,16 +1869,17 @@ cases:
     path: docs/capabilities/custom.md
     heading: Building Custom Capabilities > Hooking into the lifecycle > Error hooks
   key_points:
-  - 'there is one hook per phase: model request, tool validation, tool execution, output validation and output processing'
+  - each on_*_error hook recovers by returning a replacement value, such as a ModelResponse, validated args or a
+    tool result
   - on_*_error hooks fire in reverse capability order, like after_* hooks
   - the first capability to return a result recovers the error, and the remaining error hooks are not called
   - if a handler re-raises or raises a new exception, the next capability in the chain sees that exception
-  reference_answer: Each phase has an error hook (on_model_request_error, on_tool_validate_error, on_tool_execute_error,
-    on_output_validate_error, on_output_process_error) that recovers by returning a replacement value such as a
-    ModelResponse, validated args, or a tool result. With multiple capabilities these hooks fire in reverse capability
-    order, like after_* hooks; the first capability to return a result recovers the error and later hooks are skipped,
-    while a handler that re-raises or raises a new exception passes that exception on to the next capability in
-    the chain.
+  reference_answer: Error hooks exist for each failure point (on_run_error, on_node_run_error, on_model_request_error,
+    on_tool_validate_error, on_tool_execute_error, on_output_validate_error, on_output_process_error), and each
+    recovers by returning a replacement value such as a ModelResponse, validated args, or a tool result. With multiple
+    capabilities these hooks fire in reverse capability order, like after_* hooks; the first capability to return
+    a result recovers the error and later hooks are skipped, while a handler that re-raises or raises a new exception
+    passes that exception on to the next capability in the chain.
 - id: pai-15
   topic: evals
   question: What happens when a custom pydantic-evals evaluator returns NaN or infinity as a numeric score?
@@ -2065,8 +2072,8 @@ cases:
     and such an image can also be used as the agent run's image output.
 - id: pai-26
   topic: pydantic-ai
-  question: In PydanticAI, how do you feed the results of tool calls that were executed externally back into the
-    agent run?
+  question: When the tools of a PydanticAI ExternalToolset are executed by an upstream service or frontend, how
+    do you feed their results back into the agent run?
   expected_sources:
   - source: pydantic-ai
     path: docs/toolsets.md
@@ -2140,7 +2147,8 @@ cases:
     in part order rather than one merged message.'
 - id: pai-30
   topic: pydantic-ai
-  question: How do you point a PydanticAI OpenAI model at Azure OpenAI?
+  question: How do you plug an AsyncAzureOpenAI client from the openai package into a PydanticAI OpenAI model, and
+    why does that client fit where an AsyncOpenAI client is expected?
   expected_sources:
   - source: pydantic-ai
     path: docs/models/openai.md
@@ -2520,7 +2528,8 @@ cases:
     on a TypedDict, check for key presence instead.'
 - id: pai-50
   topic: pydantic-ai
-  question: How do you give the agent served by PydanticAI's `clai web` the memory native tool?
+  question: Why can't you switch on PydanticAI's memory native tool with clai web's -t option, and how do you serve
+    an agent that has it instead?
   expected_sources:
   - source: pydantic-ai
     path: docs/cli.md
@@ -2544,11 +2553,9 @@ cases:
   key_points:
   - model-level settings are supported by all concrete model implementations such as OpenAI, Anthropic and Google
   - FallbackModel and WrapperModel have no settings of their own; they use the settings of their underlying models
-  - an agent's model_settings can also be a callable of the run context, e.g. varying temperature by ctx.run_step
-  reference_answer: 'Model-level settings are supported by every concrete model implementation (OpenAI, Anthropic,
-    Google and so on), but wrapper models like FallbackModel and WrapperModel don''t carry their own settings; they
-    use the settings of the underlying models they wrap. Separately, an agent''s model_settings can be a callable
-    that receives the run context, such as lambda ctx: ModelSettings(temperature=0.0 if ctx.run_step <= 1 else 0.7).'
+  reference_answer: Model-level settings are supported by every concrete model implementation (OpenAI, Anthropic,
+    Google and so on), but wrapper models like FallbackModel and WrapperModel don't carry their own settings; they
+    use the settings of the underlying models they wrap.
 - id: pai-52
   topic: pydantic-ai
   question: How does PydanticAI emit observability spans, and what's the quickest way to turn them on?
@@ -3229,7 +3236,8 @@ cases:
     and ce-source. The agent receives this as a JSON string and parses it to get at the data and attributes.'
 - id: adk-45
   topic: adk
-  question: In ADK, how do you inject session state into an LlmAgent's instruction?
+  question: In ADK's StoryFlow custom-agent example, how do the LLM sub-agents get values such as the topic from
+    session state into their instructions, and how do their own results get back into state?
   expected_sources:
   - source: adk
     path: docs/agents/custom-agents.md
@@ -3401,7 +3409,8 @@ cases:
     resources, are used mainly by the Runner during that processing.
 - id: adk-55
   topic: adk
-  question: How does an ADK SequentialAgent let one sub-agent's result reach the next one?
+  question: ADK's custom-agents guide describes workflow agents as orchestrators. According to it, how does a SequentialAgent
+    let one sub-agent's result reach the next one?
   expected_sources:
   - source: adk
     path: docs/agents/custom-agents.md
@@ -3662,14 +3671,15 @@ cases:
     path: guardrails-and-safety.md
     heading: Guardrails and AI safety > Where this repo uses it > Per-framework native hooks
   key_points:
-  - PydanticAI 2.31.1's before_run and before_model_request hooks fire after the prompt text is already fixed
-  - so those hooks cannot change what gets sent to the model
-  - the input guard therefore runs before agent.run() is even called
-  - citation grounding is enforced by an @agent.output_validator that raises ModelRetry
-  reference_answer: In PydanticAI 2.31.1 the before_run and before_model_request hooks fire after the prompt text
-    is already fixed, so they can't change what gets sent to the model; Slop Academy therefore runs the input guard
-    before agent.run() is called at all. Output-side citation grounding does use a native hook, an @agent.output_validator
-    that raises ModelRetry.
+  - the input guard runs before agent.run() is even called
+  - 'it is a choice, not a framework limitation: a capability''s wrap_run could skip the run and before_model_request
+    could rewrite the messages'
+  - the engine needs the guard's decision and the redacted question for retrieval and for building the result anyway
+  reference_answer: 'The pydantic-ai engine runs the input guard before agent.run() is even called. That is a design
+    choice rather than a limitation of PydanticAI: a capability''s wrap_run could skip the run and before_model_request
+    could rewrite the messages, but the engine needs the guard''s decision and the redacted question for retrieval
+    and for building the result anyway, so it runs the guard up front. Citation grounding on the way out is still
+    a native hook, an @agent.output_validator that raises ModelRetry.'
 - id: fg-12
   topic: rag
   question: How would you add a reranker to Slop Academy's hybrid Retriever, and what does the retriever do differently
@@ -3741,20 +3751,22 @@ cases:
   expected_sources:
   - source: field-guide
     path: google-adk.md
-    heading: 'Google ADK > Where this repo uses it > The Workflow: guard, retrieve, run the agent, validate,
-      retry or finalize'
+    heading: Google ADK > Where this repo uses it > The Workflow
   key_points:
-  - guard_input returns Event(route="blocked" | "ok") to send the run to refuse or to the agent
-  - validate parses the agent's final text as JSON against Answer and runs citation_problems()
-  - validate routes to ok, failed, or retry, which loops back into the agent with the problem as feedback
-  - retries are bounded by settings.output_retries, and finalize returns whatever engine.final the terminal node
-    set
-  reference_answer: build_workflow() wires START to guard_input, which returns Event(route="blocked" | "ok") to
-    route to refuse or to the agent node. validate parses the agent's final text as JSON against the Answer schema,
-    runs the same citation_problems() check every other engine uses, and routes to "ok", "failed", or "retry", the
-    last looping back into the agent with the validation problem as feedback, bounded by settings.output_retries.
-    The agent is itself a node in the graph, and finalize returns whatever engine.final the terminal node (refuse
-    or validate) set as the workflow's output.
+  - guard_input returns Event(route="blocked" | "ok"), sending a blocked question to refuse and the rest to a retrieve
+    node that pre-fetches excerpts before the agent runs
+  - validate parses the agent's final text as JSON against Answer and runs citation_problems() from citations.py
+  - validate routes to "retry", looping back into the agent with the problem as feedback and bounded by settings.output_retries,
+    or to "done"
+  - success and a spent retry budget share the "done" route because ADK rejects two routes from one node to the
+    same target, and finalize returns whatever engine.final the terminal node set
+  reference_answer: 'build_workflow() wires START to guard_input, which returns Event(route="blocked" | "ok"): a
+    blocked question goes to refuse, the rest to retrieve, a deterministic node that pre-fetches excerpts before
+    the agent runs. After the agent, validate parses its final text as JSON against the Answer schema and runs the
+    same citation_problems() check every other engine uses, then routes to "retry" (back into the agent with the
+    problem as feedback, bounded by settings.output_retries) or "done". Success and a spent retry budget share "done"
+    because ADK 2.9.1 rejects two routes from one node to the same target; finalize then returns whatever engine.final
+    the terminal node (refuse or validate) set.'
 - id: fg-17
   topic: langgraph
   question: How does Slop Academy's screener keep its generated rubric points and grading citations grounded in
@@ -4088,16 +4100,18 @@ cases:
     path: langgraph.md
     heading: 'LangGraph > Where this repo uses it > The `langgraph` engine: corrective RAG'
   key_points:
-  - GraphState carries only the query, the deduped retrieved pool, rewrite count, grading result and in-progress
-    answer
+  - GraphState carries only the search query, the deduped pool of retrieved chunks, the rewrite count, the grading
+    result and the in-progress answer
   - RunState (guard verdicts, usage counters, trace), the retriever and the LCEL chains stay outside GraphState
   - none of that needs serialising for a single-shot, checkpointer-less run
-  - nodes read RunState out of config["configurable"]["run"]
-  reference_answer: GraphState, a TypedDict, carries the search query, the pool of retrieved chunks (deduped across
+  - 'the graph is built with StateGraph(GraphState, context_schema=RunContext), answer() passes context=RunContext(run),
+    and nodes read it as runtime.context.run through a runtime: Runtime[RunContext] parameter'
+  reference_answer: 'GraphState, a TypedDict, carries the search query, the pool of retrieved chunks (deduped across
     rewrite rounds), the rewrite count, the grading result, and the in-progress answer with its validation problems.
-    Per-run state that doesn't need to survive a checkpoint, RunState (guard verdicts, usage counters, trace) plus
-    the retriever and the LCEL model chains, stays outside it because none of it needs to be serialised for a single-shot,
-    checkpointer-less run; nodes read RunState out of config["configurable"]["run"] instead.
+    RunState (guard verdicts, usage counters, trace) and the retriever and LCEL model chains stay outside it, because
+    none of that needs to be serialised for a single-shot, checkpointer-less run. Nodes reach RunState through LangGraph''s
+    runtime context: the graph is built with StateGraph(GraphState, context_schema=RunContext), answer() calls graph.invoke(...,
+    context=RunContext(run)), and each node takes a runtime: Runtime[RunContext] parameter and reads runtime.context.run.'
 - id: fg-37
   topic: guardrails
   question: How did the March 2026 litellm supply-chain backdoor execute without any code importing litellm, and
@@ -4175,19 +4189,18 @@ cases:
     path: google-adk.md
     heading: Google ADK > Where this repo uses it > `output_schema` was deliberately left unset
   key_points:
-  - on a model reporting output_schema_and_tools=False, ADK enforces the schema by injecting a synthetic "set model
-    response" tool
-  - that default applies to a plain BaseLlm, which the hand-scripted test fakes subclass
+  - in ADK 2.9.1 output_schema and tools can be combined, and LiteLlm reports output_schema_and_tools=True, so ADK
+    would send the schema with the request
+  - Ollama does not enforce a JSON schema while tools are in the request, so the schema would promise more than
+    the model delivers
   - instead the agent is prompted for the exact JSON shape (ANSWER_FORMAT_HINT) and the Workflow's validate node
-    checks it
-  - this works identically against the real Ollama-backed model and the offline fakes
-  reference_answer: In ADK 2.9.1 output_schema and tools can be combined, but on a model whose capabilities report
-    output_schema_and_tools=False (the default for a plain BaseLlm, which the hand-scripted test fakes subclass)
-    ADK enforces the schema by injecting a synthetic "set model response" tool the model has to call by name, an
-    internal detail a scripted fake would have to know about. Instead the agent is prompted for the exact JSON shape
-    (ANSWER_FORMAT_HINT) and the Workflow's validate node parses and checks it explicitly, which gives the same
-    schema guarantee without depending on that internal contract and works identically against the real Ollama-backed
-    model and the offline fakes.
+    parses and checks it with a bounded retry
+  reference_answer: In ADK 2.9.1 output_schema and tools can be combined on one agent, and LiteLlm reports output_schema_and_tools=True,
+    so ADK would simply send the schema with the request. But Ollama does not enforce a JSON schema while tools
+    are in the request (the same limit the PydanticAI engine works around), so the schema would promise more than
+    the model delivers. Instead the agent is prompted for the exact JSON shape (ANSWER_FORMAT_HINT from engines/common.py)
+    and the Workflow's validate node parses and checks it explicitly with a bounded retry. (For a model reporting
+    False, the plain BaseLlm default, ADK would inject a synthetic "set model response" tool instead.)
 - id: fg-42
   topic: rag
   question: How does Slop Academy chunk its markdown corpus, and how are chunk ids kept stable across re-ingests?

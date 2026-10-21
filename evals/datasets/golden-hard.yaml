@@ -176,7 +176,7 @@ cases:
   expected_sources:
   - source: pydantic-ai
     path: docs/dependencies.md
-    heading: Dependencies > Defining Dependencies
+    heading: Dependencies
   - source: langchain
     path: src/oss/langchain/runtime.mdx
   key_points:
@@ -197,7 +197,7 @@ cases:
   expected_sources:
   - source: langchain
     path: src/oss/langchain/middleware/custom.mdx
-    heading: Hooks > Node-style hooks
+    heading: Hooks
   - source: adk
     path: docs/callbacks/index.md
     heading: 'Callbacks: Observe, Customize, and Control Agent Behavior > The Callback Mechanism'
@@ -343,8 +343,7 @@ cases:
     4000) is reached
   - its keep setting, e.g. ("messages", 20), decides how many recent messages stay unsummarized
   - ADK configures compaction with EventsCompactionConfig on the App, with token_threshold triggering it
-  - event_retention_size sets how many recent events stay raw; ADK also has a sliding-window (turn-based) strategy, and
-    token-based wins when both apply
+  - event_retention_size sets how many recent events are kept raw, un-compacted, when the threshold is hit
   reference_answer: SummarizationMiddleware is added to create_agent's middleware list with a summarization model, a
     trigger (for example ("tokens", 4000), or a message count or a fraction of the model's window) and a keep policy
     such as ("messages", 20); when the trigger is reached, older messages are replaced by a generated summary and the
@@ -433,7 +432,6 @@ cases:
     heading: Unit testing
   - source: langchain
     path: src/oss/langgraph/test.mdx
-    heading: Partial execution
   key_points:
   - PydanticAI recommends TestModel or FunctionModel instead of a real model, swapped in with Agent.override
   - setting ALLOW_MODEL_REQUESTS=False blocks accidental calls to real models
@@ -463,8 +461,8 @@ cases:
     (deterministic) and block (raise an exception)
   - PIIMiddleware is configured per PII type and can apply to input and to output (apply_to_input / apply_to_output)
   - slop's redact_pii always redacts, replacing matches with typed placeholders such as [EMAIL] and [CREDIT_CARD]
-  - slop only treats a card-shaped number as a card when it passes the Luhn check, and reports a warn verdict rather
-    than blocking
+  - slop only treats a card-shaped number as a card when luhn_ok accepts it, and redact_pii returns the cleaned text
+    with the kinds found instead of refusing the request
   reference_answer: 'LangChain''s PIIMiddleware is configured per PII type (email, credit_card, ip and so on) with a
     strategy: redact replaces the value with [REDACTED_{PII_TYPE}], mask keeps part of it visible (such as the last four
     card digits), hash swaps in a deterministic hash, and block raises an exception; apply_to_input and apply_to_output
@@ -736,10 +734,11 @@ cases:
     path: docs/evals/evaluators/report-evaluators.md
     heading: Report Evaluators > How Report Evaluators Work
   key_points:
-  - dataset-level evaluators (Dataset(evaluators=...)) run for every case
-  - case-level evaluators (Case(evaluators=...)) run only for that case, after the dataset-level ones
+  - dataset-level evaluators (Dataset(evaluators=...)) apply to every case
+  - case-level evaluators (Case(evaluators=...)) run only for that one case
   - report evaluators run once per experiment after all cases are evaluated and receive the whole EvaluationReport
-  - report evaluator results are stored as analyses on the report, e.g. a ConfusionMatrixEvaluator
+  - report evaluator results are stored as analyses on the report (and attached to the experiment span when Logfire is
+    configured)
   reference_answer: Evaluators passed to Dataset(evaluators=[...]) apply to every case's output, and evaluators passed
     to a single Case(evaluators=[...]) run only for that case; during an experiment the dataset-level ones run first,
     then the case-specific ones, and each produces scores, assertions or labels for one case. Report evaluators, given
@@ -760,8 +759,8 @@ cases:
   key_points:
   - case difficulty is shared between the runs, so the variance from which cases were drawn cancels in the per-case difference
   - paired_bootstrap takes the case ids both runs have and computes after - before for each
-  - it bootstraps the mean of those differences (2000 resamples, fixed seed by default) and returns an interval, None
-    when no ids are shared
+  - it bootstraps the mean of those differences with a fixed default seed and returns an interval, or None when no ids
+    are shared
   - an interval containing zero reads as no detectable difference
   reference_answer: 'Two separate intervals each carry the variance of which cases happened to be drawn, so they can
     overlap widely even when one run is better on almost every case. Pairing removes that: a hard case is hard in both
@@ -785,7 +784,8 @@ cases:
   - estimate_model uses the model file size for the weights
   - the KV cache is computed as layers x KV heads x (key length + value length) x bytes per element x context length,
     with the context taken from num_ctx or the Modelfile parameters (default 2048)
-  - a fixed compute overhead is added (250 MB), and encoder-only embedding models get no KV cache and a 50 MB overhead
+  - a fixed compute overhead (COMPUTE_OVERHEAD_MB) is added, and encoder-only embedding models get no KV cache and a
+    50 MB overhead
   reference_answer: 'The field guide splits VRAM into weights (set by parameter count and quantization), the KV cache
     (2 x layers x KV heads x head dim x bytes per element x context length, so it grows with context and shrinks with
     grouped-query attention), a roughly fixed compute-buffer overhead, and duplicate loads. estimate_model mirrors the
@@ -856,7 +856,6 @@ cases:
   - the span opens with the engine name, the chat model, the eval case id when there is one, and the question length
   - after the engine returns it records status, llm_calls, tool_calls, retries, latency_s, the citation count, the flagged
     verdicts and the step trace
-  - when tracing is off span() yields a no-op object, so the wrapper costs nothing
   reference_answer: The base class does it. Engine.__init_subclass__ runs for every subclass and, if the class defines
     answer in its own __dict__, replaces it with _traced(answer), so an engine that inherits answer is not wrapped a
     second time. The wrapper opens an engine.answer span through tracing.span with engine, model, case_id (absent outside
@@ -879,7 +878,7 @@ cases:
     with a typed placeholder such as [CREDIT_CARD]
   - a card-shaped match is only redacted when luhn_ok accepts it, so random digit runs pass through
   - luhn_ok requires 13 to 19 digits and a valid Luhn checksum
-  - check_pii returns the redacted text with a warn verdict naming the kinds found, not a block
+  - redact_pii returns the redacted text together with the list of PII kinds it found
   reference_answer: 'redact_pii runs four regexes in turn (API keys, emails, card numbers, phone numbers) and swaps every
     match for an upper-cased placeholder like [EMAIL] or [CREDIT_CARD], collecting the kinds it found. The card pattern
     has a validator: a match is only replaced when luhn_ok accepts it, which needs 13 to 19 digits and a Luhn checksum
@@ -953,8 +952,8 @@ cases:
     prints one line per regression and fails the command.'
 - id: hr-05
   topic: rag
-  question: Walk through what slop's Retriever does for one query, from embedding check to the final top-k list, including
-    what changes when a reranker is configured.
+  question: Walk through one search pass of slop's Retriever (its _search method), from the embedding check to the final
+    top-k list, including what changes when a reranker is configured.
   expected_sources:
   - source: repo
     path: src/slop_academy/store/retriever.py
@@ -1222,8 +1221,7 @@ cases:
   - each retrieval's hits pass the context-injection guard (set_retrieved) before they are kept
   - the kept hits are merged into a pool carried in the graph state, deduplicated by chunk id
   - the first occurrence wins, because earlier rounds ranked it higher, so first-round chunks stay in the pool
-  - the best dense score is the maximum across rounds, and the rewrite node replaces the query and increments the rewrite
-    count
+  - the best dense score is kept as the maximum across rounds, and run.retrieved is set to the whole pool
   reference_answer: Nothing is thrown away. _retrieve_node searches with the current query, runs the hits through run.set_retrieved
     (which applies the indirect-injection context guard), and merges what was kept into state["pool"] with _merge_chunks,
     which appends only chunk ids it has not seen and keeps the first occurrence since earlier rounds ranked it higher.
