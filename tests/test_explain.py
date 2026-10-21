@@ -372,3 +372,16 @@ def test_cli_explain_renders_and_prints_json(monkeypatch):
     monkeypatch.setattr("slop_academy.cli.run_explain", lambda *a: _fake_explanation("error"))
     assert CliRunner().invoke(app, ["explain", "x.py"]).exit_code == 6
     assert CliRunner().invoke(app, ["explain", "x.py", "-q", "  "]).exit_code == 2
+
+
+def test_a_definition_too_short_to_index_is_still_explained(code_rt, project):
+    root, manifest = project
+    (root / "pkg" / "tiny.py").write_text(
+        '"""Tiny helpers kept here so the module has enough text to be indexed at all."""\n\n\n'
+        "def one():\n    return 1\n"
+    )
+    doc = load_document(manifest, "repo", "pkg/tiny.py", Path("/nonexistent"))
+    tiny = ex._tiny_chunk(doc, "one", 4, 5)
+    exp = run(code_rt, manifest, "pkg/tiny.py:one", reply(tiny, "return 1"))
+    assert exp.result.status == "answered" and exp.stale
+    assert exp.citations[0].locator == "pkg/tiny.py:L5"

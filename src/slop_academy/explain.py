@@ -25,7 +25,7 @@ from pydantic import BaseModel
 from . import tracing
 from .citations import citation_problems, normalise_text
 from .config import Settings
-from .corpus.chunk import chunk_document
+from .corpus.chunk import chunk_document, chunk_id
 from .corpus.load import Document, load_document, source_root
 from .corpus.manifest import Manifest, load_manifest
 from .engines.common import RunState, retry_feedback
@@ -193,6 +193,24 @@ def _overlaps(chunk: Chunk, start: int, end: int) -> bool:
     return chunk.line_start <= end and (chunk.line_end or chunk.line_start) >= start
 
 
+def _tiny_chunk(doc: Document, name: str, start: int, end: int) -> Chunk:
+    """A definition too short to be indexed on its own (ingest drops tiny pieces), as a chunk
+    of its own lines so it can still be shown and cited."""
+    text = "\n".join(doc.text.split("\n")[start - 1 : end])
+    return Chunk(
+        id=chunk_id(doc.source, doc.path, name, text),
+        source=doc.source,
+        path=doc.path,
+        title=doc.title,
+        heading=name,
+        url=doc.url,
+        text=text,
+        doc_hash=doc.hash,
+        line_start=start,
+        line_end=end,
+    )
+
+
 def select_target(
     doc: Document, chunks: list[Chunk], target: Target
 ) -> tuple[list[Chunk], tuple[int, int] | None]:
@@ -213,7 +231,8 @@ def select_target(
     if target.symbol:
         lines = find_symbol(doc, target.symbol)
         if lines is not None:
-            return [c for c in chunks if _overlaps(c, *lines)], lines
+            picked = [c for c in chunks if _overlaps(c, *lines)]
+            return picked or [_tiny_chunk(doc, target.symbol, *lines)], lines
         # Markdown, Makefile, YAML: match a heading, then a line that starts with the name.
         wanted = target.symbol.casefold()
         picked = [c for c in chunks if wanted in c.heading.casefold()]
