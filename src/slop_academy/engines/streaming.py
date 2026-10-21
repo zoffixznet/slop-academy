@@ -5,6 +5,7 @@ framework's async event stream from synchronous code."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 from collections.abc import AsyncIterator, Generator, Iterator
 from typing import TYPE_CHECKING, Any
@@ -210,21 +211,52 @@ def event_loop() -> asyncio.AbstractEventLoop:
     return loop
 
 
+class _Failure:
+    def __init__(self, exc: BaseException) -> None:
+        self.exc = exc
+
+
 def drive[T](events: AsyncIterator[T]) -> Iterator[T]:
     """Consume an async iterator from synchronous code, one item at a time.
 
-    The async side only advances while the caller asks for the next item, and a caller that
-    stops early (a cancelled job) closes it, which is where the frameworks cancel their run.
-    Must be called from a thread with no running event loop, like `run_sync` or `asyncio.run`.
+    The iterator runs in a single task on the thread's loop and hands each item over a
+    one-slot queue, so it is never more than one item ahead of the caller. One task matters:
+    the frameworks attach and detach OpenTelemetry context around their spans, and those
+    tokens cannot cross task boundaries, so advancing the iterator with a fresh
+    `run_until_complete(__anext__())` per item would reset them in the wrong context. A
+    caller that stops early (a cancelled job) cancels the task, which is where the frameworks
+    cancel their run. Must be called from a thread with no running event loop, as `run_sync`
+    and `asyncio.run` must.
     """
     loop = event_loop()
+    queue: asyncio.Queue[Any] = asyncio.Queue(maxsize=1)
+    end = object()
+
+    async def pump() -> None:
+        try:
+            async for item in events:
+                await queue.put(item)
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:  # re-raised in the caller, with its type intact
+            await queue.put(_Failure(exc))
+            return
+        await queue.put(end)
+
+    task = loop.create_task(pump())
     try:
         while True:
-            try:
-                yield loop.run_until_complete(events.__anext__())
-            except StopAsyncIteration:
+            item = loop.run_until_complete(queue.get())
+            if item is end:
                 return
+            if isinstance(item, _Failure):
+                raise item.exc
+            yield item
     finally:
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                loop.run_until_complete(task)
         aclose = getattr(events, "aclose", None)
         if aclose is not None:
             loop.run_until_complete(aclose())

@@ -3,6 +3,7 @@ token events, and the first-token column in eval reports. Fakes only, no network
 
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 import time
@@ -100,6 +101,31 @@ def test_drive_runs_an_async_iterator_and_closes_it_when_the_consumer_stops():
     assert next(it) == 0
     it.close()
     assert closed == [True, True]
+
+
+def test_drive_keeps_one_task_so_context_tokens_survive_a_yield():
+    """The frameworks attach and detach tracing context around spans that span a yield; a
+    token reset in another task's context raises ValueError."""
+    var = contextvars.ContextVar("span", default="none")
+
+    async def spans():
+        token = var.set("inside")
+        yield 1
+        var.reset(token)
+        yield 2
+
+    assert list(drive(spans())) == [1, 2]
+
+
+def test_drive_raises_the_async_side_error_with_its_type():
+    async def boom():
+        yield 1
+        raise KeyError("x")
+
+    it = drive(boom())
+    assert next(it) == 1
+    with pytest.raises(KeyError):
+        next(it)
 
 
 # --- engines --------------------------------------------------------------------------------
