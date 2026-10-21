@@ -141,3 +141,184 @@ cases:
     the Answer schema gives none of its fields a default. The mandatory guardrail checks are plain Python with nothing
     external that could go down, so they fail closed; the optional safety classifier is an extra layer whose outage
     should not take the app down, so it returns a warn rather than a block when it cannot be reached.
+# cov-07 to cov-12 are composed from golden cases on one theme whose key points sit on
+# different pages or sections (the golden ids are noted on each), so a judged answer can be
+# scored against points no single top-k pass retrieves together.
+- id: cov-07
+  topic: langgraph
+  question: 'How does LangGraph handle node failures end to end: what the default RetryPolicy will and will
+    not retry, what a NodeTimeoutError tells you and whether it is retried, and when a graph-wide default
+    error_handler is worth setting?'
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Add retry policies
+  - source: langchain
+    path: src/oss/langgraph/fault-tolerance.mdx
+    heading: Timeouts > NodeTimeoutError
+  - source: langchain
+    path: src/oss/langgraph/fault-tolerance.mdx
+    heading: Graph defaults > Default error handler
+  key_points:
+  - retry_on defaults to default_retry_on, which retries any exception except a fixed exclusion list such as
+    ValueError, TypeError, RuntimeError and OSError
+  - for requests and httpx exceptions it only retries on 5xx status codes
+  - NodeTimeoutError carries node, elapsed and kind ("idle" or "run"), identifying which timeout fired
+  - NodeTimeoutError is retryable by default, so a timeout combined with a retry policy works out of the box
+  - a graph-wide default error_handler avoids repeating error_handler= on every add_node call
+  - per-node error handlers still take precedence over the graph default
+  reference_answer: 'The default RetryPolicy (retry_on=default_retry_on) retries any exception except a fixed list
+    (ValueError, TypeError, ArithmeticError, ImportError, LookupError, NameError, SyntaxError, RuntimeError,
+    ReferenceError, StopIteration, StopAsyncIteration, OSError), and for requests or httpx errors only on 5xx status
+    codes. A NodeTimeoutError carries node, elapsed, kind ("idle" or "run") and the configured limits, and it is
+    retryable by default, so a timeout plus a retry policy works together. A graph-wide error_handler saves passing
+    error_handler= to every add_node and suits runs that map to an external process which any unhandled failure
+    should mark as failed; a per-node handler still takes precedence. (Composed from lg-14, lg-22 and lg-12.)'
+- id: cov-08
+  topic: langgraph
+  question: 'Explain working with LangGraph subgraphs: how a parent node calls a subgraph whose state schema differs
+    from its own, what changes when a subagent keeps per-thread state, and how the parent streams the subgraph''s
+    outputs and labels them.'
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Define subgraph communication > Call a subgraph inside a node
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Subgraph persistence > Stateful
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes > Subgraph outputs
+  key_points:
+  - call subgraph.invoke() inside the parent node, translating the parent state into the subgraph's keys on the way
+    in and mapping the response back to parent keys on the way out
+  - a per-thread subagent accumulates state across invocations, so it remembers earlier turns on the same thread
+  - parallel calls to a per-thread subagent would cause checkpoint conflicts, so ToolCallLimitMiddleware caps them
+  - pass subgraphs=True to the parent graph's stream() to get outputs from the parent and any subgraphs
+  - subgraph outputs arrive as (namespace, data) tuples whose namespace is the path to the node that invoked the subgraph
+  reference_answer: 'Inside the parent node, call subgraph.invoke() with the parent state translated into the
+    subgraph''s keys (for example {"bar": state["foo"]}) and map the response back into parent keys on return. A
+    per-thread (stateful) subagent accumulates state across invocations, so it remembers earlier turns on the same
+    thread_id and still supports interrupt(); parallel calls would cause checkpoint conflicts, so the outer agent
+    limits them with ToolCallLimitMiddleware. To stream the subgraph''s outputs, pass subgraphs=True to the parent''s
+    stream(); each output is a (namespace, data) tuple whose namespace is the path to the invoking node, () for the
+    root. (Composed from lg-16, lg-24 and lg-42.)'
+- id: cov-09
+  topic: langchain
+  question: 'Walk through streaming from a LangChain agent: how to get individual LLM tokens and what each chunk
+    carries, how the event streaming API lets you consume messages and tool calls together in async and sync code,
+    and how human-in-the-loop interrupts fit into a streaming loop.'
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: LLM tokens
+  - source: langchain
+    path: src/oss/langchain/event-streaming.mdx
+    heading: Multiple projections
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: Common patterns > Streaming with human-in-the-loop
+  key_points:
+  - stream_mode="messages" streams tokens as the LLM produces them, each chunk a (token, metadata) tuple
+  - metadata["langgraph_node"] names the node that produced the token
+  - in async code, consume stream.messages and stream.tool_calls from astream_events concurrently with asyncio.gather
+  - in sync code, stream.interleave("messages", "tool_calls", "values") yields (name, item) pairs in one loop
+  - for human-in-the-loop, configure HumanInTheLoopMiddleware with a checkpointer, collect the interrupts from the
+    "updates" stream mode and respond to them with a Command
+  reference_answer: 'With stream_mode="messages" each chunk carries a (token, metadata) tuple; metadata["langgraph_node"]
+    names the producing node and token.content_blocks holds the content. With stream_events v3, async code consumes
+    stream.messages and stream.tool_calls concurrently via asyncio.gather, while sync code uses
+    stream.interleave("messages", "tool_calls", "values") to get (name, item) pairs in one loop. For human-in-the-loop,
+    configure HumanInTheLoopMiddleware (interrupt_on=...) with a checkpointer, collect the interrupts that arrive in
+    the "updates" stream mode, and respond with a Command. (Composed from lc-13, lc-18 and lc-11.)'
+- id: cov-10
+  topic: langchain
+  question: 'In LangChain, how do you define a tool from a plain function, which argument names are reserved and
+    what should you use instead, and how can a tool write to the agent''s state during a run?'
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Create tools > Basic tool definition
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Create tools > Reserved argument names
+  - source: langchain
+    path: src/oss/langchain/short-term-memory.mdx
+    heading: Access memory > Tools
+  key_points:
+  - the @tool decorator turns a function into a tool and its docstring becomes the description by default
+  - type hints are required because they define the tool's input schema
+  - config and runtime are reserved parameter names; using them as tool arguments causes runtime errors
+  - accept a ToolRuntime parameter to reach state, context and store instead
+  - a tool updates state by returning Command(update={...}), with the field declared on a state schema that
+    extends AgentState
+  reference_answer: 'Decorate the function with @tool; its docstring becomes the description and its type hints
+    define the input schema. config and runtime are reserved names (config carries RunnableConfig, runtime the
+    ToolRuntime parameter), so using them as tool arguments raises at runtime; take a ToolRuntime parameter to reach
+    state, context and store instead. To write state, declare runtime: ToolRuntime[Context, State], read what you
+    need, and return Command(update={"user_name": ...}) for a field that exists on a state schema extending
+    AgentState, which persists intermediate results for later tools and prompts. (Composed from lc-06, lc-22 and
+    lc-21.)'
+- id: cov-11
+  topic: pydantic-ai
+  question: 'How do you make a PydanticAI agent robust and testable: changing the retry budget for a single run,
+    what the agent raises when a provider returns a 4xx or 5xx and what that exception exposes, and how to unit test
+    the agent without a real model call?'
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Reflection and self-correction
+  - source: pydantic-ai
+    path: docs/models/overview.md
+    heading: Model Providers > Handling HTTP Errors
+  - source: pydantic-ai
+    path: docs/testing.md
+    heading: Unit testing > Unit testing with `TestModel`
+  key_points:
+  - "per run, pass retries={'tools': ..., 'output': ...} to agent.run, or wrap runs in agent.override(); a bare int
+    overrides both budgets"
+  - the current retry count is available inside a tool or output validator via ctx.retry
+  - a 4xx or 5xx provider response raises ModelHTTPError, which exposes status_code, the response body and headers
+  - TestModel calls every registered tool by default and generates data satisfying each schema without a real LLM
+  - agent.override(model=TestModel()) swaps the model in a test, and models.ALLOW_MODEL_REQUESTS = False makes any
+    real request fail
+  reference_answer: 'The default retry count is 1; for one run pass retries={''tools'': ..., ''output'': ...} to
+    agent.run (a bare int sets both budgets) or wrap runs in agent.override(), and read the current count via
+    ctx.retry inside a tool or validator. A 4xx or 5xx response raises ModelHTTPError with status_code, the response
+    body and lowercase-keyed headers (None for providers that expose none), plus a best-effort suggested_model_id for
+    some providers. For tests, agent.override(model=TestModel()) runs the agent without a network call (TestModel
+    calls every tool and fabricates schema-valid data), and models.ALLOW_MODEL_REQUESTS = False makes any accidental
+    real request fail. (Composed from pai-16, pai-21 and pai-05.)'
+- id: cov-12
+  topic: evals
+  question: 'Explain pydantic-evals from the building blocks up: what a Dataset, Case and Evaluator are and what a
+    run produces, how LLMJudge''s model is chosen and what bias risk it carries, and what happens when a custom
+    evaluator returns NaN or infinity.'
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Key Concepts
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Configuration Options > Model Selection
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Limitations > Model Biases
+  - source: pydantic-ai
+    path: docs/evals/evaluators/custom.md
+    heading: Custom Evaluators > Return Types > Numeric Scores
+  key_points:
+  - a Dataset is a collection of Cases (inputs and optional expected outputs) plus evaluators, and a run produces an
+    EvaluationReport
+  - an Evaluator is a function that scores or validates task outputs
+  - LLMJudge(rubric=...) defaults to an OpenAI model unless a model= override is given
+  - LLM judges inherit biases such as length and style bias; mitigate with multiple judge models, reading the
+    reasons and validating against human labels
+  - numeric scores must be finite, so NaN or infinity yields an EvaluatorFailure rather than a silently recorded score
+  reference_answer: 'A Dataset collects Cases, each with inputs and optional expected outputs, and Evaluators,
+    functions that score or validate the task''s output; running it produces an EvaluationReport. LLMJudge(rubric=...)
+    defaults to an OpenAI judge model and accepts a model= override (a cheaper model for simple checks, a stronger one
+    for nuanced grading); because judges inherit training biases such as length and style preference, use several
+    judge models, read the reasons and validate against human labels. A custom evaluator must return finite numbers:
+    NaN or infinity, as a scalar, inside an EvaluationReason or as a dict value, is recorded as an EvaluatorFailure
+    instead of a score. (Composed from pai-06, pai-07 and pai-15.)'
