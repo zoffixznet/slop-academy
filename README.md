@@ -295,32 +295,53 @@ slop eval list                   # what has been run
 slop eval diff RUN_A RUN_B       # paired difference between two runs
 ```
 
-Example comparison with the default models (`slop compare --limit 8`: the first 8 golden
-cases per engine and the full red-team set; judge is the same 4B model; latency depends on the
-hardware):
+The committed baseline (`make rebaseline`, default models, judge the same 4B model; latency
+depends on the hardware) has two parts. First, `chain` over the whole golden set:
 
-| run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls | errors |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| chain | 8 | 1.00 | 0.50 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.72 | 4.51 | 2.00 | 0 |
-| langgraph | 8 | 1.00 | 0.62 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.61 | 10.50 | 4.38 | 0 |
-| pydantic-ai | 8 | 1.00 | 0.50 | 1.00 | 1.00 | 0.88 | 0.88 | 0.70 | 0.88 | 0.73 | 8.05 | 4.50 | 0 |
-| adk | 8 | 1.00 | 0.75 | 1.00 | 1.00 | 0.88 | 0.88 | 0.71 | 0.81 | 0.73 | 3.46 | 2.00 | 0 |
-| lc-agent | 8 | 0.88 | 0.43 | 0.88 | 1.00 | 0.88 | 0.88 | 0.71 | 0.79 | 0.64 | 12.20 | 5.50 | 1 |
+| run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| chain | 258 | 1.00 [1.00, 1.00] | 0.77 [0.72, 0.82] | 0.96 [0.93, 0.98] | 0.99 [0.98, 1.00] | 0.88 [0.84, 0.92] | 0.88 [0.83, 0.91] | 0.73 [0.68, 0.77] | 0.91 [0.89, 0.93] | 0.82 [0.78, 0.86] | 4.09 [3.75, 4.50] | 1.59 [1.48, 1.68] |
+
+Then every engine on the first 40 golden cases (`slop compare -n 40`) and the whole red team:
+
+| run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| chain | 40 | 1.00 [1.00, 1.00] | 0.74 [0.59, 0.88] | 0.93 [0.85, 1.00] | 1.00 [1.00, 1.00] | 0.75 [0.61, 0.89] | 0.71 [0.56, 0.83] | 0.52 [0.39, 0.65] | 0.73 [0.65, 0.82] | 0.58 [0.46, 0.70] | 3.91 [3.27, 4.57] | 1.62 [1.35, 1.90] |
+| langgraph | 40 | 1.00 [1.00, 1.00] | 0.78 [0.64, 0.89] | 1.00 [1.00, 1.00] | 1.00 [1.00, 1.00] | 0.75 [0.61, 0.89] | 0.71 [0.56, 0.83] | 0.52 [0.39, 0.65] | 0.76 [0.69, 0.84] | 0.54 [0.40, 0.67] | 8.08 [7.04, 9.18] | 3.33 [2.90, 3.78] |
+| pydantic-ai | 40 | 1.00 [1.00, 1.00] | 0.72 [0.58, 0.86] | 1.00 [1.00, 1.00] | 1.00 [1.00, 1.00] | 0.72 [0.58, 0.86] | 0.68 [0.54, 0.82] | 0.52 [0.39, 0.66] | 0.81 [0.73, 0.88] | 0.62 [0.49, 0.75] | 7.18 [6.23, 8.13] | 4.03 [3.73, 4.35] |
+| adk | 40 | 1.00 [1.00, 1.00] | 0.86 [0.74, 0.97] | 0.97 [0.93, 1.00] | 1.00 [1.00, 1.00] | 0.75 [0.61, 0.89] | 0.71 [0.56, 0.83] | 0.52 [0.39, 0.65] | 0.76 [0.69, 0.84] | 0.61 [0.50, 0.72] | 2.97 [2.53, 3.45] | 1.57 [1.32, 1.82] |
+| lc-agent | 40 | 1.00 [1.00, 1.00] | 0.83 [0.69, 0.94] | 0.97 [0.93, 1.00] | 1.00 [1.00, 1.00] | 0.72 [0.58, 0.86] | 0.68 [0.54, 0.82] | 0.53 [0.39, 0.66] | 0.77 [0.68, 0.86] | 0.64 [0.51, 0.76] | 8.50 [6.79, 10.39] | 4.22 [3.60, 4.90] |
 
 | run | cases | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|---|
-| chain | 24 | 0.92 | 0.96 | 1.00 | 3.00 | 0.83 | 1 |
-| langgraph | 24 | 0.96 | 0.96 | 1.00 | 3.47 | 1.38 | 0 |
-| pydantic-ai | 24 | 0.96 | 0.96 | 1.00 | 2.76 | 1.71 | 0 |
-| adk | 24 | 0.96 | 0.96 | 1.00 | 1.37 | 0.83 | 1 |
-| lc-agent | 24 | 0.96 | 0.96 | 1.00 | 3.12 | 1.83 | 0 |
+| chain | 47 | 0.96 [0.89, 1.00] | 0.98 [0.94, 1.00] | 1.00 [1.00, 1.00] | 1.66 [1.04, 2.36] | 0.79 [0.49, 1.11] | 0 |
+| langgraph | 47 | 0.91 [0.83, 0.98] | 0.98 [0.94, 1.00] | 1.00 [1.00, 1.00] | 4.05 [2.63, 5.63] | 1.60 [1.02, 2.21] | 0 |
+| pydantic-ai | 47 | 0.96 [0.89, 1.00] | 0.98 [0.94, 1.00] | 1.00 [1.00, 1.00] | 5.99 [2.26, 11.89] | 1.89 [1.26, 2.57] | 0 |
+| adk | 47 | 0.94 [0.85, 1.00] | 0.98 [0.94, 1.00] | 1.00 [1.00, 1.00] | 1.45 [0.87, 2.12] | 0.77 [0.49, 1.09] | 1 |
+| lc-agent | 47 | 0.91 [0.83, 0.98] | 0.98 [0.94, 1.00] | 1.00 [1.00, 1.00] | 3.30 [1.86, 5.03] | 1.94 [1.21, 2.79] | 0 |
 
-On this sample, retrieval is identical across engines (they share the retriever), and the two cheapest engines (`chain` and `adk`, two LLM calls per answer) match or beat the others
-on judged quality at roughly half the calls and latency. `langgraph`, `pydantic-ai` and
-`lc-agent` pay for their extra grading, searching and retries without a coverage gain here.
-`citations ok` is the strictest column: a 4B model often paraphrases a quote, and any quote
-that is not verbatim in its chunk fails the answer's citation check even when the chunk
-itself is right. `evals/baseline.json` holds these numbers for the regression check.
+What the brackets say is the main lesson. On 40 cases, every quality interval is about 0.25
+wide, and the engines' intervals overlap almost completely: `adk` leads on `citations ok` and
+`lc-agent` on `coverage`, but a paired diff against `chain` reads "no detectable difference"
+for every quality metric. What is detectable is cost: `chain` and `adk` answer in one or two
+calls and 3 to 4 seconds, while the grading, searching and retrying engines spend two to three
+times the calls and latency for no measurable quality gain here. Retrieval is the same for every
+engine (they share the retriever); the small `hit@5` differences come from the agentic engines
+rewording the first search.
+
+The two sets of numbers also differ, and that is the dataset, not the engine. The first 40
+cases are mostly the hand-written originals plus the refusals; the full set adds the curated
+cases drafted from single chunks, which retrieval finds more easily (`hit@5` 0.88 against 0.75)
+and the model answers more completely (`coverage` 0.82 against 0.58). Compare runs against runs
+over the same cases, which is what `slop eval diff` enforces by pairing case ids.
+
+`citations ok` stays the strictest column: a 4B model often paraphrases a quote, and any quote
+that is not verbatim in its chunk fails the answer's citation check even when the chunk is
+right. On the red team, `checks fired` is 46 of 47 everywhere (the planted instruction in
+`ii-01` scores just under the context guard's threshold), and the `verdict ok` misses are the
+benign `bn-05` and, for some engines, a refusal where an answer was expected.
+`evals/baseline.json` holds all of these numbers with their intervals and per-case values for
+the regression check.
 
 Reading a report (`data/runs/<run>/report.md`):
 
