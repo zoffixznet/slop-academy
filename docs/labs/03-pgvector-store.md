@@ -67,3 +67,7 @@ land in the same ballpark if the swap preserved retrieval behavior.
 Make the backend a setting (`SLOP_STORE_BACKEND=qdrant|pgvector`) so both remain usable, and
 add a unit test that runs the same store-level tests already in `tests/test_store.py` against
 both backends.
+
+---
+
+Solution notes: [solutions/03-pgvector-store.md](solutions/03-pgvector-store.md). Open them only after attempting the lab.
