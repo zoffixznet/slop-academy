@@ -12,7 +12,7 @@ from pydantic_ai import PromptedOutput
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from fakes import FakeStructuredChat, ai, answer_json
+from fakes import FakeStructuredChat, ai, answer_json, streamed
 from slop_academy.config import Settings
 from slop_academy.corpus.chunk import chunk_document
 from slop_academy.corpus.load import load_document
@@ -44,9 +44,12 @@ def test_chain_structured_method_is_a_class_attribute(runtime):
         structured_method = "function_calling"
 
     chunk = runtime.retriever.search(Q)[0].chunk
-    ChainEngine(runtime, model=Recording(responses=[ai(answer_json(chunk))]))
+    # The default json_schema method binds the schema straight onto the model so the answer
+    # can stream; any other method goes through with_structured_output.
+    default = ChainEngine(runtime, model=Recording(responses=[ai(answer_json(chunk))])).answer(Q)
+    assert default.status == "answered" and seen == []
     result = ToolCalling(runtime, model=Recording(responses=[ai(answer_json(chunk))])).answer(Q)
-    assert seen == ["json_schema", "function_calling"]
+    assert seen == ["function_calling"]
     assert result.status == "answered" and result.engine == "chain-tools"
 
 
@@ -68,10 +71,12 @@ def test_pydantic_ai_output_type_can_be_overridden(runtime):
         def output_type(self):
             return PromptedOutput(Answer)
 
-    default = build_engine("pydantic-ai", runtime, model=FunctionModel(fn))
+    default = build_engine(
+        "pydantic-ai", runtime, model=FunctionModel(fn, stream_function=streamed(fn))
+    )
     assert isinstance(default.output_type(), list) and str in default.output_type()
 
-    result = Prompted(runtime, model=FunctionModel(fn)).answer(Q)
+    result = Prompted(runtime, model=FunctionModel(fn, stream_function=streamed(fn))).answer(Q)
     assert result.status == "answered", result.error
     assert output_tools and all(tools == [] for tools in output_tools)  # no final_result tool
     assert "structure_answer" not in result.trace  # parsed from the prompted text directly
@@ -261,7 +266,9 @@ def test_pydantic_ai_logs_accepted_and_rejected_tool_calls(runtime, tmp_path):
             parts=[ToolCallPart(tool_name="final_result", args=answer_json(chunk))]
         )
 
-    result = build_engine("pydantic-ai", runtime, model=FunctionModel(fn)).answer(Q)
+    result = build_engine(
+        "pydantic-ai", runtime, model=FunctionModel(fn, stream_function=streamed(fn))
+    ).answer(Q)
     assert result.status == "answered", result.error
     log = [(t.status, t.args["query"], t.by) for t in result.tool_log]
     assert log == [("rejected", bad, "model"), ("ok", Q, "model")]
