@@ -18,7 +18,9 @@
   <dt>LLM calls</dt><dd>{{ u.llm_calls }}</dd>
   <dt>Tool calls</dt><dd>{{ u.tool_calls }}</dd>
   <dt>Retries</dt><dd>{{ u.retries }}</dd>
+  <dt>Transport retries</dt><dd>{{ u.transport_retries }}</dd>
   <dt>Tokens in / out</dt><dd>{{ u.input_tokens if u.input_tokens is not none else "-" }} / {{ u.output_tokens if u.output_tokens is not none else "-" }}</dd>
+  <dt>Cost</dt><dd>{{ "$%.6f"|format(u.cost_usd) if u.cost_usd is not none else "-" }}</dd>
   <dt>Latency</dt><dd>{{ "%.1f"|format(u.latency_s) }} s</dd>
 </dl>
 {% endmacro %}

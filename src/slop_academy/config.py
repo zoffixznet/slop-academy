@@ -140,6 +140,17 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
     embed_timeout_s: float = 60.0
     output_retries: int = 2
+    # Transport retries for transient failures (connection errors, 429, 5xx): how many after
+    # the first attempt, and the first backoff wait (doubled each time, capped at 8 s).
+    llm_retries: int = 3
+    llm_retry_backoff_s: float = 0.5
+    # Requests per minute allowed per provider:model, as a token bucket; 0 means no limit.
+    llm_rpm: float = 0.0
+    # Dollars per million input and output tokens, keyed by provider:model or provider:*.
+    # A local model is free at the meter; put an electricity estimate here to see it.
+    llm_prices: dict[str, tuple[float, float]] = Field(
+        default_factory=lambda: {"ollama:*": (0.0, 0.0)}
+    )
 
     top_k: int = 5
     fetch_k: int = 20

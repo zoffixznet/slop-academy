@@ -582,3 +582,34 @@ def test_judge_failure_is_one_line_and_the_run_continues(
     msg, fatal = judge_failure_line([result])
     assert fatal and msg.startswith("judge failed on 1 of 1 answered cases: judge gemini-2.5-flash")
     assert judge_failure_line([{"cases": []}]) == (None, False)
+
+
+def test_aggregate_and_diff_carry_cost_and_transport_retries():
+    def row(cid, cost, retries=0):
+        return {
+            "id": cid,
+            "status": "answered",
+            "scores": {"mrr": 1.0},
+            "assertions": {"schema_valid": True},
+            "latency_s": 1.0,
+            "llm_calls": 1,
+            "tool_calls": 0,
+            "transport_retries": retries,
+            "cost_usd": cost,
+        }
+
+    s = aggregate([row("a", 0.001, 2), row("b", 0.003), row("c", None)])
+    assert s["mean_cost_usd"] == 0.002 and s["total_cost_usd"] == 0.004  # over priced cases
+    assert s["mean_transport_retries"] == 0.6667
+    assert "mean_cost_usd" not in aggregate([row("a", None)])  # unknown, not free
+    assert aggregate([row("a", None)])["total_cost_usd"] is None
+
+    result = {**fake_result("chain", [1.0, 0.0]), "summary": s}
+    result["cases"] = [row("a", 0.001, 2), row("b", 0.003), row("c", None)]
+    md = render_run(result)
+    assert "| cost $ |" in md and "| 0.001000 |" in md
+    assert "Total cost: $0.004000 over 3 cases." in md
+    assert "0.002000 [" in md  # six decimals in the summary cell, with its interval
+    diff = diff_results(result, result)
+    keys = {m["metric"] for m in diff["metrics"]}
+    assert {"mean_cost_usd", "mean_transport_retries"} <= keys

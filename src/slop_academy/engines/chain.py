@@ -6,6 +6,7 @@ validation error back to the model as an extra message.
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -54,42 +55,67 @@ class ChainEngine(Engine):
         )
 
     def answer(self, question: str) -> EngineResult:
+        steps = self._steps(question)
+        with translate_errors(self.settings):
+            try:
+                runnable, inputs = next(steps)
+                while True:
+                    runnable, inputs = steps.send(runnable.invoke(inputs))
+            except StopIteration as done:
+                return done.value
+
+    async def aanswer(self, question: str) -> EngineResult:
+        """The same pipeline with `ainvoke`: LangChain runs the sync retriever lambda on a
+        worker thread and the model call on its async client."""
+        steps = self._steps(question)
+        with translate_errors(self.settings):
+            try:
+                runnable, inputs = next(steps)
+                while True:
+                    runnable, inputs = steps.send(await runnable.ainvoke(inputs))
+            except StopIteration as done:
+                return done.value
+
+    def _steps(self, question: str) -> Generator[tuple[Runnable, dict], Any, EngineResult]:
+        """The run as a generator: it yields each runnable with its inputs and receives the
+        output, so `answer()` and `aanswer()` share one body and differ only in how they
+        call the runnable. Exceptions from a call surface in the caller, inside its
+        `translate_errors`."""
         run = RunState(self.name, question, self.rt.guardrails)
         decision = run.guard_input()
         if decision.blocked:
             return run.blocked(decision.message)
 
-        with translate_errors(self.settings):
-            run.step("retrieve")
-            prepared = self.prepare.invoke({"question": run.clean_question, "run": run})
-            inputs = {
-                "system": system_prompt(self.rt.guardrails),
-                "context": prepared["context"],
-                "question": run.clean_question,
-            }
-            feedback: list = []
-            problems: list[str] = []
-            for attempt in range(self.settings.output_retries + 1):
-                run.step("generate" if attempt == 0 else "generate_retry")
-                if attempt:
-                    run.usage.retries += 1
-                out = self.generate.invoke({**inputs, "feedback": feedback})
-                run.usage.llm_calls += 1
-                raw = out.get("raw")
-                run.usage.add_tokens(*usage_from_langchain(raw))
-                parsed: Answer | None = out.get("parsed")
-                if parsed is None:
-                    err = out.get("parsing_error")
-                    problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
-                else:
-                    problems = citation_problems(parsed, run.retrieved)
-                    if not problems:
-                        return run.finish(parsed)
-                feedback = [
-                    *feedback,
-                    raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
-                    HumanMessage(content=retry_feedback(problems)),
-                ]
+        run.step("retrieve")
+        prepared = yield self.prepare, {"question": run.clean_question, "run": run}
+        inputs = {
+            "system": system_prompt(self.rt.guardrails),
+            "context": prepared["context"],
+            "question": run.clean_question,
+        }
+        feedback: list = []
+        problems: list[str] = []
+        for attempt in range(self.settings.output_retries + 1):
+            run.step("generate" if attempt == 0 else "generate_retry")
+            if attempt:
+                run.usage.retries += 1
+            out = yield self.generate, {**inputs, "feedback": feedback}
+            run.usage.llm_calls += 1
+            raw = out.get("raw")
+            run.usage.add_tokens(*usage_from_langchain(raw))
+            parsed: Answer | None = out.get("parsed")
+            if parsed is None:
+                err = out.get("parsing_error")
+                problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+            else:
+                problems = citation_problems(parsed, run.retrieved)
+                if not problems:
+                    return run.finish(parsed)
+            feedback = [
+                *feedback,
+                raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
+                HumanMessage(content=retry_feedback(problems)),
+            ]
         if parsed is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.

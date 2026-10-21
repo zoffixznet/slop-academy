@@ -17,11 +17,13 @@ from typing import Any
 from .config import ModelSpec, Settings
 from .errors import (
     ConfigError,
+    LLMServerError,
     LLMTimeout,
     ModelNotPulled,
     OllamaUnavailable,
     ProviderUnavailable,
 )
+from .resilience import RETRY_STATUSES, retrying_async_transport, retrying_transport
 
 KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
@@ -49,6 +51,9 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
             num_predict=2048,
             reasoning=False,
             client_kwargs={"timeout": settings.llm_timeout_s},
+            # The retry and rate-limit transport, one for each of the two httpx clients.
+            sync_client_kwargs={"transport": retrying_transport(settings, str(spec))},
+            async_client_kwargs={"transport": retrying_async_transport(settings, str(spec))},
         )
     _require_key(spec)
     package = {
@@ -72,11 +77,26 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
 
 def pydantic_ai_model(spec: ModelSpec, settings: Settings):
     if spec.provider == "ollama":
+        import httpx
+        from openai import AsyncOpenAI
         from pydantic_ai.models.ollama import OllamaModel
         from pydantic_ai.models.openai import OpenAIChatModelSettings
         from pydantic_ai.providers.ollama import OllamaProvider
 
-        provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        # The retry transport goes under the OpenAI client, whose own max_retries (2 by
+        # default) is switched off: two retry layers multiply into a dozen attempts.
+        http_client = httpx.AsyncClient(
+            transport=retrying_async_transport(settings, str(spec)),
+            timeout=settings.llm_timeout_s,
+        )
+        provider = OllamaProvider(
+            openai_client=AsyncOpenAI(
+                base_url=settings.ollama_base_url.rstrip("/") + "/v1",
+                api_key=os.environ.get("OLLAMA_API_KEY") or "api-key-not-set",
+                http_client=http_client,
+                max_retries=0,
+            )
+        )
         # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort "none" is
         # forwarded as-is and Ollama honours it.
         model_settings = OpenAIChatModelSettings(
@@ -120,6 +140,7 @@ def adk_model(spec: ModelSpec, settings: Settings):
             temperature=settings.temperature,
             timeout=settings.llm_timeout_s,
             keep_alive=settings.ollama_keep_alive,
+            num_retries=settings.llm_retries,  # LiteLLM's own retry layer, same count
             **extra,
         )
     _require_key(spec)
@@ -170,6 +191,14 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
             return OllamaUnavailable(
                 f"cannot reach Ollama at {settings.ollama_base_url}",
                 hint="start it with `ollama serve` or set SLOP_OLLAMA_BASE_URL",
+            )
+        code = getattr(e, "status_code", None)
+        if isinstance(code, int) and code in RETRY_STATUSES:
+            tries = settings.llm_retries
+            return LLMServerError(
+                f"the model server answered HTTP {code}"
+                + (f" on every one of {tries + 1} attempts" if tries else ""),
+                hint=None if tries else "set SLOP_LLM_RETRIES to retry transient failures",
             )
     return None
 

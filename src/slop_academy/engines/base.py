@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import importlib
 import importlib.util
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from typing import TYPE_CHECKING, Any
 
 from .. import tracing
+from ..cost import run_cost
 from ..errors import ConfigError
+from ..resilience import count_retries
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -43,12 +46,21 @@ class Engine(ABC):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # Every engine's answer() runs inside one `engine.answer` span, so traces carry the
-        # engine, model, case id and outcome without each engine knowing about tracing.
+        # engine, model, case id and outcome without each engine knowing about tracing; the
+        # same wrapper counts transport retries and prices the run.
         if "answer" in cls.__dict__:
             cls.answer = _traced(cls.__dict__["answer"])  # type: ignore[method-assign]
+        if "aanswer" in cls.__dict__:
+            cls.aanswer = _atraced(cls.__dict__["aanswer"])  # type: ignore[method-assign]
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
+
+    async def aanswer(self, question: str) -> EngineResult:
+        """`answer()` for a caller that already has an event loop. The default runs the
+        synchronous path on a worker thread so the loop is never blocked; an engine whose
+        framework is async underneath overrides this and awaits it directly."""
+        return await asyncio.to_thread(self.answer, question)
 
     def stream(self, question: str) -> Iterator[tuple[str, Any]]:
         """Incremental view of a run as `(event, payload)` pairs, ending with
@@ -64,34 +76,59 @@ class Engine(ABC):
         yield "result", self.answer(question)
 
 
+def _span(engine: Engine, question: str):
+    return tracing.span(
+        "engine.answer",
+        engine=engine.name,
+        model=engine.settings.chat_model,
+        case_id=tracing.current_case_id(),
+        question_chars=len(question),
+    )
+
+
+def _finish(
+    engine: Engine, span: Any, trace_id: str | None, result: EngineResult, retries: list[int]
+):
+    result.usage.transport_retries = retries[0]
+    result.usage.cost_usd = run_cost(result.usage, engine.settings)
+    tracing.set_attributes(
+        span,
+        status=result.status,
+        llm_calls=result.usage.llm_calls,
+        tool_calls=result.usage.tool_calls,
+        retries=result.usage.retries,
+        transport_retries=result.usage.transport_retries,
+        latency_s=result.usage.latency_s,
+        cost_usd=result.usage.cost_usd,
+        citations=len(result.answer.citations) if result.answer else 0,
+        flagged=[f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"],
+        steps=result.trace,
+    )
+    if trace_id and result.trace_id is None:
+        result.trace_id = trace_id
+    return result
+
+
 def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
     @functools.wraps(answer)
     def wrapper(self: Engine, question: str) -> EngineResult:
-        with tracing.span(
-            "engine.answer",
-            engine=self.name,
-            model=self.settings.chat_model,
-            case_id=tracing.current_case_id(),
-            question_chars=len(question),
-        ) as span:
+        with _span(self, question) as span:
             trace_id = tracing.current_trace_id()
-            result = answer(self, question)
-            tracing.set_attributes(
-                span,
-                status=result.status,
-                llm_calls=result.usage.llm_calls,
-                tool_calls=result.usage.tool_calls,
-                retries=result.usage.retries,
-                latency_s=result.usage.latency_s,
-                citations=len(result.answer.citations) if result.answer else 0,
-                flagged=[
-                    f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
-                ],
-                steps=result.trace,
-            )
-            if trace_id and result.trace_id is None:
-                result.trace_id = trace_id
-            return result
+            retries = count_retries()
+            return _finish(self, span, trace_id, answer(self, question), retries)
+
+    return wrapper
+
+
+def _atraced(
+    aanswer: Callable[..., Awaitable[EngineResult]],
+) -> Callable[..., Awaitable[EngineResult]]:
+    @functools.wraps(aanswer)
+    async def wrapper(self: Engine, question: str) -> EngineResult:
+        with _span(self, question) as span:
+            trace_id = tracing.current_trace_id()
+            retries = count_retries()
+            return _finish(self, span, trace_id, await aanswer(self, question), retries)
 
     return wrapper
 

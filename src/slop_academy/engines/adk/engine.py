@@ -59,13 +59,25 @@ class ADKEngine(Engine):
         self.canary_leak = False
 
     def answer(self, question: str) -> EngineResult:
+        self._start(question)
+        with translate_errors(self.settings):
+            asyncio.run(self._drive(question))
+        return self._finished()
+
+    async def aanswer(self, question: str) -> EngineResult:
+        """The same run awaited in the caller's loop. `answer()` cannot be used there:
+        `asyncio.run()` refuses to start a loop inside a running one."""
+        self._start(question)
+        with translate_errors(self.settings):
+            await self._drive(question)
+        return self._finished()
+
+    def _start(self, question: str) -> None:
         self.begin(question)
         if self._uses_litellm:
             quiet_litellm()
 
-        with translate_errors(self.settings):
-            asyncio.run(self._drive(question))
-
+    def _finished(self) -> EngineResult:
         if self.final is None:
             raise RuntimeError("adk workflow finished without producing a result")
         return self.final

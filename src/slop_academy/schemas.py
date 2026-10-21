@@ -87,8 +87,10 @@ class Usage(BaseModel):
     tool_calls: int = 0
     input_tokens: int | None = None
     output_tokens: int | None = None
-    retries: int = 0
+    retries: int = 0  # validation retries: the model's output was rejected and asked for again
+    transport_retries: int = 0  # requests repeated after a transient failure (see resilience.py)
     latency_s: float = 0.0
+    cost_usd: float | None = None  # from the price table; None when tokens or price are unknown
 
     def add_tokens(self, inp: int | None, out: int | None) -> None:
         if inp is not None:

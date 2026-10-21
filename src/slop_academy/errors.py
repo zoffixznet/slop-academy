@@ -69,6 +69,10 @@ class LLMOutputError(LLMError):
     """The model kept producing output that failed validation after all retries."""
 
 
+class LLMServerError(LLMError):
+    """The model server answered 429 or 5xx on every attempt the retry policy allowed."""
+
+
 class EvalError(SlopError):
     exit_code = 7
 

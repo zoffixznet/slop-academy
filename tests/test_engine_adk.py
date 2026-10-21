@@ -241,3 +241,16 @@ def test_workflow_runs_standalone_as_under_adk_web(runtime):
     asyncio.run(eng._drive(Q))
     assert eng.final is not None and eng.final.status == "answered"
     assert eng.final.question == Q
+
+
+async def test_aanswer_awaits_the_runner_inside_a_running_loop(runtime):
+    """`answer()` wraps the run in `asyncio.run()`, which refuses to start inside a running
+    loop; `aanswer()` awaits the same workflow directly."""
+    c = top_chunk(runtime)
+    eng = engine(runtime, fc("search_docs", {"query": Q}), text(json.dumps(answer_json(c))))
+    with pytest.raises(RuntimeError, match="running event loop"):
+        eng.answer(Q)
+    result = await eng.aanswer(Q)
+    assert result.status == "answered" and result.answer.citations[0].chunk_id == c.id
+    assert result.usage.llm_calls == 2
+    assert result.usage.cost_usd is None  # the fake reports no tokens: unknown, not free

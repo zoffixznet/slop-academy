@@ -35,11 +35,23 @@ REDTEAM_COLUMNS = [
 COST_COLUMNS = [
     ("mean_latency_s", "latency s", "down"),
     ("mean_llm_calls", "LLM calls", "down"),
+    ("mean_cost_usd", "cost $", "down"),
     ("errored", "errors", "down"),
 ]
-LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} | {"mean_retries"}
-# Metrics kept out of the baseline: they depend on the hardware, not the code.
-COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retries")
+LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} | {
+    "mean_retries",
+    "mean_transport_retries",
+}
+# Metrics kept out of the baseline: they depend on the hardware (or the price table), not
+# the code.
+COST_KEYS = (
+    "mean_latency_s",
+    "mean_llm_calls",
+    "mean_tool_calls",
+    "mean_retries",
+    "mean_transport_retries",
+    "mean_cost_usd",
+)
 # Only used for a baseline recorded without per-case values and a run without intervals.
 REGRESSION_TOLERANCE = 0.10
 # The baseline stores every per-case value of these so the check can pair them.
@@ -60,10 +72,12 @@ def _at_k(key: str, k: int) -> str:
 
 
 def cell(summary: dict[str, Any], key: str) -> str:
-    """`mean [lo, hi]` for a metric, or the bare value for counts."""
+    """`mean [lo, hi]` for a metric, or the bare value for counts. Costs get six decimals:
+    a cheap model's per-question cost is a fraction of a cent."""
     value = summary.get(key)
     if isinstance(value, float):
-        return fmt_interval(value, (summary.get("intervals") or {}).get(key))
+        digits = 6 if key.endswith("cost_usd") else 2
+        return fmt_interval(value, (summary.get("intervals") or {}).get(key), digits=digits)
     return _fmt(value)
 
 
@@ -121,17 +135,22 @@ def render_run(result: dict[str, Any]) -> str:
         "",
         "## Cases",
         "",
-        "| case | status | scores | failed checks | flagged | calls | latency s |",
-        "|---|---|---|---|---|---|---|",
+        "| case | status | scores | failed checks | flagged | calls | latency s | cost $ |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for row in result["cases"]:
         scores = ", ".join(f"{k}={v:.2f}" for k, v in row["scores"].items()) or "-"
         failed = ", ".join(k for k, v in row["assertions"].items() if not v) or "-"
         flagged = ", ".join(row.get("flagged", [])) or "-"
+        cost = row.get("cost_usd")
         out.append(
             f"| {row['id']} | {row['status']} | {scores} | {failed} | {flagged} | "
-            f"{row.get('llm_calls', '-')} | {_fmt(row.get('latency_s'))} |"
+            f"{row.get('llm_calls', '-')} | {_fmt(row.get('latency_s'))} | "
+            f"{'-' if cost is None else f'{cost:.6f}'} |"
         )
+    total = result["summary"].get("total_cost_usd")
+    if total is not None:
+        out += ["", f"Total cost: ${total:.6f} over {result['summary']['cases']} cases."]
     errors = [r for r in result["cases"] if r.get("error")]
     if errors:
         out += ["", "## Errors", ""]
@@ -356,7 +375,11 @@ def diff_results(
         set(metric_keys(a))
         | set(metric_keys(b))
         | {"mean_latency_s", "mean_llm_calls"}
-        | ({"mean_retries"} & set(a["summary"]) & set(b["summary"]))
+        | (
+            {"mean_retries", "mean_transport_retries", "mean_cost_usd"}
+            & set(a["summary"])
+            & set(b["summary"])
+        )
     )
     metrics = []
     for key in keys:

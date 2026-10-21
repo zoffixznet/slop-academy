@@ -97,9 +97,11 @@ def _summary_row(
             llm_calls=result.usage.llm_calls,
             tool_calls=result.usage.tool_calls,
             retries=result.usage.retries,
+            transport_retries=result.usage.transport_retries,
             tool_log=[t.model_dump() for t in result.tool_log],
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
+            cost_usd=result.usage.cost_usd,
             answer=(result.answer.answer if result.answer else None),
             citations=[c.chunk_id for c in result.answer.citations] if result.answer else [],
             flagged=[
@@ -135,20 +137,28 @@ def aggregate(
     metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
     metrics["mean_tool_calls"] = [r["tool_calls"] for r in ran]
     metrics["mean_retries"] = [r.get("retries", 0) for r in ran]
+    metrics["mean_transport_retries"] = [r.get("transport_retries", 0) for r in ran]
+    # Cost is a mean over the cases that have one; a run with no priced case has no cost
+    # column at all rather than a free-looking zero.
+    costs = [r["cost_usd"] for r in ran if r.get("cost_usd") is not None]
+    if costs:
+        metrics["mean_cost_usd"] = costs
     out: dict[str, Any] = {}
     intervals: dict[str, list[float]] = {}
     counts: dict[str, int] = {}
     for k, values in metrics.items():
         ci = bootstrap_mean(values, resamples=resamples, seed=seed)
-        out[k] = round(ci.mean, 4) if ci else None
+        digits = 8 if k.endswith("cost_usd") else 4  # a cheap model costs millionths a case
+        out[k] = round(ci.mean, digits) if ci else None
         if ci:
-            intervals[k] = [round(ci.lo, 4), round(ci.hi, 4)]
+            intervals[k] = [round(ci.lo, digits), round(ci.hi, digits)]
             counts[k] = ci.n
     out.update(
         cases=len(rows),
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
         judge_errors=sum(1 for r in rows if r.get("judge_error")),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
+        total_cost_usd=round(sum(costs), 8) if costs else None,
         intervals=intervals,
         n=counts,
         resamples=resamples,

@@ -32,6 +32,10 @@ SETTING_KEYS = (
     "num_ctx",
     "output_retries",
     "llm_timeout_s",
+    "llm_retries",
+    "llm_retry_backoff_s",
+    "llm_rpm",
+    "llm_prices",
     "top_k",
     "fetch_k",
     "min_dense_score",
@@ -110,7 +114,10 @@ def dataset_version(name: str, directory: Path | None = None) -> dict[str, Any]:
 
 
 def effective_settings(settings: Settings) -> dict[str, Any]:
-    return {key: getattr(settings, key) for key in SETTING_KEYS}
+    """The settings as they will read back from the record (tuples become lists, and so
+    on), so a fresh record compares equal to a stored one."""
+    values = {key: getattr(settings, key) for key in SETTING_KEYS}
+    return json.loads(json.dumps(values, default=str))
 
 
 def experiment_record(

@@ -14,7 +14,7 @@
   <p class="small muted">{{ d.shared_cases }} shared cases{% if d.only_a or d.only_b %} (only in A: {{ d.only_a }}, only in B: {{ d.only_b }}){% endif %}.</p>
   <table><thead><tr><th>Metric</th><th class="num">A</th><th class="num">B</th><th class="num">B minus A</th><th>Verdict</th></tr></thead><tbody>
   {% for m in d.metrics %}<tr><td>{{ m.metric }}</td><td class="num">{{ m.a|num }}</td><td class="num">{{ m.b|num }}</td>
-    <td class="num{% if m.interval and (m.interval[0] > 0 or m.interval[1] < 0) %}{% set up = m.interval[0] > 0 %}{% set good = up if m.metric not in ("mean_latency_s", "mean_llm_calls", "mean_retries") else not up %} {{ "best" if good else "worse" }}{% endif %}">{% if m.delta is not none %}{{ "%+.2f"|format(m.delta) }} <span class="ci">[{{ "%+.2f"|format(m.interval[0]) }}, {{ "%+.2f"|format(m.interval[1]) }}]</span>{% else %}-{% endif %}</td>
+    <td class="num{% if m.interval and (m.interval[0] > 0 or m.interval[1] < 0) %}{% set up = m.interval[0] > 0 %}{% set good = up if m.metric not in ("mean_latency_s", "mean_llm_calls", "mean_retries", "mean_transport_retries", "mean_cost_usd") else not up %} {{ "best" if good else "worse" }}{% endif %}">{% if m.delta is not none %}{{ "%+.2f"|format(m.delta) }} <span class="ci">[{{ "%+.2f"|format(m.interval[0]) }}, {{ "%+.2f"|format(m.interval[1]) }}]</span>{% else %}-{% endif %}</td>
     <td class="small">{{ m.verdict }}</td></tr>{% endfor %}
   </tbody></table>
   {% if d.flips %}<h3 style="margin-top:1rem">Checks that flipped</h3>
