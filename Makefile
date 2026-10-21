@@ -265,3 +265,11 @@ docker-down: ## Stop the compose stack (the named volumes keep the index, progre
 
 docker-logs: ## Follow the compose stack's logs
 	$(COMPOSE) logs -f
+
+GOLDEN_ENGINES ?= chain langgraph pydantic-ai adk lc-agent
+.PHONY: rebaseline-golden
+rebaseline-golden: ## Re-record every engine's baseline on the full golden set (one engine at a time; GOLDEN_ENGINES=... to narrow)
+	for e in $(GOLDEN_ENGINES); do \
+		$(SLOP) compare -e $$e -d golden --save-baseline -x full-golden-baselines \
+			--note "$$e, full golden set" || exit 1; \
+	done
