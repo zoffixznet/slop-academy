@@ -25,6 +25,7 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 | Corrective RAG, query rewriting | Grade retrieved chunks, rewrite the query and retry when they are poor | `src/slop_academy/engines/langgraph_rag.py` | [LangGraph source guide](reading-the-source/langgraph.md), [Lab 23](../labs/23-query-rewriting-hyde-multi-query.md) |
 | HyDE, multi-query retrieval, query expansion | Search with a hypothetical answer or several sub-queries and fuse the rankings | The `QueryTransform` hook and `fuse_results` in `src/slop_academy/store/retriever.py` (no transform ships) | [Lab 23](../labs/23-query-rewriting-hyde-multi-query.md) |
 | Multi-hop retrieval | Questions whose answer needs two or more chunks that one search rarely returns together | The `hm-` and `hx-` cases in `evals/datasets/golden-hard.yaml`, scored by `recall@5` | [Lab 23](../labs/23-query-rewriting-hyde-multi-query.md), [Lab 13](../labs/13-multi-agent-orchestration.md) |
+| Knowledge graphs, GraphRAG | Extract entities and relations into a graph and retrieve by graph neighbourhood, fused with vector search | The `Expander` hook in `src/slop_academy/store/retriever.py`, `VectorStore.all_chunks` for extraction (no graph ships) | [Lab 28](../labs/28-graphrag-lite.md) |
 | Citations, grounding, attribution | Every claim points at a retrieved chunk with a verbatim quote that is checked mechanically | `src/slop_academy/citations.py`, `src/slop_academy/schemas.py` (`Answer`, `Citation`) | [Lab 6](../labs/06-indirect-injection-defense.md) |
 | Long context versus RAG, context stuffing | Put whole documents in the prompt instead of retrieved chunks, within the context window | `load_document` in `src/slop_academy/corpus/load.py`, `num_ctx` in `ollama/*.Modelfile` | [Lab 25](../labs/25-long-context-versus-rag.md), [VRAM budget page](vram-budget.md) |
 | Code search, repo-aware assistants | Index source code by function and class and cite it as `path:line` | `src/slop_academy/corpus/chunk.py`, the `repo` corpus source | [Lab 1](../labs/01-tune-chunking-and-recall.md) |
@@ -63,6 +64,8 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 | Retrieval metrics: recall@k, MRR, hit@k | Measure retrieval separately from generation | `src/slop_academy/evals/evaluators.py` | [Lab 2](../labs/02-cross-encoder-reranker.md) |
 | LLM-as-a-judge | A model scores faithfulness and coverage against a rubric | `src/slop_academy/evals/judge.py`, `evals/judge_rubric.md` | [Lab 4](../labs/04-calibrate-the-judge.md), [Lab 19](../labs/19-judge-statistics.md), [Lab 22](../labs/22-judge-bias-audit.md) |
 | Judge bias: position, verbosity, self-preference | Controlled changes that should not move the score, and a check that they do not | `retrieved_ids` on eval rows and `VectorStore.get_chunks` in `src/slop_academy/store/qdrant.py`, for re-judging a stored run against the same context | [Lab 22](../labs/22-judge-bias-audit.md), [Lab 19](../labs/19-judge-statistics.md) |
+| Judge robustness, adversarial answers | Answers that flatter the judge, fake citations or stuff rubric words should not score higher | `JudgeEvaluator.instructions()` and `.prompt()` in `src/slop_academy/evals/judge.py`, `run_eval(judge_evaluator=...)` | [Lab 30](../labs/30-judge-robustness.md), [Lab 22](../labs/22-judge-bias-audit.md) |
+| Grader reliability, test-retest | Grade the same answer repeatedly and under each rule to see how much a score means | `grade_answer()` in `src/slop_academy/screener/graph.py`, `graded_turns()` in `src/slop_academy/screener/session.py` | [Lab 29](../labs/29-screener-grader-consistency.md) |
 | Judge calibration, inter-rater agreement | Compare the judge with hand labels before trusting it | Not in the base code | [Lab 4](../labs/04-calibrate-the-judge.md), [Lab 19](../labs/19-judge-statistics.md) |
 | Statistical significance, confidence intervals, A/B testing | Bootstrap intervals and paired comparisons so a difference is not noise | `src/slop_academy/evals/stats.py`, `src/slop_academy/evals/experiments.py` | [Lab 19](../labs/19-judge-statistics.md) |
 | Experiment tracking | Record config, git state and dataset version with every run | `src/slop_academy/evals/experiments.py`, `slop eval list` | [Experiments and intervals](../../README.md#experiments-and-intervals), [Lab 19](../labs/19-judge-statistics.md) |
@@ -98,12 +101,13 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 |---|---|---|---|
 | Observability, tracing, OpenTelemetry | Spans for every model call, retrieval and guard check, viewable in one trace | `src/slop_academy/tracing.py` | [Tracing page](tracing.md), [Lab 8](../labs/08-opentelemetry-tracing.md) |
 | Structured logging | Machine-readable events with stable names | `src/slop_academy/logs.py` | [Lab 18](../labs/18-production-concerns.md) |
+| Semantic caching, response caching | Serve a stored answer for a repeated or paraphrased question; measure hits, false hits and quality | The `AnswerCache` hook in `src/slop_academy/engines/base.py` (`Runtime.answer_cache`), `evals/datasets/cache-paraphrases.yaml` (no cache ships) | [Lab 27](../labs/27-semantic-caching.md) |
 | Testing LLM applications | Deterministic tests with fake models; real models only in smoke tests | `tests/fakes.py`, `tests/smoke/` | [PydanticAI source guide](reading-the-source/pydantic-ai.md) item 14 |
 | Dependency management, upgrades | Pin framework versions and upgrade deliberately, with tests and evals as the safety net | `pyproject.toml`, `uv.lock` | [Lab 20](../labs/20-dependency-refresh.md) |
 
 ## Terms this repository does not cover
 
 Fine-tuning (LoRA, QLoRA, instruction tuning), RLHF and preference optimisation, model
-distillation, knowledge graphs and GraphRAG, semantic caching, and multimodal inputs show up
-in postings but have no implementation or lab here. Each would be a project of its own; the
-eval harness and the experiment records are the parts that carry over unchanged.
+distillation, and multimodal inputs show up in postings but have no implementation or lab
+here. Each would be a project of its own; the eval harness and the experiment records are the
+parts that carry over unchanged.
