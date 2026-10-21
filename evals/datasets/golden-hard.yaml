@@ -1049,7 +1049,10 @@ cases:
   expected_sources:
   - source: repo
     path: src/slop_academy/evals/judge.py
-    heading: JudgeEvaluator.evaluate
+    heading: JudgeEvaluator
+  - source: repo
+    path: src/slop_academy/evals/judge.py
+    heading: verdict_scores
   - source: repo
     path: src/slop_academy/evals/judge.py
     heading: judge_error
