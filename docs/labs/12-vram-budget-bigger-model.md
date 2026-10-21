@@ -65,3 +65,7 @@ configurations, alongside your own VRAM (`slop vram`) and tokens/s measurements 
 Try KV-cache quantization on the fully-GPU-resident 4B model and measure how much extra
 context window it buys within the same VRAM ceiling, rather than using the freed VRAM for a
 bigger model at all.
+
+---
+
+Solution notes: [solutions/12-vram-budget-bigger-model.md](solutions/12-vram-budget-bigger-model.md). Open them only after attempting the lab.
