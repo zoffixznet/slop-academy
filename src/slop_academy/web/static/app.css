@@ -257,7 +257,7 @@ details.case[open] summary { margin-bottom: .6rem; }
 
 /* docs */
 .crumbs { margin-bottom: .75rem; color: var(--ink-2); }
-.lab-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem 1.5rem; margin-bottom: var(--gap); border-left: 6px solid var(--marker); }
+.lab-bar { max-width: 52rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem 1.5rem; margin-bottom: var(--gap); border-left: 6px solid var(--marker); }
 .lab-bar p { margin: 0; }
 .prose { max-width: 52rem; padding: 1.5rem 2rem 2rem; }
 .prose > :first-child { margin-top: 0; }
