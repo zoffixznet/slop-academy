@@ -871,6 +871,200 @@ def eval_diff(
         )
 
 
+def _judge_settings(s: Settings) -> Settings:
+    """What a judge-only command loads: the judge and the embedder, not the chat model."""
+    return s.model_copy(update={"chat_model": str(s.judge)})
+
+
+def _single_run(s: Settings, name: str) -> dict:
+    from .errors import EvalError
+    from .services import load_eval_run
+
+    kind, results = load_eval_run(s, name)
+    if kind != "run":
+        raise EvalError(f"{name} is a comparison; name one of its runs' single-run equivalents")
+    return results[0]
+
+
+CaseOpt = Annotated[list[str] | None, typer.Option("--case", help="Only these case ids.")]
+
+
+@eval_app.command(
+    "judge",
+    epilog=examples(
+        'slop eval judge 20260101-120000-chain-golden -x rubric-v2 --note "rubric: meaning, not wording"',
+        "SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval judge RUN -x gemini-judge",
+        "slop eval judge RUN -n 40 --json",
+    ),
+)
+def eval_judge(
+    run: Annotated[str, typer.Argument(help="Run name from `slop eval list` to score again.")],
+    limit: LimitOpt = None,
+    case: CaseOpt = None,
+    experiment: ExperimentOpt = None,
+    note: NoteOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Score an existing run's answers again with the configured judge (SLOP_JUDGE_MODEL).
+
+    Writes a new run whose engine columns are the original's, so `slop eval diff OLD NEW`
+    shows only what the judge changed: another judge model, a rubric edit, or the same judge
+    a second time.
+    """
+    from .evals.experiments import experiment_record
+    from .evals.rejudge import dataset_name, rejudge
+    from .evals.report import summary_table
+    from .evals.runner import write_run
+    from .runtime import build_runtime
+
+    s = settings()
+    original = _single_run(s, run)
+    vram_preflight(_judge_settings(s))
+    with build_runtime(s) as rt:
+        rt.store.require()
+        result = rejudge(
+            original,
+            rt,
+            _judge_for(s, True),
+            str(s.judge),
+            case_ids=case,
+            limit=limit,
+            source_run=run,
+        )
+    record = experiment_record(s, [dataset_name(original)], name=experiment, note=note)
+    record["rejudged_from"] = run
+    out = write_run(result, s.runs_dir, experiment=record)
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "run": out.name,
+                    "rejudged_from": run,
+                    "experiment": experiment,
+                    "excerpts": result["excerpts"],
+                    "summary": result["summary"],
+                    "report_json": str(out / "report.json"),
+                },
+                indent=2,
+                default=str,
+            )
+        )
+    else:
+        console.print(summary_table([result]), markup=False)
+        print(f"report: {out / 'report.md'}")
+        print(f"run: {out.name}  re-judged from: {run}  diff: slop eval diff {run} {out.name}")
+    report_judge_failures([result])
+
+
+@eval_app.command(
+    "pairwise",
+    epilog=examples(
+        "slop eval pairwise 20260101-120000-chain-golden 20260101-130000-langgraph-golden",
+        'slop eval pairwise RUN_A RUN_B -n 40 -x chain-vs-langgraph --note "which answers better?"',
+    ),
+)
+def eval_pairwise(
+    run_a: Annotated[str, typer.Argument(help="Run name from `slop eval list` (shown as A).")],
+    run_b: Annotated[str, typer.Argument(help="Run name from `slop eval list` (shown as B).")],
+    limit: LimitOpt = None,
+    case: CaseOpt = None,
+    experiment: ExperimentOpt = None,
+    note: NoteOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Ask the judge which of two runs' answers is better, every pair twice with A and B swapped.
+
+    The rate at which the two orders disagree is the judge's position bias. B's win rate comes
+    with an interval and sits next to the paired difference in the absolute scores for the
+    same cases.
+    """
+    from .evals.experiments import experiment_record
+    from .evals.rejudge import dataset_name, pairwise, render_pairwise, write_pairwise
+    from .runtime import build_runtime
+
+    s = settings()
+    a, b = _single_run(s, run_a), _single_run(s, run_b)
+    vram_preflight(_judge_settings(s))
+    with build_runtime(s) as rt:
+        rt.store.require()
+        result = pairwise(
+            a,
+            b,
+            rt,
+            _judge_for(s, True),
+            str(s.judge),
+            case_ids=case,
+            limit=limit,
+            resamples=s.bootstrap_resamples,
+            seed=s.bootstrap_seed,
+        )
+    record = experiment_record(s, [dataset_name(a)], name=experiment, note=note)
+    record["pairwise"] = {"a": run_a, "b": run_b}
+    out = write_pairwise(result, s.runs_dir, experiment=record)
+    if as_json:
+        print(json.dumps({"run": out.name, "summary": result["summary"]}, indent=2, default=str))
+        return
+    console.print(render_pairwise(result), markup=False)
+    print(f"written: {out}")
+    if result["summary"]["judge_errors"]:
+        err.print(
+            f"[yellow]warning:[/] the judge failed on {result['summary']['judge_errors']} of "
+            f"{result['summary']['pairs']} pairs (see the report)"
+        )
+
+
+@eval_app.command(
+    "agreement",
+    epilog=examples(
+        "slop eval agreement 20260101-120000-chain-golden 20260101-140000-chain-golden",
+        "slop eval agreement 20260101-120000-chain-golden --labels hand-labels.yaml",
+    ),
+)
+def eval_agreement(
+    run_a: Annotated[str, typer.Argument(help="Run name from `slop eval list` (rater A).")],
+    run_b: Annotated[
+        str | None, typer.Argument(help="A second run over the same cases (rater B).")
+    ] = None,
+    labels: Annotated[
+        Path | None,
+        typer.Option("--labels", help="Hand labels (YAML, lab 04's format) as rater B."),
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Cohen's kappa and plain agreement on the per-key-point decisions of two raters.
+
+    The raters are two runs' judges (the same judge twice, or two judge models over the same
+    answers, see `slop eval judge`), or a run's judge and your hand labels.
+    """
+    from .errors import EvalError
+    from .evals.rejudge import (
+        agreement,
+        golden_cases,
+        judge_marks,
+        load_hand_labels,
+        render_agreement,
+    )
+
+    s = settings()
+    if (run_b is None) == (labels is None):
+        raise EvalError("name a second run or pass --labels, not both")
+    a = _single_run(s, run_a)
+    cases = golden_cases(a)
+    if labels is not None:
+        side_b, name_b = load_hand_labels(labels, cases), str(labels)
+    else:
+        side_b, name_b = judge_marks(_single_run(s, run_b), cases), run_b
+    result = agreement(
+        judge_marks(a, cases), side_b, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed
+    )
+    if not result["cases"]:
+        raise EvalError("the two raters share no graded cases", hint="check the run names")
+    if as_json:
+        print(json.dumps(result, indent=2, default=str))
+        return
+    console.print(render_agreement(result, run_a, name_b), markup=False)
+
+
 @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
 def eval_synth(
     n: Annotated[

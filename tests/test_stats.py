@@ -86,3 +86,44 @@ def test_verdict_wording_and_direction():
     assert verdict(None) == "not comparable (no shared cases)"
     assert fmt_interval(0.7188, [0.56, 0.86]) == "0.72 [0.56, 0.86]"
     assert fmt_interval(0.5, None) == "0.50" and fmt_interval(None, None) == "-"
+
+
+def test_cohen_kappa_against_known_values():
+    from slop_academy.evals.stats import cohen_kappa
+
+    # The textbook 2x2 table: 20 yes/yes, 5 yes/no, 10 no/yes, 15 no/no. Observed agreement
+    # 0.70, chance agreement 0.50, kappa 0.40.
+    a = ["yes"] * 25 + ["no"] * 25
+    b = ["yes"] * 20 + ["no"] * 5 + ["yes"] * 10 + ["no"] * 15
+    assert cohen_kappa(a, b) == pytest.approx(0.4)
+    assert cohen_kappa([1, 0, 1, 0], [1, 0, 1, 0]) == 1.0
+    assert cohen_kappa([1, 0, 1, 0], [0, 1, 0, 1]) == -1.0
+    assert cohen_kappa([True] * 5, [True] * 5) == 1.0  # both constant: no information, not NaN
+    assert cohen_kappa([], []) is None
+    with pytest.raises(ValueError):
+        cohen_kappa([1, 2], [1])
+
+
+def test_kappa_bootstrap_resamples_cases_not_points():
+    from slop_academy.evals.stats import kappa_bootstrap
+
+    rng = random.Random(3)
+    truth = {f"c{i}": [rng.random() < 0.6 for _ in range(3)] for i in range(40)}
+    # A rater that flips one mark in five: real but imperfect agreement.
+    noisy = {k: [x if rng.random() < 0.8 else not x for x in v] for k, v in truth.items()}
+    ci = kappa_bootstrap(truth, noisy, seed=1)
+    assert ci.n == 40
+    assert ci.lo <= ci.mean <= ci.hi
+    assert 0.3 < ci.mean < 0.9 and not ci.contains_zero()
+    assert ci == kappa_bootstrap(truth, noisy, seed=1)
+    # A rater that ignores the item: kappa near zero, interval straddling it.
+    coin = {k: [rng.random() < 0.5 for _ in v] for k, v in truth.items()}
+    assert kappa_bootstrap(truth, coin, seed=1).contains_zero()
+    # Eight times the cases: a narrower bracket.
+    more = {f"{k}-{j}": v for j in range(8) for k, v in truth.items()}
+    more_noisy = {f"{k}-{j}": v for j in range(8) for k, v in noisy.items()}
+    wide, narrow = kappa_bootstrap(truth, noisy), kappa_bootstrap(more, more_noisy)
+    assert (narrow.hi - narrow.lo) < (wide.hi - wide.lo) / 2
+    assert kappa_bootstrap({"a": [True]}, {"b": [True]}) is None
+    with pytest.raises(ValueError):
+        kappa_bootstrap({"a": [True, False]}, {"a": [True]})

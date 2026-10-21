@@ -103,6 +103,17 @@ def _experiment_lines(result: dict[str, Any]) -> list[str]:
     return out
 
 
+def _rejudge_lines(result: dict[str, Any]) -> list[str]:
+    source = result.get("rejudged_from")
+    if not source:
+        return []
+    how = ", ".join(f"{n} {k}" for k, n in sorted((result.get("excerpts") or {}).items()))
+    return [
+        f"- answers from run `{source.get('run') or '?'}` ({source.get('created')}), first judged "
+        f"by `{source.get('judge_model')}`; excerpts {how or 'none'}"
+    ]
+
+
 def render_run(result: dict[str, Any]) -> str:
     out = [
         f"# Eval: {result['label']} on {result['dataset']}",
@@ -112,6 +123,7 @@ def render_run(result: dict[str, Any]) -> str:
         f"embeddings: `{result.get('embed_model')}`, "
         f"top-k: {result.get('top_k')}",
         f"- judge: `{result['judge_model']}`" if result.get("judge_model") else "- judge: off",
+        *_rejudge_lines(result),
         *_experiment_lines(result),
         "",
         "## Summary",

@@ -12,7 +12,7 @@ difference that contains zero means the runs are not distinguishable at this sam
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -111,6 +111,70 @@ def unpaired_bootstrap(
     return Interval(
         mean=point, lo=float(min(lo, point)), hi=float(max(hi, point)), n=min(len(xa), len(xb))
     )
+
+
+def cohen_kappa(a: Sequence[Hashable], b: Sequence[Hashable]) -> float | None:
+    """Cohen's kappa between two raters' labels for the same items: agreement beyond what the
+    raters' own label frequencies would produce by chance. 1 is perfect agreement, 0 is chance,
+    below 0 is worse than chance. None for no items; 1.0 when both raters always say the same
+    one thing (chance agreement is then total and kappa has no information to give)."""
+    if len(a) != len(b):
+        raise ValueError(f"raters labelled different numbers of items ({len(a)} and {len(b)})")
+    if not a:
+        return None
+    cats = sorted(set(a) | set(b), key=str)
+    index = {c: i for i, c in enumerate(cats)}
+    counts = np.zeros((len(cats), len(cats)))
+    for x, y in zip(a, b, strict=True):
+        counts[index[x], index[y]] += 1
+    return float(_kappa_from_counts(counts[np.newaxis])[0])
+
+
+def _kappa_from_counts(counts: np.ndarray) -> np.ndarray:
+    """Kappa for each confusion matrix in a (resamples, k, k) stack."""
+    n = counts.sum(axis=(1, 2))
+    po = np.trace(counts, axis1=1, axis2=2) / n
+    pe = (counts.sum(axis=2) * counts.sum(axis=1)).sum(axis=1) / (n * n)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        kappa = (po - pe) / (1.0 - pe)
+    return np.where(pe >= 1.0, 1.0, kappa)
+
+
+def kappa_bootstrap(
+    a: Mapping[str, Sequence[Hashable]],
+    b: Mapping[str, Sequence[Hashable]],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = CONFIDENCE,
+) -> Interval | None:
+    """Cohen's kappa over labels grouped by case id, with a percentile-bootstrap interval from
+    resampling the case ids, not the items: the items of one case (its key points) were graded
+    together, so they are not independent draws. `mean` holds the kappa itself. None when the
+    two raters share no case; a case with different item counts on the two sides is an error."""
+    common = sorted(set(a) & set(b))
+    if not common:
+        return None
+    for k in common:
+        if len(a[k]) != len(b[k]):
+            raise ValueError(
+                f"case {k!r} has {len(a[k])} items on one side and {len(b[k])} on the other"
+            )
+    cats = sorted({x for k in common for x in (*a[k], *b[k])}, key=str)
+    index = {c: i for i, c in enumerate(cats)}
+    per_case = np.zeros((len(common), len(cats), len(cats)))
+    for i, k in enumerate(common):
+        for x, y in zip(a[k], b[k], strict=True):
+            per_case[i, index[x], index[y]] += 1
+    point = float(_kappa_from_counts(per_case.sum(axis=0)[np.newaxis])[0])
+    n = len(common)
+    if n == 1 or resamples <= 0:
+        return Interval(mean=point, lo=point, hi=point, n=n)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(resamples, n))
+    kappas = _kappa_from_counts(per_case[idx].sum(axis=1))
+    tail = (1.0 - confidence) / 2.0 * 100.0
+    lo, hi = np.percentile(kappas, [tail, 100.0 - tail])
+    return Interval(mean=point, lo=float(min(lo, point)), hi=float(max(hi, point)), n=n)
 
 
 def verdict(delta: Interval | None, higher_is_better: bool = True, label: str = "B") -> str:
