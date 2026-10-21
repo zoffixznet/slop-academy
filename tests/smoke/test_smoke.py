@@ -74,10 +74,12 @@ def test_tiny_eval_run_writes_reports(ingested):
         ingested, "eval", "run", "--engine", "chain", "--dataset", str(dataset), "--limit", "2"
     )
     assert proc.returncode == 0, proc.stderr
-    report_md = Path(proc.stdout.strip().splitlines()[-1].split("report: ", 1)[1])
+    line = next(ln for ln in proc.stdout.splitlines() if ln.startswith("report: "))
+    report_md = Path(line.split("report: ", 1)[1].strip())
     report = json.loads((report_md.parent / "report.json").read_text())
     assert report["summary"]["cases"] == 2
     assert report["summary"]["schema_valid"] is not None
+    assert "intervals" in report["summary"] and (report_md.parent / "experiment.json").exists()
 
 
 def test_logs_record_llm_retrieval_and_guard_events(ingested):

@@ -75,7 +75,19 @@ def main() -> None:
     }
     run(env, "ingest")
     fixture_eval = ROOT / "tests" / "fixtures" / "evals" / "fixture-golden.yaml"
-    run(env, "eval", "run", "-d", str(fixture_eval), "-n", "2")
+    run(
+        env,
+        "eval",
+        "run",
+        "-d",
+        str(fixture_eval),
+        "-n",
+        "2",
+        "-x",
+        "fixture-demo",
+        "--note",
+        "two fixture questions through the chain engine",
+    )
 
     port = free_port()
     base = f"http://127.0.0.1:{port}"

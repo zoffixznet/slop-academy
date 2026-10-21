@@ -118,6 +118,67 @@ def test_evals_page_drills_into_a_case(server, page):
     assert "The excerpt states it directly." in page.inner_text("details.case")
 
 
+def test_evals_page_diffs_two_ticked_runs(server, page):
+    """Two runs over the same case, the second with intervals and an experiment record: the
+    list shows the experiment, the run page shows the interval, and ticking both runs opens a
+    paired diff that names the case whose score moved."""
+    runs = server["data"] / "runs"
+    base = {
+        "engine": "chain",
+        "label": "chain",
+        "dataset": "golden",
+        "kind": "golden",
+        "chat_model": "ollama:example",
+        "judge_model": "ollama:example",
+        "embed_model": "example",
+        "top_k": 5,
+    }
+    case = {
+        "id": "lg-resume",
+        "status": "answered",
+        "question": QUESTION,
+        "answer": "Resume with Command(resume=...).",
+        "assertions": {"citations_valid": True},
+    }
+    first = runs / "20260102-000000-chain-golden"
+    second = runs / "20260103-000000-chain-golden"
+    for path, created, score in ((first, "2026-01-02", 0.25), (second, "2026-01-03", 1.0)):
+        path.mkdir(parents=True, exist_ok=True)
+        report = {
+            **base,
+            "created": f"{created}T00:00:00+00:00",
+            "summary": {
+                "cases": 1,
+                "faithfulness": score,
+                "errored": 0,
+                "intervals": {"faithfulness": [score, score]},
+                "resamples": 2000,
+            },
+            "cases": [{**case, "scores": {"faithfulness": score}}],
+        }
+        if path is second:
+            report["experiment"] = {
+                "name": "judge-swap",
+                "note": "stronger judge",
+                "git": {"commit": "a" * 40, "dirty": False},
+                "settings": {"top_k": 5},
+                "datasets": [{"name": "golden", "sha": "abc123def456", "cases": 1}],
+            }
+            (path / "experiment.json").write_text(json.dumps(report["experiment"]))
+        (path / "report.json").write_text(json.dumps(report))
+    page.goto(f"{server['url']}/evals")
+    assert "judge-swap" in page.inner_text("table")
+    page.check("input[name=run][value=20260102-000000-chain-golden]")
+    page.check("input[name=run][value=20260103-000000-chain-golden]")
+    page.click("text=Diff the two ticked runs")
+    page.wait_for_selector("text=B minus A")
+    body = page.inner_text("main")
+    assert "faithfulness" in body and "lg-resume" in body and "+0.75" in body
+    page.goto(f"{server['url']}/evals/20260103-000000-chain-golden")
+    text = page.inner_text("main")
+    assert "[1.00, 1.00]" in text and "judge-swap" in text
+
+
 @pytest.mark.parametrize("size", [(420, 900), (1280, 800), (1280, 1600)])
 def test_contrast_and_layout(server, browser, size):
     ctx = browser.new_context(viewport={"width": size[0], "height": size[1]}, color_scheme="dark")
