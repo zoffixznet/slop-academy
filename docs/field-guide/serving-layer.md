@@ -58,19 +58,41 @@ The streamed text is a draft. `answer()` is all-or-nothing for a reason: the cit
 and the output guard need the complete answer, and a validation retry starts the generation
 over. The Study screen therefore shows the text under a "draft" label, clears it when the
 engine logs `generate_retry`, and swaps the whole sheet for the server-rendered result when
-the `status` event arrives. The OpenAI-compatible endpoint (`POST /v1/chat/completions`)
-forwards the same tokens as `chat.completion.chunk` deltas; since a stream cannot take text
-back, its closing chunk carries the validated answer in a `slop` field and says whether the
-streamed text was superseded.
+the `status` event arrives.
+
+A draft is still guarded. The output checks that work on a prefix of the answer (the
+system-prompt canary and the configured denylist, `Guardrails.check_partial()`) run on the
+accumulated text after every chunk, and the client is kept `Guardrails.holdback` characters
+behind the model: one less than the longest phrase those checks look for, so when a phrase
+completes in the buffer not one character of it has gone out. A hit closes the model stream,
+which stops the generation at the server, and the run ends as the same refusal the output
+guard would have produced. The checks that need the whole answer (citations, grounding, PII
+redaction) still run only on the complete text.
+
+The OpenAI-compatible endpoint (`POST /v1/chat/completions`) answers `stream: true` with
+`chat.completion.chunk` deltas, but forwards the draft tokens only when
+`SLOP_WEB_API_STREAMING` is on. An API client shows no draft label and a stream cannot take
+text back once the checks reject it, so by default the checked answer travels whole in one
+delta at the end. When drafts are on, the closing chunk carries the validated answer in a
+`slop` field and says whether the streamed text was superseded.
 
 ## Per-session limits
 
 The queue protects the GPU, not the worker's time. `SessionLedger` in
 `src/slop_academy/web/budget.py` keeps, per session, the submit times of the last minute and
-the output tokens charged from every finished job, and refuses a submission (HTTP 429 with the
-reason) past `SLOP_WEB_RATE_LIMIT` jobs per minute or `SLOP_WEB_TOKEN_BUDGET` tokens. A session
-is the browser's cookie or the API key an OpenAI client sends, so one budget covers both
-front doors and every kind of job.
+the output tokens charged by every job that has ended, and refuses a submission (HTTP 429 with
+the reason) past `SLOP_WEB_RATE_LIMIT` jobs per minute or `SLOP_WEB_TOKEN_BUDGET` tokens. A
+session is the browser's cookie or the API key an OpenAI client sends, so one budget covers
+both front doors and every kind of job.
+
+The charge comes from a meter, not from the result. `metering.meter()` opens a scope around
+the job's function; every `RunState` created inside hands over its `Usage`, and the screener,
+which keeps no `Usage`, reports each structured call through `metering.record()`. The job's
+end hook settles the session from the meter whether the function returned, raised part way
+or was cancelled, so a run that failed after three model calls still pays for three. Between
+admission and settlement the job holds `SLOP_WEB_TOKEN_RESERVE` tokens per engine run
+against the budget (a comparison holds one per engine), so a burst of submissions counts
+before any of them finishes, and a job cancelled while queued gives its hold back at once.
 
 ## The job lock and the VRAM budget
 

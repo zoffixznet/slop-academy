@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import services, tracing
+from .. import metering, services, tracing
 from ..config import Settings, get_settings
 from ..engines.base import REGISTRY
 from ..errors import SessionNotFound, SlopError
@@ -91,7 +91,9 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     jobs = jobs or JobManager(timeout_s=settings.web_job_timeout_s)
-    ledger = ledger or SessionLedger(settings.web_token_budget, settings.web_rate_limit)
+    ledger = ledger or SessionLedger(
+        settings.web_token_budget, settings.web_rate_limit, settings.web_token_reserve
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -190,17 +192,22 @@ def create_app(
         if new:
             response.set_cookie(SESSION_COOKIE, sid, httponly=True, samesite="lax")
 
-    def submit(sid: str, kind: str, label: str, fn: Callable[[Job], Any]) -> Job:
+    def submit(sid: str, kind: str, label: str, fn: Callable[[Job], Any], runs: int = 1) -> Job:
         """Every job goes through the ledger: refused at once when the session is over its
-        rate limit or token budget, charged for its output tokens when it finishes."""
-        ledger.admit(sid)
+        rate limit or token budget, holding `runs` engine runs' worth of reserved tokens
+        while it waits and works, and charged when it ends for the output tokens the meter
+        saw, whether it returned a result, raised part way or was cancelled."""
+        reserved = ledger.admit(sid, runs)
+        used = metering.Meter()
 
         def run(job: Job) -> Any:
-            result = fn(job)
-            ledger.charge(sid, _output_tokens(result))
-            return result
+            with metering.meter(used):
+                return fn(job)
 
-        return jobs.submit(kind, label, run)
+        def settle(job: Job) -> None:
+            ledger.settle(sid, reserved, used.output_tokens)
+
+        return jobs.submit(kind, label, run, on_end=settle)
 
     def job_json(job: Job) -> dict[str, Any]:
         out = job.summary()
@@ -395,7 +402,7 @@ def create_app(
 
             return services.compare_question(settings, question, chosen, on_result, should_stop)
 
-        job = submit(sid, "compare", f"compare {len(chosen)} engines", run)
+        job = submit(sid, "compare", f"compare {len(chosen)} engines", run, runs=len(chosen))
         remember(response, sid, new)
         return {**job_json(job), "engines": chosen}
 
@@ -550,7 +557,15 @@ def create_app(
         if body.stream:
             include_usage = bool((body.stream_options or {}).get("include_usage"))
             out = StreamingResponse(
-                _openai_stream(job, body.model, created, request, jobs, include_usage),
+                _openai_stream(
+                    job,
+                    body.model,
+                    created,
+                    request,
+                    jobs,
+                    include_usage,
+                    live=settings.web_api_streaming,
+                ),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
             )
@@ -612,16 +627,6 @@ class _SettingsOnly:
         self.settings = settings
 
 
-def _output_tokens(result: Any) -> int:
-    """Output tokens a finished job used, for the ledger: an answer, or every answer of a
-    comparison. Jobs without usage (a screener step) cost nothing."""
-    if isinstance(result, EngineResult):
-        return result.usage.output_tokens or 0
-    if isinstance(result, list):
-        return sum(_output_tokens(r) for r in result)
-    return 0
-
-
 def _wait(job: Job) -> None:
     """Block until the job is final (used off the event loop)."""
     seq = 0
@@ -636,14 +641,22 @@ def _sse(payload: dict[str, Any]) -> str:
 
 
 async def _openai_stream(
-    job: Job, model: str, created: float, request: Request, jobs: JobManager, include_usage: bool
+    job: Job,
+    model: str,
+    created: float,
+    request: Request,
+    jobs: JobManager,
+    include_usage: bool,
+    live: bool,
 ) -> AsyncIterator[str]:
     """`token` events as content deltas, then one closing chunk (finish reason, the `slop`
     object with the validated answer, usage when asked for) and `data: [DONE]`.
 
-    An engine without token streaming delivers its whole answer in one delta at the end. A
-    retry inside the engine starts the text over, which a stream cannot undo: the closing
-    chunk's `slop.superseded` says whether the streamed text is the validated answer.
+    The token deltas are only forwarded when `live` (the `web_api_streaming` setting): a
+    retry inside the engine starts the text over and the output guard can still reject it,
+    and a stream cannot take text back, so by default the checked answer travels whole in
+    one delta at the end, as it does for an engine without token streaming. When live, the
+    closing chunk's `slop.superseded` says whether the streamed text is the validated answer.
     """
     seq = 0
     streamed: list[str] = []
@@ -659,6 +672,8 @@ async def _openai_stream(
         for e in events:
             seq = e["seq"]
             if e["type"] == "token":
+                if not live:
+                    continue
                 streamed.append(e["data"]["text"])
                 yield _sse(oai.chunk(job.id, model, created, delta={"content": e["data"]["text"]}))
             elif e["type"] == "status":

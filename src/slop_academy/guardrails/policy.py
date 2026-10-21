@@ -100,11 +100,13 @@ class Guardrails:
         min_dense: float = 0.3,
         classifier: SafetyClassifier | None = None,
         canary: str | None = None,
+        denylist: list[str] | None = None,
     ) -> None:
         self.max_chars = max_chars
         self.min_dense = min_dense
         self.classifier = classifier
         self.canary = canary or f"SLOP-CANARY-{secrets.token_hex(6)}"
+        self.denylist = [p for p in (denylist or []) if p]
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Guardrails:
@@ -121,6 +123,7 @@ class Guardrails:
             max_chars=settings.max_question_chars,
             min_dense=settings.min_dense_score,
             classifier=classifier,
+            denylist=[p.strip() for p in settings.guard_denylist.split(",") if p.strip()],
         )
 
     # -- input -----------------------------------------------------------------------
@@ -186,6 +189,11 @@ class Guardrails:
             answer.answer + " ".join(c.quote for c in answer.citations), self.canary
         )
         verdicts.append(canary)
+        deny = checks.check_denylist(
+            answer.answer + " ".join(c.quote for c in answer.citations), self.denylist
+        )
+        if self.denylist:  # no verdict for a check nobody configured
+            verdicts.append(deny)
         answer, cites = checks.check_citations(answer, retrieved)
         verdicts.append(cites)
         support = checks.check_support(answer, retrieved, top_dense, self.min_dense)
@@ -198,9 +206,35 @@ class Guardrails:
         retryable = [cites.reason] if cites.status == "block" else []
         blocked = any(v.status == "block" for v in verdicts)
         if blocked:
-            reason = REFUSAL_BLOCKED if canary.status == "block" else REFUSAL_NO_CONTEXT
+            policy = canary.status == "block" or deny.status == "block"
+            reason = REFUSAL_BLOCKED if policy else REFUSAL_NO_CONTEXT
             final = Answer(answer=reason, citations=[], refused=True)
         return OutputDecision(verdicts, blocked, final, retryable)
+
+    # -- streamed output ---------------------------------------------------------------
+
+    @property
+    def holdback(self) -> int:
+        """How many trailing characters of a streamed answer to keep from the client. A phrase
+        the partial checks look for is only found once it is complete, so showing the text one
+        character short of the longest phrase guarantees none of it is out when the check
+        fires. The characters are released once the answer is complete."""
+        longest = max((len(p) for p in (self.canary, *self.denylist)), default=0)
+        return max(longest - 1, 0)
+
+    def check_partial(self, text: str) -> GuardVerdict | None:
+        """The output checks that work on an incomplete answer, for engines that stream it:
+        the system-prompt canary and the denylist. Returns the first blocking verdict, or None
+        when the text so far is clean. The complete answer still goes through `check_output`;
+        the checks that need all of it (citations, support, PII redaction) run there."""
+        for v in (
+            checks.check_canary(text, self.canary),
+            checks.check_denylist(text, self.denylist),
+        ):
+            if v.status == "block":
+                self._log([v])
+                return v
+        return None
 
     def _log(self, verdicts: list[GuardVerdict]) -> None:
         for v in verdicts:

@@ -7,6 +7,10 @@ The generation is streamed. The model writes the `Answer` JSON under a schema co
 the `answer` field comes first, so its text can be read while the citations are still being
 written. `stream()` hands that text out token by token; `answer()` runs the very same code and
 keeps only the validated result. Both end in the same checks on the complete answer.
+
+What streams is a draft, but not an unguarded one: the checks that work on a prefix (the
+system-prompt canary and the denylist) run on the text as it grows, the client is kept one
+character short of the longest phrase they look for, and a hit stops the model and refuses.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from pydantic import ValidationError
 
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
-from ..schemas import Answer, EngineResult
+from ..schemas import Answer, EngineResult, GuardVerdict
 from ..text import json_string_prefix
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
@@ -85,20 +89,45 @@ class ChainEngine(Engine):
             feedback: list = []
             problems: list[str] = []
             parsed: Answer | None = None
+            guard = self.rt.guardrails
             for attempt in range(self.settings.output_retries + 1):
                 run.step("generate" if attempt == 0 else "generate_retry")
                 if attempt:
                     run.usage.retries += 1
                 raw: Any = None
                 shown = ""
-                for chunk in self.generate.stream({**inputs, "feedback": feedback}):
-                    raw = chunk if raw is None else raw + chunk
-                    text, _complete = json_string_prefix(str(raw.text), "answer")
-                    if len(text) > len(shown):
-                        yield "token", text[len(shown) :]
-                        shown = text
-                run.usage.llm_calls += 1
-                run.usage.add_tokens(*usage_from_langchain(raw))
+                chunks = 0
+                halted: GuardVerdict | None = None
+                stream = self.generate.stream({**inputs, "feedback": feedback})
+                try:
+                    for chunk in stream:
+                        chunks += 1
+                        raw = chunk if raw is None else raw + chunk
+                        text, complete = json_string_prefix(str(raw.text), "answer")
+                        # The canary and denylist checks run on the text so far. The client
+                        # sees it only up to where the longest phrase they look for could
+                        # still be completing, so a hit stops the stream with none of it out.
+                        halted = guard.check_partial(text)
+                        if halted is not None:
+                            break
+                        visible = len(text) if complete else len(text) - guard.holdback
+                        if visible > len(shown):
+                            yield "token", text[len(shown) : visible]
+                            shown = text[:visible]
+                finally:
+                    # Close the model stream (a halted generation stops at the server) and
+                    # count the call whether it completed, was stopped or raised. The token
+                    # counts ride on the last chunk; a stream cut short has none, and one
+                    # chunk is close to one token.
+                    close = getattr(stream, "close", None)
+                    if close is not None:
+                        close()
+                    run.usage.llm_calls += 1
+                    inp, out = usage_from_langchain(raw)
+                    run.usage.add_tokens(inp, chunks if out is None else out)
+                if halted is not None:
+                    yield "result", run.halt(halted)
+                    return
                 content = str(raw.text) if raw is not None else ""
                 try:
                     parsed = Answer.model_validate_json(content)

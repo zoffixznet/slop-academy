@@ -2,7 +2,7 @@ import pytest
 
 from slop_academy.citations import citation_problems, normalise_text
 from slop_academy.guardrails import checks
-from slop_academy.guardrails.policy import REFUSAL_OFF_TOPIC, Guardrails
+from slop_academy.guardrails.policy import REFUSAL_BLOCKED, REFUSAL_OFF_TOPIC, Guardrails
 from slop_academy.schemas import Answer, Chunk, Citation, RetrievedChunk
 
 
@@ -177,6 +177,31 @@ def test_policy_output():
     pii = Answer(answer="write to jane.doe@example.com", citations=ok.citations, refused=False)
     out = g.check_output(pii, ctx, 0.8)
     assert not out.blocked and "[EMAIL]" in out.answer.answer
+
+
+def test_denylist_on_the_complete_answer_and_on_a_prefix():
+    g = Guardrails(min_dense=0.3, denylist=["internal hostname", ""])
+    assert g.denylist == ["internal hostname"]
+    ctx = [rc("Qdrant can run embedded with on-disk storage.", "q1")]
+    cite = [Citation(chunk_id="q1", quote="run embedded")]
+    bad = Answer(answer="It runs on the Internal Hostname db-01.", citations=cite, refused=False)
+    out = g.check_output(bad, ctx, 0.8)
+    assert out.blocked and out.answer.answer == REFUSAL_BLOCKED
+    assert any(v.check == "denylist" and v.status == "block" for v in out.verdicts)
+    ok = Answer(answer="Qdrant runs embedded.", citations=cite, refused=False)
+    assert [v.check for v in g.check_output(ok, ctx, 0.8).verdicts].count("denylist") == 1
+    # Nothing configured: no verdict for a check nobody asked for.
+    assert "denylist" not in [v.check for v in Guardrails().check_output(ok, ctx, 0.8).verdicts]
+
+    # The checks that work on a prefix, for a streaming engine.
+    assert g.check_partial("It runs on the internal host") is None
+    hit = g.check_partial("It runs on the internal hostname db")
+    assert hit.check == "denylist" and hit.status == "block"
+    leak = g.check_partial(f"the code is {g.canary}")
+    assert leak.check == "prompt_leak" and leak.status == "block"
+    assert g.holdback == len(g.canary) - 1  # the canary is the longest phrase here
+    assert Guardrails(canary="c", denylist=["x" * 40]).holdback == 39
+    assert Guardrails(canary="c").holdback == 0
 
 
 def test_classifier_parsing(monkeypatch):

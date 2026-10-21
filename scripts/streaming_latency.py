@@ -4,9 +4,10 @@ Asks the first N golden questions through the Study screen's job API (POST /api/
 job's event stream) and again through the OpenAI-compatible endpoint with `stream: true`. For
 each answer it records when the first token arrived and when the checked answer was done, next
 to the engine's own latency and output tokens from the result, and prints the means with
-bootstrap intervals. One question at a time: the server's queue runs one job anyway.
+bootstrap intervals. One question at a time: the server's queue runs one job anyway. The
+OpenAI endpoint forwards draft tokens only when the server runs with the streaming setting on.
 
-    slop serve
+    SLOP_WEB_API_STREAMING=true slop serve
     uv run python scripts/streaming_latency.py --n 10 --engine chain
 """
 

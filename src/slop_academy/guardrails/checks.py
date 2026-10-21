@@ -344,6 +344,18 @@ def check_canary(text: str, canary: str) -> GuardVerdict:
     return GuardVerdict(check="prompt_leak", stage="output", status="pass")
 
 
+def check_denylist(text: str, denylist: list[str], stage: GuardStage = "output") -> GuardVerdict:
+    """Phrases an answer must never contain, matched case-insensitively. Works on a prefix of
+    the answer as well as on the whole, so streaming engines can run it as the text grows."""
+    low = text.lower()
+    hit = next((p for p in denylist if p.lower() in low), None)
+    if hit is not None:
+        return GuardVerdict(
+            check="denylist", stage=stage, status="block", reason=f"denylisted phrase {hit!r}"
+        )
+    return GuardVerdict(check="denylist", stage=stage, status="pass")
+
+
 def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> tuple[Answer, GuardVerdict]:
     """Unknown ids or no citations block. A quote that does not appear in a valid chunk is
     removed with a warning: the citation itself still points at a retrieved chunk."""

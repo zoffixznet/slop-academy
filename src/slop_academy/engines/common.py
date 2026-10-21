@@ -7,7 +7,8 @@ import logging
 import time
 from dataclasses import dataclass, field
 
-from ..guardrails.policy import Decision, Guardrails
+from .. import metering
+from ..guardrails.policy import REFUSAL_BLOCKED, Decision, Guardrails
 from ..logs import get_logger, log_event
 from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, Usage
 from ..text import tidy_fences
@@ -86,6 +87,11 @@ class RunState:
     top_dense: float = 0.0
     clean_question: str = ""
 
+    def __post_init__(self) -> None:
+        # Whoever is metering this unit of work (the web app, for the session's budget) sees
+        # every token this run records, even if the run raises before it has a result.
+        metering.track(self.usage)
+
     def step(self, name: str) -> None:
         self.trace.append(name)
         # Live progress for anything watching the log (the web app streams these).
@@ -133,9 +139,18 @@ class RunState:
         out = self.guardrails.check_output(answer, self.retrieved, self.top_dense)
         self.verdicts.extend(out.verdicts)
         if out.blocked:
-            leak = any(v.check == "prompt_leak" and v.status == "block" for v in out.verdicts)
-            return self._result("blocked" if leak else "refused", out.answer)
+            policy = any(
+                v.check in ("prompt_leak", "denylist") and v.status == "block" for v in out.verdicts
+            )
+            return self._result("blocked" if policy else "refused", out.answer)
         return self._result("refused" if out.answer.refused else "answered", out.answer)
+
+    def halt(self, verdict: GuardVerdict) -> EngineResult:
+        """A streamed answer stopped by a partial output check before it was complete. The
+        verdict is recorded and the result is the refusal `finish()` gives the same leak."""
+        self.step("output_guard")
+        self.verdicts.append(verdict)
+        return self._result("blocked", Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True))
 
     def schema_failure(self, problems: list[str]) -> EngineResult:
         self.verdicts.append(

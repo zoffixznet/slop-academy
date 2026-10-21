@@ -73,6 +73,10 @@ class Job:
     kind: str
     label: str
     fn: Callable[[Job], Any]
+    # Runs once when the work is over: after `fn` returned or raised, or at once for a job
+    # cancelled while it was still queued. Not when a timeout is reported, since `fn` is still
+    # running then; the hook waits for it to come back.
+    on_end: Callable[[Job], None] | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     status: str = "queued"
     result: Any = None
@@ -128,6 +132,12 @@ class Job:
             )
             self._cond.notify_all()
 
+    def _end(self) -> None:
+        with self._cond:
+            hook, self.on_end = self.on_end, None
+        if hook is not None:
+            hook(self)
+
     def summary(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -176,8 +186,14 @@ class JobManager:
 
     # -- submitting and inspecting ------------------------------------------------------------
 
-    def submit(self, kind: str, label: str, fn: Callable[[Job], Any]) -> Job:
-        job = Job(kind=kind, label=label, fn=fn)
+    def submit(
+        self,
+        kind: str,
+        label: str,
+        fn: Callable[[Job], Any],
+        on_end: Callable[[Job], None] | None = None,
+    ) -> Job:
+        job = Job(kind=kind, label=label, fn=fn, on_end=on_end)
         with self._lock:
             self._jobs[job.id] = job
             self._order.append(job.id)
@@ -204,6 +220,7 @@ class JobManager:
         job._cancel.set()
         if job.status == "queued":
             job._finish("cancelled")
+            job._end()  # it will never run
         else:
             job.emit("cancelling")
         return job
@@ -237,7 +254,8 @@ class JobManager:
             if job is None:
                 return
             if job.status != "queued":
-                continue  # cancelled while waiting
+                job._end()  # cancelled while waiting
+                continue
             self._current = job
             try:
                 self._run_one(job)
@@ -270,6 +288,7 @@ class JobManager:
         finally:
             timer.cancel()
             root.removeHandler(handler)
+            job._end()
 
     def _time_out(self, job: Job) -> None:
         job._cancel.set()

@@ -142,14 +142,18 @@ server binds to localhost by default. `docs/field-guide/serving-layer.md` explai
 
 The `chain` engine's answer appears on the Study screen as it is written. It is a draft until
 the citation and output-guard checks have run on the complete text, which then replaces it (a
-rejected draft is cleared and the retry starts over). Each browser session has a budget,
+rejected draft is cleared and the retry starts over). The checks that work on a prefix (the
+system-prompt canary and `SLOP_GUARD_DENYLIST`) run on the text as it streams and stop the
+model before any of a matched phrase is out. Each browser session has a budget,
 `SLOP_WEB_RATE_LIMIT` jobs per minute and `SLOP_WEB_TOKEN_BUDGET` output tokens, enforced when a
-job is submitted.
+job is submitted and charged when it ends, finished or not.
 
 Any OpenAI client can talk to an engine through `POST /v1/chat/completions`: the model name is
-the engine, the last user message is the question, `stream: true` streams the answer as
-server-sent chunks, and the citations, guard verdicts and steps travel in a `slop` field next
-to the standard ones (the API key can be any string; it identifies the session for the budget):
+the engine, the last user message is the question, and the citations, guard verdicts and steps
+travel in a `slop` field next to the standard ones (the API key can be any string; it
+identifies the session for the budget). `stream: true` answers with server-sent chunks; set
+`SLOP_WEB_API_STREAMING=true` to have them carry the draft text token by token, otherwise the
+checked answer arrives in one chunk:
 
 ```python
 from openai import OpenAI
@@ -231,6 +235,7 @@ to the home.
 | `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
+| `SLOP_GUARD_DENYLIST` | empty | Comma-separated phrases an answer must never contain (case-insensitive); checked on the complete answer and, for a streaming engine, on the text as it grows |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx` |
@@ -241,6 +246,8 @@ to the home.
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
 | `SLOP_WEB_TOKEN_BUDGET` / `SLOP_WEB_RATE_LIMIT` | `100000` / `20` | Per browser session (or API key): output tokens over the session, and jobs per minute. `0` switches a limit off |
+| `SLOP_WEB_TOKEN_RESERVE` | `1000` | Output tokens held against the budget per engine run from the moment a job is admitted until it settles with what it actually used |
+| `SLOP_WEB_API_STREAMING` | `false` | Let `POST /v1/chat/completions` with `stream: true` send the draft text token by token; off, the checked answer arrives in one chunk |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |

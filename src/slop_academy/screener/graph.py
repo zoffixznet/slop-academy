@@ -21,10 +21,11 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
+from .. import metering
 from ..citations import quote_in_chunk
 from ..errors import LLMError
 from ..guardrails.checks import check_pii
-from ..llm import langchain_chat_model, translate_errors
+from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import Grade, Question, RetrievedChunk
@@ -252,6 +253,7 @@ def _structured_call(
         out = structured.invoke(messages + feedback)
         calls += 1
         raw = out.get("raw")
+        metering.record(*usage_from_langchain(raw))  # the screener keeps no Usage of its own
         parsed = out.get("parsed")
         if parsed is None:
             err = out.get("parsing_error")

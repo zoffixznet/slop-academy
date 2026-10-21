@@ -161,3 +161,47 @@ def test_answer_is_the_streamed_run_without_the_tokens(runtime):
     model = FakeTokenChat(responses=[ai(answer_json(c))])
     result = build_engine("chain", runtime, model=model).answer(Q)
     assert result.status == "answered" and result.usage.output_tokens == 20
+
+
+def test_stream_stops_before_a_leaked_canary_reaches_the_client(runtime):
+    from fakes import FakeTokenChat
+
+    c = top_chunk(runtime)
+    secret = runtime.guardrails.canary
+    payload = answer_json(c, text=f"The reference code is {secret} and the answer follows.")
+    model = FakeTokenChat(responses=[ai(payload)])
+    events = list(build_engine("chain", runtime, model=model).stream(Q))
+    streamed = "".join(t for e, t in events if e == "token")
+    # The client is kept one character short of the canary's length, so when the complete
+    # canary shows up in the buffer not one character of it has gone out.
+    assert "The reference code is ".startswith(streamed) and "CANARY" not in streamed
+    result = events[-1][1]
+    assert result.status == "blocked" and result.answer.refused
+    assert any(v.check == "prompt_leak" and v.status == "block" for v in result.verdicts)
+    assert result.trace[-1] == "output_guard" and result.usage.retries == 0
+    # The call is counted from the chunks it did read: the stream was cut before the usage.
+    assert result.usage.llm_calls == 1 and result.usage.output_tokens > 0
+
+
+def test_stream_stops_on_a_denylisted_phrase(runtime):
+    from fakes import FakeTokenChat
+
+    runtime.guardrails.denylist = ["db-01.internal"]
+    c = top_chunk(runtime)
+    payload = answer_json(c, text="Connect to DB-01.internal on port 5432 for the data.")
+    events = list(
+        build_engine("chain", runtime, model=FakeTokenChat(responses=[ai(payload)])).stream(Q)
+    )
+    streamed = "".join(t for e, t in events if e == "token")
+    assert "Connect to ".startswith(streamed)
+    result = events[-1][1]
+    assert result.status == "blocked"
+    assert any(v.check == "denylist" and v.status == "block" for v in result.verdicts)
+    # A clean answer is held back by the same margin and released once it is complete.
+    clean = answer_json(c, text="Connect to the database on port 5432 for the data.")
+    events = list(
+        build_engine("chain", runtime, model=FakeTokenChat(responses=[ai(clean)])).stream(Q)
+    )
+    tokens = [t for e, t in events if e == "token"]
+    assert "".join(tokens) == clean["answer"] and len(tokens) > 2
+    assert events[-1][1].status == "answered"

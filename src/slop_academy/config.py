@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     embed_model: str = "slop-nomic-embed-text"
     guard_model: str = "slop-llama-guard3"
     guard_classifier: bool = False
+    # Phrases an answer must never contain, comma-separated, matched case-insensitively. The
+    # output guard checks the complete answer; a streaming engine checks the text as it grows.
+    guard_denylist: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -160,6 +163,15 @@ class Settings(BaseSettings):
     # switches a limit off.
     web_token_budget: int = 100_000
     web_rate_limit: int = 20
+    # Output tokens held against the budget for each engine run a job starts, from the moment
+    # it is admitted until it settles with what it actually used, so a burst of submissions
+    # counts before any of them finishes.
+    web_token_reserve: int = 1000
+    # Whether `POST /v1/chat/completions` with `stream: true` sends the answer's draft text
+    # token by token. Off, a streaming request still gets SSE chunks, but the checked answer
+    # arrives in one piece: an API client shows no draft label and a stream cannot take text
+    # back once the output guard rejects it.
+    web_api_streaming: bool = False
 
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None

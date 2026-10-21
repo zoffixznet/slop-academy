@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
+from slop_academy import services
 from slop_academy.engines import base as engines_base
 from slop_academy.engines.base import Engine
 from slop_academy.engines.common import RunState
@@ -85,8 +87,9 @@ def client_factory(runtime, monkeypatch, settings):
     monkeypatch.setattr("slop_academy.ollama_api.OllamaClient._request", ollama_down)
     made = []
 
-    def make(ledger=None):
-        c = TestClient(create_app(settings, JobManager(timeout_s=30), ledger))
+    def make(ledger=None, **overrides):
+        s = settings.model_copy(update=overrides) if overrides else settings
+        c = TestClient(create_app(s, JobManager(timeout_s=30), ledger))
         c.__enter__()
         made.append(c)
         return c
@@ -201,14 +204,15 @@ def test_jobs_run_one_at_a_time_and_can_be_cancelled():
     jobs = JobManager(timeout_s=5)
     gate = threading.Event()
     running = []
+    ended = []
 
     def slow(job):
         running.append(job.id)
         gate.wait(5)
         return "ok"
 
-    first = jobs.submit("ask", "first", slow)
-    second = jobs.submit("ask", "second", slow)
+    first = jobs.submit("ask", "first", slow, on_end=lambda j: ended.append(("first", j.status)))
+    second = jobs.submit("ask", "second", slow, on_end=lambda j: ended.append(("second", j.status)))
     deadline = time.time() + 5
     while first.status != "running" and time.time() < deadline:
         time.sleep(0.01)
@@ -221,16 +225,23 @@ def test_jobs_run_one_at_a_time_and_can_be_cancelled():
     time.sleep(0.05)
     assert first.result == "ok" and second.status == "cancelled"
     assert running == [first.id]  # the cancelled job never started
+    # The end hook ran once for each, as soon as its job was over.
+    assert sorted(ended) == [("first", "done"), ("second", "cancelled")]
     jobs.shutdown()
 
 
 def test_job_timeout_is_reported():
     jobs = JobManager(timeout_s=0.1)
-    job = jobs.submit("ask", "slow", lambda j: time.sleep(0.5))
+    ended = []
+    job = jobs.submit("ask", "slow", lambda j: time.sleep(0.5), on_end=lambda j: ended.append(1))
     deadline = time.time() + 3
     while job.status not in ("timeout", "done") and time.time() < deadline:
         time.sleep(0.01)
     assert job.status == "timeout" and "gave up" in job.error
+    assert ended == []  # the work is still running; the hook waits for it
+    while not ended and time.time() < deadline:
+        time.sleep(0.01)
+    assert ended == [1]
     jobs.shutdown()
 
 
@@ -291,6 +302,9 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     topics = client.get("/api/progress").json()["topics"]
     assert sum(t["attempts"] for t in topics.values() if t) == 1
     assert client.get("/screener/does-not-exist").status_code == 404
+    # The question and the grade were two model calls of 20 output tokens each, and the
+    # screener keeps no result with a usage on it: the ledger still counted them.
+    assert client.get("/api/status").json()["session"]["output_tokens"] == 40
 
 
 def test_evals_pages_show_reports_and_baseline_diff(client, settings, monkeypatch):
@@ -428,36 +442,106 @@ def test_rate_limit_applies_at_submit_time(client_factory):
 
 def test_session_ledger_counts_per_session():
     now = [0.0]
-    ledger = SessionLedger(token_budget=50, jobs_per_minute=2, clock=lambda: now[0])
-    ledger.admit("a")
-    ledger.admit("a")
+    ledger = SessionLedger(token_budget=50, jobs_per_minute=2, reserve=10, clock=lambda: now[0])
+    assert ledger.admit("a") == 10
+    assert ledger.admit("a", runs=3) == 30  # a comparison holds one run per engine
     with pytest.raises(OverBudget) as refused:
         ledger.admit("a")
     assert refused.value.retry_after_s == 60.0 and "rate limit" in refused.value.message
     ledger.admit("b")  # another session has its own window
     now[0] = 61.0
-    ledger.admit("a")  # the minute has passed
-    ledger.charge("a", 30)
-    ledger.charge("a", None)
-    now[0] = 130.0
-    ledger.admit("a")  # 30 of 50
-    ledger.charge("a", 25)
-    with pytest.raises(OverBudget) as refused:
+    assert ledger.admit("a") == 10  # the minute has passed; 50 held by three jobs
+    with pytest.raises(OverBudget) as refused:  # nothing charged yet, but the holds fill it
         ledger.admit("a")
-    assert "budget of 50 output tokens (55 so far)" in refused.value.message
+    assert "(0 so far and 50 reserved by jobs still running)" in refused.value.message
     assert refused.value.retry_after_s is None
+    ledger.settle("a", 30, 25)  # the comparison used 25
+    ledger.settle("a", 10, None)  # a job that raised before its first model call
+    ledger.settle("a", 10, 0)
     assert ledger.status("a") == {
-        "output_tokens": 55,
+        "output_tokens": 25,
+        "reserved_tokens": 0,
         "token_budget": 50,
         "jobs_last_minute": 1,
         "jobs_per_minute": 2,
     }
+    now[0] = 130.0
+    ledger.admit("a")  # 25 of 50
+    ledger.settle("a", 10, 30)
+    with pytest.raises(OverBudget) as refused:
+        ledger.admit("a")
+    assert "budget of 50 output tokens (55 so far)" in refused.value.message
     assert ledger.status("b")["output_tokens"] == 0
 
 
-def test_openai_compatible_endpoint_with_the_official_client(client):
+def test_a_job_that_raises_is_still_charged_for_what_it_used(client_factory, runtime, monkeypatch):
+    c = client_factory(SessionLedger(token_budget=30, reserve=25))
+    original = services.stream_answer
+
+    def crashes(settings, engine, question, on_token, top_k=None):
+        state = RunState("chain", question, runtime.guardrails)
+        state.usage.add_tokens(100, 20)  # one model call happened, then the server went away
+        raise OllamaUnavailable("Ollama is not reachable at http://localhost:11434")
+
+    monkeypatch.setattr("slop_academy.services.stream_answer", crashes)
+    failed = wait(c, c.post("/api/ask", json={"question": "What is RAG?"}).json()["id"])
+    assert failed["status"] == "failed"
+    session = c.get("/api/status").json()["session"]
+    assert session["output_tokens"] == 20 and session["reserved_tokens"] == 0
+
+    # While a job runs, its reservation counts: 20 charged + 25 held reaches the budget of 30.
+    gate = threading.Event()
+
+    def slow(*args, **kwargs):
+        gate.wait(5)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr("slop_academy.services.stream_answer", slow)
+    first = c.post("/api/ask", json={"question": "What is RAG?"})
+    assert first.status_code == 202
+    refused = c.post("/api/ask", json={"question": "What is RAG?"})
+    assert refused.status_code == 429
+    assert "(20 so far and 25 reserved by jobs still running)" in refused.json()["error"]
+    assert c.get("/api/status").json()["session"]["reserved_tokens"] == 25
+    gate.set()
+    assert wait(c, first.json()["id"])["status"] == "done"
+    session = c.get("/api/status").json()["session"]
+    assert session["output_tokens"] == 40 and session["reserved_tokens"] == 0
+
+
+def test_cancelling_a_queued_job_releases_its_reservation(client_factory, monkeypatch):
+    c = client_factory(SessionLedger(token_budget=1000, reserve=25))
+    gate = threading.Event()
+    original = services.stream_answer
+
+    def slow(*args, **kwargs):
+        gate.wait(5)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr("slop_academy.services.stream_answer", slow)
+    running = c.post("/api/ask", json={"question": "What is RAG?"}).json()
+    compare = c.post("/api/compare", json={"question": "What is RAG?", "engines": ENGINES[:2]})
+    assert compare.status_code == 202
+    # one engine run held by the running answer, two by the queued comparison
+    assert c.get("/api/status").json()["session"]["reserved_tokens"] == 75
+    c.post(f"/api/jobs/{compare.json()['id']}/cancel")
+    assert c.get("/api/status").json()["session"]["reserved_tokens"] == 25
+    gate.set()
+    assert wait(c, running["id"])["status"] == "done"
+    session = c.get("/api/status").json()["session"]
+    assert session == {
+        "output_tokens": 20,
+        "reserved_tokens": 0,
+        "token_budget": 1000,
+        "jobs_last_minute": 0,
+        "jobs_per_minute": 0,
+    }
+
+
+def test_openai_compatible_endpoint_with_the_official_client(client_factory):
     from openai import NotFoundError, OpenAI
 
+    client = client_factory(web_api_streaming=True)
     oa = OpenAI(api_key="any-string", base_url="http://testserver/v1", http_client=client)
     assert [m.id for m in oa.models.list().data] == ENGINES
 
@@ -511,6 +595,24 @@ def test_openai_compatible_endpoint_with_the_official_client(client):
         json={"model": "chain", "messages": [{"role": "user", "content": " "}]},
     )
     assert empty.status_code == 400
+
+
+def test_openai_streaming_holds_the_answer_until_checked_unless_enabled(client_factory):
+    """By default `stream: true` is honoured as a protocol, not as a live draft: the chunks
+    carry the checked answer in one delta, since an API client shows no draft label and a
+    stream cannot take back text the output guard later rejects."""
+    from openai import OpenAI
+
+    ask = [{"role": "user", "content": "How does interrupt resume work?"}]
+    for live, deltas_expected in ((False, 1), (True, 3)):  # the fake streams three words
+        client = client_factory(web_api_streaming=live)
+        oa = OpenAI(api_key="k", base_url="http://testserver/v1", http_client=client)
+        chunks = list(oa.chat.completions.create(model="chain", messages=ask, stream=True))
+        deltas = [c.choices[0].delta.content for c in chunks if c.choices[0].delta.content]
+        assert "".join(deltas).strip() == "Resume with Command(resume=...)."
+        assert len(deltas) == deltas_expected, live
+        assert chunks[-1].choices[0].finish_reason == "stop"
+        assert chunks[-1].model_extra["slop"]["superseded"] is False
 
 
 def test_openai_endpoint_reports_predictable_failures(client, monkeypatch):
