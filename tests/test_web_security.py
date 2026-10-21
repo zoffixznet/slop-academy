@@ -58,7 +58,7 @@ def test_same_origin_compares_host_and_port():
     assert not same_origin("http://127.0.0.1:9999", "127.0.0.1:8420")
     assert not same_origin("http://evil.example", "127.0.0.1:8420")
     assert not same_origin("null", "127.0.0.1:8420")
-    assert not same_origin("file:///tmp/x.html", "127.0.0.1:8420")
+    assert not same_origin("file:///home/user/x.html", "127.0.0.1:8420")
     assert not same_origin("http://127.0.0.1:8420", "")
 
 
