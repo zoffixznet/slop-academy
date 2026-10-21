@@ -1,3 +1,4 @@
+import itertools
 from pathlib import Path
 
 from slop_academy.corpus.chunk import chunk_document, chunk_id
@@ -200,7 +201,7 @@ def test_unparseable_python_and_plain_text_fall_back_to_line_windows():
     assert chunks[0].line_start == 1 and len(chunks) >= 2
     starts = [c.line_start for c in chunks]
     assert starts == sorted(starts)
-    assert all(a.line_end < b.line_start for a, b in zip(chunks, chunks[1:], strict=False))
+    assert all(a.line_end < b.line_start for a, b in itertools.pairwise(chunks))
     windows = list(_line_windows(["a" * 50, "", "b" * 50, "c" * 50, "", "d" * 10], 10, 110))
     assert windows[0][:2] == (10, 11) and windows[0][2] == "a" * 50  # cut after the blank
     assert windows[-1][1] == 15
