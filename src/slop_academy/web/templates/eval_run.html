@@ -4,21 +4,32 @@
 <p><a href="/evals">All reports</a></p>
 <h1>{{ name }}</h1>
 <p class="lede">{{ results[0].created }}; chat model <code>{{ results[0].chat_model }}</code>; judge {% if results[0].judge_model %}<code>{{ results[0].judge_model }}</code>{% else %}off{% endif %}; top-k {{ results[0].top_k }}.</p>
+{% set exp = results[0].experiment %}{% if exp %}
+<section class="sheet experiment"><h2>Experiment{% if exp.name %}: {{ exp.name }}{% endif %}</h2>
+  {% if exp.note %}<p>{{ exp.note }}</p>{% endif %}
+  <dl class="kv small">
+    {% if exp.git and exp.git.commit %}<dt>Commit</dt><dd class="mono">{{ exp.git.commit[:12] }}{% if exp.git.dirty %} (dirty tree){% endif %}</dd>{% endif %}
+    {% for d in exp.datasets or [] %}<dt>Dataset</dt><dd>{{ d.name }} <span class="mono">{{ d.sha }}</span>, {{ d.cases }} cases</dd>{% endfor %}
+    {% if exp.settings %}<dt>Settings</dt><dd class="mono">{% for k, v in exp.settings.items() %}{{ k }}={{ v }}{% if not loop.last %} {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</section>{% endif %}
 <div class="stack">
 {% for kind in ("golden", "redteam") %}{% set subset = results|selectattr("kind", "equalto", kind)|list %}{% if subset %}
 <section class="sheet scroll-x"><h2>{{ "Golden set: answer quality" if kind == "golden" else "Red team: guardrails" }}</h2>
 <table><thead><tr><th>Run</th><th class="num">Cases</th>{% for key, label, better in columns[kind] %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
 <tbody>{% for r in subset %}<tr><td><strong>{{ r.label }}</strong></td><td class="num">{{ r.summary.cases }}</td>
 {% for key, label, better in columns[kind] %}{% set vals = subset|map(attribute="summary")|map(attribute=key)|reject("none")|list %}{% set v = r.summary.get(key) %}
-<td class="num{% if v is not none and subset|length > 1 and vals|length > 1 and v == (vals|max if better == 'up' else vals|min) %} best{% endif %}">{{ v|num }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+<td class="num{% if v is not none and subset|length > 1 and vals|length > 1 and v == (vals|max if better == 'up' else vals|min) %} best{% endif %}">{{ v|num }}{% set b = (r.summary.intervals or {}).get(key) %}{% if b and v is not none %} <span class="ci">[{{ b[0]|num }}, {{ b[1]|num }}]</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+<p class="small muted">Mean over cases with its 95% bootstrap interval in brackets ({{ subset[0].summary.resamples or "n/a" }} resamples). Overlapping intervals mean the runs are not distinguishable at this sample size.</p>
 </section>{% endif %}{% endfor %}
 
 {% for r in results %}{% set diff = diffs[r.label ~ "/" ~ r.dataset] %}
 <section class="sheet"><h2>{{ r.label }} on {{ r.dataset }}</h2>
   {% if diff %}<details><summary><strong>Against the baseline</strong>{% set bad = diff|selectattr("regressed")|list %} {% if bad %}<span class="state block">{{ bad|length }} regressed</span>{% else %}<span class="state pass">no regressions</span>{% endif %}</summary>
-  <table style="margin-top:.5rem"><thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">This run</th><th class="num">Change</th></tr></thead><tbody>
-  {% for d in diff %}<tr><td>{{ d.metric }}</td><td class="num">{{ d.baseline|num }}</td><td class="num">{{ d.run|num }}</td><td class="num{% if d.regressed %} worse{% elif d.delta and d.delta > 0 %} best{% endif %}">{{ "%+.2f"|format(d.delta) if d.delta is not none else "-" }}</td></tr>{% endfor %}
-  </tbody></table></details>
+  <table style="margin-top:.5rem"><thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">This run</th><th class="num">Change</th><th>Verdict</th></tr></thead><tbody>
+  {% for d in diff %}<tr><td>{{ d.metric }}</td><td class="num">{{ d.baseline|num }}</td><td class="num">{{ d.run|num }}</td><td class="num{% if d.regressed %} worse{% elif d.interval and d.interval[0] > 0 %} best{% endif %}">{{ "%+.2f"|format(d.delta) if d.delta is not none else "-" }}{% if d.interval %} <span class="ci">[{{ "%+.2f"|format(d.interval[0]) }}, {{ "%+.2f"|format(d.interval[1]) }}]</span>{% endif %}</td><td class="small">{{ d.verdict }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small muted">Change is this run minus the baseline, paired case by case where the baseline kept per-case values. A drop counts as a regression only when its interval excludes zero.</p></details>
   {% else %}<p class="muted small">No baseline entry for this engine, dataset and case count.</p>{% endif %}
   <h3 style="margin-top:1rem">Cases</h3>
   {% for c in r.cases %}
@@ -32,6 +43,7 @@
       {% if c.verdicts %}<div><h3>Guard verdicts</h3><ul class="list small">{% for v in c.verdicts if v.status != "pass" %}<li><span class="state {{ v.status }}">{{ v.status }}</span> {{ v.stage }}/{{ v.check }}: {{ v.reason }}</li>{% else %}<li>All checks passed.</li>{% endfor %}</ul></div>
       {% elif c.flagged %}<div><h3>Guard verdicts</h3><p class="small">{{ c.flagged|join(", ") }}</p></div>{% endif %}
       {% if c.trace %}<div><h3>Steps</h3><p class="mono small">{{ c.trace|join(" > ") }}</p></div>{% endif %}
+      {% if c.trace_id %}<div><h3>Trace</h3><p class="mono small">{{ c.trace_id }}</p></div>{% endif %}
     </div></details>
   {% endfor %}
 </section>

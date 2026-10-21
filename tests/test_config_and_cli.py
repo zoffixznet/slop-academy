@@ -175,3 +175,97 @@ def test_bare_command_and_groups_print_help(monkeypatch, capsys):
             cli.main()
         assert exc.value.code == 0
         assert "Usage" in capsys.readouterr().out
+
+
+def _write_run(runs_dir, name, label, values, experiment=None):
+    import json
+
+    from slop_academy.evals.runner import aggregate
+
+    rows = [
+        {
+            "id": f"c{i}",
+            "status": "answered",
+            "question": f"q{i}",
+            "scores": {"mrr": v},
+            "assertions": {"citations_valid": v > 0.5},
+            "latency_s": 1.0,
+            "llm_calls": 1,
+            "tool_calls": 0,
+        }
+        for i, v in enumerate(values)
+    ]
+    report = {
+        "engine": label,
+        "label": label,
+        "dataset": "golden",
+        "kind": "golden",
+        "created": f"2026-01-0{len(name) % 9 + 1}T00:00:00+00:00",
+        "chat_model": "ollama:example",
+        "judge_model": None,
+        "embed_model": "e",
+        "top_k": 5,
+        "summary": aggregate(rows),
+        "cases": rows,
+    }
+    out = runs_dir / name
+    out.mkdir(parents=True)
+    if experiment:
+        report["experiment"] = experiment
+        (out / "experiment.json").write_text(json.dumps(experiment))
+    (out / "report.json").write_text(json.dumps(report))
+
+
+def test_eval_list_and_diff_commands(tmp_path):
+    import json
+
+    runs = tmp_path / "data" / "runs"
+    record = {
+        "name": "before",
+        "note": "stock settings",
+        "git": {"commit": "a" * 40, "dirty": False},
+        "settings": {"top_k": 5},
+        "datasets": [{"name": "golden", "sha": "abc", "cases": 4}],
+    }
+    _write_run(runs, "20260101-000000-chain-golden", "chain", [1.0, 1.0, 0.0, 1.0], record)
+    _write_run(
+        runs,
+        "20260102-000000-langgraph-golden",
+        "langgraph",
+        [1.0, 0.0, 1.0, 1.0],
+        {**record, "name": "after", "settings": {"top_k": 8}},
+    )
+    runner = CliRunner()
+    listed = runner.invoke(app, ["eval", "list"], standalone_mode=False)
+    assert listed.exit_code == 0, listed.output
+    assert "before" in listed.output and "after" in listed.output
+    as_json = json.loads(runner.invoke(app, ["eval", "list", "--json"]).stdout)
+    assert [r["experiment"] for r in as_json] == ["after", "before"]  # newest first
+    assert as_json[0]["headline"]["langgraph/golden"]["hit@5"] is None
+    assert as_json[1]["commit"] == "a" * 40
+
+    diff = runner.invoke(
+        app,
+        ["eval", "diff", "20260101-000000-chain-golden", "20260102-000000-langgraph-golden"],
+        standalone_mode=False,
+    )
+    assert diff.exit_code == 0, diff.output
+    assert "no detectable difference" in diff.output
+    assert "c1" in diff.output and "c2" in diff.output  # the two flipped cases
+    assert "top_k: 5 -> 8" in diff.output
+    payload = json.loads(
+        runner.invoke(
+            app,
+            [
+                "eval",
+                "diff",
+                "20260101-000000-chain-golden",
+                "20260102-000000-langgraph-golden",
+                "--json",
+            ],
+        ).stdout
+    )
+    assert payload["diffs"][0]["shared_cases"] == 4
+    assert payload["settings_changed"] == {"top_k": [5, 8]}
+    missing = runner.invoke(app, ["eval", "diff", "nope", "nope2"], standalone_mode=False)
+    assert "no eval run named" in str(missing.exception)

@@ -304,6 +304,33 @@ def test_evals_pages_show_reports_and_baseline_diff(client, settings):
     assert "regressed" in page  # schema_valid 0.5 is well below the committed baseline
     assert client.get("/evals/../../etc").status_code in (404, 503)
 
+    # A second run over the same dataset: the list shows the experiment and the diff pairs them.
+    other = settings.runs_dir / "20260102-000000-chain-golden"
+    other.mkdir()
+    second = {
+        **report,
+        "created": "2026-01-02T00:00:00+00:00",
+        "experiment": {"name": "tweak", "note": "k=8", "git": {"commit": "f" * 40, "dirty": True}},
+        "summary": {**report["summary"], "intervals": {"mrr": [0.6, 0.8]}, "resamples": 2000},
+        "cases": [{**report["cases"][0], "scores": {"faithfulness": 0.25}}],
+    }
+    (other / "report.json").write_text(json.dumps(second))
+    (other / "experiment.json").write_text(json.dumps(second["experiment"]))
+    listing = client.get("/evals").text
+    assert "tweak" in listing and "k=8" in listing and "dirty" in listing
+    assert "[0.60, 0.80]" in client.get("/evals/20260102-000000-chain-golden").text
+    diff = client.get(
+        "/evals/diff?run=20260101-000000-chain-golden&run=20260102-000000-chain-golden"
+    ).text
+    assert "Larger score changes" in diff and "0.25" in diff and "faithfulness" in diff
+    assert "How do I resume after interrupt()?" in diff
+    assert "pick two runs" in client.get("/evals/diff?run=20260101-000000-chain-golden").text
+    assert "no eval run named" in client.get("/evals/diff?run=a&run=b").text
+    api = client.get(
+        "/api/evals/diff?a=20260101-000000-chain-golden&b=20260102-000000-chain-golden"
+    ).json()
+    assert api["diffs"][0]["shared_cases"] == 1
+
 
 def test_system_page_reports_ollama_down(client):
     res = client.get("/system")

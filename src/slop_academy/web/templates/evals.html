@@ -2,12 +2,25 @@
 {% block title %}Evals - Slop Academy{% endblock %}
 {% block main %}
 <h1>Eval reports</h1>
-<p class="lede">Runs from <code>slop eval run</code> and <code>slop compare</code>, newest first.</p>
+<p class="lede">Runs from <code>slop eval run</code> and <code>slop compare</code>, newest first. Every value in a report is a mean over cases with its 95% bootstrap interval. Tick two runs over the same dataset to see the paired difference.</p>
 {% if runs %}
+<form method="get" action="/evals/diff" class="difform" id="difform">
 <div class="sheet scroll-x"><table>
-  <thead><tr><th>Report</th><th>Kind</th><th>Runs</th><th>Datasets</th><th class="num">Cases</th><th>Created</th></tr></thead>
-  <tbody>{% for r in runs %}<tr><td><a href="/evals/{{ r.name }}">{{ r.name }}</a></td><td>{{ "comparison" if r.kind == "compare" else "single run" }}</td><td>{{ r.labels|join(", ") }}</td><td>{{ r.datasets|join(", ") }}</td><td class="num">{{ r.cases }}</td><td>{{ r.created }}</td></tr>{% endfor %}</tbody>
+  <thead><tr><th><span class="visually-hidden">Pick</span></th><th>Report</th><th>Experiment</th><th>Runs</th><th>Model</th><th>Datasets</th><th class="num">Cases</th><th>Headline</th><th>Created</th></tr></thead>
+  <tbody>{% for r in runs %}<tr>
+    <td><input type="checkbox" name="run" value="{{ r.name }}" aria-label="Diff {{ r.name }}"></td>
+    <td><a href="/evals/{{ r.name }}">{{ r.name }}</a><div class="small muted">{{ "comparison" if r.kind == "compare" else "single run" }}</div></td>
+    <td>{% if r.experiment %}<strong>{{ r.experiment }}</strong>{% else %}<span class="muted">-</span>{% endif %}{% if r.note %}<div class="small">{{ r.note }}</div>{% endif %}{% if r.commit %}<div class="mono small muted">{{ r.commit[:10] }}{% if r.dirty %} dirty{% endif %}</div>{% endif %}</td>
+    <td>{{ r.labels|join(", ") }}</td>
+    <td class="mono small">{{ r.models|join(", ") or "-" }}</td>
+    <td>{{ r.datasets|join(", ") }}</td>
+    <td class="num">{{ r.cases }}</td>
+    <td class="small">{% for key, metrics in r.headline.items() %}<div>{% if r.kind == "compare" %}<strong>{{ key.split("/")[0] }}</strong> {% endif %}{% for m, v in metrics.items() if v is not none %}{{ m }}={{ v|num }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endfor %}</td>
+    <td class="small">{{ r.created[:16]|replace("T", " ") }}</td>
+  </tr>{% endfor %}</tbody>
 </table></div>
+<div class="difbar"><button class="btn" type="submit">Diff the two ticked runs</button><span class="hint">Pairs cases by id; works across engines and settings on the same dataset.</span></div>
+</form>
 {% else %}
 <div class="empty"><h2>No eval reports yet</h2><p>Run one from a terminal, then reload this page:</p><pre><code>slop eval run -n 5
 slop compare -n 5</code></pre></div>

@@ -143,6 +143,9 @@ class Settings(BaseSettings):
 
     top_k: int = 5
     fetch_k: int = 20
+    # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
+    bootstrap_resamples: int = 2000
+    bootstrap_seed: int = 0
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"

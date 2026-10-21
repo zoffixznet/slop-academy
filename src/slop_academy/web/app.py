@@ -13,9 +13,9 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -215,6 +215,23 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     @app.get("/evals", response_class=HTMLResponse)
     async def evals_page(request: Request):
         return page(request, "evals.html", "evals", runs=services.list_eval_runs(settings))
+
+    @app.get("/evals/diff", response_class=HTMLResponse)
+    async def eval_diff_page(request: Request, run: Annotated[list[str] | None, Query()] = None):
+        runs = [r for r in (run or []) if r]
+        if len(runs) != 2:
+            return page(
+                request,
+                "eval_diff.html",
+                "evals",
+                error=f"pick two runs to diff (got {len(runs)})",
+                out=None,
+            )
+        try:
+            out = services.diff_eval_runs(settings, runs[0], runs[1])
+        except SlopError as exc:
+            return page(request, "eval_diff.html", "evals", error=str(exc), out=None)
+        return page(request, "eval_diff.html", "evals", error=None, out=out)
 
     @app.get("/evals/{name}", response_class=HTMLResponse)
     async def eval_run_page(request: Request, name: str):
@@ -429,6 +446,10 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     @app.get("/api/evals")
     async def api_evals():
         return [r.__dict__ for r in services.list_eval_runs(settings)]
+
+    @app.get("/api/evals/diff")
+    async def api_eval_diff(a: str, b: str):
+        return services.diff_eval_runs(settings, a, b)
 
     @app.get("/api/evals/{name}")
     async def api_eval_run(name: str):

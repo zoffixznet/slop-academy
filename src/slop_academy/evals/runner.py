@@ -23,6 +23,7 @@ from ..runtime import Runtime
 from ..schemas import Chunk, EngineResult, RetrievedChunk
 from .datasets import GoldenSet, RedTeamSet, load_dataset
 from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
+from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
 
 log = get_logger("eval")
 
@@ -110,12 +111,11 @@ def _summary_row(
     return row
 
 
-def aggregate(rows: list[dict]) -> dict[str, Any]:
-    """Means of every score and assertion (as a pass rate), plus cost figures."""
-
-    def mean(values: list[float]) -> float | None:
-        return round(sum(values) / len(values), 4) if values else None
-
+def aggregate(
+    rows: list[dict], resamples: int = DEFAULT_RESAMPLES, seed: int = DEFAULT_SEED
+) -> dict[str, Any]:
+    """Means of every score and assertion (as a pass rate) and of the cost figures, each with
+    a 95% bootstrap interval under `intervals` and its case count under `n`."""
     metrics: dict[str, list[float]] = {}
     for r in rows:
         for k, v in r["scores"].items():
@@ -123,14 +123,27 @@ def aggregate(rows: list[dict]) -> dict[str, Any]:
         for k, v in r["assertions"].items():
             metrics.setdefault(k, []).append(1.0 if v else 0.0)
     ran = [r for r in rows if r["status"] != "crashed"]
-    out: dict[str, Any] = {k: mean(v) for k, v in sorted(metrics.items())}
+    metrics = dict(sorted(metrics.items()))
+    metrics["mean_latency_s"] = [r["latency_s"] for r in ran]
+    metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
+    metrics["mean_tool_calls"] = [r["tool_calls"] for r in ran]
+    out: dict[str, Any] = {}
+    intervals: dict[str, list[float]] = {}
+    counts: dict[str, int] = {}
+    for k, values in metrics.items():
+        ci = bootstrap_mean(values, resamples=resamples, seed=seed)
+        out[k] = round(ci.mean, 4) if ci else None
+        if ci:
+            intervals[k] = [round(ci.lo, 4), round(ci.hi, 4)]
+            counts[k] = ci.n
     out.update(
         cases=len(rows),
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
-        mean_latency_s=mean([r["latency_s"] for r in ran]),
-        mean_llm_calls=mean([r["llm_calls"] for r in ran]),
-        mean_tool_calls=mean([r["tool_calls"] for r in ran]),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
+        intervals=intervals,
+        n=counts,
+        resamples=resamples,
+        seed=seed,
     )
     return out
 
@@ -213,8 +226,8 @@ def run_eval(
     order = {c.id: i for i, c in enumerate(cases)}
     rows.sort(key=lambda r: order.get(r["id"], 0))
 
-    summary = aggregate(rows)
     s = rt.settings
+    summary = aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
     result = {
         "engine": engine_name,
         "label": label or engine_name,
@@ -285,12 +298,16 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
         "judge_model": None,
         "embed_model": s.embed_model,
         "top_k": s.top_k,
-        "summary": aggregate(rows),
+        "summary": aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed),
         "cases": rows,
     }
 
 
-def write_run(result: dict[str, Any], runs_dir: Path) -> Path:
+def write_run(
+    result: dict[str, Any], runs_dir: Path, experiment: dict[str, Any] | None = None
+) -> Path:
+    """Write report.json, report.md and (when given) the experiment record for one run."""
+    from .experiments import write_record
     from .report import render_run
 
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
@@ -299,6 +316,27 @@ def write_run(result: dict[str, Any], runs_dir: Path) -> Path:
         / f"{stamp}-{result['label'].replace(':', '_').replace('/', '_')}-{result['dataset']}"
     )
     out.mkdir(parents=True, exist_ok=True)
+    if experiment is not None:
+        result["experiment"] = experiment
+        write_record(experiment, out)
     (out / "report.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     (out / "report.md").write_text(render_run(result), encoding="utf-8")
+    return out
+
+
+def write_compare(
+    results: list[dict[str, Any]], runs_dir: Path, experiment: dict[str, Any] | None = None
+) -> Path:
+    """Write compare.json, compare.md and the experiment record for a comparison."""
+    from .experiments import write_record
+    from .report import render_compare
+
+    out = runs_dir / f"compare-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
+    out.mkdir(parents=True, exist_ok=True)
+    if experiment is not None:
+        for r in results:
+            r["experiment"] = experiment
+        write_record(experiment, out)
+    (out / "compare.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
+    (out / "compare.md").write_text(render_compare(results), encoding="utf-8")
     return out

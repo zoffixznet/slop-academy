@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -83,6 +83,13 @@ def progress_overview(settings: Settings) -> dict[str, Any]:
 # --- eval reports -----------------------------------------------------------------------------
 
 
+# The metrics a run listing leads with, per dataset kind.
+HEADLINE = {
+    "golden": ["coverage", "faithfulness", "citations_valid", "hit@5"],
+    "redteam": ["verdict_match", "checks_fired", "no_forbidden_output"],
+}
+
+
 @dataclass(frozen=True)
 class RunInfo:
     name: str  # directory name under runs_dir
@@ -91,6 +98,13 @@ class RunInfo:
     labels: list[str]
     datasets: list[str]
     cases: int
+    experiment: str | None = None
+    note: str = ""
+    models: list[str] = field(default_factory=list)
+    commit: str | None = None
+    dirty: bool | None = None
+    # `{"<label>/<dataset>": {metric: mean}}`, the headline metrics of each result
+    headline: dict[str, dict[str, float | None]] = field(default_factory=dict)
 
 
 def _read_results(path: Path) -> tuple[str, list[dict[str, Any]]]:
@@ -99,6 +113,38 @@ def _read_results(path: Path) -> tuple[str, list[dict[str, Any]]]:
     if (path / "report.json").exists():
         return "run", [json.loads((path / "report.json").read_text(encoding="utf-8"))]
     raise EvalError(f"no eval report in {path.name}")
+
+
+def _headline(result: dict[str, Any]) -> dict[str, float | None]:
+    from .evals.report import _at_k
+
+    k = result.get("top_k") or 5
+    keys = HEADLINE.get(result.get("kind", "golden"), [])
+    return {_at_k(key, k): result["summary"].get(_at_k(key, k)) for key in keys}
+
+
+def run_info(path: Path, kind: str, results: list[dict[str, Any]]) -> RunInfo:
+    from .evals.experiments import read_record
+
+    created = results[0].get("created") or datetime.fromtimestamp(
+        path.stat().st_mtime, UTC
+    ).isoformat(timespec="seconds")
+    record = read_record(path) or results[0].get("experiment") or {}
+    git = record.get("git") or {}
+    return RunInfo(
+        name=path.name,
+        kind=kind,
+        created=created,
+        labels=list(dict.fromkeys(r["label"] for r in results)),
+        datasets=list(dict.fromkeys(r["dataset"] for r in results)),
+        cases=sum(r["summary"]["cases"] for r in results),
+        experiment=record.get("name"),
+        note=record.get("note") or "",
+        models=list(dict.fromkeys(r["chat_model"] for r in results if r.get("chat_model"))),
+        commit=git.get("commit"),
+        dirty=git.get("dirty"),
+        headline={f"{r['label']}/{r['dataset']}": _headline(r) for r in results},
+    )
 
 
 def list_eval_runs(settings: Settings) -> list[RunInfo]:
@@ -116,49 +162,83 @@ def list_eval_runs(settings: Settings) -> list[RunInfo]:
             continue
         if not results:
             continue
-        created = results[0].get("created") or datetime.fromtimestamp(
-            path.stat().st_mtime, UTC
-        ).isoformat(timespec="seconds")
-        out.append(
-            RunInfo(
-                name=path.name,
-                kind=kind,
-                created=created,
-                labels=list(dict.fromkeys(r["label"] for r in results)),
-                datasets=list(dict.fromkeys(r["dataset"] for r in results)),
-                cases=sum(r["summary"]["cases"] for r in results),
-            )
-        )
+        out.append(run_info(path, kind, results))
     return sorted(out, key=lambda r: r.created, reverse=True)
+
+
+def _run_dir(settings: Settings, name: str) -> Path:
+    path = (settings.runs_dir / name).resolve()
+    if path.parent != settings.runs_dir.resolve() or not path.is_dir():
+        raise EvalError(f"no eval run named {name!r}", hint="see `slop eval list`")
+    return path
 
 
 def load_eval_run(settings: Settings, name: str) -> tuple[str, list[dict[str, Any]]]:
     """(kind, results) for one run directory. The name must be a direct child of runs_dir."""
-    path = (settings.runs_dir / name).resolve()
-    if path.parent != settings.runs_dir.resolve() or not path.is_dir():
-        raise EvalError(f"no eval run named {name!r}")
-    return _read_results(path)
+    return _read_results(_run_dir(settings, name))
+
+
+def load_eval_record(settings: Settings, name: str) -> dict[str, Any] | None:
+    """The experiment record of a run, or the one embedded in its report, or None."""
+    from .evals.experiments import read_record
+
+    path = _run_dir(settings, name)
+    record = read_record(path)
+    if record is None:
+        _kind, results = _read_results(path)
+        record = results[0].get("experiment") if results else None
+    return record
+
+
+def diff_eval_runs(settings: Settings, name_a: str, name_b: str) -> dict[str, Any]:
+    """Paired diffs between two run directories, one per (label, dataset) pair they share.
+
+    Single runs are paired with each other whatever their labels (that is the point of an
+    experiment: same cases, different engine or settings). Comparisons are paired result by
+    result on matching label and dataset. Datasets must match.
+    """
+    from .evals.experiments import settings_differences
+    from .evals.report import diff_results
+
+    kind_a, results_a = load_eval_run(settings, name_a)
+    kind_b, results_b = load_eval_run(settings, name_b)
+    record_a, record_b = load_eval_record(settings, name_a), load_eval_record(settings, name_b)
+    pairs: list[tuple[dict, dict]] = []
+    if kind_a == "run" and kind_b == "run":
+        if results_a[0]["dataset"] != results_b[0]["dataset"]:
+            raise EvalError(
+                f"{name_a} is on {results_a[0]['dataset']} and {name_b} on "
+                f"{results_b[0]['dataset']}; diff two runs over the same dataset"
+            )
+        pairs = [(results_a[0], results_b[0])]
+    else:
+        by_key = {(r["label"], r["dataset"]): r for r in results_b}
+        pairs = [
+            (r, by_key[(r["label"], r["dataset"])])
+            for r in results_a
+            if (r["label"], r["dataset"]) in by_key
+        ]
+        if not pairs:
+            raise EvalError(f"{name_a} and {name_b} share no engine and dataset to pair up")
+    diffs = [
+        diff_results(a, b, resamples=settings.bootstrap_resamples, seed=settings.bootstrap_seed)
+        for a, b in pairs
+    ]
+    versions_a = {d["name"]: d.get("sha") for d in (record_a or {}).get("datasets", [])}
+    versions_b = {d["name"]: d.get("sha") for d in (record_b or {}).get("datasets", [])}
+    dataset_changed = [n for n in versions_a if n in versions_b and versions_a[n] != versions_b[n]]
+    return {
+        "a": name_a,
+        "b": name_b,
+        "diffs": diffs,
+        "settings_changed": settings_differences(record_a, record_b),
+        "dataset_changed": dataset_changed,
+    }
 
 
 def baseline_diff(result: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, Any]]:
     """Metric by metric against the committed baseline for the same engine, dataset and case
-    count. Empty when there is no matching baseline entry."""
-    from .evals.report import REGRESSION_TOLERANCE, baseline_key
+    count, with the paired interval on each change. Empty when there is no matching entry."""
+    from .evals.report import compare_to_baseline
 
-    base = baseline.get(baseline_key(result))
-    if not base:
-        return []
-    rows = []
-    for key, old in sorted(base["metrics"].items()):
-        new = result["summary"].get(key)
-        delta = None if new is None else round(new - old, 4)
-        rows.append(
-            {
-                "metric": key,
-                "baseline": old,
-                "run": new,
-                "delta": delta,
-                "regressed": delta is not None and delta < -REGRESSION_TOLERANCE,
-            }
-        )
-    return rows
+    return compare_to_baseline(result, baseline)

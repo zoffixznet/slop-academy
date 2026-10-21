@@ -189,6 +189,11 @@ details.case { border-bottom: 1px solid var(--line); padding: .45rem 0; }
 details.case summary { cursor: pointer; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
 details.case[open] summary { margin-bottom: .6rem; }
 .case-body { display: grid; gap: .8rem; padding-left: 1rem; }
+.ci { font: 400 .8rem var(--mono); color: var(--ink-2); white-space: nowrap; }
+.difbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-top: .75rem; }
+.difform input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--ink); cursor: pointer; }
+.experiment { margin-bottom: var(--gap); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* system */
 .budget { height: 34px; border: 2px solid var(--ink); border-radius: var(--r-m); background: var(--wash); position: relative; overflow: hidden; }

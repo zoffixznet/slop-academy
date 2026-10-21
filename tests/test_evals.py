@@ -1,3 +1,5 @@
+import json
+
 import yaml
 from pydantic_ai.models.test import TestModel
 
@@ -5,7 +7,15 @@ from fakes import FakeStructuredChat, ai, answer_json
 from slop_academy.engines.chain import ChainEngine
 from slop_academy.evals.datasets import ExpectedSource, GoldenCase, load_dataset
 from slop_academy.evals.evaluators import first_relevant_rank, recall_at_k
-from slop_academy.evals.report import regressions, render_compare, render_run, update_baseline
+from slop_academy.evals.report import (
+    compare_to_baseline,
+    diff_results,
+    regressions,
+    render_compare,
+    render_diff,
+    render_run,
+    update_baseline,
+)
 from slop_academy.evals.runner import _summary_row, aggregate, run_eval
 
 Q1 = "How does interrupt and Command resume work in LangGraph?"
@@ -296,3 +306,125 @@ def test_report_columns_and_baseline_key_follow_top_k():
     assert "hit@10" in table and "0.50" in table and "0.25" in table
     assert baseline_key(result) == "chain/golden/2/k10"
     assert baseline_key({**result, "top_k": 5}) == "chain/golden/2"
+
+
+def fake_result(label, values, dataset="golden", kind="golden", created="t", questions=None):
+    """A report whose per-case `hit@5` scores and `citations_valid` assertions are given."""
+    rows = []
+    for i, v in enumerate(values):
+        rows.append(
+            {
+                "id": f"c{i:02d}",
+                "status": "answered",
+                "question": (questions or {}).get(f"c{i:02d}", f"question {i}"),
+                "scores": {"hit@5": v},
+                "assertions": {"citations_valid": v >= 0.5},
+                "latency_s": 1.0 + v,
+                "llm_calls": 2,
+                "tool_calls": 0,
+            }
+        )
+    return {
+        "label": label,
+        "dataset": dataset,
+        "kind": kind,
+        "chat_model": "m",
+        "created": created,
+        "top_k": 5,
+        "summary": aggregate(rows),
+        "cases": rows,
+    }
+
+
+def test_aggregate_carries_intervals_and_counts():
+    s = fake_result("chain", [1.0] * 30 + [0.0] * 10)["summary"]
+    assert s["hit@5"] == 0.75 and s["n"]["hit@5"] == 40
+    lo, hi = s["intervals"]["hit@5"]
+    assert lo < 0.75 < hi and lo > 0.6 and hi < 0.9
+    assert s["intervals"]["mean_latency_s"][0] <= s["mean_latency_s"]
+    assert s["resamples"] == 2000 and s["seed"] == 0
+
+
+def test_regression_check_uses_the_paired_interval(tmp_path):
+    base = fake_result("chain", [0.8] * 40)
+    path = update_baseline([base], tmp_path / "baseline.json")
+    baseline = json.loads(path.read_text())
+    assert baseline["chain/golden/40"]["per_case"]["hit@5"]["c00"] == 0.8
+    assert baseline["chain/golden/40"]["intervals"]["hit@5"] == [0.8, 0.8]
+    # A small but perfectly consistent drop: inside the old 0.10 tolerance, but its paired
+    # interval is [-0.05, -0.05], so it is a real regression.
+    steady = fake_result("chain", [0.75] * 40)
+    found = regressions(steady, baseline)
+    assert len(found) == 1 and "hit@5" in found[0] and "-0.05" in found[0]
+    rows = {r["metric"]: r for r in compare_to_baseline(steady, baseline)}
+    assert rows["hit@5"]["regressed"] and rows["hit@5"]["interval"] == [-0.05, -0.05]
+    assert rows["hit@5"]["verdict"].startswith("this run worse")
+    assert not rows["citations_valid"]["regressed"]
+
+
+def test_regression_check_forgives_a_drop_the_sample_cannot_support(tmp_path):
+    # Two of eight cases flip from 1 to 0: a 0.25 drop in the mean, but resampling eight
+    # cases often picks neither of the two, so the interval reaches zero. Not a regression.
+    base = fake_result("chain", [1.0] * 8)
+    baseline = json.loads(update_baseline([base], tmp_path / "b.json").read_text())
+    worse = fake_result("chain", [1.0] * 6 + [0.0] * 2)
+    assert regressions(worse, baseline) == []
+    row = next(r for r in compare_to_baseline(worse, baseline) if r["metric"] == "hit@5")
+    assert row["interval"][1] >= 0 and row["verdict"] == "no detectable difference"
+
+
+def test_diff_results_pairs_cases_and_lists_what_changed():
+    a = fake_result("chain", [1.0, 1.0, 0.0, 1.0, 0.5], questions={"c02": "What is RRF?"})
+    b = fake_result("langgraph", [1.0, 0.0, 1.0, 1.0, 0.5], questions={"c02": "What is RRF?"})
+    b["cases"][3]["status"] = "refused"
+    b["cases"].append({**b["cases"][0], "id": "extra", "scores": {"hit@5": 1.0}})
+    diff = diff_results(a, b)
+    assert diff["shared_cases"] == 5 and diff["only_b"] == 1
+    hit = next(m for m in diff["metrics"] if m["metric"] == "hit@5")
+    assert hit["delta"] == 0.0 and hit["verdict"] == "no detectable difference"
+    flips = {(f["id"], f["a"], f["b"]) for f in diff["flips"]}
+    assert flips == {("c01", "pass", "fail"), ("c02", "fail", "pass")}
+    assert diff["status_changes"] == [
+        {"id": "c03", "question": "question 3", "a": "answered", "b": "refused"}
+    ]
+    changed = {(s["id"], s["delta"]) for s in diff["score_changes"]}
+    assert changed == {("c01", -1.0), ("c02", 1.0)}
+    md = render_diff(diff, "run-a", "run-b")
+    assert "What is RRF?" in md and "| hit@5 |" in md and "Checks that flipped" in md
+
+
+def test_experiment_record_and_run_directory(tmp_path, settings):
+    from slop_academy.evals.experiments import (
+        dataset_version,
+        experiment_record,
+        read_record,
+        settings_differences,
+    )
+    from slop_academy.evals.runner import write_compare, write_run
+
+    ds = golden(tmp_path)
+    record = experiment_record(settings, [ds], name="try-1", note="first try")
+    assert record["name"] == "try-1" and record["note"] == "first try"
+    assert record["settings"]["top_k"] == 5 and "chat_model" in record["settings"]
+    assert record["datasets"][0]["cases"] == 2 and len(record["datasets"][0]["sha"]) == 12
+    assert dataset_version("missing-dataset")["sha"] is None
+    assert record["git"]["commit"] is None or len(record["git"]["commit"]) == 40
+
+    result = fake_result("chain", [1.0, 0.0])
+    out = write_run(result, tmp_path / "runs", experiment=record)
+    assert read_record(out) == record
+    assert json.loads((out / "report.json").read_text())["experiment"]["name"] == "try-1"
+    assert "experiment: `try-1`: first try" in (out / "report.md").read_text()
+    other = experiment_record(settings.model_copy(update={"top_k": 8}), [ds])
+    assert settings_differences(record, other) == {"top_k": (5, 8)}
+    cmp_dir = write_compare(
+        [fake_result("chain", [1.0]), fake_result("adk", [0.5])], tmp_path / "runs", other
+    )
+    assert (cmp_dir / "compare.md").exists() and read_record(cmp_dir) == other
+
+
+def test_summary_table_prints_intervals():
+    from slop_academy.evals.report import summary_table
+
+    table = summary_table([fake_result("chain", [1.0] * 30 + [0.0] * 10)])
+    assert "0.75 [" in table and "| chain | 40 |" in table

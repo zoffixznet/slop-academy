@@ -42,8 +42,13 @@ corpus_app = typer.Typer(
 app.add_typer(corpus_app, name="corpus")
 eval_app = typer.Typer(
     no_args_is_help=True,
-    help="Run evals, draft cases, manage the baseline.",
-    epilog=examples("slop eval run -e langgraph -n 5", "slop eval synth -n 10"),
+    help="Run evals, list and diff runs, draft cases, manage the baseline.",
+    epilog=examples(
+        "slop eval run -e langgraph -n 5",
+        "slop eval list",
+        "slop eval diff RUN_A RUN_B",
+        "slop eval synth -n 10",
+    ),
 )
 app.add_typer(eval_app, name="eval")
 
@@ -59,6 +64,13 @@ TopKOpt = Annotated[
     int | None, typer.Option("--top-k", "-k", help="Chunks to retrieve (default: SLOP_TOP_K).")
 ]
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")]
+ExperimentOpt = Annotated[
+    str | None,
+    typer.Option("--experiment", "-x", help="Name this run so `slop eval list` can find it."),
+]
+NoteOpt = Annotated[
+    str | None, typer.Option("--note", help="What this run tries (stored with the report).")
+]
 
 console = Console()
 err = Console(stderr=True)
@@ -619,6 +631,7 @@ def _short(model: str) -> str:
         "slop eval run -d redteam -e adk",
         "slop eval run --retrieval-only -k 8",
         "slop eval run --model ollama:qwen3:8b -n 10 --json",
+        'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
     ),
 )
 def eval_run(
@@ -644,11 +657,19 @@ def eval_run(
         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
     ] = False,
     top_k: TopKOpt = None,
+    experiment: ExperimentOpt = None,
+    note: NoteOpt = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="Print the run's summary and report paths as JSON.")
     ] = False,
 ) -> None:
-    """Run one engine over an eval dataset and write JSON and markdown reports."""
+    """Run one engine over an eval dataset and write JSON and markdown reports.
+
+    Every report carries a record of what produced it (git commit, settings, dataset version);
+    --experiment names it. --check fails only when a metric's drop against the baseline has a
+    paired 95% interval that excludes zero.
+    """
+    from .evals.experiments import experiment_record
     from .evals.report import load_baseline, regressions, summary_table, update_baseline
     from .evals.runner import run_eval, write_run
     from .runtime import build_runtime
@@ -673,13 +694,16 @@ def eval_run(
             label=label,
             retrieval_only=retrieval_only,
         )
-    out = write_run(result, s.runs_dir)
+    record = experiment_record(s, [dataset], name=experiment, note=note)
+    out = write_run(result, s.runs_dir, experiment=record)
     found = regressions(result, load_baseline()) if check else []
     if as_json:
         print(
             json.dumps(
                 {
+                    "run": out.name,
                     "label": result.get("label"),
+                    "experiment": experiment,
                     "summary": result["summary"],
                     "report_md": str(out / "report.md"),
                     "report_json": str(out / "report.json"),
@@ -692,12 +716,84 @@ def eval_run(
     else:
         console.print(summary_table([result]), markup=False)
         print(f"report: {out / 'report.md'}")
+        print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
         err.print(f"baseline updated: {update_baseline([result])}")
     for r in found:
         err.print(f"regression: {r}")
     if found:
         raise typer.Exit(7)
+
+
+@eval_app.command(
+    "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
+)
+def eval_list(limit: LimitOpt = None, as_json: JsonOpt = False) -> None:
+    """List eval runs and comparisons (newest first) with their headline metrics."""
+    from dataclasses import asdict
+
+    from .services import list_eval_runs
+
+    runs = list_eval_runs(settings())[: limit or None]
+    if as_json:
+        print(json.dumps([asdict(r) for r in runs], indent=2, default=str))
+        return
+    if not runs:
+        console.print("no eval runs yet (try `slop eval run -n 5`)")
+        return
+    table = Table("run", "experiment", "created", "engine", "model", "dataset", "cases", "headline")
+    for r in runs:
+        exp = (r.experiment or "-") + (f" ({r.note})" if r.note else "")
+        if r.dirty:
+            exp += " [dim]dirty[/]"
+        heads = []
+        for key, metrics in r.headline.items():
+            vals = ", ".join(f"{m}={v:.2f}" for m, v in metrics.items() if v is not None)
+            heads.append(f"{key.split('/')[0]}: {vals}" if r.kind == "compare" else vals)
+        table.add_row(
+            r.name,
+            exp,
+            r.created[:16].replace("T", " "),
+            ", ".join(r.labels),
+            ", ".join(_short(m) for m in r.models) or "-",
+            ", ".join(r.datasets),
+            str(r.cases),
+            "\n".join(heads),
+        )
+    console.print(table)
+
+
+@eval_app.command(
+    "diff",
+    epilog=examples(
+        "slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden",
+        "slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics",
+    ),
+)
+def eval_diff(
+    run_a: Annotated[str, typer.Argument(help="Run name from `slop eval list` (the before).")],
+    run_b: Annotated[str, typer.Argument(help="Run name from `slop eval list` (the after).")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Compare two runs: paired metric differences with intervals, and the checks that flipped."""
+    from .evals.report import render_diff
+    from .services import diff_eval_runs
+
+    out = diff_eval_runs(settings(), run_a, run_b)
+    if as_json:
+        print(json.dumps(out, indent=2, default=str))
+        return
+    for d in out["diffs"]:
+        console.print(render_diff(d, run_a, run_b), markup=False)
+    if out["settings_changed"]:
+        console.print("Settings that differ (A -> B):")
+        for key, (va, vb) in out["settings_changed"].items():
+            console.print(f"  {key}: {va!r} -> {vb!r}", markup=False)
+    if out["dataset_changed"]:
+        console.print(
+            f"[yellow]warning:[/] the dataset changed between the runs "
+            f"({', '.join(out['dataset_changed'])}); only shared case ids were paired"
+        )
 
 
 @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
@@ -758,14 +854,15 @@ def compare(
         typer.Option("--model", help="Chat model configs to compare (repeatable)."),
     ] = None,
     save_baseline: Annotated[bool, typer.Option("--save-baseline")] = False,
+    experiment: ExperimentOpt = None,
+    note: NoteOpt = None,
 ) -> None:
     """Run engines (and optionally several chat models) over the eval sets side by side."""
-    from datetime import UTC, datetime
-
     from .engines.base import engine_class
     from .errors import ConfigError
-    from .evals.report import render_compare, summary_table, update_baseline
-    from .evals.runner import run_eval
+    from .evals.experiments import experiment_record
+    from .evals.report import summary_table, update_baseline
+    from .evals.runner import run_eval, write_compare
     from .runtime import build_runtime
 
     engines = [e.value for e in engine] if engine else list(REGISTRY)
@@ -799,15 +896,14 @@ def compare(
                         )
                     )
     s = settings()
-    out = s.runs_dir / f"compare-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "compare.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
-    (out / "compare.md").write_text(render_compare(results), encoding="utf-8")
+    record = experiment_record(s, datasets, name=experiment, note=note)
+    out = write_compare(results, s.runs_dir, experiment=record)
     for kind in ("golden", "redteam"):
         subset = [r for r in results if r["kind"] == kind]
         if subset:
             console.print(summary_table(subset), markup=False)
     print(f"report: {out / 'compare.md'}")
+    print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
         console.print(f"baseline updated: {update_baseline(results)}")
 
