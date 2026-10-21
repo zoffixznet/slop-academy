@@ -136,7 +136,18 @@ def render_run(result: dict[str, Any]) -> str:
     if errors:
         out += ["", "## Errors", ""]
         out += [f"- `{r['id']}`: {r['error']}" for r in errors]
-    broken = [r for r in result["cases"] if r.get("evaluator_errors")]
+    judged = [r for r in result["cases"] if r.get("judge_error")]
+    if judged:
+        out += [
+            "",
+            "## Judge errors",
+            "",
+            f"The judge failed on {len(judged)} of {len(result['cases'])} cases, so `faithful` "
+            "and `coverage` are means over the cases it did score.",
+            "",
+        ]
+        out += [f"- `{r['id']}`: {r['judge_error']}" for r in judged]
+    broken = [r for r in result["cases"] if r.get("evaluator_errors") and not r.get("judge_error")]
     if broken:
         out += ["", "## Evaluator errors", ""]
         out += [f"- `{r['id']}`: {'; '.join(r['evaluator_errors'])}" for r in broken]

@@ -1,6 +1,9 @@
 import json
 
+import httpx
+import pytest
 import yaml
+from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.test import TestModel
 
 from fakes import FakeStructuredChat, ai, answer_json
@@ -428,3 +431,108 @@ def test_summary_table_prints_intervals():
 
     table = summary_table([fake_result("chain", [1.0] * 30 + [0.0] * 10)])
     assert "0.75 [" in table and "| chain | 40 |" in table
+
+
+def _gemini_judge(monkeypatch):
+    """A judge configured for Gemini exactly as SLOP_JUDGE_MODEL would, with a placeholder key."""
+    from slop_academy.config import Settings
+    from slop_academy.llm import pydantic_ai_model
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "placeholder-key")
+    s = Settings(judge_model="google:gemini-2.5-flash")
+    model = pydantic_ai_model(s.judge, s)
+    assert "gemini-2.5-flash" in model.model_name
+    return s, model
+
+
+def _stand_in(monkeypatch, fake):
+    """Keep the Gemini-configured agent but answer its calls with `fake` instead of the network."""
+    from slop_academy.evals import judge
+
+    real = judge.build_judge_agent
+
+    def patched(model):
+        agent = real(model)
+        assert "gemini" in agent.model.model_name
+        run = agent.run
+
+        async def run_with_fake(*args, **kwargs):
+            with agent.override(model=fake):
+                return await run(*args, **kwargs)
+
+        agent.run = run_with_fake
+        return agent
+
+    monkeypatch.setattr(judge, "build_judge_agent", patched)
+
+
+def test_gemini_judge_path_scores_with_a_fake(runtime, tmp_path, monkeypatch):
+    settings, model = _gemini_judge(monkeypatch)
+    runtime.settings.judge_model = settings.judge_model
+    _stand_in(
+        monkeypatch,
+        TestModel(
+            custom_output_args={
+                "faithfulness": 3,
+                "faithfulness_reason": "one claim goes beyond the excerpts",
+                "key_points": [
+                    {"point": "interrupt pauses the graph", "covered": True},
+                    {"point": "resume with Command(resume=...)", "covered": True},
+                ],
+            }
+        ),
+    )
+    top = runtime.retriever.search(Q1)[0].chunk
+    chat = FakeStructuredChat(responses=[ai(answer_json(top)), ai(answer_json(top, refused=True))])
+    result = run_eval(runtime, "chain", golden(tmp_path), judge_model=model, engine_model=chat)
+    row = {r["id"]: r for r in result["cases"]}["lg-01"]
+    assert row["scores"]["faithfulness"] == 0.5 and row["scores"]["coverage"] == 1.0
+    assert "beyond the excerpts" in row["reasons"]["faithfulness"]
+    assert result["judge_model"] == "google:gemini-2.5-flash"
+    assert result["summary"]["judge_errors"] == 0
+
+
+@pytest.mark.parametrize(
+    ("raise_exc", "expect"),
+    [
+        (
+            lambda: ModelHTTPError(status_code=401, model_name="gemini-2.5-flash", body="bad key"),
+            "authentication failed (401)",
+        ),
+        (
+            lambda: ModelHTTPError(status_code=429, model_name="gemini-2.5-flash", body="quota"),
+            "out of quota (429)",
+        ),
+        (lambda: httpx.ConnectError("All connection attempts failed"), "cannot reach the provider"),
+    ],
+)
+def test_judge_failure_is_one_line_and_the_run_continues(
+    runtime, tmp_path, monkeypatch, raise_exc, expect
+):
+    from pydantic_ai.models.function import FunctionModel
+
+    _settings, model = _gemini_judge(monkeypatch)
+
+    def broken(messages, info):
+        raise raise_exc()
+
+    _stand_in(monkeypatch, FunctionModel(broken))
+    top = runtime.retriever.search(Q1)[0].chunk
+    chat = FakeStructuredChat(responses=[ai(answer_json(top)), ai(answer_json(top, refused=True))])
+    result = run_eval(runtime, "chain", golden(tmp_path), judge_model=model, engine_model=chat)
+    rows = {r["id"]: r for r in result["cases"]}
+    assert rows["lg-01"]["status"] == "answered"  # the engine's answer is kept
+    assert "faithfulness" not in rows["lg-01"]["scores"]
+    assert rows["lg-01"]["judge_error"].startswith("judge gemini-2.5-flash: ")
+    assert expect in rows["lg-01"]["judge_error"]
+    assert "Traceback" not in rows["lg-01"]["judge_error"]
+    assert "judge_error" not in rows["ref-01"]  # refusals are not judged
+    assert result["summary"]["judge_errors"] == 1
+    assert result["summary"]["citations_valid"] == 1.0  # the deterministic checks still ran
+    assert "## Judge errors" in render_run(result)
+
+    from slop_academy.cli import judge_failure_line
+
+    msg, fatal = judge_failure_line([result])
+    assert fatal and msg.startswith("judge failed on 1 of 1 answered cases: judge gemini-2.5-flash")
+    assert judge_failure_line([{"cases": []}]) == (None, False)

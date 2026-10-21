@@ -623,6 +623,35 @@ def _short(model: str) -> str:
     return model.split(":", 1)[1] if ":" in model else model
 
 
+def judge_failure_line(results: list[dict]) -> tuple[str | None, bool]:
+    """(message, fatal) for judge failures across results: fatal when the judge scored no
+    case at all, which means the judge itself is broken, not one flaky call."""
+    failed = [r for res in results for r in res["cases"] if r.get("judge_error")]
+    if not failed:
+        return None, False
+    judged = [
+        r
+        for res in results
+        for r in res["cases"]
+        if r.get("status") == "answered" and r.get("answer") is not None
+    ]
+    reasons = sorted({r["judge_error"] for r in failed})
+    msg = f"judge failed on {len(failed)} of {len(judged)} answered cases: {reasons[0]}"
+    if len(reasons) > 1:
+        msg += f" (and {len(reasons) - 1} other reason(s), see the report)"
+    return msg, len(failed) >= len(judged)
+
+
+def report_judge_failures(results: list[dict]) -> None:
+    msg, fatal = judge_failure_line(results)
+    if msg is None:
+        return
+    if fatal:
+        err.print(f"error: {msg}", markup=False, highlight=False)
+        raise typer.Exit(6)
+    err.print(f"[yellow]warning:[/] {msg}", highlight=False)
+
+
 @eval_app.command(
     "run",
     epilog=examples(
@@ -723,6 +752,7 @@ def eval_run(
         err.print(f"regression: {r}")
     if found:
         raise typer.Exit(7)
+    report_judge_failures([result])
 
 
 @eval_app.command(
@@ -906,6 +936,7 @@ def compare(
     print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
         console.print(f"baseline updated: {update_baseline(results)}")
+    report_judge_failures(results)
 
 
 @app.command(

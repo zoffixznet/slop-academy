@@ -18,8 +18,10 @@ MODELFILES  := $(wildcard ollama/*.Modelfile)
 CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
+BASELINE_SAMPLE ?= 40
+
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
-        lint fmt clean screenshots dev-server adk-web qdrant-up qdrant-down
+        lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -102,6 +104,10 @@ fmt: ## Format with ruff
 clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
+
+rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on the full golden set, then every engine on BASELINE_SAMPLE golden cases and the red team)
+	$(SLOP) eval run -e chain --save-baseline -x rebaseline --note "chain, full golden set"
+	$(SLOP) compare -n $(BASELINE_SAMPLE) --save-baseline -x rebaseline --note "all engines, $(BASELINE_SAMPLE) golden cases + red team"
 
 screenshots: ## Regenerate the README screenshots (headless browser, temporary data dir)
 	$(UV) run python scripts/screenshots.py --out docs/assets

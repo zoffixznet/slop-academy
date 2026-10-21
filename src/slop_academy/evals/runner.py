@@ -139,6 +139,7 @@ def aggregate(
     out.update(
         cases=len(rows),
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
+        judge_errors=sum(1 for r in rows if r.get("judge_error")),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
         intervals=intervals,
         n=counts,
@@ -215,6 +216,8 @@ def run_eval(
         )
         for f in getattr(rc, "evaluator_failures", None) or []:
             rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
+            if f.name == "JudgeEvaluator":
+                rows[-1]["judge_error"] = f.error_message.removeprefix("JudgeError: ")
     for failure in report.failures:
         # A crashed case produced no valid output, so it counts against the pass rate
         # instead of silently dropping out of every mean.
