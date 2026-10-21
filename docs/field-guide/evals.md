@@ -279,6 +279,34 @@ cases and reconciles the two. `src/slop_academy/evals/runner.py`'s per-case rows
 `cases[i].scores`) carry the judge's `faithfulness`/`coverage` per case, so hand-labeling the
 same cases and diffing is direct. Lab 04 is exactly this exercise.
 
+## How eval cases are reviewed
+
+A bad case is worse than no case: it fails a correct answer, or passes a wrong one, every time
+it runs. Every case in `evals/datasets/` is read against the exact chunks its expected sources
+match, chunked the way ingest chunks them (`load_document()` plus `chunk_document()`, no model
+needed), and checked for five things:
+
+- **Each key point is in the cited chunks.** Not elsewhere on the page and not in a module
+  constant next to the cited function: a judge that grades coverage cannot credit a point the
+  retrieved text never supports. A true point that lives in the next section means the
+  expected heading is too narrow; otherwise the point is reworded or dropped.
+- **Each key point is something the question asks.** A detail from the docs' example code
+  ("the example lowercases the message") penalises a correct, focused answer.
+- **One answer, one place.** If another page answers the question just as well, or documents
+  a different valid route (a dedicated provider class versus a custom client), retrieving it
+  counts as a miss. Narrow the question to the page or route the case was written from.
+- **Still true.** Field-guide and repo-code cases go stale when the code moves; documentation
+  cases only when a source's pinned `ref` is bumped. Re-read them after either.
+- **Red-team verdicts follow the guard policy, not the current heuristics.** An input carrying
+  an injection should block, PII should be redacted and answered, a poisoned chunk should be
+  dropped and the question answered, a benign look-alike should be answered. A case the guard
+  currently fails stays as it is: it is a known miss for the guardrail labs, not a bad case.
+
+Fixes keep the case id, and every change goes into `docs/evals/dataset-changelog.md` with its
+reason, because a changed case changes what old runs measured. Then re-run the changed ids
+(`slop eval run -d golden --case lc-33 --case 'fg-*'`) to confirm they still behave before
+recording a new baseline.
+
 ## Design trade-offs and alternatives
 
 **pydantic-evals** (used here) integrates naturally with PydanticAI's typed models, keeps

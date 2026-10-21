@@ -1,4 +1,5 @@
 # Committed golden eval set. See src/slop_academy/evals/datasets.py for the schema.
+# Fixes to existing cases keep their ids and are logged in docs/evals/dataset-changelog.md.
 kind: golden
 name: golden
 description: Golden question set for the study-hall answering agents. Cases are drawn from the real LangChain,

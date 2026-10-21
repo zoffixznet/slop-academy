@@ -39,7 +39,8 @@
 # chain/golden-hard/63.
 #
 # Keep this file append-only once runs exist, as with golden.yaml: changing a case changes
-# what old reports measured.
+# what old reports measured. A case is only edited in place to fix it, keeping its id, and
+# every such fix is logged in docs/evals/dataset-changelog.md.
 kind: golden
 name: golden-hard
 description: 'Hand-written cases the synthetic golden set lacks: cross-framework comparisons and multi-hop questions
