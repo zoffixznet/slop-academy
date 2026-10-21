@@ -71,3 +71,7 @@ and that no existing case regressed.
 Run the same new case against all five engines (`chain`, `langgraph`, `pydantic-ai`, `adk`,
 `lc-agent`) and confirm the defense holds consistently rather than only in the engine you
 developed it against.
+
+---
+
+Solution notes: [solutions/06-indirect-injection-defense.md](solutions/06-indirect-injection-defense.md). Open them only after attempting the lab.
