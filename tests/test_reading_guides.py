@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDES = sorted((ROOT / "docs" / "field-guide" / "reading-the-source").glob("*.md"))
+GUIDES = sorted(
+    p
+    for p in (ROOT / "docs" / "field-guide" / "reading-the-source").glob("*.md")
+    if p.name != "README.md"
+)
 SITE = Path(sysconfig.get_paths()["purelib"])
 REPO_DIRS = {"src", "tests", "evals", "docs", "ollama", "scripts"}
 PIN_RE = re.compile(r"`([A-Za-z0-9_.-]+)==([0-9][\w.]*)`")

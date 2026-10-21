@@ -71,7 +71,8 @@ next step. A chat model is a runnable whose `invoke` ends in a provider's `_gene
 8. `langchain_core/tools/base.py`, `BaseTool.run` and `_handle_tool_error`.
    How a tool call dict becomes arguments (`_parse_input`, `_to_args_and_kwargs`), how
    `handle_validation_error` and `handle_tool_error` turn exceptions into content for the
-   model, and that only `ToolException` is handled by default. `langchain_core/tools/convert.py`
+   model. Both default to `False` (re-raise), and `handle_tool_error` only ever applies to
+   `ToolException`; any other exception propagates. `langchain_core/tools/convert.py`
    (`@tool`) and `langchain_core/utils/function_calling.py` (`convert_to_openai_tool`) show
    how a Python signature and docstring become the JSON schema the model sees.
 9. `langchain/agents/factory.py`, `create_agent`.

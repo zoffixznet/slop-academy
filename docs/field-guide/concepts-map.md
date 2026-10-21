@@ -1,0 +1,102 @@
+# Concepts map
+
+Job descriptions for AI engineering roles use a fairly stable vocabulary. This page maps each
+term to the concept behind it, where that concept is implemented in this repository, and the
+lab (or source reading guide) that takes it further. Use it in both directions: to find what
+to practise when a posting names something you are unsure of, and to check that you can
+explain each row from the code rather than from memory of a blog post.
+
+Labs are in [`../labs/`](../labs/README.md); source reading guides are in
+[`reading-the-source/`](reading-the-source/README.md).
+
+## Retrieval
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| RAG, retrieval-augmented generation | Answer from retrieved text, not from model memory, and make the answer checkable | `src/slop_academy/engines/chain.py` (the plain pipeline), `src/slop_academy/engines/common.py` (prompt and context formatting) | [Lab 1](../labs/01-tune-chunking-and-recall.md) |
+| Chunking strategy | Split documents so one chunk answers one question; size, overlap, structure-aware splits | `src/slop_academy/corpus/chunk.py` (heading-aware Markdown, per-function code chunks) | [Lab 1](../labs/01-tune-chunking-and-recall.md), [LangChain source guide](reading-the-source/langchain.md) item 13 |
+| Embeddings | Dense vectors for semantic similarity; model choice and query/document prefixes | `src/slop_academy/store/embeddings.py` (`OllamaEncoder`, `prefixes_for`) | [Lab 1](../labs/01-tune-chunking-and-recall.md) |
+| Vector database | Store vectors with payloads, filter, query by similarity | `src/slop_academy/store/qdrant.py` (embedded Qdrant or a server) | [Lab 3](../labs/03-pgvector-store.md), [Qdrant client source guide](reading-the-source/qdrant-client.md) |
+| Hybrid search, BM25, sparse retrieval | Combine keyword matching (exact terms, identifiers) with dense similarity | `src/slop_academy/store/embeddings.py` (BM25 sparse encoders), `src/slop_academy/store/retriever.py` | [Qdrant client source guide](reading-the-source/qdrant-client.md) items 4 and 7 |
+| Reciprocal rank fusion | Merge ranked lists by rank, not by incomparable scores | `src/slop_academy/store/retriever.py` (`rrf_fuse`) | [Qdrant client source guide](reading-the-source/qdrant-client.md) question 2 |
+| Reranking, cross-encoders | Re-score the top candidates with a slower, more accurate model | Not implemented; the extension point is in `src/slop_academy/store/retriever.py` | [Lab 2](../labs/02-cross-encoder-reranker.md) |
+| Metadata filtering | Restrict retrieval by payload fields (source, framework) | `src/slop_academy/store/retriever.py` (`Filter` on `source`), `slop search --source` | [Qdrant client source guide](reading-the-source/qdrant-client.md) item 8 |
+| Corrective RAG, query rewriting | Grade retrieved chunks, rewrite the query and retry when they are poor | `src/slop_academy/engines/langgraph_rag.py` | [LangGraph source guide](reading-the-source/langgraph.md) |
+| Citations, grounding, attribution | Every claim points at a retrieved chunk with a verbatim quote that is checked mechanically | `src/slop_academy/citations.py`, `src/slop_academy/schemas.py` (`Answer`, `Citation`) | [Lab 6](../labs/06-indirect-injection-defense.md) |
+| Code search, repo-aware assistants | Index source code by function and class and cite it as `path:line` | `src/slop_academy/corpus/chunk.py`, the `repo` corpus source | [Lab 1](../labs/01-tune-chunking-and-recall.md) |
+
+## Agents and orchestration
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| Agents, agentic workflows | A loop in which the model chooses actions (tools) until it decides to answer | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/engines/lc_agent.py`, `src/slop_academy/engines/adk/agent.py` | [PydanticAI](reading-the-source/pydantic-ai.md), [LangChain](reading-the-source/langchain.md) and [Google ADK](reading-the-source/google-adk.md) source guides |
+| Tool use, function calling | The model emits structured calls; the runtime validates arguments, executes, and returns results | `search_docs` in each agent engine | [Lab 10](../labs/10-mcp-search-docs.md), [LiteLLM source guide](reading-the-source/litellm.md) question 2 |
+| State machines, graphs, LangGraph | Explicit nodes, edges and state instead of an implicit loop; bounded cycles | `src/slop_academy/engines/langgraph_rag.py`, `src/slop_academy/screener/graph.py`, the ADK `Workflow` in `src/slop_academy/engines/adk/agent.py` | [LangGraph source guide](reading-the-source/langgraph.md), [Lab 7](../labs/07-adk-workflow-screener.md) |
+| Multi-agent systems, supervisor, fan-out | Several specialised agents coordinated by a router or supervisor; parallel workers and synthesis | Not in the base code | [Lab 13](../labs/13-multi-agent-orchestration.md) |
+| Agent memory, long-term memory | Short-term state in a thread versus a store shared across sessions | `src/slop_academy/screener/graph.py` (checkpointer per session, optional `BaseStore`) | [Lab 14](../labs/14-agent-memory.md) |
+| Human-in-the-loop, approvals | Pause a run for a person, persist it, resume with their input | `src/slop_academy/screener/graph.py` (`interrupt()`), `src/slop_academy/screener/session.py` (`Command(resume=...)`) | [Lab 15](../labs/15-human-in-the-loop-tool-approval.md), [Lab 7](../labs/07-adk-workflow-screener.md) |
+| Durable execution, checkpointing | Persist state after each step so a crash or restart resumes instead of starting over | `src/slop_academy/screener/graph.py` (`SqliteSaver`) | [LangGraph source guide](reading-the-source/langgraph.md) items 5 and 10 |
+| MCP, Model Context Protocol | Expose tools and resources over a standard protocol any client can call | Not in the base code | [Lab 10](../labs/10-mcp-search-docs.md) |
+| Prompt engineering, system prompts | Instructions, output format hints, few-shot structure, and keeping them versioned | `src/slop_academy/engines/common.py` (`SYSTEM_PROMPT`, `ANSWER_FORMAT_HINT`), `evals/judge_rubric.md` | [Lab 4](../labs/04-calibrate-the-judge.md) |
+| Framework selection, framework-agnostic design | The same behavior behind one interface so implementations can be compared | `src/slop_academy/engines/base.py`, `slop compare` | [Source reading guides](reading-the-source/README.md) |
+
+## Output reliability
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| Structured output, JSON mode, schema validation | Get a schema-valid object, then check it means what it claims | `src/slop_academy/schemas.py`, `with_structured_output` in `src/slop_academy/engines/chain.py`, `NativeOutput`/`ToolOutput` in `src/slop_academy/engines/pydantic_ai.py` | [Structured output page](structured-output.md), [PydanticAI source guide](reading-the-source/pydantic-ai.md) item 5 |
+| Retries, self-correction, validation loops | Feed the validation error back to the model, with a bounded budget | `ModelRetry` in `src/slop_academy/engines/pydantic_ai.py`, the validate/generate edge in `src/slop_academy/engines/langgraph_rag.py`, the `validate` node in `src/slop_academy/engines/adk/agent.py` | [PydanticAI source guide](reading-the-source/pydantic-ai.md) question 1 |
+| Hallucination mitigation | Refuse on weak context, require citations, check quotes against sources | `check_support` and `check_citations` in `src/slop_academy/guardrails/checks.py` | [Lab 4](../labs/04-calibrate-the-judge.md) |
+
+## Evaluation
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| LLM evals, eval harness | Fixed cases, deterministic checks where possible, a model judge where not | `src/slop_academy/evals/runner.py`, `src/slop_academy/evals/evaluators.py`, `evals/datasets/` | [pydantic-evals source guide](reading-the-source/pydantic-evals.md), [Lab 11](../labs/11-ragas-or-deepeval.md) |
+| Golden datasets, regression testing | A versioned set of questions with expected sources and refusals; a committed baseline | `evals/datasets/golden.yaml`, `evals/baseline.json`, `slop eval diff` | [Lab 1](../labs/01-tune-chunking-and-recall.md) |
+| Retrieval metrics: recall@k, MRR, hit@k | Measure retrieval separately from generation | `src/slop_academy/evals/evaluators.py` | [Lab 2](../labs/02-cross-encoder-reranker.md) |
+| LLM-as-a-judge | A model scores faithfulness and coverage against a rubric | `src/slop_academy/evals/judge.py`, `evals/judge_rubric.md` | [Lab 4](../labs/04-calibrate-the-judge.md), [Lab 19](../labs/19-judge-statistics.md) |
+| Judge calibration, inter-rater agreement | Compare the judge with hand labels before trusting it | Not in the base code | [Lab 4](../labs/04-calibrate-the-judge.md), [Lab 19](../labs/19-judge-statistics.md) |
+| Statistical significance, confidence intervals, A/B testing | Bootstrap intervals and paired comparisons so a difference is not noise | `src/slop_academy/evals/stats.py`, `src/slop_academy/evals/experiments.py` | [Lab 19](../labs/19-judge-statistics.md) |
+| Experiment tracking | Record config, git state and dataset version with every run | `src/slop_academy/evals/experiments.py`, `slop eval list` | [Experiments and intervals](../../README.md#experiments-and-intervals), [Lab 19](../labs/19-judge-statistics.md) |
+| Synthetic data generation | Draft eval cases with a model, then review them | `src/slop_academy/evals/synth.py` (`slop eval synth`) | [pydantic-evals source guide](reading-the-source/pydantic-evals.md) item 11 |
+| Red teaming, adversarial testing | Attack cases with expected guard verdicts | `evals/datasets/redteam.yaml`, `slop eval run -d redteam` | [Lab 5](../labs/05-model-based-safety-classifier.md) |
+
+## Safety
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| Guardrails | Checks on input, retrieved context and output, wired into each framework's hooks | `src/slop_academy/guardrails/checks.py`, `src/slop_academy/guardrails/policy.py` | [Guardrails page](guardrails-and-safety.md) |
+| Prompt injection, jailbreaks | Instructions smuggled in user input | `check_injection` in `src/slop_academy/guardrails/checks.py` | [Lab 5](../labs/05-model-based-safety-classifier.md) |
+| Indirect prompt injection | Instructions smuggled in retrieved documents or tool results | `check_context_injection` in `src/slop_academy/guardrails/checks.py` | [Lab 6](../labs/06-indirect-injection-defense.md) |
+| PII detection and redaction | Find and mask emails, card numbers and similar before they reach a model or a log | `redact_pii` in `src/slop_academy/guardrails/checks.py`, `PIIMiddleware` in `src/slop_academy/engines/lc_agent.py` | [LangChain source guide](reading-the-source/langchain.md) item 12 |
+| Safety classifiers, Llama Guard | A model that labels content safe or unsafe | `SafetyClassifier` in `src/slop_academy/guardrails/policy.py` (optional) | [Lab 5](../labs/05-model-based-safety-classifier.md) |
+| System prompt leakage | Detect the model repeating its instructions | `check_canary` in `src/slop_academy/guardrails/checks.py` | [Guardrails page](guardrails-and-safety.md) |
+
+## Running models
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| Local inference, Ollama, self-hosted models | Run open-weight models on your own hardware | `src/slop_academy/llm.py`, `ollama/*.Modelfile` | [VRAM budget page](vram-budget.md) |
+| Quantization, KV cache, context length | The knobs that decide whether a model fits in memory and how fast it runs | `src/slop_academy/vram.py`, `slop vram` | [Lab 12](../labs/12-vram-budget-bigger-model.md) |
+| Model routing, provider abstraction, gateways | One call shape across providers; swap models by configuration | `src/slop_academy/llm.py` (one factory per framework), LiteLLM under ADK | [Lab 17](../labs/17-provider-swap.md), [LiteLLM source guide](reading-the-source/litellm.md) |
+| Latency, throughput, cost optimisation | Measure tokens and time per step, cut calls that do not pay for themselves | Usage counters on every run, `slop compare` | [Lab 8](../labs/08-opentelemetry-tracing.md), [Lab 18](../labs/18-production-concerns.md) |
+| Rate limits, retries, timeouts, backoff | Survive a flaky or overloaded provider without hammering it | `llm_timeout_s` in `src/slop_academy/llm.py`, `classify_error` | [Lab 18](../labs/18-production-concerns.md), [LiteLLM source guide](reading-the-source/litellm.md) item 13 |
+| Streaming | Send tokens and progress events as they are produced | Server-sent progress events in `src/slop_academy/web/app.py` | [Lab 9](../labs/09-fastapi-streaming.md), [Lab 16](../labs/16-streaming.md) |
+| Serving, APIs, concurrency control | Put model work behind an HTTP API without exceeding the hardware | `src/slop_academy/web/app.py`, `src/slop_academy/web/jobs.py` (one worker queue) | [Serving layer page](serving-layer.md), [Lab 9](../labs/09-fastapi-streaming.md) |
+
+## Operating it
+
+| Term | The concept | Where it lives here | Go deeper |
+|---|---|---|---|
+| Observability, tracing, OpenTelemetry | Spans for every model call, retrieval and guard check, viewable in one trace | `src/slop_academy/tracing.py` | [Tracing page](tracing.md), [Lab 8](../labs/08-opentelemetry-tracing.md) |
+| Structured logging | Machine-readable events with stable names | `src/slop_academy/logs.py` | [Lab 18](../labs/18-production-concerns.md) |
+| Testing LLM applications | Deterministic tests with fake models; real models only in smoke tests | `tests/fakes.py`, `tests/smoke/` | [PydanticAI source guide](reading-the-source/pydantic-ai.md) item 14 |
+| Dependency management, upgrades | Pin framework versions and upgrade deliberately, with tests and evals as the safety net | `pyproject.toml`, `uv.lock` | [Lab 20](../labs/20-dependency-refresh.md) |
+
+## Terms this repository does not cover
+
+Fine-tuning (LoRA, QLoRA, instruction tuning), RLHF and preference optimisation, model
+distillation, knowledge graphs and GraphRAG, semantic caching, and multimodal inputs show up
+in postings but have no implementation or lab here. Each would be a project of its own; the
+eval harness and the experiment records are the parts that carry over unchanged.

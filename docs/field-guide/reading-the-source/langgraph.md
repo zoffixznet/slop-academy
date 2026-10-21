@@ -105,7 +105,8 @@ line, parallel branches not seeing each other's updates) falls out of that loop.
     `stream_mode="messages"` is implemented as a LangChain callback handler that listens to
     chat-model token callbacks inside nodes; that is why only models invoked through LangChain
     runnables stream tokens. `langgraph/prebuilt/tool_node.py` (`ToolNode`) is worth a skim
-    for how tool errors become `ToolMessage`s instead of exceptions.
+    for which tool errors become `ToolMessage`s (by default, `_default_handle_tool_errors`
+    only converts invalid-argument errors and re-raises the rest).
 
 ## How to read it
 
