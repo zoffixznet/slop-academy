@@ -295,6 +295,10 @@ slop eval list                   # what has been run
 slop eval diff RUN_A RUN_B       # paired difference between two runs
 ```
 
+`--case` is repeatable and accepts shell-style patterns, so `--case 'hm-*'` selects a family of
+cases. Reports also carry `mean_retries` (validation retries per question, lower is better) next
+to the other cost rows.
+
 The committed baseline (`make rebaseline`, default models, judge the same 4B model; latency
 depends on the hardware) has two parts. First, `chain` over the whole golden set:
 
@@ -491,6 +495,12 @@ implements them and the lab that deepens each one.
 18. [Production concerns: async, rate limits, retries, timeouts and cost](docs/labs/18-production-concerns.md)
 19. [Judge statistics: sample sizes, pairwise scoring and agreement with hand labels](docs/labs/19-judge-statistics.md)
 20. [Dependency refresh: bump the framework pins and fix what breaks](docs/labs/20-dependency-refresh.md)
+21. [Structured-output modes compared: native, tool and prompted](docs/labs/21-structured-output-modes.md)
+22. [Judge bias audit: verbosity, position and self-preference](docs/labs/22-judge-bias-audit.md)
+23. [Query rewriting, HyDE and multi-query retrieval on multi-hop questions](docs/labs/23-query-rewriting-hyde-multi-query.md)
+24. [Metadata-filtered retrieval and source routing](docs/labs/24-metadata-filters-and-source-routing.md)
+25. [Long context versus RAG inside an 8K window](docs/labs/25-long-context-versus-rag.md)
+26. [Tool-calling reliability across models](docs/labs/26-tool-calling-reliability.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
