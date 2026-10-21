@@ -13,6 +13,7 @@ from ..errors import LLMOutputError
 from ..llm import langchain_chat_model, translate_errors
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
+from ..schemas import Chunk
 from .datasets import ExpectedSource, GoldenCase, GoldenSet
 
 PROMPT = """\
@@ -38,9 +39,44 @@ class Draft(BaseModel):
 log = get_logger("eval")
 
 TOPIC_BY_SOURCE = {"langchain": "langchain", "pydantic-ai": "pydantic-ai", "adk": "adk"}
+# Path fragments that mark a page as being about a cross-cutting topic rather than the
+# framework it is documented under. First match wins; the source's own topic is the fallback.
+TOPIC_BY_PATH = [
+    ("/langgraph/", "langgraph"),
+    ("langgraph.md", "langgraph"),
+    ("structured-output", "structured-output"),
+    ("output.md", "structured-output"),
+    ("/evals/", "evals"),
+    ("evals.md", "evals"),
+    ("/evaluate/", "evals"),
+    ("guardrails", "guardrails"),
+    ("/safety/", "guardrails"),
+    ("vram", "vram"),
+    ("rag", "rag"),
+    ("retrieval", "rag"),
+    ("knowledge-base", "rag"),
+    ("google-adk", "adk"),
+    ("pydantic-ai", "pydantic-ai"),
+    ("langchain", "langchain"),
+]
 
 
-def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = None) -> GoldenSet:
+def infer_topic(source: str, path: str) -> str:
+    """The golden-set topic for a chunk: the page's subject when the path names one, else
+    the framework the source documents, else `rag`."""
+    low = path.lower()
+    for fragment, topic in TOPIC_BY_PATH:
+        if fragment in low:
+            return topic
+    return TOPIC_BY_SOURCE.get(source, "rag")
+
+
+def synthesize(
+    rt: Runtime, n: int = 10, seed: int = 7, source: str | None = None
+) -> tuple[GoldenSet, dict[str, Chunk]]:
+    """Draft one candidate case per sampled chunk. Returns the drafts and, keyed by draft id,
+    the chunk each one was written from, so a reviewer can check the draft against its
+    excerpt without opening the index."""
     chunks = [c for c in rt.store.all_chunks() if len(c.text) > 400]
     if source:
         chunks = [c for c in chunks if c.source == source]
@@ -51,6 +87,7 @@ def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = Non
     # is retried and then skipped rather than losing every draft already made.
     structured = llm.with_structured_output(Draft, method="json_schema", include_raw=True)
     cases = []
+    context: dict[str, Chunk] = {}
     failed = 0
     with translate_errors(rt.settings):
         for i, c in enumerate(sample, start=1):
@@ -66,12 +103,13 @@ def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = Non
                 continue
             if not draft.usable:
                 continue
-            topic = "langgraph" if "/langgraph/" in c.path else TOPIC_BY_SOURCE.get(c.source, "rag")
+            draft_id = f"draft-{i:02d}"
+            context[draft_id] = c
             cases.append(
                 GoldenCase(
-                    id=f"draft-{i:02d}",
+                    id=draft_id,
                     question=draft.question,
-                    topic=topic,
+                    topic=infer_topic(c.source, c.path),
                     expected_sources=[
                         ExpectedSource(source=c.source, path=c.path, heading=c.heading or None)
                     ],
@@ -83,6 +121,7 @@ def synthesize(rt: Runtime, n: int = 10, seed: int = 7, source: str | None = Non
         raise LLMOutputError(
             f"the model returned no parseable draft for any of the {failed} sampled chunks"
         )
-    return GoldenSet(
+    drafts = GoldenSet(
         name="drafts", description="Unreviewed drafts from `slop eval synth`", cases=cases
     )
+    return drafts, context

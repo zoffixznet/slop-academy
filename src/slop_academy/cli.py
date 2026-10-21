@@ -717,11 +717,21 @@ def eval_synth(
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()
-        drafts = synthesize(rt, n=n, seed=seed, source=source)
+        drafts, context = synthesize(rt, n=n, seed=seed, source=source)
     s = settings()
     s.runs_dir.mkdir(parents=True, exist_ok=True)
-    out = s.runs_dir / f"drafts-seed{seed}.yaml"
-    data = {"kind": "golden", **drafts.model_dump(exclude_defaults=False)}
+    suffix = f"-{source}" if source else ""
+    out = s.runs_dir / f"drafts-seed{seed}{suffix}.yaml"
+    # The excerpt each draft came from goes in too (under `chunks`, ignored by the loader), so
+    # the review can check every question and key point against its source text.
+    data = {
+        "kind": "golden",
+        **drafts.model_dump(exclude_defaults=False),
+        "chunks": {
+            draft_id: c.model_dump(include={"id", "source", "path", "heading", "text"})
+            for draft_id, c in context.items()
+        },
+    }
     out.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     console.print(f"{len(drafts.cases)} drafts written to {out}; review them before adding any")
 

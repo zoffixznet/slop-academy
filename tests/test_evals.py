@@ -245,10 +245,27 @@ def test_synth_drafts_cases_from_chunks(runtime, monkeypatch):
         "langchain_chat_model",
         lambda *a, **k: FakeStructuredChat(responses=replies),
     )
-    result = synth.synthesize(runtime, n=2, seed=1)
+    result, context = synth.synthesize(runtime, n=2, seed=1)
     assert len(result.cases) == 1
     case = result.cases[0]
     assert case.question == "How does a node pause?" and case.expected_sources
+    assert context[case.id].path == case.expected_sources[0].path
+
+
+def test_synth_infers_topics_from_the_page_path():
+    from slop_academy.evals.synth import infer_topic
+
+    assert infer_topic("langchain", "src/oss/langgraph/interrupts.mdx") == "langgraph"
+    assert (
+        infer_topic("langchain", "src/oss/langchain/structured-output.mdx") == "structured-output"
+    )
+    assert infer_topic("langchain", "src/oss/langchain/agents.mdx") == "langchain"
+    assert infer_topic("pydantic-ai", "docs/evals/quick-start.md") == "evals"
+    assert infer_topic("adk", "docs/safety/index.md") == "guardrails"
+    assert infer_topic("field-guide", "vram-budget.md") == "vram"
+    assert infer_topic("field-guide", "rag-and-vector-databases.md") == "rag"
+    assert infer_topic("field-guide", "google-adk.md") == "adk"
+    assert infer_topic("unknown", "notes.md") == "rag"
 
 
 def test_retrieval_metrics_use_the_first_retriever_call(runtime):
