@@ -264,7 +264,19 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     assert client.get("/screener/does-not-exist").status_code == 404
 
 
-def test_evals_pages_show_reports_and_baseline_diff(client, settings):
+def test_evals_pages_show_reports_and_baseline_diff(client, settings, monkeypatch):
+    # A baseline of our own: the committed one changes with every re-record.
+    monkeypatch.setattr(
+        "slop_academy.evals.report.load_baseline",
+        lambda path=None: {
+            "chain/golden/8": {
+                "cases": 8,
+                "chat_model": "ollama:example",
+                "created": "t",
+                "metrics": {"schema_valid": 1.0, "mrr": 0.7, "errored": 0},
+            }
+        },
+    )
     run_dir = settings.runs_dir / "20260101-000000-chain-golden"
     run_dir.mkdir(parents=True)
     report = {

@@ -385,6 +385,8 @@ def test_diff_results_pairs_cases_and_lists_what_changed():
     assert diff["shared_cases"] == 5 and diff["only_b"] == 1
     hit = next(m for m in diff["metrics"] if m["metric"] == "hit@5")
     assert hit["delta"] == 0.0 and hit["verdict"] == "no detectable difference"
+    # The extra case in B (hit@5 1.0) is left out of B's column: both are shared-case means.
+    assert hit["a"] == 0.7 and hit["b"] == 0.7
     flips = {(f["id"], f["a"], f["b"]) for f in diff["flips"]}
     assert flips == {("c01", "pass", "fail"), ("c02", "fail", "pass")}
     assert diff["status_changes"] == [

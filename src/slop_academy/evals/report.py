@@ -356,12 +356,21 @@ def diff_results(
     metrics = []
     for key in keys:
         va, vb = per_case_values(a, key), per_case_values(b, key)
-        delta = paired_bootstrap(va, vb, **kwargs) if va and vb else None
+        common = sorted(set(va) & set(vb))
+        delta = paired_bootstrap(va, vb, **kwargs) if common else None
+        # The A and B columns are means over the shared cases, so they agree with the paired
+        # difference even when one run covered more cases than the other.
+        mean_a = (
+            round(sum(va[k] for k in common) / len(common), 4) if common else a["summary"].get(key)
+        )
+        mean_b = (
+            round(sum(vb[k] for k in common) / len(common), 4) if common else b["summary"].get(key)
+        )
         metrics.append(
             {
                 "metric": key,
-                "a": a["summary"].get(key),
-                "b": b["summary"].get(key),
+                "a": mean_a,
+                "b": mean_b,
                 "delta": None if delta is None else round(delta.mean, 4),
                 "interval": None if delta is None else delta.as_list(),
                 "n": None if delta is None else delta.n,
@@ -426,7 +435,7 @@ def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> s
         f"- shared cases: {diff['shared_cases']} (only in A: {diff['only_a']}, "
         f"only in B: {diff['only_b']})",
         "",
-        "## Metrics (B minus A, paired over shared cases)",
+        "## Metrics (A and B are means over the shared cases; B minus A is paired)",
         "",
         "| metric | A | B | difference | verdict |",
         "|---|---|---|---|---|",

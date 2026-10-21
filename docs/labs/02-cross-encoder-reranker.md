@@ -58,3 +58,7 @@ Compare `hit@5`, `recall@5`, and `mrr` against a baseline run without the rerank
 
 Make the reranker configurable (on/off, which model) via a setting, and run `slop compare`
 across a couple of reranker configurations the same way `--model` compares chat models.
+
+---
+
+Solution notes: [solutions/02-cross-encoder-reranker.md](solutions/02-cross-encoder-reranker.md). Open them only after attempting the lab.
