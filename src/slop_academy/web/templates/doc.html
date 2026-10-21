@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "_lab_status.html" import status_form %}
+{% block title %}{{ title }} - Slop Academy{% endblock %}
+{% block main %}
+<nav class="crumbs small" aria-label="Breadcrumb"><a href="/curriculum">Curriculum</a> / <span class="mono">{{ source }}</span></nav>
+{% if lab %}
+<aside class="sheet lab-bar" aria-label="Lab {{ lab.code }} status">
+  <div>
+    <p class="small muted">Lab {{ lab.code }}, {{ lab.stage }}</p>
+    {% if lab.guide or lab.reading %}<p class="small">Read alongside: {% for d in lab.guide + lab.reading %}<a href="/docs/{{ d.path }}">{{ d.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if lab.experiments %}<p class="small">{{ lab.experiments|length }} experiment{{ "s" if lab.experiments|length != 1 }} on the <a href="/curriculum#lab-{{ lab.code }}">curriculum</a></p>{% endif %}
+  </div>
+  {{ status_form(lab, next="/docs/" ~ lab.path, htmx=false) }}
+</aside>
+{% endif %}
+<article class="sheet prose">
+{{ html|safe }}
+</article>
+{% endblock %}

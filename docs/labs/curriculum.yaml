@@ -1,0 +1,142 @@
+# The recommended order for the labs, grouped into stages. `slop curriculum` and the web
+# Curriculum screen read this file.
+#
+# Each lab entry names the lab by number and lists the pages to read alongside it:
+#   guide:   field-guide pages (paths relative to docs/field-guide/)
+#   reading: source reading guides (paths relative to docs/field-guide/reading-the-source/)
+#   note:    optional, one line about a prerequisite or a requirement worth knowing up front
+#
+# A listed lab whose file is missing is skipped. A lab file that is not listed here still
+# shows up, in a final "Not yet placed" stage, so a new lab is never invisible.
+
+stages:
+  - title: Measure retrieval before changing it
+    why: >-
+      Every later lab argues from numbers. Start where the numbers are cheapest: retrieval
+      metrics and a judge you have checked against your own labels.
+    labs:
+      - lab: 1
+        guide: [rag-and-vector-databases.md, evals.md]
+        reading: [qdrant-client.md, langchain.md]
+      - lab: 2
+        guide: [rag-and-vector-databases.md]
+        reading: [qdrant-client.md]
+      - lab: 4
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
+      - lab: 19
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
+        note: Builds on the hand labels from lab 4.
+
+  - title: Better retrieval
+    why: >-
+      With trustworthy measurements in place, try the retrieval techniques that come up in
+      every RAG design discussion and see which ones move the numbers on this corpus.
+    labs:
+      - lab: 23
+        guide: [rag-and-vector-databases.md]
+        reading: [langgraph.md]
+      - lab: 24
+        guide: [rag-and-vector-databases.md]
+        reading: [qdrant-client.md, langgraph.md]
+      - lab: 25
+        guide: [rag-and-vector-databases.md, vram-budget.md]
+      - lab: 3
+        guide: [rag-and-vector-databases.md]
+        reading: [qdrant-client.md]
+        note: Needs a Postgres server with the pgvector extension.
+      - lab: 27
+        guide: [rag-and-vector-databases.md, evals.md]
+      - lab: 28
+        guide: [rag-and-vector-databases.md]
+        reading: [langgraph.md]
+
+  - title: Structured output and tools
+    why: >-
+      Agents are only as reliable as the objects and tool calls a small model produces.
+      Measure that directly, then expose and consume tools across framework boundaries.
+    labs:
+      - lab: 21
+        guide: [structured-output.md, pydantic-ai.md]
+        reading: [pydantic-ai.md, langchain.md, google-adk.md]
+      - lab: 26
+        guide: [structured-output.md, pydantic-ai.md, langchain.md]
+        reading: [pydantic-ai.md, langchain.md]
+      - lab: 10
+        guide: [pydantic-ai.md, google-adk.md]
+        reading: [google-adk.md, pydantic-ai.md]
+
+  - title: Agent architectures
+    why: >-
+      Orchestration, memory and human approval: the parts of an agent system that live
+      outside a single model call, built in more than one framework so the differences show.
+    labs:
+      - lab: 13
+        guide: [langgraph.md, google-adk.md]
+        reading: [langgraph.md, google-adk.md]
+      - lab: 14
+        guide: [langgraph.md, google-adk.md]
+        reading: [langgraph.md, google-adk.md]
+      - lab: 15
+        guide: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+        reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+      - lab: 7
+        guide: [google-adk.md, langgraph.md]
+        reading: [google-adk.md, langgraph.md]
+
+  - title: Safety
+    why: >-
+      Attack the guardrails with the red-team sets, then close the gaps you find without
+      blocking the benign questions that look like attacks.
+    labs:
+      - lab: 5
+        guide: [guardrails-and-safety.md, vram-budget.md]
+      - lab: 6
+        guide: [guardrails-and-safety.md]
+
+  - title: Evaluation you can defend
+    why: >-
+      Turn the judge itself into the thing under test: its biases, its resistance to answers
+      written to fool it, the screener grader's consistency, and a second opinion from
+      another eval library.
+    labs:
+      - lab: 22
+        guide: [evals.md]
+        reading: [pydantic-evals.md, litellm.md]
+        note: Needs a second judge, usually a cloud model with its API key.
+      - lab: 30
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
+      - lab: 29
+        guide: [evals.md, langgraph.md]
+        reading: [langgraph.md]
+      - lab: 11
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
+
+  - title: Running it for real
+    why: >-
+      Tracing, streaming, serving, failure handling, model placement and upgrades: what it
+      takes to keep the same engines working outside a notebook.
+    labs:
+      - lab: 8
+        guide: [tracing.md, evals.md]
+        reading: [langgraph.md, google-adk.md]
+      - lab: 16
+        guide: [serving-layer.md]
+        reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+      - lab: 9
+        guide: [serving-layer.md]
+        reading: [langchain.md]
+      - lab: 18
+        guide: [serving-layer.md, tracing.md]
+        reading: [pydantic-ai.md, litellm.md]
+      - lab: 12
+        guide: [vram-budget.md]
+      - lab: 17
+        guide: [pydantic-ai.md, google-adk.md]
+        reading: [litellm.md, google-adk.md, pydantic-ai.md]
+        note: Needs a cloud API key, for example a Gemini key.
+      - lab: 20
+        reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]

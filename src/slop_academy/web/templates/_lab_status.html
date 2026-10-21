@@ -1,0 +1,12 @@
+{# The three-way status switch for one lab. `next` is where a plain form post returns to. #}
+{% macro status_form(lab, next="", htmx=true) %}
+<form class="status-switch" method="post" action="/curriculum/labs/{{ lab.number }}/status"{% if htmx %} hx-post="/curriculum/labs/{{ lab.number }}/status" hx-target="#curriculum" hx-swap="outerHTML"{% endif %}>
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <span class="visually-hidden" id="status-label-{{ lab.code }}">Status of lab {{ lab.code }}</span>
+  <div role="group" aria-labelledby="status-label-{{ lab.code }}">
+  {% for key, label in status_labels.items() %}
+    <button type="submit" name="status" value="{{ key }}" id="lab-{{ lab.code }}-{{ key }}" class="{{ key }}" aria-pressed="{{ 'true' if lab.status == key else 'false' }}">{{ label }}</button>
+  {% endfor %}
+  </div>
+</form>
+{% endmacro %}

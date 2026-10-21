@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -632,6 +632,120 @@ def progress(as_json: JsonOpt = False) -> None:
     console.print(
         f"weak spots: {', '.join(overview['weak_spots'])} (the screener picks these more often)"
     )
+
+
+# --- curriculum ---------------------------------------------------------------------
+
+
+class LabStatus(StrEnum):
+    not_started = "not-started"
+    attempted = "attempted"
+    done = "done"
+
+
+@app.command(
+    epilog=examples(
+        "slop curriculum",
+        "slop curriculum 7",
+        "slop curriculum 7 --set attempted",
+    )
+)
+def curriculum(
+    lab: Annotated[
+        str | None, typer.Argument(help="A lab number (7, 07 or lab07) to show or update.")
+    ] = None,
+    set_status: Annotated[
+        LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """The labs in recommended order, your status on each, and the experiments named after them.
+
+    Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
+    under lab NN.
+    """
+    from . import curriculum as cur
+
+    s = settings()
+    if set_status is not None and lab is None:
+        raise cur.CurriculumError("--set needs a lab number", hint="`slop curriculum 7 --set done`")
+    plan = cur.load(s)
+    if lab is None:
+        if as_json:
+            print(json.dumps(plan.to_dict(), indent=2, default=str))
+            return
+        _print_curriculum(plan)
+        return
+    number = cur.parse_lab(lab)
+    if plan.lab(number) is None:
+        raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+    if set_status is not None:
+        cur.set_status(s.progress_db, number, set_status.value)
+        plan = cur.load(s)
+    item = plan.lab(number)
+    assert item is not None
+    if as_json:
+        print(json.dumps(cur.lab_dict(item), indent=2, default=str))
+        return
+    if set_status is not None:
+        console.print(f"lab {item.code} marked {item.status_label.lower()}")
+    _print_lab(item)
+
+
+_STATUS_STYLE = {"not-started": "", "attempted": "bold yellow", "done": "bold green"}
+
+
+def _print_curriculum(plan) -> None:
+    table = Table("lab", "title", "status", "experiments", show_lines=False)
+    for i, stage in enumerate(plan.stages, 1):
+        table.add_row("", f"[bold]Stage {i}: {stage.title}[/]", "", "", end_section=False)
+        for lab in stage.labs:
+            style = _STATUS_STYLE[lab.status]
+            status = f"[{style}]{lab.status_label}[/]" if style else lab.status_label
+            table.add_row(lab.code, lab.title, status, str(len(lab.experiments) or ""))
+        table.add_section()
+    console.print(table)
+    counts = plan.counts()
+    console.print(
+        f"{counts['done']} of {len(plan.labs)} done, {counts['attempted']} attempted",
+        highlight=False,
+    )
+    nxt = plan.next_lab()
+    if nxt is not None:
+        console.print(f"next: lab {nxt.code}, {nxt.title} (docs/{nxt.path})", highlight=False)
+
+
+def _print_lab(lab) -> None:
+    console.print(f"[bold]Lab {lab.code}: {lab.title}[/]", highlight=False)
+    console.print(f"stage:   {lab.stage}", highlight=False)
+    console.print(f"status:  {lab.status_label}", highlight=False)
+    console.print(f"lab:     docs/{lab.path}", highlight=False)
+    if lab.note:
+        console.print(f"note:    {lab.note}", highlight=False)
+    for d in lab.guide:
+        console.print(f"guide:   docs/{d.path}", highlight=False)
+    for d in lab.reading:
+        console.print(f"source:  docs/{d.path}", highlight=False)
+    if lab.solution and lab.status != "not-started":
+        console.print(f"notes:   docs/{lab.solution}", highlight=False)
+    if lab.experiments:
+        table = Table("experiment", "run", "created", "engine", "dataset")
+        for e in lab.experiments:
+            table.add_row(
+                e.name,
+                e.run,
+                e.created[:16].replace("T", " "),
+                ", ".join(e.labels),
+                ", ".join(e.datasets),
+            )
+        console.print(table)
+    else:
+        console.print(
+            f"no experiments yet: name a run after the lab, for example "
+            f"`slop eval run -x lab{lab.code}-first-try`",
+            highlight=False,
+            markup=False,
+        )
 
 
 # --- evals ------------------------------------------------------------------------------
