@@ -90,3 +90,7 @@ Make the judge an ensemble: three verdicts per case (two models, or one model at
 temperatures and a swapped key-point order), majority vote per key point, and compare its
 kappa against your labels with the single judge's. Then use `unpaired_bootstrap()` on the
 same two runs with the case ids shuffled to show, on real data, how much pairing buys.
+
+---
+
+Solution notes: [solutions/19-judge-statistics.md](solutions/19-judge-statistics.md). Open them only after attempting the lab.
