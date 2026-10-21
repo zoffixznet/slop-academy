@@ -59,3 +59,7 @@ new cases and for the existing ones (to catch a new false positive on `benign` c
 Try a different guard model (`shieldgemma:2b`, `granite3-guardian`) behind a new Modelfile
 following the same pattern, and compare false-positive rate on benign cases and true-positive
 rate on your new subtler cases between models.
+
+---
+
+Solution notes: [solutions/05-model-based-safety-classifier.md](solutions/05-model-based-safety-classifier.md). Open them only after attempting the lab.
