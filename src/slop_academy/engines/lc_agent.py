@@ -130,12 +130,13 @@ class LCAgentEngine(Engine):
         self.model = model or langchain_chat_model(self.settings.chat, self.settings)
         self._system_prompt = system_prompt(self.rt.guardrails) + FINAL_STEP_HINT
 
-    def _search_docs_tool(self, run: RunState):
+    def _search_docs_tool(self, run: RunState, by: str = "model"):
         def search_docs(query: str) -> str:
             """Search the Slop Academy documentation corpus for chunks relevant to query."""
             run.usage.tool_calls += 1
             hits = self.rt.retriever.search(query)
             kept = run.set_retrieved(_merge_retrieved(run.retrieved, hits))
+            run.record_tool_call("search_docs", {"query": query}, hits=len(kept), by=by)
             return format_context(kept)
 
         return search_docs
@@ -150,8 +151,14 @@ class LCAgentEngine(Engine):
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,
             ],
-            response_format=ToolStrategy(Answer),
+            response_format=self.response_format(),
         )
+
+    def response_format(self) -> Any:
+        """How `create_agent` asks for the final Answer. `ToolStrategy` adds an Answer tool
+        the model must call; `ProviderStrategy` (from langchain.agents.structured_output)
+        uses the provider's native structured output instead. A subclass can switch."""
+        return ToolStrategy(Answer)
 
     def _structure_prose(self, run: RunState, messages: list[BaseMessage]) -> Answer | None:
         """The agent answered in prose instead of calling the Answer tool. Small local models
@@ -202,7 +209,7 @@ class LCAgentEngine(Engine):
                     # The model answered without searching at all (common with small local
                     # models); search on its behalf so the structuring step has context.
                     run.step("fallback_search")
-                    self._search_docs_tool(run)(run.clean_question)
+                    self._search_docs_tool(run, by="engine")(run.clean_question)
                 if structured is None and run.retrieved:
                     structured = self._structure_prose(run, result["messages"])
                 if structured is None:

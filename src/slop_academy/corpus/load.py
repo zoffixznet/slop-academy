@@ -229,17 +229,40 @@ def load_source(manifest: Manifest, source: Source, corpus_dir: Path) -> list[Do
         return []
     docs = []
     for path, rel in iter_source_files(root, source):
-        raw = path.read_text(encoding="utf-8", errors="replace")
-        fmt = file_format(source, rel)
-        if fmt == "text":
-            meta, body, title = {}, raw, rel  # source files keep their lines as written
-        else:
-            meta, body = normalise(raw, fmt)
-            title = _title(meta, body, path)
-        if len(body.strip()) < 40:
-            continue
-        docs.append(
-            Document(source=source.name, path=rel, title=title, url=source.url_for(rel), text=body)
-        )
+        doc = _read_document(source, path, rel)
+        if doc is not None:
+            docs.append(doc)
     log_event(log, "corpus.load", source=source.name, status="ok", documents=len(docs))
     return docs
+
+
+def _read_document(source: Source, path: Path, rel: str) -> Document | None:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    fmt = file_format(source, rel)
+    if fmt == "text":
+        meta, body, title = {}, raw, rel  # source files keep their lines as written
+    else:
+        meta, body = normalise(raw, fmt)
+        title = _title(meta, body, path)
+    if len(body.strip()) < 40:
+        return None
+    return Document(source=source.name, path=rel, title=title, url=source.url_for(rel), text=body)
+
+
+def load_document(
+    manifest: Manifest, source_name: str, path: str, corpus_dir: Path
+) -> Document | None:
+    """One whole document, normalised exactly as ingest saw it, or None when the source or
+    file is missing or excluded. `chunk_document(doc, chunk_size, chunk_overlap)` with the
+    settings the store was built with gives back the stored chunks (same ids) in reading
+    order."""
+    source = next((s for s in manifest.sources if s.name == source_name), None)
+    if source is None:
+        return None
+    root = source_root(manifest, source, corpus_dir)
+    if root is None or not _matches(path, source.include) or _matches(path, source.exclude):
+        return None
+    file = root / path
+    if not file.is_file():
+        return None
+    return _read_document(source, file, path)

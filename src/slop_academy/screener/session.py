@@ -20,11 +20,14 @@ from ..runtime import Runtime
 from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
 from . import progress
 from .graph import build_graph, session_config
-from .progress import ProgressStore, SessionInfo, TopicStats
+from .progress import ProgressStore, SessionInfo, SessionOptions, TopicStats
+from .styles import LEVELS, STYLE_NAMES
+from .topics import TOPIC_NAMES, get_topic
 
 
 class ScreenerError(SlopError):
-    """A screener session was asked to do something its current state does not allow."""
+    """A screener session was asked for something it cannot do: an answer when no question
+    is pending, or an unknown topic, style or difficulty."""
 
     exit_code = 8
 
@@ -66,6 +69,7 @@ class GradeFeedback:
     answer_sources: list[int] = field(default_factory=list)  # sources behind the model answer
     follow_up: str | None = None
     follow_up_answer: str | None = None
+    difficulty: str | None = None  # None for questions asked before difficulty levels existed
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,7 @@ class PendingPrompt:
     question_index: int
     questions_target: int
     previous: GradeFeedback | None = None
+    difficulty: str | None = None
 
 
 @dataclass(frozen=True)
@@ -133,7 +138,41 @@ def _grade_feedback(entry: dict) -> GradeFeedback:
         answer_sources=answer_sources,
         follow_up=entry.get("follow_up"),
         follow_up_answer=entry.get("follow_up_answer") or folded_reply,
+        difficulty=entry.get("difficulty"),
     )
+
+
+def session_options(
+    topics: list[str] | None = None,
+    styles: list[str] | None = None,
+    difficulty: str | None = None,
+) -> SessionOptions:
+    """Validated session restrictions, from CLI or API input. Raises ScreenerError for an
+    unknown name or a combination no question can satisfy."""
+    topics = list(dict.fromkeys(topics or []))
+    styles = list(dict.fromkeys(styles or []))
+    bad = [t for t in topics if t not in TOPIC_NAMES]
+    if bad:
+        raise ScreenerError(f"unknown topic {', '.join(bad)}; choose from {', '.join(TOPIC_NAMES)}")
+    bad = [s for s in styles if s not in STYLE_NAMES]
+    if bad:
+        raise ScreenerError(
+            f"unknown question style {', '.join(bad)}; choose from {', '.join(STYLE_NAMES)}"
+        )
+    difficulty = difficulty or "auto"
+    if difficulty != "auto" and difficulty not in LEVELS:
+        raise ScreenerError(
+            f"unknown difficulty {difficulty!r}; choose from auto, {', '.join(LEVELS)}"
+        )
+    pool_topics = topics or list(TOPIC_NAMES)
+    pool_styles = styles or list(STYLE_NAMES)
+    if not any(get_topic(t).supports(s) for t in pool_topics for s in pool_styles):
+        raise ScreenerError(
+            f"no question fits: {', '.join(pool_topics)} cannot be asked as "
+            f"{', '.join(pool_styles)} (the repository has no code of its own for "
+            "these topics)"
+        )
+    return SessionOptions(topics=tuple(topics), styles=tuple(styles), difficulty=difficulty)
 
 
 class ScreenerSession:
@@ -156,10 +195,10 @@ class ScreenerSession:
 
     # -- session lifecycle ------------------------------------------------------------------
 
-    def start(self, questions: int) -> str:
+    def start(self, questions: int, options: SessionOptions | None = None) -> str:
         """Register a new session and return its id. Does not advance the graph."""
         session_id = uuid.uuid4().hex
-        self.progress.start_session(session_id, questions)
+        self.progress.start_session(session_id, questions, options)
         return session_id
 
     def resume(self, session_id: str) -> SessionInfo:
@@ -189,6 +228,7 @@ class ScreenerSession:
                         "questions_target": info.questions_target,
                         "questions_asked": 0,
                         "history": [],
+                        "options": info.options.to_dict(),
                     },
                     config,
                 )
@@ -241,6 +281,7 @@ class ScreenerSession:
             question_index=payload["question_index"],
             questions_target=payload["questions_target"],
             previous=_grade_feedback(previous) if previous else None,
+            difficulty=payload.get("difficulty"),
         )
 
 
@@ -331,6 +372,7 @@ def run_interactive(
     input_fn: Callable[[str], str],
     output_fn: Callable[[str], None],
     model: Any = None,
+    options: SessionOptions | None = None,
 ) -> InteractiveOutcome:
     """Drive one session from the terminal.
 
@@ -344,7 +386,7 @@ def run_interactive(
             session.resume(session_id)
             sid = session_id
         else:
-            sid = session.start(questions)
+            sid = session.start(questions, options)
         try:
             pending = session.pending(sid)
             while isinstance(pending, PendingPrompt):
@@ -363,6 +405,7 @@ def run_scripted(
     questions: int,
     session_id: str | None = None,
     model: Any = None,
+    options: SessionOptions | None = None,
 ) -> SessionSummary:
     """Drive a whole session without a human: feed `answers` in order to whatever is pending
     (a question, then a follow-up if the grader asks one). Used by `--answers-file` and tests.
@@ -372,7 +415,7 @@ def run_scripted(
             session.resume(session_id)
             sid = session_id
         else:
-            sid = session.start(questions)
+            sid = session.start(questions, options)
         pending = session.pending(sid)
         remaining = iter(answers)
         while isinstance(pending, PendingPrompt):
@@ -419,6 +462,10 @@ def render_grade(g: GradeFeedback, show_follow_up: bool = True) -> str:
     return "\n".join(lines)
 
 
+def _tags(topic: str, style: str, difficulty: str | None, sep: str = " / ") -> str:
+    return sep.join(x for x in (topic, style, difficulty) if x)
+
+
 def render_prompt(p: PendingPrompt) -> str:
     lines = []
     # A grade is shown once: before its follow-up question if it has one, otherwise before
@@ -431,7 +478,7 @@ def render_prompt(p: PendingPrompt) -> str:
         if p.kind == "follow_up"
         else f"question {p.question_index}/{p.questions_target}"
     )
-    lines.append(f"[{p.topic} / {p.style}] {label}")
+    lines.append(f"[{_tags(p.topic, p.style, p.difficulty)}] {label}")
     lines.append(p.prompt)
     return "\n".join(lines)
 
@@ -445,5 +492,6 @@ def render_summary(s: SessionSummary) -> str:
     if s.mean_score is not None:
         lines.append(f"mean score: {s.mean_score:.1f}/5")
     for q in s.questions:
-        lines.append(f"- [{q.topic}/{q.style}] {q.score}/5: {q.prompt}")
+        tags = _tags(q.topic, q.style, q.difficulty, sep="/")
+        lines.append(f"- [{tags}] {q.score}/5: {q.prompt.splitlines()[0] if q.prompt else ''}")
     return "\n".join(lines)

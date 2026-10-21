@@ -68,6 +68,9 @@ class CompareIn(BaseModel):
 
 class SessionIn(BaseModel):
     questions: int = Field(default=3, ge=1, le=10)
+    topics: list[str] = Field(default_factory=list)
+    styles: list[str] = Field(default_factory=list)
+    difficulty: str = "auto"
 
 
 class AnswerIn(BaseModel):
@@ -481,12 +484,17 @@ def create_app(
     @app.post("/api/screener/sessions", status_code=202)
     async def api_new_session(body: SessionIn, request: Request, response: Response):
         from ..screener.progress import ProgressStore
+        from ..screener.session import ScreenerError, session_options
 
+        try:
+            options = session_options(body.topics, body.styles, body.difficulty)
+        except ScreenerError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         sid, new = session_of(request)
         session_id = uuid.uuid4().hex
         store = ProgressStore(settings.progress_db)
         try:
-            store.start_session(session_id, body.questions)
+            store.start_session(session_id, body.questions, options)
         finally:
             store.close()
         job = screener_job(sid, session_id, "start")

@@ -1,7 +1,10 @@
 """Hybrid retrieval: dense + BM25-style sparse, fused with reciprocal rank fusion.
 
 Every engine retrieves through `Retriever.search`, so engine comparisons measure
-orchestration, not data access.
+orchestration, not data access. Three optional hooks change what a search does without
+touching any engine: a `SourceRouter` picks which sources to search, a `QueryTransform`
+turns the question into one or more search queries (fused with RRF), and a `Reranker`
+reorders each query's candidates. None is set by default.
 """
 
 from __future__ import annotations
@@ -37,6 +40,51 @@ class Reranker(Protocol):
     def rerank(self, query: str, candidates: list[RetrievedChunk]) -> list[RetrievedChunk]: ...
 
 
+class QueryTransform(Protocol):
+    """Extension point: turn the question into the search queries actually run (a rewrite,
+    a hypothetical answer for HyDE, several sub-queries). Returning one query replaces the
+    question; returning several runs each and fuses their rankings with RRF."""
+
+    def transform(self, query: str) -> list[str]: ...
+
+
+class SourceRouter(Protocol):
+    """Extension point: pick the corpus sources a question should be searched in. Return
+    None (or an empty list) to search everything."""
+
+    def route(self, query: str) -> list[str] | None: ...
+
+
+Sources = str | list[str] | None
+
+
+def source_filter(source: Sources) -> models.Filter | None:
+    """A payload filter on the chunk's `source` field: one name, any of several, or none."""
+    if not source:
+        return None
+    if isinstance(source, str):
+        match: models.MatchValue | models.MatchAny = models.MatchValue(value=source)
+    else:
+        match = models.MatchAny(any=list(source))
+    return models.Filter(must=[models.FieldCondition(key="source", match=match)])
+
+
+def fuse_results(rankings: list[list[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
+    """RRF over several ranked hit lists (one per query), top k, re-ranked from 1. A chunk
+    keeps its best dense score across the lists, since the refusal floor reads it."""
+    by_id: dict[str, RetrievedChunk] = {}
+    for hits in rankings:
+        for h in hits:
+            seen = by_id.get(h.chunk.id)
+            if seen is None or (h.dense_score or 0.0) > (seen.dense_score or 0.0):
+                by_id[h.chunk.id] = h
+    fused = rrf_fuse({str(i): [h.chunk.id for h in hits] for i, hits in enumerate(rankings)})
+    out = []
+    for rank, (cid, score) in enumerate(fused[:k], start=1):
+        out.append(by_id[cid].model_copy(update={"score": score, "rank": rank}))
+    return out
+
+
 class Retriever:
     def __init__(
         self,
@@ -46,6 +94,8 @@ class Retriever:
         top_k: int = 5,
         fetch_k: int = 20,
         reranker: Reranker | None = None,
+        query_transform: QueryTransform | None = None,
+        router: SourceRouter | None = None,
     ) -> None:
         self.store = store
         self.dense = dense
@@ -53,15 +103,33 @@ class Retriever:
         self.top_k = top_k
         self.fetch_k = fetch_k
         self.reranker = reranker
+        self.query_transform = query_transform
+        self.router = router
         self._checked = False
         self._dim_checked = False
 
     def search(
-        self, query: str, k: int | None = None, source: str | None = None
+        self, query: str, k: int | None = None, source: Sources = None
     ) -> list[RetrievedChunk]:
+        """Top-k chunks for `query`. `source` limits the search to one source or a list of
+        them; without it, the router (when set) decides."""
         k = k or self.top_k
-        with tracing.span("retrieval", query_chars=len(query), k=k, source=source) as span:
-            hits = self._search(query, k, source)
+        if not source and self.router is not None:
+            source = self.router.route(query) or None
+        queries = [query]
+        if self.query_transform is not None:
+            queries = [q for q in self.query_transform.transform(query) if q.strip()] or [query]
+        with tracing.span(
+            "retrieval",
+            query_chars=len(query),
+            k=k,
+            source=source if isinstance(source, str) or source is None else ",".join(source),
+            queries=len(queries),
+        ) as span:
+            if len(queries) == 1:
+                hits = self._search(queries[0], k, source)
+            else:
+                hits = fuse_results([self._search(q, k, source) for q in queries], k)
             tracing.set_attributes(
                 span,
                 hits=len(hits),
@@ -70,18 +138,12 @@ class Retriever:
             )
             return hits
 
-    def _search(self, query: str, k: int, source: str | None) -> list[RetrievedChunk]:
+    def _search(self, query: str, k: int, source: Sources) -> list[RetrievedChunk]:
         if not self._checked:
             self.store.check_embedder(self.dense.name)
             self._checked = True
         started = time.perf_counter()
-        flt = (
-            models.Filter(
-                must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))]
-            )
-            if source
-            else None
-        )
+        flt = source_filter(source)
         qvec = self.dense.embed_query(query)
         if not self._dim_checked:
             self.store.check_dim(len(qvec))
@@ -125,6 +187,7 @@ class Retriever:
             "retrieval",
             query=query,
             k=k,
+            source=source,
             hits=len(results),
             top=[r.chunk.id for r in results],
             top_dense=max(dense_score.values(), default=0.0),

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from .. import metering
 from ..guardrails.policy import REFUSAL_BLOCKED, Decision, Guardrails
 from ..logs import get_logger, log_event
-from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, Usage
+from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, ToolCall, Usage
 from ..text import tidy_fences
 
 log = get_logger("engine")
@@ -80,6 +80,7 @@ class RunState:
     verdicts: list[GuardVerdict] = field(default_factory=list)
     trace: list[str] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
+    tool_log: list[ToolCall] = field(default_factory=list)
     retrieved: list[RetrievedChunk] = field(default_factory=list)
     # The retriever's own ranking for the first search, before merging or grading: what the
     # eval's hit@k/MRR score, so every engine is measured the same way.
@@ -96,6 +97,21 @@ class RunState:
         self.trace.append(name)
         # Live progress for anything watching the log (the web app streams these).
         log_event(log, "engine.step", level=logging.DEBUG, engine=self.engine, step=name)
+
+    def record_tool_call(
+        self,
+        tool: str,
+        args: dict,
+        status: str = "ok",
+        hits: int = 0,
+        reason: str = "",
+        by: str = "model",
+    ) -> None:
+        """Note one tool call for the result's `tool_log` (what was asked for, and whether
+        the tool ran it). Counting stays on `usage.tool_calls`."""
+        self.tool_log.append(
+            ToolCall(tool=tool, args=args, status=status, hits=hits, reason=reason, by=by)
+        )
 
     # -- input --------------------------------------------------------------------------
 
@@ -171,6 +187,7 @@ class RunState:
             first_retrieval=self.first_retrieval,
             verdicts=self.verdicts,
             usage=self.usage,
+            tool_log=self.tool_log,
             error=error,
             trace=self.trace,
         )

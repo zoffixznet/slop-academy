@@ -27,6 +27,11 @@ able to answer about it after reading the page and the code it points at.
 - [Tracing with OpenTelemetry](tracing.md): spans from every engine, the retriever and the
   guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
   and how to read a trace to see where time and tokens go.
+- [Reading the source](reading-the-source/README.md): ordered reading lists into the
+  installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and
+  LiteLLM packages, with what to look for and questions to answer after reading.
+- [Concepts map](concepts-map.md): job-description terms mapped to the concept, where it
+  lives in this repository, and the lab or reading guide that goes further.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe.

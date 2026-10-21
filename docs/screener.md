@@ -1,0 +1,142 @@
+# The mock screener
+
+`slop screener` (and the Screener screen in the web app) runs a practice interview: it picks a
+topic and a question style, retrieves material for the topic, writes a question with a rubric
+grounded in that material, grades your typed answer against the rubric, and records the score.
+This page explains what it asks, how each kind of question is graded, and how difficulty
+adapts to your answers.
+
+## Topics
+
+| Topic | What it covers | Code-reading questions usually come from |
+|---|---|---|
+| `langchain` | LCEL runnables, prompts, chat models, `with_structured_output`, `create_agent` | `src/slop_academy/engines/chain.py`, `src/slop_academy/engines/lc_agent.py` |
+| `langgraph` | `StateGraph`, conditional edges, `interrupt()`, checkpointers | `src/slop_academy/engines/langgraph_rag.py`, `src/slop_academy/screener/graph.py` |
+| `pydantic-ai` | agents, tools, dependency injection, output validators | `src/slop_academy/engines/pydantic_ai.py` |
+| `adk` | Google ADK agents, callbacks, tools, Workflow graphs | `src/slop_academy/engines/adk/` |
+| `rag` | chunking, hybrid search, reciprocal rank fusion, vector stores | `src/slop_academy/store/retriever.py`, `src/slop_academy/corpus/chunk.py` |
+| `evals` | golden sets, LLM-as-judge, retrieval metrics | `src/slop_academy/evals/` |
+| `structured-output` | schemas, validation retries, grounded citations | `src/slop_academy/citations.py`, the engines' retry loops |
+| `guardrails` | prompt injection, PII redaction, canary tokens, output checks | `src/slop_academy/guardrails/` |
+| `tracing` | OpenTelemetry spans, OpenInference, Phoenix, reading a trace | `src/slop_academy/tracing.py` |
+| `vram` | VRAM budgets, KV cache, `num_ctx`, quantization, offload | `src/slop_academy/vram.py` |
+| `mcp` | Model Context Protocol servers, clients, tools, transports | (none: no code-reading questions) |
+| `multi-agent` | supervisors, subagents, handoffs, fan-out | (none) |
+| `agent-memory` | short-term state, long-term stores, checkpointers | `src/slop_academy/screener/graph.py` |
+| `streaming` | token and event streams, server-sent events | `src/slop_academy/engines/base.py`, `src/slop_academy/web/app.py` |
+| `production` | timeouts, retries, error handling, token and cost tracking | `src/slop_academy/llm.py`, `src/slop_academy/web/jobs.py` |
+| `judge-statistics` | sample sizes, bootstrap intervals, paired comparisons | `src/slop_academy/evals/stats.py` |
+
+The topic bank lives in `src/slop_academy/screener/topics.py`. Each topic has a retrieval
+query for documentation questions and, where the repository has its own implementation, a
+second query made of identifiers for code-reading questions. Topics you have never been asked,
+and topics with a low mean score, come up more often.
+
+## Question styles
+
+Each style has its own instructions for writing the question, for what its 3 to 5 rubric points
+should name, and for how the grader judges an answer. They live in
+`src/slop_academy/screener/styles.py`.
+
+### recruiter
+
+A conversational "tell me about a time you used..." question.
+
+- **Rubric:** the specific mechanism used, why it was chosen, one trade-off or limitation, how
+  the result was checked.
+- **Grading:** concreteness (a real, specific example rather than marketing language), correct
+  terminology, awareness of trade-offs. Skipping implementation detail is not penalized.
+
+### technical
+
+A direct question about how the technology works.
+
+- **Rubric:** the facts a correct answer states: API or concept names, behavior, key
+  conditions or defaults.
+- **Grading:** correctness against the documentation. A wrong API name, wrong behavior or a
+  missing key mechanism lowers the score.
+
+### debugging
+
+A short scenario of a misbehaving system with one piece of evidence (a log line, an error, a
+trace with span names and timings, a metric that moved), then "what went wrong, and how would
+you confirm and fix it?"
+
+- **Rubric:** the root cause, the evidence that points to it, the fix, how to verify the fix.
+- **Grading:** the answer has to reason from the evidence given. A different cause that is
+  also consistent with the evidence, with a way to tell the two apart, earns most of the
+  credit. A list of guesses without reasoning earns little.
+- **How to answer:** name the most likely cause first and the clue that points to it, then the
+  fix, then the check (a test, a metric, a trace to compare) that proves it worked.
+
+### design
+
+"Design Y under these constraints", with two or three explicit constraints (a VRAM or memory
+budget, a latency target, a cost limit, an offline requirement, an accuracy bar).
+
+- **Rubric:** the core components, how each constraint is met, the main trade-off accepted,
+  how the design would be measured.
+- **Grading:** judged against the stated constraints; ignoring or violating one loses most of
+  the credit for it. There is no single right design: a different design that meets the
+  constraints and names its trade-offs gets full credit.
+- **How to answer:** restate the constraints, sketch the components, go through the
+  constraints one by one, name what you gave up, and say what you would measure.
+
+### code-reading
+
+A question about a real function or class in this repository: what it does in a specific
+case, why a branch is there, what happens on an edge case, what would break if it changed.
+
+- **Grounding:** the question is written from the repository's own Python source, retrieved
+  through the `repo` corpus source (chunked per function and class with line ranges). The
+  question ends with a `Code:` line giving the file, line range and qualified name, so you can
+  open the code. It needs the repository ingested (`slop ingest` indexes it by default); when
+  no code is indexed for the topic, the question falls back to a technical one.
+- **Rubric:** the behaviors of that code a correct answer describes: control flow, the values
+  or conditions that matter, the edge case asked about.
+- **Grading:** against the code, not general knowledge. Describing behavior the code does not
+  have, or missing the branch the question asks about, lowers the score.
+
+## Difficulty
+
+Every question is asked at one of three levels, and the grader is told which:
+
+| Level | Question | What a 5 needs |
+|---|---|---|
+| `basic` | one core concept a newcomer must know | a short, correct answer covering the core idea |
+| `intermediate` | how two parts interact, or one trade-off | the mechanism and at least one trade-off or interaction |
+| `advanced` | failure modes, edge cases, behavior under load or error | precise mechanisms, the edge case and the reasoning; a correct but surface-level answer scores 3 at most |
+
+By default (`--difficulty auto`) each topic has its own level, which starts at `intermediate`
+and moves with your answers:
+
+- two answers in a row scoring 4 or 5, at the topic's level or above, move it up one level;
+- two answers in a row scoring 0 or 1, at the topic's level or below, move it down one level;
+- a score of 2 or 3 resets both streaks, so one lucky or unlucky answer never moves the level.
+
+`slop progress` shows each topic's current level next to its scores, and a second table with
+attempts and mean score per question style. `slop progress --json` has the same data under
+`levels` and `styles`.
+
+## Choosing what to practice
+
+```bash
+slop screener                                        # everything, weighted toward weak spots
+slop screener --style debugging --style design       # only these styles
+slop screener --topic tracing --topic vram -q 5      # only these topics
+slop screener --style code-reading --difficulty advanced
+slop screener -q 2 --answers-file answers.txt --json # scripted answers, separated by ---
+```
+
+Within a session, the style changes from one question to the next (styles you have answered
+less often, or less well, come up more). A session's restrictions are saved with it, so
+`slop screener --resume ID` keeps them. The web API takes the same options when starting a
+session: `POST /api/screener/sessions` with `{"questions": 3, "topics": [...], "styles":
+[...], "difficulty": "auto"}`.
+
+## Older sessions and progress data
+
+Progress databases and saved sessions from before question styles and difficulty existed keep
+working. The progress database gains its new columns the first time it is opened. Answers with
+no recorded difficulty count as `intermediate` when the topic levels are worked out, and
+sessions saved without restrictions draw from every topic and style when resumed.

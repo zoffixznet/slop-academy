@@ -9,12 +9,21 @@ Read the matching [field guide](../field-guide/README.md) page first if you have
 explains the concept and how the unmodified code already uses it, which is the starting point
 for every lab below.
 
+To see how a framework behaves underneath the extension point, the [source reading
+guides](../field-guide/reading-the-source/README.md) walk through its installed code, and the
+[concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
+term.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)
 4. [Calibrate the LLM judge against your own hand labels](04-calibrate-the-judge.md)
 5. [Add a model-based safety classifier and red-team cases](05-model-based-safety-classifier.md)
+   Measure against `evals/datasets/redteam-v2.yaml` too: its dataset card lists the encoded,
+   multilingual, poisoned-context and false-positive cases the current heuristics miss.
 6. [Defend against indirect injection from a poisoned doc](06-indirect-injection-defense.md)
+   Measure against `evals/datasets/redteam-v2.yaml` too: its dataset card lists the encoded,
+   multilingual, poisoned-context and false-positive cases the current heuristics miss.
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](07-adk-workflow-screener.md)
 8. [Use traces to find and fix a real inefficiency](08-opentelemetry-tracing.md)
 9. [Token streaming, a token budget and an OpenAI-compatible endpoint](09-fastapi-streaming.md)
@@ -29,3 +38,9 @@ for every lab below.
 18. [Production concerns: async, rate limits, retries, timeouts and cost](18-production-concerns.md)
 19. [Judge statistics: sample sizes, pairwise scoring and agreement with hand labels](19-judge-statistics.md)
 20. [Dependency refresh: bump the framework pins and fix what breaks](20-dependency-refresh.md)
+21. [Structured-output modes compared: native, tool and prompted](21-structured-output-modes.md)
+22. [Judge bias audit: verbosity, position and self-preference](22-judge-bias-audit.md)
+23. [Query rewriting, HyDE and multi-query retrieval on multi-hop questions](23-query-rewriting-hyde-multi-query.md)
+24. [Metadata-filtered retrieval and source routing](24-metadata-filters-and-source-routing.md)
+25. [Long context versus RAG inside an 8K window](25-long-context-versus-rag.md)
+26. [Tool-calling reliability across models](26-tool-calling-reliability.md)

@@ -37,9 +37,9 @@ COST_COLUMNS = [
     ("mean_llm_calls", "LLM calls", "down"),
     ("errored", "errors", "down"),
 ]
-LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"}
+LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} | {"mean_retries"}
 # Metrics kept out of the baseline: they depend on the hardware, not the code.
-COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls")
+COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retries")
 # Only used for a baseline recorded without per-case values and a run without intervals.
 REGRESSION_TOLERANCE = 0.10
 # The baseline stores every per-case value of these so the check can pair them.
@@ -199,7 +199,7 @@ def per_case_values(result: dict[str, Any], metric: str) -> dict[str, float]:
             out[row["id"]] = float(row["scores"][metric])
         elif metric in row.get("assertions", {}):
             out[row["id"]] = 1.0 if row["assertions"][metric] else 0.0
-        elif metric in ("mean_latency_s", "mean_llm_calls", "mean_tool_calls"):
+        elif metric in COST_KEYS:
             field = metric.removeprefix("mean_")
             if row.get("status") != "crashed" and row.get(field) is not None:
                 out[row["id"]] = float(row[field])
@@ -352,7 +352,12 @@ def diff_results(
         kwargs["resamples"] = resamples
     if seed is not None:
         kwargs["seed"] = seed
-    keys = sorted(set(metric_keys(a)) | set(metric_keys(b)) | {"mean_latency_s", "mean_llm_calls"})
+    keys = sorted(
+        set(metric_keys(a))
+        | set(metric_keys(b))
+        | {"mean_latency_s", "mean_llm_calls"}
+        | ({"mean_retries"} & set(a["summary"]) & set(b["summary"]))
+    )
     metrics = []
     for key in keys:
         va, vb = per_case_values(a, key), per_case_values(b, key)

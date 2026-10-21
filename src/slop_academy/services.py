@@ -88,12 +88,14 @@ def compare_question(
 
 
 def progress_overview(settings: Settings) -> dict[str, Any]:
-    """Per-topic stats (None for topics never asked), the three weakest topics, and a
-    per-session trend."""
+    """Per-topic stats (None for topics never asked), each topic's difficulty level, per-style
+    stats, the three weakest topics, and a per-session trend."""
     from .screener import progress
+    from .screener.styles import STYLE_NAMES
     from .screener.topics import TOPICS
 
     stats = progress.topic_stats(settings.progress_db)
+    by_style = progress.style_stats(settings.progress_db)
     names = [t.name for t in TOPICS]
     # The same weighting the screener's topic picker uses, so "picked more often" holds.
     weak = sorted(names, key=lambda n: -progress.topic_weight(stats.get(n)))[:3]
@@ -103,6 +105,15 @@ def progress_overview(settings: Settings) -> dict[str, Any]:
     ]
     return {
         "topics": {n: (stats[n].__dict__ if n in stats else None) for n in names},
+        "levels": {n: (stats[n].level if n in stats else progress.DEFAULT_LEVEL) for n in names},
+        "styles": {
+            n: (
+                {k: v for k, v in by_style[n].__dict__.items() if k != "level"}
+                if n in by_style
+                else None
+            )
+            for n in STYLE_NAMES
+        },
         "weak_spots": weak,
         "trend": trend,
     }

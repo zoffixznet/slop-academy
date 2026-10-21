@@ -205,3 +205,30 @@ def test_stream_stops_on_a_denylisted_phrase(runtime):
     tokens = [t for e, t in events if e == "token"]
     assert "".join(tokens) == clean["answer"] and len(tokens) > 2
     assert events[-1][1].status == "answered"
+
+
+def test_a_non_streaming_structured_method_yields_the_answer_in_one_piece(runtime):
+    from slop_academy.engines.chain import ChainEngine
+
+    class ToolCalling(ChainEngine):
+        name = "chain-tools"
+        structured_method = "function_calling"
+
+    c = top_chunk(runtime)
+    model = FakeStructuredChat(responses=[ai(answer_json(c, text="All at once."))])
+    events = list(ToolCalling(runtime, model=model).stream(Q))
+    assert [e for e, _ in events] == ["token", "result"]
+    assert events[0][1] == "All at once." and events[1][1].status == "answered"
+
+
+def test_a_non_streaming_structured_method_still_runs_the_partial_checks(runtime):
+    from slop_academy.engines.chain import ChainEngine
+
+    class ToolCalling(ChainEngine):
+        name = "chain-tools"
+        structured_method = "function_calling"
+
+    c = top_chunk(runtime)
+    leak = answer_json(c, text=f"The code is {runtime.guardrails.canary}.")
+    events = list(ToolCalling(runtime, model=FakeStructuredChat(responses=[ai(leak)])).stream(Q))
+    assert [e for e, _ in events] == ["result"] and events[0][1].status == "blocked"

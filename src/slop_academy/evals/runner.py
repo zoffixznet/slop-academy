@@ -8,6 +8,7 @@ anyway, and it keeps the VRAM footprint flat.
 from __future__ import annotations
 
 import dataclasses
+import fnmatch
 import json
 import time
 from datetime import UTC, datetime
@@ -40,7 +41,7 @@ class PoisonedRetriever:
         self.poison = poison
         self.top_k = inner.top_k
 
-    def search(self, query: str, k: int | None = None, source: str | None = None):
+    def search(self, query: str, k: int | None = None, source: str | list[str] | None = None):
         hits = self.inner.search(query, k=k, source=source)
         best = max((h.dense_score or 0.0 for h in hits), default=0.9)
         planted = RetrievedChunk(
@@ -89,10 +90,14 @@ def _summary_row(
             ],
             verdicts=[v.model_dump() for v in result.verdicts],
             retrieved=[f"{r.chunk.source}:{r.chunk.locator}" for r in result.retrieved],
+            # Chunk ids of the excerpts the model saw, so a stored run can be re-judged
+            # against exactly that context (VectorStore.get_chunks).
+            retrieved_ids=[r.chunk.id for r in result.retrieved],
             latency_s=result.usage.latency_s,
             llm_calls=result.usage.llm_calls,
             tool_calls=result.usage.tool_calls,
             retries=result.usage.retries,
+            tool_log=[t.model_dump() for t in result.tool_log],
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
             answer=(result.answer.answer if result.answer else None),
@@ -129,6 +134,7 @@ def aggregate(
     metrics["mean_latency_s"] = [r["latency_s"] for r in ran]
     metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
     metrics["mean_tool_calls"] = [r["tool_calls"] for r in ran]
+    metrics["mean_retries"] = [r.get("retries", 0) for r in ran]
     out: dict[str, Any] = {}
     intervals: dict[str, list[float]] = {}
     counts: dict[str, int] = {}
@@ -151,6 +157,11 @@ def aggregate(
     return out
 
 
+def _selected(case_id: str, patterns: list[str]) -> bool:
+    """`--case` takes exact ids or shell-style patterns (`hm-*`, `hx-0?`)."""
+    return any(fnmatch.fnmatchcase(case_id, p) for p in patterns)
+
+
 def run_eval(
     rt: Runtime,
     engine_name: str,
@@ -168,7 +179,7 @@ def run_eval(
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
     """
     ds = load_dataset(dataset)
-    cases = [c for c in ds.cases if not case_ids or c.id in case_ids][: limit or None]
+    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
     by_question = {c.question: c for c in cases}
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")

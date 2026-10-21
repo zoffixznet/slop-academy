@@ -68,7 +68,9 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         run.usage.tool_calls += 1
         run.step("search_docs")
         hit_ids = {h.chunk.id for h in hits}
-        return {"context": format_context([r for r in kept if r.chunk.id in hit_ids])}
+        returned = [r for r in kept if r.chunk.id in hit_ids]
+        run.record_tool_call("search_docs", {"query": query}, hits=len(returned))
+        return {"context": format_context(returned)}
 
     def before_model_callback(
         callback_context: Context, llm_request: LlmRequest
@@ -111,6 +113,17 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         )
         if not blocked:
             return None
+        reason = (
+            length_verdict.reason
+            if length_verdict.status == "block"
+            else (injection_verdict.reason if injection_verdict else "")
+        )
+        run.record_tool_call(
+            getattr(tool, "name", "search_docs"),
+            args if isinstance(args, dict) else {},
+            "rejected",
+            reason=reason,
+        )
         run.step("tool_guard_blocked")
         return {"context": "(search rejected: the query is empty, too long, or looks unsafe)"}
 

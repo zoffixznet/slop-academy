@@ -476,6 +476,8 @@ def _read_answers(path: Path) -> list[str]:
         "slop screener --list",
         "slop screener --resume SESSION_ID",
         "slop screener -q 2 --answers-file answers.txt --json",
+        "slop screener --style debugging --style design --difficulty advanced",
+        "slop screener --topic tracing --topic vram --style code-reading",
     )
 )
 def screener(
@@ -489,10 +491,33 @@ def screener(
         Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
     ] = None,
     list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
+    topic: Annotated[
+        list[str] | None,
+        typer.Option("--topic", "-t", help="Only these topics (repeatable). Default: all."),
+    ] = None,
+    style: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--style",
+            "-s",
+            help="Only these question styles (repeatable): recruiter, technical, debugging, "
+            "design, code-reading. Default: all.",
+        ),
+    ] = None,
+    difficulty: Annotated[
+        str,
+        typer.Option(
+            "--difficulty",
+            "-d",
+            help="basic, intermediate or advanced; auto follows each topic's level.",
+        ),
+    ] = "auto",
     as_json: JsonOpt = False,
 ) -> None:
     """Mock screener: questions weighted toward your weak topics, graded against the docs.
 
+    Question styles: recruiter, technical, debugging (a symptom or trace, find the cause),
+    design (under stated constraints) and code-reading (a function in this repository).
     Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume ID`.
     """
     from dataclasses import asdict
@@ -504,6 +529,7 @@ def screener(
         render_prompt,
         render_summary,
         run_interactive,
+        session_options,
     )
 
     def plain(text: str) -> None:
@@ -520,6 +546,7 @@ def screener(
         console.print(table)
         return
 
+    options = session_options(topic, style, difficulty)
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()
@@ -530,6 +557,7 @@ def screener(
                 questions,
                 input_fn=lambda prompt: console.input(f"[bold]{prompt}[/]"),
                 output_fn=plain,
+                options=options,
             )
             if outcome.paused:
                 err.print(
@@ -544,7 +572,7 @@ def screener(
                 session.resume(resume)
                 sid = resume
             else:
-                sid = session.start(questions)
+                sid = session.start(questions, options)
             pending = session.pending(sid)
             for text in answers:
                 if not isinstance(pending, PendingPrompt):
@@ -585,15 +613,22 @@ def progress(as_json: JsonOpt = False) -> None:
     if as_json:
         print(json.dumps(overview, default=str))
         return
-    table = Table("topic", "attempts", "mean score", "last score")
-    for name, r in overview["topics"].items():
+
+    def row(r: dict | None) -> list[str]:
         if r is None:
-            table.add_row(name, "0", "-", "-")
-        else:
-            mean = f"{r['mean_score']:.1f}" if r["mean_score"] is not None else "-"
-            last = r["last_score"]
-            table.add_row(name, str(r["attempts"]), mean, str(last if last is not None else "-"))
+            return ["0", "-", "-"]
+        mean = f"{r['mean_score']:.1f}" if r["mean_score"] is not None else "-"
+        last = r["last_score"]
+        return [str(r["attempts"]), mean, str(last if last is not None else "-")]
+
+    table = Table("topic", "level", "attempts", "mean score", "last score")
+    for name, r in overview["topics"].items():
+        table.add_row(name, overview["levels"][name], *row(r))
     console.print(table)
+    styles = Table("question style", "attempts", "mean score", "last score")
+    for name, r in overview["styles"].items():
+        styles.add_row(name, *row(r))
+    console.print(styles)
     console.print(
         f"weak spots: {', '.join(overview['weak_spots'])} (the screener picks these more often)"
     )
@@ -676,7 +711,10 @@ def eval_run(
         str, typer.Option("--dataset", "-d", help="golden, redteam or a path.")
     ] = "golden",
     limit: LimitOpt = None,
-    case: Annotated[list[str] | None, typer.Option("--case", help="Only these case ids.")] = None,
+    case: Annotated[
+        list[str] | None,
+        typer.Option("--case", help="Only these case ids (repeatable; globs like 'hm-*' work)."),
+    ] = None,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
     ] = True,

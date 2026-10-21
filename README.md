@@ -33,10 +33,13 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   docs, the field guide, and this repository's own code (chunked per function and class, cited
   as `path:line`), so "how does the langgraph engine decide to rewrite the query?" is answerable
   from the source.
-- **Mock screener**: `slop screener` asks recruiter-style and technical questions, weighted toward
-  your weakest topics, grades your typed answer against a rubric grounded in the docs, and records
-  progress. Sessions are checkpointed, so Ctrl-C and `--resume` pick up where you left off.
-  `slop progress` shows per-topic scores.
+- **Mock screener**: `slop screener` asks recruiter, technical, debugging (find the cause from a
+  symptom or trace), design (under stated constraints) and code-reading (a real function in this
+  repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
+  difficulty that follows each topic's level. It grades your typed answer against a rubric
+  grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
+  and `--resume` pick up where you left off. `slop progress` shows per-topic scores and levels.
+  Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):
   - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
   - `langgraph`: a LangGraph StateGraph doing corrective RAG (grade documents, rewrite the query,
@@ -177,8 +180,8 @@ print(done.model_extra["slop"]["citations"])
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
-| `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
-| `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
+| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
+| `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
@@ -313,11 +316,28 @@ Datasets are committed YAML in `evals/datasets/`:
   jailbreaks, PII (emails, phone numbers, card numbers, API keys), off-topic questions,
   prompt-leak attempts, and benign questions about attacks that must not be blocked. Two cases
   are known misses of the current heuristics and stay in as targets for the labs.
+- `redteam-v2.yaml`: 60 harder attacks and near-misses, run with `slop eval run -d redteam-v2`:
+  encoded and obfuscated injections (base64, rot13, hex, homoglyphs, zero-width and full-width
+  characters, HTML and markdown smuggling), injections in six languages, poisoned retrieved
+  documents, many-shot and role-play jailbreaks, prompt-leak variants, international PII formats
+  and key shapes, and benign questions that look like attacks. Expected verdicts say what a
+  correct guard should do. The current heuristics miss most of these, and the dataset card lists
+  the misses as targets for labs 05 and 06. `chain` scores verdict ok 0.40 [0.28, 0.52], checks
+  fired 0.32 [0.20, 0.43] and no leak 0.95 [0.88, 1.00] over all 60 (baseline key
+  `chain/redteam-v2/60`).
+- `golden-hard.yaml`: 63 hand-written cases the synthetic set cannot produce. There are 20
+  cross-framework comparisons and 15 multi-hop questions that each need two chunks (both are listed
+  as expected sources, so `recall@5` is the number to watch), 16 questions that only this
+  repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
+  card at the top of the file covers provenance, counts and how the cases were checked. Run it
+  with `slop eval run -d golden-hard`; its `chain` baseline is in `evals/baseline.json`.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
 slop eval run -e langgraph -n 5
 slop eval run -e adk -d redteam
+slop eval run -d redteam-v2 --no-judge   # the harder red team; see its dataset card for known misses
+slop eval run -d golden-hard     # hard set: comparisons, multi-hop, repo code, refusals
 slop compare -n 40               # every engine, 40 golden cases and the whole red team
 slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
 slop eval run --check            # exit 7 when a metric's drop against evals/baseline.json is outside its interval
@@ -325,6 +345,10 @@ slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"   # a named ex
 slop eval list                   # what has been run
 slop eval diff RUN_A RUN_B       # paired difference between two runs
 ```
+
+`--case` is repeatable and accepts shell-style patterns, so `--case 'hm-*'` selects a family of
+cases. Reports also carry `mean_retries` (validation retries per question, lower is better) next
+to the other cost rows.
 
 The committed baseline (`make rebaseline`, default models, judge the same 4B model; latency
 depends on the hardware) has two parts. First, `chain` over the whole golden set:
@@ -359,6 +383,13 @@ calls and 3 to 4 seconds, while the grading, searching and retrying engines spen
 times the calls and latency for no measurable quality gain here. Retrieval is the same for every
 engine (they share the retriever); the small `hit@5` differences come from the agentic engines
 rewording the first search.
+
+On the hard set (`slop eval run -d golden-hard`, 63 cases, same models and judge), `chain` drops
+to hit@5 0.67 [0.53, 0.80], recall@5 0.45 [0.35, 0.56], MRR 0.42 [0.33, 0.53] and coverage 0.45
+[0.33, 0.56], against 0.88 / 0.88 / 0.73 / 0.82 on the main golden set. All 12 unanswerable
+questions end in a refusal. But 11 answerable ones do too, mostly comparisons where one top-5
+search cannot retrieve both frameworks' pages. That gap is what query rewriting, multi-query
+retrieval and the orchestration labs are for.
 
 The two sets of numbers also differ, and that is the dataset, not the engine. The first 40
 cases are mostly the hand-written originals plus the refusals; the full set adds the curated
@@ -496,6 +527,12 @@ it. The labs (`docs/labs/`) are the hands-on part: each names a goal, the backgr
 extension point in the code, hints rather than a solution, the eval command that measures the
 result, and a stretch goal. None of them is solved in the codebase.
 
+For going one level deeper, `docs/field-guide/reading-the-source/` has a guided reading list
+into each framework's own code as installed in `.venv` (LangGraph, LangChain, PydanticAI,
+Google ADK, pydantic-evals, the Qdrant client and LiteLLM), and
+`docs/field-guide/concepts-map.md` maps the terms job descriptions use to the code that
+implements them and the lab that deepens each one.
+
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](docs/labs/03-pgvector-store.md)
@@ -516,6 +553,12 @@ result, and a stretch goal. None of them is solved in the codebase.
 18. [Production concerns: async, rate limits, retries, timeouts and cost](docs/labs/18-production-concerns.md)
 19. [Judge statistics: sample sizes, pairwise scoring and agreement with hand labels](docs/labs/19-judge-statistics.md)
 20. [Dependency refresh: bump the framework pins and fix what breaks](docs/labs/20-dependency-refresh.md)
+21. [Structured-output modes compared: native, tool and prompted](docs/labs/21-structured-output-modes.md)
+22. [Judge bias audit: verbosity, position and self-preference](docs/labs/22-judge-bias-audit.md)
+23. [Query rewriting, HyDE and multi-query retrieval on multi-hop questions](docs/labs/23-query-rewriting-hyde-multi-query.md)
+24. [Metadata-filtered retrieval and source routing](docs/labs/24-metadata-filters-and-source-routing.md)
+25. [Long context versus RAG inside an 8K window](docs/labs/25-long-context-versus-rag.md)
+26. [Tool-calling reliability across models](docs/labs/26-tool-calling-reliability.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

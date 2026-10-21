@@ -26,9 +26,10 @@ gets genuinely exercised.
   node functions (`pick_topic`, `retrieve`, `generate_question`, `ask`, `grade`,
   `follow_up_ask`, `fold_follow_up`, `record`, `summarize`) are a reasonable map of what an
   ADK Workflow's nodes would need to do; only the orchestration primitive changes.
-- `src/slop_academy/screener/topics.py` and `src/slop_academy/screener/progress.py`: the
-  topic bank and SQLite-backed weighted topic choice and score persistence are orchestration-
-  agnostic and can be reused as-is; nothing about `weighted_topic_choice()`,
+- `src/slop_academy/screener/topics.py`, `styles.py` and `progress.py`: the topic bank, the
+  question styles with their prompt text, the difficulty levels, and the SQLite-backed
+  weighted topic and style choice and score persistence are orchestration-agnostic and can be
+  reused as-is; nothing about `weighted_topic_choice()`,
   `topic_stats()`, or `record_answer()` is LangGraph-specific.
 - `src/slop_academy/schemas.py`: `Question` and `Grade`, the structured shapes a
   question-generation node and a grading node need to produce, unchanged.
@@ -66,3 +67,7 @@ for real with `uv run adk web <path to your web package>` and complete a session
 Make the topic-weighting and scoring behavior verifiably identical between the LangGraph and
 ADK versions: seed both with the same session id and scripted answers and diff the resulting
 `slop progress` output.
+
+---
+
+Solution notes: [solutions/07-adk-workflow-screener.md](solutions/07-adk-workflow-screener.md). Open them only after attempting the lab.
