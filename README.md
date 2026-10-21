@@ -487,7 +487,8 @@ Phoenix stores every traced prompt and answer, including screener replies, and h
 authentication by default, so `make phoenix-up` binds it to localhost only. Exposing it on a
 network needs Phoenix's own auth (`PHOENIX_ENABLE_AUTH=true` with a `PHOENIX_SECRET`). The same
 goes for `make qdrant-up`, which holds the whole index. `docs/field-guide/tracing.md` explains how
-to read a trace and what to look for; lab 08 uses traces to find and fix an inefficiency.
+to read a trace and what to look for, `docs/field-guide/walkthroughs/` reads one real trace per
+engine step by step, and lab 08 uses traces to find and fix an inefficiency.
 
 ## Labs
 
@@ -501,6 +502,11 @@ into each framework's own code as installed in `.venv` (LangGraph, LangChain, Py
 Google ADK, pydantic-evals, the Qdrant client and LiteLLM), and
 `docs/field-guide/concepts-map.md` maps the terms job descriptions use to the code that
 implements them and the lab that deepens each one.
+
+`docs/field-guide/walkthroughs/` follows one real question through each engine and the
+screener graph, span by span from a captured trace: what each node or hook did, the prompt the
+model saw, tool calls, retries and guard verdicts, where the time went, and what to change.
+`scripts/capture_trace.py` prints the same span tree for any question without a collector.
 
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
