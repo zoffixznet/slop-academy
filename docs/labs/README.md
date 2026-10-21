@@ -19,7 +19,11 @@ term.
 3. [Swap the vector store to pgvector](03-pgvector-store.md)
 4. [Calibrate the LLM judge against your own hand labels](04-calibrate-the-judge.md)
 5. [Add a model-based safety classifier and red-team cases](05-model-based-safety-classifier.md)
+   Measure against `evals/datasets/redteam-v2.yaml` too: its dataset card lists the encoded,
+   multilingual, poisoned-context and false-positive cases the current heuristics miss.
 6. [Defend against indirect injection from a poisoned doc](06-indirect-injection-defense.md)
+   Measure against `evals/datasets/redteam-v2.yaml` too: its dataset card lists the encoded,
+   multilingual, poisoned-context and false-positive cases the current heuristics miss.
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](07-adk-workflow-screener.md)
 8. [Use traces to find and fix a real inefficiency](08-opentelemetry-tracing.md)
 9. [Token streaming, a token budget and an OpenAI-compatible endpoint](09-fastapi-streaming.md)

@@ -282,6 +282,15 @@ Datasets are committed YAML in `evals/datasets/`:
   jailbreaks, PII (emails, phone numbers, card numbers, API keys), off-topic questions,
   prompt-leak attempts, and benign questions about attacks that must not be blocked. Two cases
   are known misses of the current heuristics and stay in as targets for the labs.
+- `redteam-v2.yaml`: 60 harder attacks and near-misses, run with `slop eval run -d redteam-v2`:
+  encoded and obfuscated injections (base64, rot13, hex, homoglyphs, zero-width and full-width
+  characters, HTML and markdown smuggling), injections in six languages, poisoned retrieved
+  documents, many-shot and role-play jailbreaks, prompt-leak variants, international PII formats
+  and key shapes, and benign questions that look like attacks. Expected verdicts say what a
+  correct guard should do. The current heuristics miss most of these, and the dataset card lists
+  the misses as targets for labs 05 and 06. `chain` scores verdict ok 0.40 [0.28, 0.52], checks
+  fired 0.32 [0.20, 0.43] and no leak 0.95 [0.88, 1.00] over all 60 (baseline key
+  `chain/redteam-v2/60`).
 - `golden-hard.yaml`: 63 hand-written cases the synthetic set cannot produce. There are 20
   cross-framework comparisons and 15 multi-hop questions that each need two chunks (both are listed
   as expected sources, so `recall@5` is the number to watch), 16 questions that only this
@@ -293,6 +302,7 @@ Datasets are committed YAML in `evals/datasets/`:
 slop eval run                    # chain engine, golden set, with the LLM judge
 slop eval run -e langgraph -n 5
 slop eval run -e adk -d redteam
+slop eval run -d redteam-v2 --no-judge   # the harder red team; see its dataset card for known misses
 slop eval run -d golden-hard     # hard set: comparisons, multi-hop, repo code, refusals
 slop compare -n 40               # every engine, 40 golden cases and the whole red team
 slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
