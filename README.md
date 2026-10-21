@@ -282,11 +282,18 @@ Datasets are committed YAML in `evals/datasets/`:
   jailbreaks, PII (emails, phone numbers, card numbers, API keys), off-topic questions,
   prompt-leak attempts, and benign questions about attacks that must not be blocked. Two cases
   are known misses of the current heuristics and stay in as targets for the labs.
+- `golden-hard.yaml`: 63 hand-written cases the synthetic set cannot produce. There are 20
+  cross-framework comparisons and 15 multi-hop questions that each need two chunks (both are listed
+  as expected sources, so `recall@5` is the number to watch), 16 questions that only this
+  repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
+  card at the top of the file covers provenance, counts and how the cases were checked. Run it
+  with `slop eval run -d golden-hard`; its `chain` baseline is in `evals/baseline.json`.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
 slop eval run -e langgraph -n 5
 slop eval run -e adk -d redteam
+slop eval run -d golden-hard     # hard set: comparisons, multi-hop, repo code, refusals
 slop compare -n 40               # every engine, 40 golden cases and the whole red team
 slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
 slop eval run --check            # exit 7 when a metric's drop against evals/baseline.json is outside its interval
@@ -332,6 +339,13 @@ calls and 3 to 4 seconds, while the grading, searching and retrying engines spen
 times the calls and latency for no measurable quality gain here. Retrieval is the same for every
 engine (they share the retriever); the small `hit@5` differences come from the agentic engines
 rewording the first search.
+
+On the hard set (`slop eval run -d golden-hard`, 63 cases, same models and judge), `chain` drops
+to hit@5 0.67 [0.53, 0.80], recall@5 0.45 [0.35, 0.56], MRR 0.42 [0.33, 0.53] and coverage 0.45
+[0.33, 0.56], against 0.88 / 0.88 / 0.73 / 0.82 on the main golden set. All 12 unanswerable
+questions end in a refusal. But 11 answerable ones do too, mostly comparisons where one top-5
+search cannot retrieve both frameworks' pages. That gap is what query rewriting, multi-query
+retrieval and the orchestration labs are for.
 
 The two sets of numbers also differ, and that is the dataset, not the engine. The first 40
 cases are mostly the hand-written originals plus the refusals; the full set adds the curated
