@@ -153,6 +153,9 @@ class Settings(BaseSettings):
     # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
     web_host: str = "127.0.0.1"
     web_port: int = 8420
+    # Extra host names the web app answers to, comma separated (a LAN name or a reverse proxy).
+    # localhost, 127.0.0.1 and web_host are always allowed; any other Host header is refused.
+    web_allowed_hosts: str = ""
     # Upper bound for one queued job (an answer, a comparison, a screener step).
     web_job_timeout_s: float = 900.0
 

@@ -1107,7 +1107,7 @@ def serve(
     ] = None,
     port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
 ) -> None:
-    """Run the web app: study, compare, screener, progress, evals and system screens."""
+    """Run the web app: study, compare, screener, progress, curriculum, evals and system screens."""
     import uvicorn
 
     from .web.app import create_app
@@ -1115,7 +1115,15 @@ def serve(
     s = settings()
     host = host or s.web_host
     port = port or s.web_port
+    if host != s.web_host:
+        s = s.model_copy(update={"web_host": host})
     err.print(f"Slop Academy is running at http://{host}:{port}/ (Ctrl-C stops it)")
+    if host in ("0.0.0.0", "::"):
+        err.print(
+            "listening on every interface: requests are only answered for localhost, 127.0.0.1 "
+            "and the names in SLOP_WEB_ALLOWED_HOSTS",
+            highlight=False,
+        )
     uvicorn.run(create_app(s), host=host, port=port, log_level="warning")
 
 

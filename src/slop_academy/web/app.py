@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import curriculum, services, tracing
 from ..config import Settings, get_settings
@@ -37,6 +38,7 @@ from ..logs import get_logger, setup_logging
 from ..schemas import EngineResult
 from .jobs import FINAL, Job, JobManager, fix_command
 from .render import compare_analysis, highlight, inline_code, verdict_counts
+from .security import OriginCheck, allowed_hosts, safe_next
 
 log = get_logger("web")
 HERE = Path(__file__).parent
@@ -101,6 +103,9 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     app = FastAPI(title="Slop Academy", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.settings = settings
     app.state.jobs = jobs
+    # Last added runs first: unknown Host headers are refused before the origin is looked at.
+    app.add_middleware(OriginCheck)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(
@@ -268,8 +273,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         curriculum.set_status(settings.progress_db, number, status)
         if request.headers.get("hx-request"):
             return HTMLResponse(render("_curriculum.html", c=curriculum.load(settings)))
-        safe = next_url.startswith("/") and not next_url.startswith("//")
-        return RedirectResponse(next_url if safe else f"/curriculum#lab-{number:02d}", 303)
+        return RedirectResponse(safe_next(next_url, f"/curriculum#lab-{number:02d}"), 303)
 
     def doc_page(request: Request, base: Path, rel: str, url: str):
         from .docs import IMAGE_TYPES, render_markdown, resolve
