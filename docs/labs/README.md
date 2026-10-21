@@ -9,6 +9,11 @@ Read the matching [field guide](../field-guide/README.md) page first if you have
 explains the concept and how the unmodified code already uses it, which is the starting point
 for every lab below.
 
+To see how a framework behaves underneath the extension point, the [source reading
+guides](../field-guide/reading-the-source/README.md) walk through its installed code, and the
+[concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
+term.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)

@@ -465,6 +465,12 @@ it. The labs (`docs/labs/`) are the hands-on part: each names a goal, the backgr
 extension point in the code, hints rather than a solution, the eval command that measures the
 result, and a stretch goal. None of them is solved in the codebase.
 
+For going one level deeper, `docs/field-guide/reading-the-source/` has a guided reading list
+into each framework's own code as installed in `.venv` (LangGraph, LangChain, PydanticAI,
+Google ADK, pydantic-evals, the Qdrant client and LiteLLM), and
+`docs/field-guide/concepts-map.md` maps the terms job descriptions use to the code that
+implements them and the lab that deepens each one.
+
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](docs/labs/03-pgvector-store.md)
