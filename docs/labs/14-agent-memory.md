@@ -108,3 +108,7 @@ search": an `InMemoryStore` with an `index` built on the project's embedding mod
 whether the SQLite store supports the same) so `generate_question` can ask "what have I
 already asked that is close to this draft" before it commits, and retry the draft when the
 answer is "this one".
+
+---
+
+Solution notes: [solutions/14-agent-memory.md](solutions/14-agent-memory.md). Open them only after attempting the lab.
