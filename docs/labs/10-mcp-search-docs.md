@@ -59,3 +59,7 @@ tool call.
 Expose a second MCP tool (for example the input guardrail check) alongside `search_docs`, and
 measure whether an agent built entirely on MCP tools scores comparably on the golden eval set
 to the native engines in this codebase.
+
+---
+
+Solution notes: [solutions/10-mcp-search-docs.md](solutions/10-mcp-search-docs.md). Open them only after attempting the lab.
