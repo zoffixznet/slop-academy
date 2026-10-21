@@ -123,9 +123,13 @@ def rrf_fuse(rankings: dict[str, list[str]], k: int = RRF_K) -> list[tuple[str, 
 `RRF_K` is 60, the constant from the original RRF paper. The `Reranker` protocol
 (`rerank(query, candidates) -> candidates`) is a deliberate extension point: `Retriever`
 accepts an optional `reranker` and, when one is set, fetches `fetch_k` candidates instead of
-`top_k` before handing them to it (lab 02 fills this in with a cross-encoder). Every engine
-retrieves through this one `Retriever`, so differences between engines in `slop compare` come
-from orchestration and guardrails, not from different data access.
+`top_k` before handing them to it (lab 02 fills this in with a cross-encoder). Two more hooks
+sit in front of the search: a `SourceRouter` (`route(query)`) picks the sources to filter on
+when the caller did not name one, and a `QueryTransform` (`transform(query)`) turns the
+question into the queries actually run, several of them fused again with RRF. Neither is set
+by default; labs 23 and 24 fill them in. Every engine retrieves through this one `Retriever`,
+so differences between engines in `slop compare` come from orchestration and guardrails, not
+from different data access.
 
 `slop search "<query>"` (`src/slop_academy/cli.py`) prints the ranked chunks with their RRF
 score, dense score and rank, dense rank and sparse rank side by side. It's the fastest way
