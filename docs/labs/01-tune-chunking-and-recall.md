@@ -61,3 +61,7 @@ retrieval numbers in isolation.
 Chunk different documentation sources differently (a larger `chunk_size` for prose-heavy
 LangChain concept pages, a smaller one for terse API references) and see whether a
 per-source setting beats one global value.
+
+---
+
+Solution notes: [solutions/01-tune-chunking-and-recall.md](solutions/01-tune-chunking-and-recall.md). Open them only after attempting the lab.
