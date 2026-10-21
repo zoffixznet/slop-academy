@@ -71,7 +71,7 @@ belongs to exactly one chunk. `MIN_CHUNK_CHARS` (60) drops stubs in all three pa
 keeps its id across re-ingests even when the file around it does.
 
 `Chunk.locator` (`src/slop_academy/schemas.py`) renders `path:L12-L40` when a line range is
-set (`path:L12` for a single line) and the bare path for markdown. `evals/runner.py` records
+set (`path:L12` for a single line) and the bare path for markdown. `src/slop_academy/evals/runner.py` records
 `source:locator` for every retrieved chunk and as the `where` of every citation on the case
 row, and the web inspector shows the same, so an answer about the code cites
 `src/slop_academy/store/retriever.py:L68-L80` rather than a file. A golden case about the

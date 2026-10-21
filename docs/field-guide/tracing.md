@@ -116,7 +116,7 @@ attributes must be primitives or homogeneous lists.
 ### Trace ids on results and eval rows
 
 `EngineResult.trace_id` (`schemas.py`) is set by the wrapper from `current_trace_id()` while
-the span is open. `evals/runner.py` wraps each case's `engine.answer` in
+the span is open. `src/slop_academy/evals/runner.py` wraps each case's `engine.answer` in
 `tracing.set_case_id(case.id)`, a `contextvars.ContextVar`, which is how the span gets its
 `case_id` without threading an argument through five engines (it also survives the
 `PoisonedRetriever` path, which builds a second engine instance). `_summary_row` writes
