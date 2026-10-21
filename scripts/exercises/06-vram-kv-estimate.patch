@@ -1,0 +1,16 @@
+diff --git a/src/slop_academy/vram.py b/src/slop_academy/vram.py
+index b5427ed..2f90fa4 100644
+--- a/src/slop_academy/vram.py
++++ b/src/slop_academy/vram.py
+@@ -114,9 +114,8 @@ def estimate_model(
+         heads = field_("attention.head_count") or 1
+         kv_heads = field_("attention.head_count_kv") or heads
+         embed = field_("embedding_length") or 0
+-        k_len = field_("attention.key_length") or (embed // heads if heads else 0)
+-        v_len = field_("attention.value_length") or k_len
+-        kv = layers * kv_heads * (k_len + v_len) * kv_bytes * ctx
++        head_dim = field_("attention.key_length") or (embed // heads if heads else 0)
++        kv = layers * kv_heads * head_dim * kv_bytes * ctx
+     overhead = COMPUTE_OVERHEAD_MB if arch not in ENCODER_ARCHS else 50
+     return ModelEstimate(tag, role, file_size / MB, kv / MB, overhead, ctx)
+ 

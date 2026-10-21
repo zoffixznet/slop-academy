@@ -1,0 +1,29 @@
+diff --git a/src/slop_academy/store/retriever.py b/src/slop_academy/store/retriever.py
+index 52cc126..a113f37 100644
+--- a/src/slop_academy/store/retriever.py
++++ b/src/slop_academy/store/retriever.py
+@@ -167,7 +167,7 @@ class Retriever:
+             self.store.check_dim(len(qvec))
+             self._dim_checked = True
+         dense_hits = self.store.dense_search(qvec, self.fetch_k, flt)
+-        sparse_hits = self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
++        sparse_hits = self._sparse_search(query, flt)
+ 
+         chunks: dict[str, Chunk] = {}
+         dense_rank: dict[str, int] = {}
+@@ -213,5 +213,15 @@ class Retriever:
+         )
+         return results
+ 
++    def _sparse_search(self, query: str, flt: models.Filter | None) -> list[tuple[Chunk, float]]:
++        """The keyword half. It is a ranking signal on top of dense search, not a requirement,
++        so a failure here (the BM25 model not downloaded yet, a server without the sparse
++        index) degrades the search to dense-only instead of failing the question."""
++        try:
++            return self.store.sparse_search(self.sparse.encode_query(query), flt, self.fetch_k)
++        except Exception as exc:
++            log.debug("sparse search unavailable, using dense only: %s", exc)
++            return []
++
+     def max_dense_score(self, results: list[RetrievedChunk]) -> float:
+         return max((r.dense_score or 0.0 for r in results), default=0.0)
