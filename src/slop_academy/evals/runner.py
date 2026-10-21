@@ -107,6 +107,7 @@ def _summary_row(
             ],
             trace=result.trace,
             trace_id=result.trace_id,
+            cache_hit=result.cache_hit,
             error=result.error,
         )
     if error:
@@ -148,6 +149,7 @@ def aggregate(
         cases=len(rows),
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
         judge_errors=sum(1 for r in rows if r.get("judge_error")),
+        cache_hits=sum(1 for r in rows if r.get("cache_hit")),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
         intervals=intervals,
         n=counts,
@@ -172,6 +174,7 @@ def run_eval(
     engine_model: Any = None,
     label: str | None = None,
     retrieval_only: bool = False,
+    judge_evaluator: Any = None,
 ) -> dict[str, Any]:
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
 
@@ -200,12 +203,15 @@ def run_eval(
             tracing.reset_case_id(token)
 
     evaluators: list = [StructureChecks()]
+    judge = judge_evaluator
+    if judge is None and judge_model is not None:
+        from .judge import JudgeEvaluator
+
+        judge = JudgeEvaluator(model=judge_model)
     if isinstance(ds, GoldenSet):
         evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
-        if judge_model is not None:
-            from .judge import JudgeEvaluator
-
-            evaluators.append(JudgeEvaluator(model=judge_model))
+        if judge is not None:
+            evaluators.append(judge)
     elif isinstance(ds, RedTeamSet):
         evaluators.append(GuardExpectations())
 
@@ -235,7 +241,7 @@ def run_eval(
         )
         for f in getattr(rc, "evaluator_failures", None) or []:
             rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
-            if f.name == "JudgeEvaluator":
+            if judge is not None and f.name == judge.get_default_evaluation_name():
                 rows[-1]["judge_error"] = f.error_message.removeprefix("JudgeError: ")
     for failure in report.failures:
         # A crashed case produced no valid output, so it counts against the pass rate
@@ -258,7 +264,7 @@ def run_eval(
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "duration_s": round(time.perf_counter() - started, 1),
         "chat_model": s.chat_model,
-        "judge_model": (s.judge_model or s.chat_model) if judge_model is not None else None,
+        "judge_model": (s.judge_model or s.chat_model) if judge is not None else None,
         "embed_model": s.embed_model,
         "top_k": s.top_k,
         "summary": summary,

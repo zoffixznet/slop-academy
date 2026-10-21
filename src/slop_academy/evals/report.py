@@ -128,8 +128,9 @@ def render_run(result: dict[str, Any]) -> str:
         scores = ", ".join(f"{k}={v:.2f}" for k, v in row["scores"].items()) or "-"
         failed = ", ".join(k for k, v in row["assertions"].items() if not v) or "-"
         flagged = ", ".join(row.get("flagged", [])) or "-"
+        status = f"{row['status']} (cache)" if row.get("cache_hit") else row["status"]
         out.append(
-            f"| {row['id']} | {row['status']} | {scores} | {failed} | {flagged} | "
+            f"| {row['id']} | {status} | {scores} | {failed} | {flagged} | "
             f"{row.get('llm_calls', '-')} | {_fmt(row.get('latency_s'))} |"
         )
     errors = [r for r in result["cases"] if r.get("error")]
@@ -151,6 +152,15 @@ def render_run(result: dict[str, Any]) -> str:
     if broken:
         out += ["", "## Evaluator errors", ""]
         out += [f"- `{r['id']}`: {'; '.join(r['evaluator_errors'])}" for r in broken]
+    hits = [r["id"] for r in result["cases"] if r.get("cache_hit")]
+    if hits:
+        out += [
+            "",
+            "## Answer cache",
+            "",
+            f"{len(hits)} of {len(result['cases'])} cases were served from the answer cache: "
+            + ", ".join(f"`{h}`" for h in hits),
+        ]
     return "\n".join(out) + "\n"
 
 

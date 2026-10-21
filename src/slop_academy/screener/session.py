@@ -17,6 +17,7 @@ from typing import Any, Literal
 from .. import tracing
 from ..errors import SessionNotFound, SlopError
 from ..runtime import Runtime
+from ..schemas import Grade, Question, RetrievedChunk
 from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
 from . import progress
 from .graph import build_graph, session_config
@@ -334,6 +335,63 @@ def session_view(settings: Any, session_id: str) -> SessionView:
     elif values.get("summary"):
         summary = ScreenerSession._from_values(values)
     return SessionView(info=info, history=history, pending=pending, summary=summary)
+
+
+@dataclass(frozen=True)
+class GradedTurn:
+    """One graded answer from a session's checkpoint history: everything `grade_answer()`
+    needs to grade the same answer again, and the grade it got the first time."""
+
+    index: int  # 1-based question number in the session
+    topic: str
+    style: str
+    difficulty: str | None
+    question: Question
+    retrieved: list[RetrievedChunk]
+    answer: str  # as typed (or scripted); grade_answer() redacts PII again
+    grade: Grade
+
+
+def graded_turns(settings: Any, session_id: str) -> list[GradedTurn]:
+    """Every graded answer in a session, oldest first, read from the checkpoint history.
+
+    The session state only keeps the latest question's documents; the history keeps the
+    state after every step, so the question, documents, answer and grade of each turn can be
+    recovered as they were when it was graded."""
+    from ..guardrails.policy import Guardrails
+
+    stub = SimpleNamespace(
+        settings=settings, guardrails=Guardrails.from_settings(settings), retriever=None
+    )
+    graph, conn = build_graph(stub, model=_NoModel())  # type: ignore[arg-type]
+    try:
+        snapshots = list(graph.get_state_history(session_config(session_id)))
+    finally:
+        conn.close()
+    if not snapshots:
+        raise SessionNotFound(f"no screener session {session_id!r}")
+    turns: dict[int, GradedTurn] = {}
+    for snap in reversed(snapshots):  # oldest first; keep each turn's first graded state
+        # Right after the grade step the graph goes to record or to the follow-up question;
+        # in any other state "grade" may still hold the previous turn's verdict.
+        values = snap.values or {}
+        if snap.next not in (("record",), ("follow_up_ask",)) or not values.get("grade"):
+            continue
+        index = values.get("questions_asked", 0) + 1
+        if index in turns:
+            continue
+        grade = {k: v for k, v in values["grade"].items() if k in Grade.model_fields}
+        turns[index] = GradedTurn(
+            index=index,
+            topic=values["topic"],
+            style=values["style"],
+            difficulty=values.get("difficulty"),
+            question=Question.model_validate(values["question"]),
+            retrieved=[RetrievedChunk.model_validate(r) for r in values.get("retrieved", [])],
+            answer=values["raw_answer"],
+            grade=Grade.model_validate(grade),
+        )
+    return [turns[i] for i in sorted(turns)]
 
 
 def peek(settings: Any, session_id: str) -> PendingPrompt | SessionSummary | None:

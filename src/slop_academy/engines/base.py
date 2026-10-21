@@ -5,9 +5,10 @@ from __future__ import annotations
 import functools
 import importlib
 import importlib.util
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .. import tracing
 from ..errors import ConfigError
@@ -24,6 +25,21 @@ REGISTRY: dict[str, str] = {
     "adk": "slop_academy.engines.adk.engine:ADKEngine",
     "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
 }
+
+
+class AnswerCache(Protocol):
+    """Extension point: a cache in front of generation (exact match, embedding similarity).
+
+    When the runtime has one (`Runtime.answer_cache`), every engine's `answer()` asks it
+    first. A hit is returned without running the engine, marked `cache_hit` with fresh usage
+    (no model calls, the lookup's own latency) and the new question; a miss runs the engine
+    and hands the result to `store()`. What to keep (refusals? blocked inputs?) and how keys
+    are built (which engine, which model, which settings) is the cache's decision.
+    """
+
+    def lookup(self, engine: str, question: str) -> EngineResult | None: ...
+
+    def store(self, engine: str, question: str, result: EngineResult) -> None: ...
 
 
 class Engine(ABC):
@@ -45,7 +61,7 @@ class Engine(ABC):
         # Every engine's answer() runs inside one `engine.answer` span, so traces carry the
         # engine, model, case id and outcome without each engine knowing about tracing.
         if "answer" in cls.__dict__:
-            cls.answer = _traced(cls.__dict__["answer"])  # type: ignore[method-assign]
+            cls.answer = _traced(_cached(cls.__dict__["answer"]))  # type: ignore[method-assign]
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
@@ -62,6 +78,34 @@ class Engine(ABC):
         PydanticAI's `run_stream`, ADK's `run_async` events); wiring those in is lab 16.
         """
         yield "result", self.answer(question)
+
+
+def _cached(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+    @functools.wraps(answer)
+    def wrapper(self: Engine, question: str) -> EngineResult:
+        cache: AnswerCache | None = getattr(self.rt, "answer_cache", None)
+        if cache is None:
+            return answer(self, question)
+        from ..schemas import Usage
+
+        started = time.perf_counter()
+        hit = cache.lookup(self.name, question)
+        if hit is not None:
+            return hit.model_copy(
+                deep=True,
+                update={
+                    "question": question,
+                    "cache_hit": True,
+                    "usage": Usage(latency_s=round(time.perf_counter() - started, 4)),
+                    "trace": ["cache_hit", *hit.trace],
+                    "trace_id": None,
+                },
+            )
+        result = answer(self, question)
+        cache.store(self.name, question, result)
+        return result
+
+    return wrapper
 
 
 def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
@@ -84,6 +128,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                 retries=result.usage.retries,
                 latency_s=result.usage.latency_s,
                 citations=len(result.answer.citations) if result.answer else 0,
+                cache_hit=result.cache_hit,
                 flagged=[
                     f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
                 ],
