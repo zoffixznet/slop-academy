@@ -102,3 +102,7 @@ Stream the `langgraph` engine's node transitions and grading verdicts with the `
 and `custom` modes on the same connection as the tokens, so a rewrite loop is visible
 live, and add cancellation: `Job.check_cancelled()` between tokens, so a cancelled job
 stops the model instead of finishing in the background.
+
+---
+
+Solution notes: [solutions/16-streaming.md](solutions/16-streaming.md). Open them only after attempting the lab.
