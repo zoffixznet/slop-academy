@@ -55,3 +55,7 @@ agreement improved.
 Write a small script that computes agreement (for example mean absolute difference, or a
 correlation coefficient) between your hand labels and the judge's scores across a batch of
 runs, so calibration becomes a number you can track instead of an impression.
+
+---
+
+Solution notes: [solutions/04-calibrate-the-judge.md](solutions/04-calibrate-the-judge.md). Open them only after attempting the lab.
