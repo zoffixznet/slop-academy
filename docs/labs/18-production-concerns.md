@@ -105,3 +105,7 @@ Add a fallback: when the primary model fails after its retries, answer with a se
 answered on the result, and diff a fallback run against the retry-only run under the same
 proxy. Then put a per-run cost budget on `slop eval run` that stops the run and reports the
 spend when it is exceeded.
+
+---
+
+Solution notes: [solutions/18-production-concerns.md](solutions/18-production-concerns.md). Open them only after attempting the lab.
