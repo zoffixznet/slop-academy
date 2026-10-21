@@ -2,19 +2,27 @@
 
 No agent loop: the only repetition is the bounded validation retry, which feeds the
 validation error back to the model as an extra message.
+
+The generation is streamed. The model writes the `Answer` JSON under a schema constraint and
+the `answer` field comes first, so its text can be read while the citations are still being
+written. `stream()` hands that text out token by token; `answer()` runs the very same code and
+keeps only the validated result. Both end in the same checks on the complete answer.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrough
+from pydantic import ValidationError
 
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
 from ..schemas import Answer, EngineResult
+from ..text import json_string_prefix
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
@@ -26,9 +34,10 @@ class ChainEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(self.settings.chat, self.settings)
-        # json_schema: Ollama constrains decoding to the schema. include_raw keeps parse errors
-        # as data instead of exceptions so they can be fed back on a retry.
-        structured = llm.with_structured_output(Answer, method="json_schema", include_raw=True)
+        # format=<schema> is what `with_structured_output(method="json_schema")` binds: Ollama
+        # constrains decoding to the Answer schema. Binding it directly keeps the model's
+        # `.stream()`, and parsing the complete text here keeps a parse error as data that can
+        # be fed back on a retry instead of an exception.
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", "{system}"),
@@ -36,7 +45,7 @@ class ChainEngine(Engine):
                 MessagesPlaceholder("feedback", optional=True),
             ]
         )
-        self.generate: Runnable = prompt | structured
+        self.generate: Runnable = prompt | llm.bind(format=Answer.model_json_schema())
         # retrieve -> context guard -> format. Kept as an LCEL pipeline so it can be
         # inspected, batched and streamed like any other runnable.
         self.prepare: Runnable = RunnablePassthrough.assign(
@@ -48,10 +57,22 @@ class ChainEngine(Engine):
         )
 
     def answer(self, question: str) -> EngineResult:
+        for event, payload in self._run(question):
+            if event == "result":
+                return payload
+        raise RuntimeError("the run ended without a result")  # _run always yields one
+
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
+        """`("token", text)` as the answer is written (every attempt, so a retry starts the
+        text over), then `("result", EngineResult)` once the complete answer has been checked."""
+        return self._run(question)
+
+    def _run(self, question: str) -> Iterator[tuple[str, Any]]:
         run = RunState(self.name, question, self.rt.guardrails)
         decision = run.guard_input()
         if decision.blocked:
-            return run.blocked(decision.message)
+            yield "result", run.blocked(decision.message)
+            return
 
         with translate_errors(self.settings):
             run.step("retrieve")
@@ -63,29 +84,40 @@ class ChainEngine(Engine):
             }
             feedback: list = []
             problems: list[str] = []
+            parsed: Answer | None = None
             for attempt in range(self.settings.output_retries + 1):
                 run.step("generate" if attempt == 0 else "generate_retry")
                 if attempt:
                     run.usage.retries += 1
-                out = self.generate.invoke({**inputs, "feedback": feedback})
+                raw: Any = None
+                shown = ""
+                for chunk in self.generate.stream({**inputs, "feedback": feedback}):
+                    raw = chunk if raw is None else raw + chunk
+                    text, _complete = json_string_prefix(str(raw.text), "answer")
+                    if len(text) > len(shown):
+                        yield "token", text[len(shown) :]
+                        shown = text
                 run.usage.llm_calls += 1
-                raw = out.get("raw")
                 run.usage.add_tokens(*usage_from_langchain(raw))
-                parsed: Answer | None = out.get("parsed")
-                if parsed is None:
-                    err = out.get("parsing_error")
-                    problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+                content = str(raw.text) if raw is not None else ""
+                try:
+                    parsed = Answer.model_validate_json(content)
+                except ValidationError as exc:
+                    parsed = None
+                    problems = [f"output did not match the Answer schema ({str(exc)[:300]})"]
                 else:
                     problems = citation_problems(parsed, run.retrieved)
                     if not problems:
-                        return run.finish(parsed)
+                        yield "result", run.finish(parsed)
+                        return
                 feedback = [
                     *feedback,
-                    raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
+                    AIMessage(content=content),
                     HumanMessage(content=retry_feedback(problems)),
                 ]
         if parsed is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            return run.finish(parsed)
-        return run.schema_failure(problems)
+            yield "result", run.finish(parsed)
+            return
+        yield "result", run.schema_failure(problems)

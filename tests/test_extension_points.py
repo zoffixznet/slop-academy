@@ -6,7 +6,6 @@ from __future__ import annotations
 from langgraph.store.memory import InMemoryStore
 
 from fakes import FakeStructuredChat, ai, answer_json
-from slop_academy.engines.base import build_engine
 from slop_academy.screener.session import ScreenerSession
 
 Q = "How does interrupt and Command resume work in LangGraph?"
@@ -29,10 +28,15 @@ def test_screener_graph_accepts_a_long_term_store(runtime):
 
 
 def test_default_stream_yields_only_the_final_result(runtime):
+    from slop_academy.engines.base import Engine
+    from slop_academy.engines.chain import ChainEngine
+
+    class Plain(ChainEngine):
+        name = "plain"
+        stream = Engine.stream  # an engine that has not wired streaming up
+
     chunk = runtime.retriever.search(Q)[0].chunk
-    engine = build_engine(
-        "chain", runtime, model=FakeStructuredChat(responses=[ai(answer_json(chunk))])
-    )
+    engine = Plain(runtime, model=FakeStructuredChat(responses=[ai(answer_json(chunk))]))
     events = list(engine.stream(Q))
     assert [e for e, _ in events] == ["result"]
     result = events[0][1]

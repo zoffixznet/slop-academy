@@ -10,16 +10,18 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+import time
+import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .. import services, tracing
 from ..config import Settings, get_settings
@@ -27,6 +29,8 @@ from ..engines.base import REGISTRY
 from ..errors import SessionNotFound, SlopError
 from ..logs import get_logger, setup_logging
 from ..schemas import EngineResult
+from . import openai_compat as oai
+from .budget import OverBudget, SessionLedger
 from .jobs import FINAL, Job, JobManager, fix_command
 from .render import compare_analysis, highlight, inline_code, verdict_counts
 
@@ -40,6 +44,7 @@ ENGINE_NOTES = {
     "adk": "Google ADK agent in a Workflow",
     "lc-agent": "LangChain create_agent + middleware",
 }
+SESSION_COOKIE = "slop_session"
 NAV = [
     ("study", "/", "Study"),
     ("compare", "/compare", "Compare"),
@@ -69,9 +74,24 @@ class AnswerIn(BaseModel):
     text: str = Field(min_length=1)
 
 
-def create_app(settings: Settings | None = None, jobs: JobManager | None = None) -> FastAPI:
+class ChatCompletionIn(BaseModel):
+    """The OpenAI request. Sampling parameters are accepted and ignored: the engine decides."""
+
+    model_config = ConfigDict(extra="allow")
+    model: str = "chain"
+    messages: list[dict[str, Any]] = Field(min_length=1)
+    stream: bool = False
+    stream_options: dict[str, Any] | None = None
+
+
+def create_app(
+    settings: Settings | None = None,
+    jobs: JobManager | None = None,
+    ledger: SessionLedger | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     jobs = jobs or JobManager(timeout_s=settings.web_job_timeout_s)
+    ledger = ledger or SessionLedger(settings.web_token_budget, settings.web_rate_limit)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -85,6 +105,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     app = FastAPI(title="Slop Academy", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.settings = settings
     app.state.jobs = jobs
+    app.state.ledger = ledger
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(
@@ -116,6 +137,15 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
 
     # -- errors ---------------------------------------------------------------------------------
 
+    @app.exception_handler(OverBudget)
+    async def over_budget(request: Request, exc: OverBudget):
+        headers = {"Retry-After": f"{exc.retry_after_s:.0f}"} if exc.retry_after_s else {}
+        if request.url.path.startswith("/v1/"):
+            body = oai.error(exc.message, "rate_limit_error", "rate_limit_exceeded")
+        else:
+            body = {"error": exc.message, "fix": None}
+        return JSONResponse(body, status_code=429, headers=headers)
+
     @app.exception_handler(SlopError)
     async def slop_error(request: Request, exc: SlopError):
         status = 404 if isinstance(exc, SessionNotFound) else 503
@@ -144,6 +174,33 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         from ..vram import preflight as vram_preflight
 
         vram_preflight(s, warn=lambda msg: job.emit("warning", message=msg))
+
+    def session_of(request: Request) -> tuple[str, bool]:
+        """The caller's session for the ledger: the browser's cookie, else an OpenAI client's
+        API key, else a new cookie. Returns (id, whether the cookie still has to be set)."""
+        sid = request.cookies.get(SESSION_COOKIE)
+        if sid:
+            return sid, False
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer ") and auth[7:].strip():
+            return "key:" + auth[7:].strip(), False
+        return uuid.uuid4().hex, True
+
+    def remember(response: Response, sid: str, new: bool) -> None:
+        if new:
+            response.set_cookie(SESSION_COOKIE, sid, httponly=True, samesite="lax")
+
+    def submit(sid: str, kind: str, label: str, fn: Callable[[Job], Any]) -> Job:
+        """Every job goes through the ledger: refused at once when the session is over its
+        rate limit or token budget, charged for its output tokens when it finishes."""
+        ledger.admit(sid)
+
+        def run(job: Job) -> Any:
+            result = fn(job)
+            ledger.charge(sid, _output_tokens(result))
+            return result
+
+        return jobs.submit(kind, label, run)
 
     def job_json(job: Job) -> dict[str, Any]:
         out = job.summary()
@@ -279,33 +336,44 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     # -- API: jobs ------------------------------------------------------------------------------
 
     @app.get("/api/status")
-    async def api_status():
+    async def api_status(request: Request):
         current = jobs.current
+        sid, _new = session_of(request)
         return {
             "busy": current is not None,
             "current": current.summary() if current else None,
             "queued": [j.summary() for j in _queued(jobs)],
+            "session": ledger.status(sid),
         }
 
-    @app.post("/api/ask", status_code=202)
-    async def api_ask(body: AskIn):
-        if body.engine not in ENGINES:
-            raise HTTPException(422, f"unknown engine {body.engine!r}")
-        question = body.question.strip()
+    def ask_job(sid: str, engine: str, question: str, top_k: int | None = None) -> Job:
+        """One engine, one question, through the queue; the answer's text is streamed into
+        the job's events as `token` while the engine writes it."""
 
         def run(job: Job) -> EngineResult:
             preflight(job, settings)
-            return services.answer_question(settings, body.engine, question, body.top_k)
+            return services.stream_answer(
+                settings, engine, question, lambda t: job.emit("token", text=t), top_k
+            )
 
-        job = jobs.submit("ask", f"{body.engine}: {question[:60]}", run)
+        return submit(sid, "ask", f"{engine}: {question[:60]}", run)
+
+    @app.post("/api/ask", status_code=202)
+    async def api_ask(body: AskIn, request: Request, response: Response):
+        if body.engine not in ENGINES:
+            raise HTTPException(422, f"unknown engine {body.engine!r}")
+        sid, new = session_of(request)
+        job = ask_job(sid, body.engine, body.question.strip(), body.top_k)
+        remember(response, sid, new)
         return job_json(job)
 
     @app.post("/api/compare", status_code=202)
-    async def api_compare(body: CompareIn):
+    async def api_compare(body: CompareIn, request: Request, response: Response):
         chosen = [e for e in ENGINES if e in body.engines]
         if not chosen:
             raise HTTPException(422, "pick at least one engine")
         question = body.question.strip()
+        sid, new = session_of(request)
 
         def run(job: Job) -> list[EngineResult]:
             preflight(job, settings)
@@ -327,7 +395,8 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
 
             return services.compare_question(settings, question, chosen, on_result, should_stop)
 
-        job = jobs.submit("compare", f"compare {len(chosen)} engines", run)
+        job = submit(sid, "compare", f"compare {len(chosen)} engines", run)
+        remember(response, sid, new)
         return {**job_json(job), "engines": chosen}
 
     @app.get("/api/jobs/{job_id}")
@@ -378,7 +447,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
 
     # -- API: screener --------------------------------------------------------------------------
 
-    def screener_job(session_id: str, action: str, text: str | None = None) -> Job:
+    def screener_job(sid: str, session_id: str, action: str, text: str | None = None) -> Job:
         from ..runtime import build_runtime
         from ..screener.session import ScreenerSession
 
@@ -394,7 +463,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
             return {"session_id": session_id, "state": type(state).__name__}
 
         label = "screener question" if action == "start" else "screener grading"
-        return jobs.submit("screener", f"{label} {session_id[:8]}", run)
+        return submit(sid, "screener", f"{label} {session_id[:8]}", run)
 
     @app.get("/api/screener/sessions")
     async def api_sessions():
@@ -403,18 +472,18 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return [s.__dict__ for s in list_sessions(_SettingsOnly(settings))]
 
     @app.post("/api/screener/sessions", status_code=202)
-    async def api_new_session(body: SessionIn):
-        import uuid
-
+    async def api_new_session(body: SessionIn, request: Request, response: Response):
         from ..screener.progress import ProgressStore
 
+        sid, new = session_of(request)
         session_id = uuid.uuid4().hex
         store = ProgressStore(settings.progress_db)
         try:
             store.start_session(session_id, body.questions)
         finally:
             store.close()
-        job = screener_job(session_id, "start")
+        job = screener_job(sid, session_id, "start")
+        remember(response, sid, new)
         return {"session_id": session_id, "job": job_json(job)}
 
     @app.get("/api/screener/sessions/{session_id}")
@@ -425,23 +494,77 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return _jsonable(view)
 
     @app.post("/api/screener/sessions/{session_id}/start", status_code=202)
-    async def api_session_start(session_id: str):
+    async def api_session_start(session_id: str, request: Request, response: Response):
         from ..screener.session import session_view
 
         view = session_view(settings, session_id)
         if view.started:
             raise HTTPException(409, "this session already has a question")
-        return {"session_id": session_id, "job": job_json(screener_job(session_id, "start"))}
+        sid, new = session_of(request)
+        job = screener_job(sid, session_id, "start")
+        remember(response, sid, new)
+        return {"session_id": session_id, "job": job_json(job)}
 
     @app.post("/api/screener/sessions/{session_id}/answer", status_code=202)
-    async def api_session_answer(session_id: str, body: AnswerIn):
+    async def api_session_answer(
+        session_id: str, body: AnswerIn, request: Request, response: Response
+    ):
         from ..screener.session import session_view
 
         view = session_view(settings, session_id)
         if view.pending is None:
             raise HTTPException(409, "this session is not waiting for an answer")
-        job = screener_job(session_id, "answer", body.text.strip())
+        sid, new = session_of(request)
+        job = screener_job(sid, session_id, "answer", body.text.strip())
+        remember(response, sid, new)
         return {"session_id": session_id, "job": job_json(job)}
+
+    # -- API: OpenAI-compatible -----------------------------------------------------------------
+
+    @app.get("/v1/models")
+    async def v1_models():
+        return oai.models(ENGINES)
+
+    @app.post("/v1/chat/completions")
+    async def v1_chat_completions(body: ChatCompletionIn, request: Request, response: Response):
+        """`model` names the engine, the last user message is the question. The job queue and
+        the session ledger apply exactly as for the Study screen."""
+        if body.model not in ENGINES:
+            return JSONResponse(
+                oai.error(
+                    f"model {body.model!r} not found; the models are {', '.join(ENGINES)}",
+                    "invalid_request_error",
+                    "model_not_found",
+                ),
+                status_code=404,
+            )
+        question = oai.question_from_messages(body.messages)
+        if not question:
+            return JSONResponse(
+                oai.error("the last user message is empty", "invalid_request_error"),
+                status_code=400,
+            )
+        sid, new = session_of(request)
+        job = ask_job(sid, body.model, question)
+        created = time.time()
+        if body.stream:
+            include_usage = bool((body.stream_options or {}).get("include_usage"))
+            out = StreamingResponse(
+                _openai_stream(job, body.model, created, request, jobs, include_usage),
+                media_type="text/event-stream",
+                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            )
+            remember(out, sid, new)
+            return out
+        await asyncio.to_thread(_wait, job)
+        remember(response, sid, new)
+        if job.status != "done" or job.result is None:
+            message = job.error or job.status
+            if job.fix:
+                message += f" (fix: {job.fix})"
+            code = {"timeout": 504, "cancelled": 499}.get(job.status, 503)
+            return JSONResponse(oai.error(message, code=job.status), status_code=code)
+        return oai.completion(job.result, job.id, created)
 
     # -- API: read-only data --------------------------------------------------------------------
 
@@ -487,6 +610,77 @@ class _SettingsOnly:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
+
+
+def _output_tokens(result: Any) -> int:
+    """Output tokens a finished job used, for the ledger: an answer, or every answer of a
+    comparison. Jobs without usage (a screener step) cost nothing."""
+    if isinstance(result, EngineResult):
+        return result.usage.output_tokens or 0
+    if isinstance(result, list):
+        return sum(_output_tokens(r) for r in result)
+    return 0
+
+
+def _wait(job: Job) -> None:
+    """Block until the job is final (used off the event loop)."""
+    seq = 0
+    while job.status not in FINAL:
+        events = job.events_after(seq, 5.0)
+        if events:
+            seq = events[-1]["seq"]
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload, default=str)}\n\n"
+
+
+async def _openai_stream(
+    job: Job, model: str, created: float, request: Request, jobs: JobManager, include_usage: bool
+) -> AsyncIterator[str]:
+    """`token` events as content deltas, then one closing chunk (finish reason, the `slop`
+    object with the validated answer, usage when asked for) and `data: [DONE]`.
+
+    An engine without token streaming delivers its whole answer in one delta at the end. A
+    retry inside the engine starts the text over, which a stream cannot undo: the closing
+    chunk's `slop.superseded` says whether the streamed text is the validated answer.
+    """
+    seq = 0
+    streamed: list[str] = []
+    yield _sse(oai.chunk(job.id, model, created, delta={"role": "assistant", "content": ""}))
+    while True:
+        if await request.is_disconnected():
+            jobs.cancel(job.id)
+            return
+        events = await asyncio.to_thread(job.events_after, seq, 5.0)
+        if not events:
+            yield ": keep-alive\n\n"
+            continue
+        for e in events:
+            seq = e["seq"]
+            if e["type"] == "token":
+                streamed.append(e["data"]["text"])
+                yield _sse(oai.chunk(job.id, model, created, delta={"content": e["data"]["text"]}))
+            elif e["type"] == "status":
+                if job.status == "done" and job.result is not None:
+                    result: EngineResult = job.result
+                    text = "".join(streamed)
+                    final = result.answer.answer if result.answer else ""
+                    if not streamed and final:
+                        yield _sse(oai.chunk(job.id, model, created, delta={"content": final}))
+                        text = final
+                    fields: dict[str, Any] = {"slop": oai.extra(result, job.id, text)}
+                    if include_usage:
+                        fields["usage"] = oai.usage(result)
+                    yield _sse(
+                        oai.chunk(
+                            job.id, model, created, finish=oai.finish_reason(result), **fields
+                        )
+                    )
+                else:
+                    yield _sse(oai.error(job.error or job.status, code=job.status))
+                yield "data: [DONE]\n\n"
+                return
 
 
 def _queued(jobs: JobManager) -> list[Job]:

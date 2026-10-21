@@ -121,3 +121,43 @@ def test_stray_trailing_code_fence_is_dropped_from_the_answer(runtime):
     result = engine(runtime, ai(raw)).answer(Q)
     assert result.status == "answered"
     assert result.answer.answer == "RRF adds 1 / (k + rank), with rank from 1."
+
+
+def test_stream_yields_the_answer_text_as_it_is_written(runtime):
+    from fakes import FakeTokenChat
+
+    c = top_chunk(runtime)
+    payload = answer_json(c, text='Resume with Command(resume="x").\nThen it continues.')
+    model = FakeTokenChat(responses=[ai(payload)])
+    events = list(build_engine("chain", runtime, model=model).stream(Q))
+    tokens = [t for e, t in events if e == "token"]
+    assert len(tokens) > 3 and "".join(tokens) == payload["answer"]
+    assert [e for e, _ in events].count("result") == 1 and events[-1][0] == "result"
+    result = events[-1][1]
+    assert result.status == "answered" and result.answer.answer == payload["answer"]
+    assert result.usage.llm_calls == 1 and result.usage.output_tokens == 20
+    assert result.trace == ["input_guard", "retrieve", "generate", "output_guard"]
+
+
+def test_stream_starts_the_text_over_on_a_retry(runtime):
+    from fakes import FakeTokenChat
+
+    c = top_chunk(runtime)
+    bad = answer_json(c, text="First draft.", quote="words that are not in the chunk")
+    good = answer_json(c, text="Second draft.")
+    model = FakeTokenChat(responses=[ai(bad), ai(good)])
+    events = list(build_engine("chain", runtime, model=model).stream(Q))
+    assert "".join(t for e, t in events if e == "token") == "First draft.Second draft."
+    result = events[-1][1]
+    assert result.status == "answered" and result.answer.answer == "Second draft."
+    assert result.usage.retries == 1 and result.usage.llm_calls == 2
+    assert result.trace.count("generate_retry") == 1
+
+
+def test_answer_is_the_streamed_run_without_the_tokens(runtime):
+    from fakes import FakeTokenChat
+
+    c = top_chunk(runtime)
+    model = FakeTokenChat(responses=[ai(answer_json(c))])
+    result = build_engine("chain", runtime, model=model).answer(Q)
+    assert result.status == "answered" and result.usage.output_tokens == 20

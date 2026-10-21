@@ -34,7 +34,7 @@ function describe(e) {
 function follow(jobId, onEvent) {
   return new Promise((resolve) => {
     const es = new EventSource(`/api/jobs/${jobId}/events`);
-    const types = ["queued", "running", "cancelling", "warning", "engine", "column", "progress", "status"];
+    const types = ["queued", "running", "cancelling", "warning", "engine", "column", "progress", "token", "status"];
     for (const t of types) {
       es.addEventListener(t, (msg) => {
         const data = JSON.parse(msg.data);
@@ -51,12 +51,29 @@ function follow(jobId, onEvent) {
 }
 
 function progressView(container, jobId) {
-  container.innerHTML = `<div class="sheet"><div class="answer-head"><span class="state cancelled" data-live-state>working</span><span class="spacer"></span><button class="btn quiet" type="button" data-cancel>Cancel</button></div><ol class="progress-log" data-log></ol></div>`;
+  container.innerHTML = `<div class="sheet"><div class="answer-head"><span class="state cancelled" data-live-state>working</span><span class="small" data-draft-note hidden>Draft: the citation and guard checks run once it is complete</span><span class="spacer"></span><button class="btn quiet" type="button" data-cancel>Cancel</button></div><div class="answer-text draft" data-draft hidden></div><ol class="progress-log" data-log></ol></div>`;
   $("[data-cancel]", container).addEventListener("click", () => postJSON(`/api/jobs/${jobId}/cancel`, {}).catch(() => {}));
   const log = $("[data-log]", container);
+  const draft = $("[data-draft]", container);
+  const note = $("[data-draft-note]", container);
+  const state = $("[data-live-state]", container);
   return (e) => {
+    if (e.type === "token") {
+      // The answer as the model writes it. It stays a draft until the checks pass on the
+      // complete text; the final status event replaces the whole sheet with the checked result.
+      draft.hidden = note.hidden = false;
+      draft.textContent += e.data.text;
+      state.textContent = "writing";
+      return;
+    }
     const text = describe(e);
     if (!text) return;
+    if (e.type === "progress" && e.data.event === "engine.step" && e.data.step === "generate_retry") {
+      // The draft failed its checks and the engine is starting over.
+      draft.textContent = "";
+      draft.hidden = note.hidden = true;
+      state.textContent = "retrying";
+    }
     const li = document.createElement("li");
     li.textContent = text;
     log.append(li);

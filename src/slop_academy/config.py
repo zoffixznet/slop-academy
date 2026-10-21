@@ -155,6 +155,11 @@ class Settings(BaseSettings):
     web_port: int = 8420
     # Upper bound for one queued job (an answer, a comparison, a screener step).
     web_job_timeout_s: float = 900.0
+    # Per-session limits at submit time: output tokens over the session's life and jobs per
+    # minute. A session is the browser's cookie, or the API key an OpenAI client sends. 0
+    # switches a limit off.
+    web_token_budget: int = 100_000
+    web_rate_limit: int = 20
 
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None

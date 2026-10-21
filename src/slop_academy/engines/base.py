@@ -42,10 +42,13 @@ class Engine(ABC):
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        # Every engine's answer() runs inside one `engine.answer` span, so traces carry the
-        # engine, model, case id and outcome without each engine knowing about tracing.
+        # Every engine's answer(), and a stream() it overrides, runs inside one `engine.answer`
+        # span, so traces carry the engine, model, case id and outcome without each engine
+        # knowing about tracing.
         if "answer" in cls.__dict__:
             cls.answer = _traced(cls.__dict__["answer"])  # type: ignore[method-assign]
+        if "stream" in cls.__dict__:
+            cls.stream = _traced_stream(cls.__dict__["stream"])  # type: ignore[method-assign]
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
@@ -64,34 +67,55 @@ class Engine(ABC):
         yield "result", self.answer(question)
 
 
+def _span(engine: Engine, question: str):
+    return tracing.span(
+        "engine.answer",
+        engine=engine.name,
+        model=engine.settings.chat_model,
+        case_id=tracing.current_case_id(),
+        question_chars=len(question),
+    )
+
+
+def _record(span: Any, trace_id: str | None, result: EngineResult) -> None:
+    tracing.set_attributes(
+        span,
+        status=result.status,
+        llm_calls=result.usage.llm_calls,
+        tool_calls=result.usage.tool_calls,
+        retries=result.usage.retries,
+        latency_s=result.usage.latency_s,
+        citations=len(result.answer.citations) if result.answer else 0,
+        flagged=[f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"],
+        steps=result.trace,
+    )
+    if trace_id and result.trace_id is None:
+        result.trace_id = trace_id
+
+
 def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
     @functools.wraps(answer)
     def wrapper(self: Engine, question: str) -> EngineResult:
-        with tracing.span(
-            "engine.answer",
-            engine=self.name,
-            model=self.settings.chat_model,
-            case_id=tracing.current_case_id(),
-            question_chars=len(question),
-        ) as span:
+        with _span(self, question) as span:
             trace_id = tracing.current_trace_id()
             result = answer(self, question)
-            tracing.set_attributes(
-                span,
-                status=result.status,
-                llm_calls=result.usage.llm_calls,
-                tool_calls=result.usage.tool_calls,
-                retries=result.usage.retries,
-                latency_s=result.usage.latency_s,
-                citations=len(result.answer.citations) if result.answer else 0,
-                flagged=[
-                    f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
-                ],
-                steps=result.trace,
-            )
-            if trace_id and result.trace_id is None:
-                result.trace_id = trace_id
+            _record(span, trace_id, result)
             return result
+
+    return wrapper
+
+
+def _traced_stream(
+    stream: Callable[..., Iterator[tuple[str, Any]]],
+) -> Callable[..., Iterator[tuple[str, Any]]]:
+    @functools.wraps(stream)
+    def wrapper(self: Engine, question: str) -> Iterator[tuple[str, Any]]:
+        with _span(self, question) as span:
+            trace_id = tracing.current_trace_id()
+            for event, payload in stream(self, question):
+                if event == "result":
+                    _record(span, trace_id, payload)
+                yield event, payload
 
     return wrapper
 

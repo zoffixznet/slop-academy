@@ -7,10 +7,12 @@ app, so the same text reads the same everywhere.
 - `scrub_chunk_ids`: graders like to paste raw chunk ids into prose ("(chunk_id: 3aa3915d4286)").
   The ids belong in structured citations, not in text a person reads.
 - `first_sentences`: a short verdict out of a longer paragraph.
+- `json_string_prefix`: the text of one string field of a JSON object that is still streaming.
 """
 
 from __future__ import annotations
 
+import json
 import re
 
 # An opening fence: up to three spaces, then 3+ backticks (info string without backticks) or
@@ -133,3 +135,40 @@ def split_notes(
 
 def clean_notes(text: str, follow_up: str | None = None, known_ids: set[str] | None = None) -> str:
     return split_notes(text, follow_up, known_ids)[0]
+
+
+# --- streamed JSON ----------------------------------------------------------------------------
+
+# One step through a JSON string body: a run of plain characters, a complete escape, or the
+# closing quote. Anything else is an escape cut off by a chunk boundary.
+_STRING_TOKEN = re.compile(r'[^"\\]+|\\u[0-9a-fA-F]{4}|\\[^u]|"')
+
+
+def json_string_prefix(buffer: str, key: str) -> tuple[str, bool]:
+    """The value of string field `key` in a JSON object still being written left to right, as
+    far as `buffer` has got, and whether the string is complete.
+
+    A schema-constrained answer streams its `answer` field long before the object closes, so
+    its text can be shown while the citations are still being written. An escape sequence
+    cut off by the chunk boundary (`\\` or `\\u12` at the very end) is held back until the
+    rest arrives. Before the field's opening quote has arrived the prefix is empty.
+    """
+    start = re.search(rf'"{re.escape(key)}"\s*:\s*"', buffer)
+    if not start:
+        return "", False
+    body = buffer[start.end() :]
+    pos = 0
+    complete = False
+    while pos < len(body):
+        m = _STRING_TOKEN.match(body, pos)
+        if m is None:
+            break
+        if m.group(0) == '"':
+            complete = True
+            break
+        pos = m.end()
+    raw = body[:pos]
+    try:
+        return json.loads(f'"{raw}"', strict=False), complete
+    except ValueError:
+        return raw, complete

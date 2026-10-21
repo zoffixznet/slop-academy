@@ -28,6 +28,34 @@ def answer_question(
         return build_engine(engine, rt).answer(question)
 
 
+def stream_answer(
+    settings: Settings,
+    engine: str,
+    question: str,
+    on_token: Callable[[str], None],
+    top_k: int | None = None,
+) -> EngineResult:
+    """`answer_question`, with the answer's text handed to `on_token` as the engine writes it.
+
+    Only engines that override `Engine.stream()` produce tokens; for the others `on_token` is
+    never called and the result arrives whole. Either way the result is the same validated
+    `EngineResult` that `answer_question` returns.
+    """
+    from .engines.base import build_engine
+    from .runtime import build_runtime
+
+    if top_k:
+        settings = settings.model_copy(update={"top_k": top_k})
+    with build_runtime(settings) as rt:
+        rt.store.require()
+        for event, payload in build_engine(engine, rt).stream(question):
+            if event == "token":
+                on_token(payload)
+            elif event == "result":
+                return payload
+    raise RuntimeError(f"engine {engine!r} streamed no result")
+
+
 def compare_question(
     settings: Settings,
     question: str,

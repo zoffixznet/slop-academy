@@ -140,6 +140,29 @@ Model work from every tab goes through one queue with a single worker, so the mo
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
 server binds to localhost by default. `docs/field-guide/serving-layer.md` explains the design.
 
+The `chain` engine's answer appears on the Study screen as it is written. It is a draft until
+the citation and output-guard checks have run on the complete text, which then replaces it (a
+rejected draft is cleared and the retry starts over). Each browser session has a budget,
+`SLOP_WEB_RATE_LIMIT` jobs per minute and `SLOP_WEB_TOKEN_BUDGET` output tokens, enforced when a
+job is submitted.
+
+Any OpenAI client can talk to an engine through `POST /v1/chat/completions`: the model name is
+the engine, the last user message is the question, `stream: true` streams the answer as
+server-sent chunks, and the citations, guard verdicts and steps travel in a `slop` field next
+to the standard ones (the API key can be any string; it identifies the session for the budget):
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8420/v1", api_key="any-string")
+done = client.chat.completions.create(
+    model="chain",
+    messages=[{"role": "user", "content": "How do I resume a LangGraph graph after an interrupt?"}],
+)
+print(done.choices[0].message.content)
+print(done.model_extra["slop"]["citations"])
+```
+
 ## Commands
 
 | Command | What it does |
@@ -217,6 +240,7 @@ to the home.
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
+| `SLOP_WEB_TOKEN_BUDGET` / `SLOP_WEB_RATE_LIMIT` | `100000` / `20` | Per browser session (or API key): output tokens over the session, and jobs per minute. `0` switches a limit off |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |

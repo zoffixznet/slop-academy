@@ -5,6 +5,7 @@ import pytest
 from slop_academy.text import (
     chunk_ids_in,
     first_sentences,
+    json_string_prefix,
     scrub_chunk_ids,
     split_notes,
     tidy_fences,
@@ -91,3 +92,34 @@ def test_split_notes_drops_the_follow_up_copy_and_recovers_a_folded_reply():
     assert notes == "Good answer." and reply == "With TestModel."
     # without a follow-up question on the grade, the notes keep what the grader wrote
     assert split_notes("Follow-up: none needed.")[0] == "Follow-up: none needed."
+
+
+@pytest.mark.parametrize(
+    ("buffer", "text", "complete"),
+    [
+        (r'{"ans', "", False),
+        (r'{"answer": "', "", False),
+        (r'{"answer": "Use Comm', "Use Comm", False),
+        (r'{"answer": "Use \"Command\" and\n more', 'Use "Command" and\n more', False),
+        ('{"answer": "cut \\', "cut ", False),  # a backslash cut off by the chunk boundary
+        (r'{"answer": "cut \u00', "cut ", False),  # a partial \u escape
+        (r'{"answer": "café", "citations": [', "café", True),
+        (
+            r'{"answer": "done.", "citations": [{"chunk_id": "x", "quote": "q"}], "refused": false}',
+            "done.",
+            True,
+        ),
+    ],
+)
+def test_json_string_prefix_follows_a_streamed_answer(buffer, text, complete):
+    assert json_string_prefix(buffer, "answer") == (text, complete)
+
+
+def test_json_string_prefix_grows_monotonically_over_chunks():
+    full = r'{"answer": "Resume with \"Command(resume=...)\".\nThen été.", "citations": []}'
+    seen = ""
+    for i in range(len(full) + 1):
+        text, complete = json_string_prefix(full[:i], "answer")
+        assert text.startswith(seen)  # a prefix never changes once shown
+        seen = text
+    assert (seen, complete) == ('Resume with "Command(resume=...)".\nThen été.', True)

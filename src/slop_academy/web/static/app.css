@@ -86,6 +86,9 @@ main { padding: 2rem clamp(1rem, 3vw, 2.75rem) 3rem; min-width: 0; max-width: 88
 /* answers */
 .answer-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; margin-bottom: .6rem; }
 .answer-text { font-size: 1.08rem; line-height: 1.65; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft { margin: .2rem 0 .9rem; padding-left: .9rem; border-left: 3px solid var(--blue); }
+.draft::after { content: ""; display: inline-block; width: .55ch; height: 1.05em; margin-left: .15ch; vertical-align: text-bottom; background: var(--blue); animation: caret 1s steps(2, start) infinite; }
+@keyframes caret { to { visibility: hidden; } }
 .answer-text code, .rich code { background: var(--wash); border: 1px solid var(--line); border-radius: var(--r-s); padding: 0 .25em; }
 ::placeholder { color: var(--ink-2); opacity: 1; }
 .state { display: inline-block; font-weight: 800; padding: .1rem .6rem; border-radius: var(--r-s); font-size: .9rem; }

@@ -33,6 +33,7 @@ sequence number), a type and a JSON payload:
 | `running` | The worker picked the job up |
 | `progress` | A structured log event from the engine: `engine.step` (node or step name), `retrieval` (hits, time), `guard` (check, status), `screener.*` |
 | `column` | Compare only: one engine finished; carries its rendered column |
+| `token` | A piece of the answer's text, as the engine writes it (engines that override `Engine.stream()`) |
 | `status` | Final: `done`, `failed`, `cancelled` or `timeout`, with the rendered result or the error and the command that fixes it |
 
 The progress events are not a second instrumentation layer. The engines already log every
@@ -43,6 +44,33 @@ client that reconnects with `Last-Event-ID` gets only what it missed.
 
 SSE rather than WebSockets: the traffic is one-way (server to page), SSE runs over plain HTTP,
 and `EventSource` reconnects on its own.
+
+## Streaming the answer itself
+
+Progress events say what the engine is doing; `token` events carry the answer while it is
+being written. `services.stream_answer()` iterates `Engine.stream()` and the job emits each
+`("token", text)` as an event. The `chain` engine streams its schema-constrained generation
+and reads the `answer` field out of the growing JSON (`json_string_prefix()` in
+`src/slop_academy/text.py`); the other engines inherit the default `stream()`, which yields
+only the final result, so their answers still arrive whole.
+
+The streamed text is a draft. `answer()` is all-or-nothing for a reason: the citation checks
+and the output guard need the complete answer, and a validation retry starts the generation
+over. The Study screen therefore shows the text under a "draft" label, clears it when the
+engine logs `generate_retry`, and swaps the whole sheet for the server-rendered result when
+the `status` event arrives. The OpenAI-compatible endpoint (`POST /v1/chat/completions`)
+forwards the same tokens as `chat.completion.chunk` deltas; since a stream cannot take text
+back, its closing chunk carries the validated answer in a `slop` field and says whether the
+streamed text was superseded.
+
+## Per-session limits
+
+The queue protects the GPU, not the worker's time. `SessionLedger` in
+`src/slop_academy/web/budget.py` keeps, per session, the submit times of the last minute and
+the output tokens charged from every finished job, and refuses a submission (HTTP 429 with the
+reason) past `SLOP_WEB_RATE_LIMIT` jobs per minute or `SLOP_WEB_TOKEN_BUDGET` tokens. A session
+is the browser's cookie or the API key an OpenAI client sends, so one budget covers both
+front doors and every kind of job.
 
 ## The job lock and the VRAM budget
 

@@ -46,3 +46,25 @@ def answer_json(chunk, text="An answer grounded in the docs.", quote=None, refus
         "citations": [] if refused else [{"chunk_id": chunk.id, "quote": q}],
         "refused": refused,
     }
+
+
+class FakeTokenChat(FakeMessagesListChatModel):
+    """Replays scripted AIMessages a few characters at a time, the way a model server streams
+    them, with the usage on the last chunk."""
+
+    piece: int = 7
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        from langchain_core.messages import AIMessageChunk
+        from langchain_core.outputs import ChatGenerationChunk
+
+        msg = self.responses[self.i]
+        self.i = (self.i + 1) % len(self.responses)
+        text = msg.content
+        pieces = [text[i : i + self.piece] for i in range(0, len(text), self.piece)] or [""]
+        for n, piece in enumerate(pieces):
+            last = n == len(pieces) - 1
+            chunk = AIMessageChunk(
+                content=piece, usage_metadata=msg.usage_metadata if last else None
+            )
+            yield ChatGenerationChunk(message=chunk)
