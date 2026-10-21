@@ -140,3 +140,11 @@ Progress databases and saved sessions from before question styles and difficulty
 working. The progress database gains its new columns the first time it is opened. Answers with
 no recorded difficulty count as `intermediate` when the topic levels are worked out, and
 sessions saved without restrictions draw from every topic and style when resumed.
+
+## STATUS
+
+Paused. Done and committed: styles, topics, difficulty levels, session options, migrations,
+CLI and API options, unit tests, docs. Pending: the scripted smoke session
+`test_screener_debugging_design_and_code_reading_session` in tests/smoke/test_smoke.py has
+to pass under the Ollama lock (`flock /tmp/slop-ollama.lock uv run pytest -q -m smoke
+tests/smoke -k screener`). Remove this section once it passes.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 
@@ -176,3 +177,40 @@ def test_trace_reaches_phoenix(ingested):
     assert any("RunnableSequence" in n or "ChatOllama" in n for n in names), names
     run = next(s for s in spans if s["name"] == "engine.answer")
     assert run["attributes"]["engine"] == "chain" and run["attributes"]["status"] == "answered"
+
+
+def test_screener_debugging_design_and_code_reading_session(ingested, tmp_path):
+    answers = tmp_path / "answers.txt"
+    answers.write_text(
+        "\n---\n".join(
+            [
+                "The dense and sparse rankings are fused with reciprocal rank fusion: each list "
+                "adds 1 / (k + rank), so a chunk both lists found ends up first.",
+                "Most likely the sparse search returned nothing, so fusion fell back to dense "
+                "ranks only; I would log both rankings per query and compare recall at k.",
+                "I would embed with a small model on the GPU, keep num_ctx small to fit the "
+                "budget, fuse BM25 and dense with RRF, and measure hit rate on a golden set.",
+            ]
+            * 2
+        )
+        + "\n"
+    )
+    styles = ("debugging", "design", "code-reading")
+    args = ["--topic", "rag", "--difficulty", "advanced", "--questions", "3"]
+    for s in styles:
+        args += ["--style", s]
+    done = slop_json(ingested, "screener", *args, "--answers-file", str(answers), "--json")
+    assert done["status"] == "complete" and len(done["questions"]) == 3
+    for q in done["questions"]:
+        assert q["topic"] == "rag" and q["difficulty"] == "advanced"
+        assert q["style"] in (*styles, "technical")  # code-reading falls back without code
+        assert 0 <= q["score"] <= 5 and q["summary"]
+        if q["style"] == "code-reading":
+            # grounded in the fixture corpus's Python source, and the question says where
+            assert ".py" in q["prompt"]
+            assert any(s["path"].endswith(".py") for s in q["sources"])
+    # styles never repeat back to back
+    assert all(a["style"] != b["style"] for a, b in itertools.pairwise(done["questions"]))
+    progress = slop_json(ingested, "progress", "--json")
+    assert progress["levels"]["rag"] in ("basic", "intermediate", "advanced")
+    assert sum(v["attempts"] for v in progress["styles"].values() if v) >= 3
