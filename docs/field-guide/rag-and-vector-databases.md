@@ -38,6 +38,57 @@ text into a stable id, so the same content always gets the same id across re-ing
 identical boilerplate chunks inside one document collapse into one (the `unique` dict in
 `chunk_document`).
 
+### Indexing source code: the `repo` source
+
+The last entry in `sources.yaml`, `repo`, is a `kind: local` source with `path: .` and
+`format: auto`: the checkout itself. Its `include` list is `src/**/*.py`, `README.md`,
+`Makefile`, `docs/**/*.md` and `evals/*.md` (the judge rubric); `exclude` drops
+`docs/field-guide/**`, which is already its own source, and `docs/assets/**`. The eval
+datasets (`evals/datasets/*.yaml`) are not included on purpose: indexing the golden set would
+put every case's expected sources and key points into retrieval, and the engines would answer
+eval questions by retrieving the answer key. `src/slop_academy/corpus/load.py` lists a local
+source's files with `git ls-files -co --exclude-standard` (`git_listed_files()`): tracked
+files plus untracked ones that are not ignored, so `data/`, `.venv/`, caches and a local
+`.env` or `slop.toml` are never read; outside a git checkout `iter_source_files()` falls back
+to globbing the `include` patterns. `file_format()` resolves `auto` by extension: markdown
+files go through the usual normalisation, everything else is `text` and is kept exactly as
+written with the path as its title, so recorded line numbers match the file on disk.
+
+`chunk_document()` in `src/slop_academy/corpus/chunk.py` dispatches on the suffix. A `.py`
+file goes to `chunk_python()`: `ast.parse` the module, then `_segments()` walks the body and
+yields one piece per top-level `def`, `async def` or `class` (decorators included, via
+`_first_line`), with the statements between definitions (module docstring, imports,
+constants) grouped into a chunk headed `module`. A class whose text is longer than
+`chunk_size` is split again on its own body: a `Class` chunk for the header (docstring, class
+attributes) and one `Class.method` chunk per method. The heading is the qualified name and
+every chunk carries `line_start`/`line_end`, 1-based and inclusive. A piece longer than
+`2 * chunk_size` is cut by `_line_windows()` into windows of at most `chunk_size` characters
+that prefer to break after a blank line, each window keeping its own line range under the
+same heading. A file that fails to parse, and every non-markdown, non-Python file (the
+Makefile), goes through `chunk_text()`: the same line windows, no overlap, so every line
+belongs to exactly one chunk. `MIN_CHUNK_CHARS` (60) drops stubs in all three paths, and
+`chunk_id()` still hashes source, path, heading and text, so a method that does not change
+keeps its id across re-ingests even when the file around it does.
+
+`Chunk.locator` (`src/slop_academy/schemas.py`) renders `path:L12-L40` when a line range is
+set (`path:L12` for a single line) and the bare path for markdown. `evals/runner.py` records
+`source:locator` for every retrieved chunk and as the `where` of every citation on the case
+row, and the web inspector shows the same, so an answer about the code cites
+`src/slop_academy/store/retriever.py:L68-L80` rather than a file. A golden case about the
+code points at the qualified name as its heading prefix (`heading: Retriever.search`), which
+survives edits to the surrounding file the same way a markdown heading does.
+
+One observation from using it: prose outranks code for "how does X work" questions. A
+question like "how does the retriever combine the two searches" lands on the RAG field-guide
+page or a LangChain concepts page rather than on `rrf_fuse`, because the dense embedder
+scores an explanatory sentence closer to a natural-language question than it scores a
+function body, and the sparse side finds the question's words in prose far more often than in
+identifiers. Questions about the repository do better phrased in code terms: name the
+function, class or file (`rrf_fuse`, `Retriever.search`, `store/retriever.py`), which the
+sparse search matches exactly and which also appears in the chunk's heading.
+`slop search -s repo "<query>"` restricts a search to this source and shows what the code
+chunks look like against a given phrasing.
+
 ### Embedding and the vector store
 
 `src/slop_academy/store/embeddings.py` defines `DenseEncoder`/`SparseEncoder` protocols so

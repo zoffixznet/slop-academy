@@ -24,6 +24,9 @@ able to answer about it after reading the page and the code it points at.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
   the job queue that keeps model work inside the VRAM budget, and why Compare runs
   sequentially.
+- [Tracing with OpenTelemetry](tracing.md): spans from every engine, the retriever and the
+  guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
+  and how to read a trace to see where time and tokens go.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe.

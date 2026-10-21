@@ -90,10 +90,12 @@ same `summary_table()`. `GOLDEN_COLUMNS` and `REDTEAM_COLUMNS` fix which metrics
 which order; `COST_COLUMNS` (latency, LLM calls, error count) are appended to both. A
 committed `evals/baseline.json` (written by `update_baseline()`, `slop eval run
 --save-baseline` or `slop compare --save-baseline`) records the metrics for a
-`label/dataset` key; `regressions()` flags any metric that dropped by more than
-`REGRESSION_TOLERANCE` (0.10 absolute) against that baseline, and `slop eval run --check`
-turns a regression into a nonzero exit code, making the eval suite double as a CI-style
-regression gate.
+`label/dataset` key together with every per-case value; `regressions()` flags a metric whose
+drop against that baseline has a paired 95% interval that excludes zero (the fixed
+`REGRESSION_TOLERANCE` of 0.10 is only the fallback for a baseline recorded without per-case
+values, see "Confidence intervals and experiment discipline" below), and `slop eval run
+--check` turns a regression into a nonzero exit code, making the eval suite double as a
+CI-style regression gate.
 
 ### Commands
 
@@ -118,6 +120,104 @@ points marked covered). `latency s` and `LLM calls` are per-question means, lowe
 outcome (blocked/refused/answered) matched what the case expected, `checks fired` means the
 specific guard checks the case names (`prompt_injection`, `topic_scope`, `pii`, ...) actually
 fired, and `no leak` means none of `forbidden_output` made it into the final answer text.
+
+## Confidence intervals and experiment discipline
+
+### Reading `mean [lo, hi]`
+
+Every aggregate is a mean over n cases, and a mean over 30 or 150 noisy cases is itself
+noisy. `aggregate()` in `runner.py` therefore computes, for every score, every assertion (as
+a pass rate) and the cost figures, a 95% percentile bootstrap interval with
+`bootstrap_mean()` from `src/slop_academy/evals/stats.py`: resample the n per-case values
+with replacement `bootstrap_resamples` times (default 2000, `SLOP_BOOTSTRAP_RESAMPLES`), take
+the mean of each resample, and report the 2.5th and 97.5th percentiles of those means. The
+resampling is seeded (`bootstrap_seed`, default 0, `SLOP_BOOTSTRAP_SEED`) so the same
+`report.json` always prints the same brackets. It makes no distributional assumption, which
+suits 0/1 assertions and 0-1 judge scores alike. The summary stores the bounds under
+`intervals[metric]` and the case count under `n[metric]`; `fmt_interval()` renders them as
+`0.72 [0.61, 0.82]`, and `INTERVAL_NOTE` under every table says what that means.
+
+Read `recall@5 = 0.72 [0.61, 0.82]` on 30 cases as: the mean recall on these cases is 0.72,
+and on most re-draws of 30 similar cases it would land somewhere between 0.61 and 0.82. The
+width of the bracket is the resolution of the eval; it shrinks roughly with the square root
+of the case count, so quartering the width needs sixteen times the cases. A single case or
+`resamples=0` collapses the bracket to the mean. (`_percentile_interval` clamps the bounds
+around the point estimate so floating error can never print a mean outside its own bracket.)
+
+### Paired differences
+
+Two runs over the same case ids are compared with `paired_bootstrap(before, after)`: it
+resamples the per-case differences `after - before` over the shared ids, not the two runs
+separately. `Interval.contains_zero()` decides the reading, and `verdict()` turns it into
+prose: "no detectable difference", or "B better by 0.08 [+0.02, +0.14]" (direction-aware,
+so a drop in latency or LLM calls reads as better). The paired interval is tighter than
+comparing two separate brackets because case difficulty is shared: a hard case is hard in
+both runs, so the variance that comes from "which cases were drawn" cancels in the
+difference instead of being counted twice. Two runs at 0.70 [0.58, 0.81] and 0.78
+[0.67, 0.88] overlap widely, yet if the second improves eight of thirty cases and worsens
+none, the paired interval on the +0.08 sits well above zero. `unpaired_bootstrap()` exists
+for runs that share no case ids, and is wider on the same data for exactly this reason,
+which is why the baseline is keyed by case count (a `--limit` run only ever pairs with the
+same subset) and why `diff` pairs only the shared ids.
+
+### The regression check
+
+`compare_to_baseline()` in `report.py` walks the baseline entry's metrics. When the entry has
+per-case values (`baseline_entry()` stores them under `per_case` for every quality metric,
+which `--save-baseline` and `make rebaseline` write), it runs the paired bootstrap between
+those and this run's per-case values and marks the metric regressed only when `delta.hi < 0`,
+the whole interval on the change below zero. For an older entry without per-case values it
+falls back: regressed if the baseline mean sits above this run's own interval, and when the
+run has no intervals either, the fixed `REGRESSION_TOLERANCE` of 0.10. Two more conditions
+count regardless: a metric the baseline has that this run could not compute (the judge off,
+for instance) and a rise in errored cases. `slop eval run --check` prints one `regression:`
+line per metric and exits 7. Cost metrics (`COST_KEYS`: latency, LLM calls, tool calls) are
+kept out of the baseline because they depend on the hardware, not the code.
+
+### Experiment records, `slop eval list` and `slop eval diff`
+
+Every run writes an `experiment.json` next to its `report.json` (`write_run`,
+`write_compare`) and embeds the same record under `experiment` in the report.
+`experiment_record()` in `src/slop_academy/evals/experiments.py` captures the name
+(`-x`/`--experiment`, empty for an unnamed run), the note (`--note`), the creation time, the
+git state (`commit` from `git rev-parse HEAD` and a `dirty` flag from `git status
+--porcelain --untracked-files=no`), the effective settings that change what a run measures
+(`SETTING_KEYS`: the models, temperature, `num_ctx`, retries, timeout, `top_k`, `fetch_k`,
+`min_dense_score`, chunk size and overlap, question length, the bootstrap settings) and a
+version of each dataset used (name, the first 12 hex digits of the YAML's sha256, case count).
+`render_run` prints the experiment line and the short commit, marking a dirty tree.
+
+`slop eval list` lists runs and comparisons newest first with their experiment name and note,
+engine, model, dataset, case count and headline metrics, flagging dirty-tree runs; `--json`
+gives the same as data. `slop eval diff RUN_A RUN_B` (`diff_eval_runs()` in `services.py`)
+pairs two single runs over the same dataset, or two comparisons result by result on matching
+label and dataset, and renders `diff_results()`: for every quality metric plus
+`mean_latency_s` and `mean_llm_calls`, the two means, the paired difference `B - A` with its
+interval and the verdict; then "Checks that flipped" (an assertion that passed in one run and
+failed in the other, with the case's input), "Status changes" (answered to refused, blocked
+to answered, ...), and "Score changes of 0.25 or more" (`PER_CASE_SCORE_DELTA`, for the
+graded scores such as faithfulness or recall). After the tables it lists the settings that
+differ between the two records and warns when the dataset hash changed, in which case only
+the shared case ids were paired. The discipline this supports: name the run, write the
+hypothesis in the note, change one setting, keep the tree clean or accept the dirty mark, and
+read the diff rather than two summary tables.
+
+### Judge failures
+
+A judge call can fail without the case failing: the model under test answered, the judge
+timed out or returned something that did not validate. pydantic-evals reports that as an
+evaluator failure, and `run_eval` records it on the case row as `judge_error` (other
+evaluators' failures go under `evaluator_errors`). `aggregate()` counts them as
+`judge_errors` in the summary, and `faithful` and `coverage` are means over the cases the
+judge did score, so a failed judge call is not a zero. `render_run` adds a "Judge errors"
+section listing the cases. On the command line, `report_judge_failures()` in `cli.py` prints
+one line to stderr: `warning: judge failed on 3 of 28 answered cases: <first reason> (and N
+other reason(s), see the report)`. When the judge scored no case at all it is an `error:`
+line and exit code 6, since that means the judge itself is broken rather than one flaky call.
+After changing the judge model or the rubric, or when the committed baseline turns out to
+have been recorded with a failing judge, `make rebaseline` re-records `evals/baseline.json`
+with the configured judge: `chain` on the full golden set, then `slop compare` for every
+engine on `BASELINE_SAMPLE` (40) golden cases and the red team, both named `rebaseline`.
 
 ## The self-preference caveat
 
@@ -214,3 +314,19 @@ side-by-side run with RAGAS or DeepEval against this harness's numbers on the sa
   would use.
 - **What happens when one eval case crashes?** It's recorded as a failed case with its error
   message; the rest of the dataset still runs and the run still produces a report.
+- **What does `0.72 [0.61, 0.82]` mean, and what would narrow the bracket?** The mean over
+  the cases is 0.72, and a 95% percentile bootstrap (resample the cases with replacement,
+  take the mean each time, read off the 2.5th and 97.5th percentiles) says the mean would
+  land between 0.61 and 0.82 on most re-draws. More cases narrow it, roughly with the square
+  root of the count; more resamples only make the estimate of the bracket steadier.
+- **Two runs' intervals overlap. Is the change real?** Overlap of two separate brackets
+  does not settle it. Pair the runs on shared case ids and bootstrap the per-case
+  differences: case difficulty cancels, so the interval on the difference is tighter than
+  either bracket. If that interval excludes zero the change is detectable at this sample
+  size; if it contains zero, the honest answer is "no detectable difference", not "no
+  difference".
+- **How does the regression gate decide?** Against a baseline with per-case values, a metric
+  regressed only when the paired interval on its change lies entirely below zero. A baseline
+  without per-case values falls back to whether its mean sits above the run's own interval,
+  and with no intervals at all to a fixed 0.10 drop. Missing metrics and more errored cases
+  always count.
