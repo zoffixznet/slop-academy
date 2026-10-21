@@ -1,8 +1,9 @@
 """The mock screener as a LangGraph StateGraph, checkpointed to SQLite so a session survives
 a restart. One thread_id (the config key LangGraph checkpoints against) is one screener session.
 
-Flow: pick_topic (weighted toward weak spots) -> retrieve -> generate_question (structured,
-grounded in the retrieved chunks) -> ask (interrupts for the candidate's typed answer) -> grade
+Flow: pick_topic (topic and question style weighted toward weak spots, difficulty from the
+topic's level) -> retrieve (documentation, or the repo's own code for code-reading questions)
+-> generate_question (structured, grounded in the retrieved chunks) -> ask (interrupts for the candidate's typed answer) -> grade
 (structured, grounded in the rubric and chunks) -> an optional single follow-up round -> record
 progress -> loop back to pick_topic or finish with a summary.
 """
@@ -12,7 +13,7 @@ from __future__ import annotations
 import random
 import sqlite3
 from collections.abc import Callable
-from typing import Any, Literal, TypedDict
+from typing import Any, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -37,7 +38,9 @@ from ..text import (
     tidy_fences,
 )
 from . import progress
-from .topics import get_topic
+from .progress import SessionOptions
+from .styles import STYLE_NAMES, get_style, level_ask_rule, level_grade_rule
+from .topics import TOPIC_NAMES, Topic, get_topic
 
 log = get_logger("screener")
 
@@ -55,6 +58,10 @@ class ScreenerState(TypedDict, total=False):
     questions_asked: int
     topic: str
     style: str
+    # Added with question styles and difficulty: absent from checkpoints written before, so
+    # every read goes through .get() with a default.
+    difficulty: str
+    options: dict
     retrieved: list[dict]
     question: dict
     raw_answer: str
@@ -80,38 +87,19 @@ def topic_seed(session_id: str, questions_asked: int) -> str:
 
 
 # -- prompts ------------------------------------------------------------------------------------
-# Recruiter-style questions are graded on concreteness, correct terminology and trade-off
-# awareness; technical-style ones are graded on correctness against the documentation.
-
-_RECRUITER_ASK_RULE = (
-    'Ask a conversational "tell me about a time you used..." or "when did you last work '
-    'with..." question, the kind a recruiter or hiring manager could ask without deep '
-    "technical background. A strong answer is concrete (names a real, specific example rather "
-    "than generic marketing language), uses correct terminology, and shows awareness of "
-    "trade-offs."
-)
-_TECHNICAL_ASK_RULE = (
-    "Ask a specific question that tests whether the candidate understands how the technology "
-    "actually works, answerable from the documentation below. A strong answer is correct "
-    "against that documentation."
-)
-_RECRUITER_GRADE_RULE = (
-    "Judge concreteness (a specific real example, not vague marketing language), correct "
-    "terminology, and awareness of trade-offs. Do not penalize the answer for skipping "
-    "implementation detail a recruiter would not ask for."
-)
-_TECHNICAL_GRADE_RULE = (
-    "Judge correctness against the documentation: a wrong API name, wrong behavior, or a "
-    "missing key mechanism should lower the score."
-)
+# What to ask, what the rubric names and how to grade come from the question style (styles.py);
+# the difficulty adds one line to both prompts.
 
 
-def _question_system_prompt(topic: str, style: str, context: str) -> str:
-    rule = _RECRUITER_ASK_RULE if style == "recruiter" else _TECHNICAL_ASK_RULE
+def _question_system_prompt(
+    topic: str, style: str, context: str, difficulty: str | None = None
+) -> str:
+    st = get_style(style)
     return (
         "You are running a mock screening interview for a candidate studying AI engineering.\n"
         f"The topic is {topic} and the question style is {style}.\n\n"
-        f"{rule}\n\n"
+        f"{st.ask}\n{level_ask_rule(difficulty)}\n\n"
+        f"{st.rubric}\n"
         "Ground every rubric point in one of the numbered documents below: each rubric point's "
         "chunk_id must be copied exactly from one of those documents. Write 3 to 5 rubric "
         "points. Each point is a short phrase of under 12 words naming one thing a strong "
@@ -121,8 +109,10 @@ def _question_system_prompt(topic: str, style: str, context: str) -> str:
     )
 
 
-def _grade_system_prompt(topic: str, style: str, question: Question, context: str) -> str:
-    rule = _RECRUITER_GRADE_RULE if style == "recruiter" else _TECHNICAL_GRADE_RULE
+def _grade_system_prompt(
+    topic: str, style: str, question: Question, context: str, difficulty: str | None = None
+) -> str:
+    rule = f"{get_style(style).grade}\n{level_grade_rule(difficulty)}"
     rubric = "\n".join(f"{i}. {p.point}" for i, p in enumerate(question.rubric, start=1))
     return (
         "You are grading a candidate's answer in a mock screening interview for AI "
@@ -157,8 +147,10 @@ def _format_context(chunks: list[RetrievedChunk]) -> str:
     for r in chunks:
         c = r.chunk
         text = c.text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+        # Code chunks carry their file and line range, so a code-reading question can name it.
+        where = f' path="{c.locator}"' if c.line_start is not None else ""
         parts.append(
-            f'<doc id="{c.id}" source="{c.source}" section="{c.heading or c.title}">\n'
+            f'<doc id="{c.id}" source="{c.source}" section="{c.heading or c.title}"{where}>\n'
             f"{text}\n</doc>"
         )
     parts.append("</documents>")
@@ -270,6 +262,38 @@ def _structured_call(
     raise ScreenerGenerationError(f"model never produced a valid {schema.__name__}: {problems}")
 
 
+def _is_code(r: RetrievedChunk) -> bool:
+    return r.chunk.line_start is not None and r.chunk.path.endswith(".py")
+
+
+def _code_reference(question: Question, retrieved: list[RetrievedChunk]) -> str:
+    """Where the code a code-reading question is about lives, from the chunks its rubric is
+    grounded in, so the candidate can open it even when the question text does not say."""
+    by_id = {r.chunk.id: r.chunk for r in retrieved}
+    refs: list[str] = []
+    for p in question.rubric:
+        c = by_id.get(p.chunk_id)
+        if c is None or c.line_start is None:
+            continue
+        ref = f"{c.locator} ({c.heading})" if c.heading else c.locator
+        if ref not in refs:
+            refs.append(ref)
+    return "; ".join(refs[:2])
+
+
+def _eligible(options: SessionOptions) -> tuple[list[str], list[str]]:
+    """The topics and styles a session may draw from, after its restrictions."""
+    topics = [t for t in TOPIC_NAMES if not options.topics or t in options.topics]
+    styles = [s for s in STYLE_NAMES if not options.styles or s in options.styles]
+    # Drop topics that support none of the allowed styles (code-reading only, no code).
+    topics = [t for t in topics if any(get_topic(t).supports(s) for s in styles)]
+    return topics, styles
+
+
+def _style_for(topic: Topic, styles: list[str]) -> list[str]:
+    return [s for s in styles if topic.supports(s)]
+
+
 # -- nodes ----------------------------------------------------------------------------------
 
 
@@ -333,6 +357,7 @@ def _feedback_entry(state: ScreenerState) -> dict:
     return {
         "topic": state["topic"],
         "style": state["style"],
+        "difficulty": state.get("difficulty"),
         "prompt": state["question"]["prompt"],
         "score": grade_d["score"],
         "summary": grade_d.get("summary") or first_sentences(notes),
@@ -353,27 +378,63 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
     progress_path = settings.progress_db
 
     def pick_topic(state: ScreenerState) -> dict:
+        options = SessionOptions.from_dict(state.get("options"))
+        topics, styles = _eligible(options)
         stats = progress.topic_stats(progress_path)
         asked = state.get("questions_asked", 0)
         rng = random.Random(topic_seed(state["session_id"], asked))
-        topic = progress.weighted_topic_choice(stats, rng)
-        style: Literal["recruiter", "technical"] = "recruiter" if asked % 2 == 0 else "technical"
-        log_event(log, "screener.pick_topic", topic=topic, style=style)
-        return {"topic": topic, "style": style}
+        topic = progress.weighted_topic_choice(stats, rng, topics)
+        style = progress.weighted_style_choice(
+            progress.style_stats(progress_path),
+            rng,
+            _style_for(get_topic(topic), styles),
+            previous=state.get("style"),
+        )
+        if options.difficulty in ("auto", ""):
+            difficulty = stats[topic].level if topic in stats else progress.DEFAULT_LEVEL
+        else:
+            difficulty = options.difficulty
+        log_event(log, "screener.pick_topic", topic=topic, style=style, difficulty=difficulty)
+        return {"topic": topic, "style": style, "difficulty": difficulty}
 
     def retrieve(state: ScreenerState) -> dict:
         t = get_topic(state["topic"])
-        hits = rt.retriever.search(t.hint, source=t.source)
+        style = state["style"]
+        if style == "code-reading" and t.code_hint:
+            # Rank the whole corpus by identifiers from the topic's implementation and keep
+            # only Python source chunks: the repo corpus source is the one that has them.
+            hits = [
+                h for h in rt.retriever.search(t.code_hint, k=rt.retriever.fetch_k) if _is_code(h)
+            ][: rt.retriever.top_k]
+        else:
+            hits = rt.retriever.search(t.hint, source=t.source)
         kept, verdict = guardrails.check_context(hits)
+        update: dict = {}
+        if style == "code-reading" and not kept:
+            # No code indexed for this topic (or the guard dropped it): ask a technical
+            # question from the documentation instead of failing the session.
+            hits = rt.retriever.search(t.hint, source=t.source)
+            kept, verdict = guardrails.check_context(hits)
+            update["style"] = "technical"
         log_event(
-            log, "screener.retrieve", topic=state["topic"], hits=len(kept), verdict=verdict.status
+            log,
+            "screener.retrieve",
+            topic=state["topic"],
+            style=update.get("style", style),
+            hits=len(kept),
+            verdict=verdict.status,
         )
-        return {"retrieved": [r.model_dump() for r in kept]}
+        return {**update, "retrieved": [r.model_dump() for r in kept]}
 
     def generate_question(state: ScreenerState) -> dict:
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
         valid_ids = {r.chunk.id for r in retrieved}
-        system = _question_system_prompt(state["topic"], state["style"], _format_context(retrieved))
+        system = _question_system_prompt(
+            state["topic"],
+            state["style"],
+            _format_context(retrieved),
+            state.get("difficulty"),
+        )
         with translate_errors(settings):
             question, calls = _structured_call(
                 chat,
@@ -391,6 +452,12 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         question = question.model_copy(
             update={"topic": state["topic"], "style": state["style"], "rubric": grounded}
         )
+        if state["style"] == "code-reading":
+            ref = _code_reference(question, retrieved)
+            if ref and not any(r.split(":", 1)[0] in question.prompt for r in ref.split("; ")):
+                question = question.model_copy(
+                    update={"prompt": f"{question.prompt.rstrip()}\n\nCode: {ref}"}
+                )
         log_event(log, "screener.generate_question", topic=state["topic"], llm_calls=calls)
         return {"question": question.model_dump()}
 
@@ -402,6 +469,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             "kind": "question",
             "topic": state["topic"],
             "style": state["style"],
+            "difficulty": state.get("difficulty"),
             "prompt": q["prompt"],
             "question_index": state.get("questions_asked", 0) + 1,
             "questions_target": state["questions_target"],
@@ -417,7 +485,11 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         # grading prompt, the same as any other untrusted input.
         redacted, pii_verdict = check_pii(state["raw_answer"], "input")
         system = _grade_system_prompt(
-            state["topic"], state["style"], question, _format_context(retrieved)
+            state["topic"],
+            state["style"],
+            question,
+            _format_context(retrieved),
+            state.get("difficulty"),
         )
         human = f"Candidate's answer:\n\n{redacted}"
         with translate_errors(settings):
@@ -463,6 +535,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             "kind": "follow_up",
             "topic": state["topic"],
             "style": state["style"],
+            "difficulty": state.get("difficulty"),
             "prompt": grade_d["follow_up"],
             "question_index": state.get("questions_asked", 0) + 1,
             "questions_target": state["questions_target"],
@@ -493,6 +566,7 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             grade_d["score"],
             questions_asked,
             state["questions_target"],
+            difficulty=state.get("difficulty"),
         )
         entry = _feedback_entry(state)
         history = [*state.get("history", []), entry]

@@ -210,7 +210,8 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     from slop_academy.screener.topics import get_topic
 
     monkeypatch.setattr(
-        "slop_academy.screener.progress.weighted_topic_choice", lambda stats, rng: "langgraph"
+        "slop_academy.screener.progress.weighted_topic_choice",
+        lambda stats, rng, topics=None: "langgraph",
     )
     topic = get_topic("langgraph")
     top = runtime.retriever.search(topic.hint, source=topic.source)[0].chunk
@@ -233,7 +234,11 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     chat = FakeStructuredChat(responses=[ai(question), ai(grade)] * 3)
     monkeypatch.setattr("slop_academy.screener.graph.langchain_chat_model", lambda *a, **k: chat)
 
-    started = client.post("/api/screener/sessions", json={"questions": 1}).json()
+    bad = client.post("/api/screener/sessions", json={"questions": 1, "styles": ["haiku"]})
+    assert bad.status_code == 422 and "unknown question style" in bad.text
+    started = client.post(
+        "/api/screener/sessions", json={"questions": 1, "styles": ["recruiter"]}
+    ).json()
     sid = started["session_id"]
     first = wait(client, started["job"]["id"])
     assert first["status"] == "done", first["error"]

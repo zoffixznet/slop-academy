@@ -18,8 +18,8 @@ continue after a Ctrl-C. It is also exactly one session wide: a new session is a
 with an empty state, and the `missed` rubric points in each `history` entry die with it.
 
 The only thing that crosses sessions is `src/slop_academy/screener/progress.py`: one row per
-graded answer in `progress.sqlite` (the `answers` table: session, topic, style, the question
-prompt, score) and `topic_stats()`, which `pick_topic` feeds to `weighted_topic_choice()` so
+graded answer in `progress.sqlite` (the `answers` table: session, topic, style, difficulty, the
+question prompt, score) and `topic_stats()`, which `pick_topic` feeds to `weighted_topic_choice()` so
 weak and unseen topics come up more often (`topic_weight()`: untried 3.0, tried 1 + 0.6 per
 point under 5). The prompt text is written but never read back, so nothing stops session
 three from asking session one's question again, and `generate_question` never hears what

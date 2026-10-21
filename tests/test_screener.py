@@ -118,6 +118,14 @@ def test_topic_bank_covers_the_required_technologies():
         "evals",
         "structured-output",
         "guardrails",
+        "tracing",
+        "vram",
+        "mcp",
+        "multi-agent",
+        "agent-memory",
+        "streaming",
+        "production",
+        "judge-statistics",
     )
     assert all(t.hint for t in TOPICS)
 

@@ -141,7 +141,7 @@ class RubricPoint(BaseModel):
 
 class Question(BaseModel):
     topic: str
-    style: Literal["recruiter", "technical"]
+    style: Literal["recruiter", "technical", "debugging", "design", "code-reading"]
     prompt: str = Field(description="the question to ask the candidate")
     rubric: list[RubricPoint] = Field(description="3 to 5 key points a strong answer covers")
 

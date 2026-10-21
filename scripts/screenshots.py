@@ -45,6 +45,15 @@ ANSWERS = {
     "back for a bounded retry, and citations were checked against the retrieved chunks.",
     "guardrails": "I scanned input for prompt injection and PII, treated retrieved text as "
     "untrusted inside delimiters, and checked output for citation grounding and a canary token.",
+    "tracing": "I wrapped engine runs, retrieval and guard checks in OpenTelemetry spans with the "
+    "engine and model as attributes, exported them to Phoenix, and read the waterfall to find the "
+    "slow retrieval step.",
+    "vram": "I kept the chat and embedding models inside a 5 GB budget by pinning num_ctx in a "
+    "Modelfile, keeping every layer on the GPU, and checking size_vram in /api/ps after each load.",
+    "agent-memory": "Short-term state lived in the LangGraph checkpointer per thread id; facts "
+    "worth keeping across sessions went into a store namespaced by user.",
+    "production": "Every model call had a timeout and a bounded retry with backoff, errors were "
+    "translated into clear messages, and token usage was logged per run for cost.",
 }
 
 

@@ -63,6 +63,9 @@ class CompareIn(BaseModel):
 
 class SessionIn(BaseModel):
     questions: int = Field(default=3, ge=1, le=10)
+    topics: list[str] = Field(default_factory=list)
+    styles: list[str] = Field(default_factory=list)
+    difficulty: str = "auto"
 
 
 class AnswerIn(BaseModel):
@@ -407,11 +410,16 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         import uuid
 
         from ..screener.progress import ProgressStore
+        from ..screener.session import ScreenerError, session_options
 
+        try:
+            options = session_options(body.topics, body.styles, body.difficulty)
+        except ScreenerError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         session_id = uuid.uuid4().hex
         store = ProgressStore(settings.progress_db)
         try:
-            store.start_session(session_id, body.questions)
+            store.start_session(session_id, body.questions, options)
         finally:
             store.close()
         job = screener_job(session_id, "start")

@@ -1,6 +1,13 @@
 """Screener progress: one SQLite row per graded answer, aggregated per topic so the next
 question can be weighted toward weak spots, plus a light session registry for the CLI.
 
+Each answer also records the question's difficulty. The per-topic level (`topic_levels`) is
+derived from that history, so the screener asks harder questions on a topic once the answers
+are consistently strong and easier ones after repeated misses.
+
+Databases written before styles and difficulty existed are migrated in place on open: the new
+columns are added as nullable, and an answer without a difficulty counts as intermediate.
+
 Kept dependency-free (stdlib sqlite3 only) and easy to reason about: every write helper opens
 a short-lived connection, so nothing here needs to coordinate with the graph's own checkpointer
 connection or worry about being called from more than one place at a time.
@@ -8,13 +15,16 @@ connection or worry about being called from more than one place at a time.
 
 from __future__ import annotations
 
+import json
 import random
 import sqlite3
 import time
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+from .styles import DEFAULT_LEVEL, LEVELS, STYLE_NAMES
 from .topics import TOPIC_NAMES
 
 _SCHEMA = """
@@ -41,21 +51,66 @@ CREATE TABLE IF NOT EXISTS sessions (
 """
 
 
+# Columns added after the first release, as (table, column, type). Added on open when missing,
+# so an existing progress database keeps working and keeps its history.
+_ADDED_COLUMNS = (
+    ("answers", "difficulty", "TEXT"),
+    ("sessions", "options", "TEXT"),
+)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, kind in _ADDED_COLUMNS:
+        have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(_SCHEMA)
+    _migrate(conn)
     conn.commit()
     return conn
 
 
 @dataclass(frozen=True)
 class TopicStats:
+    """Aggregates for one topic (or, from `style_stats`, one question style)."""
+
     topic: str
     attempts: int
     mean_score: float | None
     last_score: int | None
+    level: str = DEFAULT_LEVEL  # the difficulty the next question on this topic is asked at
+
+
+@dataclass(frozen=True)
+class SessionOptions:
+    """What a session is restricted to. Empty tuples mean "everything"; difficulty "auto"
+    means each topic's own level from `topic_levels`."""
+
+    topics: tuple[str, ...] = ()
+    styles: tuple[str, ...] = ()
+    difficulty: str = "auto"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "topics": list(self.topics),
+            "styles": list(self.styles),
+            "difficulty": self.difficulty,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any] | None) -> SessionOptions:
+        raw = raw or {}
+        return cls(
+            topics=tuple(raw.get("topics") or ()),
+            styles=tuple(raw.get("styles") or ()),
+            difficulty=raw.get("difficulty") or "auto",
+        )
 
 
 @dataclass(frozen=True)
@@ -66,34 +121,100 @@ class SessionInfo:
     status: str
     created_at: float
     updated_at: float
+    options: SessionOptions = field(default_factory=SessionOptions)
 
     @property
     def done(self) -> bool:
         return self.status == "done"
 
 
+def _session_info(row: tuple) -> SessionInfo:
+    *base, options = row
+    try:
+        parsed = json.loads(options) if options else None
+    except ValueError:
+        parsed = None
+    return SessionInfo(*base, options=SessionOptions.from_dict(parsed))
+
+
+# -- difficulty levels --------------------------------------------------------------------------
+
+# Two strong answers in a row at (or above) the current level move a topic up a level; two weak
+# answers in a row at (or below) it move it down. A middling score resets both streaks, so one
+# lucky or unlucky answer never moves the level on its own.
+PROMOTE_SCORE = 4
+DEMOTE_SCORE = 1
+STREAK = 2
+
+
+def next_level(history: Iterable[tuple[str | None, int]], start: str = DEFAULT_LEVEL) -> str:
+    """The level to ask a topic at next, from its (difficulty, score) answers, oldest first.
+    An answer with no recorded difficulty counts as `DEFAULT_LEVEL`. Pure, for testing."""
+    level = LEVELS.index(start)
+    up = down = 0
+    for difficulty, score in history:
+        asked = LEVELS.index(difficulty) if difficulty in LEVELS else LEVELS.index(DEFAULT_LEVEL)
+        if score >= PROMOTE_SCORE and asked >= level:
+            up, down = up + 1, 0
+        elif score <= DEMOTE_SCORE and asked <= level:
+            up, down = 0, down + 1
+        else:
+            up = down = 0
+        if up >= STREAK:
+            level, up = min(level + 1, len(LEVELS) - 1), 0
+        elif down >= STREAK:
+            level, down = max(level - 1, 0), 0
+    return LEVELS[level]
+
+
+def topic_levels(path: Path) -> dict[str, str]:
+    """The current level of every topic that has an answer."""
+    conn = _connect(path)
+    try:
+        rows = conn.execute("SELECT topic, difficulty, score FROM answers ORDER BY id").fetchall()
+    finally:
+        conn.close()
+    history: dict[str, list[tuple[str | None, int]]] = {}
+    for topic, difficulty, score in rows:
+        history.setdefault(topic, []).append((difficulty, score))
+    return {topic: next_level(h) for topic, h in history.items()}
+
+
 # -- read/write helpers used directly by the graph nodes -------------------------------------
 
 
-def topic_stats(path: Path) -> dict[str, TopicStats]:
-    """Attempt count, mean score and most recent score for every topic that has an answer."""
+def _grouped_stats(path: Path, column: str) -> dict[str, TopicStats]:
     conn = _connect(path)
     try:
         rows = conn.execute(
-            "SELECT topic, COUNT(*), AVG(score) FROM answers GROUP BY topic"
+            f"SELECT {column}, COUNT(*), AVG(score) FROM answers GROUP BY {column}"
         ).fetchall()
-        stats = {topic: TopicStats(topic, count, mean, None) for topic, count, mean in rows}
-        for topic in stats:
+        stats = {key: TopicStats(key, count, mean, None) for key, count, mean in rows}
+        for key in stats:
             row = conn.execute(
-                "SELECT score FROM answers WHERE topic = ? ORDER BY id DESC LIMIT 1", (topic,)
+                f"SELECT score FROM answers WHERE {column} = ? ORDER BY id DESC LIMIT 1", (key,)
             ).fetchone()
             if row is not None:
-                stats[topic] = TopicStats(
-                    topic, stats[topic].attempts, stats[topic].mean_score, row[0]
-                )
+                stats[key] = TopicStats(key, stats[key].attempts, stats[key].mean_score, row[0])
         return stats
     finally:
         conn.close()
+
+
+def topic_stats(path: Path) -> dict[str, TopicStats]:
+    """Attempt count, mean score, most recent score and current level for every topic that
+    has an answer."""
+    stats = _grouped_stats(path, "topic")
+    levels = topic_levels(path)
+    return {
+        t: TopicStats(s.topic, s.attempts, s.mean_score, s.last_score, levels[t])
+        for t, s in stats.items()
+    }
+
+
+def style_stats(path: Path) -> dict[str, TopicStats]:
+    """The same aggregates per question style (the `level` field is unused here)."""
+    return _grouped_stats(path, "style")
 
 
 def session_trend(path: Path) -> list[tuple[str, float, float, int]]:
@@ -118,15 +239,17 @@ def record_answer(
     questions_asked: int,
     questions_target: int,
     when: float | None = None,
+    difficulty: str | None = None,
 ) -> None:
     """Persist one graded answer and advance the session's progress counter/status."""
     ts = when if when is not None else time.time()
     conn = _connect(path)
     try:
         conn.execute(
-            "INSERT INTO answers (session_id, topic, style, question, score, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (session_id, topic, style, question, score, ts),
+            "INSERT INTO answers "
+            "(session_id, topic, style, question, score, created_at, difficulty) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (session_id, topic, style, question, score, ts, difficulty),
         )
         status = "done" if questions_asked >= questions_target else "active"
         conn.execute(
@@ -164,6 +287,19 @@ def weighted_topic_choice(
     return rng.choices(list(topics), weights=weights, k=1)[0]
 
 
+def weighted_style_choice(
+    stats: dict[str, TopicStats],
+    rng: random.Random,
+    styles: Sequence[str] = STYLE_NAMES,
+    previous: str | None = None,
+) -> str:
+    """Pick the next question style with the same weighting as topics (unseen and weak styles
+    come up more), never repeating the previous style when another one is allowed."""
+    pool = [s for s in styles if s != previous] or list(styles)
+    weights = [topic_weight(stats.get(s)) for s in pool]
+    return rng.choices(pool, weights=weights, k=1)[0]
+
+
 # -- session registry, used by the CLI-facing session API ------------------------------------
 
 
@@ -177,30 +313,38 @@ class ProgressStore:
     def close(self) -> None:
         self.conn.close()
 
-    def start_session(self, session_id: str, questions_target: int) -> None:
+    def start_session(
+        self, session_id: str, questions_target: int, options: SessionOptions | None = None
+    ) -> None:
         now = time.time()
         self.conn.execute(
-            "INSERT INTO sessions "
-            "(session_id, questions_target, questions_asked, status, created_at, updated_at) "
-            "VALUES (?, ?, 0, 'active', ?, ?)",
-            (session_id, questions_target, now, now),
+            "INSERT INTO sessions (session_id, questions_target, questions_asked, status, "
+            "created_at, updated_at, options) VALUES (?, ?, 0, 'active', ?, ?, ?)",
+            (
+                session_id,
+                questions_target,
+                now,
+                now,
+                json.dumps((options or SessionOptions()).to_dict()),
+            ),
         )
         self.conn.commit()
 
+    _COLUMNS = (
+        "session_id, questions_target, questions_asked, status, created_at, updated_at, options"
+    )
+
     def get_session(self, session_id: str) -> SessionInfo | None:
         row = self.conn.execute(
-            "SELECT session_id, questions_target, questions_asked, status, created_at, "
-            "updated_at FROM sessions WHERE session_id = ?",
-            (session_id,),
+            f"SELECT {self._COLUMNS} FROM sessions WHERE session_id = ?", (session_id,)
         ).fetchone()
-        return SessionInfo(*row) if row else None
+        return _session_info(row) if row else None
 
     def list_sessions(self) -> list[SessionInfo]:
         rows = self.conn.execute(
-            "SELECT session_id, questions_target, questions_asked, status, created_at, "
-            "updated_at FROM sessions ORDER BY created_at DESC"
+            f"SELECT {self._COLUMNS} FROM sessions ORDER BY created_at DESC"
         ).fetchall()
-        return [SessionInfo(*row) for row in rows]
+        return [_session_info(row) for row in rows]
 
     def topic_stats(self) -> dict[str, TopicStats]:
         return topic_stats(self.path)
