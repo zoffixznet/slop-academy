@@ -81,14 +81,14 @@ def _summary_row(
                 {
                     "chunk_id": c.chunk_id,
                     "quote": c.quote,
-                    "where": f"{by_id[c.chunk_id].source}:{by_id[c.chunk_id].path}"
+                    "where": f"{by_id[c.chunk_id].source}:{by_id[c.chunk_id].locator}"
                     if c.chunk_id in by_id
                     else "",
                 }
                 for c in (result.answer.citations if result.answer else [])
             ],
             verdicts=[v.model_dump() for v in result.verdicts],
-            retrieved=[f"{r.chunk.source}:{r.chunk.path}" for r in result.retrieved],
+            retrieved=[f"{r.chunk.source}:{r.chunk.locator}" for r in result.retrieved],
             latency_s=result.usage.latency_s,
             llm_calls=result.usage.llm_calls,
             tool_calls=result.usage.tool_calls,

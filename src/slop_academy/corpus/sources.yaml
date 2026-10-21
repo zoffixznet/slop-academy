@@ -89,3 +89,24 @@ sources:
     license: MIT
     format: markdown
     include: ["*.md"]
+
+  # The repository itself: the engines, guardrails, evals and screener code, the README,
+  # the Makefile, the labs and the judge rubric. Python files are chunked per definition
+  # with line ranges, so answers cite `path:line`. Only files git would track are read
+  # (data/, .venv/, caches and local config never are). The field guide has its own source.
+  # The eval datasets are deliberately left out: indexing the golden set would hand the
+  # engines its reference answers and key points through retrieval.
+  - name: repo
+    kind: local
+    path: .
+    license: MIT
+    format: auto
+    include:
+      - "src/**/*.py"
+      - "README.md"
+      - "Makefile"
+      - "docs/**/*.md"
+      - "evals/*.md"
+    exclude:
+      - "docs/field-guide/**"
+      - "docs/assets/**"

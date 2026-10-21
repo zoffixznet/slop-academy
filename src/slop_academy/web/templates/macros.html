@@ -33,7 +33,7 @@
 
 {% macro source_card(card_id, n, ch, quote, chunk_id) %}
 <section class="source-card" id="{{ card_id }}" hidden>
-  <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
+  <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.locator if ch.locator is defined else ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
   {% if ch and ch.text %}<pre class="chunk-text">{{ highlight(ch.text, quote) }}</pre>{% elif quote %}<p class="quote">"{{ quote }}"</p>{% endif %}
 </section>
 {% endmacro %}

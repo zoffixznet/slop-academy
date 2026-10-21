@@ -231,7 +231,7 @@ def search(
             f"[bold]{h.rank}.[/] [cyan]{c.id}[/] rrf={h.score:.4f} dense={dense} "
             f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'})"
         )
-        console.print(f"   [green]{c.source}[/]:{c.path}  [dim]{c.heading}[/]")
+        console.print(f"   [green]{c.source}[/]:{c.locator}  [dim]{c.heading}[/]")
         if c.url:
             console.print(f"   [dim]{c.url}[/]")
         text = (
@@ -329,7 +329,7 @@ def render_result(result, show_context: bool = False) -> None:
         console.print("[bold]Sources[/]")
         for i, c in enumerate(result.answer.citations, start=1):
             chunk = by_id.get(c.chunk_id)
-            where = f"{chunk.source}:{chunk.path}" if chunk else "(unknown chunk)"
+            where = f"{chunk.source}:{chunk.locator}" if chunk else "(unknown chunk)"
             heading = f" > {chunk.heading}" if chunk and chunk.heading else ""
             console.print(f" [{i}] [cyan]{c.chunk_id}[/] {where}[dim]{heading}[/]")
             if chunk and chunk.url:
@@ -349,7 +349,7 @@ def render_result(result, show_context: bool = False) -> None:
     )
     if show_context:
         for r in result.retrieved:
-            console.print(f"[dim]{r.rank}. {r.chunk.id} {r.chunk.source}:{r.chunk.path}[/]")
+            console.print(f"[dim]{r.rank}. {r.chunk.id} {r.chunk.source}:{r.chunk.locator}[/]")
 
 
 def run_question(engine_name: str, question: str, top_k: int | None = None):

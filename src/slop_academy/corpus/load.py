@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import re
+import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -136,12 +136,67 @@ def _title(meta: dict, body: str, path: Path) -> str:
     return m.group(1).strip() if m else path.stem.replace("-", " ").title()
 
 
+def _glob_re(pattern: str) -> re.Pattern[str]:
+    """A path glob as a regex: `*` and `?` stay inside one path segment, `**/` spans zero or
+    more directories, `**` anything. Matches the whole relative path."""
+    out = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
 def _matches(rel: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(rel, p) for p in patterns)
+    return any(_glob_re(p).match(rel) for p in patterns)
+
+
+def git_listed_files(root: Path) -> list[str] | None:
+    """Files git knows about or would add (tracked plus untracked, minus everything ignored),
+    relative to `root`; None when `root` is not a git checkout or git is unavailable. Used so
+    a checkout ingested as a corpus never picks up data/, .venv/, caches or local config."""
+    if not (root / ".git").exists():
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"],
+            cwd=root,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return [p.decode("utf-8", errors="replace") for p in proc.stdout.split(b"\0") if p]
 
 
 def iter_source_files(root: Path, source: Source) -> Iterator[tuple[Path, str]]:
     seen: set[str] = set()
+    listed = git_listed_files(root)
+    if listed is not None:
+        for rel in sorted(listed):
+            if rel in seen or not _matches(rel, source.include) or _matches(rel, source.exclude):
+                continue
+            path = root / rel
+            if path.is_file():
+                seen.add(rel)
+                yield path, rel
+        return
     for pattern in source.include:
         for path in sorted(root.glob(pattern)):
             if not path.is_file():
@@ -151,6 +206,13 @@ def iter_source_files(root: Path, source: Source) -> Iterator[tuple[Path, str]]:
                 continue
             seen.add(rel)
             yield path, rel
+
+
+def file_format(source: Source, rel: str) -> str:
+    """The format to normalise a file with: the source's, or by extension for `auto`."""
+    if source.format != "auto":
+        return source.format
+    return "markdown" if rel.lower().endswith((".md", ".mdx", ".markdown")) else "text"
 
 
 def source_root(manifest: Manifest, source: Source, corpus_dir: Path) -> Path | None:
@@ -168,17 +230,16 @@ def load_source(manifest: Manifest, source: Source, corpus_dir: Path) -> list[Do
     docs = []
     for path, rel in iter_source_files(root, source):
         raw = path.read_text(encoding="utf-8", errors="replace")
-        meta, body = normalise(raw, source.format)
+        fmt = file_format(source, rel)
+        if fmt == "text":
+            meta, body, title = {}, raw, rel  # source files keep their lines as written
+        else:
+            meta, body = normalise(raw, fmt)
+            title = _title(meta, body, path)
         if len(body.strip()) < 40:
             continue
         docs.append(
-            Document(
-                source=source.name,
-                path=rel,
-                title=_title(meta, body, path),
-                url=source.url_for(rel),
-                text=body,
-            )
+            Document(source=source.name, path=rel, title=title, url=source.url_for(rel), text=body)
         )
     log_event(log, "corpus.load", source=source.name, status="ok", documents=len(docs))
     return docs

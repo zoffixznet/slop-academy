@@ -5,3 +5,4 @@ sources:
   - {name: pydantic-ai, kind: local, path: pydantic-ai, format: mkdocs, include: ["*.md"], url_base: "https://example.com/pydantic-ai/"}
   - {name: adk, kind: local, path: adk, format: mkdocs, include: ["*.md"], url_base: "https://example.com/adk/"}
   - {name: guide, kind: local, path: guide, format: markdown, include: ["*.md"]}
+  - {name: code, kind: local, path: code, format: auto, include: ["**/*.py"]}

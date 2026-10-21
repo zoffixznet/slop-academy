@@ -4254,3 +4254,115 @@ cases:
     answer grounded in that text instead of answering from its training data alone. Two failure modes drive most
     of the design work: retrieval failure, where the right chunk never comes back, and generation failure, where
     the model ignores the chunks it was given and answers from memory anyway, or cites something that isn''t there.'
+- id: repo-01
+  topic: langgraph
+  question: In the langgraph engine's _route_grade, when does the graph go to rewrite_query instead of generate
+    or refuse?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: LangGraphEngine._route_grade
+  key_points:
+  - two or more relevant chunks route straight to generate
+  - fewer than two relevant chunks route to rewrite while rewrites are below MAX_REWRITES
+  - once the rewrite budget is spent, one relevant chunk still goes to generate and none goes to refuse
+  reference_answer: _route_grade counts the chunks the grader kept. Two or more go to generate; fewer than two
+    go to rewrite_query as long as the number of rewrites so far is below MAX_REWRITES. When the budget is spent,
+    a single relevant chunk is still answered from (generate) and no relevant chunk at all routes to refuse.
+- id: repo-02
+  topic: rag
+  question: How does rrf_fuse in the retriever score a chunk that appears in both the dense and the sparse ranking?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: rrf_fuse
+  key_points:
+  - each ranking contributes 1 / (k + rank) for the chunk, with rank counted from 1
+  - the contributions from every ranking are summed per chunk id
+  - the fused list is sorted by that score, highest first, with ties broken by id
+  reference_answer: rrf_fuse walks every ranking and adds 1 / (k + rank) to the chunk's score for each list it
+    appears in, with ranks starting at 1, so a chunk found by both the dense and the sparse search collects two
+    contributions. The chunks are then sorted by the summed score, highest first, with the id as a tie-breaker.
+- id: repo-03
+  topic: langgraph
+  question: How does topic_weight decide how likely a screener topic is to be picked next?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/screener/progress.py
+    heading: topic_weight
+  key_points:
+  - a topic with no attempts gets a fixed weight of 3.0 (a floor of 1 plus 2)
+  - a tried topic gets the floor of 1 plus 0.6 for every point its mean score sits below 5
+  - the weight is never zero, so every topic keeps some chance of coming up
+  reference_answer: topic_weight returns 3.0 for a topic that has never been tried (a floor of 1.0 plus 2.0) and,
+    for a tried topic, 1.0 plus 0.6 for each point its mean score falls short of 5, so weak topics outrank untried
+    ones once their mean drops under about 1.7. The weight never reaches zero, so every topic can still come up.
+- id: repo-04
+  topic: guardrails
+  question: What does check_context_injection do with a retrieved chunk whose text looks like an instruction aimed
+    at the model?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: check_context_injection
+  key_points:
+  - a chunk whose injection scan scores 2 or more is dropped from the retrieved context
+  - fenced code, inline code and quoted spans are skipped by the scan, since docs quote attack strings as examples
+  - when something was dropped the verdict is a warn that names the dropped chunk ids; otherwise it passes
+  reference_answer: check_context_injection runs the injection scan over each retrieved chunk with code and quoted
+    spans skipped (documentation about guardrails quotes attacks as examples) and drops any chunk that scores 2 or
+    more. It returns the kept chunks plus a verdict that warns with the dropped chunk ids, or passes when nothing
+    was dropped.
+- id: repo-05
+  topic: rag
+  question: How does ingest_documents decide which documents to re-embed on a repeated slop ingest?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/store/ingest.py
+    heading: ingest_documents
+  key_points:
+  - documents are keyed by source and path and compared by their content hash
+  - a document whose hash is unchanged is skipped; a changed one has its old chunks deleted and replaced
+  - documents that disappeared from a loaded source are removed from the collection
+  - a change of embedder or chunking settings drops and rebuilds the whole collection
+  reference_answer: ingest_documents reads the existing payloads keyed by (source, path) with their doc_hash, skips
+    every document whose hash is unchanged, deletes and re-embeds the chunks of documents whose hash changed, and
+    removes documents that are no longer present in a source that was loaded. If the embedder or the chunking
+    settings differ from what the collection was built with, the whole collection is dropped and rebuilt instead.
+- id: repo-06
+  topic: structured-output
+  question: How does the citation check decide whether a quote appears in its chunk, given that quotes are rarely
+    copied character for character?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: quote_in_chunk
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: normalise_text
+  key_points:
+  - both the quote and the chunk text are normalised before the containment check
+  - normalisation collapses whitespace, casefolds, flattens typographic quotes and dashes and strips markdown markers
+  - the quote's surrounding quote marks and a trailing period are stripped first
+  - an empty quote counts as present
+  reference_answer: quote_in_chunk strips surrounding quote marks and a trailing period from the quote, then
+    normalises both the quote and the chunk text with normalise_text, which applies NFKC, flattens typographic
+    quotes and dashes, reduces markdown links to their text, removes emphasis and code markers, collapses
+    whitespace and casefolds. The quote counts as present when the normalised quote is a substring of the
+    normalised chunk, and an empty quote always passes.
+- id: repo-07
+  topic: structured-output
+  question: What does RunState.finish do to an engine's answer before and after the output guard runs?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/engines/common.py
+    heading: RunState.finish
+  key_points:
+  - it records the output_guard step and a passing schema verdict
+  - it tidies stray code fences in the answer text with tidy_fences before the guard sees it
+  - the output guard's verdicts are appended, and a block becomes "blocked" for a prompt leak and "refused" otherwise
+  - without a block the status is "refused" when the answer refuses and "answered" otherwise
+  reference_answer: RunState.finish records the output_guard step and a passing schema verdict, tidies the answer
+    text with tidy_fences, then runs the guardrails' output check and appends its verdicts. If the guard blocked,
+    the result is "blocked" when the reason was the prompt-leak canary and "refused" otherwise; if not, the status
+    is "refused" when the answer refuses and "answered" when it does not.

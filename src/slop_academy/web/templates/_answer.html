@@ -31,7 +31,7 @@
   </div>
   <div class="panel" data-panel="chunks"><ol class="list">
     {% for h in r.retrieved %}<li><div><span class="score">#{{ h.rank }} rrf {{ "%.4f"|format(h.score) }}{% if h.dense_score is not none %} dense {{ "%.3f"|format(h.dense_score) }}{% endif %}</span></div>
-    <div><strong>{{ h.chunk.source }}</strong> <span class="mono small">{{ h.chunk.path }}</span></div>{% if h.chunk.heading %}<div class="small">{{ h.chunk.heading }}</div>{% endif %}</li>
+    <div><strong>{{ h.chunk.source }}</strong> <span class="mono small">{{ h.chunk.locator }}</span></div>{% if h.chunk.heading %}<div class="small">{{ h.chunk.heading }}</div>{% endif %}</li>
     {% else %}<li class="muted">No chunks were retrieved.</li>{% endfor %}
   </ol></div>
   <div class="panel" data-panel="guards" hidden>{{ verdict_list(r.verdicts) }}</div>

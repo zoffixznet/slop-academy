@@ -14,10 +14,22 @@ class Chunk(BaseModel):
     source: str
     path: str
     title: str = ""
-    heading: str = ""  # "H1 > H2 > H3"
+    heading: str = ""  # "H1 > H2 > H3", or a qualified name for code (`Class.method`)
     url: str | None = None
     text: str
     doc_hash: str = ""
+    # 1-based inclusive line range for chunks cut from source files; None for markdown.
+    line_start: int | None = None
+    line_end: int | None = None
+
+    @property
+    def locator(self) -> str:
+        """`path`, or `path:L12-L40` for a chunk with a line range."""
+        if self.line_start is None:
+            return self.path
+        if self.line_end is None or self.line_end == self.line_start:
+            return f"{self.path}:L{self.line_start}"
+        return f"{self.path}:L{self.line_start}-L{self.line_end}"
 
 
 class RetrievedChunk(BaseModel):

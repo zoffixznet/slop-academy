@@ -17,7 +17,8 @@ DEFAULT_MANIFEST = Path(__file__).with_name("sources.yaml")
 class Source(BaseModel):
     name: str
     kind: Literal["git", "local"]
-    format: Literal["markdown", "mkdocs", "mintlify"] = "markdown"
+    # "auto" picks by file type: markdown pages, Python source, plain text for the rest.
+    format: Literal["markdown", "mkdocs", "mintlify", "auto"] = "markdown"
     license: str = ""
     # git sources
     repo: str | None = None
@@ -80,11 +81,16 @@ def load_manifest(path: Path | None = None) -> Manifest:
 
 def local_source_dir(manifest: Manifest, source: Source) -> Path | None:
     """Local sources resolve against the manifest's directory, then the app home, then the
-    working dir."""
-    from ..config import slop_home
+    working dir. A path of `.` means the source checkout itself (the repository as a corpus)
+    and falls back to the app home."""
+    from ..config import checkout_root, slop_home
 
     assert source.path is not None
-    for base in (manifest.base_dir, slop_home(), Path.cwd()):
+    if source.path in (".", "./"):
+        bases = [p for p in (checkout_root(), slop_home()) if p is not None]
+    else:
+        bases = [manifest.base_dir, slop_home(), Path.cwd()]
+    for base in bases:
         candidate = (base / source.path).resolve()
         if candidate.is_dir():
             return candidate
