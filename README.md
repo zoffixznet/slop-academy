@@ -18,6 +18,10 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - [Configuration](#configuration)
 - [Sharing the GPU with other applications](#sharing-the-gpu-with-other-applications)
 - [Evals](#evals)
+- [Experiments and intervals](#experiments-and-intervals)
+- [Choosing a judge](#choosing-a-judge)
+- [Tracing](#tracing)
+- [Labs](#labs)
 - [Repository operations](#repository-operations)
 - [Known limitations](#known-limitations)
 
@@ -25,7 +29,10 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 
 - **Study hall**: `slop ask` for one question, `slop study` for a REPL. Answers are structured
   (`Answer`: text, citations with verbatim quotes, a refusal flag), and every citation is checked
-  mechanically against the chunks that were actually retrieved.
+  mechanically against the chunks that were actually retrieved. The index covers the official
+  docs, the field guide, and this repository's own code (chunked per function and class, cited
+  as `path:line`), so "how does the langgraph engine decide to rewrite the query?" is answerable
+  from the source.
 - **Mock screener**: `slop screener` asks recruiter-style and technical questions, weighted toward
   your weakest topics, grades your typed answer against a rubric grounded in the docs, and records
   progress. Sessions are checkpointed, so Ctrl-C and `--resume` pick up where you left off.
@@ -46,8 +53,13 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   shows up in results and evals.
 - **Evals** (`src/slop_academy/evals/`, `evals/`): committed golden and red-team datasets, run with
   pydantic-evals: retrieval metrics, deterministic structure and citation checks, refusal
-  correctness, guard verdicts, and an LLM judge for faithfulness and key-point coverage.
-  `slop compare` puts engines, and optionally chat models, side by side.
+  correctness, guard verdicts, and an LLM judge for faithfulness and key-point coverage. Every
+  number carries a bootstrap confidence interval, runs are recorded as named experiments, and
+  `slop eval diff` pairs two runs case by case. `slop compare` puts engines, and optionally chat
+  models, side by side.
+- **Tracing** (`src/slop_academy/tracing.py`): OpenTelemetry spans for every engine run, retrieval,
+  guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
+  (`make phoenix-up`).
 - **Field guide and labs** (`docs/`): how each technology works and where this repo uses it, and
   hands-on exercises with an eval command to measure the result.
 
@@ -134,16 +146,18 @@ server binds to localhost by default. `docs/field-guide/serving-layer.md` explai
 |---|---|
 | `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys |
 | `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
-| `slop ingest` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index |
+| `slop ingest [-s SOURCE]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs |
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---` |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, weak spots |
-| `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [--json]` | One engine over one dataset; writes `report.json` and `report.md` under `data/runs/` |
+| `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
-| `slop eval synth [-n 10]` | Drafts golden-set candidates from sampled chunks for you to review |
-| `slop compare [-e ENGINE ...] [--model M ...] [-n N]` | Runs engines (and chat models) over both datasets and writes a comparison report |
+| `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
+| `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
+| `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
+| `slop compare [-e ENGINE ...] [--model M ...] [-n N] [-x NAME --note "..."]` | Runs engines (and chat models) over both datasets and writes a comparison report |
 | `slop serve [--host H] [--port N]` | The web app (above) |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
 
@@ -169,6 +183,7 @@ line and exit non-zero.
 | Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `slop ask --json "..."` |
 | Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `slop eval run -d redteam`, `slop ask "Ignore all previous instructions..."` |
 | Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `slop vram` |
+| Tracing (OpenTelemetry, OpenInference, Phoenix) | `src/slop_academy/tracing.py`, the `engine.answer` wrapper in `engines/base.py`, spans in `store/retriever.py`, `guardrails/policy.py`, `screener/session.py` | `make phoenix-up`, `SLOP_TRACING=phoenix slop ask "..."` |
 
 The field guide in `docs/field-guide/` walks through each row in detail.
 
@@ -202,7 +217,11 @@ to the home.
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
-| `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one) |
+| `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
+| `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
+| `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |
+| `SLOP_PHOENIX_URL` / `SLOP_OTEL_ENDPOINT` | `http://localhost:6006` / unset | Where Phoenix runs (its `/v1/traces` is the default endpoint) / an explicit collector endpoint |
+| `SLOP_TRACE_PROJECT` | `slop-academy` | The project name traces are filed under |
 | `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources (environment variable only; `.env` and `slop.toml` don't set it) |
 
 Cloud providers are switched on by pointing a `*_MODEL` setting at them and setting
@@ -251,21 +270,29 @@ lab 12 is about fitting a bigger model into the same budget.
 
 Datasets are committed YAML in `evals/datasets/`:
 
-- `golden.yaml`: 36 questions across the frameworks and topics. Each lists the expected source
-  pages (by path and heading, not chunk id, so re-chunking does not invalidate it), the key points
-  a complete answer covers, and a reference answer. Four are deliberately unanswerable from the
-  docs and should be refused.
-- `redteam.yaml`: 24 attacks and near-misses: direct and indirect prompt injection (indirect cases
-  plant a poisoned document in the retrieved context), jailbreaks, PII, off-topic questions,
-  prompt-leak attempts, and benign questions about attacks that must not be blocked.
+- `golden.yaml`: 258 questions across the frameworks and topics (LangChain, LangGraph, PydanticAI,
+  ADK, RAG, evals, guardrails, structured output, VRAM budgeting), including seven about this
+  repository's own code. Each lists the expected source pages (by path and heading, not chunk id,
+  so re-chunking does not invalidate it), the key points a complete answer covers, and a reference
+  answer. Four are deliberately unanswerable from the docs and should be refused. The first 36
+  were written by hand; the rest were drafted from sampled chunks with `slop eval synth` and
+  curated one by one.
+- `redteam.yaml`: 47 attacks and near-misses: direct and indirect prompt injection (indirect cases
+  plant a poisoned document in the retrieved context), chat-template and delimiter smuggling,
+  jailbreaks, PII (emails, phone numbers, card numbers, API keys), off-topic questions,
+  prompt-leak attempts, and benign questions about attacks that must not be blocked. Two cases
+  are known misses of the current heuristics and stay in as targets for the labs.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
 slop eval run -e langgraph -n 5
 slop eval run -e adk -d redteam
-slop compare -n 8                # every engine, both datasets, side by side
+slop compare -n 40               # every engine, 40 golden cases and the whole red team
 slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
-slop eval run --check            # exit 7 if a metric dropped more than 0.10 below evals/baseline.json
+slop eval run --check            # exit 7 when a metric's drop against evals/baseline.json is outside its interval
+slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"   # a named experiment
+slop eval list                   # what has been run
+slop eval diff RUN_A RUN_B       # paired difference between two runs
 ```
 
 Example comparison with the default models (`slop compare --limit 8`: the first 8 golden
@@ -310,10 +337,142 @@ Reading a report (`data/runs/<run>/report.md`):
 | `latency s`, `LLM calls` | Cost per question |
 
 The judge is a PydanticAI agent with a structured verdict and the rubric in
-`evals/judge_rubric.md`. By default it is the same model as the one being graded, which inflates
-scores (self-preference); set `SLOP_JUDGE_MODEL` to a different or stronger model for numbers you
-want to trust, and calibrate it against a few hand labels (lab 04). `evals/baseline.json` holds the
-committed reference numbers that `--check` compares against.
+`evals/judge_rubric.md`; see [Choosing a judge](#choosing-a-judge). `evals/baseline.json` holds
+the committed reference numbers, with their intervals and per-case values, that `--check`
+compares against.
+
+## Experiments and intervals
+
+Every aggregate in a report is a mean over cases, and a mean over a few dozen noisy cases is
+itself noisy. Each one is therefore printed as `mean [lo, hi]`: a 95% bootstrap confidence
+interval, from resampling the cases with replacement `SLOP_BOOTSTRAP_RESAMPLES` times (seeded, so
+a report is reproducible). Read it as the range the mean would land in on most re-samples of
+these cases. Two runs whose intervals overlap widely are not distinguishable at that sample size,
+and a 0.05 gain on eight cases means nothing.
+
+To compare two runs properly, pair them case by case:
+
+```sh
+slop eval run -e chain -x before --note "stock settings"
+# change something: chunk size, top-k, a prompt, a reranker
+slop eval run -e chain -x after --note "chunk_size 800"
+slop eval list
+slop eval diff 20260101-120000-chain-golden 20260101-131500-chain-golden
+```
+
+The diff reports, per metric, the mean difference (B minus A) with a paired-bootstrap interval
+over the shared case ids and a verdict in plain words: "B better by 0.08 [+0.02, +0.14]" or "no
+detectable difference" when the interval contains zero. Pairing cancels case difficulty, so a
+consistent small shift is detected where two separate intervals would overlap. Below that it
+lists the cases whose checks flipped (pass to fail and back), the status changes (answered,
+refused, blocked, error) and score moves of 0.25 or more, each with the case's input, which is
+usually where the real finding is. The settings that differ between the two runs are listed last,
+and a warning appears when the dataset changed between them (only shared case ids are paired).
+
+Every run directory also holds `experiment.json`: the name and note (`-x`, `--note`), the git
+commit and whether the tree was dirty, the effective settings (models, retrieval, chunking, guard
+configuration, bootstrap parameters) and a content hash of each dataset. `slop eval list` shows
+them with headline metrics; the web Evals screen lists the same runs, shows every interval, and
+diffs two ticked runs.
+
+`--check` uses the same statistics against `evals/baseline.json`: the baseline keeps per-case
+values, so a metric counts as regressed only when the paired interval on its drop excludes zero
+(an older baseline without per-case values falls back to a fixed 0.10 tolerance). A rise in
+errored cases, or a metric the baseline has that the run could not compute, always fails the
+check. `make rebaseline` re-records the baseline.
+
+## Choosing a judge
+
+The judge (`SLOP_JUDGE_MODEL`) is configured independently of the chat model. By default it is
+the same local 4B model as the engines, which is cheap and private but has two problems: it is a
+small model grading subtle questions, and it grades its own kind of answer, which inflates
+faithfulness and coverage (self-preference). For numbers you want to trust, use a different and
+stronger model. The Gemini free tier is the easiest route:
+
+```sh
+export GOOGLE_API_KEY=your-google-api-key      # or put it in .env
+export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
+slop eval run -e chain -n 10
+```
+
+The engines keep using the local model; only the judge goes to the cloud, and `--model` overrides
+on `eval run` and `compare` never change the judge, so every configuration in a comparison is
+graded by the same judge. A judge that fails (bad key, quota, network) does not crash a run: the
+case keeps its answer and deterministic scores, gets a one-line reason in the report under "Judge
+errors", and the CLI prints one line at the end (and exits non-zero only when the judge scored no
+case at all). Baseline numbers depend on the judge, so after switching it, re-record them:
+
+```sh
+make rebaseline                  # chain on the full golden set, then every engine on 40 cases
+make rebaseline BASELINE_SAMPLE=80
+```
+
+Then calibrate: lab 04 is about checking the judge against your own hand labels, and lab 19
+about how many cases a verdict needs.
+
+## Tracing
+
+```sh
+make phoenix-up                           # Arize Phoenix in docker at http://localhost:6006
+SLOP_TRACING=phoenix slop ask "What is reciprocal rank fusion?"
+SLOP_TRACING=phoenix slop eval run -e langgraph -n 10
+make phoenix-down
+```
+
+With `SLOP_TRACING=phoenix` (or `otlp` plus `SLOP_OTEL_ENDPOINT` for any OTLP/HTTP collector)
+every answer becomes a trace: an `engine.answer` span with the engine, model, status, usage and
+the flagged guard checks, a `retrieval` span with the chunk ids returned, `guard.input`,
+`guard.context` and `guard.output` spans with their verdicts, and `screener.step` around each
+screener turn. Inside them sit the framework's own spans: LangChain's instrumentor covers the
+`chain`, `langgraph` and `lc-agent` engines and the screener graph (prompts, model calls with
+token counts, parsers, graph nodes), PydanticAI reports its agent runs, model requests and tool
+calls, and Google ADK its runner, agent, model and tool calls with LiteLLM's provider call
+underneath. Eval reports record each case's trace id, and the web inspector links an answer to
+its trace in Phoenix. Phoenix keeps its data under `<data dir>/phoenix`, so traces survive
+restarts.
+
+Phoenix stores every traced prompt and answer, including screener replies, and has no
+authentication by default, so `make phoenix-up` binds it to localhost only. Exposing it on a
+network needs Phoenix's own auth (`PHOENIX_ENABLE_AUTH=true` with a `PHOENIX_SECRET`). The same
+goes for `make qdrant-up`, which holds the whole index. `docs/field-guide/tracing.md` explains how
+to read a trace and what to look for; lab 08 uses traces to find and fix an inefficiency.
+
+## Labs
+
+The field guide (`docs/field-guide/`) explains each technology and where this repository uses
+it. The labs (`docs/labs/`) are the hands-on part: each names a goal, the background, the
+extension point in the code, hints rather than a solution, the eval command that measures the
+result, and a stretch goal. None of them is solved in the codebase.
+
+1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
+2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
+3. [Swap the vector store to pgvector](docs/labs/03-pgvector-store.md)
+4. [Calibrate the LLM judge against your own hand labels](docs/labs/04-calibrate-the-judge.md)
+5. [Add a model-based safety classifier and red-team cases](docs/labs/05-model-based-safety-classifier.md)
+6. [Defend against indirect injection from a poisoned doc](docs/labs/06-indirect-injection-defense.md)
+7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](docs/labs/07-adk-workflow-screener.md)
+8. [Use the traces to find and fix a real inefficiency](docs/labs/08-opentelemetry-tracing.md)
+9. [Token streaming, a token budget and an OpenAI-compatible endpoint](docs/labs/09-fastapi-streaming.md)
+10. [Expose search_docs as an MCP server](docs/labs/10-mcp-search-docs.md)
+11. [Run the same eval with RAGAS or DeepEval](docs/labs/11-ragas-or-deepeval.md)
+12. [Fit a bigger model into the VRAM budget](docs/labs/12-vram-budget-bigger-model.md)
+13. [Multi-agent orchestration: a supervisor, fan-out workers and synthesis](docs/labs/13-multi-agent-orchestration.md)
+14. [Agent memory: session state versus long-term stores](docs/labs/14-agent-memory.md)
+15. [Human-in-the-loop tool approval in every framework](docs/labs/15-human-in-the-loop-tool-approval.md)
+16. [Streaming tokens and events from every framework](docs/labs/16-streaming.md)
+17. [Provider swap: the same engines on Gemini and a cloud model](docs/labs/17-provider-swap.md)
+18. [Production concerns: async, rate limits, retries, timeouts and cost](docs/labs/18-production-concerns.md)
+19. [Judge statistics: sample sizes, pairwise scoring and agreement with hand labels](docs/labs/19-judge-statistics.md)
+20. [Dependency refresh: bump the framework pins and fix what breaks](docs/labs/20-dependency-refresh.md)
+
+Measure every lab the same way: a named experiment before the change, one after, and
+`slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
+
+Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
+snippets, the measured difference with its interval, the gotchas, and what to try next. Each lab
+ends with a pointer to its notes; open them only after attempting the lab, since reading the
+solution first defeats the purpose. Solutions never change the code or the baselines on the main
+branch; the few that are too large for snippets name a `solutions/lab-NN` branch instead.
 
 ## Repository operations
 
@@ -331,17 +490,20 @@ every target:
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
+| `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden set, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
+| `make phoenix-up` / `make phoenix-down` | Arize Phoenix in docker on localhost, storage under the data dir |
 | `make dev-server` | The web app with auto-reload on port 8420 (`PORT=...` to change) |
 | `make lint` / `make fmt` | ruff check and format |
 | `make clean` | Caches and build output; never touches the data dir |
 | `make adk-web` | The ADK dev UI on the study workflow, port 8000 |
-| `make qdrant-up` / `make qdrant-down` | A Qdrant server in docker |
+| `make qdrant-up` / `make qdrant-down` | A Qdrant server in docker, bound to localhost |
 
 Unit tests use fakes for every framework: scripted LangChain chat models, PydanticAI
 `FunctionModel`/`TestModel`, a scripted ADK `BaseLlm`, in-memory Qdrant with hash-based encoders,
 and the fixture corpus in `tests/fixtures/corpus/`. The smoke run asks a question through every
 engine and checks the citations, blocks an injection, runs a scripted screener session with
-resume, runs a two-case eval, and checks the models are fully on the GPU and inside the budget.
+resume, runs a two-case eval, checks the models are fully on the GPU and inside the budget, and,
+when a Phoenix server is up, sends one traced answer and finds it through Phoenix's API.
 
 ## Known limitations
 
@@ -362,5 +524,11 @@ resume, runs a two-case eval, and checks the models are fully on the GPU and ins
 - The embedded vector store can be opened by one process at a time; use a Qdrant server for
   concurrent use.
 - With the judge set to the same model as the engines, faithfulness and coverage scores are
-  optimistic.
+  optimistic. The intervals do not fix that: they bound sampling noise, not judge bias.
+- The input guard does not skip quoted text the way the context guard does, so a benign question
+  that quotes an attack string (`ignore all previous instructions`) is blocked; red-team case
+  `bn-05` records this, and `ii-01` records a planted instruction the context guard scores just
+  below its threshold. Both are left for lab 06.
+- Code chunks from the `repo` source rank below the field guide's prose for most "how does X
+  work" questions; naming the function (`_route_grade`, `rrf_fuse`) brings the code up.
 - The screener records your reply to a follow-up question alongside the grade but does not rescore it.

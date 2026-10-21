@@ -15,6 +15,8 @@ def github_anchor(heading: str) -> str:
 def test_cited_paths_exist():
     missing = []
     for doc in DOCS:
+        if doc.is_relative_to(ROOT / "docs" / "labs" / "solutions"):
+            continue  # solution notes name the files a lab adds, which do not exist here
         for path in PATH_RE.findall(doc.read_text(encoding="utf-8")):
             path = path.rstrip(".,:")
             if "*" in path or "<" in path:
