@@ -187,8 +187,9 @@ this is the number that sets how the screener feels.
 ## Changing the behaviour
 
 - **Shorter, faster grades:** the `Grade` schema in `src/slop_academy/schemas.py:Grade` and the
-  instructions in `_grade_system_prompt`. Dropping `model_answer`, or capping its length,
-  roughly halves the grading time.
+  instructions in `_grade_system_prompt`. In this grade, `feedback` and `model_answer` were
+  about 1400 of the 1800 characters, so capping or dropping `model_answer` is the biggest
+  single cut.
 - **Grade follow-ups too:** replace `fold_follow_up` with a second grading call; it costs one
   more grading call per follow-up.
 - **What gets asked:** the topic hints in `src/slop_academy/screener/topics.py:TOPICS`, the
