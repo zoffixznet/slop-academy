@@ -259,51 +259,108 @@ _BUILTINS = set(dir(builtins))
 _CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 
 
-def referenced_names(code: str) -> list[str]:
-    """Names the code calls (functions, methods, classes), in order of first use, then other
+@dataclass(frozen=True)
+class Reference:
+    """A name the code uses. `receiver` is what a method was called on (`retriever` in
+    `self.rt.retriever.search(q)`, `self` in `self.step()`), "" for a call on an expression,
+    and None for a plain call or name."""
+
+    name: str
+    receiver: str | None = None
+
+
+def referenced_names(code: str) -> list[Reference]:
+    """What the code calls (functions, methods, classes), in order of first use, then other
     capitalised names it uses (classes in annotations, isinstance checks, base classes)."""
     try:
         tree = ast.parse(textwrap.dedent(code))
     except SyntaxError:
-        return list(dict.fromkeys(m for m in _CALL.findall(code) if m not in _BUILTINS))
-    calls: list[tuple[int, int, str]] = []
-    others: list[tuple[int, int, str]] = []
+        found = (m for m in _CALL.findall(code) if m not in _BUILTINS)
+        return [Reference(n) for n in dict.fromkeys(found)]
+    calls: list[tuple[int, int, Reference]] = []
+    others: list[tuple[int, int, Reference]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             fn = node.func
-            name = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", None)
-            if name:
-                calls.append((node.lineno, node.col_offset, name))
+            if isinstance(fn, ast.Name):
+                calls.append((node.lineno, node.col_offset, Reference(fn.id)))
+            elif isinstance(fn, ast.Attribute):
+                value = fn.value
+                receiver = (
+                    value.id
+                    if isinstance(value, ast.Name)
+                    else value.attr
+                    if isinstance(value, ast.Attribute)
+                    else ""
+                )
+                calls.append((node.lineno, node.col_offset, Reference(fn.attr, receiver)))
         elif isinstance(node, ast.Name) and node.id[:1].isupper():
-            others.append((node.lineno, node.col_offset, node.id))
-    ordered = [n for *_, n in sorted(calls)] + [n for *_, n in sorted(others)]
-    return [n for n in dict.fromkeys(ordered) if n not in _BUILTINS]
+            others.append((node.lineno, node.col_offset, Reference(node.id)))
+    ordered = [r for *_, r in sorted(calls, key=lambda t: t[:2])]
+    ordered += [r for *_, r in sorted(others, key=lambda t: t[:2])]
+    return [r for r in dict.fromkeys(ordered) if r.name not in _BUILTINS]
 
 
 def _last_part(heading: str) -> str:
     return heading.rsplit(".", 1)[-1]
 
 
+def _owner(heading: str) -> str:
+    """`Class` for a `Class.method` heading, "" for a top-level name."""
+    return heading.rsplit(".", 1)[0] if "." in heading else ""
+
+
+def _stem(path: str) -> str:
+    return Path(path).stem
+
+
+def _receiver_fits(receiver: str, owner: str) -> bool:
+    """`retriever` fits `Retriever`, `store` fits `VectorStore`, `scores` fits nothing."""
+    r = receiver.strip("_").casefold()
+    return len(r) >= 3 and r in owner.casefold()
+
+
+def _plausible(ref: Reference, chunk: Chunk, target_path: str, target_owner: str) -> bool:
+    """Whether `chunk` (which defines a name `ref` uses) is what the reference points at."""
+    owner = _owner(chunk.heading)
+    if ref.receiver is None:  # plain call or name: a top-level function or class
+        return not owner
+    if ref.receiver in ("self", "cls"):
+        return chunk.path == target_path and (not target_owner or owner == target_owner)
+    if not ref.receiver:
+        return False  # called on an expression: the type is unknown
+    if owner:
+        return _receiver_fits(ref.receiver, owner)
+    return _stem(chunk.path) == ref.receiver  # module.function()
+
+
 def _is_code(chunk: Chunk) -> bool:
     return chunk.path.lower().endswith(".py") and chunk.line_start is not None
 
 
-def find_definitions(targets: list[Chunk], pool: list[Chunk], own: set[str]) -> list[Excerpt]:
-    """Chunks that define what the target calls. A name defined in more than two places
-    (`answer`, `run`) is skipped: picking one would be a guess."""
+def find_definitions(
+    targets: list[Chunk], pool: list[Chunk], own: set[str], target_owner: str = ""
+) -> list[Excerpt]:
+    """Chunks that define what the target uses, matched by name and by what a method is
+    called on. A name that still fits more than two definitions is skipped: picking one would
+    be a guess."""
+    if not targets:
+        return []
+    target_path = targets[0].path
     by_name: dict[str, list[Chunk]] = {}
     for c in pool:
         if _is_code(c) and c.heading and c.heading != "module":
             by_name.setdefault(_last_part(c.heading), []).append(c)
     out: list[Excerpt] = []
     seen: set[str] = set()
-    for name in referenced_names("\n\n".join(c.text for c in targets)):
-        if name in own:
+    for ref in referenced_names("\n\n".join(c.text for c in targets)):
+        if ref.name in own and ref.receiver in (None, "self", "cls"):
             continue
         # A long definition is stored as several windows under one heading: keep the first.
         firsts: dict[tuple[str, str], Chunk] = {}
-        for c in by_name.get(name, []):
-            firsts.setdefault((c.path, c.heading), c)
+        for c in by_name.get(ref.name, []):
+            if _plausible(ref, c, target_path, target_owner):
+                firsts.setdefault((c.path, c.heading), c)
         if not firsts or len(firsts) > 2:
             continue
         for c in firsts.values():
@@ -316,20 +373,32 @@ def find_definitions(targets: list[Chunk], pool: list[Chunk], own: set[str]) -> 
 
 
 def find_callers(symbol: str, target_path: str, pool: list[Chunk]) -> list[Excerpt]:
-    """Chunks that use the symbol, other files first."""
+    """Chunks that use the symbol, other files first. A method counts as used where it is
+    called on something that fits its class (`self`, `retriever.search` for
+    `Retriever.search`) or where the class is named; a function or class where its bare name
+    or `module.name` appears."""
     name = _last_part(symbol)
-    parent = symbol.rsplit(".", 1)[0] if "." in symbol else ""
-    use = re.compile(rf"(?<![\w]){re.escape(name)}\b")
+    owner = _owner(symbol)
+    stem = re.escape(_stem(target_path))
+    method_call = re.compile(rf"(\w+)\s*\.\s*{re.escape(name)}\s*\(")
+    plain = re.compile(rf"(?:(?<![\w.])|\b{stem}\.){re.escape(name)}\b")
     definition = re.compile(rf"^\s*(?:async\s+)?(?:def|class)\s+{re.escape(name)}\b", re.MULTILINE)
     scored: list[tuple[int, int, Chunk]] = []
     for i, c in enumerate(pool):
         if not _is_code(c) or (_last_part(c.heading) == name and c.path == target_path):
             continue
         text = definition.sub("", c.text)
-        if not use.search(text):
+        if owner:
+            receivers = method_call.findall(text)
+            same_class = c.path == target_path and _owner(c.heading) == owner
+            used = any(
+                (r in ("self", "cls") and same_class) or _receiver_fits(r, owner) for r in receivers
+            ) or bool(receivers and re.search(rf"\b{re.escape(owner)}\b", text))
+        else:
+            used = bool(plain.search(text))
+        if not used:
             continue
-        score = (c.path != target_path) * 2 + bool(parent and parent in c.text)
-        scored.append((-score, i, c))
+        scored.append((-(c.path != target_path), i, c))
     scored.sort(key=lambda t: (t[0], t[1]))
     return [
         Excerpt(c, "caller", f"uses `{name}`" + (f" in `{c.heading}`" if c.heading else ""))
@@ -539,7 +608,12 @@ def explain(
             if c.path != target.path and c.id not in in_target
         ]
         own = {_last_part(target.symbol)} if target.symbol else set()
-        related = find_definitions([e.chunk for e in excerpts], pool, own)
+        # The class `self` means inside the target: the symbol's own class, or the class
+        # whose chunk holds it (`rank` inside the `Ranker` chunk, or `Ranker.rank`).
+        owner = _owner(target.symbol or "")
+        if target.symbol and not owner and picked:
+            owner = _owner(picked[0].heading) or picked[0].heading
+        related = find_definitions([e.chunk for e in excerpts], pool, own, owner)
         if target.symbol:
             related += find_callers(target.symbol, target.path, pool)
         have = in_target | {e.chunk.id for e in related}

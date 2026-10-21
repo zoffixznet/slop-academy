@@ -169,8 +169,57 @@ def test_find_symbol_exact_suffix_ambiguous_and_missing():
 
 
 def test_referenced_names_calls_first_and_no_builtins():
-    names = ex.referenced_names("def f(x: Hit):\n    return sorted(score_hit(len(x), K))\n")
-    assert names == ["score_hit", "Hit", "K"]
+    code = "def f(x: Hit):\n    self.step()\n    return sorted(score_hit(len(x), K)).get(rt.retriever.search(1))\n"
+    refs = ex.referenced_names(code)
+    R = ex.Reference
+    assert refs == [
+        R("step", "self"),
+        R("get", ""),
+        R("score_hit"),
+        R("search", "retriever"),
+        R("Hit"),
+        R("K"),
+    ]
+
+
+def test_definitions_follow_what_a_method_is_called_on():
+    def chunk(path, heading):
+        return Chunk(id=heading, source="repo", path=path, heading=heading, text="x", line_start=1)
+
+    pool = [
+        chunk("web/jobs.py", "JobManager.get"),
+        chunk("store/retriever.py", "Retriever.search"),
+        chunk("store/qdrant.py", "VectorStore.get_chunks"),
+        chunk("tracing.py", "span"),
+        chunk("a.py", "Engine.step"),
+        chunk("b.py", "Other.step"),
+    ]
+    code = (
+        "def answer(self):\n    scores.get(1)\n    self.rt.retriever.search(q)\n"
+        "    self.store.get_chunks([])\n    tracing.span('x')\n    self.step()\n"
+    )
+    target = Chunk(
+        id="t", source="repo", path="a.py", heading="Engine.answer", text=code, line_start=1
+    )
+    found = [e.chunk.heading for e in ex.find_definitions([target], pool, {"answer"}, "Engine")]
+    assert found == ["Retriever.search", "VectorStore.get_chunks", "span"]  # MAX_DEFINITIONS
+    target_only_self = target.model_copy(update={"text": "def answer(self):\n    self.step()\n"})
+    assert [
+        e.chunk.heading for e in ex.find_definitions([target_only_self], pool, set(), "Engine")
+    ] == ["Engine.step"]
+
+
+def test_callers_of_a_method_need_a_fitting_receiver():
+    def chunk(path, heading, text):
+        return Chunk(id=heading, source="repo", path=path, heading=heading, text=text, line_start=1)
+
+    pool = [
+        chunk("x.py", "unrelated", "def unrelated():\n    return model.answer(q)"),
+        chunk("y.py", "uses_engine", "def uses_engine(engine):\n    return engine.answer(q)"),
+        chunk("z.py", "named", "def named(e: ChainEngine):\n    return e.answer(q)"),
+    ]
+    found = [e.chunk.heading for e in ex.find_callers("ChainEngine.answer", "c.py", pool)]
+    assert found == ["uses_engine", "named"]
 
 
 def test_quote_lines_pins_the_chunk_to_the_file():
