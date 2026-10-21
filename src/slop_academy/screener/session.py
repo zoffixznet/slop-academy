@@ -139,9 +139,9 @@ def _grade_feedback(entry: dict) -> GradeFeedback:
 class ScreenerSession:
     """One screener graph bound to a runtime; owns the checkpointer connection."""
 
-    def __init__(self, rt: Runtime, model: Any = None) -> None:
+    def __init__(self, rt: Runtime, model: Any = None, store: Any = None) -> None:
         self.rt = rt
-        self.graph, self._conn = build_graph(rt, model=model)
+        self.graph, self._conn = build_graph(rt, model=model, store=store)
         self.progress = ProgressStore(rt.settings.progress_db)
 
     def close(self) -> None:

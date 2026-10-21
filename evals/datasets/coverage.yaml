@@ -1,0 +1,143 @@
+# Topic-coverage set: broad questions whose key points span several pages, for measuring
+# whether an orchestration (sub-questions, fan-out retrieval, synthesis) covers a topic better
+# than one retrieval pass. Run with `slop eval run -d coverage`; `coverage` is the metric.
+kind: golden
+name: coverage
+description: Broad, multi-part questions. Each one's key points come from three or more sections of the documentation,
+  so a single top-k retrieval rarely sees them all. Compare an orchestrating engine against the baseline engines
+  on coverage and recall@5 with slop eval diff.
+cases:
+- id: cov-01
+  topic: langgraph
+  question: 'Explain LangGraph persistence end to end: why compile a graph with a checkpointer, what every invocation
+    has to pass, and how interrupt and resume fit into it.'
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+  - source: langchain
+    path: src/oss/langgraph/persistence.mdx
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+  key_points:
+  - a checkpointer gives conversation memory across a thread's turns and lets a failed run restart from the last
+    super-step
+  - human-in-the-loop needs a checkpointer so a person can inspect state before resuming
+  - the graph is compiled with a checkpointer (and optionally a store), e.g. builder.compile(checkpointer=...)
+  - every invoke passes a thread_id inside the configurable config
+  - interrupt(payload) pauses the node and the payload surfaces under result['__interrupt__']
+  - execution resumes by invoking again with Command(resume=value) on the same thread id
+  reference_answer: Compiling with a checkpointer makes the graph persistent per thread, which is what gives conversation
+    memory, fault tolerance (restart from the last successful super-step) and human-in-the-loop pauses. Every invocation
+    passes a thread_id in the configurable config. Inside a node, interrupt(payload) pauses execution and saves
+    state; the payload appears under result['__interrupt__'], and the run continues when the graph is invoked again
+    with Command(resume=value) for the same thread.
+- id: cov-02
+  topic: pydantic-ai
+  question: Walk through building a PydanticAI agent that has a tool, receives injected dependencies and validates
+    its output, naming the pieces involved at each step.
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/tools.md
+  - source: pydantic-ai
+    path: docs/dependencies.md
+  - source: pydantic-ai
+    path: docs/output.md
+  key_points:
+  - tools are registered with the @agent.tool decorator (with run context) or passed through tools= on Agent
+  - dependencies are declared with deps_type= and supplied per run with agent.run(prompt, deps=...)
+  - a tool reads them through RunContext[Deps] as ctx.deps
+  - an @agent.output_validator runs after the output parses
+  - raising ModelRetry(reason) sends the reason back to the model and consumes one output retry
+  reference_answer: Register tools with @agent.tool (which gets the RunContext) or via Agent(tools=[...]), declare
+    the dependency type with deps_type= and pass the value per run with agent.run(prompt, deps=...), read it inside
+    a tool as ctx.deps through RunContext[Deps], and attach an @agent.output_validator that raises ModelRetry(reason)
+    to send the problem back to the model, each retry spending one unit of the output retry budget.
+- id: cov-03
+  topic: adk
+  question: In Google ADK, how does an LlmAgent get its tools and their schemas, and how can a before_model_callback
+    act as a guardrail in front of the model call?
+  expected_sources:
+  - source: adk
+    path: docs/agents/llm-agents.md
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+  key_points:
+  - an LlmAgent's tools list accepts plain functions (wrapped as FunctionTool), BaseTool subclasses or agents wrapped
+    as AgentTool
+  - ADK builds a function tool's schema from its name, docstring, parameters, type hints and defaults
+  - a parameter with a type hint and no default is required; one with a default is optional
+  - before_model_callback runs just before the request goes to the LLM
+  - returning None lets the call proceed; returning an LlmResponse skips the model and uses that response
+  reference_answer: 'An LlmAgent takes plain functions (auto-wrapped as FunctionTool), BaseTool subclasses or other
+    agents wrapped as AgentTool; for a function, ADK derives the schema from the name, docstring, parameters, type
+    hints and defaults, treating hinted parameters without defaults as required. A before_model_callback runs right
+    before the LLM request: returning None lets it proceed, while returning an LlmResponse short-circuits the model
+    call with that response, which is how guardrails and caching are implemented.'
+- id: cov-04
+  topic: guardrails
+  question: What guardrails can LangChain middleware put around an agent, covering PII handling, human approval
+    of tool calls, and the custom hook styles available for anything else?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+  key_points:
+  - PIIMiddleware detects types such as email, credit_card, ip, mac_address and url
+  - its strategies are redact, mask, hash and block
+  - HumanInTheLoopMiddleware pauses before a sensitive tool call and resumes with Command(resume=...) on the same
+    thread id
+  - node-style hooks (before_agent, before_model, after_model, after_agent) run in sequence and return state updates
+  - wrap-style hooks (wrap_model_call, wrap_tool_call) decide whether the handler runs zero, one or several times
+  reference_answer: PIIMiddleware finds built-in PII types (email, credit_card, ip, mac_address, url) and applies
+    redact, mask, hash or block; HumanInTheLoopMiddleware pauses the agent before a sensitive tool call (a thread_id
+    is required) and resumes through agent.invoke(Command(resume=...), config); and custom middleware uses node-style
+    hooks that run in sequence and return state updates, or wrap-style hooks that control whether and how many times
+    the wrapped call runs.
+- id: cov-05
+  topic: vram
+  question: Why treat VRAM as a fixed budget rather than offloading part of a model to the CPU, and how do serving
+    stacks like vLLM manage GPU memory for many concurrent requests?
+  expected_sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > How serving stacks handle the same problem
+  key_points:
+  - token generation on the CPU is roughly an order of magnitude slower than on the GPU
+  - a partially offloaded model pins a CPU core at high utilisation for every request
+  - the sensible policy is a fixed VRAM budget with models and settings that fit fully inside it
+  - vLLM's gpu_memory_utilization claims a fraction of GPU memory up front for weights plus a KV-cache pool
+  - PagedAttention manages that pool in fixed-size blocks so concurrent requests of different lengths share it without
+    fragmentation
+  reference_answer: Offloading layers to the CPU looks like a way to fit a bigger model, but CPU token generation
+    is about ten times slower and pins a core for every request, so the better policy is a fixed VRAM budget with
+    models and context sizes that fit fully. Serving stacks solve the same problem differently; vLLM claims a fraction
+    of GPU memory up front (gpu_memory_utilization) for weights and a KV-cache pool, and PagedAttention manages
+    that pool in fixed-size blocks, like OS paging, so many concurrent sequences of different lengths share it without
+    fragmentation.
+- id: cov-06
+  topic: structured-output
+  question: Why does a schema for constrained decoding avoid default values, and why do the mandatory guardrail
+    checks fail closed while the optional safety classifier fails open?
+  expected_sources:
+  - source: field-guide
+    path: structured-output.md
+  - source: field-guide
+    path: guardrails-and-safety.md
+  key_points:
+  - a schema-constrained decoder can treat a defaulted field as optional and omit it
+  - the Answer schema has no default values for that reason
+  - the optional safety classifier returns a warn, not a block, when it is unreachable
+  - the mandatory checks (length, shape, injection regex, topic scope, citation grounding) are plain Python and
+    fail closed
+  reference_answer: With schema-constrained decoding a field that has a default can be skipped by the decoder, so
+    the Answer schema gives none of its fields a default. The mandatory guardrail checks are plain Python with nothing
+    external that could go down, so they fail closed; the optional safety classifier is an extra layer whose outage
+    should not take the app down, so it returns a warn rather than a block when it cannot be reached.

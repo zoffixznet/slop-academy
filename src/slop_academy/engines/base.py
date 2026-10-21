@@ -6,7 +6,7 @@ import functools
 import importlib
 import importlib.util
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Any
 
 from .. import tracing
@@ -49,6 +49,19 @@ class Engine(ABC):
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
+
+    def stream(self, question: str) -> Iterator[tuple[str, Any]]:
+        """Incremental view of a run as `(event, payload)` pairs, ending with
+        `("result", EngineResult)`.
+
+        The default yields only the final result, so every engine streams in the loosest
+        sense. An engine that overrides this can yield `("token", str)` for generated text and
+        `("step", str)` for phase changes as they happen; consumers (the web app's job queue,
+        a CLI flag) treat anything but "result" as progress. Each framework has its own way to
+        get tokens out (LangChain's `stream`/`astream_events`, LangGraph stream modes,
+        PydanticAI's `run_stream`, ADK's `run_async` events); wiring those in is lab 16.
+        """
+        yield "result", self.answer(question)
 
 
 def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:

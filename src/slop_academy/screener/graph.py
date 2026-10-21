@@ -551,12 +551,19 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
     return graph
 
 
-def build_graph(rt: Runtime, model: Any = None) -> tuple[CompiledStateGraph, sqlite3.Connection]:
+def build_graph(
+    rt: Runtime, model: Any = None, store: Any = None
+) -> tuple[CompiledStateGraph, sqlite3.Connection]:
     """Compile the screener graph with a SQLite checkpointer keyed by thread_id = session id.
 
     Returns the compiled graph and the open connection, so the caller controls its lifetime
     (closing it does not touch the checkpointed data, it just releases the file handle).
     `model` lets tests inject a fake chat model; by default it is built from settings.
+
+    `store` is an optional LangGraph `BaseStore` for long-term memory across sessions. The
+    checkpointer only remembers one session (one thread); a store is shared by every thread,
+    and a node receives it as its `store` argument (`def node(state, store: BaseStore)`). None
+    of the shipped nodes use it yet: it is the hook for a screener that remembers past sessions.
     """
     settings = rt.settings
     settings.checkpoints_db.parent.mkdir(parents=True, exist_ok=True)
@@ -564,5 +571,5 @@ def build_graph(rt: Runtime, model: Any = None) -> tuple[CompiledStateGraph, sql
     saver = SqliteSaver(conn)
     saver.setup()
     chat = model or langchain_chat_model(settings.chat, settings)
-    compiled = _build_graph_def(rt, chat).compile(checkpointer=saver)
+    compiled = _build_graph_def(rt, chat).compile(checkpointer=saver, store=store)
     return compiled, conn
