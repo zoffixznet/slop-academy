@@ -46,6 +46,10 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   - `adk`: a Google ADK 2.x agent with guardrails in its callbacks, run inside an ADK graph
     `Workflow`; also launchable in `adk web`.
   - `lc-agent`: LangChain `create_agent` with `PIIMiddleware` and a custom guardrail middleware.
+  - `lg-multi` and `adk-multi`: the same orchestration twice, a supervisor that splits a broad
+    question into sub-questions, retrieval workers (no model) fanned out one per sub-question, and
+    a synthesis step over the pooled excerpts; once as a LangGraph graph with `Send`, once as an
+    ADK `Workflow` with a `JoinNode`.
 - **Guardrails** (`src/slop_academy/guardrails/`): framework-agnostic checks on input (length,
   shape, prompt injection, topic scope, PII redaction, optional Llama Guard classifier), on
   retrieved context (indirect injection), and on output (schema, citation grounding, weak-context
@@ -161,7 +165,8 @@ server binds to localhost by default. `docs/field-guide/serving-layer.md` explai
 | `slop serve [--host H] [--port N]` | The web app (above) |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
 
-`ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. The same short flags
+`ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `lg-multi`, `adk-multi`.
+The same short flags
 mean the same thing everywhere: `-e` engine, `-n` limit, `-k` top-k, and `--json` for
 machine-readable output. `slop` on its own, or any command with `--help`, prints usage with
 examples.
