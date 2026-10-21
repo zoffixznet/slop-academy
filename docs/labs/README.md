@@ -44,3 +44,7 @@ term.
 24. [Metadata-filtered retrieval and source routing](24-metadata-filters-and-source-routing.md)
 25. [Long context versus RAG inside an 8K window](25-long-context-versus-rag.md)
 26. [Tool-calling reliability across models](26-tool-calling-reliability.md)
+27. [Semantic caching in front of generation](27-semantic-caching.md)
+28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](28-graphrag-lite.md)
+29. [Screener grader consistency: test-retest, difficulty and style](29-screener-grader-consistency.md)
+30. [Judge robustness: answers that try to game the grader](30-judge-robustness.md)

@@ -300,6 +300,11 @@ Datasets are committed YAML in `evals/datasets/`:
   repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
   card at the top of the file covers provenance, counts and how the cases were checked. Run it
   with `slop eval run -d golden-hard`; its `chain` baseline is in `evals/baseline.json`.
+- `cache-paraphrases.yaml`: 63 cases for measuring an answer cache (lab 27), built from the golden
+  set with no new facts: 16 seed questions, a trivially reworded and a genuinely paraphrased
+  repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in
+  file order so the seeds fill the cache first; the dataset card explains how to count hits and
+  false hits. Run it with `slop eval run -d cache-paraphrases`.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
@@ -534,6 +539,10 @@ model saw, tool calls, retries and guard verdicts, where the time went, and what
 24. [Metadata-filtered retrieval and source routing](docs/labs/24-metadata-filters-and-source-routing.md)
 25. [Long context versus RAG inside an 8K window](docs/labs/25-long-context-versus-rag.md)
 26. [Tool-calling reliability across models](docs/labs/26-tool-calling-reliability.md)
+27. [Semantic caching in front of generation](docs/labs/27-semantic-caching.md)
+28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](docs/labs/28-graphrag-lite.md)
+29. [Screener grader consistency: test-retest, difficulty and style](docs/labs/29-screener-grader-consistency.md)
+30. [Judge robustness: answers that try to game the grader](docs/labs/30-judge-robustness.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
