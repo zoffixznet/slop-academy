@@ -126,6 +126,10 @@ class EngineResult(BaseModel):
     trace: list[str] = Field(default_factory=list)  # steps/nodes visited, for debugging
     trace_id: str | None = None  # OpenTelemetry trace id when tracing is on
     cache_hit: bool = False  # served by Runtime.answer_cache instead of the engine
+    # The chat model (provider:model) that produced the answer. Filled from the settings
+    # when the engine leaves it empty; an engine that picks a model per question (a router)
+    # sets it itself.
+    model: str | None = None
 
     @property
     def blocked(self) -> bool:

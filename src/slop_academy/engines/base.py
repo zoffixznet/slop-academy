@@ -120,6 +120,8 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
         ) as span:
             trace_id = tracing.current_trace_id()
             result = answer(self, question)
+            if result.model is None:
+                result.model = self.settings.chat_model
             tracing.set_attributes(
                 span,
                 status=result.status,
@@ -129,6 +131,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                 latency_s=result.usage.latency_s,
                 citations=len(result.answer.citations) if result.answer else 0,
                 cache_hit=result.cache_hit,
+                answered_by=result.model,
                 flagged=[
                     f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
                 ],

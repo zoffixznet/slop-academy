@@ -57,6 +57,17 @@ class OllamaClient:
         resp.raise_for_status()
         return list(resp.json().get("models") or [])
 
+    def unload(self, model: str) -> bool:
+        """Ask Ollama to drop a chat model from memory now (a request with `keep_alive: 0` and no
+        prompt). Returns False when the model is not pulled; unloading a model that is not
+        loaded is a no-op. For swapping one model out before loading another inside a VRAM
+        budget; `loaded()` afterwards shows what is still resident."""
+        resp = self._request("POST", "/api/generate", json={"model": model, "keep_alive": 0})
+        if resp.status_code == 404:
+            return False
+        resp.raise_for_status()
+        return True
+
     def capabilities(self, model: str) -> list[str]:
         resp = self._request("POST", "/api/show", json={"model": model}, timeout=10.0)
         if resp.status_code == 404:

@@ -44,6 +44,7 @@ COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retrie
 REGRESSION_TOLERANCE = 0.10
 # The baseline stores every per-case value of these so the check can pair them.
 PER_CASE_SCORE_DELTA = 0.25  # a score change at least this large is listed in a diff
+PATH_ROWS = 40  # path changes listed in a markdown diff; the JSON diff has all of them
 
 
 def _fmt(v: Any) -> str:
@@ -152,6 +153,10 @@ def render_run(result: dict[str, Any]) -> str:
     if broken:
         out += ["", "## Evaluator errors", ""]
         out += [f"- `{r['id']}`: {'; '.join(r['evaluator_errors'])}" for r in broken]
+    models = (result.get("summary") or {}).get("models") or {}
+    if len(models) > 1:
+        out += ["", "## Models", "", "| chat model | cases |", "|---|---|"]
+        out += [f"| `{m}` | {n} |" for m, n in models.items()]
     hits = [r["id"] for r in result["cases"] if r.get("cache_hit")]
     if hits:
         out += [
@@ -395,10 +400,15 @@ def diff_results(
     rows_a = {r["id"]: r for r in a.get("cases", [])}
     rows_b = {r["id"]: r for r in b.get("cases", [])}
     shared = [cid for cid in rows_a if cid in rows_b]
-    flips, status_changes, score_changes = [], [], []
+    flips, status_changes, score_changes, path_changes = [], [], [], []
     for cid in shared:
         ra, rb = rows_a[cid], rows_b[cid]
         question = ra.get("question") or rb.get("question") or ""
+        # The steps each engine took (rows written before traces were stored have none).
+        if ra.get("trace") and rb.get("trace") and ra["trace"] != rb["trace"]:
+            path_changes.append(
+                {"id": cid, "question": question, "a": ra["trace"], "b": rb["trace"]}
+            )
         if ra.get("status") != rb.get("status"):
             status_changes.append(
                 {"id": cid, "question": question, "a": ra.get("status"), "b": rb.get("status")}
@@ -438,6 +448,7 @@ def diff_results(
         "flips": flips,
         "status_changes": status_changes,
         "score_changes": score_changes,
+        "path_changes": path_changes,
     }
 
 
@@ -488,7 +499,23 @@ def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> s
             f"| {s['id']} | {s['metric']} | {_fmt(s['a'])} | {_fmt(s['b'])} | {_short(s['question'])} |"
             for s in diff["score_changes"]
         ]
+    paths = diff.get("path_changes") or []
+    if paths:
+        out += [
+            "",
+            "## Path changes (steps each run took, where they differ)",
+            "",
+            "| case | A | B |",
+            "|---|---|---|",
+        ]
+        out += [f"| {p['id']} | {_path(p['a'])} | {_path(p['b'])} |" for p in paths[:PATH_ROWS]]
+        if len(paths) > PATH_ROWS:
+            out.append(f"\n{len(paths) - PATH_ROWS} more in the JSON diff (`--json`).")
     return "\n".join(out) + "\n"
+
+
+def _path(steps: list[str]) -> str:
+    return " > ".join(steps).replace("|", "\\|") or "-"
 
 
 def _short(text: str, limit: int = 90) -> str:

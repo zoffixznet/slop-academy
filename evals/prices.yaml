@@ -1,0 +1,52 @@
+# Model price table: list prices per million tokens, standard tier, text input and output.
+#
+# Keys are `provider:model` exactly as SLOP_CHAT_MODEL and SLOP_JUDGE_MODEL take them. A
+# `provider:*` entry covers every model of that provider without its own line (local Ollama
+# models: no per-token bill; what they cost in electricity and hardware is yours to model).
+#
+# Prices change. `as_of` says when these were copied from the providers' pricing pages
+# (`sources`); check them before quoting a projection, and update the date with the numbers.
+# Only the base rate is listed: batch discounts, cached-input rates and the higher rate some
+# models charge above a long-prompt threshold (gemini-2.5-pro above 200K tokens) are left
+# out, since every prompt in this project fits in an 8K context.
+as_of: "2026-10-22"
+currency: USD
+unit: per million tokens
+sources:
+  google: https://ai.google.dev/gemini-api/docs/pricing
+  anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+  openai: https://developers.openai.com/api/docs/pricing
+models:
+  ollama:*:
+    input: 0.0
+    output: 0.0
+  google:gemini-2.5-flash-lite:
+    input: 0.10
+    output: 0.40
+  google:gemini-2.5-flash:
+    input: 0.30
+    output: 2.50
+  google:gemini-2.5-pro:
+    input: 1.25
+    output: 10.00
+  anthropic:claude-haiku-4-5:
+    input: 1.00
+    output: 5.00
+  anthropic:claude-sonnet-4-5:
+    input: 3.00
+    output: 15.00
+  anthropic:claude-opus-4-5:
+    input: 5.00
+    output: 25.00
+  openai:gpt-5-nano:
+    input: 0.05
+    output: 0.40
+  openai:gpt-5-mini:
+    input: 0.25
+    output: 2.00
+  openai:gpt-4.1-mini:
+    input: 0.40
+    output: 1.60
+  openai:gpt-5:
+    input: 1.25
+    output: 10.00
