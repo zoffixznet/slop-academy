@@ -48,7 +48,10 @@ def test_screener_bank_session_with_resume(ingested, tmp_path):
             written.style,
             written.difficulty,
         )
-        assert q["model_answer"] == written.model_answer.strip()
+        # the hand-written model answer, after the display clean-up of spacing
+        assert q["model_answer"].split() and "".join(q["model_answer"].split()) == "".join(
+            written.model_answer.split()
+        )
         assert 0 <= q["score"] <= 5 and q["summary"]
         assert len(q["covered"]) + len(q["missed"]) == len(written.rubric)
         # every rubric point points at a numbered source the candidate can open
