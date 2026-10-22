@@ -323,6 +323,13 @@ Datasets are committed YAML in `evals/datasets/`:
   repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in
   file order so the seeds fill the cache first; the dataset card explains how to count hits and
   false hits. Run it with `slop eval run -d cache-paraphrases`.
+- `trajectories.yaml`: 24 golden cases that also carry the trajectory a sensible tool-calling run
+  would take (lab 36): the expected `search_docs` calls, how to match them (exact, in order or
+  any order), a call budget, and whether the run should answer, refuse or be blocked before any
+  tool call. There are seven single-source questions, six cross-framework comparisons, three about
+  this repository's code, four the corpus cannot answer and four the input guard blocks. It runs
+  like any golden set with `slop eval run -d trajectories`, and `load_trajectories()` in
+  `src/slop_academy/evals/trajectories.py` reads the expected paths back for scoring.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
@@ -641,6 +648,10 @@ with your status on each lab and the eval runs you named after it
 32. [A cost model: token accounting, projected spend and a budget guard](docs/labs/32-cost-model.md)
 33. [Prompt management: versioned prompts, a registry and A/B by experiment](docs/labs/33-prompt-management.md)
 34. [Model routing: a small model for easy questions, a larger one for hard ones](docs/labs/34-model-routing.md)
+35. [Context engineering inside an 8K window](docs/labs/35-context-engineering.md)
+36. [Trajectory evals: score the path, not just the answer](docs/labs/36-trajectory-evals.md)
+37. [Simulated users: regression-test the screener with a model playing the candidate](docs/labs/37-simulated-users.md)
+38. [Reflection and self-critique, measured for quality versus cost](docs/labs/38-reflection-and-self-critique.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

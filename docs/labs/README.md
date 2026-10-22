@@ -77,3 +77,7 @@ lab works on each failure.
 32. [A cost model: token accounting, projected spend and a budget guard](32-cost-model.md)
 33. [Prompt management: versioned prompts, a registry and A/B by experiment](33-prompt-management.md)
 34. [Model routing: a small model for easy questions, a larger one for hard ones](34-model-routing.md)
+35. [Context engineering inside an 8K window](35-context-engineering.md)
+36. [Trajectory evals: score the path, not just the answer](36-trajectory-evals.md)
+37. [Simulated users: regression-test the screener with a model playing the candidate](37-simulated-users.md)
+38. [Reflection and self-critique, measured for quality versus cost](38-reflection-and-self-critique.md)
