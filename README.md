@@ -697,6 +697,7 @@ every target:
 | `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |
 | `make setup` | First-time bootstrap: install, models, `slop corpus fetch`, `slop ingest`, `slop doctor` |
 | `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
+| `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
@@ -718,6 +719,8 @@ and the fixture corpus in `tests/fixtures/corpus/`. The smoke run asks a questio
 engine and checks the citations, blocks an injection, runs a scripted screener session with
 resume, runs a two-case eval, checks the models are fully on the GPU and inside the budget, and,
 when a Phoenix server is up, sends one traced answer and finds it through Phoenix's API.
+`make coverage` shows which modules and branches the unit tests leave thin. Error mapping, the
+resilience cases, the job queue and the screener's resume paths all have tests of their own.
 
 Property-based tests (Hypothesis, `tests/test_property_*.py`) run as part of `make test`. They
 generate inputs to check invariants rather than single examples: the chunker loses no substantial
