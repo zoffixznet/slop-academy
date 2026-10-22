@@ -109,3 +109,7 @@ question, or a one-call "same question?" judgement from the local model), and sh
 same runs that it removes the false hits while keeping most of the paraphrase hits. Then
 cache one level lower as well (retrieval results keyed by query) and compare what each layer
 saves.
+
+---
+
+Solution notes: [solutions/27-semantic-caching.md](solutions/27-semantic-caching.md). Open them only after attempting the lab.
