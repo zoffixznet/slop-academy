@@ -31,6 +31,10 @@ For debugging practice rather than building, the [debugging exercises](../exerci
 start from a user's bug report: each one puts a realistic defect into the code with a patch,
 and you find it with the same traces, evals and tests these labs use.
 
+If you are not sure which lab to start with, the [failure-modes catalogue](../field-guide/failure-modes.md)
+lists what actually goes wrong in the recorded eval and red-team runs, how often, and which
+lab works on each failure.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)

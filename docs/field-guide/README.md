@@ -22,6 +22,11 @@ able to answer about it after reading the page and the code it points at.
   a model, and why that alone is never enough.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
   to read a report, and how to calibrate one.
+- [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
+  quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
+  injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a
+  real case from the recorded runs, how often it showed up, what pushes back and the lab that
+  works on it.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
   across every engine's native hook points, plus a real supply-chain lesson.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure

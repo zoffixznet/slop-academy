@@ -66,7 +66,9 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   (`make phoenix-up`).
 - **Field guide, labs and debugging exercises** (`docs/`): how each technology works and where
   this repo uses it, hands-on exercises with an eval command to measure the result, and eight
-  bug hunts that start from a user's report of a realistic defect.
+  bug hunts that start from a user's report of a realistic defect. The [failure-modes
+  catalogue](docs/field-guide/failure-modes.md) lists what actually went wrong in the recorded
+  eval and red-team runs, how often, and which lab works on each.
 
 ## Quick start
 
