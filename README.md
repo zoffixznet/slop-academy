@@ -64,8 +64,9 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - **Tracing** (`src/slop_academy/tracing.py`): OpenTelemetry spans for every engine run, retrieval,
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
   (`make phoenix-up`).
-- **Field guide and labs** (`docs/`): how each technology works and where this repo uses it, and
-  hands-on exercises with an eval command to measure the result.
+- **Field guide, labs and debugging exercises** (`docs/`): how each technology works and where
+  this repo uses it, hands-on exercises with an eval command to measure the result, and eight
+  bug hunts that start from a user's report of a realistic defect.
 
 ## Quick start
 
@@ -575,6 +576,16 @@ snippets, the measured difference with its interval, the gotchas, and what to tr
 ends with a pointer to its notes; open them only after attempting the lab, since reading the
 solution first defeats the purpose. Solutions never change the code or the baselines on the main
 branch; the few that are too large for snippets name a `solutions/lab-NN` branch instead.
+
+`docs/exercises/` has eight debugging exercises. Each one is a patch under `scripts/exercises/`
+that introduces one realistic defect (a hybrid search that silently loses its keyword half, a
+guard hook that never fires, a citation check that accepts the opposite claim, two screener
+sessions sharing a checkpoint, a judge rubric that rewards length, a VRAM estimate missing half
+the KV cache, a chunker that drops section headings, a tool schema no query can satisfy). You
+get the symptom as a user would report it, the commands that reproduce it, and an offline check
+that fails until it is fixed. A separate solution note for each gives the diagnosis path and the
+fix. Apply a patch on a throwaway branch (`git apply scripts/exercises/NN-<slug>.patch`) and
+work from the report, not the diff.
 
 ## Repository operations
 

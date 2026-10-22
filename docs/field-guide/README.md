@@ -42,6 +42,7 @@ able to answer about it after reading the page and the code it points at.
   lives in this repository, and the lab or reading guide that goes further.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
-these pages describe.
+these pages describe, and [`../exercises/`](../exercises/README.md) for debugging exercises that
+break them in realistic ways.
 
 For an order to read all of this in, see the [four-week study plan](../study-plan.md).

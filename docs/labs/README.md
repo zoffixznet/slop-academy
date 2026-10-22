@@ -23,6 +23,10 @@ in `slop serve`) shows that order, lets you mark each lab not started, attempted
 lists the eval runs you named after it: name a run `labNN-something`
 (`slop eval run -x lab07-first-try`) and it shows up under lab NN.
 
+For debugging practice rather than building, the [debugging exercises](../exercises/README.md)
+start from a user's bug report: each one puts a realistic defect into the code with a patch,
+and you find it with the same traces, evals and tests these labs use.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)
