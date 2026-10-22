@@ -80,6 +80,15 @@ def test_check_without_a_matching_baseline_entry_fails(fake_eval):
     assert CliRunner().invoke(app, ["eval", "run", "--check", "--no-judge"]).exit_code == 0
 
 
+def test_check_with_save_baseline_records_a_new_key_instead_of_failing(fake_eval):
+    flags = ["--check", "--save-baseline", "--no-judge"]
+    res = CliRunner().invoke(app, ["eval", "run", *flags])
+    assert res.exit_code == 0, res.output
+    assert "compared nothing" not in res.stderr
+    assert "chain/golden/2" in json.loads(report.BASELINE_PATH.read_text())
+    assert CliRunner().invoke(app, ["eval", "run", *flags]).exit_code == 0
+
+
 def test_save_baseline_refuses_a_run_the_judge_never_scored(fake_eval):
     fake_eval["result"] = _result(judge_error=True)
     res = CliRunner().invoke(app, ["eval", "run", "--save-baseline"])

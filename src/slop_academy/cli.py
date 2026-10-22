@@ -1032,7 +1032,8 @@ def eval_run(
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
     baseline = load_baseline() if check else {}
-    unchecked = check and baseline_key(result) not in baseline
+    # A run that records its own entry has nothing to compare against yet, by design.
+    unchecked = check and not save_baseline and baseline_key(result) not in baseline
     found = (
         regressions(result, baseline, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
         if check
