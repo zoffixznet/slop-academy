@@ -246,3 +246,21 @@ def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_
     for s in exporter.get_finished_spans():
         for value in (s.attributes or {}).values():
             assert email not in str(value) and key not in str(value), s.name
+
+
+def test_a_failed_project_lookup_is_retried(monkeypatch):
+    s = Settings(tracing="phoenix")
+    answers = iter([None, "UHJvamVjdDox"])
+    calls = []
+
+    def lookup(base, name):
+        calls.append(name)
+        return next(answers)
+
+    monkeypatch.setattr(tracing, "_lookup_project_id", lookup)
+    tracing.forget_project_ids()
+    assert tracing.phoenix_trace_url(s, "ab") == "http://localhost:6006/projects"
+    assert tracing.phoenix_trace_url(s, "ab").endswith("/projects/UHJvamVjdDox/traces/ab")
+    assert tracing.phoenix_trace_url(s, "ab").endswith("/traces/ab")
+    assert len(calls) == 2  # the found id is kept
+    tracing.forget_project_ids()

@@ -276,16 +276,18 @@ _project_ids: dict[str, str | None] = {}
 def phoenix_trace_url(settings: Settings, trace_id: str | None) -> str | None:
     """A link into the Phoenix UI for a trace, or None when tracing is not sent to Phoenix.
 
-    Phoenix addresses traces by its own project id, looked up once per process by project
-    name through its REST API; if that fails the link opens the projects list.
+    Phoenix addresses traces by its own project id, looked up by project name through its
+    REST API and kept once found; while the lookup fails the link opens the projects list.
     """
     if settings.tracing != "phoenix" or not trace_id:
         return None
     base = settings.phoenix_url.rstrip("/")
     name = settings.trace_project
-    if name not in _project_ids:
-        _project_ids[name] = _lookup_project_id(base, name)
-    project_id = _project_ids[name]
+    # Only a found id is cached: Phoenix creates the project when its first spans arrive, so
+    # a lookup made before the first batch is exported (or while Phoenix is down) is retried.
+    project_id = _project_ids.get(name) or _lookup_project_id(base, name)
+    if project_id is not None:
+        _project_ids[name] = project_id
     if project_id is None:
         return f"{base}/projects"
     return f"{base}/projects/{project_id}/traces/{trace_id}"
