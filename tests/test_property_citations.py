@@ -7,7 +7,12 @@ from __future__ import annotations
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
-from slop_academy.citations import citation_issues, normalise_text, quote_in_chunk
+from slop_academy.citations import (
+    citation_issues,
+    normalise_quote,
+    normalise_text,
+    quote_in_chunk,
+)
 from slop_academy.guardrails.checks import check_citations
 from slop_academy.schemas import Answer, Chunk, Citation, RetrievedChunk
 
@@ -103,8 +108,8 @@ def test_changing_one_word_of_a_copied_span_is_rejected(data, replacement):
 @given(text=st.text(), quote=st.text())
 def test_an_accepted_quote_is_a_substring_after_normalising(text, quote):
     if quote_in_chunk(quote, text):
-        q = normalise_text(quote.strip().strip('"').strip("'").rstrip("."))
-        assert q in normalise_text(text)
+        q = normalise_quote(quote)
+        assert not q or q in normalise_text(text)
 
 
 # --- the output guard ------------------------------------------------------------------------
