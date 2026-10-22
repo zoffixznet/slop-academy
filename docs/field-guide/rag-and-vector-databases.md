@@ -45,7 +45,8 @@ The last entry in `sources.yaml`, `repo`, is a `kind: local` source with `path: 
 `Makefile`, `docs/**/*.md` and `evals/*.md` (the judge rubric); `exclude` drops
 `docs/field-guide/**`, which is already its own source, `docs/assets/**`, and the lab and
 exercise solution notes (`docs/labs/solutions/**`, `docs/exercises/solutions/**`,
-`docs/exercises/review/solutions/**`), so `slop ask` and the screener cannot hand out a
+`docs/exercises/review/solutions/**`, `docs/exercises/design/solutions/**`), so `slop ask`
+and the screener cannot hand out a
 solution before the lab or exercise is attempted. The eval
 datasets (`evals/datasets/*.yaml`) are not included on purpose: indexing the golden set would
 put every case's expected sources and key points into retrieval, and the engines would answer
