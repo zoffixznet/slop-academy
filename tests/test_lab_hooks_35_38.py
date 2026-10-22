@@ -229,3 +229,43 @@ def test_run_driven_resumes_a_saved_session(runtime):
     assert out.session_id == sid
     assert [t.reply for t in out.turns] == ["from the responder"]
     assert len(out.grades) == 2
+
+
+# --- the framework pieces the labs point at -----------------------------------------------
+
+
+def test_the_framework_pieces_the_labs_cite_exist():
+    import inspect
+
+    from google.adk.evaluation.conversation_scenarios import ConversationScenario
+    from google.adk.evaluation.eval_case import IntermediateData, Invocation
+    from google.adk.evaluation.eval_metrics import ToolTrajectoryCriterion
+    from google.adk.evaluation.simulation.llm_backed_user_simulator import (
+        LlmBackedUserSimulator,
+    )
+    from google.adk.evaluation.trajectory_evaluator import TrajectoryEvaluator
+    from langchain.agents.middleware import (
+        ClearToolUsesEdit,
+        ContextEditingMiddleware,
+        SummarizationMiddleware,
+    )
+    from langchain_core.messages.utils import count_tokens_approximately, trim_messages
+
+    assert {"trigger", "keep", "token_counter"} <= set(
+        inspect.signature(SummarizationMiddleware).parameters
+    )
+    assert "edits" in inspect.signature(ContextEditingMiddleware).parameters
+    assert {"trigger", "keep"} <= set(ClearToolUsesEdit.__dataclass_fields__)
+    assert callable(count_tokens_approximately) and callable(trim_messages)
+
+    assert {m.name for m in ToolTrajectoryCriterion.MatchType} == {"EXACT", "IN_ORDER", "ANY_ORDER"}
+    assert {"match_type", "ignore_args"} <= set(ToolTrajectoryCriterion.model_fields)
+    assert ToolTrajectoryCriterion.model_fields["match_type"].default.name == "EXACT"
+    assert hasattr(TrajectoryEvaluator, "evaluate_invocations")
+    assert "intermediate_data" in Invocation.model_fields
+    assert "tool_uses" in IntermediateData.model_fields
+
+    assert {"starting_prompt", "conversation_plan", "user_persona"} <= set(
+        ConversationScenario.model_fields
+    )
+    assert hasattr(LlmBackedUserSimulator, "get_next_user_message")
