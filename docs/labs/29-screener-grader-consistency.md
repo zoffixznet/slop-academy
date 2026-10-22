@@ -58,6 +58,15 @@ a topic's difficulty level. Run this lab against a copy of your data directory
   one-line generic answer ("it depends on the use case, you have to consider trade-offs")
   is a weak one; an answer about a different topic is off-topic; the empty string is the
   floor. You know the expected order of those five, which is a test the grader must pass.
+- The question bank removes the first problem. `slop screener --bank` asks hand-written
+  questions from `evals/screener/question-bank.yaml`, each with a fixed rubric, a difficulty
+  and a model answer written ahead of time, so the answer ladder can be built before any
+  session runs and the same questions come back in every run. In
+  `src/slop_academy/screener/bank.py`, `load_bank()` reads the file, `ground()` returns the
+  chunks a bank question is graded against, and `BankQuestion.to_question()` turns it into
+  the `Question` that `grade_answer()` takes, all without a session. Grading bank
+  questions also separates grader noise from question noise: with generated questions both
+  the question and the grade vary between runs.
 - Test-retest: grade each (turn, answer) five times. Report the mean per-answer standard
   deviation of the score, exact and within-one agreement between repeats, and a chance-
   corrected statistic (weighted Cohen's kappa between repeat 1 and repeat 2, or
@@ -89,6 +98,7 @@ export SLOP_DATA_DIR=<a copy of your data directory>
 printf 'first draft\n---\nsecond draft\n---\nthird draft\n' > answers.txt
 slop screener -q 3 --answers-file answers.txt -s technical -d intermediate --json
 slop screener -q 3 --answers-file answers.txt -s design -d intermediate --json
+slop screener --bank -q 3 --answers-file answers.txt -s technical -d intermediate --json
 slop screener --list
 uv run python scripts/<your regrading script> <session id> <session id> --repeats 5 \
     --levels basic,intermediate,advanced --out runs/lab29-grades.jsonl
