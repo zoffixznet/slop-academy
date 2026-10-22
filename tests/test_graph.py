@@ -310,7 +310,10 @@ def test_the_setting_wires_the_expander(tmp_path, graph):
         rt(expander="graph", graph_db=tmp_path / "missing.sqlite")
     wired = rt(expander="graph", graph_db=graph.path).retriever.expander
     assert isinstance(wired, GraphExpander) and wired.graph.path == graph.path
-    assert "expander" in SETTING_KEYS
+    assert wired.slots == 1
+    fused = rt(expander="graph", graph_db=graph.path, graph_slots=0).retriever.expander
+    assert fused.slots == 0
+    assert {"expander", "graph_slots"} <= set(SETTING_KEYS)
 
 
 def test_identifier_entities_types_names_by_shape(chunks):

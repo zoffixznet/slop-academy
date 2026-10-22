@@ -147,6 +147,9 @@ class Settings(BaseSettings):
     # scripts/build_graph.py builds (graph_db, default <data_dir>/graph.sqlite). Empty is off.
     expander: Literal["", "graph"] = ""
     graph_db: Path | None = None
+    # How many of the top k places the graph may take; 0 fuses its whole neighbourhood as an
+    # equal ranking instead.
+    graph_slots: int = Field(1, ge=0)
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0

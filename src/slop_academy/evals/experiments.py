@@ -35,6 +35,7 @@ SETTING_KEYS = (
     "top_k",
     "fetch_k",
     "expander",
+    "graph_slots",
     "min_dense_score",
     "chunk_size",
     "chunk_overlap",

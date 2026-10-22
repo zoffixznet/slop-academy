@@ -474,7 +474,9 @@ class GraphExpander:
         return out
 
 
-def build_expander(name: str, graph_path: Path, store: VectorStore, dense: DenseEncoder):
+def build_expander(
+    name: str, graph_path: Path, store: VectorStore, dense: DenseEncoder, *, slots: int = 1
+):
     """The expander a setting names, or None for an empty name."""
     if not name:
         return None
@@ -485,4 +487,4 @@ def build_expander(name: str, graph_path: Path, store: VectorStore, dense: Dense
             f"no knowledge graph at {graph_path}",
             hint="build it with `uv run python scripts/build_graph.py`",
         )
-    return GraphExpander(GraphStore(graph_path), store, dense)
+    return GraphExpander(GraphStore(graph_path), store, dense, slots=slots)

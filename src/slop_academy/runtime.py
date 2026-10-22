@@ -64,7 +64,9 @@ def build_runtime(
         ollama, settings.ollama_tag(settings.embed_model), keep_alive=settings.ollama_keep_alive
     )
     sparse = sparse or FastEmbedBM25()
-    expander = build_expander(settings.expander, settings.graph_path, store, dense)
+    expander = build_expander(
+        settings.expander, settings.graph_path, store, dense, slots=settings.graph_slots
+    )
     retriever = Retriever(
         store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k, expander=expander
     )
