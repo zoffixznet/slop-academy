@@ -240,7 +240,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   requests needs nothing more from PydanticAI, though the rest of this harness runs one question
   at a time (the web app's job queue, the eval runner's `max_concurrency=1`).
 - **Observability.** `Agent.instrument_all(...)` covers every agent in the process, including the
-  eval judge; `result.usage()` has the token counts a cost model (lab 32) needs, and
+  eval judge; `result.usage` has the token counts a cost model (lab 32) needs, and
   `_note_prompts` records per-call prompt sizes so context growth across tool calls shows up as
   `peak_input_tokens`.
 - **Streaming and caching.** `run_stream` (lab 16) gets tokens to a user before the validator
