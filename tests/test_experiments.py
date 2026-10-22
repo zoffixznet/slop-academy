@@ -124,11 +124,22 @@ def test_prefix_filter_is_case_insensitive_and_exact_about_numbers():
     assert [p.experiment for p in groups[0].points] == ["lab01-chunk-800", "LAB01-rerank"]
     assert build_history(runs, {}, prefix="lab99-") == []
     assert matches("lab01-x", None) and matches("lab01-x", "") and not matches(None, "lab")
-    assert lab_prefixes(["lab10-mcp", "LAB02-x", "lab2-y", "before", "lab02-z", ""]) == [
+    assert lab_prefixes(["lab10-mcp", "LAB02-x", "lab2-y", "before", "lab02-z", "lab02", ""]) == [
         "lab02-",
-        "lab2-",
         "lab10-",
     ]
+
+
+def test_lab_prefix_keeps_the_spellings_the_curriculum_files_under_that_lab():
+    assert matches("lab7-x", "lab07-") and matches("lab07", "lab07-") and matches("LAB7", "lab7-")
+    assert not matches("lab70-x", "lab07-") and not matches("lab07", "lab07-r")
+    runs = [
+        ("a", "run", [result(created=T(1))], record("lab7-x")),
+        ("b", "run", [result(created=T(2))], record("lab07")),
+        ("c", "run", [result(created=T(3))], record("lab070-y")),
+    ]
+    groups = build_history(runs, {}, prefix="lab07-")
+    assert [p.experiment for p in groups[0].points] == ["lab7-x", "lab07"]
 
 
 def test_dataset_and_engine_filters_and_experiment_from_the_report():
