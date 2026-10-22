@@ -48,6 +48,7 @@ dev = [
     "pytest-cov==7.1.0",
     "ruff>=0.12",
     "hypothesis==6.170.5",
+    "mutmut==3.8.0",
     "pytest-xdist==3.8.0",
 ]
 
@@ -90,3 +91,64 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003", "B008", "E501"]
+
+# Mutation testing (`make mutate`): the framework-neutral core only. Engines, web and CLI
+# code are covered by behaviour tests against fakes and are not worth mutating.
+[tool.mutmut]
+source_paths = ["src"]
+only_mutate = [
+    "src/slop_academy/guardrails/*",
+    "src/slop_academy/corpus/chunk.py",
+    "src/slop_academy/citations.py",
+    "src/slop_academy/evals/evaluators.py",
+    "src/slop_academy/store/retriever.py",
+    "src/slop_academy/evals/stats.py",
+    "src/slop_academy/evals/report.py",
+    "src/slop_academy/vram.py",
+    "src/slop_academy/evals/experiments.py",
+    "src/slop_academy/evals/history.py",
+    "src/slop_academy/screener/bank.py",
+]
+# The suite reads docs, datasets, scripts and container files from the repository root.
+also_copy = [
+    ".dockerignore",
+    ".env.example",
+    ".github",
+    ".gitignore",
+    "Dockerfile",
+    "Makefile",
+    "README.md",
+    "docker-compose.host-network.yml",
+    "docker-compose.yml",
+    "docs",
+    "evals",
+    "ollama",
+    "scripts",
+    "slop",
+]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
+# A mutant counts as killed only by the core's own unit and property tests: a gap that only an
+# engine or web test happens to cover is still a gap in the module's tests.
+pytest_add_cli_args_test_selection = [
+    "tests/test_guardrails.py",
+    "tests/test_property_guardrails.py",
+    "tests/test_property_citations.py",
+    "tests/test_invariants.py",
+    "tests/test_corpus.py",
+    "tests/test_property_chunker.py",
+    "tests/test_evals.py",
+    "tests/test_property_retrieval.py",
+    "tests/test_store.py",
+    "tests/test_extension_points.py",
+    "tests/test_stats.py",
+    "tests/test_property_stats.py",
+    "tests/test_vram.py",
+    "tests/test_property_vram.py",
+    "tests/test_vram_checker.py",
+    "tests/test_experiments.py",
+    "tests/test_property_experiments.py",
+    "tests/test_eval_cli.py",
+    "tests/test_mutation_guardrails.py",
+    "tests/test_mutation_evals.py",
+    "tests/test_mutation_core.py",
+]

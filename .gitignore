@@ -32,3 +32,6 @@ slop.toml
 
 # Hypothesis example database
 .hypothesis/
+
+# Mutation testing workspace (make mutate)
+mutants/

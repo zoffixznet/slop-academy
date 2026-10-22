@@ -32,7 +32,7 @@ COMPOSE         := docker compose -f docker-compose.yml \
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test test-fast coverage smoke browser e2e \
         lint fmt docs-check release-check clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
-        phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
+        phoenix-up phoenix-down mutate docker-build docker-up docker-down docker-ingest docker-logs
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -114,6 +114,29 @@ browser: ## Install headless Chromium for make e2e and make screenshots (a quick
 
 e2e: browser ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
 	$(UV) run pytest -q -m e2e tests/e2e
+
+# Mutation testing over the framework-neutral core (config in pyproject.toml, [tool.mutmut]).
+# MUTATE narrows the run to mutant-name globs, for example MUTATE='slop_academy.citations.*'.
+MUTATE ?= slop_academy.guardrails.* slop_academy.corpus.chunk.* slop_academy.citations.* \
+          slop_academy.evals.evaluators.* slop_academy.store.retriever.x_rrf_fuse* \
+          slop_academy.store.retriever.x_fuse_results* slop_academy.store.retriever.x_source_filter* \
+          slop_academy.evals.stats.* slop_academy.evals.report.x_per_case_values* \
+          slop_academy.evals.report.x_baseline_key* slop_academy.evals.report.x_compare_to_baseline* \
+          slop_academy.evals.report.x_regressions* slop_academy.vram.* \
+          slop_academy.evals.experiments.* slop_academy.evals.history.* slop_academy.screener.bank.*
+MUTATE_TIMEOUT ?= 3600
+
+mutate: ## Mutation testing of the core (guards, chunkers, citations, metrics, stats, VRAM, records); MUTATE=globs, MUTATE_TIMEOUT=seconds
+	@mkdir -p build
+	@status=0; \
+	timeout --kill-after=30 $(MUTATE_TIMEOUT) $(UV) run mutmut run $(foreach g,$(MUTATE),'$(g)') \
+		> build/mutmut.log 2>&1 || status=$$?; \
+	if [ $$status -eq 124 ]; then \
+		echo "mutmut stopped after $(MUTATE_TIMEOUT)s; the scores cover the mutants it reached"; \
+	elif [ $$status -ne 0 ]; then \
+		tail -n 40 build/mutmut.log; exit $$status; \
+	fi
+	$(UV) run python scripts/mutation_score.py --survivors $(foreach g,$(MUTATE),'$(g)')
 
 lint: ## Lint with ruff
 	$(UV) run ruff check src tests scripts
