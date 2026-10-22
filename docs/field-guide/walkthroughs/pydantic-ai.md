@@ -32,10 +32,10 @@ PydanticAI emits its own OpenTelemetry spans (`invoke_agent`, `chat <model>`,
 app's `retrieval` and `guard.context` nest correctly under `execute_tool search_docs`. Compare
 the [LangGraph walkthrough](langgraph.md#the-trace), where they cannot.
 
-1. **`guard.input`** runs before `agent.run_sync()`, in `PydanticAIEngine.answer`. The module
-   docstring explains why the guard is not a PydanticAI hook: the engine needs the redacted
-   question for retrieval and for the fallback search, and a blocked input that never calls
-   the agent is the simplest zero-LLM-call guarantee.
+1. **`guard.input`** runs before `agent.run_stream_events()`, in `PydanticAIEngine.stream`.
+   The module docstring explains why the guard is not a PydanticAI hook: the engine needs
+   the redacted question for retrieval and for the fallback search, and a blocked input that
+   never calls the agent is the simplest zero-LLM-call guarantee.
 2. **First `chat` span (521 ms):** the model gets the system prompt (the shared one plus
    `SEARCH_FIRST`), the bare question, and two tool definitions: `search_docs` and
    `final_result`. `final_result` is how `ToolOutput(Answer)` asks for the answer, as the

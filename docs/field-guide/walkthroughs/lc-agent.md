@@ -31,9 +31,8 @@ engine.answer                                  0ms  6306ms  status=answered llm_
   guard.input                                  8ms     0ms  all pass
   retrieval                                  582ms   102ms  k=5 hits=5
   guard.context                              684ms     1ms  indirect_injection: pass
-  RunnableSequence (structure_answer)       3213ms  3092ms
-    ChatOllama                              3214ms  3083ms  prompt=1780 completion=323 tokens
-    RunnableWithFallbacks > PydanticOutputParser 6299ms 6ms
+  ChatOllama (structure the prose)          3214ms  3083ms  prompt=1780 completion=323 tokens
+  PydanticOutputParser                      6299ms     6ms
   guard.output                              6305ms     0ms  all pass
 ```
 
@@ -70,11 +69,13 @@ work inside `GuardrailMiddleware.before_agent`, and `retrieval` at +582 ms is in
    without a `structured_response`. `ChatOllama` accepts `tool_choice="any"` but cannot enforce
    it, which `src/slop_academy/engines/lc_agent.py:FINAL_STEP_HINT` tries to make up for in
    words.
-8. **`RunnableSequence (structure_answer)` (3092 ms):**
-   `LCAgentEngine._structure_prose` took the prose draft and made one schema-constrained call
-   (`with_structured_output(Answer, method="json_schema")`) with the documents, the question
-   and the draft. The result is checked by `citation_problems` like any other answer: four
-   verbatim quotes, no problems, no `agent_turn_retry`.
+8. **The structuring `ChatOllama` call (3083 ms):** `LCAgentEngine._structure_prose` took
+   the prose draft and made one schema-constrained call (the model bound to the `Answer` JSON
+   schema as Ollama's `format`, which is what `with_structured_output(Answer,
+   method="json_schema")` binds) with the documents, the question and the draft. The reply is
+   streamed, so its answer text reaches the page as it is written, and parsed afterwards
+   (the `PydanticOutputParser` span). The result is checked by `citation_problems` like any
+   other answer: four verbatim quotes, no problems, no `agent_turn_retry`.
 9. **`guard.output`** passed.
 
 ## The prompts the model saw

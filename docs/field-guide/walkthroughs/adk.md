@@ -49,9 +49,11 @@ model call (`call_llm`, which holds the token counts); LiteLLM's instrumentor ad
 `retrieval`, `guard.output`) and through the result's step list (`input_guard`, `retrieve`,
 `validate`, `output_guard`, `finalize`).
 
-1. **`invocation`** is `Runner.run_async`, driven from `ADKEngine._drive` with a fresh
-   in-memory session per question. `ADKEngine.answer` wraps it in `asyncio.run`, since the
-   engine interface is synchronous.
+1. **`invocation`** is `Runner.run_async` in SSE streaming mode, started from
+   `ADKEngine._events` with a fresh in-memory session per question. `ADKEngine.stream` reads
+   its events through `src/slop_academy/engines/streaming.py:drive`, which runs the async
+   iterator in one task on a per-thread event loop, since the engine interface is
+   synchronous; `ADKEngine.answer` drains that stream.
 2. **`guard.input`** comes from the `guard_input` node, which also calls `ADKEngine.begin` to
    reset the per-run state and sets `input_guard_ran` so the agent's `before_model_callback`
    does not check the same question a second time. It routed `ok`.

@@ -155,7 +155,7 @@ engine.answer                      engine=adk status=answered llm_calls=... flag
 
 If the agent decides to search again, an `execute_tool` span appears under `agent_run` with
 its own `retrieval` and `guard.context` inside. The `pydantic-ai` engine shows `guard.input`
-before `invoke_agent` (the input guard runs before `agent.run_sync`), then `chat <model>`,
+before `invoke_agent` (the input guard runs before `agent.run_stream_events`), then `chat <model>`,
 `execute_tool search_docs` wrapping a `retrieval` and a `guard.context`, further `chat`
 spans for the answer and any validator retry, and `guard.output` last. The LangChain-based
 engines show a `RunnableSequence` (or a `LangGraph` root with node spans) whose children are

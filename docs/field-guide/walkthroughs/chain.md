@@ -29,10 +29,10 @@ engine.answer                                   0ms  3001ms  status=answered llm
     RunnableAssign<context>   > RunnableLambda 135ms    0ms
   retrieval                                     4ms   127ms  k=5 hits=5
   guard.context                               130ms     1ms  indirect_injection: pass
-  RunnableSequence (generate)                 140ms  2860ms
+  RunnableSequence (generate)                 140ms  2856ms
     ChatPromptTemplate                        141ms     0ms
     ChatOllama                                146ms  2850ms  prompt=1423 completion=289 tokens
-    RunnableWithFallbacks > PydanticOutputParser 2997ms 3ms
+  PydanticOutputParser                       2997ms     3ms
   guard.output                               3000ms     0ms  prompt_leak, citations, grounding, pii: pass
 ```
 
@@ -68,13 +68,15 @@ Step by step:
 5. **`guard.context`** is the indirect-injection scan over the retrieved text
    (`src/slop_academy/guardrails/checks.py:check_context_injection`). A chunk that looks like
    it is giving the model instructions is dropped here, before the prompt is built.
-6. **`RunnableSequence (generate)`** is `self.generate`, `prompt | structured`. The
-   `ChatOllama` span is the only model call of the run. `with_structured_output(Answer,
-   method="json_schema", include_raw=True)` sends the `Answer` JSON schema as Ollama's
-   `format`, so decoding is constrained to the schema (the `format` key is visible in the
-   span's `llm.invocation_parameters`). The `RunnableWithFallbacks` and
-   `PydanticOutputParser` spans are the parse step that `include_raw=True` wraps so a parse
-   failure comes back as data (`parsing_error`) rather than an exception.
+6. **`RunnableSequence (generate)`** is `self.generate`, `prompt | llm.bind(format=<Answer
+   JSON schema>)`. The `ChatOllama` span is the only model call of the run. The `format` key
+   (visible in the span's `llm.invocation_parameters`) is what
+   `with_structured_output(Answer, method="json_schema")` would bind: Ollama constrains
+   decoding to the schema. The engine binds it directly because `ChainEngine.stream` streams
+   the reply, and the structured runnable's parser (wrapped in `RunnableWithFallbacks`) buffers
+   the whole output before parsing. The `PydanticOutputParser` span is the parse, run once the
+   stream ends (`src/slop_academy/engines/streaming.py:stream_structured`); a parse failure
+   comes back as data rather than an exception, so the retry loop can feed it back.
 7. Between the parse and `guard.output`, untraced, `src/slop_academy/citations.py:citation_problems`
    checks every citation: the chunk id must be one of the five retrieved, and the quote must
    appear in that chunk after whitespace and markdown normalisation. All three quotes were
