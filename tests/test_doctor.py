@@ -1,0 +1,189 @@
+"""`slop doctor`: every check's pass and fail path, with a fake Ollama client and an on-disk
+Qdrant store under the test's temporary data dir."""
+
+from __future__ import annotations
+
+import json
+from typing import ClassVar
+
+import pytest
+from typer.testing import CliRunner
+
+from slop_academy import doctor
+from slop_academy.cli import app
+from slop_academy.config import Settings
+from slop_academy.errors import OllamaUnavailable, StoreLocked
+from slop_academy.store.embeddings import HashEmbedder, HashingBM25
+from slop_academy.store.ingest import ingest_documents
+from slop_academy.store.qdrant import VectorStore, open_client
+
+
+class FakeOllama:
+    """Stands in for OllamaClient; class attributes configure every instance."""
+
+    pulled: ClassVar[set[str]] = set()
+    caps: ClassVar[dict[str, list[str]]] = {}
+    in_memory: ClassVar[list[dict]] = []
+    down = False
+
+    def __init__(self, base_url: str, timeout: float = 60.0) -> None:
+        self.base_url = base_url
+
+    def version(self) -> str:
+        if self.down:
+            raise OllamaUnavailable("cannot reach Ollama at x", hint="start it")
+        return "0.12.0"
+
+    def list_models(self) -> set[str]:
+        return set(self.pulled)
+
+    def capabilities(self, model: str) -> list[str]:
+        return self.caps.get(model, ["completion", "tools"])
+
+    def loaded(self) -> list[dict]:
+        return list(self.in_memory)
+
+
+@pytest.fixture
+def fake_ollama(monkeypatch):
+    monkeypatch.setattr(doctor, "OllamaClient", FakeOllama)
+    FakeOllama.pulled = {"slop-nomic-embed-text", "slop-qwen3-4b-instruct", "slop-llama-guard3"}
+    FakeOllama.caps = {}
+    FakeOllama.in_memory = []
+    FakeOllama.down = False
+    for key in ("GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    return FakeOllama
+
+
+def by_name(checks):
+    return {c.name: c for c in checks}
+
+
+def test_everything_present(fake_ollama, tmp_path):
+    checks = by_name(doctor.run_checks(Settings(data_dir=tmp_path / "d"), check_store=False))
+    assert checks["data dir writable"].ok
+    assert checks["ollama reachable"].ok and "v0.12.0" in checks["ollama reachable"].detail
+    assert checks["embedding model"].ok
+    assert checks["chat model"].ok and checks["chat model"].detail.endswith("(tools)")
+    assert checks["guard classifier model"].ok
+    assert "vector store" not in checks
+    assert checks["GOOGLE_API_KEY"].ok is False and checks["GOOGLE_API_KEY"].required is False
+
+
+def test_missing_models_name_the_make_target(fake_ollama, tmp_path):
+    fake_ollama.pulled = set()
+    checks = by_name(doctor.run_checks(Settings(data_dir=tmp_path), check_store=False))
+    assert not checks["embedding model"].ok
+    assert "run `make models`" in checks["embedding model"].detail
+    # The guard classifier is optional unless it is switched on.
+    assert checks["guard classifier model"].required is False
+    on = Settings(data_dir=tmp_path, guard_classifier=True)
+    assert by_name(doctor.run_checks(on, check_store=False))["guard classifier model"].required
+
+
+def test_chat_model_without_tools(fake_ollama, tmp_path):
+    fake_ollama.caps = {"slop-qwen3-4b-instruct": ["completion"]}
+    chat = by_name(doctor.run_checks(Settings(data_dir=tmp_path), check_store=False))["chat model"]
+    assert not chat.ok and "lacks the tools capability" in chat.detail
+
+
+def test_separate_judge_model_is_checked(fake_ollama, tmp_path):
+    s = Settings(data_dir=tmp_path, judge_model="ollama:other-judge")
+    judge = by_name(doctor.run_checks(s, check_store=False))["judge model"]
+    assert not judge.ok and "other-judge" in judge.detail
+    # A cloud chat model is not looked for in Ollama.
+    cloud = Settings(data_dir=tmp_path, chat_model="anthropic:claude-x")
+    names = by_name(doctor.run_checks(cloud, check_store=False))
+    assert "chat model" not in names and "judge model" not in names
+
+
+def test_cpu_device_checks_placement_and_suggests_cpu_target(fake_ollama, tmp_path):
+    s = Settings(data_dir=tmp_path, ollama_device="cpu")
+    fake_ollama.pulled = set()
+    checks = by_name(doctor.run_checks(s, check_store=False))
+    assert "make models-cpu" in checks["embedding model"].detail
+    assert checks["cpu-only placement"].ok and checks["cpu-only placement"].detail == (
+        "no model in VRAM"
+    )
+    fake_ollama.in_memory = [{"name": "big", "size_vram": 10}, {"name": "cpu", "size_vram": 0}]
+    placement = by_name(doctor.run_checks(s, check_store=False))["cpu-only placement"]
+    assert not placement.ok and placement.detail == "loaded on GPU: big"
+    assert placement.required is False
+
+
+def test_ollama_down_is_one_failed_check(fake_ollama, tmp_path):
+    fake_ollama.down = True
+    checks = doctor.run_checks(Settings(data_dir=tmp_path), check_store=False)
+    failed = [c for c in checks if not c.ok and c.required]
+    assert [c.name for c in failed] == ["ollama reachable"]
+    assert "start it" in failed[0].detail
+
+
+def test_unwritable_data_dir(fake_ollama, tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("not a directory")
+    check = by_name(doctor.run_checks(Settings(data_dir=blocker / "d"), check_store=False))
+    assert not check["data dir writable"].ok
+    assert str(blocker / "d") in check["data dir writable"].detail
+
+
+def test_store_not_built(tmp_path):
+    check = doctor._store_check(Settings(data_dir=tmp_path))
+    assert not check.ok and "slop corpus fetch" in check.detail
+
+
+def test_store_collection_missing_then_built(tmp_path, fixture_docs):
+    s = Settings(data_dir=tmp_path)
+    open_client(s, create=True).close()
+    check = doctor._store_check(s)
+    assert not check.ok and f"collection {s.collection_name()} missing" in check.detail
+
+    client = open_client(s)
+    try:
+        store = VectorStore(client, s.collection_name())
+        ingest_documents(fixture_docs[:2], store, HashEmbedder(), HashingBM25())
+    finally:
+        client.close()
+    check = doctor._store_check(s)
+    assert check.ok and check.detail.endswith("chunks") and ": 0 chunks" not in check.detail
+
+
+def test_store_locked_is_a_failed_check(tmp_path, monkeypatch):
+    s = Settings(data_dir=tmp_path)
+    s.qdrant_dir.mkdir(parents=True)
+
+    def locked(settings):
+        raise StoreLocked("the vector store is in use by another slop process")
+
+    monkeypatch.setattr("slop_academy.store.qdrant.open_client", locked)
+    check = doctor._store_check(s)
+    assert not check.ok and "in use" in check.detail
+
+
+def test_env_summary_lists_only_slop_settings(monkeypatch):
+    monkeypatch.setenv("SLOP_TOP_K", "3")
+    monkeypatch.setenv("UNRELATED", "x")
+    env = doctor.env_summary()
+    assert env["SLOP_TOP_K"] == "3" and "UNRELATED" not in env
+
+
+def test_doctor_command_table_and_json(fake_ollama):
+    runner = CliRunner()
+    res = runner.invoke(app, ["doctor"])
+    # The store is not built in a fresh data dir, so doctor fails with exit code 1.
+    assert res.exit_code == 1
+    assert "FAIL" in res.output and "vector store" in res.output
+    res = runner.invoke(app, ["doctor", "--json"])
+    data = json.loads(res.stdout)
+    assert res.exit_code == 1 and data["ok"] is False
+    assert {c["name"] for c in data["checks"]} >= {"ollama reachable", "vector store"}
+
+
+def test_doctor_command_passes_when_only_optional_checks_fail(fake_ollama, monkeypatch):
+    monkeypatch.setattr(
+        doctor, "_store_check", lambda s: doctor.Check("vector store", True, "docs: 9 chunks")
+    )
+    res = CliRunner().invoke(app, ["doctor"])
+    assert res.exit_code == 0, res.output
+    assert "--" in res.output  # optional cloud keys shown as not set, not as failures
