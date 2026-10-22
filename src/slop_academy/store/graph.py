@@ -324,7 +324,14 @@ class GraphExpander:
     entity names, and the entity names closest to the query embedding) and from the chunks of
     the top hybrid hits, add their one-hop neighbours, and rank chunks by the inverse-document-
     frequency weight of the seed and neighbour entities they mention. Entities mentioned by
-    more than `max_df` of the extracted chunks are hubs and are ignored."""
+    more than `max_df` of the extracted chunks are hubs and are ignored.
+
+    The fusion is plain RRF, so what `expand()` returns decides how much of the top k the
+    graph can take. It proposes at most `slots` new chunks, each one mentioning an entity the
+    query itself names and (with `other_docs`) from a document the hits do not already cover,
+    and repeats the first `k - 1 - slots` hits ahead of them, which keeps those hits in place:
+    with one slot only the last place of the top k is contested. `slots=0` returns the whole
+    ranked neighbourhood instead, hits included, and lets RRF sort it out."""
 
     def __init__(
         self,
@@ -339,6 +346,8 @@ class GraphExpander:
         hit_weight: float = 0.5,
         embed_top: int = 5,
         embed_min: float = 0.75,
+        slots: int = 1,
+        other_docs: bool = True,
     ) -> None:
         self.graph = graph
         self.store = store
@@ -350,6 +359,8 @@ class GraphExpander:
         self.hit_weight = hit_weight
         self.embed_top = embed_top
         self.embed_min = embed_min
+        self.slots = slots
+        self.other_docs = other_docs
         self._data: GraphData | None = None
         self._vectors: tuple[list[int], np.ndarray] | None = None
 
@@ -372,7 +383,11 @@ class GraphExpander:
         g = self.data
         seeds: dict[int, float] = {}
         for raw in query_identifiers(query) + query_ngrams(query):
-            for form in (raw.lower(), normalize(raw)):
+            key = normalize(raw)
+            plural = (
+                key[:-1] if len(key) > 4 and key.endswith("s") and not key.endswith("ss") else ""
+            )
+            for form in (raw.lower(), key, plural):
                 eid = g.keys.get(form)
                 if eid is not None and not self._hub(eid):
                     seeds[eid] = 1.0
@@ -397,10 +412,12 @@ class GraphExpander:
         top = np.argsort(-sims)[: self.embed_top]
         return [(ids[i], float(sims[i])) for i in top if sims[i] >= self.embed_min]
 
-    def rank(self, query: str, hits: list[RetrievedChunk]) -> list[tuple[str, float]]:
+    def rank(
+        self, query: str, hits: list[RetrievedChunk], linked: dict[int, float] | None = None
+    ) -> list[tuple[str, float]]:
         """(chunk id, score) for the graph neighbourhood, best first."""
         g = self.data
-        seeds = self.link(query)
+        seeds = dict(self.link(query) if linked is None else linked)
         for h in hits[: self.seed_hits]:
             for eid in g.chunk_entities.get(h.chunk.id, ()):
                 if not self._hub(eid):
@@ -419,19 +436,37 @@ class GraphExpander:
 
     def expand(self, query: str, hits: list[RetrievedChunk], k: int) -> list[RetrievedChunk]:
         started = time.perf_counter()
-        ranked = self.rank(query, hits)
+        linked = self.link(query)
+        ranked = self.rank(query, hits, linked)
         known = {h.chunk.id: h.chunk for h in hits}
+        if self.slots > 0:
+            g = self.data
+            ranked = [
+                (cid, score)
+                for cid, score in ranked
+                if cid not in known and g.chunk_entities.get(cid, set()) & linked.keys()
+            ]
         fetched = {c.id: c for c in self.store.get_chunks([c for c, _ in ranked if c not in known])}
-        out = []
+        hit_docs = {(h.chunk.source, h.chunk.path) for h in hits}
+        found = []
         for chunk_id, score in ranked:
             chunk = known.get(chunk_id) or fetched.get(chunk_id)
             if chunk is None:
                 continue  # extracted from a chunk that has since been re-ingested away
-            out.append(RetrievedChunk(chunk=chunk, score=round(score, 4), rank=len(out) + 1))
+            if self.slots > 0:
+                if self.other_docs and (chunk.source, chunk.path) in hit_docs:
+                    continue
+                if len(found) == self.slots:
+                    break
+            found.append(RetrievedChunk(chunk=chunk, score=round(score, 4), rank=0))
+        if self.slots > 0 and found:
+            found = hits[: max(0, k - 1 - self.slots)] + found
+        out = [h.model_copy(update={"rank": i}) for i, h in enumerate(found, start=1)]
         log_event(
             log,
             "graph.expand",
             query=query,
+            linked=len(linked),
             returned=len(out),
             new=sum(1 for h in out if h.chunk.id not in known),
             ms=round((time.perf_counter() - started) * 1000),

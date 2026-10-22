@@ -10,6 +10,7 @@ from slop_academy.config import Settings
 from slop_academy.errors import ConfigError
 from slop_academy.evals.experiments import SETTING_KEYS
 from slop_academy.runtime import build_runtime
+from slop_academy.schemas import RetrievedChunk
 from slop_academy.store.graph import (
     GraphExpander,
     GraphStore,
@@ -170,43 +171,90 @@ def test_extract_chunks_saves_each_chunk_and_records_failures(tmp_path, chunks):
     assert stats["failed"] == 1 and stats["edges"] == 1 and stats["entities"] == 2
 
 
-def test_expander_follows_named_entities_and_their_neighbours(runtime, graph, chunks):
+def test_rank_follows_named_entities_and_their_neighbours(runtime, graph, chunks):
     exp = GraphExpander(graph, runtime.store)
-    out = exp.expand("How do I resume after `interrupt()`?", [], 5)
-    assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
-    assert [h.rank for h in out] == [1, 2]
-    assert all(h.dense_score is None for h in out)
-    assert out[0].chunk == chunks["hitl"]
+    ranked = exp.rank("How do I resume after `interrupt()`?", [])
+    assert [cid for cid, _ in ranked] == [chunks["hitl"].id, chunks["persist"].id]
+    assert ranked[0][1] > ranked[1][1] > 0
 
 
 def test_hub_entities_link_nothing(runtime, graph):
     exp = GraphExpander(graph, runtime.store)
     assert exp.link("What is LangGraph?") == {}
+    assert set(exp.link("How do reducers merge?")) == {graph.load().keys["reducer"]}
     assert exp.expand("What is LangGraph?", [], 5) == []
 
 
-def test_expander_seeds_from_the_top_hits(runtime, graph, chunks):
-    hit = runtime.retriever.search("interrupt pauses the graph", k=5)
-    hitl = next(h for h in hit if h.chunk.id == chunks["hitl"].id)
+def test_rank_seeds_from_the_top_hits(runtime, graph, chunks):
+    hits = runtime.retriever.search("interrupt pauses the graph", k=5)
+    hitl = next(h for h in hits if h.chunk.id == chunks["hitl"].id)
     exp = GraphExpander(graph, runtime.store, seed_hits=1)
-    out = exp.expand("an unrelated question", [hitl], 5)
-    assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
-    assert out[0].chunk is hitl.chunk  # chunks already in the hits are not fetched again
+    assert [c for c, _ in exp.rank("an unrelated question", [hitl])] == [
+        chunks["hitl"].id,
+        chunks["persist"].id,
+    ]
 
 
 def test_entity_name_embeddings_link_paraphrases(runtime, graph):
     data = graph.load()
     eid = data.keys["before model callback"]
-    graph.set_vectors(
-        runtime.dense.name, {eid: runtime.dense.embed_documents(["before model callback"])[0]}
-    )
+    vec = runtime.dense.embed_documents(["before model callback"])[0]
+    graph.set_vectors(runtime.dense.name, {eid: vec})
     exp = GraphExpander(graph, runtime.store, runtime.dense, embed_min=0.3)
-    assert exp.link("which callback runs before the model call") == {
-        eid: pytest.approx(exp._nearest("which callback runs before the model call")[0][1])
-    }
+    q = "which callback runs before the model call"
+    assert exp.link(q) == {eid: pytest.approx(exp._nearest(q)[0][1])}
     # without vectors for the dense encoder's name, linking falls back to names only
-    other = GraphExpander(graph, runtime.store, None)
-    assert other.link("which callback runs before the model call") == {}
+    assert GraphExpander(graph, runtime.store, None).link(q) == {}
+
+
+def as_hits(chunk_list):
+    return [
+        RetrievedChunk(chunk=c, score=1.0 / (60 + i), rank=i, dense_score=0.8)
+        for i, c in enumerate(chunk_list, start=1)
+    ]
+
+
+def other_hits(runtime, n=5):
+    """Hits from documents the hand-built graph does not cover."""
+    away = [c for c in runtime.store.all_chunks() if c.path not in {"graphs.md", "workflows.md"}]
+    return as_hits(sorted(away, key=lambda c: c.id)[:n])
+
+
+def test_expand_claims_one_slot_for_a_chunk_the_query_names(runtime, graph, chunks):
+    hits = other_hits(runtime)
+    q = "Compare `before_model_callback` with a `reducer`"
+    out = GraphExpander(graph, runtime.store).expand(q, hits, 5)
+    # the first k - 2 hits are repeated to hold their places, then the one new chunk
+    assert [h.chunk.id for h in out] == [h.chunk.id for h in hits[:3]] + [chunks["callbacks"].id]
+    assert [h.rank for h in out] == [1, 2, 3, 4]
+    assert out[-1].dense_score is None
+    two = GraphExpander(graph, runtime.store, slots=2).expand(q, hits, 5)
+    assert [h.chunk.id for h in two] == [h.chunk.id for h in hits[:2]] + [
+        chunks["callbacks"].id,
+        chunks["state"].id,
+    ]
+
+
+def test_expand_adds_nothing_the_query_does_not_name(runtime, graph, chunks):
+    hits = as_hits([chunks["hitl"]])
+    exp = GraphExpander(graph, runtime.store)
+    # the hit's entities lead to the persistence chunk, but the query names none of them
+    assert [c for c, _ in exp.rank("an unrelated question", hits)][1] == chunks["persist"].id
+    assert exp.expand("an unrelated question", hits, 5) == []
+
+
+def test_expand_skips_documents_the_hits_already_cover(runtime, graph, chunks):
+    hits = as_hits([chunks["hitl"]])
+    q = "Where does the `checkpointer` go?"
+    assert GraphExpander(graph, runtime.store).expand(q, hits, 5) == []
+    out = GraphExpander(graph, runtime.store, other_docs=False).expand(q, hits, 5)
+    assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
+
+
+def test_zero_slots_returns_the_whole_neighbourhood(runtime, graph, chunks):
+    out = GraphExpander(graph, runtime.store, slots=0).expand("`interrupt()`", [], 5)
+    assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
+    assert all(h.dense_score is None for h in out)
 
 
 def test_stale_mentions_are_skipped(runtime, graph, chunks):
@@ -215,32 +263,33 @@ def test_stale_mentions_are_skipped(runtime, graph, chunks):
     ghost = Chunk(id="gone", source="langgraph", path="x.md", text="interrupt", doc_hash="h")
     graph.save(ghost, [("interrupt", "function")], [], model="m", seconds=0.1)
     out = GraphExpander(graph, runtime.store).expand("`interrupt`", [], 5)
-    assert "gone" not in {h.chunk.id for h in out}
-    assert chunks["hitl"].id in {h.chunk.id for h in out}
+    assert [h.chunk.id for h in out] == [chunks["hitl"].id]
 
 
 def test_graph_hits_are_fused_into_retrieval(runtime, graph, chunks):
-    # A cross-framework edge: the ADK callbacks chunk is one hop from `interrupt`.
+    # An entity whose name is not in the chunk's text, as a model extraction can produce.
     graph.save(
-        chunks["hitl"],
-        [("interrupt", "function"), ("before_model_callback", "function")],
-        [("interrupt", "alternative_to", "before_model_callback")],
+        chunks["callbacks"],
+        [("before_model_callback", "function"), ("canned reply", "concept")],
+        [],
         model="m",
         seconds=1.0,
     )
     r = runtime.retriever
-    q = "How do I resume after `interrupt()`?"
-    plain = [h.chunk.id for h in r.search(q, k=4)]
+    q = "How do I serve a canned reply?"
+    plain = [h.chunk.id for h in r.search(q, k=5)]
     assert chunks["callbacks"].id not in plain
     r.expander = GraphExpander(graph, runtime.store)
     try:
-        fused = r.search(q, k=4)
+        fused = r.search(q, k=5)
     finally:
         r.expander = None
+    ids = [h.chunk.id for h in fused]
+    # hits 1 to 3 hold their places; the new chunk ties with hit 4 and hit 5 drops out
+    assert ids[:3] == plain[:3] and set(ids[3:]) == {plain[3], chunks["callbacks"].id}
+    assert [h.rank for h in fused] == [1, 2, 3, 4, 5]
     added = next(h for h in fused if h.chunk.id == chunks["callbacks"].id)
     assert added.dense_score is None  # no lift for the refusal floor
-    assert [h.rank for h in fused] == [1, 2, 3, 4]
-    assert fused[0].chunk.id == chunks["hitl"].id
 
 
 def test_the_setting_wires_the_expander(tmp_path, graph):
