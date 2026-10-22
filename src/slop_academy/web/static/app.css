@@ -351,6 +351,8 @@ details.case[open] summary { margin-bottom: .6rem; }
 .xruns > summary { cursor: pointer; font-weight: 700; padding: .3rem 0; }
 .xtable th, .xtable td { padding: .45rem .5rem; }
 .xtable td:nth-child(2) { min-width: 13rem; }
+/* The one-run table has an extra Engine column; a narrower note column keeps it inside the card. */
+.xsingles .xtable td:nth-child(2) { min-width: 9rem; }
 .xtable tr.xbase td { background: var(--wash); border-bottom: 2px solid var(--line-2); }
 .xtable tbody tr.on td { background: var(--blue-wash); }
 .xtable td .small, .xsingles .small, .xhead .small { color: var(--ink-2); }
