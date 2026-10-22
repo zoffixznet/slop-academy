@@ -84,3 +84,12 @@ def test_preflight_strict_refuses(monkeypatch):
     with pytest.raises(VramBudgetExceeded):
         preflight(settings(vram_budget_mb=1000, vram_strict=True))
     assert preflight(settings(vram_budget_mb=8000)).problems() == []
+
+
+def test_num_ctx_override_applies_to_the_chat_model_only():
+    judge = "slop-judge:latest"
+    shows, sizes = {**SHOWS, judge: SHOWS[CHAT]}, {**SIZES, judge: SIZES[CHAT]}
+    report = build_report(settings(num_ctx=4096, judge_model="ollama:slop-judge"), shows, sizes, [])
+    ctx = {e.role: e.num_ctx for e in report.models}
+    assert ctx["chat"] == 4096
+    assert ctx["judge"] == 8192 and ctx["embedding"] != 4096  # their Modelfiles' values
