@@ -79,6 +79,8 @@ class ChainEngine(Engine):
             }
             feedback: list = []
             problems: list[str] = []
+            # The last schema-valid answer, kept even when a later retry comes back malformed.
+            last_valid: Answer | None = None
             for attempt in range(self.settings.output_retries + 1):
                 run.step("generate" if attempt == 0 else "generate_retry")
                 if attempt:
@@ -92,6 +94,7 @@ class ChainEngine(Engine):
                     err = out.get("parsing_error")
                     problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
                 else:
+                    last_valid = parsed
                     problems = citation_problems(parsed, run.retrieved)
                     if not problems:
                         return run.finish(self.revise(run, inputs, parsed))
@@ -100,8 +103,8 @@ class ChainEngine(Engine):
                     raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
                     HumanMessage(content=retry_feedback(problems)),
                 ]
-        if parsed is not None:
+        if last_valid is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            return run.finish(parsed)
+            return run.finish(last_valid)
         return run.schema_failure(problems)
