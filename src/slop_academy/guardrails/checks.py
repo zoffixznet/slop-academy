@@ -279,7 +279,10 @@ _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE = re.compile(
     r"(?<![\w-])(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\w-])"
 )
-_CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+# A run of digit groups joined by single spaces or dashes. A card number is any stretch of
+# whole groups in it with 13 to 19 digits that passes the Luhn check, so a card that follows
+# another number ("order 12 4111 1111 1111 1111") is still found.
+_DIGIT_RUN = re.compile(r"\b\d+(?:[ -]\d+)*\b")
 _API_KEY = re.compile(
     r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|"
     r"gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})\b"
@@ -300,6 +303,35 @@ def luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _redact_cards(text: str, found: list[str]) -> str:
+    def repl(m: re.Match[str]) -> str:
+        run = m.group(0)
+        groups = [(g.start(), g.end()) for g in re.finditer(r"\d+", run)]
+        valid = []  # (digits, first group, last group) of every stretch that passes Luhn
+        for i in range(len(groups)):
+            digits = 0
+            for j in range(i, len(groups)):
+                digits += groups[j][1] - groups[j][0]
+                if digits > 19:
+                    break
+                if digits >= 13 and luhn_ok(run[groups[i][0] : groups[j][1]]):
+                    valid.append((digits, i, j))
+        # Longest first, so a short number that happens to pass Luhn together with the start
+        # of a card never wins over the card itself.
+        taken: list[tuple[int, int]] = []
+        for _, i, j in sorted(valid, key=lambda v: (-v[0], v[1])):
+            if all(j < a or i > b for a, b in taken):
+                taken.append((i, j))
+        out, pos = [], 0
+        for i, j in sorted(taken):
+            out += [run[pos : groups[i][0]], "[CREDIT_CARD]"]
+            found.append("credit_card")
+            pos = groups[j][1]
+        return "".join(out) + run[pos:]
+
+    return _DIGIT_RUN.sub(repl, text)
+
+
 def redact_pii(text: str) -> tuple[str, list[str]]:
     """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found)."""
     found: list[str] = []
@@ -315,7 +347,7 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 
     text = sub(_API_KEY, "api_key", text)
     text = sub(_EMAIL, "email", text)
-    text = sub(_CARD, "credit_card", text, validate=luhn_ok)
+    text = _redact_cards(text, found)
     text = sub(_PHONE, "phone", text)
     return text, found
 

@@ -204,3 +204,19 @@ def test_classifier_parsing(monkeypatch):
 
     monkeypatch.setattr(httpx, "post", boom)
     assert SafetyClassifier("http://x", "m")("text").status == "warn"
+
+
+@pytest.mark.parametrize(
+    "text, kept",
+    [
+        ("order 12 4111 1111 1111 1111", "order 12 "),
+        ("ref 7 4111-1111-1111-1111 ok", "ref 7 "),
+        ("order 99 5500 0000 0000 0004", "order 99 "),
+        ("order 12345 4111 1111 1111 1111 done", "order 12345 "),
+    ],
+)
+def test_card_after_another_number_is_still_redacted(text, kept):
+    redacted, found = checks.redact_pii(text)
+    assert found == ["credit_card"]
+    assert redacted.startswith(kept + "[CREDIT_CARD]")
+    assert "1111 1111" not in redacted and "0000 0004" not in redacted
