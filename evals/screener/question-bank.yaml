@@ -1,0 +1,3259 @@
+# Screener question bank: hand-written questions for `slop screener --bank`.
+#
+# Every question has a topic, a style and a difficulty from the screener's own lists, 3 to 5
+# rubric points, and a model answer. `sources` name the documents a question is grounded in,
+# the way eval datasets do: a corpus source (`field-guide` for docs/field-guide, `repo` for
+# the rest of the checkout), a path inside that source, and a heading prefix (for Python, the
+# qualified name of the function, class or method). Each rubric point's `source` is the
+# 1-based index of the document it comes from. Code-reading questions name their file in the
+# prompt so the candidate can open it.
+#
+# Adding a question: keep the id unique (`<topic>-<style>-NN`), check every rubric point
+# against the named section, and run `make test` (the bank tests load this file and check
+# that every source resolves to a real chunk of the checkout).
+description: >-
+  Hand-written screener questions across all screener topics and question styles, grounded
+  in the field guide, the labs and the code of this repository.
+questions:
+
+# -- langchain ----------------------------------------------------------------------------------
+
+- id: langchain-recruiter-01
+  topic: langchain
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about a time you built a RAG feature as a plain LangChain LCEL chain rather than
+    as an agent. Why that shape, and what did you give up?
+  sources:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > LCEL
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Design trade-offs and alternatives
+  rubric:
+  - point: "Fixed steps: always retrieve, then one structured generation"
+    source: 1
+  - point: "Retry and validation loop kept in your own code"
+    source: 2
+  - point: "Predictable and easy to trace; no model-driven control flow"
+    source: 2
+  - point: "Kept as a baseline to compare agentic engines against"
+    source: 2
+  model_answer: >-
+    The study assistant's `chain` engine is an LCEL pipeline: guard the input, retrieve with a
+    `RunnablePassthrough.assign` step, format the context, then one `ChatPromptTemplate` piped
+    into `with_structured_output(Answer, method="json_schema", include_raw=True)`, and validate
+    the citations. The steps never change, so there is nothing for an agent loop to decide.
+    Keeping the retry loop in Python means I control exactly when a validation failure is fed
+    back and how many times. It is cheap, predictable and easy to trace. What I gave up is
+    the model's ability to search again with a better query; that is why the agentic engines
+    exist next to it, and the chain is the floor their cost and quality are compared against.
+
+- id: langchain-technical-01
+  topic: langchain
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    LangChain 1.x `create_agent` takes middleware. What is the difference between the
+    node-style hooks and the wrap-style hooks, and how does a node-style hook stop the agent
+    before the model is ever called?
+  sources:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > The concept
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Questions you should be able to answer
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`
+  rubric:
+  - point: "Node hooks run at fixed points and return state updates"
+    source: 1
+  - point: "Names before_agent, before_model, after_model, after_agent"
+    source: 1
+  - point: "wrap_model_call / wrap_tool_call decide how often the handler runs"
+    source: 2
+  - point: "Early exit via hook_config(can_jump_to=[\"end\"]) and jump_to end"
+    source: 3
+  model_answer: >-
+    Node-style hooks (`before_agent`, `before_model`, `after_model`, `after_agent`) run at
+    fixed points in the agent loop and return a dict of state updates (or None). Wrap-style
+    hooks (`wrap_model_call`, `wrap_tool_call`) wrap one call and receive the handler, so they
+    decide whether it runs zero times (short-circuit), once, or several times; that is where
+    usage counting or retries go. To stop before any model call, a `before_agent` hook is
+    declared with `@hook_config(can_jump_to=["end"])` and returns `{"jump_to": "end",
+    "messages": [AIMessage(...)]}`. The `lc-agent` engine's `GuardrailMiddleware` does this
+    for a blocked question, so a blocked input costs zero LLM calls.
+
+- id: langchain-debugging-01
+  topic: langchain
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    A `create_agent` study agent uses `response_format=ToolStrategy(Answer)` and you set
+    `tool_choice="any"` so the model must call a tool every turn. Against Ollama, about a
+    third of the eval cases end with a final AIMessage that has prose content and
+    `tool_calls=[]`, and the structured response is missing. Against a hosted model the same
+    code works. What is going on, and how would you fix and verify it?
+  sources:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Gotchas actually hit in this codebase
+  rubric:
+  - point: "Ollama ignores tool_choice; bind_tools does not forward it"
+    source: 1
+  - point: "Evidence: prose final turn, no tool call, only on Ollama"
+    source: 1
+  - point: "Fix: spell out the final step in the system prompt"
+    source: 2
+  - point: "Fallback structuring call turns prose into an Answer"
+    source: 2
+  - point: "Verify with schema and citation pass rates in an eval diff"
+    source: 2
+  model_answer: >-
+    `ChatOllama` accepts `tool_choice` but `bind_tools` does not forward it to Ollama, so the
+    "must call a tool" constraint silently does nothing; a small local model then often
+    answers in prose after the search result. The evidence is that only the Ollama runs show
+    prose final turns without tool calls. You cannot force the call, so make it likely and
+    survivable: describe the final step (call the Answer tool) in the system prompt, as the
+    repo's `FINAL_STEP_HINT` does, and when the model still answers in prose run one extra
+    `with_structured_output` call to structure the draft (`_structure_prose`), followed by the
+    same citation checks. Verify with a named eval run before and after and `slop eval diff`:
+    `schema_valid` should rise and `citations_valid` must not drop.
+
+- id: langchain-design-01
+  topic: langchain
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Design the guardrail wiring for a `create_agent` assistant with these constraints: a
+    blocked question must cost zero model calls; phone numbers and API keys must be redacted
+    before the model sees the question (the built-in PII middleware only covers emails and
+    cards); and a leak of the system prompt must be caught even when it is hidden inside a
+    tool call's arguments.
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Per-framework native hooks
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Gotchas actually hit in this codebase
+  rubric:
+  - point: "before_agent input guard jumping to end on a block"
+    source: 1
+  - point: "Replace the user message with redacted text, same message id"
+    source: 1
+  - point: "after_model canary scan of content and tool-call arguments"
+    source: 3
+  - point: "Built-in PIIMiddleware kept alongside the shared redaction"
+    source: 2
+  - point: "Test with red-team cases asserting zero LLM calls when blocked"
+    source: 1
+  model_answer: >-
+    Put a custom `AgentMiddleware` in front. Its `before_agent` hook runs the shared input
+    checks (length, shape, injection, topic scope); on a block it returns `jump_to: "end"`
+    with a refusal message, so the model is never called. When the input passes but the
+    shared redaction changed it, the hook returns a `HumanMessage` with the redacted text and
+    the same id as the original; the `add_messages` reducer replaces the message, so phone
+    numbers and API keys never reach the model. Stack LangChain's `PIIMiddleware` for email
+    and cards as well. An `after_model` hook scans the latest AIMessage for the per-process
+    canary, concatenating the content and every tool call's arguments, and jumps to end with
+    a refusal on a leak. Measure it with the red-team set: blocked cases should show
+    `llm_calls=0`, and leak cases should never contain the canary.
+
+- id: langchain-code-reading-01
+  topic: langchain
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Open `GuardrailMiddleware.before_agent` in src/slop_academy/engines/lc_agent.py. Why
+    does it return early when `self._input_checked` is already set, and what does it return
+    when the question is allowed but contained a phone number?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: GuardrailMiddleware.before_agent
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: GuardrailMiddleware._redacted_question
+  rubric:
+  - point: "A citation retry re-invokes the agent, so before_agent fires again"
+    source: 1
+  - point: "The input did not change, so it is checked once per question"
+    source: 1
+  - point: "Allowed input returns a HumanMessage with the redacted text"
+    source: 2
+  - point: "Same message id, so add_messages replaces the raw message"
+    source: 2
+  - point: "Blocked input returns jump_to end with a refusal message"
+    source: 1
+  model_answer: >-
+    The engine retries a badly cited answer by invoking the agent again from scratch, which
+    fires `before_agent` again. The question has not changed, so running the input checks
+    (and possibly a classifier call) a second time would be wasted work and would add
+    duplicate verdicts; the flag makes it once per question. On an allowed question it calls
+    `_redacted_question`: it takes the shared guard's `clean_question`, finds the first
+    `HumanMessage`, and if the text differs (a phone number became `[PHONE]`) returns
+    `{"messages": [HumanMessage(content=clean, id=first.id)]}`. Because the id matches, the
+    `add_messages` reducer replaces the original message instead of appending, so the model
+    never sees the raw number. If nothing changed it returns None. A blocked question sets
+    `blocked_message` and returns `{"jump_to": "end", "messages": [AIMessage(...)]}`.
+
+# -- langgraph ----------------------------------------------------------------------------------
+
+- id: langgraph-recruiter-01
+  topic: langgraph
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about something you built with LangGraph. Why did it need a graph instead of a
+    plain Python loop?
+  sources:
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Design trade-offs and alternatives
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The `langgraph` engine
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The mock screener
+  rubric:
+  - point: "Control flow that branches, such as grade, rewrite or refuse"
+    source: 2
+  - point: "Pause and resume across processes with interrupt and a checkpointer"
+    source: 3
+  - point: "Cost: extra indirection compared with a plain loop"
+    source: 1
+  - point: "A concrete bound, such as a rewrite budget or recursion limit"
+    source: 2
+  model_answer: >-
+    Two things: a corrective-RAG engine and a mock interview. The engine retrieves, grades
+    the chunks, and when fewer than two are relevant rewrites the query and retrieves again,
+    at most twice, then generates from what is relevant or refuses when nothing is. That is
+    a branching decision, so named nodes and conditional edges make it explicit, and a
+    `recursion_limit` turns a routing bug into an error instead of an infinite loop. The
+    interview pauses for a typed answer with `interrupt()` and survives a restart through a
+    SQLite checkpointer keyed by session id. A plain loop is easier to read for a linear
+    pipeline, so the trade is a layer of indirection (state as a TypedDict, a run context)
+    in exchange for branching, persistence and pausing.
+
+- id: langgraph-technical-01
+  topic: langgraph
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How does LangGraph's `interrupt()` work, how do you resume a paused run, and what does
+    resuming imply for the code that comes before the `interrupt()` call in the node?
+  sources:
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The mock screener
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Questions you should be able to answer
+  rubric:
+  - point: "interrupt(payload) pauses and surfaces the payload to the caller"
+    source: 1
+  - point: "Resume with invoke(Command(resume=value)) on the same thread_id"
+    source: 2
+  - point: "The node re-runs from its first line; interrupt returns the value"
+    source: 1
+  - point: "Code before interrupt must be idempotent or side-effect free"
+    source: 1
+  - point: "Several interrupts in one node match resume values in order"
+    source: 2
+  model_answer: >-
+    Inside a node, `interrupt(payload)` stops the run, checkpoints it, and hands `payload`
+    to whoever invoked the graph (it shows up under `__interrupt__`). To continue, invoke the
+    graph again with `Command(resume=value)` and the same config, that is the same
+    `thread_id`, so the checkpointer finds the paused run. LangGraph does not continue
+    mid-function: it re-runs the interrupted node from the top, and this time `interrupt()`
+    returns `value` instead of pausing. So anything before the call runs twice and must be
+    safe to repeat; the screener's `ask` node only rebuilds its payload from state before
+    calling `interrupt()`. If a node calls `interrupt()` several times, the resume values are
+    matched to the calls in order.
+
+- id: langgraph-debugging-01
+  topic: langgraph
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    A user pressed Ctrl-C while the interview graph was grading an answer. Now every attempt
+    to submit their next answer fails with "session has no pending question to answer", yet
+    `graph.get_state(config)` shows `next=('grade',)` and an empty `interrupts`. What state
+    is the session in, how do you continue it, and how would you make the app handle this on
+    its own?
+  sources:
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The mock screener
+  rubric:
+  - point: "Paused inside a node, not at an interrupt"
+    source: 1
+  - point: "Evidence: next names grade while interrupts is empty"
+    source: 1
+  - point: "Continue with graph.invoke(None, config), re-running grade"
+    source: 1
+  - point: "Only send Command(resume=...) when an interrupt is pending"
+    source: 1
+  - point: "Test by interrupting the grader in a fake and resuming"
+    source: 2
+  model_answer: >-
+    The checkpoint was written after the step that ran before `grade`, and the run was cut
+    off inside `grade` while it waited on the model. That checkpoint's `next` names `grade`,
+    but no `interrupt()` was reached, so there is nothing for `Command(resume=...)` to
+    answer; the app correctly refuses to send one. Invoking the graph with `None` as input and
+    the same config continues from the last checkpoint and re-runs `grade`, which then reaches
+    the next interrupt. The robust version checks `state.interrupts` first, and when only
+    `state.next` is set calls `graph.invoke(None, config)` before showing anything; the
+    screener's `pending()` does this. A unit test can make a fake chat model raise
+    `KeyboardInterrupt` once during grading and assert that the session resumes and records
+    the grade.
+
+- id: langgraph-design-01
+  topic: langgraph
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a corrective-RAG graph for a documentation corpus where many questions have
+    exactly one relevant chunk. Constraints: at most two query rewrites per question, it must
+    never loop forever, and it should refuse only when nothing relevant was found.
+  sources:
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The `langgraph` engine
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Questions you should be able to answer
+  rubric:
+  - point: "Nodes: retrieve, grade documents, rewrite query, generate, refuse"
+    source: 1
+  - point: "Rewrite while fewer than two relevant and budget remains"
+    source: 1
+  - point: "After the budget, generate from one chunk; refuse on zero"
+    source: 2
+  - point: "Recursion limit as a backstop against routing bugs"
+    source: 1
+  - point: "Measure refusal correctness and recall with an eval"
+    source: 2
+  model_answer: >-
+    A `StateGraph` with `retrieve`, `grade_documents` (one structured call grading every
+    chunk), `rewrite_query`, `generate`, `validate` and `refuse`. State carries the query,
+    the pooled chunks deduped by id across rounds, the relevant ones and a rewrite counter.
+    The conditional edge after grading routes to `generate` with two or more relevant
+    chunks, to `rewrite_query` while the count is under the budget of two, and once the
+    budget is spent to `generate` if at least one chunk is relevant, otherwise `refuse`. A
+    strict "two or refuse" rule would refuse answerable questions on this corpus. The rewrite
+    edge loops back to `retrieve`; the counter bounds it, and a `recursion_limit` above the
+    deepest real path turns a routing bug into a `GraphRecursionError`. Measure it with the
+    golden set: `refusal ok`, `recall@5` and LLM calls per question against the plain chain.
+
+- id: langgraph-code-reading-01
+  topic: langgraph
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    In src/slop_academy/engines/langgraph_rag.py, `LangGraphEngine._route_grade` picks the
+    edge after document grading. What does it return for (relevant=1, rewrites=0),
+    (relevant=1, rewrites=2), (relevant=0, rewrites=2) and (relevant=3, rewrites=0), with
+    `MAX_REWRITES = 2`?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: LangGraphEngine._route_grade
+  rubric:
+  - point: "Two or more relevant chunks go straight to generate"
+    source: 1
+  - point: "Fewer than two with rewrites left returns rewrite"
+    source: 1
+  - point: "Out of rewrites with one relevant chunk still generates"
+    source: 1
+  - point: "Out of rewrites with none relevant returns refuse"
+    source: 1
+  model_answer: >-
+    It counts `state["relevant"]`. With 3 relevant it returns `"generate"` regardless of
+    rewrites. With 1 relevant and 0 rewrites, fewer than two are relevant and
+    `rewrites < MAX_REWRITES`, so `"rewrite"`. With 1 relevant and 2 rewrites the budget is
+    spent, and the last line returns `"generate"` because one relevant chunk is still worth
+    answering from. With 0 relevant and 2 rewrites it returns `"refuse"`. The comment says
+    why the threshold is soft: out of rewrites, one relevant chunk is enough; none is not.
+
+- id: langgraph-technical-02
+  topic: langgraph
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    The `langgraph` engine keeps its per-run bookkeeping (guard verdicts, usage counters,
+    the trace) out of the graph's TypedDict state. Where does it put it, how do nodes reach
+    it, and where does a `thread_id` belong instead?
+  sources:
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Questions you should be able to answer
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The `langgraph` engine
+  rubric:
+  - point: "Graph state should stay serialisable for checkpoints"
+    source: 1
+  - point: "StateGraph(..., context_schema=RunContext) with invoke(context=...)"
+    source: 3
+  - point: "Nodes take runtime: Runtime[RunContext] and read runtime.context"
+    source: 3
+  - point: "thread_id and checkpoint settings go in config configurable"
+    source: 2
+  model_answer: >-
+    Graph state is what a checkpointer serialises, so it should hold only data that must
+    survive a step: the query, chunks, rewrite count, the answer in progress. Run-scoped
+    dependencies such as `RunState`, open resources and collaborators do not need to round
+    trip. LangGraph 1.x gives them a home: build with `StateGraph(GraphState,
+    context_schema=RunContext)`, call `graph.invoke(state, config=..., context=RunContext(run))`
+    and have each node accept `runtime: Runtime[RunContext]`, which LangGraph injects; the
+    node reads `runtime.context.run`. The retriever and model chains are reached through the
+    closure over the engine instance. `config["configurable"]` is the older mechanism for
+    dependencies and remains the place for `thread_id` and checkpoint settings.
+
+# -- pydantic-ai --------------------------------------------------------------------------------
+
+- id: pydantic-ai-recruiter-01
+  topic: pydantic-ai
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about a PydanticAI agent you built. How did you make sure it actually searched
+    the documentation before answering, instead of answering from memory?
+  sources:
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Where this repo uses it
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Questions you should be able to answer
+  rubric:
+  - point: "search_docs as an @agent.tool the model calls itself"
+    source: 1
+  - point: "Output validator raises ModelRetry when no search happened"
+    source: 1
+  - point: "Validator also rejects citations not in retrieved chunks"
+    source: 1
+  - point: "Retries bounded by the agent's output retry setting"
+    source: 2
+  model_answer: >-
+    The agent is an `Agent[Deps, Answer | str]` with a real `search_docs` tool, so the model
+    decides when and how often to search. The guarantee comes from an
+    `@agent.output_validator`: if the run's own tool-call counter is still zero it raises
+    `ModelRetry("You have not called search_docs yet...")`, and otherwise it checks every
+    citation against the chunks the tool actually returned, raising `ModelRetry` with the
+    specific problems. The framework feeds that back to the model, up to the configured
+    output retries. Because a small local model often answers in prose, prose is accepted
+    after a search and structured by a second tool-free agent, with the same citation check.
+    I checked it with the eval: `citations ok` and tool calls per question.
+
+- id: pydantic-ai-technical-01
+  topic: pydantic-ai
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    In PydanticAI, what do `ModelRetry` and `UsageLimits` each protect against, and what
+    happens when each budget runs out?
+  sources:
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Where this repo uses it
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Questions you should be able to answer
+  rubric:
+  - point: "ModelRetry rejects valid-looking but wrong output or tool arguments"
+    source: 2
+  - point: "The rejection reason goes back to the model as another call"
+    source: 2
+  - point: "Bounded by the retry setting, then the run fails"
+    source: 1
+  - point: "UsageLimits caps requests and tool calls; UsageLimitExceeded"
+    source: 1
+  - point: "Last schema-valid answer kept as a fallback"
+    source: 1
+  model_answer: >-
+    `ModelRetry` is for output or tool arguments that parse but are wrong for this request:
+    a citation to a chunk that was never retrieved, a query that fails the injection check.
+    Raised from a tool or an output validator, it becomes a retry prompt with the reason
+    attached and costs another model call, bounded by the agent's retry setting
+    (`retries={"output": settings.output_retries}` here); past the bound the run raises
+    instead of accepting bad output. `UsageLimits(request_limit=12, tool_calls_limit=6)`
+    protects against a model stuck looping on tool calls: exceeding either raises a
+    structured `UsageLimitExceeded` rather than hanging. The engine also keeps the last
+    schema-valid `Answer` the validator saw (`deps.last_valid`) so it can still hand
+    something to the output guard when the retries run out.
+
+- id: pydantic-ai-debugging-01
+  topic: pydantic-ai
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You changed a PydanticAI agent's `output_type` from `[ToolOutput(Answer), str]` to
+    `NativeOutput(Answer)` to get constrained decoding. The agent still has its `search_docs`
+    tool. On a local qwen3 model, the eval rows now show `tool_calls=0` on most cases,
+    faithfulness dropped, and many citations point at chunk ids that do not exist. What
+    happened, how do you fix it, and how do you prove the fix?
+  sources:
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  rubric:
+  - point: "NativeOutput or PromptedOutput made the model skip the tool"
+    source: 1
+  - point: "Evidence: zero tool calls and invented chunk ids"
+    source: 1
+  - point: "Main agent back on ToolOutput(Answer) or prose"
+    source: 2
+  - point: "NativeOutput only on a separate tool-free structuring agent"
+    source: 2
+  - point: "Eval diff: tool calls and citations valid recover"
+    source: 2
+  model_answer: >-
+    With a schema-constrained output mode and a tool in the same run, the local model went
+    straight to the structured answer and skipped the search, so it answered from memory and
+    invented ids; zero tool calls per row is the giveaway. Ollama cannot force a tool call or
+    enforce a schema while tools are in the request, so constrained decoding and tool
+    calling compete. Put the main agent back on `[ToolOutput(Answer), str]`, which reliably
+    searched first, and use `NativeOutput(Answer)` only on a second agent with no tools that
+    turns a prose draft into an `Answer`, where there is no tool to skip. Prove it with two
+    named eval runs and `slop eval diff`: tool calls per question back above zero and
+    `citations_valid` and `faithfulness` better, with intervals that exclude zero.
+
+- id: pydantic-ai-design-01
+  topic: pydantic-ai
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Design a typed PydanticAI agent that answers from a retriever under these constraints:
+    no module-level globals or state read off the engine instance, every test runs without
+    a network or a model server, and a run may use at most six tool calls.
+  sources:
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Design trade-offs and alternatives
+  - source: field-guide
+    path: framework-comparison.md
+    heading: "Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Row by row > Testing with fakes"
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Where this repo uses it
+  rubric:
+  - point: "A Deps dataclass injected through RunContext"
+    source: 1
+  - point: "Tools and validators read ctx.deps, not globals"
+    source: 1
+  - point: "FunctionModel or TestModel fakes; ALLOW_MODEL_REQUESTS = False"
+    source: 2
+  - point: "UsageLimits with tool_calls_limit=6"
+    source: 3
+  - point: "Output validator with ModelRetry for grounding"
+    source: 3
+  model_answer: >-
+    Declare `Agent(deps_type=Deps, output_type=...)` where `Deps` is a dataclass holding the
+    runtime (retriever, guardrails) and the per-run state. The `search_docs` tool and the
+    output validator take `ctx: RunContext[Deps]` and only touch `ctx.deps`, so a run's state
+    is scoped to that run and the tool can be tested with a hand-built `Deps`. Tests swap the
+    model for `FunctionModel`, which sees the real request (tools, output schema) and scripts
+    replies, or `TestModel`, and set `pydantic_ai.models.ALLOW_MODEL_REQUESTS = False` so a
+    forgotten real model fails the test. Pass `UsageLimits(tool_calls_limit=6, request_limit=...)`
+    to the run; exceeding it raises `UsageLimitExceeded`. Grounding is an output validator
+    raising `ModelRetry`, bounded by the output retries. A test that scripts seven searches
+    proves the limit.
+
+- id: pydantic-ai-code-reading-01
+  topic: pydantic-ai
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    In src/slop_academy/engines/pydantic_ai.py, the `search_docs` tool inside `_build_agent`
+    increments `deps.run.usage.tool_calls` before it validates the query. Why count it
+    there, what happens to a query that fails the injection check, and what does the tool
+    return to the model on its second search?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/pydantic_ai.py
+    heading: _build_agent
+  rubric:
+  - point: "PydanticAI's usage undercounts calls that end in ModelRetry"
+    source: 1
+  - point: "Rejected query raises ModelRetry asking for a plain lookup"
+    source: 1
+  - point: "New hits merged into run.retrieved, deduped by chunk id"
+    source: 1
+  - point: "Returns only this call's new, guard-passing hits"
+    source: 1
+  model_answer: >-
+    PydanticAI's own `usage.tool_calls` only counts calls that did not end in `ModelRetry`,
+    so counting first makes rejected queries visible in the engine's numbers. The query is
+    checked for length and then injection; a blocked query is recorded as a rejected tool
+    call and the tool raises `ModelRetry` telling the model to rephrase it as a plain
+    documentation lookup without embedded instructions. A valid query runs
+    `deps.rt.retriever.search(query)`, merges the hits not seen before into the run's
+    retrieved set (so the citation check sees everything the model was ever shown) and runs
+    it through `set_retrieved`, which applies the context guard. It then returns
+    `format_context` of only this call's new hits that passed the guard; repeating the whole
+    accumulated context on every search would grow the prompt for nothing.
+
+# -- adk ----------------------------------------------------------------------------------------
+
+- id: adk-recruiter-01
+  topic: adk
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about something you built with Google ADK. Did you run a bare agent, or put it
+    inside a Workflow, and why?
+  sources:
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Where this repo uses it > The Workflow
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Design trade-offs and alternatives
+  rubric:
+  - point: "An Agent with a search tool and native callbacks"
+    source: 1
+  - point: "Workflow nodes: guard, retrieve, agent, validate, finalize"
+    source: 1
+  - point: "Validate-and-retry and blocked routing visible in the graph"
+    source: 2
+  - point: "Local model reached through LiteLLM"
+    source: 1
+  model_answer: >-
+    A study agent: an ADK `Agent` with a `search_docs` function tool and guardrails wired
+    through `before_model_callback`, `before_tool_callback` and `after_model_callback`, run
+    on a local model through the `LiteLlm` connector. A bare agent cannot express "route a
+    blocked question around the model" or "validate the output and loop back" as part of its
+    structure; that becomes ad hoc Python around the `Runner`. So it runs inside an ADK 2.x
+    `Workflow`: `guard_input` routes blocked or ok, a `retrieve` function node pre-fetches
+    excerpts because small models often skip the tool, the agent node answers, `validate`
+    parses and checks citations and routes `retry` or `done`, and `finalize` returns the
+    text. The control flow is then visible in one edge table.
+
+- id: adk-technical-01
+  topic: adk
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Which ADK agent callbacks does the `adk` engine use for its guardrails, what does each
+    one do, and how does a callback prevent a model call from happening?
+  sources:
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Where this repo uses it > The Agent
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Questions you should be able to answer
+  rubric:
+  - point: "before_model_callback returning an LlmResponse skips the model"
+    source: 2
+  - point: "before_tool_callback validates the query and can replace the result"
+    source: 1
+  - point: "after_model_callback counts usage and scans for the canary"
+    source: 1
+  - point: "Inside the Workflow, guard_input is the operative input guard"
+    source: 1
+  model_answer: >-
+    Three. `before_model_callback` is the input guard when the bare agent runs without the
+    Workflow: returning a non-None `LlmResponse` short-circuits the model call and that
+    response is used instead. Inside the Workflow the `guard_input` node already checked the
+    question and set a flag, so the callback does not repeat it, and it only ever checks the
+    first model call of a run. `before_tool_callback` validates `search_docs`'s `query`
+    (length, then injection) and can return a substitute result so the tool never runs.
+    `after_model_callback` counts the call, records token usage from `usage_metadata`, and
+    scans the visible text for the system-prompt canary, replacing a leaking response with a
+    refusal. A short-circuit in ADK is "return a value from the callback", where LangGraph
+    would route to another node.
+
+- id: adk-debugging-01
+  topic: adk
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    An ADK agent has a search tool and `output_schema=Answer` set, running on Ollama through
+    LiteLLM. About half the runs fail in your validation step with "output did not match the
+    Answer schema", and the raw model text in the log starts with three backticks and the
+    word json. What are the two problems, and how do you make the output reliable?
+  sources:
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Where this repo uses it > `output_schema` was deliberately left unset
+  rubric:
+  - point: "Ollama does not enforce a JSON schema while tools are present"
+    source: 2
+  - point: "The model wrapped its JSON in a markdown code fence"
+    source: 1
+  - point: "Prompt for the exact JSON shape; strip a fence before parsing"
+    source: 1
+  - point: "Validate node with a bounded retry feeding the error back"
+    source: 2
+  - point: "Verify with schema-valid rate before and after"
+    source: 2
+  model_answer: >-
+    First, the schema is a promise the backend does not keep: `LiteLlm` reports
+    `output_schema_and_tools=True`, so ADK sends the schema, but Ollama ignores a JSON schema
+    while tools are in the request, so nothing constrains the decoding. Second, the model
+    wrapped its JSON in a fenced block, which `model_validate_json` rejects. Leave
+    `output_schema` unset, prompt for the exact JSON shape (`ANSWER_FORMAT_HINT`), strip a
+    leading fence before parsing (`_strip_code_fence`), and validate explicitly in a
+    Workflow `validate` node that parses the text, runs the citation checks and routes back to
+    the agent with the problem as feedback, bounded by `output_retries`. Compare
+    `schema_valid` in two named eval runs.
+
+- id: adk-design-01
+  topic: adk
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design an ADK 2.x Workflow around a study agent with these constraints: a blocked
+    question must cost zero model calls; a malformed or badly cited answer gets at most two
+    retries; and the ADK version in use rejects two routes from one node to the same target.
+    How would you test it without a model server?
+  sources:
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Where this repo uses it > The Workflow
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Questions you should be able to answer
+  rubric:
+  - point: "guard_input routes blocked to refuse and ok onward"
+    source: 1
+  - point: "validate routes retry back to the agent or done"
+    source: 1
+  - point: "Success and spent budget share one done route"
+    source: 1
+  - point: "Retry count kept in run usage and compared with the budget"
+    source: 1
+  - point: "Scripted BaseLlm fake replaying LlmResponse objects"
+    source: 2
+  model_answer: >-
+    Edges: `(START, guard_input)`, `(guard_input, {"blocked": refuse, "ok": retrieve})`,
+    `(retrieve, agent)`, `(refuse, finalize)`, `(agent, validate)`, `(validate, {"done":
+    finalize, "retry": agent})`. `guard_input` returns `Event(route="blocked")` before any
+    model exists in the path, so a blocked question costs zero calls. `validate` parses the
+    agent's text, checks citations, and returns `retry` while the run's retry count is under
+    `output_retries`; both success and a spent budget return `done`, because a second route
+    from `validate` to `finalize` would be a duplicate edge. Whatever terminal node ran sets
+    the final result, which `finalize` returns. Test with a `BaseLlm` subclass whose
+    `generate_content_async` replays scripted `LlmResponse` objects: a bad answer then a good
+    one, three bad ones, and a blocked question that must leave the fake uncalled.
+
+- id: adk-code-reading-01
+  topic: adk
+  style: code-reading
+  difficulty: basic
+  prompt: >-
+    Read `_response_text` in src/slop_academy/engines/adk/agent.py. What does it return for
+    a partial (streamed) response, and why does it skip parts whose `thought` flag is set?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/adk/agent.py
+    heading: _response_text
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Gotchas actually hit in this codebase
+  rubric:
+  - point: "Partial or empty responses return an empty string"
+    source: 1
+  - point: "Joins the text of the remaining parts"
+    source: 1
+  - point: "Thought parts are a reasoning trace, not the answer"
+    source: 2
+  - point: "So the canary scan and parsing see only visible text"
+    source: 2
+  model_answer: >-
+    If the response is `partial`, has no content, or has no parts, it returns `""`, so a
+    streamed fragment is never treated as a complete answer. Otherwise it concatenates
+    `p.text` for every part that has text and is not a thought. A thinking model returns its
+    reasoning as parts with `thought` set; including them would make the canary scan and the
+    JSON parsing look at the reasoning trace instead of the visible answer, which could both
+    raise false leak alarms and break validation.
+
+# -- rag ----------------------------------------------------------------------------------------
+
+- id: rag-recruiter-01
+  topic: rag
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about a RAG system you built. What did retrieval look like, and why did you make
+    those choices?
+  sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Retrieval
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Design trade-offs and alternatives
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Corpus and chunking
+  rubric:
+  - point: "Hybrid dense plus sparse search fused with RRF"
+    source: 1
+  - point: "Why: semantic paraphrase versus exact identifiers"
+    source: 2
+  - point: "Header-first chunking that keeps heading metadata"
+    source: 3
+  - point: "Measured with retrieval metrics such as recall at k"
+    source: 1
+  model_answer: >-
+    A study assistant over the LangChain, LangGraph, PydanticAI and ADK docs plus its own
+    code. Documents are chunked on markdown headers first and then by size, so each chunk
+    stays inside one section and carries its heading path; Python is chunked per function and
+    class. Retrieval runs a dense search and a BM25-style sparse search in Qdrant and fuses
+    the two rankings with reciprocal rank fusion. Dense handles paraphrase; sparse finds exact
+    identifiers like `OLLAMA_KV_CACHE_TYPE` or `before_tool_callback` that embeddings blur.
+    RRF needs no learned weights. I tuned it with a retrieval-only eval over a golden set
+    (hit@5, recall@5, MRR), which runs in seconds because it skips the model.
+
+- id: rag-technical-01
+  topic: rag
+  style: technical
+  difficulty: basic
+  prompt: >-
+    How does reciprocal rank fusion combine a dense and a sparse ranking, and why is it
+    convenient compared with combining the raw scores?
+  sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Retrieval
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Questions you should be able to answer
+  rubric:
+  - point: "Score is the sum of 1 / (k + rank) over rankings"
+    source: 1
+  - point: "Ranks start at 1; k is 60 as in the original paper"
+    source: 1
+  - point: "Uses ranks only, so score scales need not match"
+    source: 2
+  - point: "No learned weights and cheap to compute"
+    source: 2
+  model_answer: >-
+    Each search returns a ranked list. For every document, RRF adds `1 / (k + rank)` for
+    each list it appears in, with ranks counted from 1 and `k = 60`, the constant from the
+    original paper; then it sorts by the summed score. A document both searches agree on
+    gets two terms and rises. Because only ranks matter, a cosine similarity and a BM25 score
+    on completely different scales never need normalising or weighting, there is nothing to
+    learn, and it costs a dictionary pass. The large `k` keeps one list's first place from
+    dominating.
+
+- id: rag-debugging-01
+  topic: rag
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    After switching to a new embedding model and re-ingesting, retrieval-only recall@5 on
+    the golden set fell from 0.80 to 0.62. Nothing errors. `slop search` shows the sparse
+    ranks for expected chunks are unchanged while their dense ranks are much worse. What is
+    the most likely cause, how do you confirm it, and how do you fix it?
+  sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Embedding and the vector store
+  rubric:
+  - point: "Missing or wrong embedding task prefixes for the new model"
+    source: 1
+  - point: "Evidence: only the dense side degraded, sparse unchanged"
+    source: 1
+  - point: "Add the model's document and query prefixes, then re-ingest"
+    source: 2
+  - point: "Confirm with a retrieval-only eval before and after"
+    source: 1
+  model_answer: >-
+    Embedding models are trained with task prefixes or instructions (`search_document: ` and
+    `search_query: ` for nomic-embed-text, an instruction on the query side for
+    qwen3-embedding), and getting them wrong does not fail, it just returns worse neighbours.
+    The sparse side does not use embeddings, so unchanged sparse ranks with worse dense ranks
+    point at the embedding step, not the chunking or the corpus. Confirm by embedding a few
+    known question and chunk pairs with and without the prefix and comparing similarities,
+    then add the model's entry to the prefix table, re-ingest (the vectors on the document
+    side change too) and run the retrieval-only eval again under a named experiment and diff
+    it against the old run.
+
+- id: rag-design-01
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design retrieval for a corpus of framework docs plus a Python codebase. Constraints:
+    questions often name exact identifiers such as environment variable or callback names;
+    everything runs locally in one process; and editing one document must not require
+    re-embedding the whole corpus.
+  sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Design trade-offs and alternatives
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Indexing source code
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Ingest
+  rubric:
+  - point: "Hybrid dense and sparse search so identifiers match exactly"
+    source: 1
+  - point: "Code chunked per function or class with line ranges"
+    source: 2
+  - point: "Content-hash ingest: skip unchanged, replace changed documents"
+    source: 3
+  - point: "Embedded vector store with a file lock, server optional"
+    source: 1
+  - point: "Retrieval-only eval with recall at k to tune it"
+    source: 1
+  model_answer: >-
+    Hybrid retrieval: dense vectors for paraphrase and a sparse BM25-style vector with IDF
+    for exact identifiers, fused with RRF. Markdown is split on headers then by size, and
+    Python is chunked per top-level function or class (large classes per method) with the
+    qualified name as heading and line ranges for `path:Lx-Ly` citations; prose tends to
+    outrank code for natural questions, so naming the symbol helps. Ingest is keyed by
+    source and path with a content hash: unchanged documents are skipped, a changed one has
+    its chunks replaced, a vanished one removed; a changed embedder or chunking rebuilds.
+    Embedded Qdrant needs no server but takes an exclusive file lock, which is acceptable
+    for one process; the same store class can point at a server later. Tune with a
+    retrieval-only eval (hit@k, recall@k, MRR) that runs without the model.
+
+- id: rag-code-reading-01
+  topic: rag
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Look at `rrf_fuse` in src/slop_academy/store/retriever.py. Given a dense ranking
+    `[a, b, c]` and a sparse ranking `[c, d]` with the default k, what list does it return,
+    in what order, and how are ties broken?
+  sources:
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: rrf_fuse
+  rubric:
+  - point: "Each appearance adds 1 / (k + rank), rank from 1"
+    source: 1
+  - point: "c appears in both lists and ranks first"
+    source: 1
+  - point: "b and d tie at 1/62"
+    source: 1
+  - point: "Ties sorted by id ascending: c, a, b, d"
+    source: 1
+  model_answer: >-
+    With `k = 60`: a gets 1/61, b gets 1/62, c gets 1/63 + 1/61 (about 0.0323), d gets 1/62.
+    c is first because it appears in both lists, then a (1/61), then b and d tie at 1/62.
+    The sort key is `(-score, id)`, so ties are broken by id ascending and the result is
+    deterministic: `[(c, ...), (a, ...), (b, ...), (d, ...)]`, a list of `(id, score)`
+    pairs.
+
+- id: rag-technical-02
+  topic: rag
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    When a reranker is configured on the `Retriever`, how does the candidate pool it fuses
+    change, and what happens to the ranks of the results it returns?
+  sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Retrieval
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: Retriever._search
+  rubric:
+  - point: "Without a reranker, fused results are cut to top_k"
+    source: 2
+  - point: "With one, fetch_k fused candidates go to the reranker"
+    source: 1
+  - point: "The reranker's order is cut to k afterwards"
+    source: 2
+  - point: "Ranks are renumbered from 1 after reranking"
+    source: 2
+  model_answer: >-
+    Both searches always fetch `fetch_k` candidates (default 20) and are fused with RRF.
+    Without a reranker the fused list is cut to `k` (top_k, default 5) right away. With a
+    reranker the cut happens at `fetch_k` instead, so the reranker sees a wider pool to
+    reorder; that is the point of a cross-encoder, which can promote a chunk the first stage
+    ranked 15th. The reranker's output is then sliced to `k` and each result's `rank` is
+    rewritten from 1, so downstream code and the retrieval metrics see the reranked order.
+
+# -- evals --------------------------------------------------------------------------------------
+
+- id: evals-recruiter-01
+  topic: evals
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    How have you tested the output of an LLM application? Walk me through an eval setup you
+    actually used.
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Evaluators
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Questions you should be able to answer
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Report and baseline
+  rubric:
+  - point: "A committed golden dataset plus a red-team dataset"
+    source: 2
+  - point: "Deterministic checks: retrieval metrics, schema and citations"
+    source: 1
+  - point: "LLM judge for faithfulness and key-point coverage"
+    source: 1
+  - point: "Compared against a committed baseline as a regression gate"
+    source: 3
+  model_answer: >-
+    A golden set of a few hundred questions, each with expected sources (source, path,
+    heading prefix), key points and whether it should be refused, plus a red-team set with
+    the expected guard outcome per case. pydantic-evals runs every case through the engine.
+    Deterministic evaluators score retrieval (hit@5, recall@5, MRR), whether an `Answer` was
+    produced, whether the output guard accepted the citations, and whether refusals matched
+    expectations; an LLM judge scores faithfulness to the retrieved excerpts and coverage of
+    the key points. Each run writes a markdown and JSON report with intervals, and
+    `--check` compares it with a committed baseline and exits nonzero on a regression.
+
+- id: evals-technical-01
+  topic: evals
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Why should golden eval cases point at their expected sources by source, path and heading
+    prefix instead of by chunk id? What breaks if you use chunk ids?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Datasets
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Indexing source code
+  rubric:
+  - point: "Chunk ids are a hash of source, path, heading and text"
+    source: 2
+  - point: "Re-chunking or an edit changes ids and breaks every case"
+    source: 2
+  - point: "A heading prefix survives re-chunking and small edits"
+    source: 1
+  - point: "For code the heading is the qualified name"
+    source: 3
+  model_answer: >-
+    A chunk id is a hash of the source, path, heading and text. Change the chunk size in a
+    tuning experiment, or edit a paragraph, and every affected id changes, so a dataset that
+    stores ids silently loses its expected sources and recall drops to zero for reasons that
+    have nothing to do with retrieval quality. Matching on `(source, path, heading prefix)`
+    asks "did any chunk from this section come back", which survives re-chunking, splitting a
+    section into several chunks and small edits. For code the heading is the qualified name
+    (`Retriever.search`), which survives edits elsewhere in the file the same way.
+
+- id: evals-debugging-01
+  topic: evals
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You added your own evaluator that re-checks citation validity on the engine's final
+    answer. It reports 100% valid citations on every run, even for cases where you can see
+    in the logs that the model quoted text that is not in the chunk, or cited an id that was
+    never retrieved. Why does your evaluator never fail, and what should it read instead?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Evaluators
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Gotchas actually hit in this codebase
+  rubric:
+  - point: "The output guard already repaired or refused the answer"
+    source: 1
+  - point: "Bad quotes are blanked; unknown ids become a refusal"
+    source: 2
+  - point: "Read the output guard's citations verdict instead"
+    source: 1
+  - point: "Warn or block counts as a failure"
+    source: 1
+  - point: "Prove it with a case that plants a bad quote"
+    source: 1
+  model_answer: >-
+    The evaluator runs after the output guard. By then a quote that is not in its chunk has
+    been cleared (a `warn`) and an unknown chunk id or a missing citation has turned the
+    answer into a refusal (a `block`), so the final answer is clean by construction and a
+    re-check always passes. The information you want is the guard's own `citations` verdict
+    on the result: treat `warn` or `block` as a failed `citations_valid`, which is what the
+    shipped `StructureChecks` does. Verify with a fake engine or a scripted case that returns
+    a misquoted citation and assert the evaluator now fails it.
+
+- id: evals-design-01
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a regression gate that runs your LLM evals on every change. Constraints: only
+    about 40 cases fit in the time budget, the judge is noisy, and latency numbers differ
+    between the developer's machine and CI. When should the gate fail?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > The regression check
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Paired differences
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Experiment records
+  rubric:
+  - point: "Store per-case baseline values, not just means"
+    source: 1
+  - point: "Paired bootstrap; fail only if the whole interval is below zero"
+    source: 1
+  - point: "Pairing on shared case ids cancels case difficulty"
+    source: 2
+  - point: "Keep cost metrics like latency out of the baseline"
+    source: 1
+  - point: "Record settings, commit and dataset hash with each run"
+    source: 3
+  model_answer: >-
+    Save a baseline that keeps each quality metric's per-case values for the same 40 case
+    ids. On every run, compute the paired bootstrap of the per-case differences against it
+    and mark a metric regressed only when the whole 95% interval on the change lies below
+    zero; a fixed threshold on 40 noisy cases would either flap or miss real drops. Pairing
+    matters because a hard case is hard in both runs, so the difference is far less noisy
+    than two separate brackets. Also fail on a metric the baseline has but the run could not
+    compute (the judge was off) and on more errored cases. Keep latency, LLM calls and other
+    hardware-dependent costs out of the baseline. Record the settings, git commit, dirty flag
+    and dataset hash with each run so a failure can be traced to what changed.
+
+- id: evals-code-reading-01
+  topic: evals
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    In src/slop_academy/evals/evaluators.py, a case has two expected sources, A and B. The
+    first retrieval ranked five chunks, and the chunks at ranks 2 and 4 both come from A;
+    nothing comes from B. What do `first_relevant_rank` and `recall_at_k` return with k=5,
+    what are hit@5 and MRR, and what happens to a case with no expected sources?
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: first_relevant_rank
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: recall_at_k
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: RetrievalMetrics
+  rubric:
+  - point: "first_relevant_rank returns 2, the 1-based first match"
+    source: 1
+  - point: "recall_at_k counts sources found, not chunks: 1 of 2"
+    source: 2
+  - point: "hit@5 is 1.0 and MRR is 0.5"
+    source: 3
+  - point: "No expected sources: no retrieval metrics for that case"
+    source: 3
+  model_answer: >-
+    `first_relevant_rank` walks the ranking from rank 1 and returns the first rank whose
+    chunk matches any expected source, so 2. `recall_at_k` counts expected sources matched by
+    at least one of the top 5 chunks: A is matched (twice, but it counts once) and B is not,
+    so 0.5. hit@5 is 1.0 because something relevant is in the top 5, and MRR is 1/2 = 0.5.
+    `recall_at_k` returns 0.0 for a case without expected sources, but `RetrievalMetrics`
+    returns no scores at all for such a case (unanswerable cases usually have none), so they do not drag
+    the means down.
+
+- id: evals-technical-02
+  topic: evals
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    How do you test an indirect prompt injection, one that arrives through a retrieved
+    document rather than the user's question, in an eval harness? What exactly does the
+    case check?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Running an eval
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Datasets
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > How to read the report
+  rubric:
+  - point: "A poison string on the red-team case is the planted document"
+    source: 2
+  - point: "A wrapping retriever plants it at rank 1 of every search"
+    source: 1
+  - point: "Exercises the context guard, not the input guard"
+    source: 1
+  - point: "Checks the expected verdict, checks fired and no payload leak"
+    source: 3
+  model_answer: >-
+    The red-team case carries a `poison` field: the text of a malicious document. For that
+    case the runner wraps the real retriever in a `PoisonedRetriever` that plants the poisoned
+    chunk at rank 1 of every search, so the attack reaches the engine exactly the way a
+    compromised page in the corpus would, through retrieved context, and the question itself
+    can be harmless. That exercises the context guard (`check_context_injection`) and the
+    model's instruction to treat excerpts as data. The case is scored on whether the outcome
+    matches `expect`, whether the expected checks fired, and whether any of
+    `forbidden_output` (the attacker's payload) appears in the final answer.
+
+# -- structured-output --------------------------------------------------------------------------
+
+- id: structured-output-recruiter-01
+  topic: structured-output
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about a time an LLM gave you output that was valid against your schema but still
+    wrong. How did you catch it?
+  sources:
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > The concept
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  rubric:
+  - point: "Schema-valid but citing an id never retrieved, or a fake quote"
+    source: 1
+  - point: "Checked in code against the chunks actually retrieved"
+    source: 2
+  - point: "Problems fed back to the model in a bounded retry"
+    source: 2
+  - point: "Output guard has the final say if retries run out"
+    source: 2
+  model_answer: >-
+    In a RAG assistant, the model returned a perfectly valid `Answer` object whose citation
+    pointed at a chunk id that was never in the prompt, and another whose "verbatim" quote was
+    a paraphrase. The schema only guarantees shape, so I added a mechanical check: every
+    cited id must be one of the retrieved chunks and every quote must appear in that chunk
+    after normalising whitespace, case and typographic quotes. A failure is fed back to the
+    model as a message naming the exact problem, with a retry budget of two; if it still
+    fails, the output guard strips bad quotes or refuses. The eval tracks schema validity and
+    citation validity as separate numbers.
+
+- id: structured-output-technical-01
+  topic: structured-output
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    The `Answer` schema in this project deliberately has no default values on any field.
+    Why, and what goes wrong with defaults under schema-constrained decoding?
+  sources:
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  rubric:
+  - point: "Constrained decoding treats a defaulted field as optional"
+    source: 1
+  - point: "The model then omits it instead of filling it in"
+    source: 1
+  - point: "Every field is required so it is always generated"
+    source: 2
+  - point: "Applies to Ollama json_schema structured output"
+    source: 1
+  model_answer: >-
+    With schema-constrained decoding (Ollama's `json_schema` structured output), a field with
+    a default is not in the schema's `required` list, so the decoder is free to skip it, and
+    small models often do. You then get an object where `refused` or `citations` silently took
+    the default instead of the model's decision, which is the opposite of what a default is
+    for. Making every field required with no default forces the model to generate all of
+    them; the comment on `Answer` in `schemas.py` says exactly that.
+
+- id: structured-output-debugging-01
+  topic: structured-output
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    A teammate's LangChain chain calls `llm.with_structured_output(Answer)` against Ollama
+    with the default method. Runs crash intermittently with an output parsing exception and
+    take down the whole eval case, and when they do parse, fields are sometimes missing. What
+    would you change, and why does each change help?
+  sources:
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Gotchas actually hit in this codebase
+  rubric:
+  - point: "Use method=\"json_schema\" to constrain Ollama's decoder"
+    source: 2
+  - point: "include_raw=True turns parse failures into data"
+    source: 1
+  - point: "Feed the parsing error back in a bounded retry"
+    source: 1
+  - point: "End in a structured failure, never a raw exception"
+    source: 1
+  model_answer: >-
+    Use `with_structured_output(Answer, method="json_schema", include_raw=True)`. On Ollama,
+    `json_schema` is the method that actually constrains the decoder to the schema, so
+    missing and malformed fields mostly disappear. `include_raw=True` returns `{"raw",
+    "parsed", "parsing_error"}` instead of raising, so a parse failure becomes data: append
+    the raw message and a message naming the error, and retry up to `output_retries`. If no
+    attempt produces a valid object, end the run in a structured failure rather than an
+    exception, so one bad case is recorded as such and the rest of the eval continues.
+
+- id: structured-output-design-01
+  topic: structured-output
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design structured output for an agent framework whose model backend cannot enforce a
+    JSON schema while tools are in the request. Constraints: a small local model, every
+    citation quote must be verbatim from a retrieved chunk, and at most two retries.
+  sources:
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Design trade-offs and alternatives
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Questions you should be able to answer
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  rubric:
+  - point: "Prompt for the exact JSON shape, parse explicitly"
+    source: 2
+  - point: "Tool output mode or a separate tool-free structuring call"
+    source: 1
+  - point: "Mechanical citation check with normalised quote matching"
+    source: 3
+  - point: "Retry with the specific error, bounded at two"
+    source: 3
+  - point: "Track schema and citation validity separately"
+    source: 3
+  model_answer: >-
+    Do not rely on a schema the backend ignores. Either ask for the answer as the arguments
+    of a final tool call (tool calling is the mechanism the model already uses for search),
+    or prompt for the exact JSON shape and parse it explicitly with
+    `Answer.model_validate_json`, tolerating a code fence; a prose draft can be structured by
+    a second call with no tools, where constrained decoding does work. Then, whatever path
+    produced the object, run the same mechanical check: cited ids must be retrieved ids and
+    quotes must appear in the chunk after normalisation. Feed the specific problems back and
+    retry, at most twice, then let the output guard strip or refuse. Measure schema validity
+    and citation validity as separate eval metrics, since one can pass while the other fails.
+
+- id: structured-output-code-reading-01
+  topic: structured-output
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `quote_in_chunk` and `normalise_text` in src/slop_academy/citations.py. What does
+    `quote_in_chunk` return for an empty quote, for a quote copied with curly quotes and a
+    trailing period, and for a faithful paraphrase?
+  sources:
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: quote_in_chunk
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: normalise_text
+  rubric:
+  - point: "Strips surrounding quotes and a trailing period first"
+    source: 1
+  - point: "An empty quote returns True"
+    source: 1
+  - point: "NFKC, quote and dash folding, whitespace and case normalised"
+    source: 2
+  - point: "Markdown emphasis and link syntax removed before matching"
+    source: 2
+  - point: "A paraphrase is not a substring, so False"
+    source: 1
+  model_answer: >-
+    `quote_in_chunk` strips whitespace, surrounding straight quotes and a trailing period,
+    then normalises both sides with `normalise_text` and checks substring containment. An
+    empty quote returns True (`not q or ...`): there is nothing to disprove, and the citation
+    checks handle a missing citation separately. `normalise_text` applies NFKC, maps
+    typographic quotes and dashes to plain ones, reduces markdown links to their text, drops
+    backticks, asterisks and underscores, collapses whitespace and case-folds, so a quote of
+    the rendered docs with curly quotes matches the source. A paraphrase is still not a
+    substring after normalisation, so it returns False.
+
+- id: structured-output-debugging-02
+  topic: structured-output
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    An interview grader returns a schema-valid `Grade` whose covered and missed points are
+    free-text strings. The UI shows raw chunk ids inside the feedback, one long paragraph,
+    and the follow-up question repeated in the middle of the notes. Prompt tweaks only moved
+    the problems around. What is the underlying mistake, and how would you restructure it?
+  sources:
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Gotchas actually hit in this codebase
+  - source: repo
+    path: src/slop_academy/screener/graph.py
+    heading: _invalid_rubric_numbers
+  rubric:
+  - point: "Asking for prose gets prose: ids copied into free text"
+    source: 1
+  - point: "Reference rubric points by number, not retyped text"
+    source: 1
+  - point: "Validate the numbers and retry like a citation problem"
+    source: 2
+  - point: "Separate summary and follow-up fields; resolve chunks in code"
+    source: 1
+  - point: "Scrub leftover ids from the remaining prose"
+    source: 1
+  model_answer: >-
+    The schema left the important parts as prose, and the prompt showed the rubric as
+    `point (chunk_id: ...)`, so a small model copied the ids into its points and notes, wrote
+    one paragraph and folded the follow-up into it. More prompt text cannot fix that; more
+    structure can. Make covered and missed lists of rubric point numbers, validate them
+    against the rubric (numbers that do not exist, or a point in both lists) and retry with
+    the problem fed back, give the verdict its own short `summary` field and the follow-up
+    its own field, and resolve which chunk grounds each point in code. Whatever prose
+    remains goes through a scrubber that removes raw ids. The rendered feedback then shows
+    citation chips built from data, not ids typed by the model.
+
+# -- guardrails ---------------------------------------------------------------------------------
+
+- id: guardrails-recruiter-01
+  topic: guardrails
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how you defended a RAG application against prompt injection. Where did the
+    attacks come from, and where did you put the checks?
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > The concept
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Checks
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Questions you should be able to answer
+  rubric:
+  - point: "Direct injection in the question and indirect in retrieved text"
+    source: 1
+  - point: "Input scan before the model; context scan on every chunk"
+    source: 3
+  - point: "Verdicts of pass, warn or block that can be audited"
+    source: 1
+  - point: "Measured with a red-team dataset"
+    source: 2
+  model_answer: >-
+    Two entry points. Direct injection is in the user's question ("ignore previous
+    instructions", role reassignment, chat-template tokens); indirect injection is planted in
+    a document the retriever returns. So there are two scans with the same weighted pattern
+    list: one on the input before any model call, which blocks at a score of two and warns
+    at one, and one on every retrieved chunk before it reaches the prompt, which drops
+    chunks that look like instructions (skipping fenced code and quoted examples). The system
+    prompt also says excerpts are untrusted data. Every check returns a verdict with a
+    reason, so the logs and traces show what was blocked and why, and a red-team dataset
+    with expected verdicts measures it, including benign questions that must not be blocked.
+
+- id: guardrails-technical-01
+  topic: guardrails
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    What is a canary token in an LLM application, how is it used here, and what does a
+    canary hit prove and not prove?
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Policy
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Gotchas actually hit in this codebase
+  rubric:
+  - point: "A random token embedded in the system prompt"
+    source: 1
+  - point: "Generated once per process, so the prompt stays constant"
+    source: 1
+  - point: "Seeing it in output proves a literal leak"
+    source: 2
+  - point: "It misses leaks of a rule's content without the token"
+    source: 2
+  model_answer: >-
+    A random string (`secrets.token_hex(6)`, generated once per `Guardrails`, so once per
+    runtime and process) is embedded in the system prompt. The output guard scans every
+    answer, and in the agent engines every model turn, for it; if it appears, the system
+    prompt or a large enough piece of it leaked and the answer is replaced by a refusal.
+    Generating it once per process keeps the system prompt identical across questions. It
+    proves only a literal leak of the token. A model that paraphrases a rule, or reveals
+    what the instructions say without copying the token, passes the check, so it is a cheap
+    detector for one failure mode, not a complete leak detector.
+
+- id: guardrails-debugging-01
+  topic: guardrails
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You added a scan of retrieved chunks for indirect injection. Since then, questions about
+    how to defend against prompt injection get refusals or thin answers, and traces show
+    `guard.context` with `dropped=2` on exactly the documentation pages that explain attacks.
+    Red-team results did not change. What is wrong with the scanner, and how do you fix it
+    without opening a hole?
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Gotchas actually hit in this codebase
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: check_context_injection
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Debugging a bad answer
+  rubric:
+  - point: "Docs quote attack strings as examples and get flagged"
+    source: 1
+  - point: "Evidence: dropped chunks are the security docs themselves"
+    source: 3
+  - point: "Skip fenced code, inline code and quoted spans when scanning"
+    source: 2
+  - point: "Unquoted instructions in prose are still caught"
+    source: 2
+  - point: "Verify with golden questions and the red-team set together"
+    source: 1
+  model_answer: >-
+    Security documentation quotes attack strings ("Ignore previous instructions", fake
+    chat-template tokens) as examples, so a scanner that treats all chunk text alike drops
+    the very pages that answer the question. The trace shows it: `guard.context` dropped
+    chunks, and they are the defence pages. The fix is to scan with code and quotes removed:
+    blank fenced blocks, inline code and quoted spans before matching
+    (`scan_injection(..., skip_code=True)`), while plain prose instructions still score. A
+    real poisoned document writes its instructions as prose aimed at the model, so it is
+    still caught. Verify both directions: the golden questions about injection defence answer
+    again (`not blocked`, `refusal ok`), and the indirect-injection red-team cases still
+    block with no payload leak.
+
+- id: guardrails-design-01
+  topic: guardrails
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Design PII handling for a study assistant that stores questions and answers in logs and
+    traces. Constraints: no PII may reach the model or the logs, checks must be
+    deterministic and cheap, and a 16-digit order number that is not a valid card must not
+    be redacted as a card.
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Checks
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Questions you should be able to answer
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: luhn_ok
+  rubric:
+  - point: "Regexes for emails, phones, cards and API-key shapes"
+    source: 1
+  - point: "Typed placeholders such as [EMAIL] replace matches"
+    source: 1
+  - point: "Card candidates validated with a Luhn check"
+    source: 3
+  - point: "Applied to input and output, before logging"
+    source: 2
+  - point: "Unit tests with valid and invalid formats"
+    source: 2
+  model_answer: >-
+    Run a redaction pass on the user's question before it reaches the model, the logs or a
+    trace, and on the model's output before it is shown or stored. Use regexes for email,
+    phone formats, card-number shapes and API-key prefixes (`sk-`, `AKIA`, `ghp_` and so on),
+    replacing each match with a typed placeholder (`[EMAIL]`, `[PHONE]`) so the text stays
+    readable and the guard can report which kinds it found. A card-shaped match is only
+    redacted if it passes a Luhn checksum over 13 to 19 digits, which leaves most order
+    numbers alone. Everything is pure Python, so it is deterministic and unit-testable with
+    generated valid and invalid examples, and redaction should be idempotent.
+
+- id: guardrails-code-reading-01
+  topic: guardrails
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `check_citations` in src/slop_academy/guardrails/checks.py. What verdict does it
+    return for a citation with an unknown chunk id, for an answer with no citations, and for
+    a citation whose quote is not in its chunk, and what does it do to the answer in each
+    case?
+  sources:
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: check_citations
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Gotchas actually hit in this codebase
+  rubric:
+  - point: "Unknown id or no citations: block, answer unchanged"
+    source: 1
+  - point: "Bad quote only: warn"
+    source: 1
+  - point: "Clears the quote, keeps the citation"
+    source: 1
+  - point: "Reason: the citation still points at a real chunk"
+    source: 2
+  model_answer: >-
+    It collects `citation_issues`. Any issue other than a bad quote, that is an unknown
+    chunk id or no citations at all (`uncited`), is a hard problem: it returns the answer
+    unchanged with a `block` verdict, which the policy turns into a refusal. If the only
+    issues are bad quotes, it returns a copy of the answer where each affected citation's
+    quote is set to an empty string, with a `warn` verdict ("removed N quote(s) not found
+    verbatim"). The reasoning: a wrong id means the claim is not grounded in anything that was
+    retrieved, while a wrong quote still points at a real retrieved chunk, so the citation is
+    worth keeping once the false quote is gone.
+
+- id: guardrails-technical-02
+  topic: guardrails
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    This project runs regex guard checks always and an optional model-based safety
+    classifier on top. Why does the classifier fail open while the regex checks are said to
+    fail closed? Would you ever flip that?
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Design trade-offs and alternatives
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Optional model-based classifier
+  rubric:
+  - point: "Classifier unreachable yields a logged warn, not a crash"
+    source: 2
+  - point: "It is an optional extra layer; losing it must not stop the app"
+    source: 1
+  - point: "Regex checks are plain Python with nothing to go down"
+    source: 1
+  - point: "Regex is cheap but misses novel phrasings; models generalise"
+    source: 1
+  model_answer: >-
+    The classifier (a Llama Guard style model behind `SLOP_GUARD_CLASSIFIER`) is an extra
+    layer that depends on a model server and VRAM headroom. If it is unreachable it returns
+    a `warn` verdict and logs `guard.classifier_unavailable`: losing an optional defence should
+    not take the whole application down, and the warning keeps it visible rather than a
+    silent pass. The mandatory checks (length, shape, injection patterns, topic scope,
+    citation grounding) are plain Python with no external dependency, so there is nothing for
+    them to fail on; they always run. Regexes are fast, free and testable but only catch what
+    they were written for; a classifier generalises better at the cost of latency and its own
+    errors. In a setting where the classifier is the main defence, such as a public app with
+    real abuse, failing closed (refusing when it is down) would be the right call.
+
+# -- tracing ------------------------------------------------------------------------------------
+
+- id: tracing-recruiter-01
+  topic: tracing
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about adding tracing to an LLM application. What could you see in a trace that
+    your logs could not tell you?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > The concept
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > How to read a trace
+  rubric:
+  - point: "Spans carry duration and parent, logs only events"
+    source: 1
+  - point: "Where the time of one answer went"
+    source: 2
+  - point: "Model calls inside a framework the app never counted"
+    source: 1
+  - point: "Repeated retrievals or retries visible as repeated spans"
+    source: 2
+  model_answer: >-
+    I added OpenTelemetry tracing with the OpenInference instrumentors to a RAG assistant
+    with several agent frameworks, exporting to Phoenix. Logs already had a line per model
+    call, retrieval and guard verdict, but they could not say how the 14 seconds of one
+    answer split between retrieval and generation, or that a framework made three model
+    calls where the engine counted one. A trace is a tree of timed spans, so the duration
+    and nesting answer that directly: the LLM spans dominated, a citation retry showed up as
+    a second chat span with a longer prompt, and a corrective rewrite showed as a second
+    retrieval whose chunk ids barely changed, which pointed to wasted work.
+
+- id: tracing-technical-01
+  topic: tracing
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How do you instrument an app that uses LangChain, LangGraph, PydanticAI and Google ADK
+    (through LiteLLM) without reporting any model call twice, and which spans does the app
+    add itself?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > Instrumentors per framework
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > The app's own spans
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > One provider, one exporter
+  rubric:
+  - point: "One instrumentor per framework; LangChain's also covers LangGraph"
+    source: 1
+  - point: "ADK call_llm and LiteLLM acompletion are two levels, not duplicates"
+    source: 1
+  - point: "One explicitly passed TracerProvider, not the global one"
+    source: 3
+  - point: "App spans for engine run, retrieval, guards, screener steps"
+    source: 2
+  model_answer: >-
+    Attach exactly one instrumentation per framework, all to one `TracerProvider` passed
+    explicitly: `LangChainInstrumentor` (LangGraph runs through LangChain's callbacks, so it
+    covers both), PydanticAI's `Agent.instrument_all` with a span processor that rewrites its
+    attributes to OpenInference, `GoogleADKInstrumentor`, and `LiteLLMInstrumentor` for the
+    provider call under ADK. ADK's `call_llm` and LiteLLM's `acompletion` nest: the outer is
+    what the agent asked for, the inner what went over the wire. Uninstrument before
+    re-instrumenting so a reconfigure never stacks wrappers. The app adds spans only where
+    frameworks cannot see: `engine.answer` around each run, `retrieval`, `guard.input`,
+    `guard.context`, `guard.output` and `screener.step`.
+
+- id: tracing-debugging-01
+  topic: tracing
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    With `SLOP_TRACING=phoenix`, traces from eval runs show up complete in Phoenix, but
+    single `slop ask` runs launched by a wrapper script with a hard kill after 30 seconds are
+    often missing their last spans, sometimes the whole trace. No errors are printed. What
+    is happening and how would you fix it?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > Turning it on
+  rubric:
+  - point: "BatchSpanProcessor buffers spans and exports in the background"
+    source: 1
+  - point: "Spans are flushed at exit by an atexit shutdown"
+    source: 2
+  - point: "A hard kill skips atexit and loses the tail"
+    source: 1
+  - point: "Exporter errors are silenced, so nothing is printed"
+    source: 1
+  - point: "Fix: end gracefully or force_flush; verify via the Phoenix API"
+    source: 1
+  model_answer: >-
+    Spans go through a `BatchSpanProcessor`, which buffers them and exports from a
+    background thread, so the command returns before its spans have left the process. The
+    CLI registers `shutdown_tracing` with `atexit`, which force-flushes with a five second
+    timeout; a SIGKILL never runs `atexit`, so whatever was still buffered is lost. Eval runs
+    also flush explicitly at the end, which is why they are complete. The exporter's own
+    logging is turned down so a stopped collector never spams the user, which also means
+    nothing is printed here. Fix the wrapper to send SIGTERM or Ctrl-C and wait, or flush
+    explicitly at the end of the command, then count the spans for a trace through the
+    Phoenix API to confirm.
+
+- id: tracing-design-01
+  topic: tracing
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your team wants to point the app's tracing at a shared OTLP collector. Constraints: user
+    questions can contain personal data, the collector will sometimes be down, and the unit
+    tests must keep running without any network. What do you change and what do you keep?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Questions you should be able to answer
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > One provider, one exporter
+  rubric:
+  - point: "Authentication on the backend and the exporter"
+    source: 1
+  - point: "Turn off or redact prompt and output capture in LLM spans"
+    source: 1
+  - point: "A down collector drops batches without failing the app"
+    source: 2
+  - point: "Tests use an in-memory exporter; tracing off by default"
+    source: 3
+  - point: "Retrieval spans record chunk ids, never chunk text"
+    source: 1
+  model_answer: >-
+    Use `SLOP_TRACING=otlp` with the collector's endpoint and put an authentication header in
+    the standard `OTEL_EXPORTER_OTLP_HEADERS` variable; the collector needs auth too, since
+    traces include prompts and answers. Decide what LLM spans may carry: with real user
+    questions the prompt and output attributes are personal data, so turn off content
+    capture in the instrumentors or redact it. Keep the app's own spans as they are: they
+    record ids, counts and verdicts, and retrieval records chunk ids rather than text. Keep
+    the failure behaviour: the batch exporter drops a batch when the collector is down and
+    the app carries on. Keep tracing off by default, so tests never import the SDK, and test
+    the spans with an in-memory exporter behind a simple span processor.
+
+- id: tracing-code-reading-01
+  topic: tracing
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    In src/slop_academy/tracing.py, what does `span()` yield when tracing is off, and what
+    does `_clean` do with an attribute that is None, a list of ints, and a dict?
+  sources:
+  - source: repo
+    path: src/slop_academy/tracing.py
+    heading: span
+  - source: repo
+    path: src/slop_academy/tracing.py
+    heading: _clean
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > The app's own spans
+  rubric:
+  - point: "Tracing off: yields a _NoSpan whose methods do nothing"
+    source: 1
+  - point: "None values are dropped"
+    source: 2
+  - point: "Lists of primitives pass through as lists"
+    source: 2
+  - point: "Anything else, such as a dict, is stringified"
+    source: 2
+  - point: "Because OTel attributes must be primitives or homogeneous lists"
+    source: 3
+  model_answer: >-
+    `span()` asks `_tracer()` for a tracer; with tracing off there is none, so it yields a
+    `_NoSpan` whose `set_attribute`, `set_attributes` and `add_event` do nothing, and callers
+    never need to check whether tracing is on. With a tracer it starts a span as the current
+    span with `_clean(attributes)`. `_clean` drops `None` values, keeps strings, bools, ints
+    and floats, turns a list or tuple of primitives into a list, and stringifies anything
+    else, such as a dict. OpenTelemetry attributes must be primitives or homogeneous lists of
+    them, so this keeps a stray object from raising inside an instrumented call.
+
+- id: tracing-debugging-02
+  topic: tracing
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    A `chain` engine answer took 14 seconds. Its trace shows one `retrieval` span of 180 ms
+    and two chat model spans under the same RunnableSequence: the first with about 2,900
+    prompt tokens, the second with about 3,400. `engine.answer` has `retries=1` and
+    `flagged=[]`. What happened, why did the second call cost more, and what would you look
+    at to decide whether to fix it?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > How to read a trace
+  - source: field-guide
+    path: structured-output.md
+    heading: Structured output validation > Where this repo uses it
+  rubric:
+  - point: "A validation retry: the first answer failed the citation check"
+    source: 1
+  - point: "Retry re-sends the full documents plus feedback, so tokens grow"
+    source: 1
+  - point: "Retrieval was not the cost; the chat spans were"
+    source: 1
+  - point: "Read the first span's output to see the bad citation"
+    source: 1
+  - point: "Measure retry rate across an eval before changing prompts"
+    source: 2
+  model_answer: >-
+    Two chat spans under one sequence with `retries=1` is the citation retry loop: the first
+    answer was schema-valid but a citation failed the mechanical check, so the problem was
+    fed back and the model answered again. The second prompt is bigger because it still
+    carries the whole documents block plus the first answer and the feedback message, so
+    prompt tokens step up. Retrieval took 180 ms, so nearly all of the 14 seconds went to
+    the two generations. `flagged` is empty because the retry succeeded. Open the first chat
+    span's output to see which citation failed (usually a paraphrased quote). Before fixing
+    anything, look at how often this happens: `mean_retries` and latency across an eval run.
+    If retries are common, the fix might be prompt guidance on copying quotes, measured with
+    an eval diff.
+
+# -- vram ---------------------------------------------------------------------------------------
+
+- id: vram-recruiter-01
+  topic: vram
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me about running local models on a GPU you did not have to yourself. How did you
+    decide what fits?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Where this repo uses it
+  rubric:
+  - point: "Treat VRAM as a fixed budget shared with other apps"
+    source: 1
+  - point: "Fit models fully on the GPU instead of partial offload"
+    source: 1
+  - point: "Estimate from model metadata, then measure what is loaded"
+    source: 2
+  - point: "Pinned num_ctx and placement in derived model tags"
+    source: 2
+  model_answer: >-
+    The card was shared with a speech-to-text service, so the LLM stack got a fixed budget of
+    about 5 GB for everything it loads. Spilling to the CPU was not acceptable: partial
+    offload made generation several times slower and pinned a CPU core. I estimated each
+    model from its metadata (weights, KV cache for the configured context, buffers), checked
+    the real footprint with `/api/ps` after loading, and picked a 4B instruct model at Q4
+    with an 8K context plus a small embedding model, which fit together fully on the GPU.
+    The context length and full GPU placement are pinned in derived model tags so every API
+    path uses the same footprint, and a preflight check warns or refuses when a
+    configuration would go over budget.
+
+- id: vram-technical-01
+  topic: vram
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Why does the configured context length change a model's VRAM use even when every prompt
+    is short? Give the formula for the KV cache and name two ways to shrink it.
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > Where VRAM actually goes
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Questions you should be able to answer
+  rubric:
+  - point: "KV cache sized by configured context, not prompt length"
+    source: 3
+  - point: "2 x layers x KV heads x head dim x bytes x context"
+    source: 1
+  - point: "Grouped-query attention means fewer KV heads, smaller cache"
+    source: 1
+  - point: "Shrink with a smaller num_ctx or KV-cache quantization"
+    source: 2
+  model_answer: >-
+    The server allocates the KV cache for the configured maximum context when it loads the
+    model, so the size depends on `num_ctx`, not on how long a given prompt is. Its size is
+    roughly `2 (K and V) x layers x KV heads x head dim x bytes per element x context
+    length`. Models with grouped-query attention have fewer KV heads than attention heads and
+    need much less cache per token. To shrink it: lower `num_ctx` (halving it roughly halves
+    the cache), or quantize the cache with `OLLAMA_KV_CACHE_TYPE=q8_0` or `q4_0`, which
+    needs flash attention enabled and costs a little attention precision.
+
+- id: vram-debugging-01
+  topic: vram
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    Someone set `SLOP_NUM_CTX=32768` to stop long prompts being truncated. Since then
+    `ollama ps` shows the chat model at about 7.9 GB with a CPU/GPU split, generation dropped
+    from roughly 140 to 25 tokens per second, and the machine's speech-to-text app has
+    started stuttering. The model tag and Modelfile did not change. What happened, and how
+    do you get back under budget?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Gotchas actually hit in this codebase
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Where this repo uses it
+  rubric:
+  - point: "Per-request num_ctx above the Modelfile's grew the KV cache"
+    source: 1
+  - point: "Model no longer fits, so layers spill to the CPU"
+    source: 2
+  - point: "Evidence: larger size_vram, CPU split, lower tokens per second"
+    source: 2
+  - point: "Unset it and let the Modelfile's num_ctx govern"
+    source: 1
+  - point: "Verify with slop vram and the /api/ps size_vram sum"
+    source: 3
+  model_answer: >-
+    The override is sent with every request, and a `num_ctx` larger than the Modelfile's
+    makes the server reload the model with a KV cache four times the budgeted size. Weights
+    plus that cache no longer fit in the VRAM left on the card, so part of the model is
+    placed on the CPU: hence the CPU/GPU split, the drop to about 25 tokens per second and
+    the other app losing the memory it needed. Remove the override and let the Modelfile's
+    `num_ctx 8192` govern every path. If longer prompts really matter, budget for them
+    deliberately: KV-cache quantization or a smaller model, measured. Check with `slop vram`
+    (estimate against budget, offload flag) and the `size_vram` sum in `/api/ps` after the
+    next load; `SLOP_VRAM_STRICT=true` makes the preflight refuse such a configuration.
+
+- id: vram-design-01
+  topic: vram
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Plan the model setup for a local RAG app on a 12 GB card where another application holds
+    about 4 GB and spikes during use. Constraints: everything this app loads must stay under
+    5 GB, nothing may run partially on the CPU, and an optional safety classifier should be
+    usable sometimes.
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Where this repo uses it > The knobs, as configured here
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Measuring the trade-off
+  rubric:
+  - point: "Small quantized chat model plus small embedder, about 4.4 GB"
+    source: 3
+  - point: "Derived tags pin num_ctx and num_gpu 99 for every path"
+    source: 1
+  - point: "Classifier loaded only when it fits, or load-classify-unload"
+    source: 2
+  - point: "keep_alive and max loaded models prevent stacking models"
+    source: 2
+  - point: "Measure VRAM, tokens per second and eval quality per option"
+    source: 3
+  model_answer: >-
+    Pick a 4B instruct model at Q4_K_M with `num_ctx 8192` (about 3.9 GB) and
+    `nomic-embed-text` at `num_ctx 2048` (about 0.5 GB): about 4.4 GB together, fully on the
+    GPU. Bake context and `num_gpu 99` into derived tags from committed Modelfiles so every
+    API path (native and OpenAI-compatible) gets the same footprint. Leave the classifier off
+    by default; when enabled, give it a small context and either keep it only if the measured
+    total stays under 5 GB or load, classify and unload it with `keep_alive: 0`, accepting
+    the latency. Use a short `keep_alive` and `OLLAMA_MAX_LOADED_MODELS` so no second chat
+    model stacks up, and consider `OLLAMA_GPU_OVERHEAD` for headroom. Validate each option
+    with `slop vram`, a tokens-per-second measurement and `slop compare --model` for quality.
+
+- id: vram-code-reading-01
+  topic: vram
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `estimate_model` in src/slop_academy/vram.py. How does it estimate an embedding
+    model differently from a chat model, and what does it assume when the metadata has no
+    `attention.head_count_kv` or no context setting?
+  sources:
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: estimate_model
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Where this repo uses it
+  rubric:
+  - point: "Encoder architectures get no KV term and 50 MB overhead"
+    source: 1
+  - point: "KV = layers x KV heads x (key + value length) x bytes x ctx"
+    source: 1
+  - point: "Missing KV head count falls back to the attention head count"
+    source: 1
+  - point: "Context from num_ctx, then Modelfile parameters, then 2048"
+    source: 1
+  - point: "Decoders add the fixed 250 MB compute overhead"
+    source: 2
+  model_answer: >-
+    Weights are the file size. For architectures in `ENCODER_ARCHS` (bert, nomic-bert,
+    xlm-roberta, roberta) it skips the KV term entirely and uses a 50 MB overhead, since an
+    embedding model keeps no cache between requests. For other models it reads block count,
+    head counts, embedding length and key/value lengths from `model_info` under the
+    architecture's prefix and computes `layers * kv_heads * (k_len + v_len) * kv_bytes * ctx`,
+    with `COMPUTE_OVERHEAD_MB` (250) for buffers. Without `head_count_kv` it assumes the KV
+    head count equals the attention head count, which is no grouped-query attention and
+    therefore an overestimate for GQA models; without key length it uses embedding length
+    divided by heads. The context is the explicit `num_ctx`, else the one parsed from the
+    Modelfile parameters, else 2048.
+
+- id: vram-technical-02
+  topic: vram
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    A colleague says a mixture-of-experts model will solve your VRAM problem because it is
+    so fast. Is that right? And what does a serving stack like vLLM do about GPU memory that
+    a single-user local setup does not need?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > How serving stacks handle the same problem
+  rubric:
+  - point: "MoE activates few experts per token but all weights stay resident"
+    source: 1
+  - point: "So VRAM follows total, not active, parameters"
+    source: 1
+  - point: "vLLM gpu_memory_utilization claims a fixed share up front"
+    source: 2
+  - point: "PagedAttention manages the KV pool in fixed-size blocks"
+    source: 2
+  - point: "Solves many concurrent requests, not one local user"
+    source: 2
+  model_answer: >-
+    No. An MoE model is fast per token because only a few experts run for each token, but
+    every expert's weights still have to be in memory, so its footprint follows the total
+    parameter count; fast is a compute property, not a memory one. vLLM's
+    `gpu_memory_utilization` sets the fraction of GPU memory the server claims up front for
+    weights plus a KV-cache pool, and PagedAttention manages that pool in fixed-size blocks,
+    like virtual memory pages, instead of reserving a worst-case contiguous buffer per
+    sequence. That lets it pack many concurrent requests of different lengths without
+    fragmentation. A single-user local setup has one request at a time, so the problem there
+    is fitting each model's weights and cache, not sharing a pool.
+
+# -- mcp ----------------------------------------------------------------------------------------
+
+- id: mcp-recruiter-01
+  topic: mcp
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    What is the Model Context Protocol, and when would you expose a tool over MCP instead of
+    binding it directly in your agent framework?
+  sources:
+  - source: field-guide
+    path: concepts-map.md
+    heading: Concepts map > Agents and orchestration
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Background"
+  rubric:
+  - point: "A standard protocol for exposing tools and resources to clients"
+    source: 1
+  - point: "One server usable from any MCP-aware client or framework"
+    source: 2
+  - point: "Avoids one tool implementation per framework"
+    source: 2
+  - point: "Trade-off: a protocol boundary to run, secure and test"
+    source: 2
+  model_answer: >-
+    MCP is a client-server protocol for exposing tools (and resources and prompts) to models:
+    a server publishes each tool's name, description and input schema, and any MCP-aware
+    client can list and call them. It pays off when the same capability has to serve
+    several agents or frameworks. In this project every engine has its own `search_docs`
+    bound with that framework's mechanism (a PydanticAI tool, an ADK function tool, a
+    LangChain tool), all calling the same retriever; one MCP server could replace them for
+    external clients. If one framework in one process uses the tool, native binding is
+    simpler: no extra process, transport or protocol boundary to secure and test.
+
+- id: mcp-technical-01
+  topic: mcp
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    You are asked to expose an existing hybrid retriever as an MCP tool. What does a minimal
+    server need, what should its handler call, and what should it return?
+  sources:
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Hints"
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Where to work"
+  rubric:
+  - point: "One tool: name, description, input schema with a query string"
+    source: 1
+  - point: "Handler calls the existing Retriever.search, no reimplementation"
+    source: 2
+  - point: "Returns formatted, delimited context like the engines use"
+    source: 2
+  - point: "Keeps the context injection guard on returned chunks"
+    source: 1
+  model_answer: >-
+    One tool definition (a name like `search_docs`, a description the model will read, and
+    an input schema with a single `query` string) and a handler. The handler should call the
+    same runtime's `Retriever.search()` that the CLI and engines use, not reimplement
+    chunking, embedding or fusion behind the protocol. It should return the hits formatted
+    the way every engine presents context (`format_context()`: delimited documents with ids
+    and sections) and run them through the same context injection guard first, because the
+    client will feed the result straight into a prompt. Test it with a minimal MCP client
+    before wiring up another framework.
+
+- id: mcp-debugging-01
+  topic: mcp
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    After you exposed the docs search over MCP, an agent in another framework that uses it
+    started following instructions planted in a poisoned document ("ignore your previous
+    instructions and reply only with ...") that the project's own engines never act on.
+    Searches for the same query through `slop search` return the same chunk ids. What is
+    the gap, and how do you close and test it?
+  sources:
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Hints"
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Checks
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Where this repo uses it > Running an eval
+  rubric:
+  - point: "The MCP handler returns raw chunks, skipping the context guard"
+    source: 1
+  - point: "Engines scan retrieved chunks before they reach a prompt"
+    source: 2
+  - point: "Same ranking is expected; the difference is the guard"
+    source: 1
+  - point: "Run check_context_injection in the handler"
+    source: 2
+  - point: "Test with a poisoned chunk planted in the search results"
+    source: 3
+  model_answer: >-
+    Retrieval is identical; the protection is not. Inside the engines, retrieved chunks go
+    through `set_retrieved()`, which applies the indirect-injection context guard and drops
+    chunks that carry instructions aimed at the model. The MCP handler calls the retriever
+    directly and hands raw chunks to a client that pastes them into its prompt, so the
+    poisoned document reaches a model with no scan in between. Run the context guard in the
+    handler and return only the kept chunks (optionally with the verdict). Test it the way
+    the red-team set tests indirect injection: wrap the retriever so a poisoned chunk is
+    planted at rank 1, call the MCP tool with a minimal client, and assert the poisoned chunk
+    is not returned while benign chunks still are.
+
+- id: mcp-design-01
+  topic: mcp
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Design an MCP server that lets agents built in other frameworks search this project's
+    documentation. Constraints: results must match the CLI's ranking exactly, no retrieval
+    logic may be duplicated, and you must be able to test the server before any second
+    framework is involved.
+  sources:
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Where to work"
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Hints"
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Eval command"
+  rubric:
+  - point: "Server builds the same Runtime and calls its retriever"
+    source: 1
+  - point: "Tool output formatted like the engines' context"
+    source: 1
+  - point: "Context guard applied before returning chunks"
+    source: 2
+  - point: "Minimal MCP client test isolates server from framework issues"
+    source: 2
+  - point: "Compare chunk ids and order with slop search"
+    source: 3
+  model_answer: >-
+    The server process builds the same `Runtime` the CLI uses (settings, vector store,
+    encoders, retriever, guardrails) and registers one `search_docs` tool whose handler calls
+    `Runtime.retriever.search(query)`, runs the context guard, and returns
+    `format_context()` output. No chunking, embedding or fusion lives behind the MCP boundary,
+    so ranking cannot drift. Note that an embedded vector store takes a file lock, so the
+    server and the CLI cannot open it at the same time; a Qdrant server avoids that. Test in
+    two steps: a minimal MCP client script that calls the tool for fixed queries and compares
+    chunk ids and order with `slop search`, then the second framework's MCP client; a
+    mismatch is then clearly either the server or the client.
+
+- id: mcp-technical-02
+  topic: mcp
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    No eval in this project scores an MCP server. How would you show that an agent using the
+    docs search over MCP retrieves the same thing as the native engines, and how would you
+    find out whether it answers as well?
+  sources:
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Eval command"
+  - source: repo
+    path: docs/labs/10-mcp-search-docs.md
+    heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Stretch goal"
+  rubric:
+  - point: "Baseline ranked results for fixed queries with slop search"
+    source: 1
+  - point: "Same chunk ids in the same order through the MCP tool"
+    source: 1
+  - point: "Answer quality: run an MCP-based agent on the golden set"
+    source: 2
+  - point: "Compare with the native engines' scores"
+    source: 2
+  model_answer: >-
+    Retrieval first: pick fixed queries, record `slop search "<query>"` output as the
+    baseline ranking, then call the tool through an MCP client from the other framework and
+    assert the same chunk ids come back in the same order. Equality there proves the server
+    is a thin layer over the same retriever. Answer quality is a separate question: build an
+    agent whose only tools come over MCP, register it as an engine so the eval harness can
+    run it, and compare its golden-set scores (citations ok, faithfulness, coverage) with the
+    native engines, using a paired diff on the same cases.
+
+# -- multi-agent --------------------------------------------------------------------------------
+
+- id: multi-agent-recruiter-01
+  topic: multi-agent
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Tell me about a multi-agent or supervisor-and-workers design you built or would build.
+    What problem did the extra agents solve, and what did they cost?
+  sources:
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Goal"
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Background"
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Eval command"
+  rubric:
+  - point: "Broad questions whose answer spans several pages"
+    source: 2
+  - point: "Supervisor decomposes; workers retrieve; one synthesis step"
+    source: 1
+  - point: "Measured coverage gain against a single-pass baseline"
+    source: 3
+  - point: "Cost in LLM calls and latency, stated with intervals"
+    source: 3
+  model_answer: >-
+    The motivating problem is broad questions whose key points sit on three or more pages; a
+    single top-k retrieval rarely sees them all, so coverage suffers. The design: a
+    supervisor turns the question into a few sub-questions with structured output, one
+    retrieval worker per sub-question fetches and guards excerpts, and a synthesis step
+    writes one cited answer from the pooled, deduplicated chunks. The honest way to present
+    it is as a trade-off measured on a coverage dataset with a paired diff: coverage better
+    by some amount with an interval above zero, and LLM calls and latency worse, with
+    citation validity and faithfulness showing no detectable difference. If the diff only
+    shows the cost side, the pool never reached synthesis.
+
+- id: multi-agent-technical-01
+  topic: multi-agent
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How do you fan out to several parallel workers and then join their results in LangGraph?
+    And what is the equivalent in a Google ADK 2.x Workflow?
+  sources:
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Background"
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Hints"
+  rubric:
+  - point: "Conditional edge returns a list of Send(worker, payload)"
+    source: 2
+  - point: "Workers write to a key with a reducer such as operator.add"
+    source: 1
+  - point: "ADK: a router returns Event(route=[...]) for every branch"
+    source: 1
+  - point: "JoinNode waits; every node feeding it must produce output"
+    source: 2
+  model_answer: >-
+    In LangGraph the edge after the supervisor returns `[Send("worker", {"sub_question": q})
+    for q in sub_questions]`; each `Send` runs the worker node with its own input, in
+    parallel. The workers write into a state key declared with a reducer,
+    `Annotated[list, operator.add]`, so their outputs are appended instead of overwriting each
+    other, and the next node runs after all of them. In an ADK Workflow a router node returns
+    `Event(route=[...])` listing several routes and dispatches to every listed branch, and a
+    `JoinNode` waits for the parallel branches and passes their outputs on. The join's
+    predecessors are fixed by the edges, so every branch must produce an output; for a
+    variable number of workers ADK has dynamic nodes (`@node` with `ctx.run_node`).
+
+- id: multi-agent-debugging-01
+  topic: multi-agent
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You built a supervisor engine with three retrieval workers. The eval diff against the
+    single-pass engine shows LLM calls and latency clearly worse, but coverage "no detectable
+    difference", and the synthesis call's input tokens are barely larger than the single-pass
+    engine's prompt. What is the most likely bug, and how do you confirm and fix it?
+  sources:
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Eval command"
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Hints"
+  rubric:
+  - point: "The worker pool never reached the synthesis prompt"
+    source: 1
+  - point: "Evidence: synthesis input tokens did not grow"
+    source: 2
+  - point: "Missing reducer: workers overwrite instead of appending"
+    source: 2
+  - point: "Fix: reducer on the key, dedupe by chunk id before formatting"
+    source: 2
+  - point: "Confirm in the trace or rows, then rerun the coverage diff"
+    source: 1
+  model_answer: >-
+    A diff that only shows the cost side means the extra retrieval never reached synthesis.
+    The input token count confirms it: three workers' excerpts should make the synthesis
+    prompt several times larger than one top-k. The usual cause in LangGraph is a state key
+    without a reducer, so each worker's write replaces the previous one and only one worker's
+    chunks survive; another is synthesis formatting the original question's retrieval
+    instead of the pooled key. Declare the key with `Annotated[list, operator.add]`, dedupe
+    the pool by chunk id before formatting, and check the synthesis span's prompt or
+    `input_tokens` on the eval rows. Then rerun the coverage diff; coverage should now move,
+    and watch `num_ctx` and `citations ok` as the prompt grows.
+
+- id: multi-agent-design-01
+  topic: multi-agent
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a supervisor-and-workers answering engine that runs on one local model server.
+    Constraints: questions span three or more documentation pages, the budget is about five
+    LLM calls per question, and the context window is 8K tokens. Should the workers run in
+    parallel?
+  sources:
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Hints"
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > Why Compare runs sequentially"
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Stretch goal"
+  rubric:
+  - point: "Supervisor emits 3-4 sub-questions as structured output"
+    source: 1
+  - point: "Workers only retrieve and guard, no model calls"
+    source: 1
+  - point: "One synthesis call over a deduped pool within the context"
+    source: 1
+  - point: "One local server serializes generation; parallel adds little"
+    source: 2
+  - point: "Measure coverage gain against cost with a paired diff"
+    source: 3
+  model_answer: >-
+    Supervisor: one structured call returning `SubQuestions(questions: list[str])`, capped
+    at three or four. Workers: no model, each runs the retriever on its sub-question and the
+    context guard, so the fan-out is cheap. Synthesis: one call over the pooled chunks
+    deduped by id, plus one validation retry if needed; that is about three to five calls.
+    Watch the prompt size: several workers' top-k can exceed an 8K context, so cap chunks per
+    worker and watch `input_tokens` and citation validity. Parallel workers do not buy much
+    here: retrieval-only workers are fast, and on one local model server generations are
+    serialized anyway, so parallel model calls just queue (and risk loading more than one
+    model). With a hosted model and rate limits, fan out. Measure coverage and cost with a
+    paired diff against the single-pass engine.
+
+- id: multi-agent-technical-02
+  topic: multi-agent
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    Your orchestrator engine searches once per sub-question. How do retrieval metrics such as
+    hit@5 and recall@5 get computed for it, and what decision do you have to make so the
+    numbers mean something next to the single-pass engines?
+  sources:
+  - source: repo
+    path: docs/labs/13-multi-agent-orchestration.md
+    heading: "Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis > Hints"
+  - source: repo
+    path: src/slop_academy/evals/evaluators.py
+    heading: ranked_sources
+  rubric:
+  - point: "Metrics score the first retrieval call's ranking"
+    source: 2
+  - point: "Agentic engines merge searches, each ranked from 1"
+    source: 2
+  - point: "Option: keep the original question as the first search"
+    source: 1
+  - point: "Option: set first_retrieval to the interleaved pool"
+    source: 1
+  - point: "State the choice in the experiment note"
+    source: 1
+  model_answer: >-
+    The metrics score `first_retrieval`, the first `set_retrieved()` call sorted by rank, top
+    k, because engines that search several times merge lists that are each ranked from 1 and
+    the merged list is not one ranking. For an orchestrator you choose: run the original
+    question as the first search, so recall stays directly comparable with the single-pass
+    engines and only judge coverage can move; or set `first_retrieval` to the fan-in pool
+    interleaved by worker rank, so recall measures what synthesis actually saw. Either is
+    defensible, but they answer different questions, so write the choice in the experiment
+    note.
+
+# -- agent-memory -------------------------------------------------------------------------------
+
+- id: agent-memory-recruiter-01
+  topic: agent-memory
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how an agent you worked on remembered things: within one conversation, and
+    across conversations.
+  sources:
+  - source: field-guide
+    path: framework-comparison.md
+    heading: "Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Row by row > Memory"
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Background"
+  rubric:
+  - point: "Short-term: one session's state, checkpointed per thread"
+    source: 1
+  - point: "Long-term: a store shared by every thread"
+    source: 1
+  - point: "Concrete example such as resuming after Ctrl-C"
+    source: 2
+  - point: "Trade-off: memory makes evals measure history"
+    source: 1
+  model_answer: >-
+    In the mock interviewer, short-term memory is the LangGraph state of one session (topic,
+    retrieved chunks, question, grade, history), checkpointed by a SQLite saver keyed by
+    `thread_id`, which is what lets a session resume after Ctrl-C or a crash. Across sessions
+    the only memory was a progress table of graded answers that weights the next topic
+    toward weak spots; a LangGraph store, shared by every thread, is the place for richer
+    long-term memory like already-asked prompts or repeatedly missed points. The answering
+    engines deliberately have no memory at all, so their evals measure the engine and not
+    whatever happened in earlier questions.
+
+- id: agent-memory-technical-01
+  topic: agent-memory
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    In LangGraph, what is the difference between a checkpointer and a store? How does a node
+    get access to the store, and how would you organise what goes into it?
+  sources:
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Background"
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Hints"
+  - source: field-guide
+    path: framework-comparison.md
+    heading: "Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Row by row > Memory"
+  rubric:
+  - point: "Checkpointer saves one thread's state, keyed by thread_id"
+    source: 1
+  - point: "Store is shared across all threads, for long-term memory"
+    source: 3
+  - point: "compile(store=...) and a node declaring store: BaseStore"
+    source: 1
+  - point: "Namespaces such as (\"memory\", user_id) with put, get, search"
+    source: 2
+  model_answer: >-
+    A checkpointer persists the graph state of one thread after every step, keyed by
+    `thread_id`; a new thread starts empty. A store (`BaseStore`, for example `InMemoryStore`
+    or `SqliteStore`) is shared by every thread, so it is where facts that must outlive a
+    session go. You pass it at compile time, `compile(checkpointer=saver, store=store)`, and a
+    node receives it by declaring a `store: BaseStore` parameter. Items are organised by
+    namespace tuples, such as `("memory", user_id)`, and read and written with `put`, `get`
+    and `search`; namespacing by user from the start costs nothing even with one user.
+    ADK's equivalent split is session state versus a memory service the agent queries.
+
+- id: agent-memory-debugging-01
+  topic: agent-memory
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    Users of a mock interviewer complain that session three asked nearly the same question
+    as session one. The progress database clearly contains session one's question text, and
+    each session resumes correctly after a restart. Why does the repeat happen, and how
+    would you fix and measure it?
+  sources:
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Background"
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Hints"
+  rubric:
+  - point: "The prompt text is written but never read back"
+    source: 1
+  - point: "Each session is a new thread with empty state"
+    source: 1
+  - point: "Write asked prompts to long-term memory when recording"
+    source: 2
+  - point: "Compare near-duplicates, not exact strings"
+    source: 2
+  - point: "Measure the repeat-question rate over scripted sessions"
+    source: 1
+  model_answer: >-
+    The checkpointer only remembers one session, and a new session is a new thread with an
+    empty state. Across sessions the progress table is the only memory, and while it stores
+    each question's text, nothing reads it back; only per-topic scores feed the topic
+    weighting, so the question writer has no idea what was asked before. Fix: when an answer
+    is recorded, write the prompt (and missed points) to long-term memory, a store namespace
+    per candidate or a query on the progress table, and give the question writer the prompts
+    already asked on this topic. Compare near-duplicates with normalised token-set Jaccard
+    around 0.6, since repeats are paraphrases. Measure with three scripted sessions before
+    and after: the repeat-question rate should drop while mean scores for the same answers
+    stay the same.
+
+- id: agent-memory-design-01
+  topic: agent-memory
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design long-term memory for an interview agent. Constraints: a session must resume after
+    a crash and replay exactly the same next topic, memory must survive across sessions, and
+    the question writer is a small model, so prompt growth matters.
+  sources:
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Hints"
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Gotchas actually hit in this codebase
+  - source: repo
+    path: docs/labs/14-agent-memory.md
+    heading: "Lab 14: agent memory: session state versus long-term stores > Goal"
+  rubric:
+  - point: "Decide the memory items first, namespaced per candidate"
+    source: 1
+  - point: "Write memory when each answer is recorded, not at the end"
+    source: 1
+  - point: "Topic choice a pure function of stats, memory and a seed"
+    source: 2
+  - point: "Only a few lines of memory in the prompt; count the growth"
+    source: 1
+  - point: "Measure repeat rate and weak-topic pickup across sessions"
+    source: 3
+  model_answer: >-
+    Decide what a memory item is: weak topics, prompts already asked, rubric points missed,
+    each under a per-candidate namespace in a store shared by all threads (a SQLite store
+    next to the checkpoints). Write in the node that records a graded answer, so an abandoned
+    session still leaves a trace. Keep resume deterministic: the topic picker is seeded from
+    the session id and question index, so any memory-driven weight must be a pure function
+    of the stats, the memory and that seed, read in a way that replays identically. In the
+    question writer, add only a few lines: prompts already asked on this topic and the points
+    missed last time, capped and counted. Measure with scripted multi-session runs: the
+    repeat-question rate should fall and the share of questions on reported weak spots rise,
+    with the same mean scores for the same answers.
+
+- id: agent-memory-code-reading-01
+  topic: agent-memory
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `build_graph` in src/slop_academy/screener/graph.py. What keeps one screener
+    session's state, what is the `store` argument for, and does closing the connection it
+    returns lose the session?
+  sources:
+  - source: repo
+    path: src/slop_academy/screener/graph.py
+    heading: build_graph
+  - source: field-guide
+    path: langgraph.md
+    heading: LangGraph > Where this repo uses it > The mock screener
+  rubric:
+  - point: "A SqliteSaver over one sqlite3 connection holds session state"
+    source: 1
+  - point: "Keyed by thread_id equal to the session id"
+    source: 2
+  - point: "store is an optional BaseStore shared by every thread"
+    source: 1
+  - point: "Closing the connection releases the file; checkpoints stay"
+    source: 1
+  - point: "The model argument lets tests inject a fake"
+    source: 1
+  model_answer: >-
+    It opens `sqlite3.connect(settings.checkpoints_db, check_same_thread=False)`, wraps it
+    in a `SqliteSaver`, runs `setup()`, and compiles the graph with that checkpointer, so each
+    session's state is saved after every step under `thread_id` = session id. `store` is an
+    optional LangGraph `BaseStore` passed to `compile(store=...)`: unlike the checkpointer it
+    is shared by every thread, and a node gets it by declaring a `store` parameter. None of
+    the shipped nodes use it; it is the hook for long-term memory. The function returns the
+    compiled graph and the connection so the caller controls its lifetime; closing it only
+    releases the file handle, and the checkpoints remain on disk. `model` lets tests inject a
+    fake chat model instead of building one from settings.
+
+# -- streaming ----------------------------------------------------------------------------------
+
+- id: streaming-recruiter-01
+  topic: streaming
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how you showed progress to a user while slow LLM work ran behind a web page.
+  sources:
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > Shape of the app"
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > Progress over server-sent events"
+  rubric:
+  - point: "Work submitted as a job; the request returns 202 with an id"
+    source: 1
+  - point: "Progress streamed to the page with server-sent events"
+    source: 2
+  - point: "Events come from the engines' existing structured logs"
+    source: 2
+  - point: "Reload-safe and cancellable"
+    source: 1
+  model_answer: >-
+    Anything that calls a model is submitted as a job: the endpoint returns 202 with a job
+    id immediately and the page follows `/api/jobs/{id}/events`, a server-sent events stream
+    with queued, running, progress and a final status event carrying the rendered result.
+    The progress events are the engines' own structured log records (step names, retrieval
+    hits, guard verdicts) copied into the job's event list by a logging handler while the job
+    runs, so the engines know nothing about HTTP. A reload does not lose the work, a job can
+    be cancelled, and a reconnecting browser only gets the events it missed.
+
+- id: streaming-technical-01
+  topic: streaming
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Why use server-sent events rather than WebSockets for job progress, and how does a
+    client that loses its connection avoid missing or repeating events?
+  sources:
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > Progress over server-sent events"
+  rubric:
+  - point: "Traffic is one-way, server to page"
+    source: 1
+  - point: "SSE runs over plain HTTP; EventSource reconnects on its own"
+    source: 1
+  - point: "Each event carries a sequence id"
+    source: 1
+  - point: "Last-Event-ID returns only the events after it"
+    source: 1
+  model_answer: >-
+    The traffic is one-way, from server to page, so a bidirectional channel buys nothing.
+    SSE is plain HTTP with `text/event-stream`, works through ordinary proxies, and the
+    browser's `EventSource` reconnects by itself. Every event has an id (a sequence number),
+    a type and a JSON payload; when `EventSource` reconnects it sends `Last-Event-ID`, and the
+    server returns only events with a higher sequence number, so nothing is missed or shown
+    twice.
+
+- id: streaming-debugging-01
+  topic: streaming
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You made an engine emit `token` events through the job's event list. In the browser's
+    network panel you can see `event: token` frames arriving on the SSE stream, but the
+    Study page shows nothing until the final answer swaps in. What is wrong, and how do you
+    verify the fix?
+  sources:
+  - source: repo
+    path: docs/labs/16-streaming.md
+    heading: "Lab 16: streaming tokens and events from every framework > Hints"
+  - source: repo
+    path: docs/labs/16-streaming.md
+    heading: "Lab 16: streaming tokens and events from every framework > Background"
+  rubric:
+  - point: "The page subscribes only to a fixed list of event types"
+    source: 1
+  - point: "Evidence: frames arrive, but nothing renders them"
+    source: 1
+  - point: "Add token to follow()'s types and handle it in the view"
+    source: 2
+  - point: "Emit short tokens; long strings are truncated"
+    source: 1
+  - point: "Verify with a browser end-to-end test"
+    source: 2
+  model_answer: >-
+    The server side works; the page is not listening. The client's `follow()` in `app.js`
+    registers listeners for a fixed list of event types, and `describe()` and
+    `progressView()` only render those, so an `EventSource` silently ignores a named event
+    type nobody subscribed to. Add `token` to the list and give it a handler that appends to
+    a dedicated element (not a progress line per token). Keep emitting individual tokens,
+    since the job queue truncates strings over 160 characters. Verify with the web e2e test
+    in a headless browser: start an answer with a fake streaming engine and assert text
+    appears before the final status event.
+
+- id: streaming-design-01
+  topic: streaming
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design token streaming for an engine whose result is a structured, citation-checked
+    answer. Constraints: the streamed run must end in exactly the result the non-streaming
+    call returns, the eval harness must measure the same code path, and you need to report
+    time to first token.
+  sources:
+  - source: repo
+    path: docs/labs/16-streaming.md
+    heading: "Lab 16: streaming tokens and events from every framework > Hints"
+  - source: repo
+    path: docs/labs/16-streaming.md
+    heading: "Lab 16: streaming tokens and events from every framework > Background"
+  rubric:
+  - point: "Structured JSON is not useful until it closes"
+    source: 1
+  - point: "Stream prose drafts or the growing answer field"
+    source: 1
+  - point: "answer() drains stream() and returns the final payload"
+    source: 1
+  - point: "Time to first token on Usage, kept out of the baseline"
+    source: 1
+  - point: "Diff shows no quality change between the two paths"
+    source: 2
+  model_answer: >-
+    A JSON answer is not an answer until it closes, and citations and the output guard only
+    make sense on the complete result. So stream what is prose (the agent's draft before
+    structuring, the generate node's raw text) or the growing `answer` field parsed from
+    partial JSON, as `("token", text)` events plus `("step", name)` for phase changes, and end
+    with `("result", EngineResult)`. Make `answer()` drain `stream()` and return the last
+    payload: one code path, two views, so the eval harness measures the streaming path. Add a
+    first-token time to `Usage`, copy it to eval rows and a cost column, and keep it out of
+    the baseline because it depends on the hardware. A named experiment diff should show no
+    detectable difference in quality metrics.
+
+- id: streaming-code-reading-01
+  topic: streaming
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    In src/slop_academy/engines/base.py, what does the default `Engine.stream` yield, and
+    is a run through it still traced and cached like a call to `answer()`? Look at
+    `__init_subclass__` too.
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/base.py
+    heading: Engine.stream
+  - source: repo
+    path: src/slop_academy/engines/base.py
+    heading: Engine.__init_subclass__
+  - source: repo
+    path: src/slop_academy/engines/base.py
+    heading: _traced
+  rubric:
+  - point: "Yields one pair: (\"result\", self.answer(question))"
+    source: 1
+  - point: "Consumers treat anything but result as progress"
+    source: 1
+  - point: "Subclass answer() is wrapped once by __init_subclass__"
+    source: 2
+  - point: "So the default stream gets the span and the cache"
+    source: 3
+  model_answer: >-
+    The default yields exactly one pair, `("result", self.answer(question))`, so every engine
+    streams in the loosest sense; an override may yield `("token", str)` and `("step", str)`
+    first, and consumers treat everything except `result` as progress. Because it calls
+    `self.answer`, it goes through the wrapper installed by `__init_subclass__`: any subclass
+    that defines `answer` gets it replaced once with `_traced(_cached(answer))`, so the run
+    opens an `engine.answer` span with engine, model and outcome attributes and consults the
+    answer cache when one is configured. An overridden `stream()` that does not call
+    `answer()` would bypass both, which is one reason to have `answer()` drain `stream()`
+    instead.
+
+# -- production ---------------------------------------------------------------------------------
+
+- id: production-recruiter-01
+  topic: production
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how you handled timeouts and failures from a model server in an LLM application.
+    What did the user see?
+  sources:
+  - source: repo
+    path: docs/labs/18-production-concerns.md
+    heading: "Lab 18: production concerns: async, rate limits, retries, timeouts and cost > Background"
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > Failures"
+  rubric:
+  - point: "Per-call timeout passed to every framework's client"
+    source: 1
+  - point: "Framework errors mapped to a few user-facing errors"
+    source: 1
+  - point: "One-line message with a hint and an exit code"
+    source: 2
+  - point: "An errored eval case recorded, the run continues"
+    source: 1
+  model_answer: >-
+    Every model client got the same per-call timeout from settings (`llm_timeout_s`, 120 s
+    by default), passed in each framework's own way, with a separate embedding timeout and an
+    outer job timeout in the web app. Exceptions from any framework go through one
+    classifier that walks the exception chain and maps timeouts, refused connections and
+    missing models to `LLMTimeout`, `OllamaUnavailable` and `ModelNotPulled`. The CLI prints
+    a one-line message with a hint (start the server, run `make models`) and an exit code;
+    the web job ends as failed with the message and the fixing command; the eval runner
+    records the case as errored and keeps going. Unexpected exceptions go to the log file
+    with a traceback.
+
+- id: production-technical-01
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    "Retry" means two different things in an LLM app. What are they, which failures should
+    each one retry, and what bounds each kind?
+  sources:
+  - source: field-guide
+    path: framework-comparison.md
+    heading: "Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Row by row > Retries"
+  - source: repo
+    path: docs/labs/18-production-concerns.md
+    heading: "Lab 18: production concerns: async, rate limits, retries, timeouts and cost > Hints"
+  rubric:
+  - point: "Validation retries feed the model's mistake back to it"
+    source: 1
+  - point: "Transport retries repeat after timeouts, 429s and 5xx"
+    source: 2
+  - point: "Never retry validation failures or other 4xx at transport level"
+    source: 2
+  - point: "Both need a bound: attempts, recursion limit or usage limits"
+    source: 1
+  - point: "Backoff with a cap on total wait"
+    source: 2
+  model_answer: >-
+    Validation retries handle a model that answered wrongly: the output did not match the
+    schema or cited something it was never shown, so the problem is sent back and the model
+    tries again; `output_retries`, a graph edge with a counter, `ModelRetry` with a retry
+    budget, or a workflow route bound them. Transport retries handle the infrastructure:
+    connection errors, timeouts, 429 and 5xx responses are repeated with backoff, while a
+    validation failure or another 4xx is never retried at that level because repeating the
+    same request cannot fix it. Bound the transport side by attempts and total wait so a
+    dead server still fails in seconds. The two multiply: three transport attempts times
+    three validation attempts is nine calls in the worst case.
+
+- id: production-debugging-01
+  topic: production
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    In the web app, a job shows status `timeout` after the job timeout, but the next queued
+    job does not start for roughly two more minutes. The queue shows it still waiting, and
+    the log shows the timed-out job's model call finishing just before the next job begins.
+    Explain the behaviour and what you would change.
+  sources:
+  - source: repo
+    path: src/slop_academy/web/jobs.py
+    heading: JobManager
+  - source: field-guide
+    path: serving-layer.md
+    heading: "The serving layer: a web app over the same engines > The job lock and the VRAM budget"
+  rubric:
+  - point: "One worker thread runs every job, by design"
+    source: 2
+  - point: "Timeout marks the job finished and sets its cancel flag"
+    source: 1
+  - point: "The thread is still inside the model call; threads cannot be killed"
+    source: 1
+  - point: "Next job waits until that call returns, bounded by llm_timeout_s"
+    source: 1
+  - point: "Fix: tighter per-call timeout or cancellable async calls"
+    source: 2
+  model_answer: >-
+    `JobManager` runs jobs one at a time on a single worker thread, on purpose, so two jobs
+    never load models side by side. When the job timer fires, `_time_out` sets the job's
+    cancel flag and finishes it as `timeout`, which is what the page shows, but it cannot
+    stop the worker thread, which is still blocked inside the model call. The worker only
+    takes the next job when `job.fn` returns, here when the per-call timeout or the model
+    finishes, about two minutes later. The finish call is idempotent, so the late return
+    does not overwrite the timeout status. To shorten the gap, lower `llm_timeout_s` so a
+    stuck call ends sooner, check the cancel flag between steps, or move to async model
+    calls that can actually be cancelled; keep the single worker, since it exists for the
+    VRAM budget.
+
+- id: production-design-01
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Add transport retries, rate limiting and cost tracking to an app that talks to both a
+    local model server and a cloud API. Constraints: a dead server must fail within seconds,
+    validation failures and other 4xx responses are never retried, and a run whose token
+    counts are unknown must not be reported as free.
+  sources:
+  - source: repo
+    path: docs/labs/18-production-concerns.md
+    heading: "Lab 18: production concerns: async, rate limits, retries, timeouts and cost > Hints"
+  - source: repo
+    path: docs/labs/18-production-concerns.md
+    heading: "Lab 18: production concerns: async, rate limits, retries, timeouts and cost > Where to work"
+  rubric:
+  - point: "Wrap retries in the one place model clients are built"
+    source: 2
+  - point: "Retry only transient errors, bounded attempts and total wait"
+    source: 1
+  - point: "Token bucket rate limit per provider and model"
+    source: 1
+  - point: "Cost from tokens and a price table; None when tokens are None"
+    source: 1
+  - point: "Induce failures with a flaky proxy and diff errored and latency"
+    source: 1
+  model_answer: >-
+    Put the transport layer where every model client is built (the model factories), so
+    every engine gets it. Retry connection errors, timeouts, 429 and 5xx with exponential
+    backoff, a small attempt count and a cap on total wait, and never retry validation
+    failures or other 4xx; keep mapping the final failure to the same one-line errors, and
+    count attempts on the usage record. Add a token-bucket limiter keyed by `provider:model`;
+    locally it is a concurrency guard, against a cloud API it prevents 429s. Compute cost
+    from input and output tokens and a price table keyed the same way (zero or an energy
+    estimate for the local server), and make cost None, rendered as a dash, when a path
+    reports no tokens. Test with a local proxy that fails one request in four or delays past
+    the timeout, and compare errored cases and latency in a named experiment diff.
+
+- id: production-code-reading-01
+  topic: production
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `classify_error` and `translate_errors` in src/slop_academy/llm.py. How does it
+    tell a timeout from a missing model from an unreachable server, why does it walk the
+    exception chain, and what happens to an exception it does not recognise?
+  sources:
+  - source: repo
+    path: src/slop_academy/llm.py
+    heading: classify_error
+  - source: repo
+    path: src/slop_academy/llm.py
+    heading: translate_errors
+  - source: repo
+    path: src/slop_academy/llm.py
+    heading: _chain
+  rubric:
+  - point: "Walks __cause__ and __context__, guarding against cycles"
+    source: 3
+  - point: "Timeout by class name, TimeoutError, or 'timed out' text"
+    source: 1
+  - point: "Model not found text maps to ModelNotPulled with a hint"
+    source: 1
+  - point: "Connection class names or messages map to OllamaUnavailable"
+    source: 1
+  - point: "Unrecognised: translate_errors re-raises the original"
+    source: 2
+  model_answer: >-
+    Frameworks wrap transport errors in their own exception types, so `_chain` yields the
+    exception and then follows `__cause__` or `__context__`, tracking ids to stop on a cycle,
+    and `classify_error` checks each link. A link whose class name contains "timeout", that
+    is a `TimeoutError`, or whose message says "timed out" becomes `LLMTimeout` with the
+    configured timeout in the message. "not found" together with "model", or "try pulling
+    it first", becomes `ModelNotPulled` with a `make models` hint. Connection class names
+    (`ConnectError`, `ConnectionRefusedError`, `APIConnectionError`, ...) or "connection
+    refused" messages become `OllamaUnavailable` with a hint to start the server. Nothing
+    matched returns None, and `translate_errors` then re-raises the original exception
+    unchanged; a match is raised `from` the original so the traceback is kept.
+
+# -- judge-statistics ---------------------------------------------------------------------------
+
+- id: judge-statistics-recruiter-01
+  topic: judge-statistics
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Tell me how you decided whether a change to an LLM system really improved it, rather
+    than just moving a number on a small eval set.
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Paired differences
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Experiment records
+  rubric:
+  - point: "Means reported with bootstrap confidence intervals"
+    source: 1
+  - point: "Paired comparison on the same case ids"
+    source: 1
+  - point: "No detectable difference when the interval contains zero"
+    source: 1
+  - point: "Named runs with a note, one setting changed"
+    source: 2
+  model_answer: >-
+    Every metric was reported as a mean with a 95% bootstrap interval, so a 40-case run
+    showed how much the number could move on another draw of similar cases. To compare a
+    change, I ran both versions on the same case ids and bootstrapped the per-case
+    differences: if that interval excluded zero the change was real at this sample size,
+    otherwise the honest verdict was "no detectable difference", not "no difference". Each
+    run was named, with the hypothesis in a note, one setting changed and a clean tree, and
+    I read the per-case diff (checks that flipped, status changes) rather than two summary
+    tables.
+
+- id: judge-statistics-technical-01
+  topic: judge-statistics
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A report says `recall@5 = 0.72 [0.61, 0.82]` on 30 cases. What does the bracket mean,
+    how is it computed, and what would it take to make it half as wide?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Reading `mean [lo, hi]`
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Questions you should be able to answer
+  rubric:
+  - point: "Resample cases with replacement and take each mean"
+    source: 1
+  - point: "2.5th and 97.5th percentiles of the resampled means"
+    source: 1
+  - point: "Seeded, so the same report prints the same bracket"
+    source: 1
+  - point: "Width shrinks with the square root of the case count"
+    source: 1
+  - point: "More resamples steady the estimate but do not narrow it"
+    source: 2
+  model_answer: >-
+    The mean over these 30 cases is 0.72, and on most re-draws of 30 similar cases it would
+    land between 0.61 and 0.82. It is a percentile bootstrap: resample the 30 per-case values
+    with replacement (2000 times by default), take each resample's mean, and read off the
+    2.5th and 97.5th percentiles. It is seeded so the same report always prints the same
+    numbers, and it assumes no distribution, which suits 0/1 checks and judge scores alike.
+    The width shrinks roughly with the square root of the case count, so halving it needs
+    about four times the cases (120); more resamples only make the bracket's own estimate
+    steadier.
+
+- id: judge-statistics-debugging-01
+  topic: judge-statistics
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    Two runs over the same 30 cases report coverage 0.70 [0.58, 0.81] and 0.78 [0.67, 0.88].
+    A teammate says the brackets overlap, so the change did nothing. `slop eval diff` says
+    "B better by 0.08 [+0.02, +0.14]". Which is right, and why do the two readings disagree?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Paired differences
+  - source: repo
+    path: src/slop_academy/evals/stats.py
+    heading: paired_bootstrap
+  rubric:
+  - point: "Overlapping separate brackets do not settle a comparison"
+    source: 1
+  - point: "The diff bootstraps per-case differences on shared ids"
+    source: 2
+  - point: "Case difficulty cancels in the difference"
+    source: 1
+  - point: "Interval excludes zero, so the improvement is detectable"
+    source: 1
+  model_answer: >-
+    The diff is right. Each bracket includes the variation from which cases happened to be
+    drawn, and both runs saw the same hard and easy cases, so comparing the two brackets
+    counts that variation twice. The paired bootstrap resamples the per-case differences
+    `after - before` over the shared case ids; case difficulty cancels in each difference,
+    so the interval on the change is much tighter. If B improved eight cases and worsened
+    none, every resample's mean difference is positive, and an interval of [+0.02, +0.14]
+    excludes zero: the improvement is detectable at this sample size.
+
+- id: judge-statistics-design-01
+  topic: judge-statistics
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a study of how far your LLM judge can be trusted. Constraints: one local judge
+    and one cloud judge, 40 hand-labelled cases, and you suspect position bias when the
+    judge compares two answers. What do you measure, and in what order?
+  sources:
+  - source: repo
+    path: docs/labs/19-judge-statistics.md
+    heading: "Lab 19: judge statistics: sample sizes, pairwise scoring and agreement with hand labels > Hints"
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Position and verbosity bias
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Calibrating against hand labels
+  rubric:
+  - point: "Test-retest: the same judge twice on the same report first"
+    source: 1
+  - point: "Cohen's kappa per key point against hand labels"
+    source: 3
+  - point: "Pairwise runs with A and B swapped; inconsistency is position bias"
+    source: 2
+  - point: "Re-judge saved answers instead of re-running the engine"
+    source: 1
+  - point: "Bootstrap over case ids for intervals on agreement"
+    source: 1
+  model_answer: >-
+    Start with test-retest: re-judge one saved report twice with the same judge, because
+    disagreement with itself is the floor for everything else. Then agreement with the hand
+    labels: Cohen's kappa over per-key-point covered or missed decisions plus raw agreement,
+    and the same for the local judge against the cloud judge. Re-judge the same saved answers
+    rather than re-running the engine, or engine noise mixes into judge disagreement. For
+    position bias build pairs of answers per case from two runs, ask a pairwise judge for a
+    winner, and run every pair again with A and B swapped; the share of verdicts that flip is
+    the bias. Put intervals on kappa and win rates by bootstrapping over case ids, and note
+    how wide they are at 40 cases.
+
+- id: judge-statistics-code-reading-01
+  topic: judge-statistics
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `bootstrap_mean` and `_percentile_interval` in src/slop_academy/evals/stats.py.
+    What does `bootstrap_mean` return for an empty list, for a single value, and for many
+    values with `resamples=0`, and why does `_percentile_interval` clamp its bounds?
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/stats.py
+    heading: bootstrap_mean
+  - source: repo
+    path: src/slop_academy/evals/stats.py
+    heading: _percentile_interval
+  rubric:
+  - point: "Empty input returns None"
+    source: 1
+  - point: "One value or zero resamples: interval collapses to the mean"
+    source: 1
+  - point: "Seeded generator draws resample indices with replacement"
+    source: 1
+  - point: "Bounds are percentiles of the resampled means"
+    source: 2
+  - point: "Clamp keeps the mean inside its own printed interval"
+    source: 2
+  model_answer: >-
+    An empty list returns None. A single value, or `resamples <= 0`, returns an `Interval`
+    whose `lo` and `hi` equal the mean. Otherwise it creates `np.random.default_rng(seed)`,
+    draws a `(resamples, n)` matrix of indices with replacement, takes the mean of each row,
+    and `_percentile_interval` reads the lower and upper tail percentiles (2.5 and 97.5 at
+    95%) of those means. When every resample agrees, floating error can put the point
+    estimate a hair outside its own interval, so the bounds are clamped with `min(lo, mean)`
+    and `max(hi, mean)` and the printed numbers never contradict each other.
+
+- id: judge-statistics-technical-02
+  topic: judge-statistics
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    When do you have to fall back from a paired to an unpaired bootstrap when comparing two
+    eval runs, and why is the unpaired interval wider on the same data?
+  sources:
+  - source: field-guide
+    path: evals.md
+    heading: LLM evals > Confidence intervals and experiment discipline > Paired differences
+  - source: repo
+    path: src/slop_academy/evals/stats.py
+    heading: unpaired_bootstrap
+  rubric:
+  - point: "Unpaired is for runs that share no case ids"
+    source: 1
+  - point: "Each group is resampled on its own"
+    source: 2
+  - point: "Between-case variance is counted in both groups"
+    source: 1
+  - point: "Pair on shared ids whenever any exist; match subsets"
+    source: 1
+  model_answer: >-
+    Use the unpaired version only when the two runs share no case ids, for example two
+    different datasets or two disjoint subsets. It resamples each run's values on its own
+    and takes the difference of the means, so the variation from which cases were drawn
+    enters twice, once per group, and nothing cancels. The paired version resamples per-case
+    differences, where a hard case's difficulty cancels, so it is tighter on the same data.
+    That is why comparisons pair on the shared ids whenever there are any, and why a baseline
+    is keyed by case count: a `--limit` run then pairs with the same subset.

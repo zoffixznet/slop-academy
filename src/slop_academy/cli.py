@@ -581,6 +581,7 @@ def _read_answers(path: Path) -> list[str]:
         "slop screener -q 2 --answers-file answers.txt --json",
         "slop screener --style debugging --style design --difficulty advanced",
         "slop screener --topic tracing --topic vram --style code-reading",
+        "slop screener --bank --topic rag --difficulty advanced",
     )
 )
 def screener(
@@ -615,6 +616,14 @@ def screener(
             help="basic, intermediate or advanced; auto follows each topic's level.",
         ),
     ] = "auto",
+    bank: Annotated[
+        bool | None,
+        typer.Option(
+            "--bank/--generate",
+            help="Draw hand-written questions from the question bank, or have the model write "
+            "them (default: SLOP_SCREENER_QUESTIONS, normally generate).",
+        ),
+    ] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Mock screener: questions weighted toward your weak topics, graded against the docs.
@@ -649,7 +658,9 @@ def screener(
         console.print(table)
         return
 
-    options = session_options(topic, style, difficulty)
+    cfg = settings()
+    source = cfg.screener_questions if bank is None else ("bank" if bank else "generate")
+    options = session_options(topic, style, difficulty, source, cfg.question_bank)
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()
