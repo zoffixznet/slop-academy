@@ -40,20 +40,23 @@ Four settings in `src/slop_academy/config.py`, all read from the environment or 
 published on `127.0.0.1` only: the UI and OTLP/HTTP on `http://localhost:6006`, OTLP gRPC on
 4317. `PHOENIX_WORKING_DIR` is a bind mount of `<data dir>/phoenix`, so traces survive
 `make phoenix-down`, which removes the container and leaves the directory. The CLI's root
-callback (`cli.py`, `_root`) calls `configure_tracing(settings)` when `tracing` is not `off`
-and registers `shutdown_tracing` with `atexit`; the web app does the same in its lifespan
-(`web/app.py`, `create_app`). Nothing else in the code checks whether tracing is on.
+callback (`src/slop_academy/cli.py:_root`) calls `configure_tracing(settings)` when `tracing`
+is not `off` and registers `shutdown_tracing` with `atexit`; the web app does the same in its
+lifespan (`src/slop_academy/web/app.py:create_app`). Both do it before any engine runs, for a
+reason given under common mistakes. Nothing else in the code checks whether tracing is on.
+The compose stack (`docs/deploying.md`) sets `SLOP_TRACING=phoenix` unless told otherwise,
+with Phoenix as a service of its own.
 
 ### One provider, one exporter
 
-`configure_tracing()` in `src/slop_academy/tracing.py` builds one `TracerProvider` with a
+`src/slop_academy/tracing.py:configure_tracing` builds one `TracerProvider` with a
 `Resource` naming the service (`slop-academy`) and the project, adds an `OTLPSpanExporter`
 (HTTP, 5 second timeout) behind a `BatchSpanProcessor`, and hands that provider to every
 instrumentor explicitly (`instrument(tracer_provider=provider)`,
 `InstrumentationSettings(tracer_provider=provider)`). It never sets the global OpenTelemetry
 provider, which is why calling it again cleanly replaces the previous configuration:
 `shutdown_tracing()` detaches the instrumentors, flushes, drops the provider, and the new one
-takes over (`tests/test_tracing.py`, `test_phoenix_links_and_reconfiguration`). Tests pass an
+takes over (`tests/test_tracing.py:test_phoenix_links_and_reconfiguration`). Tests pass an
 `InMemorySpanExporter`, which goes behind a `SimpleSpanProcessor` so spans are visible
 synchronously; `mode()` then reports `memory`. The OTLP exporter's own loggers are raised to
 `CRITICAL`: when Phoenix is not running the exporter drops the batch and the app carries on,
@@ -66,7 +69,8 @@ except the ones in `tests/test_tracing.py` that opt in with the in-memory export
 
 ### Instrumentors per framework
 
-`_instrument_frameworks()` attaches exactly one instrumentation per framework:
+`src/slop_academy/tracing.py:_instrument_frameworks` attaches exactly one instrumentation
+per framework:
 
 | Framework (engines) | Instrumentation | Spans it emits |
 |---|---|---|
@@ -83,12 +87,12 @@ clients. ADK's `call_llm` and LiteLLM's `acompletion` are two levels of the same
 a duplicate: the outer one is what the agent asked for, the inner one is what went over the
 wire. Both are LLM spans, though, and both instrumentors write the call's `llm.token_count.*`
 attributes. Phoenix sums token counts over every LLM span in a trace, so the adk engine's
-totals would come out doubled; a small span processor (`_nested_token_count_stripper()` in
-`tracing.py`) removes them from `acompletion` and leaves them on `call_llm`. It and
-`OpenInferenceSpanProcessor` are registered before the export processor, because the SDK
-calls processors in registration order and both edit the span in place. Each instrumentor
-is uninstrumented first when it reports being already attached, so a reconfigure never
-stacks wrappers.
+totals would come out doubled; a small span processor
+(`src/slop_academy/tracing.py:_nested_token_count_stripper`) removes them from `acompletion`
+and leaves them on `call_llm`. It and `OpenInferenceSpanProcessor` are registered before the
+export processor, because the SDK calls processors in registration order and both edit the
+span in place. Each instrumentor is uninstrumented first when it reports being already
+attached, so a reconfigure never stacks wrappers.
 
 ### The app's own spans
 
@@ -98,25 +102,28 @@ the boundary of one answer, so the app opens its own spans with the `span()` hel
 
 | Span | Opened in | Attributes at start | Attributes set at the end |
 |---|---|---|---|
-| `engine.answer` | `engines/base.py`, `_traced` | `engine`, `model` (the chat model setting), `case_id` (the eval case, absent outside an eval), `question_chars` | `status`, `llm_calls`, `tool_calls`, `retries`, `latency_s`, `citations` (count), `flagged` (every non-pass verdict as `stage/check:status`), `steps` (`RunState.trace` in order) |
-| `retrieval` | `store/retriever.py`, `Retriever.search` | `query_chars`, `k`, `source` | `hits`, `chunk_ids`, `top_dense` |
-| `guard.input` | `guardrails/policy.py`, `check_input` | `chars` | `blocked`, `verdicts` (`check:status` per check) |
-| `guard.context` | `guardrails/policy.py`, `check_context` | `chunks` | `kept`, `dropped`, `verdicts` |
-| `guard.output` | `guardrails/policy.py`, `check_output` | `citations`, `refused` | `blocked`, `verdicts` |
-| `screener.step` | `screener/session.py`, around each `graph.invoke` | `session_id`, `step` (`start`, `continue` or `answer`), `chars` for an answer | |
+| `engine.answer` | `src/slop_academy/engines/base.py:_traced` | `engine`, `model` (the chat model setting), `case_id` (the eval case, absent outside an eval), `question_chars` | `status`, `llm_calls`, `tool_calls`, `retries`, `latency_s`, `citations` (count), `cache_hit`, `answered_by` (the model that produced the answer, from `EngineResult.model`), `flagged` (every non-pass verdict as `stage/check:status`), `steps` (`RunState.trace` in order) |
+| `retrieval` | `src/slop_academy/store/retriever.py:Retriever.search` | `query_chars`, `k`, `source`, `queries` (1 unless a query transform fans out) | `expanded` (hits added by an expander), `hits`, `chunk_ids`, `top_dense` |
+| `guard.input` | `src/slop_academy/guardrails/policy.py:Guardrails.check_input` | `chars` | `blocked`, `verdicts` (`check:status` per check) |
+| `guard.context` | `src/slop_academy/guardrails/policy.py:Guardrails.check_context` | `chunks` | `kept`, `dropped`, `verdicts` |
+| `guard.output` | `src/slop_academy/guardrails/policy.py:Guardrails.check_output` | `citations`, `refused` | `blocked`, `verdicts` |
+| `screener.step` | `src/slop_academy/screener/session.py:ScreenerSession.pending` and `ScreenerSession.answer`, around each `graph.invoke` | `session_id`, `step` (`start`, `continue` or `answer`), `chars` for an answer | |
 
 `engine.answer` is installed by `Engine.__init_subclass__`: any subclass that defines
 `answer` gets it wrapped once, so no engine imports `tracing` for the span and a subclass
-that inherits `answer` without redefining it is not wrapped twice. The wrapper reads the
-result after the engine returns, so the end attributes come straight from `EngineResult`:
-`usage`, `verdicts`, `trace`. The retrieval span records chunk ids and the best dense score,
-never chunk text, which keeps a trace readable and keeps the backend's storage proportional
-to the number of searches rather than the size of the corpus. The embedding call to Ollama
-and both Qdrant searches run inside `retrieval` with no child span of their own, so its
-duration is the whole cost of one search; likewise the optional Llama Guard classifier call
-runs inside `guard.input`. Attribute values pass through `_clean()`: `None` is dropped,
-primitives and lists of primitives pass, anything else is stringified, because OpenTelemetry
-attributes must be primitives or homogeneous lists.
+that inherits `answer` without redefining it is not wrapped twice. The wrapper sits outside
+the answer-cache wrapper (`_cached`), so a cache hit still opens an `engine.answer` span, with
+`cache_hit=true`, no children and its own trace id. The wrapper reads the result after the
+engine returns, so the end attributes come straight from `EngineResult`: `usage`, `verdicts`,
+`trace`, `model`. The retrieval span records chunk ids and the best dense score, never chunk
+text, which keeps a trace readable and keeps the backend's storage proportional to the number
+of searches rather than the size of the corpus. The embedding call to Ollama and both Qdrant
+searches run inside `retrieval` with no child span of their own (as do the extra searches of a
+multi-query transform and an expander's lookups), so its duration is the whole cost of one
+search; likewise the optional Llama Guard classifier call runs inside `guard.input`.
+Attribute values pass through `_clean()`: `None` is dropped, primitives and lists of
+primitives pass, anything else is stringified, because OpenTelemetry attributes must be
+primitives or homogeneous lists.
 
 ### Trace ids on results and eval rows
 
@@ -130,12 +137,13 @@ end so the last batch reaches the collector before the report is written. The ev
 the web app (`web/templates/eval_run.html`) shows the id per case; the answer page's Usage
 panel (`_answer.html`) shows its first 16 hex characters and an "Open in Phoenix" link.
 
-That link comes from `phoenix_trace_url()`. Phoenix addresses a trace by its own project id,
-not the project name, so the function looks the id up with `GET /v1/projects` (3 second
-timeout) and falls back to the projects list when the lookup fails. A found id is cached in
-`_project_ids` (cleared by `forget_project_ids()`); a failed lookup is not, because Phoenix
-only creates the project when the first batch of spans arrives. It returns `None` unless
-`tracing` is `phoenix`: an OTLP collector has no URL scheme the app could guess.
+That link comes from `src/slop_academy/tracing.py:phoenix_trace_url`. Phoenix addresses a
+trace by its own project id, not the project name, so the function looks the id up with
+`GET /v1/projects` (3 second timeout) and falls back to the projects list when the lookup
+fails. A found id is cached in `_project_ids` (cleared by `forget_project_ids()`); a failed
+lookup is not, because Phoenix only creates the project when the first batch of spans
+arrives. It returns `None` unless `tracing` is `phoenix`: an OTLP collector has no URL
+scheme the app could guess.
 
 ### What a trace looks like
 
@@ -160,7 +168,13 @@ before `invoke_agent` (the input guard runs before `agent.run_sync`), then `chat
 spans for the answer and any validator retry, and `guard.output` last. The LangChain-based
 engines show a `RunnableSequence` (or a `LangGraph` root with node spans) whose children are
 the prompt template, the chat model and the parser, with the app's spans nested under
-whichever runnable or node called them.
+whichever runnable or node called them. A blocked question is the shortest trace: an
+`engine.answer` with `status=blocked`, one `guard.input` with `blocked=true`, and no
+retrieval or LLM span at all (`tests/test_tracing.py:test_blocked_input_is_visible_on_the_spans`).
+`scripts/capture_trace.py` prints exactly this tree for any question or screener turn
+without a collector, with durations and the attributes worth reading, and `--json` dumps
+every span with every attribute; the [walkthroughs](walkthroughs/README.md) were written from
+such captures.
 
 ## How to read a trace
 
@@ -190,10 +204,10 @@ span) carry `llm.token_count.prompt`, `llm.token_count.completion` and
 tokens stepping up across consecutive LLM spans in one trace mean context is being re-sent:
 retry feedback, a merged chunk pool, a grading prompt that grows with every rewrite.
 `EngineResult.usage` carries the engine's own count of the same thing (`input_tokens`,
-`output_tokens`, also on each eval row); when the two disagree, the trace is usually right
-and the engine missed a call. The LLM span also carries the prompt and the output
-themselves, so the question "did the model actually see the right chunk" is answered by
-reading the span, not by guessing.
+`output_tokens`, also on each eval row, with `peak_input_tokens` for the largest single
+prompt); when the two disagree, the trace is usually right and the engine missed a call. The
+LLM span also carries the prompt and the output themselves, so the question "did the model
+actually see the right chunk" is answered by reading the span, not by guessing.
 
 ## Debugging a bad answer
 
@@ -247,6 +261,131 @@ OpenTelemetry SDK's standard `OTEL_EXPORTER_OTLP_HEADERS` variable is the place 
 authentication header). What differs is how well each backend understands the OpenInference
 attributes, and whether the web app can link to a trace, which it only does for Phoenix.
 
+## In production
+
+What changes when traces come from many users and go to a shared backend:
+
+- **A collector in the middle.** The app exports straight to Phoenix; a service exports to an
+  OpenTelemetry Collector, which batches, retries, fans out to more than one backend and runs
+  processors (attribute redaction, tail sampling) that no application should have to carry.
+  `SLOP_TRACING=otlp` with `SLOP_OTEL_ENDPOINT` pointed at the collector is that change.
+- **Sampling.** Every answer is traced here because one user produces a few traces a minute.
+  At volume, head sampling (keep a fixed fraction, decided when the trace starts) bounds cost
+  but drops the rare slow or failed request you wanted; tail sampling in the collector (keep
+  every trace with an error span or a duration over a threshold, plus a fraction of the rest)
+  keeps those at the price of buffering whole traces. Eval runs should stay unsampled: the
+  case id on the span is only useful if the span exists.
+- **Content capture is a decision, not a default.** The LLM spans carry prompts, retrieved
+  chunks and outputs in full. With real users that is personal data in a third system with
+  its own retention. The OpenInference instrumentors honour `OPENINFERENCE_HIDE_INPUTS`,
+  `OPENINFERENCE_HIDE_OUTPUTS` and the finer `OPENINFERENCE_HIDE_INPUT_MESSAGES` family, which
+  keep the span and the token counts and drop the text; the app's own spans already carry
+  lengths and ids rather than text, and the agentic engines hand the frameworks the redacted
+  question so raw PII never reaches a span
+  (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span`).
+- **Context propagation.** One process means one trace; with a gateway, the app and a model
+  server as separate services, the W3C `traceparent` header has to travel on every hop or the
+  model server's spans land in their own trace. The instrumented HTTP clients and FastAPI's
+  OpenTelemetry middleware do this; the job queue would have to carry the context from the
+  request thread to the worker thread, which `contextvars` does for `case_id` today and
+  would do for the span context the same way.
+- **Back-pressure and cost.** `BatchSpanProcessor` drops spans when its queue (2048 by
+  default) is full rather than blocking the request, which is the right failure but a silent
+  one; its drop counter is the metric to export. Storage is dominated by prompt text, so
+  retention is set in days and trace volume, not span count, drives the bill.
+- **Traces next to metrics and logs.** The trace id on every eval row and every answer is the
+  join key: a log line carrying it, a latency histogram labelled by engine, and the trace
+  itself answer "what happened to this request" from three directions. The structured log
+  events the web app already streams as progress are the natural place to add the id.
+- **Authentication on both ends.** Phoenix's `PHOENIX_ENABLE_AUTH` and `PHOENIX_SECRET`, and
+  the exporter's `OTEL_EXPORTER_OTLP_HEADERS`, are the minimum before the collector listens on
+  anything but loopback.
+
+## Common mistakes
+
+Each of these was made here and fixed; the tests named are the ones that now pin the fix.
+
+- **Counting a nested LLM call twice.** ADK's `call_llm` and LiteLLM's `acompletion` are
+  parent and child for the same request, and both instrumentors wrote the token counts, so
+  Phoenix reported about twice the tokens for every `adk` trace. The fix is a span processor
+  that strips the counts from the inner span, not from the outer, because the outer is what
+  the agent asked for (`test_litellm_spans_do_not_repeat_the_token_counts`). The general
+  form: whenever two instrumentors cover one call at different levels, decide which level
+  owns each attribute.
+- **Registering the exporter first.** `OpenInferenceSpanProcessor` rewrites PydanticAI span
+  attributes in `on_end`, and the SDK calls processors in registration order on the same span
+  object. With the export processor registered first, a serialising exporter could send the
+  span unconverted. Instrumentation and rewriting processors go on the provider before the
+  exporter (`test_pydantic_ai_spans_are_converted_before_they_are_exported`).
+- **Instrumenting after the first call.** ADK binds `litellm.acompletion` when it first
+  builds a model, so a `LiteLLMInstrumentor` attached later never sees an ADK call in that
+  process. Both the CLI root callback and the web app's lifespan configure tracing before any
+  engine runs, and the comment at each site says why.
+- **Caching a failed lookup.** The first version of `phoenix_trace_url()` cached whatever
+  the project lookup returned, including `None` when Phoenix had not yet received a span or
+  was down, so a long-running `slop serve` linked every trace to the projects list until it
+  restarted. Only a found id is cached now (`test_a_failed_project_lookup_is_retried`).
+- **Letting raw personal data into span attributes.** The question with an email address or
+  an API key in it is exactly what the LangChain and ADK instrumentors record as the LLM
+  span's input. The `lc-agent` and `adk` engines hand their frameworks the guard's redacted
+  text rather than the original, and the app's own spans carry `question_chars`, not the
+  question (`test_raw_pii_in_the_question_never_reaches_a_span`). A span attribute is a
+  record in another system; treat it like a log line.
+- **Opening a network connection at import time.** Importing LiteLLM's instrumentor imports
+  LiteLLM, which fetches its model price table unless `LITELLM_LOCAL_MODEL_COST_MAP` is set.
+  Tracing must never add a connection the app would not otherwise make; the environment
+  variables are set before the import.
+- **Setting the global tracer provider.** It can be set once per process, so tests could not
+  swap exporters and a reconfigure would stack instrumentors. The provider here is passed
+  explicitly to every instrumentor, and each is uninstrumented before being attached again.
+- **Trusting the engine's counters over the trace.** `llm_calls` on the engine span is the
+  engine's own bookkeeping; the LLM spans under it are what happened. When the two differ,
+  the trace is the one to believe, and the engine has a missed `usage.add_tokens()` call.
+
+## How to debug it
+
+When the tracing itself is the problem, in the order the symptoms usually appear:
+
+- **No traces arrive.** `slop --verbose` prints `event=tracing.on mode=phoenix
+  endpoint=http://localhost:6006/v1/traces` at startup when tracing is configured; without
+  that line `SLOP_TRACING` is not set where the process reads it. Both front ends read `.env`
+  from the app's home (`src/slop_academy/config.py:slop_home`: `SLOP_HOME`, else the source
+  checkout, else the XDG data dir), never from the current directory, and a server started
+  by a process manager sees only the environment that manager passed it. Then `docker ps`
+  for `slop-phoenix` and `curl http://localhost:6006/v1/projects`: a collector that is down
+  is silent by design, so the exporter's dropped batches never show in the app's output.
+- **The tree is wrong, or you want it without Phoenix.** `uv run python
+  scripts/capture_trace.py chain "<question>"` runs the real engine with an in-memory
+  exporter and prints the span tree; `--json` writes every attribute, prompts included. The
+  same mechanism is what `tests/test_tracing.py` uses:
+  `configure_tracing(settings, exporter=InMemorySpanExporter())`, `mode()` returns `memory`,
+  and `test_every_engine_emits_app_and_framework_spans` asserts the shape for each engine.
+- **Token totals look doubled for `adk`.** Open the `acompletion` span under `call_llm`: it
+  must carry no `llm.token_count.*` attributes
+  (`tests/test_tracing.py:test_litellm_spans_do_not_repeat_the_token_counts`). If it does,
+  the stripping processor was registered after the exporter, or not at all.
+- **PydanticAI spans show their raw names** (`agent run` rather than `invoke_agent`, no
+  `openinference.span.kind`): the `OpenInferenceSpanProcessor` ran after the export processor,
+  so the exporter serialised the span before it was rewritten
+  (`tests/test_tracing.py:test_pydantic_ai_spans_are_converted_before_they_are_exported`).
+- **ADK traces have no `acompletion` span.** Tracing was configured after the first ADK call
+  in the process; see common mistakes.
+- **The tail of a CLI run is missing.** The batch processor exports on a background thread;
+  the root callback's `atexit` hook and `run_eval`'s explicit `tracing.flush()` push the last
+  spans out, and a process killed hard loses them. A script that drives engines directly must
+  call `tracing.flush()` or `shutdown_tracing()` itself.
+- **A case row has `trace_id: null`.** Tracing was off for that run (the span wrapper sets the
+  id only when a provider exists). A cache hit has an id of its own, from the near-empty
+  `engine.answer` span it still opens.
+- **"Open in Phoenix" opens the projects list.** The project id lookup failed: Phoenix was
+  down, or no span had reached it yet so the project did not exist. The lookup is retried on
+  the next link (`tests/test_tracing.py:test_a_failed_project_lookup_is_retried`). Inside the
+  compose stack the app reaches Phoenix as `http://phoenix:6006`, so the link carries that
+  host name; open the same path under `http://127.0.0.1:6006`.
+- **The web app traces nothing.** `tests/test_web_jobs.py:test_tracing_starts_with_the_app`
+  pins that the lifespan configures tracing before the first job; when running under a
+  process manager, check the environment that process actually received.
+
 ## Gotchas actually hit in this codebase
 
 - **The OpenTelemetry SDK is pinned at 1.42.1 and the ADK instrumentor at 0.1.28.**
@@ -293,7 +432,8 @@ attributes, and whether the web app can link to a trace, which it only does for 
   instrumentation with a span processor that rewrites its attributes, and LiteLLM's for the
   provider call under ADK, all attached to one explicitly passed `TracerProvider`. The app
   adds spans only at boundaries the frameworks cannot see: the engine run, retrieval, the
-  three guard stages, a screener step.
+  three guard stages, a screener step. Where two instrumentors cover one call at two levels,
+  a processor decides which level keeps the token counts.
 - **What goes on the engine span and why not the chunk text?** Engine, model, case id,
   status, call and retry counts, latency, citation count, the non-pass verdicts and the
   step list: everything needed to triage from the trace list without opening the trace.
@@ -318,3 +458,25 @@ attributes, and whether the web app can link to a trace, which it only does for 
   the backend and on the exporter, and a decision about what the LLM spans may carry: with
   real user questions the prompt and output attributes are personal data, and the
   instrumentors would need their content capture turned off or redacted.
+- **Why does the order of span processors matter?** The SDK calls each processor's `on_end`
+  in registration order on the same span object, so a processor that rewrites attributes
+  must run before the one that hands the span to the exporter; otherwise the backend receives
+  the span as it was before the rewrite.
+- **Why not set the global tracer provider?** It can only be set once per process, which
+  makes reconfiguration (a test swapping in an in-memory exporter, a server switching
+  backends) impossible without stacking instrumentors. Passing the provider explicitly to
+  every instrumentor keeps tracing a value the app owns rather than process-wide state.
+- **What does a blocked question look like in a trace, and a cache hit?** Blocked: one
+  `engine.answer` with `status=blocked` over a single `guard.input` with `blocked=true`, and
+  no retrieval or LLM span. Cached: an `engine.answer` with `cache_hit=true`, no children and
+  near-zero duration, still with its own trace id so the row is linkable.
+- **How would you keep personal data out of traces?** Redact before the framework sees the
+  text (the engines pass the guard's redacted question), keep the app's own attributes to
+  lengths, ids and verdicts, and turn the instrumentors' content capture off or on per
+  deployment with the `OPENINFERENCE_HIDE_*` settings; then treat the backend as a store of
+  personal data anyway, with authentication and retention.
+- **How would you sample, and what would you lose?** Head sampling keeps a fraction decided
+  at the trace's start and loses the rare failures you wanted; tail sampling in a collector
+  keeps every trace with an error or a long duration plus a fraction of the rest, at the cost
+  of buffering. Eval runs stay unsampled, because the case id is only useful on a span that
+  exists.
