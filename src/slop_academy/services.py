@@ -287,3 +287,45 @@ def baseline_diff(
     return compare_to_baseline(
         result, baseline, resamples=settings.bootstrap_resamples, seed=settings.bootstrap_seed
     )
+
+
+def experiment_history(
+    settings: Settings,
+    prefix: str | None = None,
+    dataset: str | None = None,
+    engine: str | None = None,
+    baseline: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Named runs over time, grouped by dataset and engine (see `evals/history.py`), plus the
+    `labNN-` prefixes found among all experiment names for the filter."""
+    from .evals.experiments import read_record
+    from .evals.history import build_history, lab_prefixes
+    from .evals.report import load_baseline
+
+    runs = []
+    runs_dir = settings.runs_dir
+    for path in sorted(runs_dir.iterdir()) if runs_dir.is_dir() else []:
+        if not path.is_dir():
+            continue
+        try:
+            kind, results = _read_results(path)
+        except (EvalError, OSError, ValueError):
+            continue
+        if results:
+            runs.append((path.name, kind, results, read_record(path)))
+    names = [
+        (rec or (res[0].get("experiment") or {})).get("name") or "" for _n, _k, res, rec in runs
+    ]
+    groups = build_history(
+        runs,
+        load_baseline() if baseline is None else baseline,
+        prefix=prefix,
+        dataset=dataset,
+        engine=engine,
+    )
+    return {
+        "prefix": prefix or "",
+        "prefixes": lab_prefixes(names),
+        "named_runs": len({p.run for g in groups for p in g.points}),
+        "groups": groups,
+    }

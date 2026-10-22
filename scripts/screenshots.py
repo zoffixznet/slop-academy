@@ -2,8 +2,9 @@
 
 Starts `slop serve` on a free port with the small fixture corpus in a temporary data dir, runs
 a few real questions, a two-case eval and one screener round against the configured Ollama
-models, marks a few labs on the curriculum, and saves full-page PNGs with headless Chromium.
-Your own data dir is never touched.
+models, marks a few labs on the curriculum, adds an invented history of named experiments for
+the Experiments screen, and saves full-page PNGs with headless Chromium. Your own data dir is
+never touched.
 
     uv run python scripts/screenshots.py --out docs/assets
 """
@@ -11,6 +12,8 @@ Your own data dir is never touched.
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import os
 import shutil
 import socket
@@ -18,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -56,6 +60,130 @@ ANSWERS = {
     "production": "Every model call had a timeout and a bounded retry with backoff, errors were "
     "translated into clear messages, and token usage was logged per run for cost.",
 }
+
+
+# An invented history for the Experiments screen: (days ago, engine, dataset, cases, name,
+# note, headline means). Intervals are the usual binomial width for that many cases.
+DEMO_HISTORY = [
+    (
+        12,
+        "chain",
+        "golden",
+        40,
+        "lab01-stock",
+        "default chunking, top-k 5",
+        {"coverage": 0.57, "faithfulness": 0.73, "citations_valid": 0.71, "hit@5": 0.73},
+    ),
+    (
+        10,
+        "chain",
+        "golden",
+        40,
+        "lab01-chunk-800",
+        "chunk_size 800, overlap 100",
+        {"coverage": 0.61, "faithfulness": 0.75, "citations_valid": 0.74, "hit@5": 0.80},
+    ),
+    (
+        9,
+        "chain",
+        "golden",
+        40,
+        "lab01-chunk-500",
+        "chunk_size 500: headings split from bodies",
+        {"coverage": 0.52, "faithfulness": 0.70, "citations_valid": 0.66, "hit@5": 0.70},
+    ),
+    (
+        7,
+        "chain",
+        "golden",
+        40,
+        "lab02-rerank",
+        "cross-encoder over the top 20",
+        {"coverage": 0.66, "faithfulness": 0.79, "citations_valid": 0.78, "hit@5": 0.85},
+    ),
+    (
+        5,
+        "chain",
+        "golden",
+        40,
+        "lab02-rerank-top8",
+        "rerank, then keep 8 chunks",
+        {"coverage": 0.68, "faithfulness": 0.77, "citations_valid": 0.73, "hit@5": 0.88},
+    ),
+    (
+        2,
+        "chain",
+        "golden",
+        40,
+        "lab04-judge-v2",
+        "judge prompt with a calibrated rubric",
+        {"coverage": 0.64, "faithfulness": 0.81, "citations_valid": 0.78, "hit@5": 0.85},
+    ),
+    (
+        11,
+        "langgraph",
+        "golden",
+        40,
+        "lab01-stock",
+        "default chunking, top-k 5",
+        {"coverage": 0.54, "faithfulness": 0.76, "citations_valid": 0.77, "hit@5": 0.73},
+    ),
+    (
+        6,
+        "langgraph",
+        "golden",
+        40,
+        "lab02-rerank",
+        "cross-encoder over the top 20",
+        {"coverage": 0.62, "faithfulness": 0.80, "citations_valid": 0.80, "hit@5": 0.85},
+    ),
+    (
+        3,
+        "langgraph",
+        "golden",
+        40,
+        "lab02-rewrite-once",
+        "at most one query rewrite",
+        {"coverage": 0.60, "faithfulness": 0.79, "citations_valid": 0.82, "hit@5": 0.83},
+    ),
+]
+
+
+def seed_experiments(runs_dir: Path) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    for n, (days, engine, dataset, cases, name, note, means) in enumerate(DEMO_HISTORY):
+        created = (now - timedelta(days=days, hours=n)).isoformat()
+        intervals = {}
+        for key, m in means.items():
+            half = 1.96 * math.sqrt(m * (1 - m) / cases)
+            intervals[key] = [round(max(0.0, m - half), 4), round(min(1.0, m + half), 4)]
+        stamp = created[:19].replace("-", "").replace(":", "").replace("T", "-")
+        run = runs_dir / f"{stamp}-{engine}-{dataset}"
+        run.mkdir(parents=True, exist_ok=True)
+        record = {
+            "name": name,
+            "note": note,
+            "created": created,
+            "git": {"commit": f"{0x3F9C2A1B7D + n * 7919:010x}" + "0" * 30, "dirty": False},
+            "settings": {},
+            "datasets": [{"name": dataset, "sha": None, "cases": cases}],
+        }
+        report = {
+            "engine": engine,
+            "label": engine,
+            "dataset": dataset,
+            "kind": "golden",
+            "created": created,
+            "chat_model": "ollama:slop-qwen3-4b-instruct",
+            "judge_model": "ollama:slop-qwen3-4b-instruct",
+            "embed_model": "slop-nomic-embed-text",
+            "top_k": 5,
+            "summary": {"cases": cases, "errored": 0, **means, "intervals": intervals},
+            "cases": [],
+            "experiment": record,
+        }
+        (run / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        (run / "experiment.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
 
 
 def free_port() -> int:
@@ -101,6 +229,8 @@ def main() -> None:
         "--note",
         "two fixture questions through the chain engine, before changing chunking",
     )
+
+    seed_experiments(data / "runs")
 
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -167,6 +297,11 @@ def main() -> None:
             page.locator("tbody a").first.click()
             page.locator("details.case summary").first.click()
             shot("evals")
+            page.goto(f"{base}/experiments")
+            group = page.locator(".xgroup").first
+            page.locator(".xgroup").nth(1).locator(".xruns").evaluate("d => d.open = false")
+            group.locator('.pt[data-i="3"]').first.hover()
+            shot("experiments")
             page.goto(f"{base}/system")
             page.wait_for_selector("#vram table, #vram .callout", timeout=30_000)
             shot("system")

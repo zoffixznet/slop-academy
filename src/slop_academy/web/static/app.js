@@ -260,9 +260,74 @@ function initScreener() {
   });
 }
 
+// Experiments: hovering or focusing a run in one chart lights the same run in every chart of
+// its card and in the table, with a tooltip; the whole column is a link to the run.
+function initExperiments() {
+  const tip = $(".xtip");
+  if (!tip) return;
+  let lit = [];
+  const clear = () => { lit.forEach((el) => el.classList.remove("on")); lit = []; tip.hidden = true; };
+  const light = (group, i) => {
+    clear();
+    lit = $$(`[data-i="${i}"]`, group);
+    lit.forEach((el) => el.classList.add("on"));
+  };
+  const show = (pt) => {
+    const d = pt.dataset;
+    tip.replaceChildren();
+    const head = document.createElement("div");
+    const value = document.createElement("strong");
+    value.textContent = d.v;
+    head.append(value, " ");
+    if (d.ci) { const ci = document.createElement("span"); ci.className = "xtip-ci"; ci.textContent = d.ci; head.append(ci); }
+    const what = document.createElement("div");
+    what.textContent = `${d.m}, ${d.n} cases`;
+    const name = document.createElement("div");
+    name.textContent = `${d.name} (${d.date})`;
+    tip.append(head, what, name);
+    tip.hidden = false;
+    const r = $("circle", pt).getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), document.documentElement.clientWidth - w - 8);
+    tip.style.left = `${left + window.scrollX}px`;
+    // Below the point, clear of the chart's caption; above it when the window ends first.
+    const below = r.bottom + 12;
+    const top = below + tip.offsetHeight > document.documentElement.clientHeight ? r.top - tip.offsetHeight - 12 : below;
+    tip.style.top = `${top + window.scrollY}px`;
+  };
+  for (const group of $$(".xgroup")) {
+    for (const chart of $$(".xchart svg", group)) {
+      const at = (i) => $(`.pt[data-i="${i}"]`, chart);
+      chart.addEventListener("pointerover", (ev) => {
+        const el = ev.target.closest("[data-i]");
+        if (!el) return;
+        light(group, el.dataset.i);
+        const pt = at(el.dataset.i);
+        if (pt) show(pt);
+      });
+      chart.addEventListener("pointerleave", clear);
+      chart.addEventListener("click", (ev) => {
+        const col = ev.target.closest(".col");
+        const pt = col && (at(col.dataset.i) || $(`.pt[data-i="${col.dataset.i}"]`, group));
+        if (pt) window.location.href = pt.getAttribute("href");
+      });
+      chart.addEventListener("focusin", (ev) => {
+        const pt = ev.target.closest(".pt");
+        if (pt) { light(group, pt.dataset.i); show(pt); }
+      });
+      chart.addEventListener("focusout", clear);
+    }
+    for (const row of $$("tbody tr[data-i]", group)) {
+      row.addEventListener("pointerenter", () => light(group, row.dataset.i));
+      row.addEventListener("pointerleave", clear);
+    }
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initStudy();
   initCompare();
   initScreener();
+  initExperiments();
   $$("[data-tabs]").forEach(wireTabs);
 });

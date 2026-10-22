@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Experiments - Slop Academy{% endblock %}
+{% macro qs(p) %}?prefix={{ p|urlencode }}{% if dataset %}&amp;dataset={{ dataset|urlencode }}{% endif %}{% if engine %}&amp;engine={{ engine|urlencode }}{% endif %}{% endmacro %}
+{% macro reading(v) %}{% if v %}{{ v.mean|num }}{% if v.lo is not none %} <span class="ci">[{{ v.lo|num }}, {{ v.hi|num }}]</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}{% endmacro %}
+{% macro runs_table(g) %}
+<table class="xtable">
+  <thead><tr><th class="num">#</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in g.metrics %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% if g.baseline %}<tr class="xbase"><td class="num">-</td><td><strong>Baseline</strong>{% if g.baseline.experiment %} <span class="small">({{ g.baseline.experiment }})</span>{% endif %}<div class="mono small nowrap">{{ g.baseline.key }}</div></td><td class="small nowrap">{{ short_date(g.baseline.created or "", "%d %b %Y") }}</td><td class="num">{{ g.baseline.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(g.baseline.metrics[m]) }}</td>{% endfor %}</tr>{% endif %}
+  {% for p in g.points|reverse %}{% set i = g.points|length - loop.index %}
+  <tr data-i="{{ i }}"><td class="num">{{ i + 1 }}</td>
+    <td><a href="{{ run_href(p) }}"><strong>{{ p.experiment }}</strong></a>{% if p.kind == "compare" %} <span class="small">(comparison)</span>{% endif %}{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}<div class="mono small"><span class="nowrap">{{ (p.model or "no chat model")|replace("ollama:", "") }}</span>{% if p.commit %}, <span class="nowrap">{{ p.commit[:10] }}{% if p.dirty %} dirty{% endif %}</span>{% endif %}</div></td>
+    <td class="small nowrap">{{ short_time(p.created) }}</td>
+    <td class="num">{{ p.cases }}</td>
+    {% for m in g.metrics %}<td class="num">{{ reading(p.metrics[m]) }}</td>{% endfor %}
+  </tr>{% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% block main %}
+<h1>Experiments</h1>
+<p class="lede">Every named run over time, one card per engine and dataset. A point is one run's mean with its 95% interval, runs evenly spaced oldest to newest; the dark line is the committed baseline, and the number above each chart is the newest run. Click a point or a row to open that run.</p>
+
+<form class="xfilter" method="get" action="/experiments" role="search">
+  <label for="prefix">Experiment name starts with</label>
+  <input id="prefix" name="prefix" value="{{ h.prefix }}" autocomplete="off" spellcheck="false">
+  {% if dataset %}<input type="hidden" name="dataset" value="{{ dataset }}">{% endif %}
+  {% if engine %}<input type="hidden" name="engine" value="{{ engine }}">{% endif %}
+  <button class="btn" type="submit">Filter</button>
+</form>
+{% if h.prefixes %}<nav class="xchips" aria-label="Labs">
+  <a href="/experiments{% if dataset or engine %}{{ qs('') }}{% endif %}"{% if not h.prefix %} aria-current="true"{% endif %}>All</a>
+  {% for p in h.prefixes %}<a href="/experiments{{ qs(p) }}"{% if h.prefix|lower == p %} aria-current="true"{% endif %}>{{ p }}</a>{% endfor %}
+</nav>{% endif %}
+{% if dataset or engine %}<p class="small">Showing {% if engine %}engine <strong>{{ engine }}</strong>{% endif %}{% if dataset and engine %} on {% endif %}{% if dataset %}dataset <strong>{{ dataset }}</strong>{% endif %}. <a href="/experiments{{ qs(h.prefix) if h.prefix else '' }}">Show every engine and dataset</a></p>{% endif %}
+
+{% if h.groups %}
+<p class="xkey small">
+  <span aria-hidden="true"><svg width="26" height="14"><line x1="1" x2="25" y1="7" y2="7" stroke="#184A85" stroke-width="2"/><circle cx="13" cy="7" r="4" fill="#184A85" stroke="#FFFFFF" stroke-width="2"/></svg>mean</span>
+  <span aria-hidden="true"><svg width="26" height="14"><rect x="1" y="1" width="24" height="12" fill="#184A85" fill-opacity=".16"/></svg>95% interval</span>
+  <span aria-hidden="true"><svg width="26" height="14"><line x1="1" x2="25" y1="7" y2="7" stroke="#14213D" stroke-width="1.5"/></svg>committed baseline</span>
+  <span class="sep">{{ h.named_runs }} named run{{ "s" if h.named_runs != 1 }}{% if h.prefix %} matching <code>{{ h.prefix }}</code>{% endif %}</span>
+</p>
+{% for ds, groups in sections %}
+<section class="xdataset">
+  <h2>{{ ds }} <span class="small">{{ groups[0].kind }} dataset, {{ groups|length }} engine{{ "s" if groups|length != 1 }}</span></h2>
+  <div class="stack">
+  {% for g in groups if g.points|length > 1 %}
+  <article class="sheet xgroup" id="g-{{ ds|replace('/', '-') }}-{{ g.engine }}">
+    <header class="xhead">
+      <h3><a href="/experiments?engine={{ g.engine|urlencode }}&amp;dataset={{ ds|urlencode }}{% if h.prefix %}&amp;prefix={{ h.prefix|urlencode }}{% endif %}">{{ g.engine }}</a> <span>on {{ ds }}</span></h3>
+      <p class="small">{{ g.points|length }} runs, {% if short_date(g.first) == short_date(g.last) %}all on {{ short_date(g.first) }}{% else %}{{ short_date(g.first) }} to {{ short_date(g.last) }}{% endif %}{% if g.baseline %}; baseline over {{ g.baseline.cases }} cases{% else %}; no committed baseline for this engine and dataset{% endif %}</p>
+    </header>
+    <div class="xcharts">
+    {% for m in g.metrics %}{% set c = chart(g, m) %}{% set lv = latest(g, m) %}
+      <figure class="xchart">
+        <figcaption><span class="mname">{{ metric_label(m) }}</span> <span class="mval">{{ lv.mean|num if lv else "-" }}</span><span class="small">{% if lv and lv.lo is not none %}<span class="ci">[{{ lv.lo|num }}, {{ lv.hi|num }}]</span>{% endif %}{% if c.baseline is not none %}{% if lv and lv.lo is not none %}; {% endif %}baseline {{ c.baseline|num }}{% endif %}&nbsp;</span></figcaption>
+        {% if c.empty %}<p class="xnone small">No run reported this metric (judge off, or retrieval only).</p>{% else %}
+        <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ metric_label(m) }} for {{ g.engine }} on {{ ds }}, {{ c.shown }} runs oldest to newest">
+          {% for y, label in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="tick" x="{{ c.left - 6 }}" y="{{ y + 4 }}" text-anchor="end">{{ label }}</text>{% endfor %}
+          {% for col in c.columns %}<rect class="col" data-i="{{ col[0] }}" x="{{ col[1] }}" y="{{ c.top - 6 }}" width="{{ col[2] }}" height="{{ c.bottom - c.top + 6 }}"/>{% endfor %}
+          {% for b in c.bands %}<polygon class="band" points="{{ b }}"/>{% endfor %}
+          {% for x, hi, lo in c.whiskers %}<rect class="band" x="{{ x - 5 }}" y="{{ hi }}" width="10" height="{{ [lo - hi, 1]|max }}"/>{% endfor %}
+          {% if c.baseline_y is not none %}<line class="base" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.baseline_y }}" y2="{{ c.baseline_y }}"/>{% endif %}
+          {% for l in c.lines %}<polyline class="mean" points="{{ l }}"/>{% endfor %}
+          {% for d in c.dots %}<a class="pt" href="{{ d.href }}" data-i="{{ d.i }}" aria-label="{{ d.label }}" data-v="{{ d.value }}" data-ci="{{ d.ci }}" data-name="{{ d.name }}" data-date="{{ d.date }}" data-n="{{ d.cases }}" data-m="{{ metric_label(m) }}"><title>{{ d.label }}</title><rect class="hit" x="{{ d.x - 12 }}" y="{{ c.top - 6 }}" width="24" height="{{ c.bottom - c.top + 6 }}"/><circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.5"/></a>{% endfor %}
+          <text class="tick" x="{{ c.left }}" y="{{ c.h - 6 }}">{{ c.x_first }}</text>{% if c.shown > 1 %}<text class="tick" x="{{ c.right }}" y="{{ c.h - 6 }}" text-anchor="end">{{ c.x_last }}</text>{% endif %}
+        </svg>
+        {% if c.shown < c.total %}<p class="small">The newest {{ c.shown }} of {{ c.total }} runs; the table has all of them.</p>{% endif %}
+        {% endif %}
+      </figure>
+    {% endfor %}
+    </div>
+    <details class="xruns"{% if g.points|length <= 8 %} open{% endif %}><summary>{{ g.points|length }} runs, newest first</summary>
+      <div class="scroll-x">{{ runs_table(g) }}</div>
+    </details>
+  </article>
+  {% endfor %}
+  {% set ns = namespace(singles=[]) %}{% for g in groups if g.points|length == 1 %}{% set ns.singles = ns.singles + [g] %}{% endfor %}
+  {% if ns.singles %}
+  <article class="sheet xsingles">
+    <h3>Engines with one named run on {{ ds }}</h3>
+    <p class="small">Nothing to chart yet: a second run under the same engine and dataset starts a history.</p>
+    <div class="scroll-x"><table class="xtable">
+      <thead><tr><th>Engine</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in ns.singles[0].metrics %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for g in ns.singles %}{% set p = g.points[0] %}
+        <tr><td><strong>{{ g.engine }}</strong></td><td><a href="{{ run_href(p) }}">{{ p.experiment }}</a>{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}</td><td class="small nowrap">{{ short_time(p.created) }}</td><td class="num">{{ p.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(p.metrics[m]) }}</td>{% endfor %}</tr>
+      {% endfor %}</tbody>
+    </table></div>
+  </article>
+  {% endif %}
+  </div>
+</section>
+{% endfor %}
+<div class="xtip" role="tooltip" hidden></div>
+{% else %}
+<div class="empty">
+  {% if h.prefix %}<h2>No named runs start with <code>{{ h.prefix }}</code></h2>
+  <p>Name a run after the lab you are working on, then reload this page:</p>
+  <pre><code>slop eval run -x {{ h.prefix }}first-try --note "what this run tries"</code></pre>
+  {% else %}<h2>No named experiments yet</h2>
+  <p>Give a run a name and it shows up here, charted against the runs before it:</p>
+  <pre><code>slop eval run -n 10 -x lab01-baseline --note "stock settings"
+slop eval run -n 10 -x lab01-chunk-800 --note "chunk_size 800"</code></pre>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
