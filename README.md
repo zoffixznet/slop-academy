@@ -482,10 +482,12 @@ on `eval run` and `compare` never change the judge, so every configuration in a 
 graded by the same judge. A judge that fails (bad key, quota, network) does not crash a run: the
 case keeps its answer and deterministic scores, gets a one-line reason in the report under "Judge
 errors", and the CLI prints one line at the end (and exits non-zero only when the judge scored no
-case at all). Baseline numbers depend on the judge, so after switching it, re-record them:
+case at all). Baseline numbers depend on the judge, so after switching it, re-record them
+(until then `--check` skips faithfulness and coverage, noting that the judge differs from the
+baseline's):
 
 ```sh
-make rebaseline                  # chain on the full golden set, then every engine on 40 cases
+make rebaseline                  # chain on the full golden and golden-hard sets, then every engine on 40 cases
 make rebaseline BASELINE_SAMPLE=80
 ```
 

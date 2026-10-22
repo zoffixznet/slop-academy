@@ -50,6 +50,8 @@ LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} |
 COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retries")
 # Only used for a baseline recorded without per-case values and a run without intervals.
 REGRESSION_TOLERANCE = 0.10
+# Scored by the LLM judge, so a baseline recorded under another judge is not comparable.
+JUDGE_METRICS = frozenset({"faithfulness", "coverage"})
 # The baseline stores every per-case value of these so the check can pair them.
 PER_CASE_SCORE_DELTA = 0.25  # a score change at least this large is listed in a diff
 PATH_ROWS = 40  # path changes listed in a markdown diff; the JSON diff has all of them
@@ -298,10 +300,30 @@ def compare_to_baseline(
         return []
     summary = result["summary"]
     run_intervals = summary.get("intervals") or {}
+    # Judge scores are only comparable under the same judge; a different one is a new scale.
+    judge_changed = (
+        base.get("judge_model") is not None
+        and result.get("judge_model") is not None
+        and base["judge_model"] != result["judge_model"]
+    )
     rows = []
     for key, old in sorted(base["metrics"].items()):
         new = summary.get(key)
         if not isinstance(old, (int, float)):
+            continue
+        if judge_changed and key in JUDGE_METRICS:
+            rows.append(
+                {
+                    "metric": key,
+                    "baseline": old,
+                    "run": new,
+                    "delta": None if new is None else round(new - old, 4),
+                    "interval": None,
+                    "n": None,
+                    "verdict": "judge differs from baseline, not compared",
+                    "regressed": False,
+                }
+            )
             continue
         row: dict[str, Any] = {
             "metric": key,

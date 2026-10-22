@@ -656,3 +656,23 @@ def test_baseline_check_uses_the_configured_bootstrap(tmp_path, monkeypatch):
     assert seen == [(50, 7)]
     with pytest.raises(ValueError):
         Settings(bootstrap_resamples=0)
+
+
+def test_judge_metrics_are_not_compared_across_judges(tmp_path):
+    base = {
+        "label": "chain",
+        "dataset": "golden",
+        "chat_model": "m",
+        "judge_model": "ollama:small",
+        "created": "t",
+        "summary": {"cases": 2, "hit@5": 0.9, "coverage": 0.9},
+    }
+    path = update_baseline([base], tmp_path / "b.json")
+    baseline = __import__("json").loads(path.read_text())
+    other = {
+        **base,
+        "judge_model": "google:gemini-2.5-flash",
+        "summary": {"cases": 2, "hit@5": 0.9, "coverage": 0.2},
+    }
+    assert regressions(other, baseline) == []
+    assert regressions({**other, "judge_model": "ollama:small"}, baseline)

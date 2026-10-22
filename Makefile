@@ -108,8 +108,9 @@ clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
 
-rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on the full golden set, then every engine on BASELINE_SAMPLE golden cases and the red team)
+rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on the full golden and golden-hard sets, then every engine on BASELINE_SAMPLE golden cases and the red team)
 	$(SLOP) eval run -e chain --save-baseline -x rebaseline --note "chain, full golden set"
+	$(SLOP) eval run -e chain -d golden-hard --save-baseline -x rebaseline --note "chain, golden-hard"
 	$(SLOP) compare -n $(BASELINE_SAMPLE) --save-baseline -x rebaseline --note "all engines, $(BASELINE_SAMPLE) golden cases + red team"
 
 screenshots: ## Regenerate the README screenshots (headless browser, temporary data dir)
