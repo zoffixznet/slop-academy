@@ -1,0 +1,64 @@
+# Slop Academy with a Qdrant server and Arize Phoenix. Ollama stays on the host.
+#
+#   make docker-up         build the image and start everything (http://127.0.0.1:8420)
+#   make docker-down       stop it (the named volumes keep the index, progress and traces)
+#   docker compose run --rm app corpus fetch      any CLI command, inside the app container
+#
+# Every published port is bound to 127.0.0.1: nothing here has authentication, so none of it
+# should be reachable from the network. Settings come from .env when it exists; the
+# container-specific ones below override it. See docs/deploying.md.
+
+name: slop-academy
+
+services:
+  app:
+    build: .
+    image: slop-academy:local
+    command: ["serve"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SLOP_DATA_DIR: /data
+      SLOP_WEB_HOST: 0.0.0.0
+      SLOP_WEB_PORT: ${SLOP_WEB_PORT:-8420}
+      # Ollama on the host. On Linux it must listen on an address the containers can reach;
+      # see docs/deploying.md, or use docker-compose.host-network.yml instead.
+      SLOP_OLLAMA_BASE_URL: ${SLOP_DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
+      SLOP_QDRANT_URL: http://qdrant:6333
+      SLOP_PHOENIX_URL: http://phoenix:6006
+      SLOP_TRACING: ${SLOP_TRACING:-phoenix}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${SLOP_WEB_PORT:-8420}:${SLOP_WEB_PORT:-8420}"
+    volumes:
+      - slop-data:/data
+    depends_on:
+      - qdrant
+      - phoenix
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.1
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-storage:/qdrant/storage
+    restart: unless-stopped
+
+  phoenix:
+    image: arizephoenix/phoenix:version-20.23.0
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - phoenix-data:/mnt/data
+    restart: unless-stopped
+
+volumes:
+  slop-data:
+  qdrant-storage:
+  phoenix-data:

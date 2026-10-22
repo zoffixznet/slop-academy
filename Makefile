@@ -21,10 +21,14 @@ CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 BASELINE_SAMPLE ?= 40
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
+DOCKER_IMAGE    ?= slop-academy:local
+DOCKER_NETWORK  ?= bridge
+COMPOSE         := docker compose -f docker-compose.yml \
+                   $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
         lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
-        phoenix-up phoenix-down
+        phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -147,3 +151,21 @@ qdrant-up: ## Start a Qdrant server in docker, bound to localhost (then set SLOP
 
 qdrant-down: ## Stop and remove the Qdrant docker container
 	-docker rm -f slop-qdrant
+
+docker-build: ## Build the app image (DOCKER_IMAGE=slop-academy:local); runs the CLI and `slop serve`
+	docker build -t $(DOCKER_IMAGE) .
+
+docker-up: ## Start the app, Qdrant and Phoenix with docker compose on 127.0.0.1 (DOCKER_NETWORK=host on Linux: see docs/deploying.md)
+	$(COMPOSE) up -d --build
+	@echo "Slop Academy: http://127.0.0.1:$(PORT)  Phoenix: http://127.0.0.1:6006"
+	@echo "First run: make docker-ingest$(if $(filter host,$(DOCKER_NETWORK)), DOCKER_NETWORK=host) to fetch the docs and build the index"
+
+docker-ingest: ## Fetch the docs and build the index inside the compose stack (needs Ollama on the host)
+	$(COMPOSE) run --rm app corpus fetch
+	$(COMPOSE) run --rm app ingest
+
+docker-down: ## Stop the compose stack (the named volumes keep the index, progress and traces)
+	$(COMPOSE) down
+
+docker-logs: ## Follow the compose stack's logs
+	$(COMPOSE) logs -f
