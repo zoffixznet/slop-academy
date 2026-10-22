@@ -908,6 +908,15 @@ def report_judge_failures(results: list[dict]) -> None:
     err.print(f"[yellow]warning:[/] {msg}", highlight=False)
 
 
+def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
+    """A judge that scored no case leaves faithfulness and coverage out of the summary, and
+    saving that would replace the baseline entry with one that no longer checks them."""
+    _, fatal = judge_failure_line(results)
+    if fatal:
+        err.print("error: the judge scored no case, so the baseline was not updated")
+        report_judge_failures(results)
+
+
 @eval_app.command(
     "run",
     epilog=examples(
@@ -958,7 +967,13 @@ def eval_run(
     paired 95% interval that excludes zero.
     """
     from .evals.experiments import experiment_record
-    from .evals.report import load_baseline, regressions, summary_table, update_baseline
+    from .evals.report import (
+        baseline_key,
+        load_baseline,
+        regressions,
+        summary_table,
+        update_baseline,
+    )
     from .evals.runner import run_eval, write_run
     from .runtime import build_runtime
 
@@ -984,7 +999,9 @@ def eval_run(
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
-    found = regressions(result, load_baseline()) if check else []
+    baseline = load_baseline() if check else {}
+    unchecked = check and baseline_key(result) not in baseline
+    found = regressions(result, baseline) if check else []
     if as_json:
         print(
             json.dumps(
@@ -1006,10 +1023,17 @@ def eval_run(
         print(f"report: {out / 'report.md'}")
         print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
+        refuse_baseline_from_broken_judge([result])
         err.print(f"baseline updated: {update_baseline([result])}")
     for r in found:
         err.print(f"regression: {r}")
-    if found:
+    if unchecked:
+        err.print(
+            f"error: no baseline entry for {baseline_key(result)}; --check compared nothing",
+            markup=False,
+            highlight=False,
+        )
+    if found or unchecked:
         raise typer.Exit(7)
     report_judge_failures([result])
 
@@ -1194,6 +1218,7 @@ def compare(
     print(f"report: {out / 'compare.md'}")
     print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
+        refuse_baseline_from_broken_judge(results)
         console.print(f"baseline updated: {update_baseline(results)}")
     report_judge_failures(results)
 

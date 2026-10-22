@@ -453,7 +453,11 @@ diffs two ticked runs.
 values, so a metric counts as regressed only when the paired interval on its drop excludes zero
 (an older baseline without per-case values falls back to a fixed 0.10 tolerance). A rise in
 errored cases, or a metric the baseline has that the run could not compute, always fails the
-check. `make rebaseline` re-records the baseline.
+check. So does a run with no baseline entry to compare with: the entry is keyed on the label,
+dataset and case count (`chain/golden/258`), so `-n 5`, `--model`, a non-default `-k` or a
+`--case` subset needs its own entry first (record one with `--save-baseline`). `make
+rebaseline` re-records the baseline, and `--save-baseline` refuses to record a run the judge
+scored no case of.
 
 ## Choosing a judge
 
