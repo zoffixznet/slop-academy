@@ -26,7 +26,7 @@ DOCKER_NETWORK  ?= bridge
 COMPOSE         := docker compose -f docker-compose.yml \
                    $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
-.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
+.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test coverage smoke e2e \
         lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
         phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
 
@@ -93,6 +93,11 @@ setup: install models ## First-time bootstrap: install, models, fetch the docs, 
 
 test: ## Run unit and API tests (no network, no Ollama)
 	$(UV) run pytest -q
+
+coverage: ## Unit-test line coverage per module: terminal table plus HTML under build/coverage/html
+	@mkdir -p build/coverage
+	$(UV) run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=html
+	@echo "HTML report: build/coverage/html/index.html"
 
 smoke: ## CLI end to end against real Ollama on the fixture corpus (temporary data dir)
 	$(UV) run pytest -q -m smoke tests/smoke
