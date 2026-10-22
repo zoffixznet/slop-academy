@@ -23,6 +23,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - [Tracing](#tracing)
 - [Labs](#labs)
 - [Repository operations](#repository-operations)
+- [Containers and CI](#containers-and-ci)
 - [Known limitations](#known-limitations)
 
 ## What is in it
@@ -694,6 +695,9 @@ every target:
 | `make clean` | Caches and build output; never touches the data dir |
 | `make adk-web` | The ADK dev UI on the study workflow, port 8000 |
 | `make qdrant-up` / `make qdrant-down` | A Qdrant server in docker, bound to localhost |
+| `make docker-build` | Builds the app image (`slop-academy:local`): non-root, `slop` as the entry point, `slop serve` by default |
+| `make docker-up` / `make docker-down` | The app, Qdrant and Phoenix with docker compose on 127.0.0.1; `DOCKER_NETWORK=host` for the Linux host-network variant. See [docs/deploying.md](docs/deploying.md) |
+| `make docker-ingest` / `make docker-logs` | Fetch the docs and build the index inside the stack / follow its logs |
 
 Unit tests use fakes for every framework: scripted LangChain chat models, PydanticAI
 `FunctionModel`/`TestModel`, a scripted ADK `BaseLlm`, in-memory Qdrant with hash-based encoders,
@@ -701,6 +705,17 @@ and the fixture corpus in `tests/fixtures/corpus/`. The smoke run asks a questio
 engine and checks the citations, blocks an injection, runs a scripted screener session with
 resume, runs a two-case eval, checks the models are fully on the GPU and inside the budget, and,
 when a Phoenix server is up, sends one traced answer and finds it through Phoenix's API.
+
+## Containers and CI
+
+The app also runs as a container stack: the `slop` image (CLI and web app), a Qdrant server and
+Arize Phoenix, every port published on 127.0.0.1 only, with Ollama staying on the host next to the
+GPU. `make docker-up` starts it (`DOCKER_NETWORK=host` on Linux when Ollama listens on 127.0.0.1),
+`make docker-ingest` builds the index inside it, `docker compose run --rm app <command>` runs any
+CLI command, and `make docker-down` stops it. GitHub Actions (`.github/workflows/ci.yml`) runs lint
+and the unit suite on every push and pull request and checks that the image builds and
+`slop doctor` answers cleanly inside it. See [docs/deploying.md](docs/deploying.md) for the pieces,
+the Ollama networking options and the limits.
 
 ## Known limitations
 

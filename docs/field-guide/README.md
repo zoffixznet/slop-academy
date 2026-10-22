@@ -47,6 +47,9 @@ able to answer about it after reading the page and the code it points at.
   LiteLLM packages, with what to look for and questions to answer after reading.
 - [Concepts map](concepts-map.md): job-description terms mapped to the concept, where it
   lives in this repository, and the lab or reading guide that goes further.
+- [Running in containers, and CI](../deploying.md): the Docker image, the compose stack with
+  Qdrant and Phoenix, how the containers reach Ollama on the host, the GitHub Actions
+  workflow, and what the setup does not do.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe, [`../exercises/`](../exercises/README.md) for debugging exercises that
