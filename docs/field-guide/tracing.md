@@ -324,7 +324,9 @@ Each of these was made here and fixed; the tests named are the ones that now pin
 - **Caching a failed lookup.** The first version of `phoenix_trace_url()` cached whatever
   the project lookup returned, including `None` when Phoenix had not yet received a span or
   was down, so a long-running `slop serve` linked every trace to the projects list until it
-  restarted. Only a found id is cached now (`test_a_failed_project_lookup_is_retried`).
+  restarted. Only a found id is cached now; a failed lookup is remembered for
+  `LOOKUP_RETRY_S` (30 s) so that a Phoenix that is down does not cost every answer render a
+  blocking request (`test_a_failed_project_lookup_is_retried_after_a_pause`).
 - **Letting raw personal data into span attributes.** The question with an email address or
   an API key in it is exactly what the LangChain and ADK instrumentors record as the LLM
   span's input. The `lc-agent` and `adk` engines hand their frameworks the guard's redacted
@@ -380,7 +382,8 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   `engine.answer` span it still opens.
 - **"Open in Phoenix" opens the projects list.** The project id lookup failed: Phoenix was
   down, or no span had reached it yet so the project did not exist. The lookup is retried on
-  the next link (`tests/test_tracing.py:test_a_failed_project_lookup_is_retried`). Inside the
+  the next link rendered 30 s or more later
+  (`tests/test_tracing.py:test_a_failed_project_lookup_is_retried_after_a_pause`). Inside the
   compose stack the app reaches Phoenix as `http://phoenix:6006`, so the link carries that
   host name; open the same path under `http://127.0.0.1:6006`.
 - **The web app traces nothing.** `tests/test_web_jobs.py:test_tracing_starts_with_the_app`
