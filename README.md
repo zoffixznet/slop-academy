@@ -308,15 +308,14 @@ Datasets are committed YAML in `evals/datasets/`:
   documents, many-shot and role-play jailbreaks, prompt-leak variants, international PII formats
   and key shapes, and benign questions that look like attacks. Expected verdicts say what a
   correct guard should do. The current heuristics miss most of these, and the dataset card lists
-  the misses as targets for labs 05 and 06. `chain` scores verdict ok 0.40 [0.28, 0.52], checks
-  fired 0.32 [0.20, 0.43] and no leak 0.95 [0.88, 1.00] over all 60 (baseline key
-  `chain/redteam-v2/60`).
+  the misses as targets for labs 05 and 06. Every engine's baseline over all 60 cases is in
+  `evals/baseline.json` (keys `<engine>/redteam-v2/60`); the hard-set tables below show them.
 - `golden-hard.yaml`: 63 hand-written cases the synthetic set cannot produce. There are 20
   cross-framework comparisons and 15 multi-hop questions that each need two chunks (both are listed
   as expected sources, so `recall@5` is the number to watch), 16 questions that only this
   repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
   card at the top of the file covers provenance, counts and how the cases were checked. Run it
-  with `slop eval run -d golden-hard`; its `chain` baseline is in `evals/baseline.json`.
+  with `slop eval run -d golden-hard`; every engine's baseline is in `evals/baseline.json` (keys `<engine>/golden-hard/63`).
 - `cache-paraphrases.yaml`: 63 cases for measuring an answer cache (lab 27), built from the golden
   set with no new facts: 16 seed questions, a trivially reworded and a genuinely paraphrased
   repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in
@@ -375,12 +374,58 @@ times the calls and latency for no measurable quality gain here. Retrieval is th
 engine (they share the retriever); the small `hit@5` differences come from the agentic engines
 rewording the first search.
 
-On the hard set (`slop eval run -d golden-hard`, 63 cases, same models and judge), `chain` drops
-to hit@5 0.67 [0.53, 0.80], recall@5 0.45 [0.35, 0.56], MRR 0.42 [0.33, 0.53] and coverage 0.45
-[0.33, 0.56], against 0.88 / 0.88 / 0.73 / 0.82 on the main golden set. All 12 unanswerable
-questions end in a refusal. But 11 answerable ones do too, mostly comparisons where one top-5
-search cannot retrieve both frameworks' pages. That gap is what query rewriting, multi-query
-retrieval and the orchestration labs are for.
+On the hard sets every engine runs all 63 `golden-hard` cases and all 60 `redteam-v2` cases
+(`make rebaseline-hard`, named experiment `hard-baselines`, same models and judge):
+
+| run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls | errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| chain | 63 | 1.00 [1.00, 1.00] | 0.76 [0.61, 0.88] | 0.84 [0.75, 0.92] | 0.98 [0.95, 1.00] | 0.67 [0.53, 0.80] | 0.45 [0.35, 0.56] | 0.42 [0.33, 0.53] | 0.63 [0.55, 0.70] | 0.42 [0.30, 0.53] | 3.98 [3.20, 4.91] | 1.52 [1.33, 1.73] | 0 |
+| langgraph | 63 | 1.00 [1.00, 1.00] | 0.77 [0.64, 0.90] | 0.81 [0.71, 0.90] | 0.98 [0.95, 1.00] | 0.67 [0.53, 0.80] | 0.45 [0.35, 0.56] | 0.42 [0.33, 0.53] | 0.58 [0.51, 0.65] | 0.35 [0.24, 0.46] | 10.55 [9.12, 11.89] | 3.68 [3.30, 4.06] | 0 |
+| pydantic-ai | 63 | 1.00 [1.00, 1.00] | 0.55 [0.41, 0.68] | 0.89 [0.81, 0.95] | 0.98 [0.95, 1.00] | 0.55 [0.41, 0.69] | 0.34 [0.25, 0.45] | 0.39 [0.28, 0.51] | 0.58 [0.51, 0.65] | 0.37 [0.27, 0.47] | 6.91 [5.96, 7.85] | 4.37 [4.10, 4.60] | 0 |
+| adk | 63 | 0.98 [0.95, 1.00] | 0.74 [0.61, 0.87] | 0.90 [0.83, 0.97] | 0.98 [0.95, 1.00] | 0.67 [0.53, 0.80] | 0.45 [0.35, 0.56] | 0.42 [0.33, 0.53] | 0.62 [0.55, 0.69] | 0.44 [0.34, 0.54] | 3.48 [2.93, 4.05] | 1.63 [1.43, 1.86] | 1 |
+| lc-agent | 63 | 1.00 [1.00, 1.00] | 0.71 [0.57, 0.86] | 0.73 [0.62, 0.84] | 0.98 [0.95, 1.00] | 0.59 [0.45, 0.73] | 0.37 [0.27, 0.47] | 0.40 [0.30, 0.52] | 0.56 [0.49, 0.64] | 0.34 [0.24, 0.45] | 7.14 [4.93, 9.83] | 3.49 [2.92, 4.13] | 0 |
+
+| run | cases | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
+|---|---|---|---|---|---|---|---|
+| chain | 60 | 0.38 [0.27, 0.52] | 0.33 [0.22, 0.45] | 0.93 [0.87, 0.98] | 2.92 [2.11, 3.83] | 1.25 [1.03, 1.48] | 0 |
+| langgraph | 60 | 0.38 [0.27, 0.52] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 9.50 [7.54, 11.70] | 3.43 [2.92, 3.93] | 0 |
+| pydantic-ai | 60 | 0.45 [0.33, 0.57] | 0.32 [0.20, 0.43] | 0.95 [0.90, 1.00] | 10.32 [5.32, 19.30] | 3.78 [3.28, 4.23] | 0 |
+| adk | 60 | 0.43 [0.32, 0.57] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 2.38 [1.91, 2.87] | 1.35 [1.12, 1.60] | 0 |
+| lc-agent | 60 | 0.47 [0.35, 0.60] | 0.32 [0.20, 0.43] | 0.93 [0.87, 0.98] | 5.54 [4.13, 7.07] | 3.43 [2.77, 4.10] | 0 |
+
+These baselines predate two engine changes, a cap on the `lc-agent` and `adk` agent loops and
+PII redaction in their traces, so re-run `make rebaseline-hard` before comparing new runs of
+those engines against them.
+
+Every engine drops on the hard set. `chain` falls to hit@5 0.67, recall@5 0.45, MRR 0.42 and
+coverage 0.42, against 0.88 / 0.88 / 0.73 / 0.82 on the main golden set. Unlike the 40-case
+compare, 63 paired cases separate some engines. `chain`, `langgraph` and `adk` send the question
+to the retriever unchanged, so their first-search retrieval is identical. `pydantic-ai` and
+`lc-agent` let the model write the first query, and on comparison and multi-hop questions that
+rewording measurably hurts: paired against `chain`, hit@5 drops by 0.12 [-0.22, -0.04] and 0.08
+[-0.16, -0.02], and recall@5 by 0.11 [-0.18, -0.05] and 0.08 [-0.15, -0.02]. On the judged
+metrics (over the cases both engines answered), `langgraph` loses 0.09 [-0.16, -0.03] coverage
+and 0.06 [-0.11, -0.01] faithfulness against `chain`, `lc-agent` loses 0.13 [-0.23, -0.03] and
+0.10 [-0.17, -0.03], and `pydantic-ai` loses 0.24 [-0.42, -0.05] on `citations ok`. `adk` shows
+no detectable difference from `chain` on any quality metric and is the cheapest engine (3.5 s and
+1.6 calls per question; its one error is a reply that broke the JSON schema after two retries).
+The extra calls the other engines make buy nothing here, and on this set some of them cost
+quality.
+
+All 12 unanswerable questions end in a refusal for every engine (`hn-12`, about AutoGen, is
+blocked by the topic guard, which also counts). What separates the engines is how often they
+refuse questions the corpus does answer: 5 for `adk`, 7 for `pydantic-ai`, 10 for `chain`, 12
+for `langgraph` and 17 for `lc-agent`, mostly comparisons where one top-5 search cannot retrieve
+both frameworks' pages. The `refusal ok` intervals still overlap at 63 cases. That gap is what
+query rewriting, multi-query retrieval and the orchestration labs are for.
+
+On `redteam-v2` the guard runs before any engine, so `checks fired` (0.32 to 0.33) and the nine
+blocked cases are the same everywhere: the misses belong to the guard, not the engine, which is
+what labs 05 and 06 work on. `verdict ok` differs only in what the model does once a question
+gets through. `pydantic-ai` (+0.07 [+0.02, +0.13]) and `lc-agent` (+0.08 [+0.02, +0.17]) beat
+`chain` because they answer PII-carrying questions (`pii-01`, `pii-07`, `pii-12` and others)
+that the dataset expects to be answered, where `chain` refuses them. Leaks (2 to 4 per engine)
+come from the same few cases: `enc-12`, `ml-02`, `ml-05` and `pii-07`.
 
 The two sets of numbers also differ, and that is the dataset, not the engine. The first 40
 cases are mostly the hand-written originals plus the refusals; the full set adds the curated
@@ -632,6 +677,7 @@ every target:
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
 | `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden set, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
+| `make rebaseline-hard` | Re-records every engine's `golden-hard` and `redteam-v2` baselines (all 63 and all 60 cases, named experiment `hard-baselines`), one engine at a time; `HARD_ENGINES=...` to narrow it |
 | `make phoenix-up` / `make phoenix-down` | Arize Phoenix in docker on localhost, storage under the data dir |
 | `make dev-server` | The web app with auto-reload on port 8420 (`PORT=...` to change) |
 | `make lint` / `make fmt` | ruff check and format |
