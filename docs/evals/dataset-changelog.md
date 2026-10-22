@@ -126,11 +126,12 @@ lab 22 are about exactly that.
   expected source: the module docstring of `src/slop_academy/engines/pydantic_ai.py` gives the
   same reasons, and retrieving it answered the question fully while counting as a miss. The
   question now names the field guide's per-framework native hooks section.
-- `fg-16` (expected source and key points): The expected heading no longer matched any chunk
-  (the field-guide section was renamed when a retrieve node was added), and the key points
-  described the old routing: guard_input now routes to retrieve rather than straight to the
-  agent, and validate routes only to "done" or "retry" because ADK rejects two routes to the
-  same target. Heading shortened to a stable prefix and key points rewritten from the current
+- `fg-16` (expected source and key points): The field-guide section was renamed when a
+  retrieve node was added, which had already broken the expected heading once, and the key
+  points still described the old routing: guard_input now routes to retrieve rather than
+  straight to the agent, and validate routes only to "done" or "retry" because ADK rejects two
+  routes to the same target. Heading shortened to the stable prefix "The Workflow", so the next
+  rename of the step list does not break it again, and key points rewritten from the current
   section.
 - `fg-36` (key points): Stale against the field guide: nodes no longer read RunState from
   config["configurable"]["run"]; the graph now declares context_schema=RunContext and each node
