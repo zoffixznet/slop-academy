@@ -359,4 +359,5 @@ details.case[open] summary { margin-bottom: .6rem; }
 .xtip .xtip-ci { font-family: var(--mono); color: var(--marker); }
 @media (max-width: 720px) {
   .xkey .sep { margin-left: 0; width: 100%; }
+  .xchart figcaption .small { text-align: left; }
 }

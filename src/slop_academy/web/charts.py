@@ -15,7 +15,7 @@ from typing import Any
 
 from ..evals.history import Group, Point
 
-W, H = 260, 132
+W, H = 260, 156
 LEFT, RIGHT, TOP, BOTTOM = 30, 10, 12, 24
 MAX_POINTS = 60  # the newest runs drawn per chart; the table lists every run
 

@@ -273,7 +273,10 @@ function initExperiments() {
     const w = tip.offsetWidth;
     const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), document.documentElement.clientWidth - w - 8);
     tip.style.left = `${left + window.scrollX}px`;
-    tip.style.top = `${r.top + window.scrollY - tip.offsetHeight - 10}px`;
+    // Below the point, clear of the chart's caption; above it when the window ends first.
+    const below = r.bottom + 12;
+    const top = below + tip.offsetHeight > document.documentElement.clientHeight ? r.top - tip.offsetHeight - 12 : below;
+    tip.style.top = `${top + window.scrollY}px`;
   };
   for (const group of $$(".xgroup")) {
     for (const chart of $$(".xchart svg", group)) {
