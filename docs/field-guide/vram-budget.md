@@ -62,7 +62,10 @@ this same check before any command that's about to load a model (`ask`, `study`,
 
 - **Model choice and quantization.** `ollama/slop-qwen3-4b-instruct.Modelfile` pins a
   non-thinking, already-quantized (Q4_K_M) instruct model rather than a larger thinking
-  model, specifically because it fits the budget without any offload.
+  model, specifically because it fits the budget without any offload. The derived tag name
+  hides the Qwen family from PydanticAI, which picks a model profile by name prefix, so the app
+  passes the base model's profile explicitly (`DERIVED_TAG_BASES` in `src/slop_academy/llm.py`,
+  explained in `ollama/README.md`).
 - **`num_ctx`.** Set once, in the Modelfile (`PARAMETER num_ctx 8192` for chat,
   `PARAMETER num_ctx 2048` for the embedding and guard models), so the KV-cache footprint is
   predictable and identical on every API path (native `/api/chat`/`/api/embed` and the

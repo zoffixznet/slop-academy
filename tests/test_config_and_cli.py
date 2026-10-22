@@ -304,3 +304,35 @@ def test_pydantic_ai_ollama_path_makes_no_transport_retries():
 
     model = pydantic_ai_model(ModelSpec("ollama:m"), Settings())
     assert model.client.max_retries == 0
+
+
+@pytest.mark.parametrize("device", ["auto", "cpu"])
+def test_pydantic_ai_ollama_path_profiles_a_derived_tag_as_its_base_model(device):
+    from pydantic_ai.models.ollama import OllamaModel
+    from pydantic_ai.profiles import InlineDefsJsonSchemaTransformer
+
+    from slop_academy.llm import pydantic_ai_model
+
+    s = Settings(chat_model="ollama:slop-qwen3-4b-instruct", ollama_device=device)
+    model = pydantic_ai_model(s.chat, s)
+    assert model.model_name.startswith("slop-qwen3-4b-instruct")
+    base = OllamaModel("qwen3:4b-instruct", provider=model.provider)
+    assert model.profile == base.profile
+    # the Qwen family profile, with the Ollama overrides on top
+    assert model.profile["json_schema_transformer"] is InlineDefsJsonSchemaTransformer
+    assert model.profile["ignore_streamed_leading_whitespace"]
+    assert model.profile["supports_json_schema_output"]
+
+
+def test_derived_tag_bases_match_the_modelfiles():
+    from slop_academy.config import checkout_root
+    from slop_academy.llm import DERIVED_TAG_BASES, profile_model_name
+
+    root = checkout_root()
+    assert root is not None
+    froms = {}
+    for f in sorted((root / "ollama").glob("*.Modelfile")):
+        line = next(ln for ln in f.read_text().splitlines() if ln.startswith("FROM "))
+        froms[f.name.removesuffix(".Modelfile")] = line.split()[1]
+    assert froms == DERIVED_TAG_BASES
+    assert profile_model_name("qwen3:8b") == "qwen3:8b"

@@ -15,7 +15,7 @@ import os
 from collections.abc import Iterator
 from typing import Any
 
-from .config import ModelSpec, Settings
+from .config import ModelSpec, Settings, cpu_base
 from .errors import (
     ConfigError,
     LLMTimeout,
@@ -76,6 +76,23 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
 
 # --- PydanticAI --------------------------------------------------------------------
 
+# The base model behind each derived tag in ollama/*.Modelfile (their FROM lines; a test keeps
+# the two in step). PydanticAI's Ollama provider picks a model profile from the name's prefix
+# ("qwen", "llama", ...), so a derived tag such as `slop-qwen3-4b-instruct` would otherwise get
+# no family profile at all.
+DERIVED_TAG_BASES: dict[str, str] = {
+    "slop-qwen3-4b-instruct": "qwen3:4b-instruct",
+    "slop-nomic-embed-text": "nomic-embed-text",
+    "slop-llama-guard3": "llama-guard3:1b",
+}
+
+
+def profile_model_name(tag: str) -> str:
+    """The name PydanticAI should pick a model profile for: the base model of a derived tag
+    (its CPU variant included), otherwise the tag itself."""
+    name = cpu_base(tag).split(":")[0]
+    return DERIVED_TAG_BASES.get(name, tag)
+
 
 def pydantic_ai_model(spec: ModelSpec, settings: Settings):
     if spec.provider == "ollama":
@@ -113,8 +130,12 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
             timeout=settings.llm_timeout_s,
             openai_reasoning_effort="none",
         )
+        tag = settings.ollama_tag(spec.name)
         return OllamaModel(
-            settings.ollama_tag(spec.name), provider=provider, settings=model_settings
+            tag,
+            provider=provider,
+            profile=provider.model_profile(profile_model_name(tag)),
+            settings=model_settings,
         )
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
