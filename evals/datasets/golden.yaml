@@ -3665,8 +3665,8 @@ cases:
     PIIMiddleware for email and credit-card redaction on input.
 - id: fg-11
   topic: guardrails
-  question: Why does Slop Academy's pydantic-ai engine run its input guard before agent.run() instead of inside
-    a PydanticAI hook?
+  question: According to the guardrails field guide's section on per-framework native hooks, why does Slop Academy's
+    pydantic-ai engine run its input guard before agent.run() instead of inside a PydanticAI hook?
   expected_sources:
   - source: field-guide
     path: guardrails-and-safety.md

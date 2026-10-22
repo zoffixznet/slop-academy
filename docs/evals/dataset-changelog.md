@@ -40,7 +40,7 @@ What turned up, by kind:
   grader that follows the key points penalises a correct, focused answer for leaving out an
   unrelated detail.
 - **Ambiguous expected sources and multi-answer questions** (pai-30, adk-45, adk-55, lg-14,
-  pai-26, pai-50): a second page answers the question just as well, or documents a different
+  pai-26, pai-50, fg-11): a second page answers the question just as well, or documents a different
   but equally valid way to do it. Retrieving that page counted as a miss. The question now
   names the page or the route the case was written from.
 - **Vague question** (adk-03).
@@ -100,11 +100,14 @@ of the cases below.
   answers the generic question just as fully (same InvocationContext, results passed through
   output_key), but only the custom-agents overview counted as a hit. The question now names the
   custom-agents guide's orchestrator overview it was written from.
-- `fg-11` (key points): Stale against the field guide: the cited section now says running the
-  guard before agent.run() is a choice, not a limitation (a capability's wrap_run could skip the
-  run and before_model_request could rewrite the messages), so the first two key points, which
-  said the hooks cannot change what is sent, were wrong. The output-validator point answered a
-  different question and was dropped.
+- `fg-11` (question and key points): Stale against the field guide: the cited section now says
+  running the guard before agent.run() is a choice, not a limitation (a capability's wrap_run
+  could skip the run and before_model_request could rewrite the messages), so the first two key
+  points, which said the hooks cannot change what is sent, were wrong. The output-validator
+  point answered a different question and was dropped. The re-run also showed an ambiguous
+  expected source: the module docstring of `src/slop_academy/engines/pydantic_ai.py` gives the
+  same reasons, and retrieving it answered the question fully while counting as a miss. The
+  question now names the field guide's per-framework native hooks section.
 - `fg-16` (expected source and key points): The expected heading no longer matched any chunk
   (the field-guide section was renamed when a retrieve node was added), and the key points
   described the old routing: guard_input now routes to retrieve rather than straight to the
