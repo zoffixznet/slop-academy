@@ -40,6 +40,11 @@ For review practice, the [code-review exercises](../exercises/review/README.md) 
 requests against this code. Each has two or three planted problems that its own tests do not
 catch.
 
+For design practice, the [system-design exercises](../exercises/design/README.md) are six
+constrained prompts in the style of a design interview (a RAG service for a team, evals as a
+CI gate, a guardrail layer, multi-tenant vector storage, a framework choice, serving on a fixed
+GPU), each grounded in this code and each with a worked solution note.
+
 If you are not sure which lab to start with, the [failure-modes catalogue](../field-guide/failure-modes.md)
 lists what actually goes wrong in the recorded eval and red-team runs, how often, and which
 lab works on each failure.

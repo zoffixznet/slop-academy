@@ -70,7 +70,9 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe, [`../exercises/`](../exercises/README.md) for debugging exercises that
-break them in realistic ways, and [`../exercises/review/`](../exercises/review/README.md) for
-pull requests to review before they break anything.
+break them in realistic ways, [`../exercises/review/`](../exercises/review/README.md) for
+pull requests to review before they break anything, and
+[`../exercises/design/`](../exercises/design/README.md) for system-design exercises that start
+from a blank page and a set of constraints.
 
 For an order to read all of this in, see the [four-week study plan](../study-plan.md).

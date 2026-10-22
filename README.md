@@ -65,12 +65,13 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - **Tracing** (`src/slop_academy/tracing.py`): OpenTelemetry spans for every engine run, retrieval,
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
   (`make phoenix-up`).
-- **Field guide, labs and debugging exercises** (`docs/`): how each technology works and where
-  this repo uses it, hands-on exercises with an eval command to measure the result, eight bug
-  hunts that start from a user's report of a realistic defect, and six pull requests to review,
-  each with planted problems. The [failure-modes catalogue](docs/field-guide/failure-modes.md)
-  lists what actually went wrong in the recorded eval and red-team runs, how often, and which
-  lab works on each.
+- **Field guide, labs and exercises** (`docs/`): how each technology works and where this repo uses
+  it, hands-on exercises with an eval command to measure the result, eight bug hunts that start
+  from a user's report of a realistic defect, six pull requests to review, each with planted
+  problems, and six system-design exercises in the style of a design interview, each with a worked
+  solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
+  actually went wrong in the recorded eval and red-team runs, how often, and which lab works on
+  each.
 
 ## Quick start
 
@@ -710,6 +711,16 @@ to the wrong advice, concurrent eval cases that break the VRAM budget, and a hos
 off by default. Apply one on a throwaway branch
 (`git apply --index scripts/exercises/review/NN-<slug>.diff`), fill in the reviewer worksheet,
 then compare your review with the solution note.
+
+`docs/exercises/design/` has six system-design exercises in the style of a design interview, each
+grounded in this repository: a RAG service for a 50-person team, evals as a CI gate, a guardrail
+layer for a customer-facing agent, multi-tenant vector storage, an agent platform choice across the
+four frameworks, and cost-bounded serving on a fixed GPU. Each gives a prompt with explicit
+constraints (traffic, a latency budget, a VRAM or cost ceiling, a compliance need), what a good
+answer must cover, the trade-offs a strong candidate names, and how this repository's own design
+relates, with pointers into the code; a separate solution note has one worked design with the
+arithmetic, its alternatives, and the questions an interviewer pushes on. Write your design first,
+then compare.
 
 ## Repository operations
 
