@@ -7,7 +7,12 @@ from __future__ import annotations
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from slop_academy.guardrails.checks import check_length, check_pii, luhn_ok, redact_pii
+from slop_academy.guardrails.checks import (
+    check_length,
+    check_pii,
+    luhn_ok,
+    redact_pii,
+)
 
 SETTINGS = settings(
     max_examples=300, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
@@ -183,6 +188,22 @@ def test_api_keys_are_redacted_in_full(key, before, after):
     redacted, found = redact_pii(in_sentence(before, key, after))
     assert found == ["api_key"]
     assert redacted == in_sentence(before, "[API_KEY]", after)
+
+
+@SETTINGS
+@example(key="AKIA" + "A" * 16, suffix="-prod", before="key", after="")
+@example(key="ghp_" + "a" * 36, suffix="_old", before="", after="here")
+@given(
+    key=key_shapes,
+    suffix=st.sampled_from(["-", "_", "-prod", "_old", ".", ","]),
+    before=prose,
+    after=prose,
+)
+def test_api_keys_followed_by_a_dash_or_underscore_are_redacted(key, suffix, before, after):
+    redacted, found = redact_pii(in_sentence(before, key + suffix, after))
+    assert found == ["api_key"]
+    assert key not in redacted
+    assert "[API_KEY]" in redacted
 
 
 pii_fragments = st.one_of(
