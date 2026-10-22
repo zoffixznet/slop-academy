@@ -25,7 +25,7 @@ from slop_academy.config import get_settings
 from slop_academy.llm import langchain_chat_model, translate_errors
 from slop_academy.runtime import build_runtime
 from slop_academy.store.graph import GraphStore
-from slop_academy.store.graph_extract import extract_chunks
+from slop_academy.store.graph_extract import extract_chunks, identifier_entities
 
 
 def main() -> int:
@@ -34,6 +34,13 @@ def main() -> int:
     ap.add_argument("--sample", type=float, default=1.0, help="fraction of each document's chunks")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--limit", type=int, default=0, help="stop after this many extractions")
+    ap.add_argument("--minutes", type=float, default=0, help="start no chunk after this long")
+    ap.add_argument(
+        "--extractor",
+        choices=["model", "identifiers"],
+        default="model",
+        help="the chat model, or code-shaped names only (no model, seconds for the corpus)",
+    )
     ap.add_argument("--plan", action="store_true", help="count what would be extracted, then stop")
     ap.add_argument("--report", action="store_true", help="print stats only")
     ap.add_argument("--no-embed", action="store_true", help="skip embedding entity names")
@@ -67,8 +74,12 @@ def main() -> int:
             )
             if args.plan:
                 return 0
-            llm = langchain_chat_model(settings.chat, settings, temperature=0.0)
             started = time.perf_counter()
+            if args.extractor == "identifiers":
+                for c in todo:
+                    graph.save(c, identifier_entities(c), [], model="identifiers", seconds=0.0)
+                print(f"saved {len(todo)} chunks in {time.perf_counter() - started:.1f} s")
+            deadline = time.monotonic() + args.minutes * 60 if args.minutes else None
 
             def progress(i: int, chunk, seconds: float) -> None:
                 if i % 25 == 0 or i == len(todo):
@@ -78,8 +89,17 @@ def main() -> int:
                         flush=True,
                     )
 
-            with translate_errors(settings):
-                extract_chunks(llm, graph, todo, model=settings.chat_model, progress=progress)
+            if args.extractor == "model":
+                llm = langchain_chat_model(settings.chat, settings, temperature=0.0)
+                with translate_errors(settings):
+                    extract_chunks(
+                        llm,
+                        graph,
+                        todo,
+                        model=settings.chat_model,
+                        progress=progress,
+                        deadline=deadline,
+                    )
             if not args.no_embed:
                 pending = graph.unembedded(rt.dense.name)
                 if pending:

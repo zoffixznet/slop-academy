@@ -16,7 +16,12 @@ from slop_academy.store.graph import (
     normalize,
     query_identifiers,
 )
-from slop_academy.store.graph_extract import Extraction, clean, extract_chunks
+from slop_academy.store.graph_extract import (
+    Extraction,
+    clean,
+    extract_chunks,
+    identifier_entities,
+)
 
 
 def by_heading(rt, heading):
@@ -257,3 +262,28 @@ def test_the_setting_wires_the_expander(tmp_path, graph):
     wired = rt(expander="graph", graph_db=graph.path).retriever.expander
     assert isinstance(wired, GraphExpander) and wired.graph.path == graph.path
     assert "expander" in SETTING_KEYS
+
+
+def test_identifier_entities_types_names_by_shape(chunks):
+    from slop_academy.schemas import Chunk
+
+    c = Chunk(
+        id="x",
+        source="s",
+        path="p.md",
+        text="Set `OLLAMA_KEEP_ALIVE`, call `interrupt()` or langgraph.types.interrupt, "
+        "build a StateGraph with thread_id; run `uv run slop eval run --case x`. A b.",
+    )
+    assert identifier_entities(c) == [
+        ("OLLAMA_KEEP_ALIVE", "setting"),
+        ("interrupt()", "function"),
+        ("StateGraph", "class"),
+        ("thread_id", "function"),
+    ]
+
+
+def test_extraction_stops_at_the_deadline(tmp_path, chunks):
+    model = FakeStructuredChat(responses=[])
+    g = GraphStore(tmp_path / "g.sqlite")
+    assert extract_chunks(model, g, [chunks["hitl"]], model="m", deadline=0.0) == 0
+    assert g.extracted() == {}

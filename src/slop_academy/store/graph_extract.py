@@ -8,6 +8,7 @@ among the chunk's own entities are dropped in `clean()`.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable, Iterable
 from typing import Literal
@@ -113,12 +114,16 @@ def extract_chunks(
     model: str,
     retries: int = 1,
     progress: Callable[[int, Chunk, float], None] | None = None,
+    deadline: float | None = None,
 ) -> int:
     """Extract each chunk and save it, one transaction per chunk so an interrupted run keeps
-    what it did. `llm` is a LangChain chat model. Returns how many chunks were processed."""
+    what it did. `llm` is a LangChain chat model. No chunk is started after `deadline` (a
+    `time.monotonic()` value). Returns how many chunks were processed."""
     structured = llm.with_structured_output(Extraction, method="json_schema", include_raw=True)
     done = 0
     for chunk in chunks:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         started = time.perf_counter()
         parsed: Extraction | None = None
         error = None
@@ -142,3 +147,42 @@ def extract_chunks(
         if progress:
             progress(done, chunk, seconds)
     return done
+
+
+# --- the free baseline: code-shaped names only, no model ------------------------------------
+
+_CODE_NAME = re.compile(
+    r"`([^`\n]{2,60})`"  # backticked spans
+    r"|\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\b"  # dotted paths
+    r"|\b([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)\b"  # CamelCase
+    r"|\b([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+)\b"  # snake_case and UPPER_SNAKE
+)
+MAX_NAMES = 30
+
+
+def identifier_entities(chunk: Chunk) -> list[tuple[str, str]]:
+    """The code-shaped names in a chunk, typed by their shape: what a regular expression can
+    find without a model. No relations: chunks are linked only by the names they share."""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for m in _CODE_NAME.finditer(chunk.text):
+        raw = next(g for g in m.groups() if g).strip()
+        if raw.count(" ") > 2:
+            continue  # a backticked command line or code fragment, not a name
+        key = normalize(raw)
+        if len(key) < 3 or key in seen:
+            continue
+        seen.add(key)
+        bare = re.sub(r"\(.*", "", raw)
+        if bare.isupper() and "_" in bare:
+            kind = "setting"
+        elif bare[:1].isupper() and "_" not in bare and " " not in bare:
+            kind = "class"
+        elif "(" in raw or "." in bare or "_" in bare:
+            kind = "function"
+        else:
+            kind = "concept"
+        out.append((raw, kind))
+        if len(out) >= MAX_NAMES:
+            break
+    return out
