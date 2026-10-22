@@ -241,3 +241,15 @@ def test_workflow_runs_standalone_as_under_adk_web(runtime):
     asyncio.run(eng._drive(Q))
     assert eng.final is not None and eng.final.status == "answered"
     assert eng.final.question == Q
+
+
+def test_looping_model_is_stopped_by_the_call_limit(runtime):
+    c = top_chunk(runtime)
+    # A model that never stops searching: far more search turns than the limit allows.
+    script = [fc("search_docs", {"query": f"interrupt {i}"}) for i in range(40)]
+    script.append(text(json.dumps(answer_json(c))))
+    model = ScriptedAdkModel(model="fake-adk", script=script)
+    result = build_engine("adk", runtime, model=model).answer(Q)
+    assert result.status == "error"
+    assert "usage limit exceeded" in (result.error or "")
+    assert model.calls <= 12

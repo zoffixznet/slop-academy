@@ -11,7 +11,14 @@ from __future__ import annotations
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, PIIMiddleware, hook_config
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    PIIMiddleware,
+    ToolCallLimitMiddleware,
+    hook_config,
+)
+from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
@@ -33,6 +40,13 @@ FINAL_STEP_HINT = (
     "MUST call the Answer tool exactly once with your final structured answer instead "
     "of replying in plain text."
 )
+
+# Same budget as the pydantic-ai engine's UsageLimits, per agent invocation. create_agent
+# compiles its graph with a recursion limit of 9,999, so without these a small model stuck
+# calling search_docs would run for thousands of rounds before anything stopped it. Past
+# the tool limit the tool answers with an error message; past the model limit the run fails.
+_REQUEST_LIMIT = 12
+_TOOL_CALLS_LIMIT = 6
 
 
 def _merge_retrieved(
@@ -150,6 +164,8 @@ class LCAgentEngine(Engine):
                 PIIMiddleware("email", strategy="redact", apply_to_input=True),
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,
+                ToolCallLimitMiddleware(tool_name="search_docs", run_limit=_TOOL_CALLS_LIMIT),
+                ModelCallLimitMiddleware(run_limit=_REQUEST_LIMIT, exit_behavior="error"),
             ],
             response_format=self.response_format(),
         )
@@ -200,7 +216,10 @@ class LCAgentEngine(Engine):
             for attempt in range(self.settings.output_retries + 1):
                 if attempt:
                     run.usage.retries += 1
-                result = agent.invoke({"messages": messages})
+                try:
+                    result = agent.invoke({"messages": messages})
+                except ModelCallLimitExceededError as exc:
+                    return run.failed(f"usage limit exceeded: {exc}")
                 if guard.blocked_message is not None:
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")

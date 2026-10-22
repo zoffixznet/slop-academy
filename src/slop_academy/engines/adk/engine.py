@@ -11,6 +11,8 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from google.adk import Runner
+from google.adk.agents.invocation_context import LlmCallsLimitExceededError
+from google.adk.agents.run_config import RunConfig
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
@@ -24,6 +26,10 @@ if TYPE_CHECKING:
     from ...runtime import Runtime
 
 APP_NAME = "slop_academy"
+
+# Same request budget as the pydantic-ai engine's UsageLimits. ADK's own default allows 500
+# model calls per run, which at local-model speeds looks like a hang, not a failure.
+_REQUEST_LIMIT = 12
 
 
 class ADKEngine(Engine):
@@ -64,7 +70,10 @@ class ADKEngine(Engine):
             quiet_litellm()
 
         with translate_errors(self.settings):
-            asyncio.run(self._drive(question))
+            try:
+                asyncio.run(self._drive(question))
+            except LlmCallsLimitExceededError as exc:
+                self.final = self.run.failed(f"usage limit exceeded: {exc}")
 
         if self.final is None:
             raise RuntimeError("adk workflow finished without producing a result")
@@ -74,6 +83,9 @@ class ADKEngine(Engine):
         session = await self.session_service.create_session(app_name=APP_NAME, user_id="study")
         message = types.Content(role="user", parts=[types.Part(text=question)])
         async for _event in self.runner.run_async(
-            user_id="study", session_id=session.id, new_message=message
+            user_id="study",
+            session_id=session.id,
+            new_message=message,
+            run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT),
         ):
             pass  # the run's outcome is collected on self.final by the workflow's own nodes
