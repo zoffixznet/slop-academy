@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from qdrant_client import models
 
 from . import tracing
-from .citations import citation_problems, normalise_text
+from .citations import citation_problems, normalise_quote, normalise_text
 from .config import Settings
 from .corpus.chunk import chunk_document, chunk_id
 from .corpus.load import Document, load_document, source_root
@@ -476,7 +476,7 @@ def quote_lines(chunk: Chunk, quote: str, file_lines: list[str] | None) -> tuple
     None when the chunk has no lines, the quote is not in it, or the file has changed."""
     if chunk.line_start is None or not file_lines or not quote.strip():
         return None
-    q = normalise_text(quote.strip().strip('"').strip("'").rstrip("."))
+    q = normalise_quote(quote)
     if not q:
         return None
     text_lines = chunk.text.split("\n")

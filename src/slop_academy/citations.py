@@ -66,8 +66,15 @@ def citation_issues(answer: Answer, retrieved: list[RetrievedChunk]) -> list[Cit
     return issues
 
 
+def normalise_quote(quote: str) -> str:
+    """`normalise_text` of a quote without the quotation marks and final period a model wraps
+    it in. Normalising first means typographic marks (“...”, ‘...’) are dropped too."""
+    q = normalise_text(quote).strip(" \"'").rstrip(".")
+    return q.strip(" \"'")
+
+
 def quote_in_chunk(quote: str, chunk_text: str) -> bool:
-    q = normalise_text(quote.strip().strip('"').strip("'").rstrip("."))
+    q = normalise_quote(quote)
     return not q or q in normalise_text(chunk_text)
 
 
