@@ -180,7 +180,8 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
     """The 2.x graph: guard input, route, retrieve, run the agent, validate, retry or finalize."""
 
     def guard_input(ctx: Context, node_input: str) -> Event:
-        engine.begin(node_input)
+        if not engine.answering:  # driven directly (adk web): this is where the run begins
+            engine.begin(node_input)
         run = engine.run
         decision = run.guard_input()
         engine.input_guard_ran = True  # before_model_callback must not check it a second time

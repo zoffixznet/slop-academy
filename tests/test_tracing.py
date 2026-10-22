@@ -233,3 +233,16 @@ def test_litellm_spans_do_not_repeat_the_token_counts(exporter):
     assert inner.attributes["llm.model_name"] == "m"
     assert not [k for k in inner.attributes if k.startswith("llm.token_count.")]
     assert outer.attributes["llm.token_count.total"] == 15
+
+
+@pytest.mark.parametrize("engine_name", ["lc-agent", "adk"])
+def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_name):
+    email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
+    question = f"{Q} Reply to {email}, my key is {key}"
+    result = build_engine(engine_name, runtime, model=fake_for(engine_name, runtime)).answer(
+        question
+    )
+    assert any(v.check == "pii" and v.status == "warn" for v in result.verdicts)
+    for s in exporter.get_finished_spans():
+        for value in (s.attributes or {}).values():
+            assert email not in str(value) and key not in str(value), s.name

@@ -209,7 +209,10 @@ class LCAgentEngine(Engine):
         guard = GuardrailMiddleware(run, self.rt.guardrails)
         agent = self._build_agent(run, guard)
 
-        messages: list[BaseMessage] = [HumanMessage(content=question)]
+        # The agent's input is recorded on the trace spans before any middleware runs, so it
+        # gets the PII-redacted text (the same text the input guard settles on); the guard in
+        # before_agent still checks the original question.
+        messages: list[BaseMessage] = [HumanMessage(content=checks.redact_pii(question)[0])]
         structured: Answer | None = None
         problems: list[str] = []
         with translate_errors(self.settings):
