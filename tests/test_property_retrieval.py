@@ -163,6 +163,14 @@ def test_rrf_orders_by_score_then_id(rs, k):
 
 
 @SETTINGS
+@given(rs=rankings, data=st.data())
+def test_rrf_ignores_the_order_of_the_rankings(rs, data):
+    names = list(rs)
+    shuffled = data.draw(st.permutations(names))
+    assert rrf_fuse({n: rs[n] for n in shuffled}) == rrf_fuse(rs)
+
+
+@SETTINGS
 @given(ranking=st.lists(doc_ids, unique=True, max_size=12), k=st.integers(1, 100))
 def test_rrf_of_one_ranking_keeps_its_order(ranking, k):
     assert [d for d, _ in rrf_fuse({"only": ranking}, k=k)] == ranking
@@ -208,3 +216,18 @@ def test_rrf_default_constant():
     assert RRF_K == 60
     assert rrf_fuse({"a": ["x"]}) == [("x", 1.0 / 61)]
 
+
+@SETTINGS
+@given(rs=rankings)
+def test_rrf_documents_with_the_same_ranks_tie_exactly(rs):
+    # Two documents ranked at the same positions, in whichever lists, have the same score to
+    # the last bit, so the documented id tie-break decides their order rather than the order
+    # the floating-point terms happened to be added in.
+    ranks: dict[str, list[int]] = {}
+    for ranking in rs.values():
+        for i, doc in enumerate(ranking, start=1):
+            ranks.setdefault(doc, []).append(i)
+    scores = dict(rrf_fuse(rs))
+    for a, b in itertools.combinations(ranks, 2):
+        if sorted(ranks[a]) == sorted(ranks[b]):
+            assert scores[a] == scores[b]
