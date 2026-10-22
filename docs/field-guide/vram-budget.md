@@ -115,8 +115,8 @@ this same check before any command that's about to load a model (`ask`, `study`,
 
 ## Measuring the trade-off: a worked example
 
-Numbers below come from one comparison run on a 12 GB card shared with a speech-to-text
-application holding about 4 GB, budgeted at 5 GB for everything this project loads. Re-run
+The numbers below are one example comparison against a 5 GB budget for everything this
+project loads. Re-run
 `slop vram` and your own throughput measurement on your own hardware before trusting any of
 these; they illustrate the shape of the trade-off, not a portable benchmark.
 
