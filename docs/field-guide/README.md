@@ -9,10 +9,13 @@ If you have not used the tools yet, start with [../first-hour.md](../first-hour.
 walkthrough of the CLI and the web app that ends with your first measured lab result.
 
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
-  retrieval, Qdrant embedded vs. server, reciprocal rank fusion.
-- [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware.
+  retrieval, Qdrant embedded vs. server, reciprocal rank fusion, the retrieval mistakes made
+  here, and how to read `slop search`, the retrieval span and the retrieval-only eval.
+- [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware, the agent-loop and
+  output-mode mistakes made here, and what a cloud provider changes.
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
-  `interrupt()`-based, checkpointed session graph.
+  `interrupt()`-based, checkpointed session graph; replay, thread-id and checkpointer mistakes,
+  and the checkpointer as the scaling decision.
 - [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
 - [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
   runtime.
@@ -22,7 +25,8 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
 - [Design rationale](../design-rationale.md): why each major part of the project is built the
   way it is, with the alternatives, the trade-off and the code that shows it.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
-  a model, and why that alone is never enough.
+  a model, why that alone is never enough, the output modes that failed on a local model, and
+  the verdicts and eval columns that show it.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
   to read a report, and how to calibrate one.
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
