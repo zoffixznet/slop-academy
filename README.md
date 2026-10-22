@@ -524,6 +524,13 @@ screener graph, span by span from a captured trace: what each node or hook did, 
 model saw, tool calls, retries and guard verdicts, where the time went, and what to change.
 `scripts/capture_trace.py` prints the same span tree for any question without a collector.
 
+`docs/field-guide/framework-comparison.md` lines LangChain, LangGraph, PydanticAI and Google ADK
+up feature by feature as this repository uses them (state, human-in-the-loop, streaming,
+structured output, tools, retries, memory, tracing, evals, fakes, deployment, guardrail hooks,
+failure modes), each cell pointing at the file and symbol that shows it. `docs/study-plan.md` is
+a four-week plan through the field guide, reading guides, walkthroughs, all labs and the
+screener, in the Curriculum screen's order, with a checklist per week.
+
 `docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
 read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
 with your status on each lab and the eval runs you named after it

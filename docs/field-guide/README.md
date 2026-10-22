@@ -13,6 +13,9 @@ able to answer about it after reading the page and the code it points at.
 - [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
 - [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
   runtime.
+- [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
+  Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
+  deployment and what each does when the model misbehaves, every cell pointing at the code.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
   a model, and why that alone is never enough.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
@@ -40,3 +43,5 @@ able to answer about it after reading the page and the code it points at.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe.
+
+For an order to read all of this in, see the [four-week study plan](../study-plan.md).

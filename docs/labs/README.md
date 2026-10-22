@@ -14,6 +14,9 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 [concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
 term.
 
+The [four-week study plan](../study-plan.md) puts every lab in the Curriculum screen's order next
+to the reading and screener sessions that go with it, with a checklist per week.
+
 [curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
 and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
 in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and
