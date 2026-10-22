@@ -69,7 +69,7 @@ records = st.fixed_dictionaries(
 )
 
 
-@pytest.fixture(params=["outside", "root"])
+@pytest.fixture(params=["outside", "root", "subdir"])
 def cwd(request, monkeypatch, tmp_path):
     """Run from outside any checkout, from the checkout root, and from a directory inside it."""
     root = checkout_root()
