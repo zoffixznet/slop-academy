@@ -706,6 +706,17 @@ engine and checks the citations, blocks an injection, runs a scripted screener s
 resume, runs a two-case eval, checks the models are fully on the GPU and inside the budget, and,
 when a Phoenix server is up, sends one traced answer and finds it through Phoenix's API.
 
+Property-based tests (Hypothesis, `tests/test_property_*.py`) run as part of `make test`. They
+generate inputs to check invariants rather than single examples: the chunker loses no substantial
+text, keeps chunks under the size limit, and keeps heading metadata, line ranges and ids stable; a
+quote copied from a chunk is found whatever happened to its case, spacing or quotation marks, and a
+quote the chunk does not contain is never accepted; generated emails, phone numbers, Luhn-valid
+cards and API keys are redacted wherever they sit in a sentence, and redacting twice changes
+nothing; hit@k, recall@k and MRR match brute-force definitions; reciprocal rank fusion follows its
+formula and breaks ties by id; bootstrap intervals are reproducible under a seed and reach about
+95% coverage on known distributions; the VRAM estimate grows with context length and layer count;
+experiment records read back exactly as they were written.
+
 ## Containers and CI
 
 The app also runs as a container stack: the `slop` image (CLI and web app), a Qdrant server and
@@ -744,3 +755,7 @@ the Ollama networking options and the limits.
 - Code chunks from the `repo` source rank below the field guide's prose for most "how does X
   work" questions; naming the function (`_route_grade`, `rrf_fuse`) brings the code up.
 - The screener records your reply to a follow-up question alongside the grade but does not rescore it.
+- The chunker drops pieces shorter than 60 characters. The tail of a long section cut by size
+  (often the last lines of a code example), and every method of a long class made only of very
+  short methods, are therefore not indexed. `tests/test_property_chunker.py` records both cases as
+  expected failures.
