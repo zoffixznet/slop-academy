@@ -43,6 +43,7 @@ from pydantic_ai import (
     UsageLimitExceeded,
     UsageLimits,
 )
+from pydantic_ai.messages import ModelMessage, ModelResponse
 
 from ..citations import citation_problems
 from ..guardrails import checks
@@ -80,6 +81,13 @@ class Deps:
     # The last schema-valid Answer seen by the output validator, kept so a run that
     # exhausts its retry budget still has something to fall back to (see answer()).
     last_valid: Answer | None = field(default=None, init=False, repr=False)
+
+
+def _note_prompts(run: RunState, messages: list[ModelMessage]) -> None:
+    """Record each model call's prompt size: the run's usage only has the totals."""
+    for m in messages:
+        if isinstance(m, ModelResponse):
+            run.usage.note_prompt(m.usage.input_tokens)
 
 
 def _build_agent(
@@ -210,7 +218,10 @@ class PydanticAIEngine(Engine):
                 problems = [str(exc)]
                 continue
             run.usage.llm_calls += out.usage.requests
-            run.usage.add_tokens(out.usage.input_tokens, out.usage.output_tokens)
+            run.usage.add_tokens(
+                out.usage.input_tokens, out.usage.output_tokens, calls=out.usage.requests
+            )
+            _note_prompts(run, out.all_messages())
             answer = out.output
             problems = citation_problems(answer, run.retrieved)
             if not problems:
@@ -240,11 +251,11 @@ class PydanticAIEngine(Engine):
                 )
             except UsageLimitExceeded as exc:
                 run.usage.llm_calls = usage.requests
-                run.usage.add_tokens(usage.input_tokens, usage.output_tokens)
+                run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
                 return run.failed(f"usage limit exceeded: {exc}")
             except UnexpectedModelBehavior as exc:
                 run.usage.llm_calls = usage.requests
-                run.usage.add_tokens(usage.input_tokens, usage.output_tokens)
+                run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
                 if deps.last_valid is not None:
                     # Schema-valid but the model never fixed it (or never searched): let the
                     # output guard have the final say, same as every other engine.
@@ -259,7 +270,10 @@ class PydanticAIEngine(Engine):
                 return run.schema_failure([str(exc)])
 
         run.usage.llm_calls = result.usage.requests
-        run.usage.add_tokens(result.usage.input_tokens, result.usage.output_tokens)
+        run.usage.add_tokens(
+            result.usage.input_tokens, result.usage.output_tokens, calls=result.usage.requests
+        )
+        _note_prompts(run, result.all_messages())
         if isinstance(result.output, str):
             with translate_errors(self.settings):
                 return self._structure(run, result.output)

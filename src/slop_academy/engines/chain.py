@@ -53,6 +53,16 @@ class ChainEngine(Engine):
             context=RunnableLambda(lambda x: format_context(x["retrieved"]))
         )
 
+    def revise(self, run: RunState, inputs: dict[str, Any], answer: Answer) -> Answer:
+        """A second look at an answer that passed the citation check, before the output
+        guard sees it. `inputs` holds what the generation saw (`system`, `context`,
+        `question`); `self.generate` takes the same inputs plus `feedback` messages, and
+        `run` is where a revision counts its model calls, tokens and steps. Whatever this
+        returns goes to the output guard in place of `answer` without another citation
+        check here: the guard drops quotes it cannot find and refuses an answer whose
+        citations it cannot accept. Returns the answer unchanged by default."""
+        return answer
+
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
         decision = run.guard_input()
@@ -84,7 +94,7 @@ class ChainEngine(Engine):
                 else:
                     problems = citation_problems(parsed, run.retrieved)
                     if not problems:
-                        return run.finish(parsed)
+                        return run.finish(self.revise(run, inputs, parsed))
                 feedback = [
                     *feedback,
                     raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),

@@ -116,6 +116,7 @@ def _summary_row(
             tool_log=[t.model_dump() for t in result.tool_log],
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
+            peak_input_tokens=result.usage.peak_input_tokens,
             answer=(result.answer.answer if result.answer else None),
             citations=[c.chunk_id for c in result.answer.citations] if result.answer else [],
             flagged=[

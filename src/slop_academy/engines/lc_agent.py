@@ -164,11 +164,22 @@ class LCAgentEngine(Engine):
                 PIIMiddleware("email", strategy="redact", apply_to_input=True),
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,
+                *self.extra_middleware(run),
                 ToolCallLimitMiddleware(tool_name="search_docs", run_limit=_TOOL_CALLS_LIMIT),
                 ModelCallLimitMiddleware(run_limit=_REQUEST_LIMIT, exit_behavior="error"),
             ],
             response_format=self.response_format(),
         )
+
+    def extra_middleware(self, run: RunState) -> list[AgentMiddleware]:
+        """Middleware a subclass adds to the agent, for example LangChain's
+        `SummarizationMiddleware` or a hook that trims old tool results to keep the
+        conversation inside the context window. Called once per question with that
+        question's `RunState`; the list sits after the guardrail middleware and before the
+        call limits. The guardrail middleware counts the agent's own model calls; a call a
+        middleware makes to a model by itself is not counted unless it adds to
+        `run.usage`. None by default."""
+        return []
 
     def response_format(self) -> Any:
         """How `create_agent` asks for the final Answer. `ToolStrategy` adds an Answer tool
