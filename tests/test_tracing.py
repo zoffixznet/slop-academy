@@ -65,7 +65,7 @@ FRAMEWORK_SPAN = {
     "chain": "RunnableSequence",
     "langgraph": "LangGraph",
     "lc-agent": "LangGraph",  # create_agent builds a LangGraph graph
-    "pydantic-ai": "invoke_agent",  # pydantic-ai's "agent run", renamed by the span processor
+    "pydantic-ai": "invoke_agent",  # pydantic-ai's own name; the processor only adds attributes
     "adk": "agent_run",  # plus call_llm, execute_tool and the invocation root
 }
 

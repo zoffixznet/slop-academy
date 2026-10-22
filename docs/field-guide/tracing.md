@@ -75,7 +75,7 @@ per framework:
 | Framework (engines) | Instrumentation | Spans it emits |
 |---|---|---|
 | LangChain and LangGraph (`chain`, `langgraph`, `lc-agent`, the screener graph) | `LangChainInstrumentor` | `RunnableSequence`, `ChatPromptTemplate`, the chat model class, the output parser, `LangGraph` with one span per node named after the node (`retrieve`, `grade_documents`, `rewrite_query`, `generate`, `validate`, ...), and `create_agent`'s middleware hooks |
-| PydanticAI (`pydantic-ai`, and the eval judge) | `Agent.instrument_all(InstrumentationSettings(...))` plus `OpenInferenceSpanProcessor` | PydanticAI's own spans (`agent run`, model request, tool execution), rewritten by the processor so Phoenix shows `invoke_agent`, `chat <model>` and `execute_tool search_docs` |
+| PydanticAI (`pydantic-ai`, and the eval judge) | `Agent.instrument_all(InstrumentationSettings(...))` plus `OpenInferenceSpanProcessor` | PydanticAI's own spans, already named `invoke_agent <agent>`, `chat <model>` and `execute_tool search_docs` (GenAI semantic conventions, instrumentation version 5); the processor only adds the OpenInference attributes (`openinference.span.kind`, `input.value`, `llm.token_count.*`) that Phoenix reads |
 | Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
 | LiteLLM (the provider call underneath ADK) | `LiteLLMInstrumentor` | `acompletion`, with the model tag and the request parameters (its token counts are removed, see below) |
 
@@ -364,9 +364,10 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   must carry no `llm.token_count.*` attributes
   (`tests/test_tracing.py:test_litellm_spans_do_not_repeat_the_token_counts`). If it does,
   the stripping processor was registered after the exporter, or not at all.
-- **PydanticAI spans show their raw names** (`agent run` rather than `invoke_agent`, no
-  `openinference.span.kind`): the `OpenInferenceSpanProcessor` ran after the export processor,
-  so the exporter serialised the span before it was rewritten
+- **PydanticAI spans named `invoke_agent ...` carry no `openinference.span.kind`** (Phoenix
+  lists them as unknown kinds, with no input or output): the `OpenInferenceSpanProcessor` ran
+  after the export processor, so the exporter serialised the span before the attributes were
+  added
   (`tests/test_tracing.py:test_pydantic_ai_spans_are_converted_before_they_are_exported`).
 - **ADK traces have no `acompletion` span.** Tracing was configured after the first ADK call
   in the process; see common mistakes.
