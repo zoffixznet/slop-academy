@@ -144,6 +144,11 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 - **Evals**: the reports under the data dir, a comparison table across engines and model
   configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
   citations, evaluator scores, the judge's reasoning, guard verdicts).
+- **Experiments**: every named run over time, one card per engine and dataset, with a small
+  chart per headline metric (the mean with its 95% interval band, runs oldest to newest, the
+  committed baseline as a reference line) and the runs table beneath it. Hover a point for its
+  reading, click a point or a row to open that run's drill-down, and filter by name prefix
+  (the `labNN-` chips) to see one lab's runs alone.
 - **System**: the `slop doctor` checks and a live VRAM panel against the budget.
 
 ![Study screen: a cited answer with the quoted span highlighted, and the engine's steps](docs/assets/study.png)
@@ -153,7 +158,8 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 ![Screener: a graded answer and the next question](docs/assets/screener.png)
 
 More captures: [Progress](docs/assets/progress.png), [Curriculum](docs/assets/curriculum.png),
-[Evals](docs/assets/evals.png), [System](docs/assets/system.png). `make screenshots` regenerates them all.
+[Evals](docs/assets/evals.png), [Experiments](docs/assets/experiments.png),
+[System](docs/assets/system.png). `make screenshots` regenerates them all.
 
 Model work from every tab goes through one queue with a single worker, so the models stay
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
@@ -179,6 +185,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
 | `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
+| `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
 | `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
 | `slop compare [-e ENGINE ...] [--model M ...] [-n N] [-x NAME --note "..."]` | Runs engines (and chat models) over both datasets and writes a comparison report |
 | `slop serve [--host H] [--port N]` | The web app (above) |
@@ -348,6 +355,7 @@ slop eval run --check            # exit 7 when a metric's drop against evals/bas
 slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"   # a named experiment
 slop eval list                   # what has been run
 slop eval diff RUN_A RUN_B       # paired difference between two runs
+slop eval history -p lab01-      # one lab's named runs over time
 ```
 
 `--case` is repeatable and accepts shell-style patterns, so `--case 'hm-*'` selects a family of
@@ -502,14 +510,20 @@ refused, blocked, error) and score moves of 0.25 or more, each with the case's i
 usually where the real finding is. A "Path changes" table follows: the cases where the two runs
 took different steps (the `trace` on each row, such as a rewrite round or a citation retry that
 only one run needed), the first 40 in the markdown and all of them in `--json`. The settings
-that differ between the two runs are listed last,
-and a warning appears when the dataset changed between them (only shared case ids are paired).
+that differ between the two runs are listed last, and a warning appears when the dataset changed
+between them (only shared case ids are paired).
 
 Every run directory also holds `experiment.json`: the name and note (`-x`, `--note`), the git
 commit and whether the tree was dirty, the effective settings (models, retrieval, chunking, guard
 configuration, bootstrap parameters) and a content hash of each dataset. `slop eval list` shows
 them with headline metrics; the web Evals screen lists the same runs, shows every interval, and
 diffs two ticked runs.
+
+`slop eval history` and the web app's Experiments screen put the named runs in time order,
+grouped by dataset and engine, so a series of changes reads as a trend rather than a list: each
+headline metric is charted as its mean with the interval band, against the committed baseline
+for that engine and dataset. `-p lab07-` (or the lab chips on the screen) narrows it to one
+lab's runs; the run ids it prints work with `slop eval diff`.
 
 `--check` uses the same statistics against `evals/baseline.json`: the baseline keeps per-case
 values, so a metric counts as regressed only when the paired interval on its drop excludes zero.
@@ -663,6 +677,7 @@ with your status on each lab and the eval runs you named after it
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
+`slop eval history -p labNN-` and the Experiments screen show every run of a lab as a trend.
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs
