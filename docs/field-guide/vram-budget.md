@@ -123,7 +123,7 @@ these; they illustrate the shape of the trade-off, not a portable benchmark.
 | Model config (Ollama) | VRAM | Speed |
 |---|---|---|
 | `qwen3:4b-instruct` (Q4_K_M, non-thinking), `num_gpu 99`, `num_ctx 8192` | 3.9 GB | ~6200 tok/s prompt (2.9k-token prompt), ~144 tok/s generation |
-| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB | |
+| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB (`slop vram` estimates 0.3 GB: weights plus a fixed encoder overhead) | |
 | `qwen3-embedding:0.6b`, `num_ctx 2048` | 2.2 GB (does not fit next to the chat model) | |
 | `qwen3:8b`, full GPU, `num_ctx 8192` | 6.1 GB (over budget) | |
 | `qwen3:8b`, 28 of 36 layers on GPU | 4.8 GB | ~31 tok/s, heavy CPU load |

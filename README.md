@@ -259,7 +259,7 @@ second model server). The defaults are sized to live inside a 5 GB budget, fully
 | Model | Role | Context | VRAM |
 |---|---|---|---|
 | `qwen3:4b-instruct` (Q4_K_M) | chat, judge | 8192 | about 3.9 GB |
-| `nomic-embed-text` | embeddings | 2048 | about 0.3 GB |
+| `nomic-embed-text` | embeddings | 2048 | about 0.5 GB |
 
 The tags the app uses (`slop-qwen3-4b-instruct`, `slop-nomic-embed-text`) are created by
 `make models` from `ollama/*.Modelfile`, which pin `num_ctx` and `num_gpu`. That keeps the
