@@ -74,6 +74,7 @@ def test_debug_flag_shows_traceback(monkeypatch, capsys):
         cli.main()
 
 
+@pytest.mark.slow
 def test_store_locked_by_another_process(tmp_path):
     s = Settings(data_dir=tmp_path)
     first = open_client(s, create=True)

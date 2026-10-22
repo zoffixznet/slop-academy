@@ -142,11 +142,13 @@ def runs(tmp_path_factory, checkout_snapshot) -> Iterator[dict[str, PatchedRun]]
         subprocess.run(["git", "worktree", "prune"], cwd=ROOT, check=False)
 
 
+@pytest.mark.slow
 def test_every_check_passes_without_its_patch(runs):
     out = runs[""].out
     assert out is not None and out.returncode == 0, out.stdout[-3000:] + out.stderr[-2000:]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("entry", MANIFEST, ids=_name)
 def test_patch_applies_and_its_check_fails(runs, entry):
     patch = EXERCISES / f"{_name(entry)}.patch"

@@ -48,6 +48,7 @@ dev = [
     "pytest-cov==7.1.0",
     "ruff>=0.12",
     "hypothesis==6.170.5",
+    "pytest-xdist==3.8.0",
 ]
 
 [build-system]
@@ -65,6 +66,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "smoke: end-to-end tests against a real Ollama server (run with `make smoke`)",
     "e2e: browser tests against the real web app and Ollama (run with `make e2e`)",
+    "slow: unit tests that run git, a subprocess, or many generated examples (`make test-fast` skips them; property tests are marked automatically)",
 ]
 addopts = "-m 'not smoke and not e2e'"
 

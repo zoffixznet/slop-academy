@@ -122,6 +122,7 @@ def tree(tmp_path_factory, checkout_snapshot):
         subprocess.run(["git", "worktree", "prune"], cwd=ROOT, check=False)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("entry", MANIFEST, ids=_name)
 def test_diff_applies_its_ci_passes_and_it_reverts(tree, entry):
     diff = DIFFS / f"{_name(entry)}.diff"

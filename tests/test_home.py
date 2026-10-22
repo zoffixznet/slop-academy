@@ -95,6 +95,7 @@ def _run(cmd, cwd, env_extra=None):
     return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not (ROOT / ".venv" / "bin" / "slop").exists(), reason="no project venv")
 def test_launcher_runs_from_any_directory_through_a_symlink(tmp_path):
     home = tmp_path / "home"

@@ -25,6 +25,14 @@ FIXTURE_MANIFEST = FIXTURES / "corpus" / "sources.yaml"
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def pytest_collection_modifyitems(items):
+    """Property tests run many generated examples each, so they count as slow too:
+    `make test-fast` leaves them out, `make test` runs them."""
+    for item in items:
+        if getattr(getattr(item, "obj", None), "is_hypothesis_test", False):
+            item.add_marker(pytest.mark.slow)
+
+
 class NetworkBlocked(RuntimeError):
     pass
 
