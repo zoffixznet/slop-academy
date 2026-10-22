@@ -285,3 +285,15 @@ def test_pydantic_ai_ollama_path_reports_settings_it_cannot_send(caplog):
         pydantic_ai_model(s.chat, s)
     assert "llm.settings_ignored" in caplog.text
     assert "num_ctx=4096" in caplog.text and "keep_alive=0" in caplog.text
+
+
+def test_cloud_models_get_the_configured_temperature_and_timeout(monkeypatch):
+    from slop_academy.llm import adk_model, pydantic_ai_model
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    s = Settings(temperature=0.3, llm_timeout_s=45)
+    model = pydantic_ai_model(ModelSpec("openai:gpt-4o-mini"), s)
+    assert model.settings["temperature"] == 0.3 and model.settings["timeout"] == 45
+    lite = adk_model(ModelSpec("anthropic:claude-x"), s)
+    assert lite._additional_args["temperature"] == 0.3

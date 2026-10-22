@@ -115,15 +115,23 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.models import infer_model
+    from pydantic_ai.settings import ModelSettings
 
     try:
-        return infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
+        model = infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
     except ImportError as exc:
         raise ProviderUnavailable(
             f"{spec} needs pydantic-ai-slim[{spec.provider}] installed"
         ) from exc
     except (ValueError, UserError) as exc:
         raise ConfigError(f"cannot build {spec}: {exc}") from exc
+    # The same temperature and timeout every other path sends. infer_model takes no settings,
+    # and they are the model's defaults, so the engine and the judge both pick them up.
+    model._settings = {
+        **(model.settings or {}),
+        **ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
+    }
+    return model
 
 
 # --- Google ADK ---------------------------------------------------------------------
@@ -148,7 +156,11 @@ def adk_model(spec: ModelSpec, settings: Settings):
             **extra,
         )
     _require_key(spec)
-    return LiteLlm(model=f"{spec.provider}/{spec.name}", timeout=settings.llm_timeout_s)
+    return LiteLlm(
+        model=f"{spec.provider}/{spec.name}",
+        timeout=settings.llm_timeout_s,
+        temperature=settings.temperature,
+    )
 
 
 def quiet_litellm() -> None:

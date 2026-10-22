@@ -148,9 +148,18 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         safe = json.dumps({"answer": REFUSAL_BLOCKED, "citations": [], "refused": True})
         return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=safe)]))
 
+    # A bare model name is a Gemini model ADK talks to natively; LiteLlm already carries the
+    # temperature and timeout itself (llm.py, adk_model).
+    native = isinstance(model, str)
     return Agent(
         name="slop_study_agent",
         model=model,
+        generate_content_config=types.GenerateContentConfig(
+            temperature=engine.settings.temperature,
+            http_options=types.HttpOptions(timeout=int(engine.settings.llm_timeout_s * 1000)),
+        )
+        if native
+        else None,
         instruction=_instruction(engine.rt.guardrails),
         tools=[search_docs],
         before_model_callback=before_model_callback,

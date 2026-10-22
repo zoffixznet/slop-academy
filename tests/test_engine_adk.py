@@ -253,3 +253,11 @@ def test_looping_model_is_stopped_by_the_call_limit(runtime):
     assert result.status == "error"
     assert "usage limit exceeded" in (result.error or "")
     assert model.calls <= 12
+
+
+def test_a_native_gemini_model_gets_the_configured_temperature_and_timeout(runtime):
+    eng = build_engine("adk", runtime, model="gemini-2.5-flash")
+    config = eng.agent.generate_content_config
+    assert config.temperature == runtime.settings.temperature
+    assert config.http_options.timeout == int(runtime.settings.llm_timeout_s * 1000)
+    assert engine(runtime).agent.generate_content_config.temperature is None  # LiteLlm has it
