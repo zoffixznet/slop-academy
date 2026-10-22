@@ -30,6 +30,8 @@ able to answer about it after reading the page and the code it points at.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
+- [Explaining the code](../explain.md): `slop explain path:symbol` explains any function in this
+  repository with line-level citations, and `--context` shows which related code it picked and why.
 - [Reading the source](reading-the-source/README.md): ordered reading lists into the
   installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and
   LiteLLM packages, with what to look for and questions to answer after reading.

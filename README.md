@@ -32,7 +32,8 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   mechanically against the chunks that were actually retrieved. The index covers the official
   docs, the field guide, and this repository's own code (chunked per function and class, cited
   as `path:line`), so "how does the langgraph engine decide to rewrite the query?" is answerable
-  from the source.
+  from the source. `slop explain src/slop_academy/store/retriever.py:rrf_fuse` explains one
+  function from the same source, with citations down to the line ([docs/explain.md](docs/explain.md)).
 - **Mock screener**: `slop screener` asks recruiter, technical, debugging (find the cause from a
   symptom or trace), design (under stated constraints) and code-reading (a real function in this
   repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
@@ -159,6 +160,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop ingest [-s SOURCE]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs |
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
+| `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
