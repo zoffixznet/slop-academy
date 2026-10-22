@@ -65,10 +65,11 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
   (`make phoenix-up`).
 - **Field guide, labs and debugging exercises** (`docs/`): how each technology works and where
-  this repo uses it, hands-on exercises with an eval command to measure the result, and eight
-  bug hunts that start from a user's report of a realistic defect. The [failure-modes
-  catalogue](docs/field-guide/failure-modes.md) lists what actually went wrong in the recorded
-  eval and red-team runs, how often, and which lab works on each.
+  this repo uses it, hands-on exercises with an eval command to measure the result, eight bug
+  hunts that start from a user's report of a realistic defect, and six pull requests to review,
+  each with planted problems. The [failure-modes catalogue](docs/field-guide/failure-modes.md)
+  lists what actually went wrong in the recorded eval and red-team runs, how often, and which
+  lab works on each.
 
 ## Quick start
 
@@ -659,6 +660,15 @@ get the symptom as a user would report it, the commands that reproduce it, and a
 that fails until it is fixed. A separate solution note for each gives the diagnosis path and the
 fix. Apply a patch on a throwaway branch (`git apply scripts/exercises/NN-<slug>.patch`) and
 work from the report, not the diff.
+
+`docs/exercises/review/` has six code-review exercises. Each is a pull request against the current
+code: the contributor's description, a diff under `scripts/exercises/review/` whose own tests
+pass, and two or three planted problems. Between them: a secret in the doctor output and the log,
+an embedding cache keyed without the model, a guard bypass through quoting, provider errors mapped
+to the wrong advice, concurrent eval cases that break the VRAM budget, and a host check switched
+off by default. Apply one on a throwaway branch
+(`git apply --index scripts/exercises/review/NN-<slug>.diff`), fill in the reviewer worksheet,
+then compare your review with the solution note.
 
 ## Repository operations
 
