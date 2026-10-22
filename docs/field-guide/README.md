@@ -2,8 +2,10 @@
 
 Each page covers one technology this codebase exercises: the concept in plain terms, exactly
 where and how it's used here (file paths and real calls), the trade-offs against the usual
-alternatives, gotchas actually hit while building it, and a set of questions you should be
-able to answer about it after reading the page and the code it points at.
+alternatives, gotchas actually hit while building it, the mistakes made in this repository's
+own history, how to debug it (which command, log record, span or eval column shows the
+problem), what changes in production, and a set of questions you should be able to answer,
+with short answers, after reading the page and the code it points at.
 
 If you have not used the tools yet, start with [../first-hour.md](../first-hour.md): a one-hour
 walkthrough of the CLI and the web app that ends with your first measured lab result.
@@ -39,13 +41,17 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   across every engine's native hook points, a real supply-chain lesson, the mistakes made
   here, and what a production guard layer adds.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
-  it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
+  it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
+  settings reach which API path, the estimator mistakes made here and how to spot them, and
+  what replaces the budget with a cloud provider.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
   the job queue that keeps model work inside the VRAM budget, why Compare runs
-  sequentially, and how the app keeps other web pages out (Origin and Host checks).
+  sequentially, how the app keeps other web pages out (Origin and Host checks), the two
+  timeouts and shutdown, and what a login, a second worker or a shared queue would change.
 - [Tracing with OpenTelemetry](tracing.md): spans from every engine, the retriever and the
   guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
-  and how to read a trace to see where time and tokens go.
+  how to read a trace to see where time and tokens go, how to debug the tracing itself, and
+  sampling and content capture once real users are involved.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
