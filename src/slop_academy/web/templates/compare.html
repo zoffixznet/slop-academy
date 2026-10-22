@@ -5,10 +5,11 @@
 <p class="lede">One question through several engines, one after another so only one model is ever loaded. Columns fill in as each engine finishes.</p>
 <form id="compare-form" class="askbar">
   <label for="question" class="hint">Question</label>
-  <textarea id="question" rows="1" required placeholder="What does an output validator do in PydanticAI?"></textarea>
+  <textarea id="question" name="question" rows="1" required placeholder="What does an output validator do in PydanticAI?"></textarea>
   <div class="row">
-    <fieldset class="chips" aria-label="Engines to include">
-      {% for e in engines %}<label class="chip" title="{{ engine_notes[e] }}"><input type="checkbox" name="engines" value="{{ e }}" checked><span>{{ e }}</span></label>{% endfor %}
+    <fieldset class="chips">
+      <legend class="visually-hidden">Engines to include</legend>
+      {% for e in engines %}<label class="chip" title="{{ engine_notes[e] }}"><input type="checkbox" name="engines" value="{{ e }}" checked aria-describedby="engine-note-{{ e }}"><span>{{ e }}</span><span class="visually-hidden" id="engine-note-{{ e }}">{{ engine_notes[e] }}</span></label>{% endfor %}
     </fieldset>
     <span class="spacer"></span><button class="btn" type="submit">Compare</button>
   </div>

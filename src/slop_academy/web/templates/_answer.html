@@ -23,18 +23,19 @@
 </template>
 <template data-slot="inspector">
   {% set counts = verdict_counts(r) %}
-  <div class="tabs" role="tablist">
-    <button role="tab" aria-selected="true" data-tab="chunks">Chunks<span class="count">{{ r.retrieved|length }}</span></button>
-    <button role="tab" aria-selected="false" data-tab="guards">Guardrails<span class="count">{{ counts.get("block", 0) + counts.get("warn", 0) }}</span></button>
-    <button role="tab" aria-selected="false" data-tab="trace">Steps<span class="count">{{ r.trace|length }}</span></button>
-    <button role="tab" aria-selected="false" data-tab="usage">Usage</button>
+  <h2 class="visually-hidden">Inspector</h2>
+  <div class="tabs" role="tablist" aria-label="How the answer was made">
+    <button role="tab" id="tab-chunks" aria-controls="panel-chunks" aria-selected="true" data-tab="chunks">Chunks<span class="count">{{ r.retrieved|length }}</span></button>
+    <button role="tab" id="tab-guards" aria-controls="panel-guards" aria-selected="false" tabindex="-1" data-tab="guards">Guardrails<span class="count"><span class="visually-hidden">, flagged: </span>{{ counts.get("block", 0) + counts.get("warn", 0) }}</span></button>
+    <button role="tab" id="tab-trace" aria-controls="panel-trace" aria-selected="false" tabindex="-1" data-tab="trace">Steps<span class="count">{{ r.trace|length }}</span></button>
+    <button role="tab" id="tab-usage" aria-controls="panel-usage" aria-selected="false" tabindex="-1" data-tab="usage">Usage</button>
   </div>
-  <div class="panel" data-panel="chunks"><ol class="list">
+  <div class="panel" role="tabpanel" id="panel-chunks" aria-labelledby="tab-chunks" tabindex="0" data-panel="chunks"><ol class="list">
     {% for h in r.retrieved %}<li><div><span class="score">#{{ h.rank }} rrf {{ "%.4f"|format(h.score) }}{% if h.dense_score is not none %} dense {{ "%.3f"|format(h.dense_score) }}{% endif %}</span></div>
     <div><strong>{{ h.chunk.source }}</strong> <span class="mono small">{{ h.chunk.locator }}</span></div>{% if h.chunk.heading %}<div class="small">{{ h.chunk.heading }}</div>{% endif %}</li>
     {% else %}<li class="muted">No chunks were retrieved.</li>{% endfor %}
   </ol></div>
-  <div class="panel" data-panel="guards" hidden>{{ verdict_list(r.verdicts) }}</div>
-  <div class="panel" data-panel="trace" hidden>{{ trace(r.trace) }}<p class="small muted" style="margin-top:.6rem">Highlighted steps ran more than once: rewrite loops, tool calls and retries.</p></div>
-  <div class="panel" data-panel="usage" hidden>{{ usage(r.usage) }}{% if r.trace_id %}<p class="small" style="margin-top:.6rem">Trace <span class="mono">{{ r.trace_id[:16] }}</span>{% set url = trace_url(r.trace_id) %}{% if url %} <a href="{{ url }}" target="_blank" rel="noopener">Open in Phoenix</a>{% endif %}</p>{% endif %}</div>
+  <div class="panel" role="tabpanel" id="panel-guards" aria-labelledby="tab-guards" tabindex="0" data-panel="guards" hidden>{{ verdict_list(r.verdicts) }}</div>
+  <div class="panel" role="tabpanel" id="panel-trace" aria-labelledby="tab-trace" tabindex="0" data-panel="trace" hidden>{{ trace(r.trace) }}<p class="small muted" style="margin-top:.6rem">Highlighted steps ran more than once: rewrite loops, tool calls and retries.</p></div>
+  <div class="panel" role="tabpanel" id="panel-usage" aria-labelledby="tab-usage" tabindex="0" data-panel="usage" hidden>{{ usage(r.usage) }}{% if r.trace_id %}<p class="small" style="margin-top:.6rem">Trace <span class="mono">{{ r.trace_id[:16] }}</span>{% set url = trace_url(r.trace_id) %}{% if url %} <a href="{{ url }}" target="_blank" rel="noopener">Open in Phoenix</a>{% endif %}</p>{% endif %}</div>
 </template>

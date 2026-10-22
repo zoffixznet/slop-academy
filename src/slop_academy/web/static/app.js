@@ -69,12 +69,28 @@ function failureHTML(status) {
   return `<div class="callout block" role="alert"><strong>${title}</strong> ${esc(status.error || "")}${status.fix ? `<div class="fix small">Fix it with:<pre><code>${esc(status.fix)}</code></pre></div>` : ""}</div>`;
 }
 
+// Tabs follow the ARIA tabs pattern: one Tab stop for the whole list, arrow keys (and Home/End)
+// move between tabs and show their panel straight away.
 function wireTabs(root) {
   const tabs = $$("[data-tab]", root);
-  tabs.forEach((tab) => tab.addEventListener("click", () => {
-    tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+  const select = (tab) => {
+    tabs.forEach((t) => {
+      t.setAttribute("aria-selected", String(t === tab));
+      t.tabIndex = t === tab ? 0 : -1;
+    });
     $$("[data-panel]", root).forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
-  }));
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (ev) => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[ev.key];
+      if (to === undefined) return;
+      ev.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
 }
 
 function wireCitations(root, openFirst = true) {
@@ -93,6 +109,20 @@ function wireCitations(root, openFirst = true) {
     btn.addEventListener("click", () => show(true));
     btn.addEventListener("mouseenter", () => show(true));
   });
+  // Escape closes the open source and puts the focus back on its chip.
+  if (!root.dataset.escWired) {
+    root.dataset.escWired = "1";
+    root.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      const open = $('button.cite[aria-expanded="true"]', root);
+      if (!open) return;
+      ev.preventDefault();
+      open.setAttribute("aria-expanded", "false");
+      const card = document.getElementById(open.getAttribute("aria-controls"));
+      if (card) card.hidden = true;
+      open.focus();
+    });
+  }
   const first = $("button.cite[data-cite]", root);
   if (first && openFirst) first.click();
 }
@@ -235,6 +265,7 @@ function initScreener() {
     try {
       const data = await postJSON(`/api/screener/sessions/${form.dataset.session}/answer`, { text });
       form.hidden = true;
+      box.focus(); // the form is gone: keep keyboard users next to the grading progress
       watch(data.job.id);
     } catch (err) {
       box.innerHTML = failureHTML({ status: "failed", error: err.message });
@@ -250,6 +281,7 @@ function initExperiments() {
   if (!tip) return;
   let lit = [];
   const clear = () => { lit.forEach((el) => el.classList.remove("on")); lit = []; tip.hidden = true; };
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !tip.hidden) clear(); });
   const light = (group, i) => {
     clear();
     lit = $$(`[data-i="${i}"]`, group);
@@ -307,7 +339,37 @@ function initExperiments() {
   }
 }
 
+// A table wider than its card scrolls sideways; make that box reachable and named for
+// keyboard and screen-reader users, and only when it actually scrolls.
+function markScrollers() {
+  for (const box of $$(".scroll-x")) {
+    if (box.scrollWidth > box.clientWidth + 1) {
+      const heading = $("h2, h3", box);
+      box.tabIndex = 0;
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", heading ? heading.textContent.trim() : "Table");
+    } else if (box.getAttribute("role") === "region") {
+      box.removeAttribute("tabindex");
+      box.removeAttribute("role");
+      box.removeAttribute("aria-label");
+    }
+  }
+}
+
+// The queue badge is polled every few seconds; only swap it when it changed, so screen
+// readers announce real changes instead of "Model idle" over and over.
+document.addEventListener("htmx:beforeSwap", (ev) => {
+  const target = ev.detail.target;
+  if (target.matches(".rail .status") && target.innerHTML.trim() === ev.detail.serverResponse.trim()) {
+    ev.detail.shouldSwap = false;
+  }
+});
+document.addEventListener("htmx:afterSwap", markScrollers);
+
 document.addEventListener("DOMContentLoaded", () => {
+  markScrollers();
+  window.addEventListener("resize", markScrollers);
+  document.addEventListener("toggle", markScrollers, true); // tables inside <details>
   initStudy();
   initCompare();
   initScreener();

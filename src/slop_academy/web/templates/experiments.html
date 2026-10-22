@@ -56,15 +56,19 @@
       <figure class="xchart">
         <figcaption><span class="mname">{{ metric_label(m) }}</span> <span class="mval">{{ lv.mean|num if lv else "-" }}</span><span class="small">{% if lv and lv.lo is not none %}<span class="ci">[{{ lv.lo|num }}, {{ lv.hi|num }}]</span>{% endif %}{% if c.baseline is not none %}{% if lv and lv.lo is not none %}; {% endif %}baseline {{ c.baseline|num }}{% endif %}&nbsp;</span></figcaption>
         {% if c.empty %}<p class="xnone small">No run reported this metric (judge off, or retrieval only).</p>{% else %}
-        <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ metric_label(m) }} for {{ g.engine }} on {{ ds }}, {{ c.shown }} runs oldest to newest">
+        {% set cid = "c-" ~ (ds|replace("/", "-")) ~ "-" ~ g.engine ~ "-" ~ loop.index %}
+        <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ metric_label(m) }} for {{ g.engine }} on {{ ds }}, {{ c.shown }} runs oldest to newest" aria-describedby="{{ cid }}-d">
+          <desc id="{{ cid }}-d">Each point links to its run.{% if lv %} The newest run scored {{ lv.mean|num }}{% if lv.lo is not none %} (95% interval {{ lv.lo|num }} to {{ lv.hi|num }}){% endif %}{% endif %}{% if c.baseline is not none %}; the committed baseline is {{ c.baseline|num }}{% endif %}. The runs table below the charts has every value.</desc>
+          <g aria-hidden="true">
           {% for y, label in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="tick" x="{{ c.left - 6 }}" y="{{ y + 4 }}" text-anchor="end">{{ label }}</text>{% endfor %}
           {% for col in c.columns %}<rect class="col" data-i="{{ col[0] }}" x="{{ col[1] }}" y="{{ c.top - 6 }}" width="{{ col[2] }}" height="{{ c.bottom - c.top + 6 }}"/>{% endfor %}
           {% for b in c.bands %}<polygon class="band" points="{{ b }}"/>{% endfor %}
           {% for x, hi, lo in c.whiskers %}<rect class="band" x="{{ x - 5 }}" y="{{ hi }}" width="10" height="{{ [lo - hi, 1]|max }}"/>{% endfor %}
           {% if c.baseline_y is not none %}<line class="base" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.baseline_y }}" y2="{{ c.baseline_y }}"/>{% endif %}
           {% for l in c.lines %}<polyline class="mean" points="{{ l }}"/>{% endfor %}
-          {% for d in c.dots %}<a class="pt" href="{{ d.href }}" data-i="{{ d.i }}" aria-label="{{ d.label }}" data-v="{{ d.value }}" data-ci="{{ d.ci }}" data-name="{{ d.name }}" data-date="{{ d.date }}" data-n="{{ d.cases }}" data-m="{{ metric_label(m) }}"><title>{{ d.label }}</title><rect class="hit" x="{{ d.x - 12 }}" y="{{ c.top - 6 }}" width="24" height="{{ c.bottom - c.top + 6 }}"/><circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.5"/></a>{% endfor %}
-          <text class="tick" x="{{ c.left }}" y="{{ c.h - 6 }}">{{ c.x_first }}</text>{% if c.shown > 1 %}<text class="tick" x="{{ c.right }}" y="{{ c.h - 6 }}" text-anchor="end">{{ c.x_last }}</text>{% endif %}
+          </g>
+          {% for d in c.dots %}<a class="pt" href="{{ d.href }}" data-i="{{ d.i }}" aria-label="{{ d.label }}" data-v="{{ d.value }}" data-ci="{{ d.ci }}" data-name="{{ d.name }}" data-date="{{ d.date }}" data-n="{{ d.cases }}" data-m="{{ metric_label(m) }}"><title>{{ d.label }}</title><rect class="hit" aria-hidden="true" x="{{ d.x - 12 }}" y="{{ c.top - 6 }}" width="24" height="{{ c.bottom - c.top + 6 }}"/><circle cx="{{ d.x }}" cy="{{ d.y }}" r="4.5" aria-hidden="true"/></a>{% endfor %}
+          <g aria-hidden="true"><text class="tick" x="{{ c.left }}" y="{{ c.h - 6 }}">{{ c.x_first }}</text>{% if c.shown > 1 %}<text class="tick" x="{{ c.right }}" y="{{ c.h - 6 }}" text-anchor="end">{{ c.x_last }}</text>{% endif %}</g>
         </svg>
         {% if c.shown < c.total %}<p class="small">The newest {{ c.shown }} of {{ c.total }} runs; the table has all of them.</p>{% endif %}
         {% endif %}

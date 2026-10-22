@@ -11,14 +11,15 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body data-page="{{ active }}">
+<a class="skip" href="#main">Skip to content</a>
 <header class="rail"><div class="rail-inner">
   <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Slop Academy</a>
   <nav aria-label="Screens">
     {% for key, href, label in nav %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
-  <div class="status" hx-get="/partials/status" hx-trigger="load, every 3s" aria-live="polite"></div>
+  <div class="status" role="status" aria-label="Model queue" hx-get="/partials/status" hx-trigger="load, every 3s"></div>
 </div></header>
-<main>
+<main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>
 </body>

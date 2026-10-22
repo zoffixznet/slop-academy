@@ -1,5 +1,8 @@
 {% macro state(s) %}<span class="state {{ s }}">{{ s }}</span>{% endmacro %}
 
+{# Spoken after a value that is only coloured as the best or the worst. #}
+{% macro flag(kind) %}<span class="visually-hidden"> ({{ kind }})</span>{% endmacro %}
+
 {% macro verdict_list(verdicts) %}
 <ul class="list">
 {% for v in verdicts %}
@@ -10,7 +13,7 @@
 {% endmacro %}
 
 {% macro trace(steps) %}
-<ol class="trace">{% for s in steps %}<li{% if s in steps[:loop.index0] %} class="again"{% endif %}>{{ s }}</li>{% endfor %}</ol>
+<ol class="trace">{% for s in steps %}{% set again = s in steps[:loop.index0] %}<li{% if again %} class="again"{% endif %}>{{ s }}{% if again %}<span class="visually-hidden"> (again)</span>{% endif %}</li>{% endfor %}</ol>
 {% endmacro %}
 
 {% macro usage(u) %}
@@ -29,10 +32,10 @@
 {% endmacro %}
 
 {# A citation chip and the source card it opens (wired up by wireCitations in app.js). #}
-{% macro cite_chip(n, card_id, title) %}<button class="cite" type="button" data-cite="{{ n }}" aria-expanded="false" aria-controls="{{ card_id }}" title="{{ title }}">{{ n }}</button>{% endmacro %}
+{% macro cite_chip(n, card_id, title) %}<button class="cite" type="button" data-cite="{{ n }}" aria-expanded="false" aria-controls="{{ card_id }}" aria-label="Source {{ n }}" title="{{ title }}">{{ n }}</button>{% endmacro %}
 
 {% macro source_card(card_id, n, ch, quote, chunk_id) %}
-<section class="source-card" id="{{ card_id }}" hidden>
+<section class="source-card" id="{{ card_id }}" aria-label="Source {{ n }}" hidden>
   <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.locator if ch.locator is defined else ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
   {% if ch and ch.text %}<pre class="chunk-text">{{ highlight(ch.text, quote) }}</pre>{% elif quote %}<p class="quote">"{{ quote }}"</p>{% endif %}
 </section>

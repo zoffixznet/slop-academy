@@ -7,9 +7,10 @@
   <label for="question" class="hint">Your question</label>
   <textarea id="question" name="question" rows="1" autofocus required placeholder="How do I resume a LangGraph graph after an interrupt?"></textarea>
   <div class="row">
-    <fieldset class="chips" aria-label="Engine">
+    <fieldset class="chips">
+      <legend class="visually-hidden">Engine</legend>
       {% for e in engines %}
-      <label class="chip" title="{{ engine_notes[e] }}"><input type="radio" name="engine" value="{{ e }}"{% if e == engine %} checked{% endif %} data-key="{{ loop.index }}"><span><b>{{ loop.index }}</b>{{ e }}</span></label>
+      <label class="chip" title="{{ engine_notes[e] }}"><input type="radio" name="engine" value="{{ e }}"{% if e == engine %} checked{% endif %} data-key="{{ loop.index }}" aria-keyshortcuts="Alt+{{ loop.index }}" aria-describedby="engine-note-{{ e }}"><span><b aria-hidden="true">{{ loop.index }}</b>{{ e }}</span><span class="visually-hidden" id="engine-note-{{ e }}">{{ engine_notes[e] }}</span></label>
       {% endfor %}
     </fieldset>
     <span class="spacer"></span>

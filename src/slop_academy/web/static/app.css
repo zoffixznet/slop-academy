@@ -25,9 +25,15 @@ a { color: var(--blue); text-underline-offset: 2px; }
 code, kbd, .mono { font-family: var(--mono); font-size: .88em; }
 kbd { border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 .3em; background: var(--sheet); color: var(--ink); }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* On the dark rail a blue ring would vanish: use the marker yellow there. */
+.rail :focus-visible { outline-color: var(--marker); }
+/* Hidden until a keyboard user tabs to it, then pinned to the top left above everything. */
+.skip { position: absolute; left: .75rem; top: -10rem; z-index: 10; background: var(--marker); color: var(--ink); font-weight: 800; padding: .6rem 1rem; border-radius: var(--r-m); text-decoration: none; }
+.skip:focus { top: .75rem; outline: 3px solid var(--ink); outline-offset: 2px; }
+main:focus { outline: none; }
 h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; margin: 0 0 .25rem; }
 h2 { font-size: 1.15rem; margin: 0 0 .6rem; font-weight: 700; }
-h3 { font-size: 1rem; margin: 0 0 .4rem; font-weight: 700; }
+h3, h4 { font-size: 1rem; margin: 0 0 .4rem; font-weight: 700; }
 p { margin: 0 0 .75rem; }
 .lede { color: var(--ink-2); margin-bottom: 1.25rem; max-width: 62ch; }
 
@@ -56,7 +62,7 @@ main { padding: 2rem clamp(1rem, 3vw, 2.75rem) 3rem; min-width: 0; max-width: 88
 .askbar { background: var(--sheet); border: 2px solid var(--ink); border-radius: 12px; padding: .75rem; display: grid; gap: .65rem; }
 .askbar textarea { width: 100%; border: 0; resize: none; font: 400 1.2rem/1.45 var(--sans); color: var(--ink); background: transparent; padding: .35rem .5rem; min-height: 2.4em; max-height: 12em; overflow-y: auto; }
 .askbar textarea:focus { outline: none; }
-.askbar:focus-within { box-shadow: 0 0 0 4px var(--blue-wash); }
+.askbar:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
 .askbar .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; margin: 0; padding: 0; }
 .chip { position: relative; }
@@ -113,6 +119,7 @@ mark { background: var(--marker); color: var(--ink); padding: .05em .1em; border
 .tabs { display: flex; gap: 0; border-bottom: 2px solid var(--line); margin: -.2rem 0 .8rem; overflow-x: auto; }
 .tabs button { font: 700 .9rem var(--sans); white-space: nowrap; color: var(--ink-2); background: none; border: 0; padding: .55rem .55rem; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; min-height: 2.5rem; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs button:focus-visible { outline-offset: -3px; }
 .tabs button .count { font: 700 .75rem var(--mono); background: var(--wash); border: 1px solid var(--line); border-radius: 999px; padding: 0 .4rem; margin-left: .25rem; color: var(--ink); }
 .panel[hidden] { display: none; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
@@ -307,7 +314,7 @@ details.case[open] summary { margin-bottom: .6rem; }
 .xfilter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .75rem; }
 .xfilter label { font-weight: 700; }
 .xfilter input { font: 400 1rem var(--mono); color: var(--ink); background: var(--sheet); border: 2px solid var(--ink); border-radius: var(--r-m); min-height: 2.6rem; padding: .3rem .7rem; width: 13rem; max-width: 100%; }
-.xfilter input:focus { outline: none; box-shadow: 0 0 0 4px var(--blue-wash); }
+.xfilter input:focus { outline: 3px solid var(--blue); outline-offset: 2px; }
 .xchips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.25rem; }
 .xchips a { display: inline-flex; align-items: center; min-height: 2.4rem; padding: .3rem .8rem; border: 1px solid var(--line-2); border-radius: 999px; background: var(--wash); color: var(--ink); font: 700 .88rem var(--mono); text-decoration: none; }
 .xchips a:hover { background: var(--blue-wash); border-color: var(--blue); }
@@ -365,4 +372,12 @@ details.case[open] summary { margin-bottom: .6rem; }
   .xkey .sep { margin-left: 0; width: 100%; }
   .xchart figcaption .small { text-align: left; }
   .xchart .tick { font-size: 12px; }
+}
+
+/* Forced colours (Windows contrast themes) drop background colours, which is how the selected
+   chip, the pressed status button and the current page show. Mark them with a ring instead. */
+@media (forced-colors: active) {
+  .chip input:checked + span, .status-switch button[aria-pressed="true"], .rail nav a[aria-current="page"],
+  .tabs button[aria-selected="true"], .cite[aria-expanded="true"], .xchips a[aria-current] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .chip input:focus-visible + span, :focus-visible { outline: 3px dashed Highlight; outline-offset: 2px; }
 }

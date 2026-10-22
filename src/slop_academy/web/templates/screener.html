@@ -1,9 +1,10 @@
 {% extends "base.html" %}{% from "macros.html" import failure, cite_chip, source_card %}
 {% block title %}Screener - Slop Academy{% endblock %}
 {% macro feedback(g, key, show_follow_up=true) %}
-<section class="sheet feedback" data-feedback>
+<section class="sheet feedback" data-feedback aria-labelledby="{{ key }}-h">
+  <h2 class="visually-hidden" id="{{ key }}-h">Grade</h2>
   <div class="verdict">
-    <div class="bigscore" aria-label="score {{ g.score }} of 5">{{ g.score }}<small>/5</small></div>
+    <div class="bigscore"><span aria-hidden="true">{{ g.score }}<small>/5</small></span><span class="visually-hidden">Score {{ g.score }} of 5</span></div>
     <p class="summary rich" data-verdict>{{ g.summary|code }}</p>
   </div>
   <div class="pts">
@@ -17,7 +18,7 @@
 </section>
 {% endmacro %}
 {% macro qcard(topic, style, prompt, label) %}
-<section class="sheet qcard"><div class="meta"><span class="tag">{{ topic }}</span><span class="tag">{{ style }}</span><span class="tag">{{ label }}</span></div><p class="prompt">{{ prompt }}</p></section>
+<section class="sheet qcard"><h2 class="visually-hidden">{{ label|capitalize }}</h2><div class="meta"><span class="tag">{{ topic }}</span><span class="tag">{{ style }}</span><span class="tag">{{ label }}</span></div><p class="prompt">{{ prompt }}</p></section>
 {% endmacro %}
 {% block main %}
 <h1>Mock screener</h1>
@@ -25,7 +26,7 @@
 <div class="screener">
   <aside class="stack">
     <form id="start-form" class="sheet"><h2>New session</h2>
-      <fieldset class="chips" aria-label="Questions">{% for n in (2, 3, 5) %}<label class="chip"><input type="radio" name="questions" value="{{ n }}"{% if n == 3 %} checked{% endif %}><span>{{ n }} questions</span></label>{% endfor %}</fieldset>
+      <fieldset class="chips"><legend class="visually-hidden">Questions</legend>{% for n in (2, 3, 5) %}<label class="chip"><input type="radio" name="questions" value="{{ n }}"{% if n == 3 %} checked{% endif %}><span>{{ n }} questions</span></label>{% endfor %}</fieldset>
       <button class="btn" type="submit" style="margin-top:.8rem">Start a session</button></form>
     <nav class="sheet sessions" aria-label="Saved sessions"><h2>Sessions</h2>
       {% for s in sessions %}<a href="/screener/{{ s.session_id }}"{% if view and s.session_id == session_id %} aria-current="page"{% endif %}><strong>{{ s.questions_asked }}/{{ s.questions_target }}</strong> {{ "done" if s.done else "in progress" }} <span class="mono small">{{ s.session_id[:8] }}</span></a>
@@ -51,7 +52,7 @@
     {% elif not running %}
       <div class="empty"><h2>No question yet</h2><p>The first question is generated from the docs for your weakest topic.</p><button class="btn" type="button" data-start-session="{{ session_id }}">Ask the first question</button></div>
     {% endif %}
-    <div id="screener-progress"{% if running %} data-running-job="{{ running.id }}"{% endif %}></div>
+    <div id="screener-progress" tabindex="-1"{% if running %} data-running-job="{{ running.id }}"{% endif %}></div>
   {% endif %}
   </section>
 </div>

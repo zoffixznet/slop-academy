@@ -9,22 +9,29 @@
   {% for name, t in o.topics.items() %}{% set mean = t.mean_score if t else none %}
     <div class="bar-row{% if name in o.weak_spots %} weak{% endif %}">
       <span class="label">{{ name }}{% if name in o.weak_spots %} (weak spot){% endif %}</span>
-      <svg viewBox="0 0 500 22" preserveAspectRatio="none" role="img" aria-label="{{ name }}: {{ '%.1f'|format(mean) if mean is not none else 'not asked yet' }}">
+      <svg viewBox="0 0 500 22" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <rect x="0" y="3" width="500" height="16" rx="3" fill="#F4F6F9" stroke="#C9D1DC"/>
         {% if mean is not none %}<rect x="0" y="3" width="{{ (mean / 5 * 500)|round(1) }}" height="16" rx="3" fill="{{ '#86161B' if name in o.weak_spots else '#184A85' }}"/>{% endif %}
       </svg>
-      <span class="num small">{{ "%.1f"|format(mean) ~ "/5" if mean is not none else "none" }}{% if t %} ({{ t.attempts }}){% endif %}</span>
+      <span class="num small">{{ "%.1f"|format(mean) ~ "/5" if mean is not none else "none" }}{% if t %} ({{ t.attempts }}<span class="visually-hidden"> answers</span>){% endif %}</span>
     </div>
   {% endfor %}
   </div>
 </section>
 <section class="sheet"><h2>Over sessions</h2>
-{% if o.trend|length >= 2 %}{% set n = o.trend|length %}
-  <svg viewBox="0 0 600 180" role="img" aria-label="Mean score per session, oldest to newest" style="width:100%;max-width:720px;height:auto">
+{% if o.trend|length >= 2 %}{% set n = o.trend|length %}{% set scores = o.trend|map(attribute="mean_score")|list %}
+  <svg viewBox="0 0 600 180" role="img" aria-labelledby="trend-title trend-desc" style="width:100%;max-width:720px;height:auto">
+    <title id="trend-title">Mean score per session, oldest to newest</title>
+    <desc id="trend-desc">{{ n }} sessions, from {{ scores[0] }} to {{ scores[-1] }} out of 5; lowest {{ scores|min }}, highest {{ scores|max }}. The table below has every value.</desc>
     {% for y in range(6) %}<line x1="40" x2="590" y1="{{ 160 - y * 30 }}" y2="{{ 160 - y * 30 }}" stroke="#C9D1DC"/><text x="30" y="{{ 165 - y * 30 }}" text-anchor="end" font-size="12" fill="#3B4A61">{{ y }}</text>{% endfor %}
     <polyline fill="none" stroke="#184A85" stroke-width="3" points="{% for s in o.trend %}{{ 40 + loop.index0 * 550 / (n - 1) }},{{ 160 - s.mean_score * 30 }} {% endfor %}"/>
     {% for s in o.trend %}<circle cx="{{ 40 + loop.index0 * 550 / (n - 1) }}" cy="{{ 160 - s.mean_score * 30 }}" r="5" fill="#14213D"><title>{{ s.mean_score }}/5 over {{ s.answers }} answers</title></circle>{% endfor %}
   </svg>
+  <details class="more"><summary>The scores as a table</summary>
+    <table><thead><tr><th class="num">Session</th><th class="num">Mean score</th><th class="num">Answers</th></tr></thead><tbody>
+    {% for s in o.trend %}<tr><td class="num">{{ loop.index }}</td><td class="num">{{ s.mean_score }}/5</td><td class="num">{{ s.answers }}</td></tr>{% endfor %}
+    </tbody></table>
+  </details>
 {% else %}<p class="muted">The trend appears after two sessions with graded answers.</p>{% endif %}
 </section>
 </div>
