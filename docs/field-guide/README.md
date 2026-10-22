@@ -16,9 +16,10 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
   `interrupt()`-based, checkpointed session graph; replay, thread-id and checkpointer mistakes,
   and the checkpointer as the scaling decision.
-- [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
+- [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators; the
+  mistakes made here, how to debug a run, and what changes with a cloud provider.
 - [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
-  runtime.
+  runtime; the mistakes made here, how to read a run, and what changes in production.
 - [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
   Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
   deployment and what each does when the model misbehaves, every cell pointing at the code.
@@ -28,14 +29,15 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   a model, why that alone is never enough, the output modes that failed on a local model, and
   the verdicts and eval columns that show it.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
-  to read a report, and how to calibrate one.
+  to read a report, how to calibrate one, the mistakes made here, and evals as a CI gate.
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
   quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
   injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a
   real case from the recorded runs, how often it showed up, what pushes back and the lab that
   works on it.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
-  across every engine's native hook points, plus a real supply-chain lesson.
+  across every engine's native hook points, a real supply-chain lesson, the mistakes made
+  here, and what a production guard layer adds.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
   it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,

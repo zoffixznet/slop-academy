@@ -599,9 +599,11 @@ engine step by step, and lab 08 uses traces to find and fix an inefficiency.
 ## Labs
 
 The field guide (`docs/field-guide/`) explains each technology and where this repository uses
-it. The labs (`docs/labs/`) are the hands-on part: each names a goal, the background, the
-extension point in the code, hints rather than a solution, the eval command that measures the
-result, and a stretch goal. None of them is solved in the codebase.
+it, the mistakes made here and how to debug them, what changes in production, and the
+questions to be able to answer about each. The labs (`docs/labs/`) are the hands-on part: each
+names a goal, the background, the extension point in the code, hints rather than a solution,
+the eval command that measures the result, and a stretch goal. None of them is solved in the
+codebase.
 
 For going one level deeper, `docs/field-guide/reading-the-source/` has a guided reading list
 into each framework's own code as installed in `.venv` (LangGraph, LangChain, PydanticAI,
