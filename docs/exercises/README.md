@@ -23,6 +23,10 @@ long enough that the next step is reading rather than thinking.
 
 They are independent; do them in any order. 02, 03, 06 and 07 can be worked entirely offline.
 
+For the other side of the same skill, catching defects before they land, the
+[code-review exercises](review/README.md) give you six pull requests to review, each with a
+contributor's description, a diff, and two or three planted problems.
+
 ## How to run one
 
 Start from a clean checkout. Put the defect on a throwaway branch, so your fix is an ordinary

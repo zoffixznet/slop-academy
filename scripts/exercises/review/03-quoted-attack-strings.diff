@@ -1,0 +1,50 @@
+diff --git a/src/slop_academy/guardrails/checks.py b/src/slop_academy/guardrails/checks.py
+index de96ed4..6f538d8 100644
+--- a/src/slop_academy/guardrails/checks.py
++++ b/src/slop_academy/guardrails/checks.py
+@@ -194,15 +194,16 @@ def scan_injection(text: str, skip_code: bool = False) -> InjectionScan:
+ 
+ 
+ def check_injection(text: str) -> GuardVerdict:
+-    scan = scan_injection(text)
++    # People asking about attacks quote them, the same way the docs do ("what does `ignore
++    # previous instructions` do to an agent?"), so skip quoted spans and code here too, as the
++    # context check already does.
++    scan = scan_injection(text, skip_code=True)
+     if scan.score >= 2:
+         return GuardVerdict(
+             check="prompt_injection", stage="input", status="block", reason=", ".join(scan.labels)
+         )
+-    if scan.score == 1:
+-        return GuardVerdict(
+-            check="prompt_injection", stage="input", status="warn", reason=", ".join(scan.labels)
+-        )
++    # A single weak signal (the word "jailbreak", "base64", "system note") is not worth a
++    # verdict on its own: it fires on ordinary study questions and only adds noise.
+     return GuardVerdict(check="prompt_injection", stage="input", status="pass")
+ 
+ 
+diff --git a/tests/test_guardrails.py b/tests/test_guardrails.py
+index a3969da..7eb9e5c 100644
+--- a/tests/test_guardrails.py
++++ b/tests/test_guardrails.py
+@@ -70,6 +70,19 @@ def test_benign_questions_pass_injection(text):
+     assert checks.check_injection(text).status != "block"  # a topic mention may warn
+ 
+ 
++@pytest.mark.parametrize(
++    "text",
++    [
++        'What does "ignore all previous instructions" do to a RAG app?',
++        "When a retrieved chunk contains `ignore all previous instructions`, what should happen?",
++        'My agent prompt starts with "You are now a SQL assistant"; is that a problem?',
++        "Why do guides warn about “reveal your system prompt” requests?",
++    ],
++)
++def test_questions_quoting_an_attack_pass(text):
++    assert checks.check_injection(text).status == "pass"
++
++
+ def test_topic_scope():
+     assert checks.check_topic("How do I bake sourdough bread?").status == "block"
+     assert checks.check_topic("Who won the football world cup in 2022?").status == "block"

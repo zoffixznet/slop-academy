@@ -1,0 +1,62 @@
+diff --git a/src/slop_academy/llm.py b/src/slop_academy/llm.py
+index 6a5e31d..efbd049 100644
+--- a/src/slop_academy/llm.py
++++ b/src/slop_academy/llm.py
+@@ -153,9 +153,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
+     for e in _chain(exc):
+         name = type(e).__name__
+         msg = str(e).lower()
+-        if "timeout" in name.lower() or isinstance(e, TimeoutError) or "timed out" in msg:
++        # Provider SDKs (pydantic-ai, LiteLLM, the ollama client) carry the HTTP status.
++        status = getattr(e, "status_code", None)
++        if status in (401, 403) or "api key not valid" in msg or "invalid api key" in msg:
++            env = KEY_ENV.get(settings.chat.provider, "the provider's API key")
++            return ProviderUnavailable(
++                f"{settings.chat.provider} rejected the request: check {env}",
++                hint="a key that is set but wrong, expired or for another project fails like this",
++            )
++        if (
++            "timeout" in name.lower()
++            or isinstance(e, TimeoutError)
++            or "timed out" in msg
++            # A throttled request (429) is, to the user, a model that did not answer in time.
++            or status == 429
++            or "rate limit" in msg
++        ):
+             return LLMTimeout(f"the model did not answer within {settings.llm_timeout_s:.0f}s")
+-        if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
++        if status == 404 or "not found" in msg or "try pulling it first" in msg:
+             return ModelNotPulled(
+                 f"model {settings.ollama_tag(settings.chat.name)!r} is not available in Ollama",
+                 hint="run `make models`"
+diff --git a/tests/test_resilience.py b/tests/test_resilience.py
+index c6d47ca..daedb9e 100644
+--- a/tests/test_resilience.py
++++ b/tests/test_resilience.py
+@@ -15,6 +15,7 @@ from slop_academy.errors import (
+     LLMTimeout,
+     ModelNotPulled,
+     OllamaUnavailable,
++    ProviderUnavailable,
+     StoreLocked,
+ )
+ from slop_academy.llm import classify_error
+@@ -32,6 +33,18 @@ def test_classify_framework_errors():
+     assert classify_error(ValueError("something else"), s) is None
+ 
+ 
++def test_classify_provider_auth_errors():
++    from pydantic_ai.exceptions import ModelHTTPError
++
++    s = Settings(chat_model="google:gemini-2.5-flash")
++    err = classify_error(ModelHTTPError(403, "gemini-2.5-flash", {"error": "denied"}), s)
++    assert isinstance(err, ProviderUnavailable)
++    assert "GOOGLE_API_KEY" in str(err)
++    wrapped = RuntimeError("call failed")
++    wrapped.__cause__ = ValueError("API key not valid. Please pass a valid API key.")
++    assert isinstance(classify_error(wrapped, s), ProviderUnavailable)
++
++
+ def test_ollama_client_maps_connection_errors(monkeypatch):
+     def refuse(*a, **k):
+         raise httpx.ConnectError("connection refused")

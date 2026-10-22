@@ -1,0 +1,51 @@
+# The code-review exercises in docs/exercises/review/. Each entry names the diff (a pull request
+# against the main branch), the tests its author would point to as CI (pytest node ids or files,
+# run from the repository root; they must pass with the diff applied) and how many problems are
+# planted in it. tests/test_review_exercises.py holds every entry to that.
+
+[[review]]
+id = "01"
+slug = "doctor-settings"
+title = "Show the effective settings in `slop doctor`"
+ci = ["tests/test_doctor.py", "tests/test_config_and_cli.py"]
+problems = 3
+
+[[review]]
+id = "02"
+slug = "query-embedding-cache"
+title = "Cache embeddings across requests"
+ci = ["tests/test_embed_cache.py", "tests/test_store.py"]
+problems = 3
+
+[[review]]
+id = "03"
+slug = "quoted-attack-strings"
+title = "Stop blocking questions that quote an attack"
+ci = ["tests/test_guardrails.py", "tests/test_redteam_v2_dataset.py"]
+problems = 3
+
+[[review]]
+id = "04"
+slug = "provider-error-messages"
+title = "One-line errors for cloud provider failures"
+ci = ["tests/test_resilience.py"]
+problems = 3
+
+[[review]]
+id = "05"
+slug = "concurrent-eval-cases"
+title = "Run eval cases concurrently"
+ci = [
+    "tests/test_eval_concurrency.py",
+    "tests/test_evals.py",
+    "tests/test_lab_hooks_27_30.py",
+    "tests/test_lab_hooks_31_34.py",
+]
+problems = 3
+
+[[review]]
+id = "06"
+slug = "serve-on-the-lan"
+title = "Make the web app reachable from other devices by default"
+ci = ["tests/test_web_security.py", "tests/test_web.py"]
+problems = 3

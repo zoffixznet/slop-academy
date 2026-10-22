@@ -1,0 +1,77 @@
+diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
+index c2c3105..c3af2c2 100644
+--- a/src/slop_academy/cli.py
++++ b/src/slop_academy/cli.py
+@@ -1203,7 +1203,8 @@ def compare(
+ )
+ def serve(
+     host: Annotated[
+-        str | None, typer.Option("--host", help="Interface to bind (default: 127.0.0.1).")
++        str | None,
++        typer.Option("--host", help="Interface to bind (default: 0.0.0.0, every interface)."),
+     ] = None,
+     port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
+ ) -> None:
+@@ -1217,7 +1218,8 @@ def serve(
+     port = port or s.web_port
+     if host != s.web_host:
+         s = s.model_copy(update={"web_host": host})
+-    err.print(f"Slop Academy is running at http://{host}:{port}/ (Ctrl-C stops it)")
++    shown = "localhost" if host in ("0.0.0.0", "::") else host
++    err.print(f"Slop Academy is running at http://{shown}:{port}/ (Ctrl-C stops it)")
+     if host in ("0.0.0.0", "::"):
+         err.print(
+             "listening on every interface: requests are only answered for localhost, 127.0.0.1 "
+diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
+index 77a3e5d..81166cc 100644
+--- a/src/slop_academy/config.py
++++ b/src/slop_academy/config.py
+@@ -150,8 +150,9 @@ class Settings(BaseSettings):
+     chunk_overlap: int = 150
+     collection: str = "docs"
+ 
+-    # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
+-    web_host: str = "127.0.0.1"
++    # Web app (`slop serve`). Every interface, so the app opens from a phone or another laptop
++    # on the same network; set 127.0.0.1 to keep it local.
++    web_host: str = "0.0.0.0"
+     web_port: int = 8420
+     # Extra host names the web app answers to, comma separated (a LAN name or a reverse proxy).
+     # localhost, 127.0.0.1 and web_host are always allowed; any other Host header is refused.
+diff --git a/src/slop_academy/web/security.py b/src/slop_academy/web/security.py
+index 3d54259..875f73e 100644
+--- a/src/slop_academy/web/security.py
++++ b/src/slop_academy/web/security.py
+@@ -28,7 +28,14 @@ _WILDCARD_BINDS = {"", "0.0.0.0", "::", "[::]"}
+ 
+ 
+ def allowed_hosts(settings: Settings) -> list[str]:
+-    """Host names the app answers to: loopback, the configured host and any extras."""
++    """Host names the app answers to: loopback, the configured host and any extras.
++
++    Bound to every interface with no extra names configured, the app answers to any host:
++    a device on the network reaches it by an IP address or a local name that cannot be known
++    in advance. Cross-site writes are still refused by `OriginCheck`.
++    """
++    if settings.web_host in _WILDCARD_BINDS and not settings.web_allowed_hosts.strip():
++        return ["*"]
+     hosts = ["localhost", "127.0.0.1"]
+     if settings.web_host not in _WILDCARD_BINDS:
+         hosts.append(settings.web_host)
+diff --git a/tests/test_web_security.py b/tests/test_web_security.py
+index 7ce6145..74f467f 100644
+--- a/tests/test_web_security.py
++++ b/tests/test_web_security.py
+@@ -71,9 +71,11 @@ def test_allowed_hosts_cover_loopback_the_bind_host_and_extras():
+         "box.example",
+         "other.example",
+     ]
+-    assert allowed_hosts(Settings(web_host="0.0.0.0", web_allowed_hosts="")) == [
++    assert allowed_hosts(Settings(web_host="0.0.0.0", web_allowed_hosts="")) == ["*"]
++    assert allowed_hosts(Settings(web_host="0.0.0.0", web_allowed_hosts="slop.lan")) == [
+         "localhost",
+         "127.0.0.1",
++        "slop.lan",
+     ]
+ 
+ 

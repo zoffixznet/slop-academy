@@ -1,0 +1,97 @@
+diff --git a/src/slop_academy/store/embeddings.py b/src/slop_academy/store/embeddings.py
+index 9ef66a1..4f8df3b 100644
+--- a/src/slop_academy/store/embeddings.py
++++ b/src/slop_academy/store/embeddings.py
+@@ -62,6 +62,13 @@ class SparseEncoder(Protocol):
+     def encode_query(self, text: str) -> SparseVec: ...
+ 
+ 
++# Embeddings already computed in this process, by the exact text sent to the model. Module
++# level on purpose: the web app builds a fresh runtime (and encoder) for every job, so a cache
++# on the instance would start empty each time. Evals ask the same questions run after run,
++# and every engine in a comparison embeds the same question again.
++_EMBED_CACHE: dict[str, list[float]] = {}
++
++
+ class OllamaEncoder:
+     def __init__(
+         self, client: OllamaClient, model: str, batch_size: int = 32, keep_alive: str | None = None
+@@ -73,18 +80,21 @@ class OllamaEncoder:
+         self.batch_size = batch_size
+         self.doc_prefix, self.query_prefix = prefixes_for(model)
+ 
++    def _embed_cached(self, text: str) -> list[float]:
++        vec = _EMBED_CACHE.get(text)
++        if vec is None:
++            vec = self.client.embed(self.model, [text], keep_alive=self.keep_alive)[0]
++            _EMBED_CACHE[text] = vec
++        return vec
++
+     def embed_documents(self, texts: list[str]) -> list[list[float]]:
+-        out: list[list[float]] = []
+-        for i in range(0, len(texts), self.batch_size):
+-            batch = [self.doc_prefix + t for t in texts[i : i + self.batch_size]]
+-            out.extend(self.client.embed(self.model, batch, keep_alive=self.keep_alive))
++        # Through the cache as well, so re-ingesting a document that did not change is free.
++        out = [self._embed_cached(self.doc_prefix + t) for t in texts]
+         log_event(log, "embed.documents", model=self.model, count=len(texts))
+         return out
+ 
+     def embed_query(self, text: str) -> list[float]:
+-        return self.client.embed(
+-            self.model, [self.query_prefix + text], keep_alive=self.keep_alive
+-        )[0]
++        return self._embed_cached(self.query_prefix + text)
+ 
+ 
+ def default_model_cache() -> Path:
+diff --git a/tests/test_embed_cache.py b/tests/test_embed_cache.py
+new file mode 100644
+index 0000000..8735c5f
+--- /dev/null
++++ b/tests/test_embed_cache.py
+@@ -0,0 +1,44 @@
++"""Query embeddings are computed once per text and reused."""
++
++import pytest
++
++from slop_academy.store import embeddings
++from slop_academy.store.embeddings import OllamaEncoder
++
++
++class CountingClient:
++    def __init__(self):
++        self.calls = 0
++
++    def embed(self, model, inputs, keep_alive=None):
++        self.calls += 1
++        return [[float(len(t)), 1.0] for t in inputs]
++
++
++@pytest.fixture(autouse=True)
++def _empty_cache(monkeypatch):
++    monkeypatch.setattr(embeddings, "_EMBED_CACHE", {})
++
++
++def test_repeated_query_is_embedded_once():
++    client = CountingClient()
++    enc = OllamaEncoder(client, "slop-nomic-embed-text")
++    first = enc.embed_query("what is a checkpointer?")
++    again = enc.embed_query("what is a checkpointer?")
++    assert first == again
++    assert client.calls == 1
++
++
++def test_cache_survives_a_new_encoder():
++    client = CountingClient()
++    OllamaEncoder(client, "slop-nomic-embed-text").embed_query("what is RRF?")
++    OllamaEncoder(client, "slop-nomic-embed-text").embed_query("what is RRF?")
++    assert client.calls == 1
++
++
++def test_documents_keep_their_order():
++    client = CountingClient()
++    enc = OllamaEncoder(client, "slop-nomic-embed-text")
++    vecs = enc.embed_documents(["a", "bbb", "cc"])
++    prefix = len("search_document: ")
++    assert [v[0] for v in vecs] == [prefix + 1, prefix + 3, prefix + 2]
