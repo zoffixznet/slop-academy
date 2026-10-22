@@ -67,6 +67,7 @@ ADDS: dict[str, set[str]] = {
     "docs/exercises/review/01-doctor-settings.md": {"slop doctor --settings"},
     "docs/exercises/review/solutions/01-doctor-settings.md": {"slop doctor --settings"},
     "docs/exercises/review/05-concurrent-eval-cases.md": {"slop eval run --jobs"},
+    "docs/labs/10-mcp-search-docs.md": {"slop mcp"},
     "docs/labs/13-multi-agent-orchestration.md": {"engine:lg-multi", "engine:adk-multi"},
     "docs/labs/21-structured-output-modes.md": {
         "engine:chain-fc",
