@@ -40,8 +40,9 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
   difficulty that follows each topic's level. It grades your typed answer against a rubric
   grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
-  and `--resume` pick up where you left off. `slop progress` shows per-topic scores and levels.
-  Details in [docs/screener.md](docs/screener.md).
+  and `--resume` pick up where you left off. `--bank` draws from over 80 hand-written questions
+  in `evals/screener/question-bank.yaml` instead of having the model write them. `slop progress`
+  shows per-topic scores and levels. Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):
   - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
   - `langgraph`: a LangGraph StateGraph doing corrective RAG (grade documents, rewrite the query,
@@ -179,7 +180,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
-| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
+| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
@@ -250,6 +251,7 @@ to the home.
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
+| `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |
