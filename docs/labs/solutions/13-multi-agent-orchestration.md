@@ -97,8 +97,8 @@ def pool_chunks(groups, limit=POOL_LIMIT):
     return [r.model_copy(update={"rank": n}) for n, r in enumerate(pooled[:limit], start=1)]
 ```
 
-`strip_code_fence` moved from `engines/adk/agent.py` to `engines/common.py` so both parsers
-share it.
+`_strip_code_fence` moved from `engines/adk/agent.py` to `engines/common.py`, renamed
+`strip_code_fence`, so both parsers share it.
 
 ### LangGraph: `src/slop_academy/engines/langgraph_multi.py`
 
@@ -350,8 +350,10 @@ the twelve cases, and each one is a full synthesis call over the pool.
 
 ### The golden set (first 40 cases)
 
-Baselines: the full-golden `chain` rebaseline run for `lg-multi` (the diff pairs the 40 shared
-ids) and a 40-case `adk` run for `adk-multi`, so each orchestration is measured against a
+Baselines: the full-golden `chain` rebaseline run for `lg-multi` (`20261021-161835-chain-golden`,
+the run behind `chain/golden/258` in `evals/baseline.json`; the diff pairs the 40 shared ids)
+and a 40-case `adk` run for `adk-multi` (`20261021-232351-adk-golden`, experiment
+`lab20-adk-before`), so each orchestration is measured against a
 single-search engine built on the same stack.
 
 | A vs B | coverage | faithfulness | citations ok | llm calls | latency (s) |
@@ -440,3 +442,8 @@ as generator would likely paraphrase less and keep `citations ok` level; that ne
   on a single local model it is the request queue, not the graph, that decides.
 - A variable-width ADK version with `@node` and `ctx.run_node` (`graphs/dynamic.md`), so a
   one-part question runs one worker instead of three node activations.
+
+## Changelog
+
+- 2026-10-22: the ADK helper is `_strip_code_fence` in `engines/adk/agent.py`; the note now
+  says it is renamed when it moves. Named the two baseline runs of the golden table.

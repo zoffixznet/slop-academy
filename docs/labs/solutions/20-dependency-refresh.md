@@ -338,9 +338,15 @@ lab shows; it adds `langgraph`, `pydantic-ai` and `lc-agent` and the red team.
 - Make `classify_error` stop at an `ImportError` or `ModuleNotFoundError` in the exception
   chain before it looks at class names, so the next missing optional module is reported as
   what it is rather than as an unreachable server.
-- `requires-python = ">=3.13"`: nothing in the resolved set caps Python below 3.15 any more
-  (`litellm` and the instrumentors say `<3.15`), so the blocker is now only whatever
-  `uv sync` reports, and the suite is the test.
+- `requires-python = ">=3.12,<3.13"` holds the project on Python 3.12, while nothing in the
+  resolved set caps Python below 3.15 any more (`litellm` and the instrumentors say `<3.15`).
+  Widening the upper bound is now only a matter of whatever `uv sync` reports on the newer
+  interpreter, and the suite is the test.
 - Finish the stretch goal from the PyPI script above: diff the scratch lock against the
   committed one, print the movers and the blockers, and open the changelog URL that each
   package's `project_urls` carries.
+
+## Changelog
+
+- 2026-10-22: the `requires-python` bound quoted in the next steps is the one `pyproject.toml`
+  has (`>=3.12,<3.13`).

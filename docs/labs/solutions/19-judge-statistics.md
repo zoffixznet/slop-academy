@@ -37,8 +37,8 @@ question.
 
 ## The code
 
-The full change is about 1,300 lines with its tests (most of it `evals/rejudge.py` and the
-three commands), too much to reproduce here; it lives on the `solutions/lab-19` branch. The
+The full change is about 1,300 lines with its tests (most of it `src/slop_academy/evals/rejudge.py`
+and the three commands), too much to reproduce here; it lives on the `solutions/lab-19` branch. The
 snippets below are the parts that carry the method.
 
 `src/slop_academy/evals/stats.py`: Cohen's kappa, and a bootstrap over case ids. The items
@@ -284,7 +284,11 @@ The real re-runs agree with the subsampled widths: the `-n 40` run gives coverag
 
 ### Run-to-run noise, measured with `slop eval diff`
 
-The same engine, model, judge and settings, run twice, paired over the shared case ids:
+The same engine, model, judge and settings, run twice, paired over the shared case ids. The
+committed baseline (258) is `20261021-161835-chain-golden` (`chain/golden/258` in
+`evals/baseline.json`), the committed baseline (40) is the chain half of the `rebaseline`
+comparison `compare-20261021-165910` (`chain/golden/40`), and the n150, n40 and n10 runs are
+the experiments `lab19-judge-n150`, `lab19-judge-n40` and `lab19-judge-n10`:
 
 | comparison | shared | coverage | faithfulness | citations ok | flips | score moves |
 |---|---|---|---|---|---|---|
@@ -311,9 +315,9 @@ as a smoke test: its coverage bracket is half a point wide.
 
 ### Hand labels
 
-Lab 04's fifteen hand-labelled cases are answers from the committed baseline's 258-case run,
-so the judge they calibrate is that run's. `slop eval agreement RUN --labels hand-labels.yaml`
-over the 50 key points:
+Lab 04's fifteen hand-labelled cases are answers from the committed baseline's 258-case run
+(`20261021-161835-chain-golden`), so the judge they calibrate is that run's.
+`slop eval agreement RUN --labels hand-labels.yaml` over the 50 key points:
 
 | measure | judge vs hand labels |
 |---|---|
@@ -490,3 +494,10 @@ needs its own calibration.
   labels next to the single judge's; test-retest already says how much room there is.
 - Pairwise with the answers' lengths recorded, to separate verbosity bias from position
   bias in the inconsistent pairs.
+
+## Changelog
+
+- 2026-10-22: named the baseline runs and experiments behind the run-to-run noise table and
+  the hand-label comparison.
+- 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
+  `evals/` is the datasets directory at the top of the repository.

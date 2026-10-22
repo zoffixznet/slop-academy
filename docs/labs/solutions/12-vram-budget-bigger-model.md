@@ -46,11 +46,14 @@ latencies here include loading the model (every run used `keep_alive` 0 so that 
 models were ever resident), so they are not generation speed: the 8B produced 187 tokens in
 14.3 s against the 4B's 101 in 7.3 s, both load included.
 
-Quality on the first 10 golden cases, `chain`, no judge, paired against the default:
+Quality on the first 10 golden cases, `chain`, no judge, paired against the default
+(experiments `lab12-slop-qwen3-4b-instruct`, `lab12-lab12-qwen3-4b-ctx4096` and
+`lab12-lab12-qwen3-8b-gpu24`; A and B are means over the cases both runs scored, which is why
+the default's citation mean differs between the two tables):
 
 | metric | default | `num_ctx 4096` | difference |
 |---|---|---|---|
-| citations ok | 0.33 | 0.38 | +0.00 [-0.38, +0.38], no detectable difference |
+| citations ok | 0.38 | 0.38 | +0.00 [-0.38, +0.38], no detectable difference |
 | refusal ok | 0.90 | 0.80 | -0.10 [-0.30, +0.00], no detectable difference |
 | LLM calls | 2.30 | 2.00 | -0.30 [-0.90, +0.20], no detectable difference |
 | latency s | 10.4 | 9.2 | -1.18 [-3.29, +0.63], no detectable difference |
@@ -63,7 +66,8 @@ Quality on the first 10 golden cases, `chain`, no judge, paired against the defa
 | latency s | 10.4 | 25.2 | +14.85 [+7.35, +22.92], B worse |
 
 (Latencies include a reload per call because of `keep_alive` 0; the default's 10.4 s here is
-4 s in the committed baseline, where the model stays resident.)
+4.1 s on the same ten cases in the run behind the committed baseline,
+`20261021-161835-chain-golden`, where the model stays resident.)
 
 The smaller context changes nothing measurable on ten cases: one citation flip each way and one
 answer that became a refusal. The bigger model does: four citation checks flipped to pass and
@@ -85,7 +89,7 @@ interactive, and the 4B at `num_ctx 4096` only when the freed 0.7 GB buys someth
 - `num_gpu` counts layers, not memory. The VRAM estimate in `slop vram` and the measured
   `size_vram` from `/api/ps` disagree for a partially offloaded model because the KV cache for
   the CPU layers lives in RAM; `ModelEstimate.offloaded` is the flag to watch.
-- Measuring speed with one call is not measuring; the numbers below are from one warm answer
+- Measuring speed with one call is not measuring; the numbers above are from one warm answer
   per configuration and are indicative only. Repeat the ask five times and take the median
   before deciding anything on tokens per second.
 - With `--no-judge`, `faithful` and `coverage` are absent; the comparison is on citations,
@@ -101,3 +105,9 @@ interactive, and the 4B at `num_ctx 4096` only when the freed 0.7 GB buys someth
   is compared as well as cost.
 - The 4B model at `num_ctx 16384` under the quantised cache: what the freed memory buys in
   context rather than in model size.
+
+## Changelog
+
+- 2026-10-22: corrected the default's citation mean in the `num_ctx 4096` table (0.38 over
+  the shared cases, as `slop eval diff` reports it), named the three experiments and the
+  baseline run, and fixed a pointer to the speed table (above, not below).

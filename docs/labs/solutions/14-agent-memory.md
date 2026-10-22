@@ -129,9 +129,10 @@ def topic_weights(stats, memory, topics=TOPIC_NAMES) -> dict[str, float]:
 `read(settings)` returns `{}` when memory is off or the file does not exist, so `slop
 progress` never creates the database.
 
-`src/slop_academy/screener/progress.py`: `weighted_topic_choice` keeps its signature (a web
-test patches it to pin a topic) and grows an optional `boosts` mapping; the weights are
-`topic_weight(stats) + boosts.get(topic, 0.0)` in topic order, and the draw is the same
+`src/slop_academy/screener/progress.py`: `weighted_topic_choice(stats, rng, topics)` keeps
+its signature (a web test patches it to pin a topic) and grows an optional `boosts` mapping;
+the weights are `topic_weight(stats) + boosts.get(topic, 0.0)` over the eligible topics, in
+order, and the draw is the same
 `rng.choices` as before. With no boosts the weights, the order and therefore the draw for a
 given seed are unchanged, which is what keeps `topic_seed()` replaying on resume.
 
@@ -148,8 +149,11 @@ def pick_topic(state: ScreenerState, store: BaseStore) -> dict:
     remembered = memory.recall(store, user) if store is not None else {}
     asked = state.get("questions_asked", 0)
     rng = random.Random(topic_seed(state["session_id"], asked))
-    topic = progress.weighted_topic_choice(stats, rng, boosts=memory.topic_boosts(remembered))
-    ...
+    options = SessionOptions.from_dict(state.get("options"))
+    topics, styles = _eligible(options)          # the session's topic and style restrictions
+    topic = progress.weighted_topic_choice(stats, rng, topics,
+                                           boosts=memory.topic_boosts(remembered))
+    ...                                          # style, fallback style and difficulty as before
 
 def generate_question(state: ScreenerState, store: BaseStore) -> dict:
     retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
@@ -160,7 +164,8 @@ def generate_question(state: ScreenerState, store: BaseStore) -> dict:
     missed = mine.recent_missed()[:MEMORY_POINTS] if mine else []
     earlier = [p for m in remembered.values() for p in m.asked]   # every topic
     system = _question_system_prompt(
-        state["topic"], state["style"], _format_context(retrieved), asked, missed
+        state["topic"], state["style"], _format_context(retrieved), state.get("difficulty"),
+        asked, missed,
     )
     with translate_errors(settings):
         question, calls = _structured_call(
@@ -236,8 +241,8 @@ def close(self):
 `src/slop_academy/services.py`: `progress_overview` ranks the weak spots with
 `memory.topic_weights(stats, memory.read(settings), names)`, the same weights the picker draws
 from, so "the screener picks these more often" stays true. `"screener_memory"` joins
-`SETTING_KEYS` in `evals/experiments.py`, so an eval diff lists it under the settings that
-differ.
+`SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so an eval diff lists it under
+the settings that differ.
 
 Tests (`tests/test_screener.py`). `DocGroundedChat` used to answer every question call with
 "Tell me about this topic.", which the new check would reject on the second question of any
@@ -380,13 +385,14 @@ slop eval diff <before run> <after run>
 | latency s | 5.07 | 4.37 | -0.70 [-2.20, +0.16], no detectable difference |
 | LLM calls | 2.10 | 1.90 | -0.20 [-0.60, +0.00], no detectable difference |
 
-One citation check flipped (`lc-02`, fail to pass) and one coverage score moved by 0.25 or
-more (`lc-05`, 0.33 to 0.00): the generation and the judge varying between two runs of code
-the setting never touches, which is also what the retrieval rows at exactly zero say. The diff
-lists `screener_memory: False -> True` under the settings that differ, which is the reason the
-key went into `SETTING_KEYS`. Against the committed baseline's chain run on the same ten case
-ids the picture is the same: every row "no detectable difference", three coverage moves
-(`lc-02`, `lc-05`, `lc-06`) and no flipped checks.
+One citation check flipped (`lc-02`, fail to pass) and one coverage score moved by 0.25 or more
+(`lc-05`, 0.33 to 0.00): the generation and the judge varying between two runs of code the setting
+never touches, which is also what the retrieval rows at exactly zero say. The diff lists
+`screener_memory: False -> True` under the settings that differ, which is the reason the key went
+into `SETTING_KEYS`. Against the committed baseline's chain run on the same ten case ids
+(`20261021-161835-chain-golden`, the run behind `chain/golden/258` in `evals/baseline.json`) the
+picture is the same: every row "no detectable difference", three coverage moves (`lc-02`, `lc-05`,
+`lc-06`) and no flipped checks.
 
 What this measurement cannot say: with six questions per arm the rates are counts, not
 estimates, and the only number that does not depend on the draw is the pick mass. A run long
@@ -453,3 +459,12 @@ session that is affordable, and the scripts above do not care how many there are
   `preload_memory` tool in place of the prompt block.
 - Per-user memory is already namespaced; a `--user` option on `slop screener` and a user
   column in `progress.sqlite` would make the two databases agree on who the candidate is.
+
+## Changelog
+
+- 2026-10-22: the screener now restricts topics and styles per session and asks at a
+  difficulty level. The `pick_topic` snippet passes the eligible topics to
+  `weighted_topic_choice`, and `_question_system_prompt` takes the difficulty before the two
+  memory arguments. Named the baseline run of the last comparison.
+- 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
+  `evals/` is the datasets directory at the top of the repository.

@@ -1,5 +1,7 @@
 # Lab 18 solution notes: async, rate limits, retries, timeouts and cost
 
+Open this only after attempting [the lab](../18-production-concerns.md).
+
 ## Approach
 
 The lab names five concerns; four of them are one change in one place. Every model object
@@ -48,6 +50,12 @@ has an unknown cost, not a free one. The default table prices `ollama:*` at zero
 what the meter says; the measurement below uses an electricity estimate instead, to see the
 column do something. The eval report gains a `cost $` column with its interval, a
 `Total cost` line, and `mean_transport_retries`; both join the diff and the web usage panel.
+
+The current code has a committed price table to read instead of a setting:
+`evals/prices.yaml`, loaded by `load_prices()` in `src/slop_academy/evals/prices.py`, whose
+`PriceTable.price_for()` has the same `provider:*` fallback and returns `None` for a model it
+does not know. Price runs from that table and keep `SLOP_LLM_PRICES` as an override (the
+electricity estimate below is one).
 
 Async is the one concern that is not a transport change. `Engine.aanswer()` is new: the base
 class runs `answer()` on a worker thread, so a caller with an event loop is never blocked and
@@ -158,8 +166,8 @@ return ChatOllama(..., client_kwargs={"timeout": settings.llm_timeout_s},
     sync_client_kwargs={"transport": retrying_transport(settings, str(spec))},
     async_client_kwargs={"transport": retrying_async_transport(settings, str(spec))})
 
-# PydanticAI: the OpenAI client takes an httpx.AsyncClient. Its own max_retries (2 by
-# default) is switched off, or the two layers multiply.
+# PydanticAI: the OpenAI client takes an httpx.AsyncClient. pydantic_ai_model() already sets
+# the SDK's max_retries to 0 (its default is 2); keep it at 0, or the two layers multiply.
 http_client = httpx.AsyncClient(transport=retrying_async_transport(settings, str(spec)),
                                 timeout=settings.llm_timeout_s)
 provider = OllamaProvider(openai_client=AsyncOpenAI(
@@ -183,7 +191,7 @@ if isinstance(code, int) and code in RETRY_STATUSES:
 ```
 
 `src/slop_academy/config.py`, four settings (all added to `SETTING_KEYS` in
-`evals/experiments.py`, so `slop eval diff` lists them when they differ):
+`src/slop_academy/evals/experiments.py`, so `slop eval diff` lists them when they differ):
 
 ```python
 llm_retries: int = 3
@@ -237,6 +245,10 @@ class Engine(ABC):
     async def aanswer(self, question):
         return await asyncio.to_thread(self.answer, question)  # the default: never block the loop
 ```
+
+The current `_traced` also records `result.model` (the model that answered) and runs inside
+`_cached`, the answer-cache wrapper. A cache hit comes back with a fresh `Usage`, so it carries
+no retries and no cost, which is right: nothing was sent.
 
 `src/slop_academy/engines/chain.py`, one body for both call styles:
 
@@ -361,7 +373,8 @@ a row, which at a 25% failure rate happens on 0.4% of calls: the bound did its j
 case is scored by the other evaluators.
 
 The control is the same 20 cases without a proxy: lab 16's `chain` run on the first 20
-golden cases (`slop eval diff <that run> <flaky-after run>`), which pairs on all 20:
+golden cases (`20261021-191931-chain-golden`, experiment `lab16-chain-stream-off`;
+`slop eval diff <that run> <flaky-after run>`), which pairs on all 20:
 
 | metric | no proxy | proxy, retries 3 | difference |
 |---|---|---|---|
@@ -403,7 +416,9 @@ there is no caller yet for which the async path changes a measurement.
   connection errors, 408, 409, 429 and 5xx twice on its own by default. Put a transport with
   three retries under it and a dead server gets twelve attempts and every backoff twice over;
   the corpus page `pydantic-ai/docs/retries.md` warns about exactly this. The factory passes
-  `max_retries=0` so there is one layer, and the transport's count is the count. Check the
+  `max_retries=0` so there is one layer, and the transport's count is the count. (The current
+  `pydantic_ai_model()` already sets `provider.client.max_retries = 0`, so on the Ollama path
+  nothing retries at the transport level until this layer is added.) Check the
   same thing for any client you wrap: LiteLLM has `num_retries`, `httpx` itself has
   `HTTPTransport(retries=...)` (connect errors only), and ADK has its own
   `HttpRetryOptions`.
@@ -447,9 +462,10 @@ there is no caller yet for which the async path changes a measurement.
 - Retries for `OllamaClient` too: build it on `retrying_transport()` and run the proxy with
   `--all-paths`, so an embedding call that fails is retried like a chat call.
 - The stretch goal: a fallback model when the primary fails after its retries (PydanticAI's
-  `FallbackModel`, or a second `provider:model` tried in `llm.py`), with `usage` recording
-  which one answered, diffed against the retry-only run under the same proxy; then a
-  `--budget` on `slop eval run` that stops the run when `total_cost_usd` crosses it.
+  `FallbackModel`, or a second `provider:model` tried in `llm.py`), with the result naming
+  which one answered (`EngineResult.model` already does, and eval summaries count cases per
+  model), diffed against the retry-only run under the same proxy; then a `--budget` on
+  `slop eval run` that stops the run when `total_cost_usd` crosses it (lab 32's budget guard).
 - The other two proxy arms: `--mode drop` (a `RemoteProtocolError` instead of a 503, the
   other transient class) and `--delay 130` with `SLOP_LLM_TIMEOUT_S=120` (every call times
   out; the run should finish in 20 x 120 s, not longer, which proves read timeouts are not
@@ -458,3 +474,13 @@ there is no caller yet for which the async path changes a measurement.
   free-tier limit, counting 429s in the proxy-free logs with and without it.
 - A circuit breaker. Under a server that is down rather than flaky, three retries per call is
   20 x 2.7 s of waiting per eval run that could be one failure and nineteen fast ones.
+
+## Changelog
+
+- 2026-10-22: the code moved under this note in three places. `pydantic_ai_model()` now turns
+  the OpenAI SDK's own retries off on the Ollama path, a committed price table
+  (`evals/prices.yaml`) exists to price runs from, and every result records the model that
+  answered. The snippets and the next steps say so. Named the control run and added the link
+  to the lab.
+- 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
+  `evals/` is the datasets directory at the top of the repository.

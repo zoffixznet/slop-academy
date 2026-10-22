@@ -82,7 +82,8 @@ as `None`.
 ## Measurement
 
 Two retrieval-only runs over the full golden set (254 cases with expected sources), fetch-k
-20, top-k 5, then `slop eval diff` between them (B minus A, paired):
+20, top-k 5 (experiments `lab02-rrf` and `lab02-rerank`), then `slop eval diff` between them
+(B minus A, paired):
 
 | metric | RRF only | cross-encoder | difference |
 |---|---|---|---|
@@ -97,9 +98,10 @@ than up. `ms-marco-MiniLM-L-6-v2` was trained on web search passages; on API doc
 where the right chunk shares exact identifiers with the question, BM25 inside the RRF fusion
 is already doing the cross-encoder's job.
 
-End to end, `chain` on the first 40 golden cases with the reranker, paired against the
-committed baseline's chain run on the same 40 case ids (A and B are means over the shared
-cases):
+End to end, `chain` on the first 40 golden cases with the reranker (experiment
+`lab02-chain-rerank`), paired against the chain run behind the committed baseline on the same
+40 case ids (`20261021-161835-chain-golden`, the `rebaseline` run recorded as
+`chain/golden/258` in `evals/baseline.json`; A and B are means over the shared cases):
 
 | metric | baseline | reranker | difference |
 |---|---|---|---|
@@ -140,3 +142,8 @@ the next candidate reranker before paying for a judged run.
   the latency row of the diff next to the quality rows.
 - Rerank only when the fused scores are close (a confidence gate), to spend the CPU where the
   order was uncertain.
+
+## Changelog
+
+- 2026-10-22: named the runs behind both tables; the end-to-end baseline is the run behind
+  `chain/golden/258` in `evals/baseline.json`, not the 40-case `chain/golden/40` entry.

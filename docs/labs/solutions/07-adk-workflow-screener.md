@@ -53,6 +53,7 @@ def ask(ctx: Context, node_input: Any) -> RequestInput | str:
             interrupt_id=interrupt_id,
             message=q["prompt"],
             payload={"kind": "question", "topic": state["topic"], "style": state["style"],
+                     "difficulty": state.get("difficulty"),
                      "prompt": q["prompt"], "question_index": index,
                      "questions_target": state["questions_target"],
                      "previous": state.get("last_feedback")},
@@ -113,11 +114,12 @@ def unanswered_request(session: Session) -> types.FunctionCall | None:
 ```
 
 `pending()` creates the ADK session with the seed state (`session_id`, `questions_target`,
-`questions_asked=0`, `history=[]`) and sends one text message to start the invocation; on a
-later call it returns the pending prompt from the events without running anything, the
-summary from `session.state` when there is one, and otherwise continues the invocation
-(`run_async(invocation_id=last_event.invocation_id, new_message=None)`, which re-runs a node
-that was cut off mid-way). `answer()` sends the function response:
+`questions_asked=0`, `history=[]`, and `options`, the session's topic, style and difficulty
+restrictions as `info.options.to_dict()`, which `pick_topic` reads) and sends one text message to
+start the invocation; on a later call it returns the pending prompt from the events without running
+anything, the summary from `session.state` when there is one, and otherwise continues the invocation
+(`run_async(invocation_id=last_event.invocation_id, new_message=None)`, which re-runs a node that
+was cut off mid-way). `answer()` sends the function response:
 
 ```python
 part = create_request_input_response(waiting.id, {"result": text})
@@ -143,8 +145,8 @@ runner over the same file) costs no model call to peek and three to finish; answ
 session with nothing pending raises; the `adk web` module imports under real settings without
 the network. The stretch goal is a test too: the same session id and answers through both
 orchestrations, each on a fresh progress database, produce identical `(topic, style, score)`
-rows, because `topic_seed(session_id, questions_asked)` and the progress statistics are the
-only inputs to the weighting.
+rows, because `topic_seed(session_id, questions_asked)`, the progress statistics and the
+session's options are the only inputs to the topic, style and difficulty draws.
 
 ## Measurement
 
@@ -152,6 +154,11 @@ There is no eval metric for the screener, so the measurement is the lab's own: t
 session ids and the same answers through both orchestrations, fresh progress and session
 stores for every run, and a paired comparison of what came out. Two passes, one with the
 real model and one without.
+
+The runs below predate question styles other than `recruiter` and `technical`, and the
+difficulty levels; on the current code the same session ids draw from five styles, so the
+topics and styles quoted here will not repeat exactly, while the comparison between the two
+orchestrations holds.
 
 **With the model.** The budgeted chat model through Ollama at the default temperature (0.1),
 four sessions of two questions, each session run once through `ScreenerSession` and once
@@ -269,3 +276,10 @@ identical output.
   gets a connection pool for free.
 - Lab 14 (memory): ADK's memory service is the counterpart of the LangGraph `store` hook on
   `build_graph`, and the `begin` node is where a screener would read past sessions.
+
+## Changelog
+
+- 2026-10-22: the screener gained question styles, difficulty levels and per-session options
+  after these notes were written. The `ask` payload now carries `difficulty` (as the LangGraph
+  node's does, so `render_prompt` shows it), the seed state carries `options`, and the
+  measurement is marked as taken before those changes.

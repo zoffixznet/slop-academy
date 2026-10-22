@@ -122,7 +122,8 @@ async with Client(StdioTransport(command="slop", args=["mcp"])) as client:
 `src/slop_academy/engines/pydantic_ai.py` gets three hooks so the new engine can subclass it
 instead of copying it. The output validator moves out of `_build_agent()`'s closure to a
 module-level `validate_output` (same body) that `_build_agent` registers with
-`agent.output_validator(validate_output)`, and the engine gains two overridable methods:
+`agent.output_validator(validate_output)`, and the engine gains two overridable methods next
+to the `output_type()` and `structurer_output_type()` hooks it already has:
 
 ```python
 class PydanticAIEngine(Engine):
@@ -131,7 +132,9 @@ class PydanticAIEngine(Engine):
         self.agent = self._build_agent()          # was: _build_agent(self.model, ...)
 
     def _build_agent(self) -> Agent[Deps, Answer | str]:
-        return _build_agent(self.model, self.rt.guardrails, self.settings.output_retries)
+        return _build_agent(
+            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+        )
 
     def _fallback_search(self, query: str) -> list[RetrievedChunk]:
         return self.rt.retriever.search(query)
@@ -147,7 +150,7 @@ Nothing else changes, and the engine's own tests pass untouched.
 
 ```python
 from fastmcp import Client
-from pydantic_ai import Agent, RunContext, ToolOutput
+from pydantic_ai import Agent, RunContext
 from pydantic_ai.mcp import CallToolFunc, MCPToolset
 
 async def _record_search(ctx: RunContext[Deps], call_tool: CallToolFunc, name, args) -> str:
@@ -175,7 +178,7 @@ class MCPAgentEngine(PydanticAIEngine):
         agent = Agent(
             self.model,
             deps_type=Deps,
-            output_type=[ToolOutput(Answer), str],
+            output_type=self.output_type(),   # [ToolOutput(Answer), str], inherited
             instructions=system_prompt(self.rt.guardrails) + SEARCH_FIRST,
             retries={"output": self.settings.output_retries},
             toolsets=[MCPToolset(self.server, process_tool_call=_record_search)],
@@ -224,7 +227,7 @@ order. One warm-up call per path, then the wall clock around each call.
 import asyncio
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
-from slop_academy.evals.runner import load_dataset
+from slop_academy.evals.datasets import load_dataset
 from slop_academy.mcp_server import build_server
 
 questions = [(c.id, c.question) for c in load_dataset("golden").cases]
@@ -355,3 +358,10 @@ in-process) sits three orders of magnitude below the interval.
   on the subprocess round trip end to end rather than per call.
 - Tighten the context guard's regex so a passage about injection is not treated as one, and
   re-run the fidelity script: 258 of 258 is the number to expect.
+
+## Changelog
+
+- 2026-10-22: `_build_agent()` now takes the engine's `output_type()` (the hook the
+  structured-output lab added), so the engine snippet passes it and `MCPAgentEngine` uses it
+  instead of repeating `[ToolOutput(Answer), str]`. `load_dataset` is imported from
+  `slop_academy.evals.datasets`, where it is defined.

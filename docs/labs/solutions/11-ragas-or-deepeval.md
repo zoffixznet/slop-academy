@@ -103,7 +103,8 @@ uv run python scripts/lab11_ragas.py table <out-dir>
 
 Project side: experiment `lab11-chain-n15`, the chain engine on the first 15 golden cases with
 the local judge. 14 answered, `lg-01` was refused (as in the baseline). Its paired
-`slop eval diff` against the chain baseline over the same 15 cases finds no detectable
+`slop eval diff` against the chain baseline over the same 15 cases (the run behind
+`chain/golden/258` in `evals/baseline.json`, `20261021-161835-chain-golden`) finds no detectable
 difference on any metric (faithfulness 0.75 vs 0.75, coverage 0.58 to 0.62, difference 0.04
 [0.00, 0.11]; recall@5 and MRR identical), so the run is a fair stand-in for the baseline
 and the RAGAS comparison below is about judges, not about a lucky run.
@@ -166,15 +167,15 @@ addresses, and more"; the judge's reason:
 > it claims built-in types include 'ip', 'mac_address', and 'url', which are not explicitly
 > stated in the excerpts
 
-`mac_address` and `url` come from the first key point. `lg-06`'s answer never mentions
-`values`; the reason says it "incorrectly states that 'values' streams the full state after
-each step", which is the first key point word for word. `lc-05`, `lc-06`, `lg-03`, `lg-04` and
-`lg-05` read the same way. The judge prompt puts the key points right under the answer
-(`judge_prompt` in `evals/judge.py`, one call for both scores), and the 4B judge grades
-faithfulness on the key points instead of, or as well as, the answer. RAGAS's faithfulness
-never sees the reference: it splits the response into statements and checks only those
-against the context, so it cannot make this mistake, which is most of why it sits at 0.93
-against 0.73 and why the two barely correlate.
+`mac_address` and `url` come from the first key point. `lg-06`'s answer never mentions `values`; the
+reason says it "incorrectly states that 'values' streams the full state after each step", which is
+the first key point word for word. `lc-05`, `lc-06`, `lg-03`, `lg-04` and `lg-05` read the same way.
+The judge prompt puts the key points right under the answer (`judge_prompt` in
+`src/slop_academy/evals/judge.py`, one call for both scores), and the 4B judge grades faithfulness
+on the key points instead of, or as well as, the answer. RAGAS's faithfulness never sees the
+reference: it splits the response into statements and checks only those against the context, so it
+cannot make this mistake, which is most of why it sits at 0.93 against 0.73 and why the two barely
+correlate.
 
 That diagnosis is cheap to test. Re-judge the same 14 answers twice with the project's own
 judge agent and rubric, once with the prompt exactly as `judge_prompt` builds it and once
@@ -207,17 +208,16 @@ it lists without a description). The correlation stays weak, mostly because RAGA
 with a reason about what the answer leaves out, which is coverage, not faithfulness. A 4B
 judge blends the two scores even when it can only see one of them.
 
-The useful conclusions for this project. First, the second framework paid for itself by
-exposing a bug in the first: faithfulness should be judged without the key points in view
-(a separate judge call per score), and the lab 04 hand labels are the place to check whether
-that improves its agreement with a human before changing the shipped judge, since every
-recorded baseline's faithfulness would shift with it. Second, RAGAS does not replace the existing judge and does not
-agree with it case by case at this judge size, but its context recall catches a real blind
-spot of recall@5 (the right content on an unlabelled page, `lg-04`) while also giving credit
-the context does not earn (`lg-03`) and missing what is plainly there (`lg-06`). Use it as a
-second opinion on the cases where recall@5 is 0, read those cases, and keep the
-deterministic number as the one that gates. A stronger judge model on both sides is the
-obvious next measurement; it needs a cloud key.
+The useful conclusions for this project. First, the second framework paid for itself by exposing a
+bug in the first: faithfulness should be judged without the key points in view (a separate judge
+call per score), and the lab 04 hand labels are the place to check whether that improves its
+agreement with a human before changing the shipped judge, since every recorded baseline's
+faithfulness would shift with it. Second, RAGAS does not replace the existing judge and does not
+agree with it case by case at this judge size, but its context recall catches a real blind spot of
+recall@5 (the right content on an unlabelled page, `lg-04`) while also giving credit the context
+does not earn (`lg-03`) and missing what is plainly there (`lg-06`). Use it as a second opinion on
+the cases where recall@5 is 0, read those cases, and keep the deterministic number as the one that
+gates. A stronger judge model on both sides is the obvious next measurement; it needs a cloud key.
 
 ## Gotchas
 
@@ -240,7 +240,9 @@ obvious next measurement; it needs a cloud key.
 - `report.json` stores retrieved chunks as `source:path` locators, not text. Rebuilding the
   context through the retriever is exact for engines that make one retriever call (the export
   flags any case whose locators differ); for the agentic engines, which search more than once,
-  use `first_retrieval` semantics or capture the text at run time.
+  use `first_retrieval` semantics or capture the text at run time. Runs recorded now also
+  keep `retrieved_ids` per case, and `rt.store.get_chunks(row["retrieved_ids"])` returns
+  exactly the excerpts the model saw, for any engine; the `lab11-chain-n15` run predates them.
 - The project's judge only scores answered cases; RAGAS will score a refusal message
   against the reference without complaint. Skip them before scoring or the pairing is off.
 - `answer_relevancy` embeds the generated questions and the real one with the embedding
@@ -260,5 +262,12 @@ obvious next measurement; it needs a cloud key.
   baselines with it.
 - The stretch, not done here: export the `adk` and `pydantic-ai` runs over the same 15 cases
   and ask whether RAGAS orders the engines the way this project's judge does. Those engines
-  search more than once, so the export has to rebuild the context from the run's locators
-  (look each chunk up in the index) rather than from a fresh search.
+  search more than once, so the export has to rebuild the context from the rows'
+  `retrieved_ids` (`VectorStore.get_chunks()`) rather than from a fresh search.
+
+## Changelog
+
+- 2026-10-22: named the baseline run behind the project-side diff, and pointed the context
+  rebuild at `retrieved_ids` and `VectorStore.get_chunks()`, which eval runs now record.
+- 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
+  `evals/` is the datasets directory at the top of the repository.
