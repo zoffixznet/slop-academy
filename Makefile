@@ -19,12 +19,11 @@ CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
 BASELINE_SAMPLE ?= 40
-ENGINES         ?= chain langgraph pydantic-ai adk lc-agent
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
-        lint fmt clean screenshots rebaseline rebaseline-hard dev-server adk-web qdrant-up qdrant-down \
+        lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
         phoenix-up phoenix-down
 
 help: ## List every target
@@ -114,8 +113,11 @@ rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on
 	$(SLOP) eval run -e chain -d golden-hard --save-baseline -x rebaseline --note "chain, golden-hard"
 	$(SLOP) compare -n $(BASELINE_SAMPLE) --save-baseline -x rebaseline --note "all engines, $(BASELINE_SAMPLE) golden cases + red team"
 
+HARD_ENGINES ?= chain langgraph pydantic-ai adk lc-agent
+
+.PHONY: rebaseline-hard
 rebaseline-hard: ## Re-record the hard-set baselines: every engine on all of golden-hard and redteam-v2 (one engine at a time)
-	for e in $(ENGINES); do \
+	for e in $(HARD_ENGINES); do \
 		$(SLOP) compare -e $$e -d golden-hard -d redteam-v2 --save-baseline -x hard-baselines \
 			--note "$$e, full golden-hard and redteam-v2" || exit 1; \
 	done
