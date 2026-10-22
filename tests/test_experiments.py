@@ -339,7 +339,9 @@ def test_experiments_page_prefix_filter_and_empty_states(web):
     none = web.get("/experiments?prefix=lab42-").text
     assert "No named runs start with" in none and "slop eval run -x lab42-first-try" in none
     scoped = web.get("/experiments?dataset=golden&engine=chain").text
-    assert "Show every engine and dataset" in scoped
+    assert 'href="/experiments">Show every engine and dataset' in scoped
+    scoped = web.get("/experiments?dataset=golden&engine=chain&prefix=lab01-").text
+    assert 'href="/experiments?prefix=lab01-">Show every engine and dataset' in scoped
 
 
 def test_experiments_page_with_no_runs(settings):

@@ -32,7 +32,7 @@
   <a href="/experiments{% if dataset or engine %}{{ qs('') }}{% endif %}"{% if not h.prefix %} aria-current="true"{% endif %}>All</a>
   {% for p in h.prefixes %}<a href="/experiments{{ qs(p) }}"{% if h.prefix|lower == p %} aria-current="true"{% endif %}>{{ p }}</a>{% endfor %}
 </nav>{% endif %}
-{% if dataset or engine %}<p class="small">Showing {% if engine %}engine <strong>{{ engine }}</strong>{% endif %}{% if dataset and engine %} on {% endif %}{% if dataset %}dataset <strong>{{ dataset }}</strong>{% endif %}. <a href="/experiments{{ qs(h.prefix) if h.prefix else '' }}">Show every engine and dataset</a></p>{% endif %}
+{% if dataset or engine %}<p class="small">Showing {% if engine %}engine <strong>{{ engine }}</strong>{% endif %}{% if dataset and engine %} on {% endif %}{% if dataset %}dataset <strong>{{ dataset }}</strong>{% endif %}. <a href="/experiments{% if h.prefix %}?prefix={{ h.prefix|urlencode }}{% endif %}">Show every engine and dataset</a></p>{% endif %}
 
 {% if h.groups %}
 <p class="xkey small">
