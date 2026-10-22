@@ -97,6 +97,8 @@ def _root(
 
         from .tracing import configure_tracing, shutdown_tracing
 
+        # Before any engine runs: ADK binds litellm.acompletion on first use, so instrumenting
+        # LiteLLM later would miss every ADK call in this process.
         configure_tracing(s)
         atexit.register(shutdown_tracing)
 
