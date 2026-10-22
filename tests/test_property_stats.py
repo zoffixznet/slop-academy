@@ -103,6 +103,23 @@ def test_unpaired_interval_is_well_formed(a, b, seed):
     assert iv == unpaired_bootstrap(a, b, resamples=200, seed=seed)
 
 
+@SETTINGS
+@given(a=scores, b=scores, n_boot=st.integers(-2, 3), seed=seeds)
+def test_every_interval_survives_few_or_no_resamples(a, b, n_boot, seed):
+    # resamples=0 is the documented way to turn the bracket off: every function honours it.
+    pairs = dict(enumerate(zip(a, b, strict=False)))
+    for iv in (
+        bootstrap_mean(a, resamples=n_boot, seed=seed),
+        paired_bootstrap(
+            {k: x for k, (x, _) in pairs.items()}, {k: y for k, (_, y) in pairs.items()}, n_boot
+        ),
+        unpaired_bootstrap(a, b, resamples=n_boot, seed=seed),
+    ):
+        assert iv.lo <= iv.mean <= iv.hi
+        if n_boot <= 0:
+            assert iv.lo == iv.mean == iv.hi
+
+
 # --- coverage on known distributions ----------------------------------------------------------
 # Not Hypothesis: a fixed-seed simulation, so the result is the same on every run. A 95%
 # percentile-bootstrap interval should contain the true mean in roughly 95% of samples; at
