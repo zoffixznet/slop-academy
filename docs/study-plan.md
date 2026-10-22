@@ -1,7 +1,7 @@
 # A four-week study plan
 
 Four weeks through the field guide, the source reading guides, the engine walkthroughs, all
-thirty-four labs and the mock screener. The labs come in the same order as the Curriculum screen
+thirty-eight labs and the mock screener. The labs come in the same order as the Curriculum screen
 (`slop curriculum`), in the same stages, so the plan and the screen never disagree about
 what comes next; each week covers whole stages.
 
@@ -94,9 +94,11 @@ Labs, in order:
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md)
 - [ ] [Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis](labs/13-multi-agent-orchestration.md)
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md)
+- [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md)
 - [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md)
 - [ ] [Lab 07: rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](labs/07-adk-workflow-screener.md)
 - [ ] [Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same](labs/31-framework-migration.md)
+- [ ] [Lab 38: reflection and self-critique, measured for quality versus cost](labs/38-reflection-and-self-critique.md)
 
 Screener and check:
 
@@ -109,7 +111,8 @@ Screener and check:
 ## Week 3: safety, and a judge you can defend
 
 Curriculum stages: "Safety" and "Evaluation you can defend". Attack the guardrails, then
-turn the judge and the screener's grader into the system under test.
+turn the judge, the agents' tool-call paths and the screener's grader into the system under
+test.
 
 Read first:
 
@@ -127,7 +130,9 @@ Labs, in order:
 - [ ] [Lab 22: judge bias audit: verbosity, position and self-preference](labs/22-judge-bias-audit.md)
       (optional: needs a second judge, usually a cloud model and its API key)
 - [ ] [Lab 30: judge robustness: answers that try to game the grader](labs/30-judge-robustness.md)
+- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md)
 - [ ] [Lab 29: screener grader consistency: test-retest, difficulty and style](labs/29-screener-grader-consistency.md)
+- [ ] [Lab 37: simulated users: regression-test the screener with a model playing the candidate](labs/37-simulated-users.md)
 - [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md)
 
 Screener and check:
