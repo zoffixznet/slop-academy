@@ -96,6 +96,7 @@ Labs, in order:
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md)
 - [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md)
 - [ ] [Lab 07: rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](labs/07-adk-workflow-screener.md)
+- [ ] [Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same](labs/31-framework-migration.md)
 
 Screener and check:
 
@@ -138,8 +139,8 @@ Screener and check:
 ## Week 4: running it for real
 
 Curriculum stage: "Running it for real". Tracing, streaming, serving, failure handling,
-model placement and upgrades: the work that keeps the same engines useful outside a
-notebook.
+cost, prompt versions, model placement and routing, and upgrades: the work that keeps the
+same engines useful outside a notebook.
 
 Read first:
 
@@ -157,7 +158,10 @@ Labs, in order:
 - [ ] [Lab 16: streaming tokens and events from every framework](labs/16-streaming.md)
 - [ ] [Lab 09: token streaming, a token budget and an OpenAI-compatible endpoint](labs/09-fastapi-streaming.md)
 - [ ] [Lab 18: production concerns: async, rate limits, retries, timeouts and cost](labs/18-production-concerns.md)
+- [ ] [Lab 32: a cost model: token accounting, projected spend and a budget guard](labs/32-cost-model.md)
+- [ ] [Lab 33: prompt management: versioned prompts, a registry and A/B by experiment](labs/33-prompt-management.md)
 - [ ] [Lab 12: fit a bigger model into the VRAM budget](labs/12-vram-budget-bigger-model.md)
+- [ ] [Lab 34: model routing: a small model for easy questions, a larger one for hard ones](labs/34-model-routing.md)
 - [ ] [Lab 17: provider swap: the same engines on Gemini and a cloud model](labs/17-provider-swap.md)
       (optional: needs a cloud API key)
 - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md)
