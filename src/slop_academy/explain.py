@@ -610,7 +610,9 @@ def explain(
                 continue
             used += len(c.text)
             excerpts.append(Excerpt(c, "target", "the code being explained"))
-        stale = _indexed_hash(rt, doc) != doc.hash
+        # A file with nothing long enough to index contributes nothing to the index, so
+        # nothing it shows can be out of date; a new or edited file with chunks is stale.
+        stale = bool(chunks) and _indexed_hash(rt, doc) != doc.hash
 
         # Same-file neighbours come from the fresh chunking; other files from the index.
         in_target = {e.chunk.id for e in excerpts}
