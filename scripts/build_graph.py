@@ -20,6 +20,7 @@ import random
 import sys
 import time
 from collections import Counter
+from pathlib import Path
 
 from slop_academy.config import get_settings
 from slop_academy.llm import langchain_chat_model, translate_errors
@@ -31,6 +32,10 @@ from slop_academy.store.graph_extract import extract_chunks, identifier_entities
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--source", action="append", help="only chunks of this source (repeatable)")
+    ap.add_argument(
+        "--docs", help="only chunks of the documents in this file, one source:path a line"
+    )
+    ap.add_argument("--chunk-ids", help="only the chunks in this file, one id a line")
     ap.add_argument("--sample", type=float, default=1.0, help="fraction of each document's chunks")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--limit", type=int, default=0, help="stop after this many extractions")
@@ -57,6 +62,10 @@ def main() -> int:
             todo = [c for c in chunks if done.get(c.id) != c.doc_hash]
             if args.source:
                 todo = [c for c in todo if c.source in args.source]
+            if args.docs or args.chunk_ids:
+                docs = set(Path(args.docs).read_text().split()) if args.docs else set()
+                ids = set(Path(args.chunk_ids).read_text().split()) if args.chunk_ids else set()
+                todo = [c for c in todo if c.id in ids or f"{c.source}:{c.path}" in docs]
             if args.sample < 1.0:
                 # Sample per chunk with a seeded hash of its id, so growing the fraction later
                 # keeps every chunk already chosen.
