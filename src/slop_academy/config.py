@@ -146,6 +146,11 @@ class Settings(BaseSettings):
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = 2000
     bootstrap_seed: int = 0
+    # Most an eval run may spend, in the price table's currency (`slop eval run --budget`).
+    # Unset means no limit. Local models are priced at zero, so only cloud models count.
+    eval_budget_usd: float | None = None
+    # A price table to use instead of the committed evals/prices.yaml.
+    prices_file: Path | None = None
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"

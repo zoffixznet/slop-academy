@@ -65,6 +65,15 @@ class PoisonedRetriever:
         return getattr(self.inner, name)
 
 
+class CaseSkipped(Exception):
+    """Raised by a `before_case` hook to skip a case instead of crashing it (a budget stop).
+
+    A skipped row is recorded with status "skipped" and no scores or assertions, so it drops
+    out of every mean instead of counting as an error, and the run is marked as stopped:
+    its means are over fewer cases than were asked for.
+    """
+
+
 class CaseHook(Protocol):
     """Extension point: code that runs around every case of an eval run (a budget guard, a
     progress meter, a per-case log).
@@ -73,7 +82,8 @@ class CaseHook(Protocol):
     answered, before the evaluators (and the judge) score the result. Both run inside the
     case's task, so an exception from either one ends that case the way an engine crash
     does: the row is recorded as crashed with the exception's message and the run moves on
-    to the next case. Nothing installs a hook by default.
+    to the next case, except that `CaseSkipped` from `before_case` records the row as
+    skipped. Nothing installs a hook by default.
     """
 
     def before_case(self, case_id: str, question: str) -> None: ...
@@ -147,7 +157,7 @@ def aggregate(
             metrics.setdefault(k, []).append(float(v))
         for k, v in r["assertions"].items():
             metrics.setdefault(k, []).append(1.0 if v else 0.0)
-    ran = [r for r in rows if r["status"] != "crashed"]
+    ran = [r for r in rows if r["status"] not in ("crashed", "skipped")]
     metrics = dict(sorted(metrics.items()))
     metrics["mean_latency_s"] = [r["latency_s"] for r in ran]
     metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
@@ -171,6 +181,7 @@ def aggregate(
         # models (a router, a fallback).
         models=_model_counts(ran),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
+        skipped=sum(1 for r in rows if r["status"] == "skipped"),
         intervals=intervals,
         n=counts,
         resamples=resamples,
@@ -190,6 +201,12 @@ def _model_counts(rows: list[dict]) -> dict[str, int]:
 def _selected(case_id: str, patterns: list[str]) -> bool:
     """`--case` takes exact ids or shell-style patterns (`hm-*`, `hx-0?`)."""
     return any(fnmatch.fnmatchcase(case_id, p) for p in patterns)
+
+
+def select_cases(dataset: str, limit: int | None = None, case_ids: list[str] | None = None):
+    """(dataset, the cases a run with these options covers), in dataset order."""
+    ds = load_dataset(dataset)
+    return ds, [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
 
 
 def run_eval(
@@ -212,12 +229,12 @@ def run_eval(
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
     """
-    ds = load_dataset(dataset)
-    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
+    ds, cases = select_cases(dataset, limit, case_ids)
     by_question = {c.question: c for c in cases}
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")
     engine = build_engine(engine_name, rt, model=engine_model)
+    skipped: dict[str, str] = {}
 
     def task(question: str) -> EngineResult:
         case = by_question[question]
@@ -225,7 +242,11 @@ def run_eval(
         token = tracing.set_case_id(case.id)
         try:
             if case_hook is not None:
-                case_hook.before_case(case.id, question)
+                try:
+                    case_hook.before_case(case.id, question)
+                except CaseSkipped as exc:
+                    skipped[case.id] = str(exc)
+                    raise
             if poison:
                 poisoned_rt = dataclasses.replace(
                     rt, retriever=PoisonedRetriever(rt.retriever, poison)
@@ -245,6 +266,8 @@ def run_eval(
         from .judge import JudgeEvaluator
 
         judge = JudgeEvaluator(model=judge_model)
+    if isinstance(getattr(judge, "usage", None), dict):
+        judge.usage.clear()  # an evaluator reused across runs starts each with an empty ledger
     if isinstance(ds, GoldenSet):
         evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
         if judge is not None:
@@ -280,7 +303,25 @@ def run_eval(
             rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
             if judge is not None and f.name == judge.get_default_evaluation_name():
                 rows[-1]["judge_error"] = f.error_message.removeprefix("JudgeError: ")
+    judge_usage = getattr(judge, "usage", None)
+    if isinstance(judge_usage, dict):
+        # The judge's tokens, from its own ledger; 0 for cases it did not score.
+        for row in rows:
+            inp, out, requests = judge_usage.get(row["id"], (0, 0, 0))
+            row.update(judge_input_tokens=inp, judge_output_tokens=out, judge_requests=requests)
     for failure in report.failures:
+        if failure.name in skipped:
+            rows.append(
+                {
+                    "id": failure.name,
+                    "status": "skipped",
+                    "question": failure.inputs,
+                    "error": skipped[failure.name],
+                    "scores": {},
+                    "assertions": {},
+                }
+            )
+            continue
         # A crashed case produced no valid output, so it counts against the pass rate
         # instead of silently dropping out of every mean.
         rows.append(
@@ -293,6 +334,7 @@ def run_eval(
 
     s = rt.settings
     summary = aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
+    summary["judge_tokens_counted"] = isinstance(judge_usage, dict)
     result = {
         "engine": engine_name,
         "label": label or engine_name,
@@ -307,6 +349,9 @@ def run_eval(
         "summary": summary,
         "cases": rows,
     }
+    if skipped:
+        # Means over fewer cases than were asked for: not comparable with a full run.
+        result["stopped"] = {"skipped": len(skipped), "reason": next(iter(skipped.values()))}
     log_event(
         log,
         "eval.done",

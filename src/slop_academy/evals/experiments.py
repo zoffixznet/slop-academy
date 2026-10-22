@@ -40,6 +40,7 @@ SETTING_KEYS = (
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",
+    "eval_budget_usd",
 )
 
 

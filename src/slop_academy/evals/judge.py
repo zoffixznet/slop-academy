@@ -117,6 +117,10 @@ class JudgeEvaluator(Evaluator):
 
     model: Any = None
     _agent: Any = field(default=None, repr=False)
+    # Tokens the judge spent per case id: (input, output, requests). Kept here rather than in
+    # the scores, which every report averages and every diff compares. Retries and failed
+    # verdicts are included: the provider bills them too.
+    usage: dict[str, tuple[int, int, int]] = field(default_factory=dict, repr=False)
 
     def instructions(self) -> str | None:
         """The judge's system instructions; None means evals/judge_rubric.md."""
@@ -138,14 +142,27 @@ class JudgeEvaluator(Evaluator):
                 if custom is None
                 else build_judge_agent(self.model, custom)
             )
+        from pydantic_ai.usage import RunUsage
+
+        # Passed in rather than read from the result, so a run that fails after its retries
+        # still leaves its tokens here.
+        spent = RunUsage()
         try:
-            run = await self._agent.run(self.prompt(case.question, result, case.key_points))
+            run = await self._agent.run(
+                self.prompt(case.question, result, case.key_points), usage=spent
+            )
         except JudgeError:
             raise
         except Exception as exc:
             # pydantic-evals records an evaluator exception against the case and moves on;
             # the message is what the report and the CLI show, so make it a clear one.
             raise judge_error(exc, self.model) from exc
+        finally:
+            self.usage[ctx.name or case.id] = (
+                spent.input_tokens,
+                spent.output_tokens,
+                spent.requests,
+            )
         verdict: JudgeVerdict = run.output
         out: dict[str, float | EvaluationReason] = {
             "faithfulness": EvaluationReason(

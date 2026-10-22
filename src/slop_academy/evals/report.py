@@ -104,6 +104,57 @@ def _experiment_lines(result: dict[str, Any]) -> list[str]:
     return out
 
 
+def _stopped_lines(result: dict[str, Any]) -> list[str]:
+    stopped = result.get("stopped")
+    if not stopped:
+        return []
+    return [
+        f"- **stopped early**: {stopped['skipped']} of {result['summary']['cases']} cases were "
+        f"skipped ({stopped['reason']}). Every mean is over the cases that ran; do not compare "
+        "this run with a complete one as if it covered the same cases."
+    ]
+
+
+def _cost_lines(result: dict[str, Any]) -> list[str]:
+    cost = result.get("cost")
+    if not cost:
+        return []
+
+    def money(v: float | None) -> str:
+        if v is None:
+            return "unknown (a model is not in the price table)"
+        return (">= " if cost["lower_bound"] else "") + f"{v:.4f} {cost['currency']}"
+
+    e, j = cost["engine"], cost["judge"]
+    out = [
+        "## Cost",
+        "",
+        "| | input tokens | output tokens | cost |",
+        "|---|---|---|---|",
+        f"| engine | {e['input']:,} | {e['output']:,} | {money(e['cost'])} |",
+    ]
+    if j.get("model"):
+        out.append(
+            f"| judge (`{j['model']}`) | {j['input']:,} | {j['output']:,} | {money(j['cost'])} |"
+        )
+    out += [f"| total | | | {money(cost['total'])} |", ""]
+    notes = [f"Prices as of {cost['as_of']}."]
+    if cost["lower_bound"]:
+        notes.append(
+            f"{e['unknown']} engine and {j['unknown']} judge rows ran without token counts, so "
+            "the totals are lower bounds."
+        )
+    if cost["unpriced"]:
+        notes.append(f"Not in the price table: {', '.join(cost['unpriced'])}.")
+    budget = result.get("budget")
+    if budget:
+        notes.append(
+            f"Budget {budget['limit']:.4f}: spent {budget['spent']:.4f} over "
+            f"{budget['cases_run']} cases."
+        )
+    return [*out, " ".join(notes), ""]
+
+
 def render_run(result: dict[str, Any]) -> str:
     out = [
         f"# Eval: {result['label']} on {result['dataset']}",
@@ -114,12 +165,14 @@ def render_run(result: dict[str, Any]) -> str:
         f"top-k: {result.get('top_k')}",
         f"- judge: `{result['judge_model']}`" if result.get("judge_model") else "- judge: off",
         *_experiment_lines(result),
+        *_stopped_lines(result),
         "",
         "## Summary",
         "",
         summary_table([result]),
         INTERVAL_NOTE,
         "",
+        *_cost_lines(result),
         "## Cases",
         "",
         "| case | status | scores | failed checks | flagged | calls | latency s |",
@@ -397,8 +450,9 @@ def diff_results(
                 "verdict": verdict(delta, higher_is_better=key not in LOWER_IS_BETTER),
             }
         )
-    rows_a = {r["id"]: r for r in a.get("cases", [])}
-    rows_b = {r["id"]: r for r in b.get("cases", [])}
+    # Cases a budget stop skipped never ran: they are not shared, whatever the other run did.
+    rows_a = {r["id"]: r for r in a.get("cases", []) if r.get("status") != "skipped"}
+    rows_b = {r["id"]: r for r in b.get("cases", []) if r.get("status") != "skipped"}
     shared = [cid for cid in rows_a if cid in rows_b]
     flips, status_changes, score_changes, path_changes = [], [], [], []
     for cid in shared:
@@ -449,6 +503,7 @@ def diff_results(
         "status_changes": status_changes,
         "score_changes": score_changes,
         "path_changes": path_changes,
+        "stopped": {k: r["stopped"] for k, r in (("a", a), ("b", b)) if r.get("stopped")},
     }
 
 
@@ -460,6 +515,11 @@ def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> s
         f"- B: {diff['b']['label']} on {diff['b']['dataset']} ({diff['b']['created']})",
         f"- shared cases: {diff['shared_cases']} (only in A: {diff['only_a']}, "
         f"only in B: {diff['only_b']})",
+        *[
+            f"- **{side.upper()} stopped early** ({s['skipped']} cases skipped): only the cases "
+            "it ran are paired; its summary means are not comparable with a complete run's."
+            for side, s in (diff.get("stopped") or {}).items()
+        ],
         "",
         "## Metrics (A and B are means over the shared cases; B minus A is paired)",
         "",

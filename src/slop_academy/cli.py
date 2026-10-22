@@ -945,6 +945,14 @@ def eval_run(
         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
     ] = False,
     top_k: TopKOpt = None,
+    budget: Annotated[
+        float | None,
+        typer.Option(
+            "--budget",
+            help="Most this run may spend (USD at the price table's prices): refuse it if the "
+            "projection is over, stop it when the spend gets there.",
+        ),
+    ] = None,
     experiment: ExperimentOpt = None,
     note: NoteOpt = None,
     as_json: Annotated[
@@ -955,9 +963,14 @@ def eval_run(
 
     Every report carries a record of what produced it (git commit, settings, dataset version);
     --experiment names it. --check fails only when a metric's drop against the baseline has a
-    paired 95% interval that excludes zero.
+    paired 95% interval that excludes zero. --budget (or SLOP_EVAL_BUDGET_USD) projects the
+    cost from an earlier run of the same engine and dataset before any model is called, and
+    stops the run once its spend leaves no room for another case.
     """
+    from .errors import BudgetExceeded
+    from .evals.cost import run_cost
     from .evals.experiments import experiment_record
+    from .evals.prices import load_prices
     from .evals.report import load_baseline, regressions, summary_table, update_baseline
     from .evals.runner import run_eval, write_run
     from .runtime import build_runtime
@@ -965,11 +978,24 @@ def eval_run(
     s = _eval_settings(model)
     if top_k:
         s = s.model_copy(update={"top_k": top_k})
-    vram_preflight(s)
+    if budget is not None:
+        s = s.model_copy(update={"eval_budget_usd": budget})
     engine_name = engine.value
     label = f"{engine_name}@{_short(model)}" if model else engine_name
     if retrieval_only:
         label = f"retrieval@k{s.top_k}"
+    prices = load_prices(s.prices_file)
+    guard = None
+    if s.eval_budget_usd is not None and not retrieval_only:
+        # Before anything loads or calls a model: a refused run costs nothing.
+        guard = _budget_guard(s, prices, dataset, label, limit, case, judge, experiment)
+    vram_preflight(s)
+    judge_model = None if retrieval_only else _judge_for(s, judge)
+    judge_eval = None
+    if guard is not None and judge_model is not None:
+        from .evals.judge import JudgeEvaluator
+
+        judge_eval = guard.judge = JudgeEvaluator(model=judge_model)
     with build_runtime(s) as rt:
         rt.store.require()
         result = run_eval(
@@ -977,12 +1003,20 @@ def eval_run(
             engine_name,
             dataset,
             limit=limit,
-            judge_model=None if retrieval_only else _judge_for(s, judge),
+            judge_model=judge_model,
             case_ids=case,
             label=label,
             retrieval_only=retrieval_only,
+            judge_evaluator=judge_eval,
+            case_hook=guard,
         )
+    result["cost"] = run_cost(result, prices)
     record = experiment_record(s, [dataset], name=experiment, note=note)
+    if guard is not None:
+        result["budget"] = guard.summary()
+    if result.get("stopped"):
+        # The record says so too: `slop eval list` and `slop eval diff` read it.
+        record["stopped"] = {**result["stopped"], **((guard.stopped or {}) if guard else {})}
     out = write_run(result, s.runs_dir, experiment=record)
     found = regressions(result, load_baseline()) if check else []
     if as_json:
@@ -1005,6 +1039,12 @@ def eval_run(
         console.print(summary_table([result]), markup=False)
         print(f"report: {out / 'report.md'}")
         print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
+    if result.get("stopped"):
+        raise BudgetExceeded(
+            f"run stopped by its budget: {result['stopped']['reason']}; "
+            f"{result['stopped']['skipped']} cases skipped",
+            hint=f"the report is marked as partial: {out / 'report.md'}",
+        )
     if save_baseline:
         err.print(f"baseline updated: {update_baseline([result])}")
     for r in found:
@@ -1012,6 +1052,37 @@ def eval_run(
     if found:
         raise typer.Exit(7)
     report_judge_failures([result])
+
+
+def _budget_guard(s: Settings, prices, dataset, label, limit, case, judge, experiment):
+    """Project the run's cost and refuse it when over budget; else the guard that keeps it
+    under. The models that bill are the chat model and, on a golden set, the judge."""
+    from .evals.cost import BudgetGuard, preflight
+    from .evals.datasets import GoldenSet
+    from .evals.runner import select_cases
+    from .services import reference_estimate
+
+    ds, cases = select_cases(dataset, limit, case)
+    judge_model = str(s.judge) if judge and isinstance(ds, GoldenSet) else None
+    models = [s.chat_model] + ([judge_model] if judge_model else [])
+    estimate = reference_estimate(
+        s, ds.name, label, s.chat_model, judge_model, prices, experiment=experiment
+    )
+    projected = preflight(s.eval_budget_usd, len(cases), estimate, models, prices)
+    err.print(
+        f"budget ${s.eval_budget_usd:.4f}: projected ${projected:.4f} for {len(cases)} cases "
+        + (f"(from {estimate.source}, " if estimate else "(")
+        + f"prices as of {prices.as_of})",
+        markup=False,
+        highlight=False,
+    )
+    return BudgetGuard(
+        limit=s.eval_budget_usd,
+        prices=prices,
+        chat_model=s.chat_model,
+        judge_model=judge_model,
+        estimate=estimate,
+    )
 
 
 @eval_app.command(
@@ -1035,6 +1106,8 @@ def eval_list(limit: LimitOpt = None, as_json: JsonOpt = False) -> None:
         exp = (r.experiment or "-") + (f" ({r.note})" if r.note else "")
         if r.dirty:
             exp += " [dim]dirty[/]"
+        if r.stopped:
+            exp += " [yellow]stopped[/]"
         heads = []
         for key, metrics in r.headline.items():
             vals = ", ".join(f"{m}={v:.2f}" for m, v in metrics.items() if v is not None)
@@ -1083,6 +1156,129 @@ def eval_diff(
             f"[yellow]warning:[/] the dataset changed between the runs "
             f"({', '.join(out['dataset_changed'])}); only shared case ids were paired"
         )
+
+
+@eval_app.command(
+    "cost",
+    epilog=examples(
+        "slop eval cost lab32-accounting",
+        "slop eval cost lab32-accounting --project google:gemini-2.5-flash "
+        "--project anthropic:claude-haiku-4-5",
+        "slop eval cost 20260101-120000-chain-golden --all-models",
+    ),
+)
+def eval_cost(
+    name: Annotated[
+        str, typer.Argument(help="An experiment name, or a run from `slop eval list`.")
+    ],
+    project: Annotated[
+        list[str] | None,
+        typer.Option("--project", "-p", help="Price the same tokens on this model (repeatable)."),
+    ] = None,
+    all_models: Annotated[
+        bool, typer.Option("--all-models", help="Project onto every model in the price table.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Tokens and cost of every run of an experiment, engine and judge apart, and what the
+    same tokens would cost on other models."""
+    from .evals.cost import project as project_cost
+    from .evals.cost import rollup
+    from .evals.prices import load_prices
+    from .services import experiment_costs
+
+    s = settings()
+    prices = load_prices(s.prices_file)
+    runs = experiment_costs(s, name, prices)
+    total = rollup([r["cost"] for r in runs])
+    targets = list(project or [])
+    if all_models:
+        targets += [m for m in prices.models if not m.endswith(":*") and m not in targets]
+    projections = [project_cost(total, m, prices) for m in targets]
+    if as_json:
+        print(
+            json.dumps(
+                {"name": name, "runs": runs, "total": total, "projections": projections},
+                indent=2,
+                default=str,
+            )
+        )
+        return
+    table = Table(
+        "run",
+        "engine / dataset",
+        "cases",
+        "engine in",
+        "engine out",
+        "judge in",
+        "judge out",
+        f"cost {prices.currency}",
+    )
+    for r in runs:
+        c = r["cost"]
+        mark = " [stopped]" if r["stopped"] else ""
+        table.add_row(
+            r["run"],
+            f"{r['label']} / {r['dataset']}{mark}",
+            str(r["cases"]),
+            _tokens(c["engine"]),
+            f"{c['engine']['output']:,}",
+            _tokens(c["judge"]) if c["judge"]["model"] else "-",
+            f"{c['judge']['output']:,}" if c["judge"]["model"] else "-",
+            _money(c),
+        )
+    if len(runs) > 1:
+        table.add_row(
+            "total",
+            "",
+            "",
+            _tokens(total["engine"]),
+            f"{total['engine']['output']:,}",
+            _tokens(total["judge"]),
+            f"{total['judge']['output']:,}",
+            _money(total),
+        )
+    console.print(table)
+    console.print(
+        f"engine: {', '.join(sorted({r['chat_model'] or '-' for r in runs}))}; judge: "
+        f"{total['judge']['model'] or 'off'}; prices as of {prices.as_of}",
+        markup=False,
+    )
+    if total["lower_bound"]:
+        console.print(
+            f"{total['engine']['unknown']} engine and {total['judge']['unknown']} judge rows "
+            "ran without token counts: the costs are lower bounds (>=).",
+            markup=False,
+        )
+    if total["unpriced"]:
+        console.print(f"not in the price table: {', '.join(total['unpriced'])}", markup=False)
+    if projections:
+        proj = Table("same tokens on", "engine", "judge", "total")
+        for p in projections:
+            proj.add_row(
+                p["model"], *(_amount(p[k], p["lower_bound"]) for k in ("engine", "judge", "total"))
+            )
+        console.print(proj)
+        console.print(
+            f"Prices as of {prices.as_of}. A projection reuses these runs' token counts; other "
+            "tokenizers count the same text differently and other models answer at other "
+            "lengths, so it is an estimate (a floor for a wordier model).",
+            markup=False,
+        )
+
+
+def _tokens(side: dict) -> str:
+    return f"{side['input']:,}" + (f" (+{side['unknown']} rows ?)" if side["unknown"] else "")
+
+
+def _amount(value: float | None, lower_bound: bool) -> str:
+    if value is None:
+        return "unknown"
+    return (">= " if lower_bound else "") + f"{value:.4f}"
+
+
+def _money(cost: dict) -> str:
+    return _amount(cost["total"], cost["lower_bound"])
 
 
 @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))

@@ -114,6 +114,7 @@ class RunInfo:
     models: list[str] = field(default_factory=list)
     commit: str | None = None
     dirty: bool | None = None
+    stopped: bool = False  # a budget stop skipped some cases
     # `{"<label>/<dataset>": {metric: mean}}`, the headline metrics of each result
     headline: dict[str, dict[str, float | None]] = field(default_factory=dict)
 
@@ -154,6 +155,7 @@ def run_info(path: Path, kind: str, results: list[dict[str, Any]]) -> RunInfo:
         models=list(dict.fromkeys(r["chat_model"] for r in results if r.get("chat_model"))),
         commit=git.get("commit"),
         dirty=git.get("dirty"),
+        stopped=bool(record.get("stopped") or any(r.get("stopped") for r in results)),
         headline={f"{r['label']}/{r['dataset']}": _headline(r) for r in results},
     )
 
@@ -253,3 +255,67 @@ def baseline_diff(result: dict[str, Any], baseline: dict[str, Any]) -> list[dict
     from .evals.report import compare_to_baseline
 
     return compare_to_baseline(result, baseline)
+
+
+# --- cost -------------------------------------------------------------------------------------
+
+
+def reference_estimate(
+    settings: Settings,
+    dataset: str,
+    label: str,
+    chat_model: str,
+    judge_model: str | None,
+    prices: Any,
+    experiment: str | None = None,
+) -> Any:
+    """Tokens per case from the newest earlier run of `label` on `dataset` that has the
+    counts needed, priced for this run's models. A run of the same experiment is preferred.
+    None when there is no such run."""
+    from .evals.cost import estimate_per_case
+
+    candidates: list[tuple[str, dict[str, Any], str | None]] = []
+    for info in list_eval_runs(settings):
+        try:
+            _kind, results = load_eval_run(settings, info.name)
+        except (EvalError, OSError, ValueError):
+            continue
+        for r in results:
+            if r.get("label") == label and r.get("dataset") == dataset:
+                candidates.append((info.name, r, info.experiment))
+    if experiment:
+        candidates.sort(key=lambda c: c[2] != experiment)  # stable: newest first within each
+    for name, result, _exp in candidates:
+        estimate = estimate_per_case(result, name, chat_model, judge_model, prices)
+        if estimate is not None:
+            return estimate
+    return None
+
+
+def experiment_costs(settings: Settings, name: str, prices: Any) -> list[dict[str, Any]]:
+    """Every result of the runs named `name` (an experiment name, or a run directory name),
+    oldest first, each with its cost at `prices`."""
+    from .evals.cost import run_cost
+
+    out = []
+    for info in reversed(list_eval_runs(settings)):
+        if name not in (info.experiment, info.name):
+            continue
+        _kind, results = load_eval_run(settings, info.name)
+        for r in results:
+            out.append(
+                {
+                    "run": info.name,
+                    "label": r.get("label"),
+                    "dataset": r.get("dataset"),
+                    "cases": (r.get("summary") or {}).get("cases"),
+                    "chat_model": r.get("chat_model"),
+                    "judge_model": r.get("judge_model"),
+                    "stopped": r.get("stopped"),
+                    "budget": r.get("budget"),
+                    "cost": run_cost(r, prices),
+                }
+            )
+    if not out:
+        raise EvalError(f"no eval runs named {name!r}", hint="see `slop eval list`")
+    return out

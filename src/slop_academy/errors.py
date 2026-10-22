@@ -75,3 +75,9 @@ class EvalError(SlopError):
 
 class SessionNotFound(SlopError):
     exit_code = 8
+
+
+class BudgetExceeded(SlopError):
+    """An eval run's projected or actual cost is over its budget (`--budget`)."""
+
+    exit_code = 10
