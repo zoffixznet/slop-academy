@@ -143,13 +143,6 @@ class Settings(BaseSettings):
 
     top_k: int = 5
     fetch_k: int = 20
-    # One more ranked list fused into every search: "graph" reads the knowledge graph that
-    # scripts/build_graph.py builds (graph_db, default <data_dir>/graph.sqlite). Empty is off.
-    expander: Literal["", "graph"] = ""
-    graph_db: Path | None = None
-    # How many of the top k places the graph may take; 0 fuses its whole neighbourhood as an
-    # equal ranking instead.
-    graph_slots: int = Field(1, ge=0)
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
@@ -168,6 +161,14 @@ class Settings(BaseSettings):
 
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
+
+    # One more ranked list fused into every search: "graph" reads the knowledge graph that
+    # scripts/build_graph.py builds (graph_db, default <data_dir>/graph.sqlite). Empty is off.
+    expander: Literal["", "graph"] = ""
+    graph_db: Path | None = None
+    # How many of the top k places the graph may take; 0 fuses its whole neighbourhood as an
+    # equal ranking instead.
+    graph_slots: int = Field(1, ge=0)
 
     # Tracing: "phoenix" sends OpenTelemetry spans to a local Arize Phoenix (`make phoenix-up`),
     # "otlp" to any OTLP/HTTP collector at otel_endpoint. Off by default.
