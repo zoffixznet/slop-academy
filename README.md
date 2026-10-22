@@ -670,6 +670,10 @@ that have reference notes (currently 1-7, 10-14, 18-20, 24, 27, 29 and 30) end w
 to them; open them only after attempting the lab, since reading the solution first defeats the
 purpose. Solutions never change the code or the baselines on the main
 branch; the few that are too large for snippets name a `solutions/lab-NN` branch instead.
+Each note names the runs its numbers come from (an experiment name, or the `evals/baseline.json`
+entry), ends with a changelog once it has been revised, and `tests/test_solution_notes.py` checks
+that the paths, symbols, settings and commands it cites exist; what a solution adds is listed in
+that test.
 
 `docs/exercises/` has eight debugging exercises. Each one is a patch under `scripts/exercises/`
 that introduces one realistic defect (a hybrid search that silently loses its keyword half, a
