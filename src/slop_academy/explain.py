@@ -759,6 +759,8 @@ def _citations(
             else None,
         )
         locator = line_locator(chunk.path, lines) if lines else chunk.locator
+        if any(o.locator == locator and o.quote == c.quote for o in out):
+            continue  # the same span cited twice (or twice without a usable quote)
         out.append(
             ExplainCitation(chunk_id=c.chunk_id, locator=locator, quote=c.quote, role=excerpt.role)
         )

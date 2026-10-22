@@ -282,6 +282,15 @@ def test_question_is_guarded_but_not_topic_scoped(code_rt, project):
     assert blocked.result.usage.llm_calls == 0 and blocked.context == []
 
 
+def test_repeated_citations_are_listed_once(code_rt, project):
+    _, manifest = project
+    target = chunk_named(manifest, "pkg/ranker.py", "fuse")
+    cite = {"chunk_id": target.id, "quote": FUSE_LINE}
+    payload = {"answer": "It fuses.", "citations": [cite, cite], "refused": False}
+    exp = run(code_rt, manifest, "pkg/ranker.py:fuse", ai(payload))
+    assert len(exp.citations) == 1
+
+
 def test_bad_citation_is_retried_then_refused(code_rt, project):
     _, manifest = project
     bad = ai({"answer": "x", "citations": [{"chunk_id": "nope", "quote": ""}], "refused": False})
