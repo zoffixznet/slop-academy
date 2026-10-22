@@ -114,3 +114,4 @@ sources:
       - "docs/assets/**"
       - "docs/labs/solutions/**"
       - "docs/exercises/solutions/**"
+      - "docs/exercises/review/solutions/**"
