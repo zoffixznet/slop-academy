@@ -87,6 +87,7 @@ make models           # pulls the base models and creates the budgeted tags from
 ./slop study          # interactive REPL
 ./slop screener       # mock screener session
 ./slop progress       # per-topic scores
+./slop curriculum     # the labs in order, your status on each, and their experiments
 ```
 
 `./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
@@ -125,6 +126,10 @@ and eval runs. Both call the same services, so answers, grades and reports are i
   answer and grader notes folded away. Sessions are listed for resuming; reloading
   mid-session picks up from the checkpoint.
 - **Progress**: mean score per topic, the weak spots, and the trend across sessions.
+- **Curriculum**: the labs in a recommended order, grouped into stages, each with its field-guide
+  pages and source reading guides. Mark a lab not started, attempted or done (stored in the
+  progress database); eval runs named `labNN-something` are listed under lab NN. Labs and guides
+  open inside the app, with the status switch on every lab page.
 - **Evals**: the reports under the data dir, a comparison table across engines and model
   configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
   citations, evaluator scores, the judge's reasoning, guard verdicts).
@@ -136,12 +141,14 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 
 ![Screener: a graded answer and the next question](docs/assets/screener.png)
 
-More captures: [Progress](docs/assets/progress.png), [Evals](docs/assets/evals.png),
-[System](docs/assets/system.png). `make screenshots` regenerates them all.
+More captures: [Progress](docs/assets/progress.png), [Curriculum](docs/assets/curriculum.png),
+[Evals](docs/assets/evals.png), [System](docs/assets/system.png). `make screenshots` regenerates them all.
 
 Model work from every tab goes through one queue with a single worker, so the models stay
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
-server binds to localhost by default. `docs/field-guide/serving-layer.md` explains the design.
+server binds to localhost by default, answers only to localhost, 127.0.0.1, `SLOP_WEB_HOST` and
+the names in `SLOP_WEB_ALLOWED_HOSTS`, and refuses state-changing requests sent from other
+sites. `docs/field-guide/serving-layer.md` explains the design.
 
 ## Commands
 
@@ -155,6 +162,7 @@ server binds to localhost by default. `docs/field-guide/serving-layer.md` explai
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
+| `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
@@ -219,6 +227,7 @@ to the home.
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
+| `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
@@ -512,6 +521,11 @@ implements them and the lab that deepens each one.
 screener graph, span by span from a captured trace: what each node or hook did, the prompt the
 model saw, tool calls, retries and guard verdicts, where the time went, and what to change.
 `scripts/capture_trace.py` prints the same span tree for any question without a collector.
+
+`docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
+read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
+with your status on each lab and the eval runs you named after it
+(`slop eval run -x lab07-first-try`).
 
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)

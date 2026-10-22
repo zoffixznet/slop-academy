@@ -14,6 +14,12 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 [concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
 term.
 
+[curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
+and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
+in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and
+lists the eval runs you named after it: name a run `labNN-something`
+(`slop eval run -x lab07-first-try`) and it shows up under lab NN.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)
