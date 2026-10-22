@@ -25,7 +25,10 @@ They are independent; do them in any order. 02, 03, 06 and 07 can be worked enti
 
 For the other side of the same skill, catching defects before they land, the
 [code-review exercises](review/README.md) give you six pull requests to review, each with a
-contributor's description, a diff, and two or three planted problems.
+contributor's description, a diff, and two or three planted problems. When the question is
+not what is wrong but what you would build, the [system-design exercises](design/README.md)
+give you six constrained design prompts in the style of a design interview, each grounded in
+this repository, with a worked solution note.
 
 ## How to run one
 
