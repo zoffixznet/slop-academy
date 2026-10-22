@@ -1,10 +1,10 @@
 diff --git a/src/slop_academy/engines/pydantic_ai.py b/src/slop_academy/engines/pydantic_ai.py
-index 04a377f..e5ba0fa 100644
+index bfa93a2..e51fd7f 100644
 --- a/src/slop_academy/engines/pydantic_ai.py
 +++ b/src/slop_academy/engines/pydantic_ai.py
-@@ -30,8 +30,9 @@ fallback search and for building the `EngineResult`, and a blocked input that ne
- from __future__ import annotations
- 
+@@ -32,8 +32,9 @@ from __future__ import annotations
+ import json
+ from collections.abc import AsyncIterator, Iterator
  from dataclasses import dataclass, field
 -from typing import TYPE_CHECKING, Any
 +from typing import TYPE_CHECKING, Annotated, Any
@@ -12,8 +12,8 @@ index 04a377f..e5ba0fa 100644
 +from pydantic import Field
  from pydantic_ai import (
      Agent,
-     ModelRetry,
-@@ -98,7 +99,12 @@ def _build_agent(
+     AgentRunResultEvent,
+@@ -117,7 +118,12 @@ def _build_agent(
      )
  
      @agent.tool

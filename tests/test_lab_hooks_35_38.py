@@ -10,7 +10,7 @@ from langchain.agents.middleware import AgentMiddleware
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from fakes import FakeStructuredChat, ai, answer_json
+from fakes import FakeStructuredChat, ai, answer_json, streamed
 from slop_academy.engines import base
 from slop_academy.engines.base import build_engine
 from slop_academy.engines.chain import ChainEngine
@@ -73,7 +73,8 @@ def test_pydantic_ai_peak_comes_from_each_response(runtime):
             parts=[ToolCallPart(tool_name="final_result", args=answer_args(chunk))]
         )
 
-    result = build_engine("pydantic-ai", runtime, model=FunctionModel(fn)).answer(Q)
+    model = FunctionModel(fn, stream_function=streamed(fn))
+    result = build_engine("pydantic-ai", runtime, model=model).answer(Q)
     assert result.status == "answered" and result.usage.llm_calls == 2
     peak, total = result.usage.peak_input_tokens, result.usage.input_tokens
     assert peak is not None and 0 < peak < total
