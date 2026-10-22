@@ -1154,14 +1154,15 @@ def eval_history(
             return "-"
         if v.get("lo") is None:
             return f"{v['mean']:.2f}"
-        return f"{v['mean']:.2f} [{v['lo']:.2f}, {v['hi']:.2f}]"
+        return f"{v['mean']:.2f}\n[{v['lo']:.2f}, {v['hi']:.2f}]"
 
     for g in groups:
         b = g.baseline
         title = f"{g.engine} on {g.dataset}: {len(g.points)} run{'s' if len(g.points) != 1 else ''}"
         table = Table(title=title, title_justify="left", title_style="bold")
         table.add_column("created", no_wrap=True)
-        table.add_column("experiment / run")
+        # Fold rather than truncate: the run id is what `slop eval diff` takes.
+        table.add_column("experiment / run", overflow="fold")
         table.add_column("cases", justify="right")
         for m in g.metrics:
             table.add_column(metric_label(m), justify="right")
@@ -1177,7 +1178,7 @@ def eval_history(
         for p in g.points:
             run = p.run if p.kind == "run" else f"{p.run} (comparison)"
             table.add_row(
-                p.created[:16].replace("T", " "),
+                p.created[:16].replace("T", "\n"),
                 f"[bold]{escape(p.experiment)}[/]\n{escape(run)}",
                 str(p.cases),
                 *(reading(p.metrics.get(m)) for m in g.metrics),

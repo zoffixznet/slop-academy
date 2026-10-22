@@ -357,7 +357,12 @@ def test_eval_history_command(web, monkeypatch):
     out = runner.invoke(cli_app, ["eval", "history", "-p", "lab01-"])
     assert out.exit_code == 0, out.output
     assert "chain on golden: 2 runs" in out.output
-    assert "0.62 [0.52, 0.72]" in out.output and "chain/golden/40" in out.output
+    assert "[0.52, 0.72]" in out.output and "chain/golden/40" in out.output
+    # In a narrow terminal the interval keeps its own line and run ids fold instead of
+    # being cut off, so they can still be copied into `slop eval diff`.
+    monkeypatch.setattr(cli.console, "width", 100)
+    narrow = runner.invoke(cli_app, ["eval", "history", "-p", "lab01-"]).output
+    assert "[0.52, 0.72]" in narrow and "\u2026" not in narrow
     data = json.loads(runner.invoke(cli_app, ["eval", "history", "--json", "-n", "1"]).stdout)
     chain = next(g for g in data["groups"] if g["engine"] == "chain")
     assert [p["experiment"] for p in chain["points"]] == ["lab13-compare"]
