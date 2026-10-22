@@ -57,6 +57,7 @@ NAV = [
     ("progress", "/progress", "Progress"),
     ("curriculum", "/curriculum", "Curriculum"),
     ("evals", "/evals", "Evals"),
+    ("experiments", "/experiments", "Experiments"),
     ("system", "/system", "System"),
 ]
 
@@ -358,6 +359,35 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
             },
         )
 
+    @app.get("/experiments", response_class=HTMLResponse)
+    async def experiments_page(
+        request: Request,
+        prefix: str = "",
+        dataset: str = "",
+        engine: str = "",
+    ):
+        from ..evals.history import by_dataset, metric_label
+        from . import charts
+
+        history = services.experiment_history(
+            settings, prefix=prefix.strip(), dataset=dataset or None, engine=engine or None
+        )
+        return page(
+            request,
+            "experiments.html",
+            "experiments",
+            h=history,
+            sections=by_dataset(history["groups"]),
+            dataset=dataset,
+            engine=engine,
+            chart=charts.metric_chart,
+            latest=charts.latest_value,
+            run_href=charts.run_href,
+            metric_label=metric_label,
+            short_date=charts.short_date,
+            short_time=charts.short_time,
+        )
+
     @app.get("/system", response_class=HTMLResponse)
     async def system_page(request: Request):
         checks = await asyncio.to_thread(_doctor, settings, jobs)
@@ -574,6 +604,13 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     async def api_eval_run(name: str):
         kind, results = services.load_eval_run(settings, name)
         return {"name": name, "kind": kind, "results": results}
+
+    @app.get("/api/experiments")
+    async def api_experiments(prefix: str = "", dataset: str = "", engine: str = ""):
+        history = services.experiment_history(
+            settings, prefix=prefix.strip(), dataset=dataset or None, engine=engine or None
+        )
+        return {**history, "groups": [g.to_dict() for g in history["groups"]]}
 
     @app.get("/api/system")
     async def api_system():

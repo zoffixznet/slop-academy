@@ -24,7 +24,7 @@
 </section>{% endif %}{% endfor %}
 
 {% for r in results %}{% set diff = diffs[r.label ~ "/" ~ r.dataset] %}
-<section class="sheet"><h2>{{ r.label }} on {{ r.dataset }}</h2>
+<section class="sheet" id="result-{{ loop.index0 }}"><h2>{{ r.label }} on {{ r.dataset }}</h2>
   {% if diff %}<details><summary><strong>Against the baseline</strong>{% set bad = diff|selectattr("regressed")|list %} {% if bad %}<span class="state block">{{ bad|length }} regressed</span>{% else %}<span class="state pass">no regressions</span>{% endif %}</summary>
   <table style="margin-top:.5rem"><thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">This run</th><th class="num">Change</th><th>Verdict</th></tr></thead><tbody>
   {% for d in diff %}<tr><td>{{ d.metric }}</td><td class="num">{{ d.baseline|num }}</td><td class="num">{{ d.run|num }}</td><td class="num{% if d.regressed %} worse{% elif d.interval and d.interval[0] > 0 %} best{% endif %}">{{ "%+.2f"|format(d.delta) if d.delta is not none else "-" }}{% if d.interval %} <span class="ci">[{{ "%+.2f"|format(d.interval[0]) }}, {{ "%+.2f"|format(d.interval[1]) }}]</span>{% endif %}</td><td class="small">{{ d.verdict }}</td></tr>{% endfor %}

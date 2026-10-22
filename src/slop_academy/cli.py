@@ -42,10 +42,11 @@ corpus_app = typer.Typer(
 app.add_typer(corpus_app, name="corpus")
 eval_app = typer.Typer(
     no_args_is_help=True,
-    help="Run evals, list and diff runs, draft cases, manage the baseline.",
+    help="Run evals, list, chart and diff runs, draft cases, manage the baseline.",
     epilog=examples(
         "slop eval run -e langgraph -n 5",
         "slop eval list",
+        "slop eval history -p lab01-",
         "slop eval diff RUN_A RUN_B",
         "slop eval synth -n 10",
     ),
@@ -1096,6 +1097,97 @@ def eval_list(limit: LimitOpt = None, as_json: JsonOpt = False) -> None:
             "\n".join(heads),
         )
     console.print(table)
+
+
+@eval_app.command(
+    "history",
+    epilog=examples(
+        "slop eval history",
+        "slop eval history -p lab01-",
+        "slop eval history -d golden -e chain -n 10",
+        "slop eval history -p lab13- --json",
+    ),
+)
+def eval_history(
+    prefix: Annotated[
+        str | None,
+        typer.Option("--prefix", "-p", help="Only experiments whose name starts with this."),
+    ] = None,
+    dataset: Annotated[
+        str | None, typer.Option("--dataset", "-d", help="Only this dataset (as listed).")
+    ] = None,
+    engine: Annotated[
+        str | None,
+        typer.Option("--engine", "-e", help="Only this engine (the run's label, as listed)."),
+    ] = None,
+    limit: Annotated[
+        int | None,
+        typer.Option("--limit", "-n", help="Only the newest N runs of each engine and dataset."),
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Named experiments over time, per dataset and engine, against the committed baseline."""
+    from rich.markup import escape
+
+    from .evals.history import metric_label
+    from .services import experiment_history
+
+    history = experiment_history(settings(), prefix=prefix, dataset=dataset, engine=engine)
+    groups = history["groups"]
+    if limit:
+        for g in groups:
+            g.points = g.points[-limit:]
+    if as_json:
+        out = {**history, "groups": [g.to_dict() for g in groups]}
+        print(json.dumps(out, indent=2, default=str))
+        return
+    if not groups:
+        what = f" starting with {prefix!r}" if prefix else ""
+        console.print(
+            f"no named experiments{what} yet (name a run: `slop eval run -x lab01-first-try`)",
+            markup=False,
+        )
+        return
+
+    def reading(v: dict | None) -> str:
+        if not v or v.get("mean") is None:
+            return "-"
+        if v.get("lo") is None:
+            return f"{v['mean']:.2f}"
+        return f"{v['mean']:.2f} [{v['lo']:.2f}, {v['hi']:.2f}]"
+
+    for g in groups:
+        b = g.baseline
+        title = f"{g.engine} on {g.dataset}: {len(g.points)} run{'s' if len(g.points) != 1 else ''}"
+        table = Table(title=title, title_justify="left", title_style="bold")
+        table.add_column("created", no_wrap=True)
+        table.add_column("experiment / run")
+        table.add_column("cases", justify="right")
+        for m in g.metrics:
+            table.add_column(metric_label(m), justify="right")
+        if b:
+            label = f"baseline ({b.experiment})" if b.experiment else "baseline"
+            table.add_row(
+                (b.created or "")[:10],
+                f"{escape(label)}\n{escape(b.key)}",
+                str(b.cases),
+                *(reading(b.metrics.get(m)) for m in g.metrics),
+                style="dim",
+            )
+        for p in g.points:
+            run = p.run if p.kind == "run" else f"{p.run} (comparison)"
+            table.add_row(
+                p.created[:16].replace("T", " "),
+                f"[bold]{escape(p.experiment)}[/]\n{escape(run)}",
+                str(p.cases),
+                *(reading(p.metrics.get(m)) for m in g.metrics),
+            )
+        console.print(table)
+    console.print(
+        "Each value is the mean with its 95% interval, oldest run first. Run names work with "
+        "`slop eval diff`; the web app's Experiments screen charts the same history.",
+        markup=False,
+    )
 
 
 @eval_app.command(
