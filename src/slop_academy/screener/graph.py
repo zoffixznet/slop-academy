@@ -241,7 +241,7 @@ def _structured_call(
     """
     structured = chat.with_structured_output(schema, method="json_schema", include_raw=True)
     feedback: list[BaseMessage] = []
-    parsed: BaseModel | None = None
+    last_valid: BaseModel | None = None
     problems: list[str] = []
     calls = 0
     for _attempt in range(max_retries + 1):
@@ -253,6 +253,7 @@ def _structured_call(
             err = out.get("parsing_error")
             problems = [f"output did not match the {schema.__name__} schema ({str(err)[:300]})"]
         else:
+            last_valid = parsed
             problems = validate(parsed)
             if not problems:
                 return parsed, calls
@@ -261,8 +262,8 @@ def _structured_call(
             raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
             HumanMessage(content=_retry_feedback(problems)),
         ]
-    if parsed is not None:
-        return parsed, calls
+    if last_valid is not None:
+        return last_valid, calls
     raise ScreenerGenerationError(f"model never produced a valid {schema.__name__}: {problems}")
 
 
