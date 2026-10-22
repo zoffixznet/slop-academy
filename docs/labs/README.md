@@ -5,6 +5,9 @@ the extension point in the code where the work happens, a few hints (not a solut
 command that measures whether it worked, and a stretch goal. None of these are solved in the
 codebase; the point is to do them yourself and watch the numbers move.
 
+New to the project? [../first-hour.md](../first-hour.md) runs lab 01's measure-change-diff loop
+end to end before you start on your own.
+
 Read the matching [field guide](../field-guide/README.md) page first if you haven't: it
 explains the concept and how the unmodified code already uses it, which is the starting point
 for every lab below.

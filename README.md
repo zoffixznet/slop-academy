@@ -96,6 +96,11 @@ make models           # pulls the base models and creates the budgeted tags from
 ./slop curriculum     # the labs in order, your status on each, and their experiments
 ```
 
+New here? [docs/first-hour.md](docs/first-hour.md) walks through the first hour: setup, the first
+`slop ask` read line by line, `slop search`, `slop compare` on one question, a screener round,
+the web app's screens, and lab 01 measured with `slop eval run`, `slop eval list` and
+`slop eval diff`.
+
 `./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
 directory, and it always uses this checkout's `.env` and data dir. To call it as plain `slop`:
 
@@ -603,6 +608,7 @@ structured output, tools, retries, memory, tracing, evals, fakes, deployment, gu
 failure modes), each cell pointing at the file and symbol that shows it. `docs/study-plan.md` is
 a four-week plan through the field guide, reading guides, walkthroughs, all labs and the
 screener, in the Curriculum screen's order, with a checklist per week.
+[docs/first-hour.md](docs/first-hour.md) is the place to start before week 1.
 
 `docs/design-rationale.md` explains why the project is built the way it is: the shared Engine
 interface, one retriever for every framework, embedded Qdrant, hybrid retrieval, bounded

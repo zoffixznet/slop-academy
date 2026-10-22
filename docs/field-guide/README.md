@@ -5,6 +5,9 @@ where and how it's used here (file paths and real calls), the trade-offs against
 alternatives, gotchas actually hit while building it, and a set of questions you should be
 able to answer about it after reading the page and the code it points at.
 
+If you have not used the tools yet, start with [../first-hour.md](../first-hour.md): a one-hour
+walkthrough of the CLI and the web app that ends with your first measured lab result.
+
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
   retrieval, Qdrant embedded vs. server, reciprocal rank fusion.
 - [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware.
