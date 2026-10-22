@@ -169,6 +169,8 @@ class Settings(BaseSettings):
     # How many of the top k places the graph may take; 0 fuses its whole neighbourhood as an
     # equal ranking instead.
     graph_slots: int = Field(1, ge=0)
+    # Only let the graph add a chunk for an entity the query names that no hit mentions.
+    graph_gap_only: bool = False
 
     # Tracing: "phoenix" sends OpenTelemetry spans to a local Arize Phoenix (`make phoenix-up`),
     # "otlp" to any OTLP/HTTP collector at otel_endpoint. Off by default.

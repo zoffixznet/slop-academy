@@ -65,7 +65,12 @@ def build_runtime(
     )
     sparse = sparse or FastEmbedBM25()
     expander = build_expander(
-        settings.expander, settings.graph_path, store, dense, slots=settings.graph_slots
+        settings.expander,
+        settings.graph_path,
+        store,
+        dense,
+        slots=settings.graph_slots,
+        gap_only=settings.graph_gap_only,
     )
     retriever = Retriever(
         store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k, expander=expander

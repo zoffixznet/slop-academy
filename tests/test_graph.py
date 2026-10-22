@@ -251,6 +251,17 @@ def test_expand_skips_documents_the_hits_already_cover(runtime, graph, chunks):
     assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
 
 
+def test_gap_only_adds_a_chunk_only_for_a_named_entity_no_hit_mentions(runtime, graph, chunks):
+    hits = as_hits([chunks["hitl"]])
+    covered = "How does `interrupt()` use its `checkpointer`?"
+    plain = GraphExpander(graph, runtime.store, other_docs=False)
+    assert [h.chunk.id for h in plain.expand(covered, hits, 5)][-1] == chunks["persist"].id
+    gap = GraphExpander(graph, runtime.store, other_docs=False, gap_only=True)
+    assert gap.expand(covered, hits, 5) == []  # the hit already mentions both
+    out = gap.expand("`interrupt()` versus `before_model_callback`", hits, 5)
+    assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["callbacks"].id]
+
+
 def test_zero_slots_returns_the_whole_neighbourhood(runtime, graph, chunks):
     out = GraphExpander(graph, runtime.store, slots=0).expand("`interrupt()`", [], 5)
     assert [h.chunk.id for h in out] == [chunks["hitl"].id, chunks["persist"].id]
@@ -313,7 +324,11 @@ def test_the_setting_wires_the_expander(tmp_path, graph):
     assert wired.slots == 1
     fused = rt(expander="graph", graph_db=graph.path, graph_slots=0).retriever.expander
     assert fused.slots == 0
-    assert {"expander", "graph_slots"} <= set(SETTING_KEYS)
+    assert not wired.gap_only
+    assert rt(
+        expander="graph", graph_db=graph.path, graph_gap_only=True
+    ).retriever.expander.gap_only
+    assert {"expander", "graph_db", "graph_slots", "graph_gap_only"} <= set(SETTING_KEYS)
 
 
 def test_identifier_entities_types_names_by_shape(chunks):

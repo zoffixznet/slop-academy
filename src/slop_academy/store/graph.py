@@ -330,8 +330,10 @@ class GraphExpander:
     graph can take. It proposes at most `slots` new chunks, each one mentioning an entity the
     query itself names and (with `other_docs`) from a document the hits do not already cover,
     and repeats the first `k - 1 - slots` hits ahead of them, which keeps those hits in place:
-    with one slot only the last place of the top k is contested. `slots=0` returns the whole
-    ranked neighbourhood instead, hits included, and lets RRF sort it out."""
+    with one slot only the last place of the top k is contested. With `gap_only`, the new
+    chunk must mention an entity the query names that none of the hits mentions: the graph
+    fills a gap instead of adding a second chunk about something already covered. `slots=0`
+    returns the whole ranked neighbourhood instead, hits included, and lets RRF sort it out."""
 
     def __init__(
         self,
@@ -348,6 +350,7 @@ class GraphExpander:
         embed_min: float = 0.75,
         slots: int = 1,
         other_docs: bool = True,
+        gap_only: bool = False,
     ) -> None:
         self.graph = graph
         self.store = store
@@ -361,6 +364,7 @@ class GraphExpander:
         self.embed_min = embed_min
         self.slots = slots
         self.other_docs = other_docs
+        self.gap_only = gap_only
         self._data: GraphData | None = None
         self._vectors: tuple[list[int], np.ndarray] | None = None
 
@@ -441,10 +445,15 @@ class GraphExpander:
         known = {h.chunk.id: h.chunk for h in hits}
         if self.slots > 0:
             g = self.data
+            wanted = set(linked)
+            if self.gap_only:
+                # Only entities the query names outright (weight 1), not its nearest names.
+                named = {e for e, w in linked.items() if w >= 1.0}
+                wanted = named.difference(*(g.chunk_entities.get(h.chunk.id, ()) for h in hits))
             ranked = [
                 (cid, score)
                 for cid, score in ranked
-                if cid not in known and g.chunk_entities.get(cid, set()) & linked.keys()
+                if cid not in known and g.chunk_entities.get(cid, set()) & wanted
             ]
         fetched = {c.id: c for c in self.store.get_chunks([c for c, _ in ranked if c not in known])}
         hit_docs = {(h.chunk.source, h.chunk.path) for h in hits}
@@ -475,7 +484,13 @@ class GraphExpander:
 
 
 def build_expander(
-    name: str, graph_path: Path, store: VectorStore, dense: DenseEncoder, *, slots: int = 1
+    name: str,
+    graph_path: Path,
+    store: VectorStore,
+    dense: DenseEncoder,
+    *,
+    slots: int = 1,
+    gap_only: bool = False,
 ):
     """The expander a setting names, or None for an empty name."""
     if not name:
@@ -487,4 +502,4 @@ def build_expander(
             f"no knowledge graph at {graph_path}",
             hint="build it with `uv run python scripts/build_graph.py`",
         )
-    return GraphExpander(GraphStore(graph_path), store, dense, slots=slots)
+    return GraphExpander(GraphStore(graph_path), store, dense, slots=slots, gap_only=gap_only)
