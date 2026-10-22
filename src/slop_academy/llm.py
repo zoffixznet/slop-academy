@@ -84,6 +84,10 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         from pydantic_ai.providers.ollama import OllamaProvider
 
         provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        # The OpenAI SDK retries timeouts, connection errors and 5xx twice by default, which
+        # would make one hung call take three times llm_timeout_s. No other Ollama path retries
+        # at the transport level, so this one does not either.
+        provider.client.max_retries = 0
         # The OpenAI-compatible endpoint has no num_ctx or keep_alive: the Modelfile's context
         # and the server's OLLAMA_KEEP_ALIVE apply. Say so instead of dropping them silently.
         ignored = {

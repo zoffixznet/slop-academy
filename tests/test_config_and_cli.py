@@ -297,3 +297,10 @@ def test_cloud_models_get_the_configured_temperature_and_timeout(monkeypatch):
     assert model.settings["temperature"] == 0.3 and model.settings["timeout"] == 45
     lite = adk_model(ModelSpec("anthropic:claude-x"), s)
     assert lite._additional_args["temperature"] == 0.3
+
+
+def test_pydantic_ai_ollama_path_makes_no_transport_retries():
+    from slop_academy.llm import pydantic_ai_model
+
+    model = pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+    assert model.client.max_retries == 0

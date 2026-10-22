@@ -120,9 +120,10 @@ correctly.
 Two different things share the word. Validation retries (the model's output was wrong, so
 tell it why and ask again) are written out here in all four styles: a loop in Python, an
 edge in a graph, an exception the framework catches, and a workflow route. Transport retries
-(timeouts, rate limits) are a framework feature in three of them and unused here;
-[lab 18](../labs/18-production-concerns.md) adds them. Both kinds need a bound: count the
-attempts in state, cap the graph's recursion, or set usage limits
+(timeouts, rate limits) are a framework feature in three of them and unused on the Ollama
+paths here (the OpenAI SDK's own default of two retries under PydanticAI is switched off in
+`llm.py`); [lab 18](../labs/18-production-concerns.md) adds them. Both kinds need a bound:
+count the attempts in state, cap the graph's recursion, or set usage limits
 (`src/slop_academy/engines/pydantic_ai.py:_REQUEST_LIMIT`).
 
 ### Memory
