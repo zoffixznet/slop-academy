@@ -443,3 +443,15 @@ def test_a_definition_too_short_to_index_is_still_explained(code_rt, project):
     exp = run(code_rt, manifest, "pkg/tiny.py:one", reply(tiny, "return 1"))
     assert exp.result.status == "answered" and exp.stale
     assert exp.citations[0].locator == "pkg/tiny.py:L5"
+
+
+def test_a_short_definition_in_an_unchanged_file_is_not_stale(code_rt, project, monkeypatch):
+    _, manifest = project
+    doc = load_document(manifest, "repo", "pkg/ranker.py", Path("/nonexistent"))
+    start = line_of(RANKER, "def fuse")
+    tiny = ex._tiny_chunk(doc, "fuse", start, start)
+    # The too-short-to-index path: the target resolves to a chunk the store never holds.
+    monkeypatch.setattr(ex, "select_target", lambda d, chunks, t: ([tiny], None))
+    exp = run(code_rt, manifest, "pkg/ranker.py:fuse", reply(tiny, "def fuse"))
+    assert exp.result.status == "answered"
+    assert not exp.stale

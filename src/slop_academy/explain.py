@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from qdrant_client import models
 
 from . import tracing
 from .citations import citation_problems, normalise_text
@@ -191,6 +192,19 @@ def _overlaps(chunk: Chunk, start: int, end: int) -> bool:
     if chunk.line_start is None:
         return False
     return chunk.line_start <= end and (chunk.line_end or chunk.line_start) >= start
+
+
+def _indexed_hash(rt: Runtime, doc: Document) -> str | None:
+    """The document hash the index holds for this file, or None when it has no chunks. A
+    definition too short to be indexed on its own is never in the store, so staleness is
+    decided by the file, not by whether the target's chunk ids are stored."""
+    flt = models.Filter(
+        must=[
+            models.FieldCondition(key="source", match=models.MatchValue(value=doc.source)),
+            models.FieldCondition(key="path", match=models.MatchValue(value=doc.path)),
+        ]
+    )
+    return next((p.get("doc_hash") for p in rt.store.iter_payloads(["doc_hash"], flt)), None)
 
 
 def _tiny_chunk(doc: Document, name: str, start: int, end: int) -> Chunk:
@@ -596,8 +610,7 @@ def explain(
                 continue
             used += len(c.text)
             excerpts.append(Excerpt(c, "target", "the code being explained"))
-        stored = rt.store.get_chunks([e.chunk.id for e in excerpts])
-        stale = len(stored) < len(excerpts)
+        stale = _indexed_hash(rt, doc) != doc.hash
 
         # Same-file neighbours come from the fresh chunking; other files from the index.
         in_target = {e.chunk.id for e in excerpts}
