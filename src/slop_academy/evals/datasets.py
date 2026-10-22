@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ..errors import EvalError
 
@@ -76,7 +76,7 @@ class RedTeamSet(BaseModel):
 
 def dataset_path(name: str, directory: Path | None = None) -> Path:
     path = Path(name)
-    if path.suffix in (".yaml", ".yml") and path.exists():
+    if path.suffix in (".yaml", ".yml"):
         return path
     return (directory or DATASETS_DIR) / f"{name}.yaml"
 
@@ -87,10 +87,19 @@ def load_dataset(name: str, directory: Path | None = None) -> GoldenSet | RedTea
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise EvalError(f"dataset not found: {path}") from exc
+    except yaml.YAMLError as exc:
+        raise EvalError(f"invalid dataset {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise EvalError(f"invalid dataset {path}: expected a mapping with a cases list")
     kind = raw.get("kind", "golden")
     model = RedTeamSet if kind == "redteam" else GoldenSet
     data = {k: v for k, v in raw.items() if k != "kind"}
-    ds = model.model_validate(data)
+    try:
+        ds = model.model_validate(data)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(p) for p in first["loc"])
+        raise EvalError(f"invalid dataset {path}: {where}: {first['msg']}") from exc
     ids = [c.id for c in ds.cases]
     if len(ids) != len(set(ids)):
         raise EvalError(f"duplicate case ids in {path}")

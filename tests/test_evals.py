@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 import pytest
@@ -582,3 +583,28 @@ def test_judge_failure_is_one_line_and_the_run_continues(
     msg, fatal = judge_failure_line([result])
     assert fatal and msg.startswith("judge failed on 1 of 1 answered cases: judge gemini-2.5-flash")
     assert judge_failure_line([{"cases": []}]) == (None, False)
+
+
+@pytest.mark.parametrize(
+    "text, problem",
+    [
+        ("", "expected a mapping"),
+        ("- just\n- a list\n", "expected a mapping"),
+        ("cases: [unclosed\n", "invalid dataset"),
+        ("cases:\n- id: a\n  question: q\n", "cases.0.topic: Field required"),
+    ],
+)
+def test_a_broken_dataset_file_is_an_eval_error(tmp_path, text, problem):
+    from slop_academy.errors import EvalError
+
+    path = tmp_path / "mine.yaml"
+    path.write_text(text)
+    with pytest.raises(EvalError, match=re.escape(problem)):
+        load_dataset(str(path))
+
+
+def test_a_missing_dataset_path_is_reported_as_typed(tmp_path):
+    from slop_academy.errors import EvalError
+
+    with pytest.raises(EvalError, match=r"dataset not found: \S*nope\.yaml$"):
+        load_dataset(str(tmp_path / "nope.yaml"))
