@@ -85,11 +85,14 @@ def dataset_label(name: str, root: Path | None = None) -> str:
 
 
 def relative_dataset_names(record: dict[str, Any]) -> dict[str, Any]:
-    """Apply `dataset_label` to a record's datasets in place; records written before paths
-    were stored relative to the checkout then read the same as new ones."""
+    """Apply `dataset_label` to a record's absolute dataset paths in place; records written
+    before paths were stored relative to the checkout then read the same as new ones. A name
+    that is already relative is left alone: it is relative to the checkout, not to wherever
+    the record is being read from."""
     for ds in record.get("datasets") or []:
-        if isinstance(ds, dict) and isinstance(ds.get("name"), str):
-            ds["name"] = dataset_label(ds["name"])
+        name = ds.get("name") if isinstance(ds, dict) else None
+        if isinstance(name, str) and Path(name).is_absolute():
+            ds["name"] = dataset_label(name)
     return record
 
 

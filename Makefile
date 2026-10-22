@@ -21,10 +21,14 @@ CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 BASELINE_SAMPLE ?= 40
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
+DOCKER_IMAGE    ?= slop-academy:local
+DOCKER_NETWORK  ?= bridge
+COMPOSE         := docker compose -f docker-compose.yml \
+                   $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
-.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test smoke e2e \
+.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test coverage smoke e2e \
         lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
-        phoenix-up phoenix-down
+        phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -90,6 +94,11 @@ setup: install models ## First-time bootstrap: install, models, fetch the docs, 
 test: ## Run unit and API tests (no network, no Ollama)
 	$(UV) run pytest -q
 
+coverage: ## Unit-test line coverage per module: terminal table plus HTML under build/coverage/html
+	@mkdir -p build/coverage
+	$(UV) run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=html
+	@echo "HTML report: build/coverage/html/index.html"
+
 smoke: ## CLI end to end against real Ollama on the fixture corpus (temporary data dir)
 	$(UV) run pytest -q -m smoke tests/smoke
 
@@ -108,9 +117,19 @@ clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
 	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
 
-rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on the full golden set, then every engine on BASELINE_SAMPLE golden cases and the red team)
+rebaseline: ## Re-record evals/baseline.json with the configured judge (chain on the full golden and golden-hard sets, then every engine on BASELINE_SAMPLE golden cases and the red team)
 	$(SLOP) eval run -e chain --save-baseline -x rebaseline --note "chain, full golden set"
+	$(SLOP) eval run -e chain -d golden-hard --save-baseline -x rebaseline --note "chain, golden-hard"
 	$(SLOP) compare -n $(BASELINE_SAMPLE) --save-baseline -x rebaseline --note "all engines, $(BASELINE_SAMPLE) golden cases + red team"
+
+HARD_ENGINES ?= chain langgraph pydantic-ai adk lc-agent
+
+.PHONY: rebaseline-hard
+rebaseline-hard: ## Re-record the hard-set baselines: every engine on all of golden-hard and redteam-v2 (one engine at a time)
+	for e in $(HARD_ENGINES); do \
+		$(SLOP) compare -e $$e -d golden-hard -d redteam-v2 --save-baseline -x hard-baselines \
+			--note "$$e, full golden-hard and redteam-v2" || exit 1; \
+	done
 
 screenshots: ## Regenerate the README screenshots (headless browser, temporary data dir)
 	$(UV) run python scripts/screenshots.py --out docs/assets
@@ -137,3 +156,21 @@ qdrant-up: ## Start a Qdrant server in docker, bound to localhost (then set SLOP
 
 qdrant-down: ## Stop and remove the Qdrant docker container
 	-docker rm -f slop-qdrant
+
+docker-build: ## Build the app image (DOCKER_IMAGE=slop-academy:local); runs the CLI and `slop serve`
+	docker build -t $(DOCKER_IMAGE) .
+
+docker-up: ## Start the app, Qdrant and Phoenix with docker compose on 127.0.0.1 (DOCKER_NETWORK=host on Linux: see docs/deploying.md)
+	$(COMPOSE) up -d --build
+	@echo "Slop Academy: http://127.0.0.1:$(PORT)  Phoenix: http://127.0.0.1:6006"
+	@echo "First run: make docker-ingest$(if $(filter host,$(DOCKER_NETWORK)), DOCKER_NETWORK=host) to fetch the docs and build the index"
+
+docker-ingest: ## Fetch the docs and build the index inside the compose stack (needs Ollama on the host)
+	$(COMPOSE) run --rm app corpus fetch
+	$(COMPOSE) run --rm app ingest
+
+docker-down: ## Stop the compose stack (the named volumes keep the index, progress and traces)
+	$(COMPOSE) down
+
+docker-logs: ## Follow the compose stack's logs
+	$(COMPOSE) logs -f

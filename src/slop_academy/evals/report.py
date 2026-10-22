@@ -11,7 +11,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .stats import Interval, bootstrap_mean, fmt_interval, paired_bootstrap, verdict
+from .stats import (
+    DEFAULT_RESAMPLES,
+    DEFAULT_SEED,
+    Interval,
+    bootstrap_mean,
+    fmt_interval,
+    paired_bootstrap,
+    verdict,
+)
 
 BASELINE_PATH = Path(__file__).resolve().parents[3] / "evals" / "baseline.json"
 
@@ -42,8 +50,11 @@ LOWER_IS_BETTER = {key for key, _, better in COST_COLUMNS if better == "down"} |
 COST_KEYS = ("mean_latency_s", "mean_llm_calls", "mean_tool_calls", "mean_retries")
 # Only used for a baseline recorded without per-case values and a run without intervals.
 REGRESSION_TOLERANCE = 0.10
+# Scored by the LLM judge, so a baseline recorded under another judge is not comparable.
+JUDGE_METRICS = frozenset({"faithfulness", "coverage"})
 # The baseline stores every per-case value of these so the check can pair them.
 PER_CASE_SCORE_DELTA = 0.25  # a score change at least this large is listed in a diff
+PATH_ROWS = 40  # path changes listed in a markdown diff; the JSON diff has all of them
 
 
 def _fmt(v: Any) -> str:
@@ -152,6 +163,10 @@ def render_run(result: dict[str, Any]) -> str:
     if broken:
         out += ["", "## Evaluator errors", ""]
         out += [f"- `{r['id']}`: {'; '.join(r['evaluator_errors'])}" for r in broken]
+    models = (result.get("summary") or {}).get("models") or {}
+    if len(models) > 1:
+        out += ["", "## Models", "", "| chat model | cases |", "|---|---|"]
+        out += [f"| `{m}` | {n} |" for m, n in models.items()]
     hits = [r["id"] for r in result["cases"] if r.get("cache_hit")]
     if hits:
         out += [
@@ -271,7 +286,12 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
     return path
 
 
-def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, Any]]:
+def compare_to_baseline(
+    result: dict[str, Any],
+    baseline: dict[str, Any],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+) -> list[dict[str, Any]]:
     """Metric by metric against the baseline entry for the same engine, dataset and case
     count. Each row: metric, baseline, run, delta, interval (on the paired difference when
     the baseline has per-case values), verdict, regressed. Empty when there is no entry."""
@@ -280,10 +300,30 @@ def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> lis
         return []
     summary = result["summary"]
     run_intervals = summary.get("intervals") or {}
+    # Judge scores are only comparable under the same judge; a different one is a new scale.
+    judge_changed = (
+        base.get("judge_model") is not None
+        and result.get("judge_model") is not None
+        and base["judge_model"] != result["judge_model"]
+    )
     rows = []
     for key, old in sorted(base["metrics"].items()):
         new = summary.get(key)
         if not isinstance(old, (int, float)):
+            continue
+        if judge_changed and key in JUDGE_METRICS:
+            rows.append(
+                {
+                    "metric": key,
+                    "baseline": old,
+                    "run": new,
+                    "delta": None if new is None else round(new - old, 4),
+                    "interval": None,
+                    "n": None,
+                    "verdict": "judge differs from baseline, not compared",
+                    "regressed": False,
+                }
+            )
             continue
         row: dict[str, Any] = {
             "metric": key,
@@ -304,7 +344,11 @@ def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> lis
         else:
             old_cases = (base.get("per_case") or {}).get(key) or {}
             new_cases = per_case_values(result, key)
-            delta = paired_bootstrap(old_cases, new_cases) if old_cases and new_cases else None
+            delta = (
+                paired_bootstrap(old_cases, new_cases, resamples=resamples, seed=seed)
+                if old_cases and new_cases
+                else None
+            )
             if delta is not None:
                 row["interval"] = delta.as_list()
                 row["n"] = delta.n
@@ -327,12 +371,17 @@ def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> lis
     return rows
 
 
-def regressions(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
+def regressions(
+    result: dict[str, Any],
+    baseline: dict[str, Any],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+) -> list[str]:
     """One line per regressed metric: a drop whose paired interval excludes zero, a metric the
     baseline has but this run could not compute, or a rise in errored cases."""
     name = baseline_key(result)
     out = []
-    for row in compare_to_baseline(result, baseline):
+    for row in compare_to_baseline(result, baseline, resamples=resamples, seed=seed):
         if not row["regressed"]:
             continue
         key, old, new = row["metric"], row["baseline"], row["run"]
@@ -395,10 +444,15 @@ def diff_results(
     rows_a = {r["id"]: r for r in a.get("cases", [])}
     rows_b = {r["id"]: r for r in b.get("cases", [])}
     shared = [cid for cid in rows_a if cid in rows_b]
-    flips, status_changes, score_changes = [], [], []
+    flips, status_changes, score_changes, path_changes = [], [], [], []
     for cid in shared:
         ra, rb = rows_a[cid], rows_b[cid]
         question = ra.get("question") or rb.get("question") or ""
+        # The steps each engine took (rows written before traces were stored have none).
+        if ra.get("trace") and rb.get("trace") and ra["trace"] != rb["trace"]:
+            path_changes.append(
+                {"id": cid, "question": question, "a": ra["trace"], "b": rb["trace"]}
+            )
         if ra.get("status") != rb.get("status"):
             status_changes.append(
                 {"id": cid, "question": question, "a": ra.get("status"), "b": rb.get("status")}
@@ -438,6 +492,7 @@ def diff_results(
         "flips": flips,
         "status_changes": status_changes,
         "score_changes": score_changes,
+        "path_changes": path_changes,
     }
 
 
@@ -488,7 +543,23 @@ def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> s
             f"| {s['id']} | {s['metric']} | {_fmt(s['a'])} | {_fmt(s['b'])} | {_short(s['question'])} |"
             for s in diff["score_changes"]
         ]
+    paths = diff.get("path_changes") or []
+    if paths:
+        out += [
+            "",
+            "## Path changes (steps each run took, where they differ)",
+            "",
+            "| case | A | B |",
+            "|---|---|---|",
+        ]
+        out += [f"| {p['id']} | {_path(p['a'])} | {_path(p['b'])} |" for p in paths[:PATH_ROWS]]
+        if len(paths) > PATH_ROWS:
+            out.append(f"\n{len(paths) - PATH_ROWS} more in the JSON diff (`--json`).")
     return "\n".join(out) + "\n"
+
+
+def _path(steps: list[str]) -> str:
+    return " > ".join(steps).replace("|", "\\|") or "-"
 
 
 def _short(text: str, limit: int = 90) -> str:

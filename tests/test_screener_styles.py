@@ -195,6 +195,23 @@ def test_a_session_mixes_styles_without_repeating_one_back_to_back(runtime):
     assert all(q.difficulty in LEVELS for q in summary.questions)
 
 
+def test_a_code_reading_fallback_after_a_technical_question_picks_another_style(
+    runtime, monkeypatch
+):
+    # The fixture corpus has no code for the tracing topic, so a code-reading pick falls back
+    # to a documentation style. Straight after a technical question that must not be technical.
+    picks = iter(["technical", "code-reading"])
+    real = progress.weighted_style_choice
+
+    def scripted(stats, rng, styles, previous=None):
+        return next(picks, None) or real(stats, rng, styles, previous=previous)
+
+    monkeypatch.setattr(progress, "weighted_style_choice", scripted)
+    opts = session_options(["tracing"], ["technical", "code-reading", "design"])
+    summary = run_scripted(runtime, ["a", "b"], questions=2, model=DocGroundedChat(), options=opts)
+    assert [q.style for q in summary.questions] == ["technical", "design"]
+
+
 # -- code-reading ------------------------------------------------------------------------------
 
 

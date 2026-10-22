@@ -1,0 +1,12 @@
+# Allow-list: only what the image needs reaches the build context. Local config (.env,
+# slop.toml), the data dir, the virtualenv and git metadata never do.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!Makefile
+!src/
+!evals/
+!docs/
+**/__pycache__
+**/*.py[cod]

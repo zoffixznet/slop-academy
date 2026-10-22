@@ -63,6 +63,9 @@ class ScreenerState(TypedDict, total=False):
     # Added with question styles and difficulty: absent from checkpoints written before, so
     # every read goes through .get() with a default.
     difficulty: str
+    # The style to use when a code-reading question finds no code (absent from older
+    # checkpoints too).
+    fallback_style: str
     options: dict
     retrieved: list[dict]
     question: dict
@@ -239,7 +242,7 @@ def _structured_call(
     """
     structured = chat.with_structured_output(schema, method="json_schema", include_raw=True)
     feedback: list[BaseMessage] = []
-    parsed: BaseModel | None = None
+    last_valid: BaseModel | None = None
     problems: list[str] = []
     calls = 0
     for _attempt in range(max_retries + 1):
@@ -252,6 +255,7 @@ def _structured_call(
             err = out.get("parsing_error")
             problems = [f"output did not match the {schema.__name__} schema ({str(err)[:300]})"]
         else:
+            last_valid = parsed
             problems = validate(parsed)
             if not problems:
                 return parsed, calls
@@ -260,8 +264,8 @@ def _structured_call(
             raw if isinstance(raw, AIMessage) else AIMessage(content=str(raw)),
             HumanMessage(content=_retry_feedback(problems)),
         ]
-    if parsed is not None:
-        return parsed, calls
+    if last_valid is not None:
+        return last_valid, calls
     raise ScreenerGenerationError(f"model never produced a valid {schema.__name__}: {problems}")
 
 
@@ -444,18 +448,29 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         asked = state.get("questions_asked", 0)
         rng = random.Random(topic_seed(state["session_id"], asked))
         topic = progress.weighted_topic_choice(stats, rng, topics)
-        style = progress.weighted_style_choice(
-            progress.style_stats(progress_path),
-            rng,
-            _style_for(get_topic(topic), styles),
-            previous=state.get("style"),
-        )
+        style_stats = progress.style_stats(progress_path)
+        eligible = _style_for(get_topic(topic), styles)
+        previous = state.get("style")
+        style = progress.weighted_style_choice(style_stats, rng, eligible, previous=previous)
+        # A code-reading question with no code to ground it becomes a technical one, unless the
+        # last question was technical: then another documentation style, so the session still
+        # never asks the same style twice in a row.
+        fallback = "technical"
+        if style == "code-reading" and previous == "technical":
+            others = [n for n in eligible if n not in ("code-reading", "technical")]
+            if others:
+                fallback = progress.weighted_style_choice(style_stats, rng, others)
         if options.difficulty in ("auto", ""):
             difficulty = stats[topic].level if topic in stats else progress.DEFAULT_LEVEL
         else:
             difficulty = options.difficulty
         log_event(log, "screener.pick_topic", topic=topic, style=style, difficulty=difficulty)
-        return {"topic": topic, "style": style, "difficulty": difficulty}
+        return {
+            "topic": topic,
+            "style": style,
+            "difficulty": difficulty,
+            "fallback_style": fallback,
+        }
 
     def retrieve(state: ScreenerState) -> dict:
         t = get_topic(state["topic"])
@@ -471,11 +486,11 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         kept, verdict = guardrails.check_context(hits)
         update: dict = {}
         if style == "code-reading" and not kept:
-            # No code indexed for this topic (or the guard dropped it): ask a technical
-            # question from the documentation instead of failing the session.
+            # No code indexed for this topic (or the guard dropped it): ask a question from the
+            # documentation instead of failing the session, technical unless the last one was.
             hits = rt.retriever.search(t.hint, source=t.source)
             kept, verdict = guardrails.check_context(hits)
-            update["style"] = "technical"
+            update["style"] = state.get("fallback_style") or "technical"
         log_event(
             log,
             "screener.retrieve",

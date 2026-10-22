@@ -192,15 +192,21 @@ def test_before_model_callback_blocks_injection_with_zero_model_calls(runtime):
     assert any(v.status == "block" for v in eng.run.verdicts)
 
 
-def test_web_root_agent_builds_from_settings_without_network(runtime):
+def test_web_root_agent_builds_from_settings_without_network(runtime, monkeypatch):
     """The `adk web` entry point builds the same Workflow from real Settings. Importing it
     must not need the network: no chat model call, no Ollama probe. (Retrieval itself would
-    still need a real embedder; that is only exercised by asking a question through it.)"""
+    still need a real embedder; that is only exercised by asking a question through it.)
+    The BM25 model is swapped for the hashing fake: on a fresh machine fastembed would
+    download it from Hugging Face, which the network guard refuses."""
     import importlib
     import sys
 
     from google.adk.workflow import Workflow
 
+    from slop_academy import runtime as runtime_module
+    from slop_academy.store.embeddings import HashingBM25
+
+    monkeypatch.setattr(runtime_module, "FastEmbedBM25", HashingBM25)
     module_name = "slop_academy.engines.adk.web.slop_study.agent"
     sys.modules.pop(module_name, None)  # force it to rebuild under this test's isolated settings
     module = importlib.import_module(module_name)
@@ -241,3 +247,23 @@ def test_workflow_runs_standalone_as_under_adk_web(runtime):
     asyncio.run(eng._drive(Q))
     assert eng.final is not None and eng.final.status == "answered"
     assert eng.final.question == Q
+
+
+def test_looping_model_is_stopped_by_the_call_limit(runtime):
+    c = top_chunk(runtime)
+    # A model that never stops searching: far more search turns than the limit allows.
+    script = [fc("search_docs", {"query": f"interrupt {i}"}) for i in range(40)]
+    script.append(text(json.dumps(answer_json(c))))
+    model = ScriptedAdkModel(model="fake-adk", script=script)
+    result = build_engine("adk", runtime, model=model).answer(Q)
+    assert result.status == "error"
+    assert "usage limit exceeded" in (result.error or "")
+    assert model.calls <= 12
+
+
+def test_a_native_gemini_model_gets_the_configured_temperature_and_timeout(runtime):
+    eng = build_engine("adk", runtime, model="gemini-2.5-flash")
+    config = eng.agent.generate_content_config
+    assert config.temperature == runtime.settings.temperature
+    assert config.http_options.timeout == int(runtime.settings.llm_timeout_s * 1000)
+    assert engine(runtime).agent.generate_content_config.temperature is None  # LiteLlm has it

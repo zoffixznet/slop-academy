@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import re
 from collections.abc import Iterator
 
 from langchain_text_splitters import (
@@ -21,6 +22,19 @@ HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3")]
 MIN_CHUNK_CHARS = 60
 MARKDOWN_SUFFIXES = (".md", ".mdx", ".markdown")
 MODULE_HEADING = "module"
+
+
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def source_lines(text: str) -> list[str]:
+    """Lines as Python and editors number them. `str.splitlines` also breaks at form feeds,
+    vertical tabs, NEL and the Unicode line separators, which would shift every line range
+    after one of those characters in a comment or string."""
+    lines = _LINE_BREAK.split(text)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
 
 
 def chunk_id(source: str, path: str, heading: str, text: str) -> str:
@@ -86,7 +100,7 @@ def chunk_markdown(doc: Document, chunk_size: int, chunk_overlap: int) -> list[C
 def chunk_text(doc: Document, chunk_size: int) -> list[Chunk]:
     """Size-bounded windows of whole lines, cut at blank lines where possible, with line
     ranges. No overlap, so every line belongs to exactly one chunk."""
-    lines = doc.text.splitlines()
+    lines = source_lines(doc.text)
     return [
         _make(doc, "", text, start, end)
         for start, end, text in _line_windows(lines, 1, chunk_size)
@@ -151,7 +165,7 @@ def chunk_python(doc: Document, chunk_size: int) -> list[Chunk]:
         tree = ast.parse(doc.text)
     except SyntaxError:
         return chunk_text(doc, chunk_size)
-    lines = doc.text.splitlines()
+    lines = source_lines(doc.text)
     if not lines:
         return []
 

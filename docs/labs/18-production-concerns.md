@@ -27,8 +27,11 @@ Timeouts exist per call: `settings.llm_timeout_s` (120 s) reaches every framewor
 `translate_errors()` and `classify_error()` map timeouts, refused connections and missing
 models to `LLMTimeout`, `OllamaUnavailable` and `ModelNotPulled`, which the CLI prints as
 one line with an exit code (`src/slop_academy/errors.py`) and the eval runner records as an
-errored case. Nothing retries at the transport level: `output_retries` is a validation
-retry, and the only limits are PydanticAI's `UsageLimits`. There is no rate limiter and no
+errored case. Nothing retries at the transport level on the Ollama paths (`pydantic_ai_model()`
+in `llm.py` switches off the OpenAI SDK's default of two retries; cloud provider SDKs keep
+their own defaults): `output_retries` is a validation retry, and the only limits are the agent
+loop budgets (PydanticAI's `UsageLimits`, the `lc-agent` engine's call-limit middleware and
+ADK's `max_llm_calls`). There is no rate limiter and no
 cost: `Usage` in `src/slop_academy/schemas.py` carries tokens, `aggregate()` sums
 `total_tokens`, and `COST_COLUMNS` in `src/slop_academy/evals/report.py` stops at latency,
 LLM calls and errors (`COST_KEYS` keeps cost figures out of the baseline because they depend

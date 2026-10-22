@@ -97,6 +97,8 @@ def _root(
 
         from .tracing import configure_tracing, shutdown_tracing
 
+        # Before any engine runs: ADK binds litellm.acompletion on first use, so instrumenting
+        # LiteLLM later would miss every ADK call in this process.
         configure_tracing(s)
         atexit.register(shutdown_tracing)
 
@@ -875,6 +877,22 @@ def _judge_for(s: Settings, enabled: bool):
     return pydantic_ai_model(s.judge, s)
 
 
+def _unload_chat_model(s: Settings) -> None:
+    """Drop a compared chat model from Ollama before the next configuration loads, so two
+    chat models are never resident at once. Best effort: a failure here only costs VRAM
+    until the keep-alive runs out."""
+    import contextlib
+
+    import httpx
+
+    from .ollama_api import OllamaClient
+
+    if s.chat.provider != "ollama":
+        return
+    with contextlib.suppress(SlopError, httpx.HTTPError):
+        OllamaClient(s.ollama_base_url).unload(s.ollama_tag(s.chat.name))
+
+
 def _short(model: str) -> str:
     return model.split(":", 1)[1] if ":" in model else model
 
@@ -906,6 +924,15 @@ def report_judge_failures(results: list[dict]) -> None:
         err.print(f"error: {msg}", markup=False, highlight=False)
         raise typer.Exit(6)
     err.print(f"[yellow]warning:[/] {msg}", highlight=False)
+
+
+def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
+    """A judge that scored no case leaves faithfulness and coverage out of the summary, and
+    saving that would replace the baseline entry with one that no longer checks them."""
+    _, fatal = judge_failure_line(results)
+    if fatal:
+        err.print("error: the judge scored no case, so the baseline was not updated")
+        report_judge_failures(results)
 
 
 @eval_app.command(
@@ -958,7 +985,13 @@ def eval_run(
     paired 95% interval that excludes zero.
     """
     from .evals.experiments import experiment_record
-    from .evals.report import load_baseline, regressions, summary_table, update_baseline
+    from .evals.report import (
+        baseline_key,
+        load_baseline,
+        regressions,
+        summary_table,
+        update_baseline,
+    )
     from .evals.runner import run_eval, write_run
     from .runtime import build_runtime
 
@@ -984,7 +1017,13 @@ def eval_run(
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
-    found = regressions(result, load_baseline()) if check else []
+    baseline = load_baseline() if check else {}
+    unchecked = check and baseline_key(result) not in baseline
+    found = (
+        regressions(result, baseline, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
+        if check
+        else []
+    )
     if as_json:
         print(
             json.dumps(
@@ -1006,10 +1045,17 @@ def eval_run(
         print(f"report: {out / 'report.md'}")
         print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
+        refuse_baseline_from_broken_judge([result])
         err.print(f"baseline updated: {update_baseline([result])}")
     for r in found:
         err.print(f"regression: {r}")
-    if found:
+    if unchecked:
+        err.print(
+            f"error: no baseline entry for {baseline_key(result)}; --check compared nothing",
+            markup=False,
+            highlight=False,
+        )
+    if found or unchecked:
         raise typer.Exit(7)
     report_judge_failures([result])
 
@@ -1149,6 +1195,7 @@ def compare(
     """Run engines (and optionally several chat models) over the eval sets side by side."""
     from .engines.base import engine_class
     from .errors import ConfigError
+    from .evals.datasets import RedTeamSet, load_dataset
     from .evals.experiments import experiment_record
     from .evals.report import summary_table, update_baseline
     from .evals.runner import run_eval, write_compare
@@ -1163,8 +1210,10 @@ def compare(
         except ConfigError as exc:
             err.print(f"[yellow]skipping[/] {name}: {exc}")
     datasets = dataset or ["golden", "redteam"]
+    red_team = {ds: isinstance(load_dataset(ds), RedTeamSet) for ds in datasets}
+    configs = model or [None]
     results = []
-    for m in model or [None]:
+    for i, m in enumerate(configs):
         s = _eval_settings(m)
         vram_preflight(s)
         with build_runtime(s) as rt:
@@ -1179,13 +1228,18 @@ def compare(
                             name,
                             ds,
                             # Red-team cases are cheap (most never reach a model): run them all.
-                            limit=limit if ds != "redteam" else None,
+                            limit=None if red_team[ds] else limit,
                             label=label,
-                            judge_model=_judge_for(s, judge and ds != "redteam"),
+                            judge_model=_judge_for(s, judge and not red_team[ds]),
                         )
                     )
+        if i < len(configs) - 1:
+            _unload_chat_model(s)
+    # The record names the models that actually ran, and the judge they were all graded by.
+    record = experiment_record(_eval_settings(configs[0]), datasets, name=experiment, note=note)
+    if len(configs) > 1:
+        record["settings"]["chat_model"] = [_eval_settings(m).chat_model for m in configs]
     s = settings()
-    record = experiment_record(s, datasets, name=experiment, note=note)
     out = write_compare(results, s.runs_dir, experiment=record)
     for kind in ("golden", "redteam"):
         subset = [r for r in results if r["kind"] == kind]
@@ -1194,6 +1248,7 @@ def compare(
     print(f"report: {out / 'compare.md'}")
     print(f"run: {out.name}" + (f"  experiment: {experiment}" if experiment else ""))
     if save_baseline:
+        refuse_baseline_from_broken_judge(results)
         console.print(f"baseline updated: {update_baseline(results)}")
     report_judge_failures(results)
 

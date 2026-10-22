@@ -10,11 +10,12 @@ each call and its output can break JSON parsing:
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 from collections.abc import Iterator
 from typing import Any
 
-from .config import ModelSpec, Settings
+from .config import ModelSpec, Settings, cpu_base
 from .errors import (
     ConfigError,
     LLMTimeout,
@@ -22,6 +23,12 @@ from .errors import (
     OllamaUnavailable,
     ProviderUnavailable,
 )
+from .logs import get_logger, log_event
+
+log = get_logger("llm")
+
+# Settings.ollama_keep_alive's default, which is also the Ollama server's own default.
+DEFAULT_KEEP_ALIVE = "5m"
 
 KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
@@ -69,6 +76,23 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
 
 # --- PydanticAI --------------------------------------------------------------------
 
+# The base model behind each derived tag in ollama/*.Modelfile (their FROM lines; a test keeps
+# the two in step). PydanticAI's Ollama provider picks a model profile from the name's prefix
+# ("qwen", "llama", ...), so a derived tag such as `slop-qwen3-4b-instruct` would otherwise get
+# no family profile at all.
+DERIVED_TAG_BASES: dict[str, str] = {
+    "slop-qwen3-4b-instruct": "qwen3:4b-instruct",
+    "slop-nomic-embed-text": "nomic-embed-text",
+    "slop-llama-guard3": "llama-guard3:1b",
+}
+
+
+def profile_model_name(tag: str) -> str:
+    """The name PydanticAI should pick a model profile for: the base model of a derived tag
+    (its CPU variant included), otherwise the tag itself."""
+    name = cpu_base(tag).split(":")[0]
+    return DERIVED_TAG_BASES.get(name, tag)
+
 
 def pydantic_ai_model(spec: ModelSpec, settings: Settings):
     if spec.provider == "ollama":
@@ -77,6 +101,28 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         from pydantic_ai.providers.ollama import OllamaProvider
 
         provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        # The OpenAI SDK retries timeouts, connection errors and 5xx twice by default, which
+        # would make one hung call take three times llm_timeout_s. No other Ollama path retries
+        # at the transport level, so this one does not either.
+        provider.client.max_retries = 0
+        # The OpenAI-compatible endpoint has no num_ctx or keep_alive: the Modelfile's context
+        # and the server's OLLAMA_KEEP_ALIVE apply. Say so instead of dropping them silently.
+        ignored = {
+            "num_ctx": settings.num_ctx,
+            "keep_alive": settings.ollama_keep_alive
+            if settings.ollama_keep_alive != DEFAULT_KEEP_ALIVE
+            else None,
+        }
+        ignored = {k: v for k, v in ignored.items() if v is not None}
+        if ignored:
+            log_event(
+                log,
+                "llm.settings_ignored",
+                level=logging.WARNING,
+                path="pydantic-ai /v1",
+                model=spec.name,
+                **ignored,
+            )
         # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort "none" is
         # forwarded as-is and Ollama honours it.
         model_settings = OpenAIChatModelSettings(
@@ -84,21 +130,33 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
             timeout=settings.llm_timeout_s,
             openai_reasoning_effort="none",
         )
+        tag = settings.ollama_tag(spec.name)
         return OllamaModel(
-            settings.ollama_tag(spec.name), provider=provider, settings=model_settings
+            tag,
+            provider=provider,
+            profile=provider.model_profile(profile_model_name(tag)),
+            settings=model_settings,
         )
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.models import infer_model
+    from pydantic_ai.settings import ModelSettings
 
     try:
-        return infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
+        model = infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
     except ImportError as exc:
         raise ProviderUnavailable(
             f"{spec} needs pydantic-ai-slim[{spec.provider}] installed"
         ) from exc
     except (ValueError, UserError) as exc:
         raise ConfigError(f"cannot build {spec}: {exc}") from exc
+    # The same temperature and timeout every other path sends. infer_model takes no settings,
+    # and they are the model's defaults, so the engine and the judge both pick them up.
+    model._settings = {
+        **(model.settings or {}),
+        **ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
+    }
+    return model
 
 
 # --- Google ADK ---------------------------------------------------------------------
@@ -123,7 +181,11 @@ def adk_model(spec: ModelSpec, settings: Settings):
             **extra,
         )
     _require_key(spec)
-    return LiteLlm(model=f"{spec.provider}/{spec.name}", timeout=settings.llm_timeout_s)
+    return LiteLlm(
+        model=f"{spec.provider}/{spec.name}",
+        timeout=settings.llm_timeout_s,
+        temperature=settings.temperature,
+    )
 
 
 def quiet_litellm() -> None:

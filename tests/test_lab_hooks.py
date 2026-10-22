@@ -46,9 +46,7 @@ def test_chain_structured_method_is_a_class_attribute(runtime):
     chunk = runtime.retriever.search(Q)[0].chunk
     ChainEngine(runtime, model=Recording(responses=[ai(answer_json(chunk))]))
     result = ToolCalling(runtime, model=Recording(responses=[ai(answer_json(chunk))])).answer(Q)
-    # json_schema streams through format= directly; any other method goes through
-    # with_structured_output.
-    assert seen == ["function_calling"]
+    assert seen == ["json_schema", "function_calling"]
     assert result.status == "answered" and result.engine == "chain-tools"
 
 

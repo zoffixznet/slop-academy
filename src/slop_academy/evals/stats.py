@@ -101,6 +101,9 @@ def unpaired_bootstrap(
         return None
     xa = np.asarray(a, dtype=float)
     xb = np.asarray(b, dtype=float)
+    if resamples <= 0:  # no resampling: the bracket collapses to the point, as in bootstrap_mean
+        point = float(xb.mean() - xa.mean())
+        return Interval(mean=point, lo=point, hi=point, n=min(len(xa), len(xb)))
     rng = np.random.default_rng(seed)
     ma = xa[rng.integers(0, len(xa), size=(resamples, len(xa)))].mean(axis=1)
     mb = xb[rng.integers(0, len(xb), size=(resamples, len(xb)))].mean(axis=1)

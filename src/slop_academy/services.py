@@ -275,9 +275,15 @@ def diff_eval_runs(settings: Settings, name_a: str, name_b: str) -> dict[str, An
     }
 
 
-def baseline_diff(result: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, Any]]:
+def baseline_diff(
+    result: dict[str, Any], baseline: dict[str, Any], settings: Settings | None = None
+) -> list[dict[str, Any]]:
     """Metric by metric against the committed baseline for the same engine, dataset and case
     count, with the paired interval on each change. Empty when there is no matching entry."""
     from .evals.report import compare_to_baseline
 
-    return compare_to_baseline(result, baseline)
+    if settings is None:
+        return compare_to_baseline(result, baseline)
+    return compare_to_baseline(
+        result, baseline, resamples=settings.bootstrap_resamples, seed=settings.bootstrap_seed
+    )

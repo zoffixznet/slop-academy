@@ -95,7 +95,9 @@ sources:
   # with line ranges, so answers cite `path:line`. Only files git would track are read
   # (data/, .venv/, caches and local config never are). The field guide has its own source.
   # The eval datasets are deliberately left out: indexing the golden set would hand the
-  # engines its reference answers and key points through retrieval.
+  # engines its reference answers and key points through retrieval. The lab and exercise
+  # solution notes are left out for the same reason: ask, study, explain and the screener
+  # would otherwise serve them before the learner has tried the lab.
   - name: repo
     kind: local
     path: .
@@ -110,3 +112,6 @@ sources:
     exclude:
       - "docs/field-guide/**"
       - "docs/assets/**"
+      - "docs/labs/solutions/**"
+      - "docs/exercises/solutions/**"
+      - "docs/exercises/review/solutions/**"

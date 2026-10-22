@@ -117,6 +117,8 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         setup_logging(settings.logs_dir)
         if settings.tracing != "off":
+            # Before any job runs an engine: ADK binds litellm.acompletion on first use, so
+            # instrumenting LiteLLM later would miss every ADK call in this process.
             tracing.configure_tracing(settings)
         yield
         jobs.shutdown()
@@ -403,7 +405,8 @@ def create_app(
         kind, results = services.load_eval_run(settings, name)
         baseline = load_baseline()
         diffs = {
-            r["label"] + "/" + r["dataset"]: services.baseline_diff(r, baseline) for r in results
+            r["label"] + "/" + r["dataset"]: services.baseline_diff(r, baseline, settings)
+            for r in results
         }
         return page(
             request,

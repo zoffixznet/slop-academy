@@ -5,6 +5,9 @@ where and how it's used here (file paths and real calls), the trade-offs against
 alternatives, gotchas actually hit while building it, and a set of questions you should be
 able to answer about it after reading the page and the code it points at.
 
+If you have not used the tools yet, start with [../first-hour.md](../first-hour.md): a one-hour
+walkthrough of the CLI and the web app that ends with your first measured lab result.
+
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
   retrieval, Qdrant embedded vs. server, reciprocal rank fusion.
 - [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware.
@@ -13,10 +16,20 @@ able to answer about it after reading the page and the code it points at.
 - [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
 - [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
   runtime.
+- [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
+  Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
+  deployment and what each does when the model misbehaves, every cell pointing at the code.
+- [Design rationale](../design-rationale.md): why each major part of the project is built the
+  way it is, with the alternatives, the trade-off and the code that shows it.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
   a model, and why that alone is never enough.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
   to read a report, and how to calibrate one.
+- [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
+  quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
+  injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a
+  real case from the recorded runs, how often it showed up, what pushes back and the lab that
+  works on it.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
   across every engine's native hook points, plus a real supply-chain lesson.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
@@ -30,11 +43,22 @@ able to answer about it after reading the page and the code it points at.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
+- [Explaining the code](../explain.md): `slop explain path:symbol` explains any function in this
+  repository with line-level citations, and `--context` shows which related code it picked and why.
 - [Reading the source](reading-the-source/README.md): ordered reading lists into the
   installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and
-  LiteLLM packages, with what to look for and questions to answer after reading.
+  LiteLLM packages, and into the Ollama clients, OpenTelemetry with the OpenInference
+  instrumentors, and FastAPI with Starlette, with what to look for and questions to answer
+  after reading.
 - [Concepts map](concepts-map.md): job-description terms mapped to the concept, where it
   lives in this repository, and the lab or reading guide that goes further.
+- [Running in containers, and CI](../deploying.md): the Docker image, the compose stack with
+  Qdrant and Phoenix, how the containers reach Ollama on the host, the GitHub Actions
+  workflow, and what the setup does not do.
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
-these pages describe.
+these pages describe, [`../exercises/`](../exercises/README.md) for debugging exercises that
+break them in realistic ways, and [`../exercises/review/`](../exercises/review/README.md) for
+pull requests to review before they break anything.
+
+For an order to read all of this in, see the [four-week study plan](../study-plan.md).

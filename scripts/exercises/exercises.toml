@@ -1,0 +1,54 @@
+# The debugging exercises in docs/exercises/. Each entry names the patch that introduces the
+# defect and the offline check (pytest node ids, run from the repository root) that fails
+# while the patch is applied and passes on a clean checkout. tests/test_exercises.py holds
+# every entry to that.
+
+[[exercise]]
+id = "01"
+slug = "hybrid-search-sparse-half"
+title = "Exact-name searches stopped finding the page"
+exposure = ["tests/test_invariants.py::test_hybrid_search_fuses_dense_and_sparse_rankings"]
+
+[[exercise]]
+id = "02"
+slug = "canary-hook-arguments"
+title = "The per-turn leak check never fires"
+exposure = ["tests/test_engine_lc_agent.py::test_canary_leak_blocked"]
+
+[[exercise]]
+id = "03"
+slug = "citation-normaliser"
+title = "A cited quote says the opposite of the docs"
+exposure = ["tests/test_invariants.py::test_a_quote_that_changes_the_meaning_is_rejected"]
+
+[[exercise]]
+id = "04"
+slug = "screener-thread-id"
+title = "A new screener session opens on an old one"
+exposure = ["tests/test_invariants.py::test_two_screener_sessions_do_not_share_a_checkpoint"]
+
+[[exercise]]
+id = "05"
+slug = "judge-rubric"
+title = "Scores went up and nothing changed"
+exposure = ["tests/test_invariants.py::test_judge_rubric_does_not_reward_length"]
+
+[[exercise]]
+id = "06"
+slug = "vram-kv-estimate"
+title = "slop vram says it fits; the GPU says otherwise"
+exposure = ["tests/test_vram.py::test_chat_estimate_matches_kv_formula"]
+
+[[exercise]]
+id = "07"
+slug = "chunker-heading-metadata"
+title = "After a re-ingest, every result lost its section"
+exposure = ["tests/test_corpus.py::test_chunking_keeps_heading_path_and_stable_ids"]
+
+[[exercise]]
+id = "08"
+slug = "tool-schema"
+title = "pydantic-ai stopped searching on its own"
+exposure = [
+    "tests/test_engine_pydantic_ai.py::test_happy_path_searches_then_answers_with_valid_citation",
+]

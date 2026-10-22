@@ -11,9 +11,12 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from google.adk import Runner
+from google.adk.agents.invocation_context import LlmCallsLimitExceededError
+from google.adk.agents.run_config import RunConfig
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
+from ...guardrails import checks
 from ...llm import adk_model, quiet_litellm, translate_errors
 from ...schemas import EngineResult
 from ..base import Engine
@@ -24,6 +27,10 @@ if TYPE_CHECKING:
     from ...runtime import Runtime
 
 APP_NAME = "slop_academy"
+
+# Same request budget as the pydantic-ai engine's UsageLimits. ADK's own default allows 500
+# model calls per run, which at local-model speeds looks like a hang, not a failure.
+_REQUEST_LIMIT = 12
 
 
 class ADKEngine(Engine):
@@ -42,6 +49,9 @@ class ADKEngine(Engine):
         self.final: EngineResult | None = None
         self.input_guard_ran = False
         self.canary_leak = False
+        # True while answer() drives the graph: answer() has already begun the run with the
+        # original question, and the graph only ever sees the redacted one.
+        self.answering = False
 
         self.agent = build_agent(self, llm)
         self.workflow = build_workflow(self, self.agent)
@@ -51,8 +61,8 @@ class ADKEngine(Engine):
         )
 
     def begin(self, question: str) -> None:
-        """Reset per-run state. Called by the workflow's first node, so the graph also works
-        when it is driven directly (for example by `adk web`) rather than through answer()."""
+        """Reset per-run state. Called by answer(), and by the workflow's first node when the
+        graph is driven directly (for example by `adk web`)."""
         self.run = RunState(self.name, question, self.rt.guardrails)
         self.final = None
         self.input_guard_ran = False
@@ -63,8 +73,17 @@ class ADKEngine(Engine):
         if self._uses_litellm:
             quiet_litellm()
 
-        with translate_errors(self.settings):
-            asyncio.run(self._drive(question))
+        # The runner's input is recorded on the trace spans, so it gets the PII-redacted text
+        # (the same text the input guard settles on); the guard node checks the original.
+        self.answering = True
+        try:
+            with translate_errors(self.settings):
+                try:
+                    asyncio.run(self._drive(checks.redact_pii(question)[0]))
+                except LlmCallsLimitExceededError as exc:
+                    self.final = self.run.failed(f"usage limit exceeded: {exc}")
+        finally:
+            self.answering = False
 
         if self.final is None:
             raise RuntimeError("adk workflow finished without producing a result")
@@ -74,6 +93,9 @@ class ADKEngine(Engine):
         session = await self.session_service.create_session(app_name=APP_NAME, user_id="study")
         message = types.Content(role="user", parts=[types.Part(text=question)])
         async for _event in self.runner.run_async(
-            user_id="study", session_id=session.id, new_message=message
+            user_id="study",
+            session_id=session.id,
+            new_message=message,
+            run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT),
         ):
             pass  # the run's outcome is collected on self.final by the workflow's own nodes

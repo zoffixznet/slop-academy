@@ -197,3 +197,15 @@ def test_prose_answer_is_structured_when_answer_tool_is_skipped(runtime):
     assert result.status == "answered", result.error
     assert "structure_answer" in result.trace
     assert result.answer.citations[0].chunk_id == chunk.id
+
+
+def test_looping_model_is_stopped_by_the_call_limits(runtime):
+    # A model that never stops searching: far more search turns than the limits allow.
+    calls = [search_call(f"interrupt {i}", call_id=f"call_{i}") for i in range(40)]
+    model = FakeToolCallingChat(responses=calls)
+    eng = build_engine("lc-agent", runtime, model=model)
+    res = eng.answer(Q)
+    assert res.status == "error"
+    assert "usage limit exceeded" in (res.error or "")
+    assert len(model.seen) == 12
+    assert sum(1 for t in res.tool_log if t.tool == "search_docs") == 6

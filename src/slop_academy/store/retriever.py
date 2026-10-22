@@ -11,6 +11,7 @@ default.
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Protocol
 
@@ -28,11 +29,15 @@ RRF_K = 60
 
 
 def rrf_fuse(rankings: dict[str, list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
-    """Reciprocal rank fusion: score(d) = sum over rankings of 1 / (k + rank(d)), rank from 1."""
-    scores: dict[str, float] = {}
+    """Reciprocal rank fusion: score(d) = sum over rankings of 1 / (k + rank(d)), rank from 1.
+
+    Ties break by id. The sums are exact (`math.fsum`), so two documents at the same ranks tie
+    whatever order the rankings come in; plain float addition could split them by one ulp."""
+    terms: dict[str, list[float]] = {}
     for ranking in rankings.values():
         for rank, doc_id in enumerate(ranking, start=1):
-            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+            terms.setdefault(doc_id, []).append(1.0 / (k + rank))
+    scores = {doc_id: math.fsum(t) for doc_id, t in terms.items()}
     return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
 
 

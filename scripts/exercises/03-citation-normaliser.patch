@@ -1,0 +1,26 @@
+diff --git a/src/slop_academy/citations.py b/src/slop_academy/citations.py
+index 4e590ab..54d8c7c 100644
+--- a/src/slop_academy/citations.py
++++ b/src/slop_academy/citations.py
+@@ -14,6 +14,11 @@ _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "
+ 
+ _MD_LINK = re.compile(r"@?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?")
+ 
++# Short function words small models add, drop or swap when they copy a quote ("the state is
++# saved" for "state is saved"). Ignoring them on both sides lets a near-verbatim quote match
++# instead of costing a retry.
++_FILLER = re.compile(r"\b(a|an|the|is|are|was|were|be|been|it|its|not|no|to|of|by)\b")
++
+ 
+ def normalise_text(text: str) -> str:
+     """Whitespace-collapsed, case-folded, typographic quotes and dashes flattened, and markdown
+@@ -21,7 +26,8 @@ def normalise_text(text: str) -> str:
+     text = unicodedata.normalize("NFKC", text).translate(_QUOTE_CHARS)
+     text = _MD_LINK.sub(r"\1", text)
+     text = re.sub(r"[`*_]", "", text)  # markdown emphasis/code markers
+-    return re.sub(r"\s+", " ", text).strip().casefold()
++    text = _FILLER.sub(" ", text.casefold())
++    return re.sub(r"\s+", " ", text).strip()
+ 
+ 
+ @dataclass

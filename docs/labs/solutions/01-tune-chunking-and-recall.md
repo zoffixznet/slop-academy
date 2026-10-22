@@ -38,13 +38,14 @@ what the measurement below did.
 ## Measurement
 
 Three retrieval-only runs over the full golden set (254 cases with expected sources; the four
-refusal cases have none), top-k 5, fetch-k 20, the default embedding model. The index size is
-the first thing that changes:
+refusal cases have none), top-k 5, fetch-k 20, the default embedding model, recorded as the
+experiments `lab01-chunk600`, `lab01-chunk1200` and `lab01-chunk2000`. The index size is the
+first thing that changes:
 
 | setting | chunks in the index | hit@5 | recall@5 | MRR |
 |---|---|---|---|---|
 | chunk600 | 10401 | 0.88 [0.84, 0.92] | 0.87 [0.83, 0.91] | 0.73 [0.69, 0.78] |
-| chunk1200 (default) | 6038 | 0.88 [0.84, 0.92] | 0.88 [0.83, 0.91] | 0.73 [0.68, 0.78] |
+| chunk1200 (default) | 6038 | 0.88 [0.84, 0.92] | 0.88 [0.84, 0.91] | 0.73 [0.69, 0.78] |
 | chunk2000 | 4565 | 0.89 [0.85, 0.93] | 0.88 [0.84, 0.92] | 0.72 [0.68, 0.77] |
 
 Paired against the default (`slop eval diff <chunk1200 run> <other run>`, B minus A):
@@ -92,3 +93,9 @@ show a paired gain over the whole set.
   since the three sources behave differently in the per-case table of the diff.
 - `fetch_k` 40 at the best size, to see whether fusion or the candidate pool was the limit.
 - The reranker from lab 02 on top of the best size; the two improvements may not add up.
+
+## Changelog
+
+- 2026-10-22: corrected the chunk1200 recall@5 and MRR intervals to what the `lab01-chunk1200`
+  run records ([0.84, 0.91] and [0.69, 0.78]), and named the three experiments the table comes
+  from.

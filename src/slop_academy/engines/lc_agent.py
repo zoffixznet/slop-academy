@@ -11,7 +11,14 @@ from __future__ import annotations
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, PIIMiddleware, hook_config
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    PIIMiddleware,
+    ToolCallLimitMiddleware,
+    hook_config,
+)
+from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
@@ -33,6 +40,13 @@ FINAL_STEP_HINT = (
     "MUST call the Answer tool exactly once with your final structured answer instead "
     "of replying in plain text."
 )
+
+# Same budget as the pydantic-ai engine's UsageLimits, per agent invocation. create_agent
+# compiles its graph with a recursion limit of 9,999, so without these a small model stuck
+# calling search_docs would run for thousands of rounds before anything stopped it. Past
+# the tool limit the tool answers with an error message; past the model limit the run fails.
+_REQUEST_LIMIT = 12
+_TOOL_CALLS_LIMIT = 6
 
 
 def _merge_retrieved(
@@ -150,9 +164,22 @@ class LCAgentEngine(Engine):
                 PIIMiddleware("email", strategy="redact", apply_to_input=True),
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,
+                *self.extra_middleware(run),
+                ToolCallLimitMiddleware(tool_name="search_docs", run_limit=_TOOL_CALLS_LIMIT),
+                ModelCallLimitMiddleware(run_limit=_REQUEST_LIMIT, exit_behavior="error"),
             ],
             response_format=self.response_format(),
         )
+
+    def extra_middleware(self, run: RunState) -> list[AgentMiddleware]:
+        """Middleware a subclass adds to the agent, for example LangChain's
+        `SummarizationMiddleware` or a hook that trims old tool results to keep the
+        conversation inside the context window. Called once per question with that
+        question's `RunState`; the list sits after the guardrail middleware and before the
+        call limits. The guardrail middleware counts the agent's own model calls; a call a
+        middleware makes to a model by itself is not counted unless it adds to
+        `run.usage`. None by default."""
+        return []
 
     def response_format(self) -> Any:
         """How `create_agent` asks for the final Answer. `ToolStrategy` adds an Answer tool
@@ -193,14 +220,20 @@ class LCAgentEngine(Engine):
         guard = GuardrailMiddleware(run, self.rt.guardrails)
         agent = self._build_agent(run, guard)
 
-        messages: list[BaseMessage] = [HumanMessage(content=question)]
+        # The agent's input is recorded on the trace spans before any middleware runs, so it
+        # gets the PII-redacted text (the same text the input guard settles on); the guard in
+        # before_agent still checks the original question.
+        messages: list[BaseMessage] = [HumanMessage(content=checks.redact_pii(question)[0])]
         structured: Answer | None = None
         problems: list[str] = []
         with translate_errors(self.settings):
             for attempt in range(self.settings.output_retries + 1):
                 if attempt:
                     run.usage.retries += 1
-                result = agent.invoke({"messages": messages})
+                try:
+                    result = agent.invoke({"messages": messages})
+                except ModelCallLimitExceededError as exc:
+                    return run.failed(f"usage limit exceeded: {exc}")
                 if guard.blocked_message is not None:
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")

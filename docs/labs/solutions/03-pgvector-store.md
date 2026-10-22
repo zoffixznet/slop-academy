@@ -1,5 +1,7 @@
 # Lab 03 solution notes: a pgvector store behind the same retriever
 
+Open this only after attempting [the lab](../03-pgvector-store.md).
+
 ## Approach
 
 The retriever and the ingest loop never cared which database held the chunks; they cared
@@ -12,11 +14,13 @@ reasons about the collection's metadata (`require`, `matches_embedder`, `matches
 `check_dim`, `check_embedder`, `all_chunks`) is backend-neutral once `meta()`, `exists()`,
 `count()` and `iter_payloads()` exist, so it moves to the base class unchanged. What stays
 abstract is storage and search: `exists`, `meta`, `drop`, `ensure`, `count`, `upsert`,
-`delete_chunks`, `iter_payloads`, `dense_search`, `sparse_search`, `close`. The Qdrant class
-is renamed `QdrantStore` and gets the Qdrant-specific pieces: the `uuid5` point ids, the named
-dense and IDF-modified sparse vectors, and the `models.Filter` for a source, which it now
-builds itself from a plain `source: str | None`. The retriever loses its `qdrant_client`
-import; the `Runtime` loses its `client` field and closes the store instead.
+`delete_chunks`, `iter_payloads`, `get_chunks`, `dense_search`, `sparse_search`, `close`. The
+Qdrant class is renamed `QdrantStore` and gets the Qdrant-specific pieces: the `uuid5` point
+ids, the named dense and IDF-modified sparse vectors, and the `models.Filter` for a source,
+which it now builds itself from the retriever's `Sources` value (one source name, a list of
+them, or `None`): `source_filter()` moves from `store/retriever.py` into `store/qdrant.py`.
+The retriever loses its `qdrant_client` import; the `Runtime` loses its `client` field and
+closes the store instead.
 
 The Postgres side. Three tables per collection, so the collection name stays the unit the
 rest of the code talks about: `<name>_chunks` (one row per chunk: the id, the three payload
@@ -26,12 +30,20 @@ produced), and `<name>_meta` (key and `jsonb` value: `embed_model`, `dim`, `chun
 `chunk_overlap`). Dense search is pgvector's cosine operator with an HNSW index. Sparse search
 is the part Postgres does not give you: Qdrant's `Modifier.IDF` multiplies each query term by
 `ln((N - n + 0.5) / (n + 0.5) + 1)` at query time, and the same formula is one grouped join
-over the terms table. Both searches take the optional `source` as a `WHERE` clause.
+over the terms table. Both searches take the optional `source` as a `WHERE source = ANY(%s)`
+clause (a single name goes in as a one-element list).
 
 Choosing. `SLOP_STORE_BACKEND=qdrant|pgvector` (default `qdrant`) and `SLOP_PG_DSN`
 (default `postgresql://slop:slop@localhost:5432/slop`, which is what `make pgvector-up`
 creates), read by one factory, `store/backend.py:open_store(settings)`. `build_runtime()` and
 `slop doctor` go through it; nothing else in the code base knows two backends exist.
+
+One more caller to convert on the current code: `slop explain` (`src/slop_academy/explain.py`)
+reads the store with Qdrant filters of its own, `iter_payloads(["doc_hash"], flt)` on a source
+and a path and `all_chunks(source_filter(source))`. Give those two methods plain arguments in
+the seam (`iter_payloads(fields, source=None, path=None)`, `all_chunks(source=None)`) and have
+`explain.py` pass names instead of building `models.Filter` objects; the pgvector side turns
+them into the same `WHERE` clauses.
 
 ## The code
 
@@ -44,31 +56,37 @@ class VectorStore(ABC):
     collection: str
 
     @abstractmethod
-    def dense_search(self, vector: list[float], limit: int, source: str | None = None) -> list[tuple[Chunk, float]]: ...
+    def dense_search(self, vector: list[float], limit: int, source: Sources = None) -> list[tuple[Chunk, float]]: ...
 
     @abstractmethod
-    def sparse_search(self, vec: SparseVec, limit: int, source: str | None = None) -> list[tuple[Chunk, float]]: ...
+    def sparse_search(self, vec: SparseVec, limit: int, source: Sources = None) -> list[tuple[Chunk, float]]: ...
 
     @abstractmethod
     def close(self) -> None: ...
 
-    # plus exists, meta, drop, ensure, count, upsert, delete_chunks, iter_payloads (abstract)
+    # plus exists, meta, drop, ensure, count, upsert, delete_chunks, iter_payloads, get_chunks
+    # (abstract)
     # and require, matches_embedder, matches_build, check_dim, check_embedder, all_chunks
     # (moved here as they were)
 ```
 
 `src/slop_academy/store/qdrant.py`: `class QdrantStore(VectorStore)`, the old body minus the
-shared methods, with the filter built inside:
+shared methods, with the filter built inside (the retriever's `source_filter()`, moved):
 
 ```python
-def _source_filter(source: str | None) -> models.Filter | None:
+def source_filter(source: Sources) -> models.Filter | None:
     if not source:
         return None
-    return models.Filter(must=[models.FieldCondition(key="source", match=models.MatchValue(value=source))])
+    if isinstance(source, str):
+        match = models.MatchValue(value=source)
+    else:
+        match = models.MatchAny(any=list(source))
+    return models.Filter(must=[models.FieldCondition(key="source", match=match)])
 ```
 
-`src/slop_academy/store/retriever.py`: drop `from qdrant_client import models`, import
-`VectorStore` from `.base`, and pass the source through:
+`src/slop_academy/store/retriever.py`: drop `from qdrant_client import models` and
+`source_filter()`, import `VectorStore` and `Sources` from `.base`, and pass the source
+through:
 
 ```python
 dense_hits = self.store.dense_search(qvec, self.fetch_k, source)
@@ -129,7 +147,7 @@ The two searches:
 
 ```sql
 -- dense_search(vector, limit, source)
-SELECT payload, 1 - (dense <=> %s::vector) FROM docs_chunks [WHERE source = %s]
+SELECT payload, 1 - (dense <=> %s::vector) FROM docs_chunks [WHERE source = ANY(%s)]
 ORDER BY dense <=> %s::vector LIMIT %s;
 
 -- sparse_search(vec, limit, source): Qdrant's IDF modifier, computed over the whole
@@ -143,7 +161,7 @@ WITH q AS (SELECT * FROM unnest(%s::bigint[], %s::real[]) AS q (term, weight)),
          FROM docs_terms t JOIN q USING (term) JOIN df USING (term) CROSS JOIN stats
          GROUP BY t.chunk_id)
 SELECT c.payload, s.score FROM scored s JOIN docs_chunks c ON c.id = s.chunk_id
-[WHERE c.source = %s] ORDER BY s.score DESC, c.id LIMIT %s;
+[WHERE c.source = ANY(%s)] ORDER BY s.score DESC, c.id LIMIT %s;
 ```
 
 `connect(dsn, collection)` opens one autocommit connection, runs `CREATE EXTENSION IF NOT
@@ -170,8 +188,9 @@ def open_store(settings: Settings, create: bool = False) -> VectorStore:
 `src/slop_academy/runtime.py`: `Runtime` keeps `store` and drops `client`; `build_runtime()`
 takes `store=` (tests pass an in-memory `QdrantStore`) and otherwise calls `open_store()`;
 `close()` calls `store.close()`. `slop doctor` reports `docs: 6038 chunks (pgvector)` through
-the same factory. `"store_backend"` joins `SETTING_KEYS` in `evals/experiments.py`, so an eval
-diff lists it under the settings that differ. `make pgvector-up` runs
+the same factory. `"store_backend"` joins `SETTING_KEYS` in
+`src/slop_academy/evals/experiments.py`, so an eval diff lists it under the settings that
+differ. `make pgvector-up` runs
 `pgvector/pgvector:pg16` on localhost with the default DSN's user, password and database.
 
 Tests. `tests/test_store.py` gets a `store` fixture parametrized over both backends: the
@@ -199,7 +218,10 @@ slop eval run --retrieval-only -x lab03-pgvector-retrieval --note "pgvector stor
 slop eval diff <qdrant retrieval run> <pgvector retrieval run>
 ```
 
-The paired diff over 254 cases (B minus A, Qdrant to pgvector):
+The paired diff over 254 cases (B minus A, Qdrant to pgvector). The Qdrant side is the
+default-chunking retrieval run from lab 01 (experiment `lab01-chunk1200`, 6038 chunks); the
+pgvector runs were recorded in a separate data directory and are not among the recorded runs,
+so the commands above are the way to reproduce them:
 
 | metric | Qdrant | pgvector | difference |
 |---|---|---|---|
@@ -226,7 +248,8 @@ itself is bounded by the embedding model, not the store: the two `upsert` calls 
 transaction each) are a few seconds of the run.
 
 End to end, `chain` on the first 40 golden cases against the pgvector store, paired against the
-committed baseline's chain run on the same 40 case ids (A and B are means over the shared
+chain run behind the committed baseline on the same 40 case ids (`20261021-161835-chain-golden`,
+recorded as `chain/golden/258` in `evals/baseline.json`; A and B are means over the shared
 cases):
 
 | metric | baseline | pgvector | difference |
@@ -298,3 +321,14 @@ the lab's question, and it says the swap preserved retrieval.
   so one round trip returns the fused list and `Retriever` only renumbers.
 - A connection pool (`psycopg_pool`) once two processes share the store, which is the reason
   to want Postgres in the first place: the web app and an eval run at the same time.
+
+## Changelog
+
+- 2026-10-22: brought the seam up to the current store and retriever: `get_chunks()` joins the
+  abstract methods (stored runs are re-judged through it), the source filter takes one name or
+  a list (`Sources`, `source_filter()`, `MatchAny`; the SQL uses `= ANY(%s)`), and
+  `slop explain`'s two filtered reads are listed as callers to convert. Named the runs behind
+  the measurements and said which ones are not among the recorded runs. Added the link to the
+  lab.
+- 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
+  `evals/` is the datasets directory at the top of the repository.

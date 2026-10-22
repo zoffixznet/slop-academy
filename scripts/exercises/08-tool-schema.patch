@@ -1,0 +1,29 @@
+diff --git a/src/slop_academy/engines/pydantic_ai.py b/src/slop_academy/engines/pydantic_ai.py
+index 04a377f..e5ba0fa 100644
+--- a/src/slop_academy/engines/pydantic_ai.py
++++ b/src/slop_academy/engines/pydantic_ai.py
+@@ -30,8 +30,9 @@ fallback search and for building the `EngineResult`, and a blocked input that ne
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field
+-from typing import TYPE_CHECKING, Any
++from typing import TYPE_CHECKING, Annotated, Any
+ 
++from pydantic import Field
+ from pydantic_ai import (
+     Agent,
+     ModelRetry,
+@@ -98,7 +99,12 @@ def _build_agent(
+     )
+ 
+     @agent.tool
+-    async def search_docs(ctx: RunContext[Deps], query: str) -> str:
++    async def search_docs(
++        ctx: RunContext[Deps],
++        # In the schema, so a blank query is rejected before the tool runs and the model
++        # sees the rule in the tool definition instead of learning it from a retry.
++        query: Annotated[str, Field(min_length=1, pattern=r"^\S+$")],
++    ) -> str:
+         """Search the AI-engineering documentation corpus for passages relevant to `query`."""
+         deps = ctx.deps
+         # Count every attempt, including ones rejected below: PydanticAI's own usage.tool_calls

@@ -20,10 +20,11 @@ Three engines let the model call `search_docs`:
   `final_result` tool call is structured afterwards (`structure_answer` in `trace`).
 - `lc-agent` (`src/slop_academy/engines/lc_agent.py`): `create_agent` with the tool and an
   Answer tool (`ToolStrategy`). When the model never searches, the engine searches on its
-  behalf (`fallback_search` in `trace`).
+  behalf (`fallback_search` in `trace`). `ToolCallLimitMiddleware` and
+  `ModelCallLimitMiddleware` stop a looping model with the same budget.
 - `adk` (`src/slop_academy/engines/adk/agent.py`): the workflow always retrieves first, so
   `search_docs` is only for follow-up searches; `before_tool_callback` rejects bad
-  arguments.
+  arguments, and `RunConfig(max_llm_calls=...)` in `engines/adk/engine.py` caps the run.
 
 Every result and every eval row carries a `tool_log`: one entry per call the tool saw, with
 the `tool`, its `args`, `status` (`ok` or `rejected`), `hits` returned to the model, the

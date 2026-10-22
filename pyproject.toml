@@ -45,7 +45,9 @@ dev = [
     "pytest>=8.4",
     "pytest-asyncio>=1.1",
     "playwright==1.63.0",
+    "pytest-cov==7.1.0",
     "ruff>=0.12",
+    "hypothesis==6.170.5",
 ]
 
 [build-system]
@@ -65,6 +67,18 @@ markers = [
     "e2e: browser tests against the real web app and Ollama (run with `make e2e`)",
 ]
 addopts = "-m 'not smoke and not e2e'"
+
+[tool.coverage.run]
+source = ["slop_academy"]
+data_file = "build/coverage/.coverage"
+
+[tool.coverage.report]
+precision = 1
+show_missing = true
+skip_empty = true
+
+[tool.coverage.html]
+directory = "build/coverage/html"
 
 [tool.ruff]
 line-length = 100

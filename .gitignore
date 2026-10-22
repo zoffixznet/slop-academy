@@ -27,3 +27,6 @@ slop.toml
 .idea/
 .vscode/
 *.swp
+
+# Hypothesis example database
+.hypothesis/

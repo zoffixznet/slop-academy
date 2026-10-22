@@ -115,3 +115,7 @@ and show with two diffs (coverage set and golden set) that it pays the fan-out c
 where coverage gains. Then try running the LangGraph workers truly in parallel and watch
 `mean_latency_s` on a single local model server: the request queue there decides whether
 parallel means faster.
+
+---
+
+Solution notes: [solutions/13-multi-agent-orchestration.md](solutions/13-multi-agent-orchestration.md). Open them only after attempting the lab.

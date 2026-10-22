@@ -89,12 +89,26 @@ class Usage(BaseModel):
     output_tokens: int | None = None
     retries: int = 0
     latency_s: float = 0.0
+    # The largest prompt a single model call sent, in input tokens as the server counted
+    # them: what has to fit in the context window, where `input_tokens` is the run's sum.
+    # None when no call reported its own count (a framework that only reports run totals).
+    peak_input_tokens: int | None = None
 
-    def add_tokens(self, inp: int | None, out: int | None) -> None:
+    def add_tokens(self, inp: int | None, out: int | None, calls: int = 1) -> None:
+        """Add the counts of `calls` model calls. Only a single call's count says how big
+        one prompt was, so the peak is updated only when `calls` is 1."""
         if inp is not None:
             self.input_tokens = (self.input_tokens or 0) + inp
+            if calls == 1:
+                self.note_prompt(inp)
         if out is not None:
             self.output_tokens = (self.output_tokens or 0) + out
+
+    def note_prompt(self, inp: int | None) -> None:
+        """Record one call's prompt size for `peak_input_tokens` without adding to the
+        totals (for a framework that reports per-call counts apart from the run total)."""
+        if inp:
+            self.peak_input_tokens = max(self.peak_input_tokens or 0, inp)
 
 
 class ToolCall(BaseModel):
@@ -126,6 +140,10 @@ class EngineResult(BaseModel):
     trace: list[str] = Field(default_factory=list)  # steps/nodes visited, for debugging
     trace_id: str | None = None  # OpenTelemetry trace id when tracing is on
     cache_hit: bool = False  # served by Runtime.answer_cache instead of the engine
+    # The chat model (provider:model) that produced the answer. Filled from the settings
+    # when the engine leaves it empty; an engine that picks a model per question (a router)
+    # sets it itself.
+    model: str | None = None
 
     @property
     def blocked(self) -> bool:

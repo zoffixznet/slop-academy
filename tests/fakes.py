@@ -48,7 +48,7 @@ def answer_json(chunk, text="An answer grounded in the docs.", quote=None, refus
     }
 
 
-class FakeTokenChat(FakeMessagesListChatModel):
+class FakeTokenChat(FakeStructuredChat):
     """Replays scripted AIMessages a few characters at a time, the way a model server streams
     them, with the usage on the last chunk."""
 

@@ -69,8 +69,9 @@ stages:
 
   - title: Agent architectures
     why: >-
-      Orchestration, memory and human approval: the parts of an agent system that live
-      outside a single model call, built in more than one framework so the differences show.
+      Orchestration, memory, context management, human approval and self-critique: the
+      parts of an agent system that live outside a single model call, built in more than one
+      framework so the differences show.
     labs:
       - lab: 13
         guide: [langgraph.md, google-adk.md]
@@ -78,12 +79,22 @@ stages:
       - lab: 14
         guide: [langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
+      - lab: 35
+        guide: [langchain.md, vram-budget.md]
+        reading: [langchain.md]
+        note: Builds on lab 25's measurements of the 8K window.
       - lab: 15
         guide: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 7
         guide: [google-adk.md, langgraph.md]
         reading: [google-adk.md, langgraph.md]
+      - lab: 31
+        guide: [framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
+        reading: [langgraph.md, google-adk.md, pydantic-ai.md]
+      - lab: 38
+        guide: [langchain.md, evals.md]
+        reading: [langchain.md, pydantic-ai.md]
 
   - title: Safety
     why: >-
@@ -98,8 +109,9 @@ stages:
   - title: Evaluation you can defend
     why: >-
       Turn the judge itself into the thing under test: its biases, its resistance to answers
-      written to fool it, the screener grader's consistency, and a second opinion from
-      another eval library.
+      written to fool it, the path an agent took to its answer, the screener grader's
+      consistency under real and simulated candidates, and a second opinion from another eval
+      library.
     labs:
       - lab: 22
         guide: [evals.md]
@@ -108,17 +120,25 @@ stages:
       - lab: 30
         guide: [evals.md]
         reading: [pydantic-evals.md]
+      - lab: 36
+        guide: [evals.md, google-adk.md]
+        reading: [google-adk.md, pydantic-evals.md]
       - lab: 29
         guide: [evals.md, langgraph.md]
         reading: [langgraph.md]
+      - lab: 37
+        guide: [evals.md, langgraph.md]
+        reading: [langgraph.md, google-adk.md]
+        note: Builds on lab 29's test-retest numbers.
       - lab: 11
         guide: [evals.md]
         reading: [pydantic-evals.md]
 
   - title: Running it for real
     why: >-
-      Tracing, streaming, serving, failure handling, model placement and upgrades: what it
-      takes to keep the same engines working outside a notebook.
+      Tracing, streaming, serving, failure handling, cost, prompt versions, model placement
+      and routing, and upgrades: what it takes to keep the same engines working outside a
+      notebook.
     labs:
       - lab: 8
         guide: [tracing.md, evals.md]
@@ -132,8 +152,18 @@ stages:
       - lab: 18
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
+      - lab: 32
+        guide: [evals.md, serving-layer.md]
+        reading: [pydantic-evals.md, pydantic-ai.md]
+        note: A cloud key is optional; it is needed only to see the guard stop a paid run.
+      - lab: 33
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
       - lab: 12
         guide: [vram-budget.md]
+      - lab: 34
+        guide: [vram-budget.md, evals.md]
+        note: Needs a second, smaller chat model pulled in Ollama.
       - lab: 17
         guide: [pydantic-ai.md, google-adk.md]
         reading: [litellm.md, google-adk.md, pydantic-ai.md]

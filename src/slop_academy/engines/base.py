@@ -95,7 +95,9 @@ def _span(engine: Engine, question: str):
     )
 
 
-def _record(span: Any, trace_id: str | None, result: EngineResult) -> None:
+def _record(span: Any, trace_id: str | None, result: EngineResult, model: str) -> None:
+    if result.model is None:
+        result.model = model
     tracing.set_attributes(
         span,
         status=result.status,
@@ -105,6 +107,7 @@ def _record(span: Any, trace_id: str | None, result: EngineResult) -> None:
         latency_s=result.usage.latency_s,
         citations=len(result.answer.citations) if result.answer else 0,
         cache_hit=result.cache_hit,
+        answered_by=result.model,
         flagged=[f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"],
         steps=result.trace,
     )
@@ -177,7 +180,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
         with _span(self, question) as span:
             trace_id = tracing.current_trace_id()
             result = answer(self, question)
-            _record(span, trace_id, result)
+            _record(span, trace_id, result, self.settings.chat_model)
             return result
 
     return wrapper
@@ -192,7 +195,7 @@ def _traced_stream(
             trace_id = tracing.current_trace_id()
             for event, payload in stream(self, question):
                 if event == "result":
-                    _record(span, trace_id, payload)
+                    _record(span, trace_id, payload, self.settings.chat_model)
                 yield event, payload
 
     return wrapper

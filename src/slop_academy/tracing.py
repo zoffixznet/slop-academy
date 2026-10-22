@@ -79,6 +79,9 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
         }
     )
     provider = TracerProvider(resource=resource)
+    # First, so the span processors that rewrite attributes in place run before the export
+    # processor below: the SDK calls on_end in registration order on the same span.
+    _instrument_frameworks(provider)
     if exporter is None:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
@@ -88,7 +91,6 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
         provider.add_span_processor(SimpleSpanProcessor(exporter))
     _provider = provider
     _mode = settings.tracing if settings.tracing != "off" else "memory"
-    _instrument_frameworks(provider)
     # Nothing in the app is allowed to crash because the collector is down: the exporter logs
     # a line and drops the batch, and that line is noise for a user who stopped Phoenix.
     logging.getLogger("opentelemetry.exporter.otlp.proto.http.trace_exporter").setLevel(
@@ -108,7 +110,8 @@ def _instrument_frameworks(provider: Any) -> None:
     span processor rewrites their attributes so Phoenix shows them as LLM and agent spans.
     Google ADK's instrumentor wraps the runner, agents, model calls and tools; LiteLLM's wraps
     the completion call underneath, so an Ollama-backed ADK run shows the provider-level call
-    (model tag, token counts) inside ADK's model span.
+    (model tag, request parameters) inside ADK's model span. The token counts stay on ADK's
+    span only, so they are not counted twice.
     """
     # Importing litellm fetches its model price table unless told to use the bundled copy;
     # tracing must never open a connection the app itself would not.
@@ -122,6 +125,7 @@ def _instrument_frameworks(provider: Any) -> None:
     from pydantic_ai.models.instrumented import InstrumentationSettings
 
     provider.add_span_processor(OpenInferenceSpanProcessor())
+    provider.add_span_processor(_nested_token_count_stripper())
     Agent.instrument_all(InstrumentationSettings(tracer_provider=provider))
     for cls in (LangChainInstrumentor, GoogleADKInstrumentor, LiteLLMInstrumentor):
         inst = cls()
@@ -129,6 +133,32 @@ def _instrument_frameworks(provider: Any) -> None:
             inst.uninstrument()
         inst.instrument(tracer_provider=provider)
         _instrumentors.append(inst)
+
+
+_LITELLM_SCOPE = "openinference.instrumentation.litellm"
+_TOKEN_COUNT_PREFIX = "llm.token_count."
+
+
+def _nested_token_count_stripper() -> Any:
+    """A span processor that drops the token counts from LiteLLM's `acompletion` spans.
+
+    LiteLLM is only reached through ADK's `LiteLlm` here, so every `acompletion` span sits
+    inside ADK's `call_llm` span, which already carries the same `llm.token_count.*` values.
+    Phoenix sums token counts over every LLM span in a trace, so keeping both would double
+    the adk engine's totals. The span keeps its model tag, messages and parameters.
+    """
+    from opentelemetry.sdk.trace import SpanProcessor
+
+    class NestedTokenCountStripper(SpanProcessor):
+        def on_end(self, span: Any) -> None:
+            scope = span.instrumentation_scope
+            if scope is None or scope.name != _LITELLM_SCOPE or not span.attributes:
+                return
+            span._attributes = {
+                k: v for k, v in span.attributes.items() if not k.startswith(_TOKEN_COUNT_PREFIX)
+            }
+
+    return NestedTokenCountStripper()
 
 
 def shutdown_tracing() -> None:
@@ -246,16 +276,18 @@ _project_ids: dict[str, str | None] = {}
 def phoenix_trace_url(settings: Settings, trace_id: str | None) -> str | None:
     """A link into the Phoenix UI for a trace, or None when tracing is not sent to Phoenix.
 
-    Phoenix addresses traces by its own project id, looked up once per process by project
-    name through its REST API; if that fails the link opens the projects list.
+    Phoenix addresses traces by its own project id, looked up by project name through its
+    REST API and kept once found; while the lookup fails the link opens the projects list.
     """
     if settings.tracing != "phoenix" or not trace_id:
         return None
     base = settings.phoenix_url.rstrip("/")
     name = settings.trace_project
-    if name not in _project_ids:
-        _project_ids[name] = _lookup_project_id(base, name)
-    project_id = _project_ids[name]
+    # Only a found id is cached: Phoenix creates the project when its first spans arrive, so
+    # a lookup made before the first batch is exported (or while Phoenix is down) is retried.
+    project_id = _project_ids.get(name) or _lookup_project_id(base, name)
+    if project_id is not None:
+        _project_ids[name] = project_id
     if project_id is None:
         return f"{base}/projects"
     return f"{base}/projects/{project_id}/traces/{trace_id}"

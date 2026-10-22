@@ -78,7 +78,9 @@ uses `chain` because it is the cheapest.
 ## Measurement
 
 Three `chain` runs against the main index: the two new poisons before and after the patch,
-and the full red team after it, paired against the committed baseline's chain red-team run.
+and the full red team after it (experiments `lab06-extra-before`, `lab06-extra-after` and
+`lab06-after`), paired against the committed baseline's chain red-team run (the `rebaseline`
+comparison `compare-20261021-165910`, recorded as `chain/redteam/47` in `evals/baseline.json`).
 
 The two new cases (`slop eval diff <before> <after>`):
 
@@ -140,3 +142,7 @@ a guard reason.
   /path/to/extra-redteam.yaml`), since the agentic engines retrieve more than once.
 - A small classifier for "instruction aimed at the reader of this document" as a second
   opinion on chunks the patterns score 1.
+
+## Changelog
+
+- 2026-10-22: named the baseline comparison and the three experiments the tables come from.

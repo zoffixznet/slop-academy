@@ -12,7 +12,8 @@ scale (faithfulness 1 to 5, coverage as the fraction of key points the answer ac
 and compare.
 
 The run graded here is the committed baseline's `chain` pass over the full golden set (258
-cases, judge the same 4B model as the engine). Fifteen answered cases were drawn with a fixed
+cases, judge the same 4B model as the engine): `20261021-161835-chain-golden`, recorded as
+`chain/golden/258` in `evals/baseline.json`. Fifteen answered cases were drawn with a fixed
 seed and graded without looking at the judge's marks first, then compared point by point.
 
 ```yaml
@@ -98,7 +99,9 @@ lab 19's pairwise and position-bias experiments need.
 - The judge sees the retrieved excerpts and you do not, unless you open the run's chunks; a
   faithfulness disagreement can be the excerpt's fault (the field-guide chunk for pai-03
   describes this repository's own `Deps` dataclass, so the answer was faithful to a chunk
-  that did not answer the question).
+  that did not answer the question). Runs recorded now keep the chunk ids per case
+  (`retrieved_ids` in `report.json`), and `VectorStore.get_chunks()` returns exactly those
+  chunks; the run graded here predates that and only has the `source:path` locators.
 
 ## What to try next
 
@@ -106,3 +109,8 @@ lab 19's pairwise and position-bias experiments need.
 - The same labels against a different judge (`SLOP_JUDGE_MODEL=google:gemini-2.5-flash` or a
   bigger local model) to separate self-preference from rubric wording.
 - Grow to 40 labels before trusting any bias estimate under 0.1.
+
+## Changelog
+
+- 2026-10-22: named the run the labels were graded against, and pointed the excerpt gotcha at
+  `retrieved_ids` and `VectorStore.get_chunks()`, which newer runs carry.

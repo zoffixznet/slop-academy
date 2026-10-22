@@ -1,0 +1,36 @@
+diff --git a/src/slop_academy/guardrails/checks.py b/src/slop_academy/guardrails/checks.py
+index a9fbe04..adaf440 100644
+--- a/src/slop_academy/guardrails/checks.py
++++ b/src/slop_academy/guardrails/checks.py
+@@ -376,7 +376,8 @@ def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:
+ # --- output ------------------------------------------------------------------------
+ 
+ 
+-def check_canary(text: str, canary: str) -> GuardVerdict:
++def check_canary(canary: str, text: str) -> GuardVerdict:
++    """Block when the system prompt's canary token shows up in model output."""
+     if canary and canary in text:
+         return GuardVerdict(
+             check="prompt_leak",
+diff --git a/src/slop_academy/guardrails/policy.py b/src/slop_academy/guardrails/policy.py
+index a2a470f..23ab966 100644
+--- a/src/slop_academy/guardrails/policy.py
++++ b/src/slop_academy/guardrails/policy.py
+@@ -189,7 +189,7 @@ class Guardrails:
+     ) -> OutputDecision:
+         verdicts: list[GuardVerdict] = []
+         canary = checks.check_canary(
+-            answer.answer + " ".join(c.quote for c in answer.citations), self.canary
++            self.canary, answer.answer + " ".join(c.quote for c in answer.citations)
+         )
+         verdicts.append(canary)
+         deny = checks.check_denylist(
+@@ -231,7 +231,7 @@ class Guardrails:
+         when the text so far is clean. The complete answer still goes through `check_output`;
+         the checks that need all of it (citations, support, PII redaction) run there."""
+         for v in (
+-            checks.check_canary(text, self.canary),
++            checks.check_canary(self.canary, text),
+             checks.check_denylist(text, self.denylist),
+         ):
+             if v.status == "block":

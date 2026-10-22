@@ -269,3 +269,70 @@ def test_eval_list_and_diff_commands(tmp_path):
     assert payload["settings_changed"] == {"top_k": [5, 8]}
     missing = runner.invoke(app, ["eval", "diff", "nope", "nope2"], standalone_mode=False)
     assert "no eval run named" in str(missing.exception)
+
+
+def test_pydantic_ai_ollama_path_reports_settings_it_cannot_send(caplog):
+    import logging
+
+    from slop_academy.llm import pydantic_ai_model
+
+    with caplog.at_level(logging.WARNING):
+        pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+    assert "llm.settings_ignored" not in caplog.text
+
+    s = Settings(num_ctx=4096, ollama_keep_alive="0")
+    with caplog.at_level(logging.WARNING):
+        pydantic_ai_model(s.chat, s)
+    assert "llm.settings_ignored" in caplog.text
+    assert "num_ctx=4096" in caplog.text and "keep_alive=0" in caplog.text
+
+
+def test_cloud_models_get_the_configured_temperature_and_timeout(monkeypatch):
+    from slop_academy.llm import adk_model, pydantic_ai_model
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    s = Settings(temperature=0.3, llm_timeout_s=45)
+    model = pydantic_ai_model(ModelSpec("openai:gpt-4o-mini"), s)
+    assert model.settings["temperature"] == 0.3 and model.settings["timeout"] == 45
+    lite = adk_model(ModelSpec("anthropic:claude-x"), s)
+    assert lite._additional_args["temperature"] == 0.3
+
+
+def test_pydantic_ai_ollama_path_makes_no_transport_retries():
+    from slop_academy.llm import pydantic_ai_model
+
+    model = pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+    assert model.client.max_retries == 0
+
+
+@pytest.mark.parametrize("device", ["auto", "cpu"])
+def test_pydantic_ai_ollama_path_profiles_a_derived_tag_as_its_base_model(device):
+    from pydantic_ai.models.ollama import OllamaModel
+    from pydantic_ai.profiles import InlineDefsJsonSchemaTransformer
+
+    from slop_academy.llm import pydantic_ai_model
+
+    s = Settings(chat_model="ollama:slop-qwen3-4b-instruct", ollama_device=device)
+    model = pydantic_ai_model(s.chat, s)
+    assert model.model_name.startswith("slop-qwen3-4b-instruct")
+    base = OllamaModel("qwen3:4b-instruct", provider=model.provider)
+    assert model.profile == base.profile
+    # the Qwen family profile, with the Ollama overrides on top
+    assert model.profile["json_schema_transformer"] is InlineDefsJsonSchemaTransformer
+    assert model.profile["ignore_streamed_leading_whitespace"]
+    assert model.profile["supports_json_schema_output"]
+
+
+def test_derived_tag_bases_match_the_modelfiles():
+    from slop_academy.config import checkout_root
+    from slop_academy.llm import DERIVED_TAG_BASES, profile_model_name
+
+    root = checkout_root()
+    assert root is not None
+    froms = {}
+    for f in sorted((root / "ollama").glob("*.Modelfile")):
+        line = next(ln for ln in f.read_text().splitlines() if ln.startswith("FROM "))
+        froms[f.name.removesuffix(".Modelfile")] = line.split()[1]
+    assert froms == DERIVED_TAG_BASES
+    assert profile_model_name("qwen3:8b") == "qwen3:8b"

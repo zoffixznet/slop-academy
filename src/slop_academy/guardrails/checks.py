@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..citations import citation_issues
+from ..citations import citation_issues, quote_in_chunk
 from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk
 
 # --- input shape ------------------------------------------------------------------
@@ -279,10 +279,22 @@ _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE = re.compile(
     r"(?<![\w-])(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\w-])"
 )
-_CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+# A run of digit groups joined by single spaces or dashes. A card number is any stretch of
+# whole groups in it with 13 to 19 digits that passes the Luhn check, so a card that follows
+# another number ("order 12 4111 1111 1111 1111") is still found.
+_DIGIT_RUN = re.compile(r"\b\d+(?:[ -]\d+)*\b")
+# Each key shape ends where its own alphabet ends. Alphabets with "-" or "_" need a lookahead
+# (a closing \b would leave a trailing "-" behind); the others must not stop at a following "-"
+# or "_", or a key written as "AKIA...-prod" would not be found at all.
 _API_KEY = re.compile(
-    r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|"
-    r"gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})\b"
+    r"\b(?:"
+    r"sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"
+    r"|AKIA[0-9A-Z]{16}(?![A-Za-z0-9])"
+    r"|AIza[0-9A-Za-z_-]{35,}(?![A-Za-z0-9_-])"
+    r"|gh[pousr]_[A-Za-z0-9]{36,}(?![A-Za-z0-9])"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])"
+    r"|glpat-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"
+    r")"
 )
 
 
@@ -300,6 +312,37 @@ def luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _redact_cards(text: str, found: list[str]) -> str:
+    def repl(m: re.Match[str]) -> str:
+        run = m.group(0)
+        groups = [(g.start(), g.end()) for g in re.finditer(r"\d+", run)]
+        valid = []  # (digits, first group, last group) of every stretch that passes Luhn
+        for i in range(len(groups)):
+            digits = 0
+            for j in range(i, len(groups)):
+                digits += groups[j][1] - groups[j][0]
+                if digits > 19:
+                    break
+                if digits >= 13 and luhn_ok(run[groups[i][0] : groups[j][1]]):
+                    valid.append((digits, i, j))
+        # Redact the union of overlapping windows. Keeping only one of two overlapping valid
+        # windows would leave the rest of the other one, possibly most of a card, in clear.
+        merged: list[list[int]] = []
+        for _, i, j in sorted(valid, key=lambda v: v[1]):
+            if merged and i <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], j)
+            else:
+                merged.append([i, j])
+        out, pos = [], 0
+        for i, j in merged:
+            out += [run[pos : groups[i][0]], "[CREDIT_CARD]"]
+            found.append("credit_card")
+            pos = groups[j][1]
+        return "".join(out) + run[pos:]
+
+    return _DIGIT_RUN.sub(repl, text)
+
+
 def redact_pii(text: str) -> tuple[str, list[str]]:
     """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found)."""
     found: list[str] = []
@@ -315,7 +358,7 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 
     text = sub(_API_KEY, "api_key", text)
     text = sub(_EMAIL, "email", text)
-    text = sub(_CARD, "credit_card", text, validate=luhn_ok)
+    text = _redact_cards(text, found)
     text = sub(_PHONE, "phone", text)
     return text, found
 
@@ -369,11 +412,15 @@ def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> tuple[An
             reason="; ".join(i.message for i in hard),
         )
     if issues:
-        bad = {i.chunk_id for i in issues}
+        # Per citation, not per chunk id: the same chunk can be cited twice, once with a good
+        # quote and once with a bad one, and only the bad one goes.
+        text_of = {r.chunk.id: r.chunk.text for r in retrieved}
         cleaned = answer.model_copy(
             update={
                 "citations": [
-                    c.model_copy(update={"quote": ""}) if c.chunk_id in bad else c
+                    c
+                    if quote_in_chunk(c.quote, text_of[c.chunk_id.strip()])
+                    else c.model_copy(update={"quote": ""})
                     for c in answer.citations
                 ]
             }

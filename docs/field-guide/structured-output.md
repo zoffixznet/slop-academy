@@ -112,9 +112,9 @@ PydanticAI gotcha below). Tool calling (PydanticAI's `ToolOutput`, `create_agent
 `ToolStrategy`) reuses the same mechanism the model already uses for `search_docs`, which in
 practice made it more reliable than a schema-constrained "no tools" call when both needed to
 happen in the same turn. Prompted JSON with a format hint and post-hoc validation (the ADK
-engine's approach) needs no special decoding support at all, which matters for a framework
-whose 2.x `output_schema` + tools combination has a fallback path (an internal synthetic
-tool) not worth depending on for a hand-scripted test fake. None of the three is strictly
+engine's approach) needs no special decoding support at all, which matters for the ADK
+engine: `LiteLlm` would pass `output_schema` through alongside the tools, but Ollama does not
+enforce a JSON schema while tools are in the request. None of the three is strictly
 better; which one actually produces valid output is model- and framework-dependent, which is
 exactly why the mechanical citation check exists regardless of how the shape was obtained.
 
@@ -189,7 +189,7 @@ citations while still looking clean in the code.
   `ToolOutput` doesn't; `bind_tools(tool_choice=...)` is silently ignored on Ollama.
 - **Why give `Answer` no default values?** Because a schema-constrained decoder can treat a
   defaulted field as optional and omit it outright, which defeats the point of asking for it.
-- **How would you validate output from a framework that doesn't support tools plus a schema
-  in the same call?** Prompt for the exact JSON shape, parse it explicitly
+- **How would you validate output from a backend that won't enforce a schema while tools are
+  in the same request?** Prompt for the exact JSON shape, parse it explicitly
   (`Answer.model_validate_json`), and run the same mechanical checks you'd run on any other
   engine's output; that's what the ADK engine does.

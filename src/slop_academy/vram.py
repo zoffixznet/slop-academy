@@ -152,7 +152,11 @@ def build_report(
         if key not in shows or key not in sizes:
             estimates.append(ModelEstimate(tag, role, 0, 0, 0, 0, error="not found in Ollama"))
             continue
-        est = estimate_model(tag, role, shows[key], sizes[key], settings.num_ctx, kv_bytes)
+        # Only the chat model receives SLOP_NUM_CTX (on the LangChain and ADK paths). The judge
+        # goes through the PydanticAI /v1 path and the guard and embedder send no context, so
+        # they load at their Modelfile's num_ctx.
+        ctx = settings.num_ctx if role == "chat" else None
+        est = estimate_model(tag, role, shows[key], sizes[key], ctx, kv_bytes)
         if key in loaded_by:
             est.loaded_mb = loaded_by[key].get("size_vram", 0) / MB
             est.loaded_total_mb = loaded_by[key].get("size", 0) / MB

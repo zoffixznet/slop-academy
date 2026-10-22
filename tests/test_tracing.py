@@ -187,3 +187,80 @@ def test_phoenix_links_and_reconfiguration(monkeypatch, exporter):
     with tracing.span("after-shutdown"):
         pass
     assert "after-shutdown" not in [x.name for x in other.get_finished_spans()]
+
+
+class SnapshotExporter(InMemorySpanExporter):
+    """Copies each span's attributes when it is exported, the way a real exporter serializes
+    them, so a rewrite that happens after export is not seen."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.snapshots: dict[str, dict] = {}
+
+    def export(self, spans):
+        for s in spans:
+            self.snapshots[s.name] = dict(s.attributes or {})
+        return super().export(spans)
+
+
+def test_pydantic_ai_spans_are_converted_before_they_are_exported(runtime):
+    exp = SnapshotExporter()
+    tracing.configure_tracing(Settings(), exporter=exp)
+    try:
+        model = fake_for("pydantic-ai", runtime)
+        build_engine("pydantic-ai", runtime, model=model).answer(Q)
+    finally:
+        tracing.shutdown_tracing()
+    kinds = {name: attrs.get("openinference.span.kind") for name, attrs in exp.snapshots.items()}
+    assert kinds["invoke_agent agent"] == "AGENT"
+    assert kinds["execute_tool search_docs"] == "TOOL"
+
+
+def test_litellm_spans_do_not_repeat_the_token_counts(exporter):
+    from opentelemetry.trace import get_tracer
+
+    tracer = get_tracer("openinference.instrumentation.litellm", tracer_provider=tracing._provider)
+    adk_tracer = get_tracer(
+        "openinference.instrumentation.google_adk", tracer_provider=tracing._provider
+    )
+    counts = {"llm.token_count.prompt": 10, "llm.token_count.total": 15}
+    with (
+        adk_tracer.start_as_current_span("call_llm", attributes=counts),
+        tracer.start_as_current_span("acompletion", attributes={**counts, "llm.model_name": "m"}),
+    ):
+        pass
+    inner, outer = span(exporter, "acompletion"), span(exporter, "call_llm")
+    assert inner.attributes["llm.model_name"] == "m"
+    assert not [k for k in inner.attributes if k.startswith("llm.token_count.")]
+    assert outer.attributes["llm.token_count.total"] == 15
+
+
+@pytest.mark.parametrize("engine_name", ["lc-agent", "adk"])
+def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_name):
+    email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
+    question = f"{Q} Reply to {email}, my key is {key}"
+    result = build_engine(engine_name, runtime, model=fake_for(engine_name, runtime)).answer(
+        question
+    )
+    assert any(v.check == "pii" and v.status == "warn" for v in result.verdicts)
+    for s in exporter.get_finished_spans():
+        for value in (s.attributes or {}).values():
+            assert email not in str(value) and key not in str(value), s.name
+
+
+def test_a_failed_project_lookup_is_retried(monkeypatch):
+    s = Settings(tracing="phoenix")
+    answers = iter([None, "UHJvamVjdDox"])
+    calls = []
+
+    def lookup(base, name):
+        calls.append(name)
+        return next(answers)
+
+    monkeypatch.setattr(tracing, "_lookup_project_id", lookup)
+    tracing.forget_project_ids()
+    assert tracing.phoenix_trace_url(s, "ab") == "http://localhost:6006/projects"
+    assert tracing.phoenix_trace_url(s, "ab").endswith("/projects/UHJvamVjdDox/traces/ab")
+    assert tracing.phoenix_trace_url(s, "ab").endswith("/traces/ab")
+    assert len(calls) == 2  # the found id is kept
+    tracing.forget_project_ids()

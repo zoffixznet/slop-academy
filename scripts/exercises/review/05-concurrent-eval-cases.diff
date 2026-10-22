@@ -1,0 +1,120 @@
+diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
+index 03e6c35..7d34813 100644
+--- a/src/slop_academy/cli.py
++++ b/src/slop_academy/cli.py
+@@ -940,6 +940,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
+         "slop eval run -e langgraph -n 5",
+         "slop eval run -d redteam -e adk",
+         "slop eval run --retrieval-only -k 8",
++        "slop eval run -d golden-hard -j 8",
+         "slop eval run --model ollama:qwen3:8b -n 10 --json",
+         'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
+     ),
+@@ -970,6 +971,12 @@ def eval_run(
+         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
+     ] = False,
+     top_k: TopKOpt = None,
++    jobs: Annotated[
++        int | None,
++        typer.Option(
++            "--jobs", "-j", min=1, help="Cases to run at once (default: SLOP_EVAL_CONCURRENCY)."
++        ),
++    ] = None,
+     experiment: ExperimentOpt = None,
+     note: NoteOpt = None,
+     as_json: Annotated[
+@@ -996,6 +1003,8 @@ def eval_run(
+     s = _eval_settings(model)
+     if top_k:
+         s = s.model_copy(update={"top_k": top_k})
++    if jobs:
++        s = s.model_copy(update={"eval_concurrency": jobs})
+     vram_preflight(s)
+     engine_name = engine.value
+     label = f"{engine_name}@{_short(model)}" if model else engine_name
+diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
+index ce912c0..bb7b9f2 100644
+--- a/src/slop_academy/config.py
++++ b/src/slop_academy/config.py
+@@ -143,6 +143,8 @@ class Settings(BaseSettings):
+ 
+     top_k: int = 5
+     fetch_k: int = 20
++    # Cases an eval run works on at the same time (`slop eval run --jobs`).
++    eval_concurrency: int = 4
+     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
+     bootstrap_resamples: int = Field(2000, ge=1)
+     bootstrap_seed: int = 0
+diff --git a/src/slop_academy/evals/runner.py b/src/slop_academy/evals/runner.py
+index 662599c..c9d2476 100644
+--- a/src/slop_academy/evals/runner.py
++++ b/src/slop_academy/evals/runner.py
+@@ -1,8 +1,8 @@
+ """Run an engine over a dataset with pydantic-evals and turn the report into plain data.
+ 
+ One case crashing (a timeout, a malformed answer after every retry) is recorded as an errored
+-case and the run continues. Cases run one at a time: a local model serves one request at a time
+-anyway, and it keeps the VRAM footprint flat.
++case and the run continues. Up to `eval_concurrency` cases run at once; the rows come back in
++dataset order either way.
+ """
+ 
+ from __future__ import annotations
+@@ -261,7 +261,10 @@ def run_eval(
+     )
+     started = time.perf_counter()
+     report = pe_dataset.evaluate_sync(
+-        task, name=f"{engine_name}:{ds.name}", max_concurrency=1, progress=False
++        task,
++        name=f"{engine_name}:{ds.name}",
++        max_concurrency=rt.settings.eval_concurrency,
++        progress=False,
+     )
+     rows = []
+     for rc in report.cases:
+@@ -337,7 +340,10 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
+     )
+     started = time.perf_counter()
+     report = pe_dataset.evaluate_sync(
+-        task, name=f"retrieval:{ds.name}", max_concurrency=1, progress=False
++        task,
++        name=f"retrieval:{ds.name}",
++        max_concurrency=rt.settings.eval_concurrency,
++        progress=False,
+     )
+     rows = [
+         {
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 46c504e..b63071f 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -57,6 +57,9 @@ def _isolated_env(request, tmp_path, monkeypatch):
+     monkeypatch.setenv("SLOP_CORPUS_MANIFEST", str(FIXTURE_MANIFEST))
+     # FastAPI's TestClient sends `Host: testserver`; the web app refuses unknown hosts.
+     monkeypatch.setenv("SLOP_WEB_ALLOWED_HOSTS", "testserver")
++    # The fake chat models hand out scripted replies in order, so eval runs in tests go one
++    # case at a time.
++    monkeypatch.setenv("SLOP_EVAL_CONCURRENCY", "1")
+     monkeypatch.chdir(tmp_path)
+     reset_settings_cache()
+     try:
+diff --git a/tests/test_eval_concurrency.py b/tests/test_eval_concurrency.py
+new file mode 100644
+index 0000000..fd721c2
+--- /dev/null
++++ b/tests/test_eval_concurrency.py
+@@ -0,0 +1,14 @@
++"""Eval runs with several cases in flight give the same rows, in the same order."""
++
++from slop_academy.evals.runner import run_eval
++from test_evals import golden
++
++
++def test_concurrent_retrieval_run_matches_a_sequential_one(runtime, tmp_path):
++    path = golden(tmp_path)
++    runtime.settings.eval_concurrency = 1
++    one = run_eval(runtime, "chain", path, retrieval_only=True)
++    runtime.settings.eval_concurrency = 4
++    four = run_eval(runtime, "chain", path, retrieval_only=True)
++    assert [r["id"] for r in four["cases"]] == [r["id"] for r in one["cases"]]
++    assert [r["scores"] for r in four["cases"]] == [r["scores"] for r in one["cases"]]

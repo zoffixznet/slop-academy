@@ -1,0 +1,430 @@
+"""The lab and exercise solution notes still describe this repository.
+
+A solution note shows two kinds of code: what the solution adds (new modules, settings,
+commands) and what already exists here and the solution builds on (hooks, signatures, settings
+names, CLI options, test names). The second kind drifts when the code moves, so every reference
+a note makes is checked against the checkout:
+
+- cited paths (`src/...`, `tests/...`, or a package-relative `store/qdrant.py`) exist, and a
+  `path:Symbol` names something defined there;
+- `Class.member` on one of this repository's classes names a member it has;
+- `module.name` on a curated set of repository modules names something the module defines;
+- `from slop_academy... import ...` in a Python snippet imports real names;
+- `settings.x` in a snippet and every `SLOP_*` variable are real settings;
+- every `slop ...` command line uses real commands and options, and `make X` real targets.
+
+What a note's solution adds is listed per note in ADDED below. An entry must be referenced by
+its note and must not exist here: when it starts to exist (the code caught up with the note, or
+a hook landed under the same name), the note needs another read, and this test says so.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import shlex
+from functools import cache
+from pathlib import Path
+
+import pytest
+
+from test_walkthroughs import _defined, repo_classes, symbol_exists
+
+ROOT = Path(__file__).resolve().parents[1]
+PKG = ROOT / "src" / "slop_academy"
+NOTE_DIRS = {
+    "labs": ROOT / "docs" / "labs" / "solutions",
+    "exercises": ROOT / "docs" / "exercises" / "solutions",
+}
+NOTES = sorted(p for d in NOTE_DIRS.values() for p in d.glob("*.md"))
+
+
+def key(note: Path) -> str:
+    return f"{note.parent.parent.name}/{note.stem}"
+
+
+# What each solution adds, in the form the checks report it: a path, `setting:<name>`,
+# `Class.member`, `module.name`, a `slop ...` command or option, or `make <target>`.
+ADDED: dict[str, set[str]] = {
+    "labs/02-cross-encoder-reranker": {
+        "src/slop_academy/store/rerank.py",
+        "tests/test_rerank.py",
+        "setting:reranker",
+    },
+    "labs/03-pgvector-store": {
+        "src/slop_academy/store/base.py",
+        "src/slop_academy/store/backend.py",
+        "src/slop_academy/store/pgvector.py",
+        "tests/test_pgvector.py",
+        "setting:store_backend",
+        "setting:pg_dsn",
+        "setting:test_pg_dsn",
+        "make pgvector-up",
+    },
+    # Built in lab 19; lab 04 names it as the tool its next step needs.
+    "labs/04-calibrate-the-judge": {"slop eval judge"},
+    "labs/06-indirect-injection-defense": {"tests/test_guardrails_lab06.py"},
+    "labs/07-adk-workflow-screener": {
+        "src/slop_academy/screener/adk_workflow.py",
+        "src/slop_academy/screener/adk_web/slop_screener/agent.py",
+        "tests/test_screener_adk.py",
+        "setting:adk_sessions_db",
+        "make adk-web-screener",
+    },
+    "labs/10-mcp-search-docs": {
+        "src/slop_academy/mcp_server.py",
+        "src/slop_academy/engines/mcp_agent.py",
+        "tests/test_mcp.py",
+        "slop mcp",
+    },
+    "labs/11-ragas-or-deepeval": {"scripts/lab11_ragas.py"},
+    "labs/13-multi-agent-orchestration": {
+        "src/slop_academy/engines/supervisor.py",
+        "src/slop_academy/engines/langgraph_multi.py",
+        "src/slop_academy/engines/adk/multi.py",
+        "tests/test_supervisor.py",
+    },
+    "labs/14-agent-memory": {
+        "src/slop_academy/screener/memory.py",
+        "setting:screener_memory",
+        "setting:memory_db",
+        "progress.topic_weights",
+    },
+    "labs/16-streaming": {
+        "src/slop_academy/engines/streaming.py",
+        "tests/test_streaming.py",
+        "RunState.token",
+        "Usage.first_token_s",
+    },
+    "labs/18-production-concerns": {
+        "src/slop_academy/resilience.py",
+        "src/slop_academy/cost.py",
+        "scripts/flaky_proxy.py",
+        "setting:llm_retries",
+        "setting:llm_rpm",
+        "setting:llm_prices",
+        "Engine.aanswer",
+    },
+    "labs/19-judge-statistics": {
+        "src/slop_academy/evals/rejudge.py",
+        "tests/test_rejudge.py",
+        "slop eval judge",
+        "slop eval pairwise",
+        "slop eval agreement",
+    },
+    "labs/24-metadata-filters-and-source-routing": {
+        "src/slop_academy/store/routing.py",
+        "scripts/route_accuracy.py",
+        "tests/test_routing.py",
+        "setting:router",
+        "setting:router_soft",
+    },
+    "labs/27-semantic-caching": {
+        "src/slop_academy/cache.py",
+        "tests/test_cache.py",
+        "setting:answer_cache",
+        "setting:cache_threshold",
+        "setting:cache_verify",
+        "setting:cache_log",
+    },
+    "labs/29-screener-grader-consistency": {
+        "src/slop_academy/screener/consistency.py",
+        "scripts/lab29_regrade.py",
+        "scripts/lab29_stats.py",
+        "tests/test_grader_consistency.py",
+        "setting:screener_score",
+    },
+    "labs/30-judge-robustness": {
+        "src/slop_academy/evals/manipulations.py",
+        "src/slop_academy/evals/hardened_judge.py",
+        "src/slop_academy/evals/probes.py",
+        "scripts/judge_probes.py",
+        "tests/test_judge_probes.py",
+        "JudgeEvaluator.scores",
+    },
+    # The exercise solutions describe the planted defect, which adds this helper.
+    "exercises/01-hybrid-search-sparse-half": {"Retriever._sparse_search"},
+}
+
+# Modules that notes call through their module name (`checks.check_injection`).
+MODULE_ALIASES = {
+    "checks": PKG / "guardrails" / "checks.py",
+    "progress": PKG / "screener" / "progress.py",
+    "tracing": PKG / "tracing.py",
+    "experiments": PKG / "evals" / "experiments.py",
+    "citations": PKG / "citations.py",
+}
+
+FENCE_RE = re.compile(r"```(\w*)\n(.*?)```", re.S)
+CITE_RE = re.compile(
+    r"`((?:src|tests|evals|docs|ollama|scripts|engines|store|screener|guardrails|corpus|web)"
+    r"/[\w./-]+?)(?::([A-Za-z_][\w.]*)(?:\([^`]*\))?)?`"
+)
+MEMBER_RE = re.compile(r"\b([A-Z]\w+)\.([a-z_]\w*)\b")
+ALIAS_RE = re.compile(r"(?<![\w.])(" + "|".join(MODULE_ALIASES) + r")\.([a-z_]\w*)\b")
+IMPORT_RE = re.compile(r"^\s*from (slop_academy[\w.]*) import (\([^)]*\)|[^\n]+)", re.M)
+SETTINGS_ATTR_RE = re.compile(r"\bsettings(?:\(\))?\.([a-z_]\w*)")
+# `checks.py`, `progress.sqlite`: file names, not attributes.
+EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt"}
+ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
+INLINE_CMD_RE = re.compile(r"`((?:slop|make) [^`]+)`")
+
+
+@cache
+def settings_names() -> frozenset[str]:
+    from slop_academy.config import Settings
+
+    return frozenset(Settings.model_fields) | {n for n in dir(Settings) if not n.startswith("_")}
+
+
+@cache
+def cli():
+    import typer
+
+    from slop_academy.cli import app
+
+    return typer.main.get_command(app)
+
+
+@cache
+def make_targets() -> frozenset[str]:
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    return frozenset(re.findall(r"^([\w-]+):", text, re.M))
+
+
+@cache
+def module_names(path: Path) -> frozenset[str]:
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update((a.asname or a.name).split(".")[0] for a in node.names)
+    return frozenset(names)
+
+
+def resolve(rel: str) -> Path:
+    """A cited path: from the repository root, or (for `store/qdrant.py` and the like) from
+    the package directory."""
+    rel = rel.rstrip(".,:")
+    first = rel.split("/")[0]
+    if (ROOT / first).is_dir():  # `evals/` is the datasets directory, never the package's
+        return ROOT / rel
+    return PKG / rel if (PKG / first).is_dir() else ROOT / rel
+
+
+def module_path(module: str) -> Path | None:
+    base = ROOT / "src" / Path(*module.split("."))
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def command_problem(words: list[str]) -> str | None:
+    """None if the words are a real `slop` command line, else the part that is not."""
+    cmd, path = cli(), ["slop"]
+    for word in words:
+        if word.startswith("-"):
+            name = word.split("=", 1)[0]
+            opts = {o for p in cmd.params for o in (*p.opts, *p.secondary_opts)}
+            if name not in opts and name != "--help":
+                return f"{' '.join(path)} {name}"
+        elif hasattr(cmd, "commands"):
+            if word not in cmd.commands:
+                return f"{' '.join(path)} {word}"
+            cmd = cmd.commands[word]
+            path.append(word)
+    return None
+
+
+def command_lines(text: str) -> list[list[str]]:
+    """Every `slop`/`make` invocation: lines of shell fences and inline code spans."""
+    lines = list(INLINE_CMD_RE.findall(text))
+    for lang, body in FENCE_RE.findall(text):
+        if lang in ("sh", "bash", "shell", "console", ""):
+            lines += [line.split(" #")[0] for line in body.replace("\\\n", " ").splitlines()]
+    out = []
+    for line in lines:
+        for segment in re.split(r"&&|\|\||;|\|", line):
+            try:
+                words = shlex.split(segment.strip().removeprefix("$ "))
+            except ValueError:
+                words = segment.split()
+            while words and ("=" in words[0] and not words[0].startswith("-")):
+                words = words[1:]  # VAR=value prefixes
+            if words[:2] == ["uv", "run"]:
+                words = words[2:]
+            if words and words[0] in ("slop", "make"):
+                out.append([w for w in words if not w.startswith("<") and w != "..."])
+    return out
+
+
+def references(note: Path) -> tuple[set[str], set[str]]:
+    """(problems, added entries the note used)."""
+    text = note.read_text(encoding="utf-8")
+    added = ADDED.get(key(note), set())
+    added_paths = {resolve(a) for a in added if "/" in a and " " not in a}
+    problems: set[str] = set()
+    used: set[str] = set()
+
+    def check(entry: str, ok: bool) -> None:
+        if entry in added:
+            used.add(entry)
+        elif not ok:
+            problems.add(entry)
+
+    for rel, symbol in CITE_RE.findall(text):
+        rel = rel.rstrip(".,:")
+        if "*" in rel or "<" in rel:
+            continue
+        path = resolve(rel)
+        canonical = str(path.relative_to(ROOT))
+        if path in added_paths:
+            used.add(canonical)
+            continue
+        check(rel, path.exists())
+        if symbol and path.exists() and path.suffix == ".py":
+            check(f"{rel}:{symbol}", symbol_exists(path, symbol))
+
+    classes = repo_classes()
+    for cls, member in MEMBER_RE.findall(text):
+        if cls == "Settings":
+            check(f"setting:{member}", member in settings_names())
+        elif cls in classes and not member.startswith("model_"):
+            check(f"{cls}.{member}", any(_defined(c.body, member) for c in classes[cls]))
+
+    for alias, name in ALIAS_RE.findall(text):
+        if name not in EXTENSIONS:
+            check(f"{alias}.{name}", name in module_names(MODULE_ALIASES[alias]))
+
+    for attr in SETTINGS_ATTR_RE.findall(text):
+        if attr not in EXTENSIONS and not attr.startswith("model_"):
+            check(f"setting:{attr}", attr in settings_names())
+
+    for env in ENV_RE.findall(text):
+        name = env.lower()
+        check(f"setting:{name}", name in settings_names())
+
+    for lang, body in FENCE_RE.findall(text):
+        if lang not in ("python", "py"):
+            continue
+        for module, names in IMPORT_RE.findall(body):
+            new_module = ROOT / "src" / Path(*module.split(".")).with_suffix(".py")
+            if new_module in added_paths:
+                used.add(str(new_module.relative_to(ROOT)))
+                continue
+            path = module_path(module)
+            if path is None:
+                problems.add(f"import {module}")
+                continue
+            names = re.sub(r"#.*", "", names).strip("()")
+            for item in names.split(","):
+                name = item.split(" as ")[0].strip()
+                defined = name in module_names(path) or module_path(f"{module}.{name}")
+                if name and not defined:
+                    problems.add(f"import {module}.{name}")
+
+    for words in command_lines(text):
+        if words[0] == "make":
+            if len(words) > 1:
+                check(f"make {words[1]}", words[1] in make_targets())
+            continue
+        problem = command_problem(words[1:])
+        if problem is not None:
+            # Report an unknown subcommand by its path alone, so one entry covers its options.
+            entry = next((a for a in added if problem.startswith(a)), problem)
+            check(entry, False)
+    return problems, used
+
+
+def exists_here(entry: str) -> bool:
+    """Whether an ADDED entry already exists in this checkout."""
+    if entry.startswith("setting:"):
+        return entry.split(":", 1)[1] in settings_names()
+    if entry.startswith("make "):
+        return entry.split(" ", 1)[1] in make_targets()
+    if entry.startswith("slop "):
+        return command_problem(entry.split()[1:]) is None
+    if "/" in entry:
+        return resolve(entry).exists()
+    owner, member = entry.split(".", 1)
+    if owner in MODULE_ALIASES:
+        return member in module_names(MODULE_ALIASES[owner])
+    return any(_defined(c.body, member) for c in repo_classes().get(owner, []))
+
+
+def test_there_are_notes_and_every_added_list_has_one():
+    assert len(NOTES) >= 20
+    assert set(ADDED) <= {key(n) for n in NOTES}
+
+
+@pytest.mark.parametrize("note", sorted(NOTES, key=key), ids=key)
+def test_note_references_exist(note: Path):
+    problems, _ = references(note)
+    assert not problems, (
+        f"{key(note)} refers to what this checkout does not have (fix the note, or list it "
+        "in ADDED if the solution adds it):\n" + "\n".join(sorted(problems))
+    )
+
+
+@pytest.mark.parametrize("note", sorted(NOTES, key=key), ids=key)
+def test_added_entries_are_used_and_still_new(note: Path):
+    added = ADDED.get(key(note), set())
+    _, used = references(note)
+    unused = sorted(added - used)
+    assert not unused, f"{key(note)}: ADDED lists what the note never mentions: {unused}"
+    caught_up = sorted(a for a in added if exists_here(a))
+    assert not caught_up, (
+        f"{key(note)}: the checkout now has what the note says its solution adds; "
+        f"re-read the note against the code: {caught_up}"
+    )
+
+
+@pytest.mark.parametrize("note", sorted(NOTE_DIRS["labs"].glob("*.md")), ids=key)
+def test_lab_notes_link_their_lab(note: Path):
+    lab = f"../{note.name}"
+    assert (note.parent.parent / note.name).is_file(), f"no lab for {note.name}"
+    assert f"]({lab})" in note.read_text(encoding="utf-8"), f"{note.name} does not link {lab}"
+
+
+def test_the_checks_catch_drift():
+    assert command_problem(["eval", "run", "-x", "name", "--note", "n"]) is None
+    assert command_problem(["eval", "judge", "RUN"]) == "slop eval judge"
+    assert command_problem(["eval", "run", "--budget", "1"]) == "slop eval run --budget"
+    assert resolve("store/qdrant.py") == PKG / "store" / "qdrant.py"
+    assert resolve("evals/experiments.py") == ROOT / "evals" / "experiments.py"
+    assert exists_here("setting:top_k") and not exists_here("setting:no_such_setting")
+    assert exists_here("VectorStore.get_chunks") and not exists_here("VectorStore.nope")
+    assert exists_here("checks.check_injection") and not exists_here("checks.nope")
+
+
+def test_a_drifted_note_is_caught(tmp_path):
+    note = tmp_path / "docs" / "labs" / "solutions" / "99-drift.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(
+        "Built on `Retriever.search()` and `VectorStore.gone()` in `store/retriever.py`, with\n"
+        "`src/slop_academy/store/missing.py`, `SLOP_TOP_K` and `SLOP_NO_SUCH`.\n\n"
+        "```python\n"
+        "from slop_academy.store.retriever import Retriever, NoSuchThing\n"
+        "k = settings.top_k + settings.nope\n"
+        "```\n\n"
+        "```sh\n"
+        "SLOP_TOP_K=3 slop eval run -n 5 --no-such-flag\n"
+        "make no-such-target\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    problems, used = references(note)
+    assert problems == {
+        "VectorStore.gone",
+        "src/slop_academy/store/missing.py",
+        "setting:no_such",
+        "import slop_academy.store.retriever.NoSuchThing",
+        "setting:nope",
+        "slop eval run --no-such-flag",
+        "make no-such-target",
+    }
+    assert used == set()

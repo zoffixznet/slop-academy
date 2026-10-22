@@ -244,6 +244,9 @@ class JobManager:
         for job in list(self._jobs.values()):
             if job.status not in FINAL:
                 job._cancel.set()
+                if job.status == "queued":
+                    # Finished here so the worker skips it instead of starting its work.
+                    job._finish("cancelled")
         self._queue.put(None)
 
     # -- the worker ---------------------------------------------------------------------------

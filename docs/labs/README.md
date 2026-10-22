@@ -5,6 +5,9 @@ the extension point in the code where the work happens, a few hints (not a solut
 command that measures whether it worked, and a stretch goal. None of these are solved in the
 codebase; the point is to do them yourself and watch the numbers move.
 
+New to the project? [../first-hour.md](../first-hour.md) runs lab 01's measure-change-diff loop
+end to end before you start on your own.
+
 Read the matching [field guide](../field-guide/README.md) page first if you haven't: it
 explains the concept and how the unmodified code already uses it, which is the starting point
 for every lab below.
@@ -14,11 +17,30 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 [concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
 term.
 
+The [four-week study plan](../study-plan.md) puts every lab in the Curriculum screen's order next
+to the reading and screener sessions that go with it, with a checklist per week.
+
+Most labs undo or extend one design choice. [Design rationale](../design-rationale.md) gives
+the reason for each choice, the alternatives and the trade-off, so you know what your change
+has to measure.
+
 [curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
 and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
 in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and
 lists the eval runs you named after it: name a run `labNN-something`
 (`slop eval run -x lab07-first-try`) and it shows up under lab NN.
+
+For debugging practice rather than building, the [debugging exercises](../exercises/README.md)
+start from a user's bug report: each one puts a realistic defect into the code with a patch,
+and you find it with the same traces, evals and tests these labs use.
+
+For review practice, the [code-review exercises](../exercises/review/README.md) are six pull
+requests against this code. Each has two or three planted problems that its own tests do not
+catch.
+
+If you are not sure which lab to start with, the [failure-modes catalogue](../field-guide/failure-modes.md)
+lists what actually goes wrong in the recorded eval and red-team runs, how often, and which
+lab works on each failure.
 
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
@@ -54,3 +76,11 @@ lists the eval runs you named after it: name a run `labNN-something`
 28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](28-graphrag-lite.md)
 29. [Screener grader consistency: test-retest, difficulty and style](29-screener-grader-consistency.md)
 30. [Judge robustness: answers that try to game the grader](30-judge-robustness.md)
+31. [Framework migration: port the corrective-RAG graph and prove it behaves the same](31-framework-migration.md)
+32. [A cost model: token accounting, projected spend and a budget guard](32-cost-model.md)
+33. [Prompt management: versioned prompts, a registry and A/B by experiment](33-prompt-management.md)
+34. [Model routing: a small model for easy questions, a larger one for hard ones](34-model-routing.md)
+35. [Context engineering inside an 8K window](35-context-engineering.md)
+36. [Trajectory evals: score the path, not just the answer](36-trajectory-evals.md)
+37. [Simulated users: regression-test the screener with a model playing the candidate](37-simulated-users.md)
+38. [Reflection and self-critique, measured for quality versus cost](38-reflection-and-self-critique.md)

@@ -274,3 +274,15 @@ def test_code_chunks_are_retrievable_and_cited_by_line(runtime):
     assert result.status == "answered"
     cited = next(r.chunk for r in result.retrieved if r.chunk.id == fn.id)
     assert cited.locator.endswith(f"L{fn.line_end}")
+
+
+def test_repo_source_never_indexes_solution_notes():
+    import slop_academy.corpus.manifest as m
+    from slop_academy.corpus.load import iter_source_files
+    from slop_academy.corpus.manifest import local_source_dir
+
+    manifest = load_manifest(m.DEFAULT_MANIFEST)
+    repo = manifest.get("repo")
+    paths = [rel for _, rel in iter_source_files(local_source_dir(manifest, repo), repo)]
+    assert any(p.startswith("docs/labs/") for p in paths)
+    assert not [p for p in paths if "/solutions/" in p]

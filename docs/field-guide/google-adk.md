@@ -81,8 +81,11 @@ and returns the text ADK expects as the workflow's output.
 
 `src/slop_academy/engines/adk/engine.py`'s `ADKEngine` owns the per-run state the callbacks
 and node closures read and write (`self.run`, `self.final`, `self.input_guard_ran`,
-`self.canary_leak`, all reset by `begin()`, which the `guard_input` node calls), builds the `Agent` and `Workflow`
-once in `__init__`, and drives one question through a `Runner`:
+`self.canary_leak`, all reset by `begin()`, which `answer()` calls, or the `guard_input` node
+when the graph is driven directly), builds the `Agent` and `Workflow` once in `__init__`, and
+drives one question through a `Runner`. The message it sends is already PII-redacted, because
+ADK's instrumentation records the runner's input on the trace; the `guard_input` node still
+checks the original question:
 
 ```python
 self.runner = Runner(app_name=APP_NAME, node=self.workflow, session_service=self.session_service)

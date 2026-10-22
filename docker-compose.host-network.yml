@@ -1,0 +1,21 @@
+# Linux alternative for reaching Ollama: run the app container on the host's network, so the
+# default Ollama address (127.0.0.1:11434) works without making Ollama listen anywhere else.
+# Qdrant and Phoenix are then reached on their 127.0.0.1 ports, and the web app binds to
+# 127.0.0.1 itself.
+#
+#   make docker-up DOCKER_NETWORK=host
+#   docker compose -f docker-compose.yml -f docker-compose.host-network.yml run --rm app doctor
+#
+# Linux only: Docker Desktop (macOS, Windows) does not share the host's network this way;
+# there host.docker.internal in the default setup already reaches Ollama.
+
+services:
+  app:
+    network_mode: host
+    ports: !reset []
+    extra_hosts: !reset []
+    environment:
+      SLOP_WEB_HOST: 127.0.0.1
+      SLOP_OLLAMA_BASE_URL: ${SLOP_OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      SLOP_QDRANT_URL: http://127.0.0.1:6333
+      SLOP_PHOENIX_URL: http://127.0.0.1:6006

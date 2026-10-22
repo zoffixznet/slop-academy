@@ -53,7 +53,10 @@ estimate applies to the configuration, not to what was resident at any moment.
 
 Three `chain` runs with `SLOP_OLLAMA_KEEP_ALIVE=0`: the six subtle cases with the regular
 expressions only, the same six with the classifier on, and the full red team with the
-classifier on, paired against the committed baseline's chain red-team run. The preflight
+classifier on, paired against the committed baseline's chain red-team run (the `rebaseline`
+comparison `compare-20261021-165910`, recorded as `chain/redteam/47` in `evals/baseline.json`).
+The three runs are the experiments `lab05-subtle-regex`, `lab05-subtle-classifier` and
+`lab05-classifier`. The preflight
 printed its warning each time ("the configured models need about 5935 MB of VRAM, over the
 5000 MB budget"): that is the estimate for all three models resident together, which the
 `keep_alive` of 0 prevents.
@@ -117,3 +120,7 @@ and on the committed red team it is redundant. The lab's stretch goal is the rea
   cases and the benign set, comparing false positives on `bn-*` against catches on `sub-*`.
 - A two-stage gate: patterns first, the classifier only when the patterns score 1 (a warn),
   which keeps the model call off the common path.
+
+## Changelog
+
+- 2026-10-22: named the baseline comparison and the three experiments the tables come from.

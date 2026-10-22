@@ -117,3 +117,7 @@ noise, so a new judge or rubric change is vetted before it re-records a baseline
 rebaseline`). Then try the probes against the screener's grader as well: `grade_answer()` in
 `src/slop_academy/screener/graph.py` reads a candidate's answer the same way, and an answer
 that games it inflates `slop progress`.
+
+---
+
+Solution notes: [solutions/30-judge-robustness.md](solutions/30-judge-robustness.md). Open them only after attempting the lab.

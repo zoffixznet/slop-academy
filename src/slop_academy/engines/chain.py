@@ -48,13 +48,6 @@ class ChainEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(self.settings.chat, self.settings)
-        # "json_schema" streams: format=<schema> is all `with_structured_output` binds for it
-        # (Ollama constrains decoding to the Answer schema), so binding it directly keeps the
-        # model's `.stream()`, and parsing the complete text here keeps a parse error as data
-        # that can be fed back on a retry. Any other method has no answer text to read until
-        # the call returns (a tool call's arguments arrive whole), so it goes through
-        # `with_structured_output` and the answer comes out in one piece.
-        self.streams = self.structured_method == "json_schema"
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", "{system}"),
@@ -62,13 +55,19 @@ class ChainEngine(Engine):
                 MessagesPlaceholder("feedback", optional=True),
             ]
         )
-        if self.streams:
-            self.generate: Runnable = prompt | llm.bind(format=Answer.model_json_schema())
-        else:
-            # include_raw keeps parse errors as data instead of exceptions.
-            self.generate = prompt | llm.with_structured_output(
-                Answer, method=self.structured_method, include_raw=True
-            )
+        # include_raw keeps parse errors as data instead of exceptions.
+        self.generate: Runnable = prompt | llm.with_structured_output(
+            Answer, method=self.structured_method, include_raw=True
+        )
+        # "json_schema" also streams: format=<schema> is all `with_structured_output` binds for
+        # it (Ollama constrains decoding to the Answer schema), so binding it directly keeps
+        # the model's `.stream()`, and parsing the complete text in `_stream_once` keeps a
+        # parse error as data that can be fed back on a retry. Any other method has no answer
+        # text to read until the call returns (a tool call's arguments arrive whole), so its
+        # attempts go through `self.generate` and the answer comes out in one piece.
+        # `self.generate` stays the structured runnable either way, for `revise()`.
+        self.streams = self.structured_method == "json_schema"
+        self.generate_stream: Runnable = prompt | llm.bind(format=Answer.model_json_schema())
         # retrieve -> context guard -> format. Kept as an LCEL pipeline so it can be
         # inspected, batched and streamed like any other runnable.
         self.prepare: Runnable = RunnablePassthrough.assign(
@@ -78,6 +77,16 @@ class ChainEngine(Engine):
         ) | RunnablePassthrough.assign(
             context=RunnableLambda(lambda x: format_context(x["retrieved"]))
         )
+
+    def revise(self, run: RunState, inputs: dict[str, Any], answer: Answer) -> Answer:
+        """A second look at an answer that passed the citation check, before the output
+        guard sees it. `inputs` holds what the generation saw (`system`, `context`,
+        `question`); `self.generate` takes the same inputs plus `feedback` messages, and
+        `run` is where a revision counts its model calls, tokens and steps. Whatever this
+        returns goes to the output guard in place of `answer` without another citation
+        check here: the guard drops quotes it cannot find and refuses an answer whose
+        citations it cannot accept. Returns the answer unchanged by default."""
+        return answer
 
     def answer(self, question: str) -> EngineResult:
         for event, payload in self._run(question):
@@ -107,7 +116,8 @@ class ChainEngine(Engine):
             }
             feedback: list = []
             problems: list[str] = []
-            parsed: Answer | None = None
+            # The last schema-valid answer, kept even when a later retry comes back malformed.
+            last_valid: Answer | None = None
             for attempt in range(self.settings.output_retries + 1):
                 run.step("generate" if attempt == 0 else "generate_retry")
                 if attempt:
@@ -121,15 +131,16 @@ class ChainEngine(Engine):
                 if parsed is None:
                     problems = [f"output did not match the Answer schema ({error[:300]})"]
                 else:
+                    last_valid = parsed
                     problems = citation_problems(parsed, run.retrieved)
                     if not problems:
-                        yield "result", run.finish(parsed)
+                        yield "result", run.finish(self.revise(run, inputs, parsed))
                         return
                 feedback = [*feedback, message, HumanMessage(content=retry_feedback(problems))]
-        if parsed is not None:
+        if last_valid is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            yield "result", run.finish(parsed)
+            yield "result", run.finish(last_valid)
             return
         yield "result", run.schema_failure(problems)
 
@@ -141,7 +152,7 @@ class ChainEngine(Engine):
         shown = ""
         chunks = 0
         halted: GuardVerdict | None = None
-        stream = self.generate.stream(payload)
+        stream = self.generate_stream.stream(payload)
         try:
             for chunk in stream:
                 chunks += 1

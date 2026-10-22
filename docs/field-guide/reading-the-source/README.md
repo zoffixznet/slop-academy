@@ -28,6 +28,19 @@ Suggested order, from the smallest mental model to the largest:
 7. [The Qdrant client](qdrant-client.md): local mode as a readable, brute-force
    implementation of a vector database.
 
+Three more guides cover the plumbing around the frameworks rather than a framework itself.
+Read them when you work on tracing, on model serving or on the web app:
+
+8. [The Ollama HTTP API](ollama.md): the same chat model reached three ways (`ChatOllama`,
+   the OpenAI-compatible `/v1` through the OpenAI SDK, LiteLLM's `ollama_chat`), plus
+   `/api/embed`, `/api/ps` and `/api/show`; `think`, `keep_alive`, `num_ctx` and the limits
+   of the `/v1` layer.
+9. [OpenTelemetry and OpenInference](opentelemetry.md): the span lifecycle, processors and
+   exporters in the SDK, and how each OpenInference instrumentor wraps its framework.
+10. [FastAPI and Starlette](fastapi.md): the middleware stack and its order, exception
+    handling, background tasks, streaming and server-sent events, and what `TestClient`
+    really does.
+
 Find the site-packages directory with:
 
 ```sh

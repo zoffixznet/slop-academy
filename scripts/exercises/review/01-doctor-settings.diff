@@ -1,0 +1,133 @@
+diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
+index c2c3105..c26cc75 100644
+--- a/src/slop_academy/cli.py
++++ b/src/slop_academy/cli.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import json
++import logging
+ import sys
+ from enum import Enum, StrEnum
+ from pathlib import Path
+@@ -15,7 +16,7 @@ from rich.table import Table
+ from .config import Settings, get_settings
+ from .engines.base import REGISTRY
+ from .errors import SlopError
+-from .logs import setup_logging
++from .logs import get_logger, log_event, setup_logging
+ 
+ 
+ def examples(*lines: str) -> str:
+@@ -92,6 +93,10 @@ def _root(
+     _State.debug = debug
+     s = settings()
+     setup_logging(s.logs_dir, verbose=verbose, debug=debug)
++    from .doctor import effective_settings
++
++    # One line per invocation, so a log excerpt says which configuration produced it.
++    log_event(get_logger("cli"), "settings", logging.DEBUG, **effective_settings(s))
+     if s.tracing != "off":
+         import atexit
+ 
+@@ -104,15 +109,29 @@ def _root(
+ # --- doctor -----------------------------------------------------------------------
+ 
+ 
+-@app.command(epilog=examples("slop doctor", "slop doctor --json"))
+-def doctor(as_json: JsonOpt = False) -> None:
++@app.command(epilog=examples("slop doctor", "slop doctor --json", "slop doctor --settings"))
++def doctor(
++    as_json: JsonOpt = False,
++    show_settings: Annotated[
++        bool, typer.Option("--settings", help="Also list every effective setting.")
++    ] = False,
++) -> None:
+     """Check Ollama, models, the vector store and the data dir."""
+-    from .doctor import run_checks
++    from .doctor import effective_settings, run_checks
+ 
+-    checks = run_checks(settings())
++    s = settings()
++    checks = run_checks(s)
+     failed = [c for c in checks if c.required and not c.ok]
+     if as_json:
+-        console.print_json(json.dumps({"ok": not failed, "checks": [c.__dict__ for c in checks]}))
++        console.print_json(
++            json.dumps(
++                {
++                    "ok": not failed,
++                    "checks": [c.__dict__ for c in checks],
++                    "settings": effective_settings(s),
++                }
++            )
++        )
+     else:
+         table = Table(show_header=True, header_style="bold")
+         table.add_column("check")
+@@ -122,6 +141,13 @@ def doctor(as_json: JsonOpt = False) -> None:
+             status = "[green]ok[/]" if c.ok else ("[red]FAIL[/]" if c.required else "[yellow]--[/]")
+             table.add_row(c.name, status, c.detail)
+         console.print(table)
++        if show_settings:
++            listing = Table(show_header=True, header_style="bold")
++            listing.add_column("setting")
++            listing.add_column("value")
++            for name, value in effective_settings(s).items():
++                listing.add_row(name, value)
++            console.print(listing)
+     if failed:
+         raise typer.Exit(1)
+ 
+diff --git a/src/slop_academy/doctor.py b/src/slop_academy/doctor.py
+index d1b1a40..e49598f 100644
+--- a/src/slop_academy/doctor.py
++++ b/src/slop_academy/doctor.py
+@@ -97,5 +97,13 @@ def _store_check(settings: Settings) -> Check:
+         return Check("vector store", False, str(exc))
+ 
+ 
++def effective_settings(settings: Settings) -> dict[str, str]:
++    """Every setting with the value in effect after the environment, .env and slop.toml are
++    merged, as strings. Saves a round of "what does your config say?" on bug reports."""
++    return {
++        name: "" if value is None else str(value) for name, value in settings.model_dump().items()
++    }
++
++
+ def env_summary() -> dict[str, str]:
+     return {k: v for k, v in os.environ.items() if k.startswith("SLOP_")}
+diff --git a/tests/test_doctor.py b/tests/test_doctor.py
+new file mode 100644
+index 0000000..14c60b4
+--- /dev/null
++++ b/tests/test_doctor.py
+@@ -0,0 +1,28 @@
++"""`slop doctor` lists the effective settings for bug reports."""
++
++import json
++
++from typer.testing import CliRunner
++
++from slop_academy import cli
++from slop_academy.config import Settings
++from slop_academy.doctor import Check, effective_settings
++
++
++def test_effective_settings_cover_every_field():
++    out = effective_settings(Settings(top_k=7))
++    assert set(out) == set(Settings.model_fields)
++    assert out["top_k"] == "7"
++    assert out["chat_model"] == "ollama:slop-qwen3-4b-instruct"
++    assert out["num_ctx"] == ""
++
++
++def test_doctor_json_includes_settings(monkeypatch):
++    monkeypatch.setattr(
++        "slop_academy.doctor.run_checks", lambda s: [Check("ollama reachable", True, "ok")]
++    )
++    result = CliRunner().invoke(cli.app, ["doctor", "--json"])
++    assert result.exit_code == 0, result.output
++    data = json.loads(result.output)
++    assert data["ok"] is True
++    assert data["settings"]["top_k"] == "5"

@@ -1,0 +1,19 @@
+diff --git a/src/slop_academy/screener/graph.py b/src/slop_academy/screener/graph.py
+index e95ebbf..084ec5c 100644
+--- a/src/slop_academy/screener/graph.py
++++ b/src/slop_academy/screener/graph.py
+@@ -76,8 +76,13 @@ class ScreenerState(TypedDict, total=False):
+     summary: dict
+ 
+ 
++SCREENER_THREAD = "screener"
++
++
+ def session_config(session_id: str) -> dict:
+-    return {"configurable": {"thread_id": session_id}}
++    """Run config for one session. The session id rides along as run metadata, so traces
++    and checkpoint metadata can be filtered by session."""
++    return {"configurable": {"thread_id": SCREENER_THREAD}, "metadata": {"session_id": session_id}}
+ 
+ 
+ def topic_seed(session_id: str, questions_asked: int) -> str:

@@ -62,18 +62,25 @@ this same check before any command that's about to load a model (`ask`, `study`,
 
 - **Model choice and quantization.** `ollama/slop-qwen3-4b-instruct.Modelfile` pins a
   non-thinking, already-quantized (Q4_K_M) instruct model rather than a larger thinking
-  model, specifically because it fits the budget without any offload.
+  model, specifically because it fits the budget without any offload. The derived tag name
+  hides the Qwen family from PydanticAI, which picks a model profile by name prefix, so the app
+  passes the base model's profile explicitly (`DERIVED_TAG_BASES` in `src/slop_academy/llm.py`,
+  explained in `ollama/README.md`).
 - **`num_ctx`.** Set once, in the Modelfile (`PARAMETER num_ctx 8192` for chat,
   `PARAMETER num_ctx 2048` for the embedding and guard models), so the KV-cache footprint is
   predictable and identical on every API path (native `/api/chat`/`/api/embed` and the
   OpenAI-compatible `/v1` endpoints PydanticAI and LiteLLM use). `Settings.num_ctx` can
-  override this per request, but doing so with a value larger than the Modelfile's grows the
-  KV cache past what was budgeted for.
+  override this per request on the LangChain and ADK paths, but doing so with a value larger
+  than the Modelfile's grows the KV cache past what was budgeted for. The PydanticAI path (the
+  `pydantic-ai` engine and the eval judge) cannot send it: `/v1` has no `num_ctx` field, so
+  those calls always run at the Modelfile's context.
 - **Full GPU placement.** Every committed Modelfile sets `PARAMETER num_gpu 99` (fit the
   whole model on the GPU) rather than a partial layer count; see the trade-off below.
 - **`ollama_keep_alive`** (`Settings.ollama_keep_alive`, default `"5m"`) controls how long a
   model stays resident after its last request, so a model isn't held in VRAM indefinitely
-  just because it was used once.
+  just because it was used once. It reaches Ollama on the LangChain and ADK paths only; models
+  loaded by the PydanticAI path (the `pydantic-ai` engine and the eval judge) follow the
+  server's `OLLAMA_KEEP_ALIVE`.
 - **The budget itself** is a setting, `SLOP_VRAM_BUDGET_MB` (`Settings.vram_budget_mb`), not
   a constant, so it's specific to whatever the rest of the machine needs.
 
@@ -111,15 +118,15 @@ this same check before any command that's about to load a model (`ask`, `study`,
 
 ## Measuring the trade-off: a worked example
 
-Numbers below come from one comparison run on a 12 GB card shared with a speech-to-text
-application holding about 4 GB, budgeted at 5 GB for everything this project loads. Re-run
+The numbers below are one example comparison against a 5 GB budget for everything this
+project loads. Re-run
 `slop vram` and your own throughput measurement on your own hardware before trusting any of
 these; they illustrate the shape of the trade-off, not a portable benchmark.
 
 | Model config (Ollama) | VRAM | Speed |
 |---|---|---|
 | `qwen3:4b-instruct` (Q4_K_M, non-thinking), `num_gpu 99`, `num_ctx 8192` | 3.9 GB | ~6200 tok/s prompt (2.9k-token prompt), ~144 tok/s generation |
-| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB | |
+| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB (`slop vram` estimates 0.3 GB: weights plus a fixed encoder overhead) | |
 | `qwen3-embedding:0.6b`, `num_ctx 2048` | 2.2 GB (does not fit next to the chat model) | |
 | `qwen3:8b`, full GPU, `num_ctx 8192` | 6.1 GB (over budget) | |
 | `qwen3:8b`, 28 of 36 layers on GPU | 4.8 GB | ~31 tok/s, heavy CPU load |

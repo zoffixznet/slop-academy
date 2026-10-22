@@ -1,0 +1,32 @@
+diff --git a/src/slop_academy/corpus/chunk.py b/src/slop_academy/corpus/chunk.py
+index 4385f6d..ae37b5f 100644
+--- a/src/slop_academy/corpus/chunk.py
++++ b/src/slop_academy/corpus/chunk.py
+@@ -17,7 +17,8 @@ from langchain_text_splitters import (
+ from ..schemas import Chunk
+ from .load import Document
+ 
+-HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3")]
++# markdown header marker -> metadata key the splitter stores the header text under
++HEADERS = {"#": "h1", "##": "h2", "###": "h3"}
+ MIN_CHUNK_CHARS = 60
+ MARKDOWN_SUFFIXES = (".md", ".mdx", ".markdown")
+ MODULE_HEADING = "module"
+@@ -65,13 +66,15 @@ def _make(doc: Document, heading: str, text: str, start: int | None, end: int |
+ 
+ 
+ def chunk_markdown(doc: Document, chunk_size: int, chunk_overlap: int) -> list[Chunk]:
+-    header_splitter = MarkdownHeaderTextSplitter(headers_to_split_on=HEADERS, strip_headers=True)
++    header_splitter = MarkdownHeaderTextSplitter(
++        headers_to_split_on=list(HEADERS.items()), strip_headers=True
++    )
+     size_splitter = RecursiveCharacterTextSplitter.from_language(
+         Language.MARKDOWN, chunk_size=chunk_size, chunk_overlap=chunk_overlap
+     )
+     chunks: list[Chunk] = []
+     for section in header_splitter.split_text(doc.text):
+-        heading = " > ".join(section.metadata[k] for _, k in HEADERS if k in section.metadata)
++        heading = " > ".join(section.metadata[k] for k in HEADERS if k in section.metadata)
+         for piece in size_splitter.split_text(section.page_content):
+             piece = piece.strip()
+             if len(piece) < MIN_CHUNK_CHARS:

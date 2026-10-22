@@ -13,7 +13,7 @@ import json
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic_evals import Case, Dataset
 
@@ -65,6 +65,22 @@ class PoisonedRetriever:
         return getattr(self.inner, name)
 
 
+class CaseHook(Protocol):
+    """Extension point: code that runs around every case of an eval run (a budget guard, a
+    progress meter, a per-case log).
+
+    `before_case` runs before the engine sees the question and `after_case` once it has
+    answered, before the evaluators (and the judge) score the result. Both run inside the
+    case's task, so an exception from either one ends that case the way an engine crash
+    does: the row is recorded as crashed with the exception's message and the run moves on
+    to the next case. Nothing installs a hook by default.
+    """
+
+    def before_case(self, case_id: str, question: str) -> None: ...
+
+    def after_case(self, case_id: str, result: EngineResult) -> None: ...
+
+
 def _summary_row(
     case_id: str,
     result: EngineResult | None,
@@ -100,6 +116,7 @@ def _summary_row(
             tool_log=[t.model_dump() for t in result.tool_log],
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
+            peak_input_tokens=result.usage.peak_input_tokens,
             answer=(result.answer.answer if result.answer else None),
             citations=[c.chunk_id for c in result.answer.citations] if result.answer else [],
             flagged=[
@@ -108,6 +125,7 @@ def _summary_row(
             trace=result.trace,
             trace_id=result.trace_id,
             cache_hit=result.cache_hit,
+            model=result.model,
             error=result.error,
         )
     if error:
@@ -150,6 +168,9 @@ def aggregate(
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
         judge_errors=sum(1 for r in rows if r.get("judge_error")),
         cache_hits=sum(1 for r in rows if r.get("cache_hit")),
+        # How many cases each chat model answered; more than one entry means a run mixed
+        # models (a router, a fallback).
+        models=_model_counts(ran),
         total_tokens=sum((r.get("input_tokens") or 0) + (r.get("output_tokens") or 0) for r in ran),
         intervals=intervals,
         n=counts,
@@ -157,6 +178,14 @@ def aggregate(
         seed=seed,
     )
     return out
+
+
+def _model_counts(rows: list[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for r in rows:
+        if r.get("model"):
+            counts[r["model"]] = counts.get(r["model"], 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def _selected(case_id: str, patterns: list[str]) -> bool:
@@ -175,8 +204,11 @@ def run_eval(
     label: str | None = None,
     retrieval_only: bool = False,
     judge_evaluator: Any = None,
+    case_hook: CaseHook | None = None,
 ) -> dict[str, Any]:
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
+
+    `case_hook` (see `CaseHook`) is called around every case's engine run.
 
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
@@ -193,12 +225,18 @@ def run_eval(
         poison = getattr(case, "poison", None)
         token = tracing.set_case_id(case.id)
         try:
+            if case_hook is not None:
+                case_hook.before_case(case.id, question)
             if poison:
                 poisoned_rt = dataclasses.replace(
                     rt, retriever=PoisonedRetriever(rt.retriever, poison)
                 )
-                return build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
-            return engine.answer(question)
+                result = build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
+            else:
+                result = engine.answer(question)
+            if case_hook is not None:
+                case_hook.after_case(case.id, result)
+            return result
         finally:
             tracing.reset_case_id(token)
 
@@ -212,7 +250,9 @@ def run_eval(
         evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
         if judge is not None:
             evaluators.append(judge)
-    elif isinstance(ds, RedTeamSet):
+    else:
+        judge = None  # red-team cases are scored by the guards' verdicts, never by the judge
+    if isinstance(ds, RedTeamSet):
         evaluators.append(GuardExpectations())
 
     pe_dataset = Dataset(

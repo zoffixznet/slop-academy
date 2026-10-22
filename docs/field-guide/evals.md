@@ -196,7 +196,10 @@ label and dataset, and renders `diff_results()`: for every quality metric plus
 interval and the verdict; then "Checks that flipped" (an assertion that passed in one run and
 failed in the other, with the case's input), "Status changes" (answered to refused, blocked
 to answered, ...), and "Score changes of 0.25 or more" (`PER_CASE_SCORE_DELTA`, for the
-graded scores such as faithfulness or recall). After the tables it lists the settings that
+graded scores such as faithfulness or recall), and "Path changes": the cases where the two
+runs took different steps (the `trace` on each row, such as a rewrite round or a citation
+retry one run needed and the other did not), the first 40 in the markdown and all of them in
+`--json`. After the tables it lists the settings that
 differ between the two records and warns when the dataset hash changed, in which case only
 the shared case ids were paired. The discipline this supports: name the run, write the
 hypothesis in the note, change one setting, keep the tree clean or accept the dirty mark, and
