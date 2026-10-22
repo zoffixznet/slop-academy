@@ -39,7 +39,7 @@ Make targets wrap the common operations:
 | `make docker-down` | Stops and removes the containers; the named volumes stay |
 | `make docker-logs` | Follows the logs of all three services |
 
-Each of them takes `DOCKER_NETWORK=host` to add the Linux host-network override.
+The compose targets take `DOCKER_NETWORK=host` to add the Linux host-network override.
 
 ## Quick start
 
