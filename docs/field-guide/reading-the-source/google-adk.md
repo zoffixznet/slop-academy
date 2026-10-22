@@ -68,9 +68,11 @@ carries.
    `google/adk/flows/llm_flows/contents.py` from here: the second decides which past events
    the model sees, including how other agents' turns are rewritten as context.
 8. `google/adk/flows/llm_flows/_output_schema_processor.py`.
-   When a model reports `output_schema_and_tools`, an agent with both `output_schema` and
-   tools gets a `set_model_response` tool and an instruction to call it, instead of a native
-   response schema. Pair this with `LiteLlm.capabilities` (item 11).
+   When the model does not report `output_schema_and_tools` (the plain `BaseLlm` default),
+   an agent with both `output_schema` and tools gets a `set_model_response` tool and an
+   instruction to call it. When it does, as `LiteLlm` does, the processor returns early and
+   the schema goes on the request next to the tools. Pair this with `LiteLlm.capabilities`
+   (item 11).
 9. `google/adk/flows/llm_flows/functions.py`, then
    `google/adk/flows/llm_flows/_tool_caller.py`, `_execute_single_prepared_call`, and
    `google/adk/flows/llm_flows/_batch_tool_executor.py`.
