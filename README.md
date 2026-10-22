@@ -452,8 +452,10 @@ them with headline metrics; the web Evals screen lists the same runs, shows ever
 diffs two ticked runs.
 
 `--check` uses the same statistics against `evals/baseline.json`: the baseline keeps per-case
-values, so a metric counts as regressed only when the paired interval on its drop excludes zero
-(an older baseline without per-case values falls back to a fixed 0.10 tolerance). A rise in
+values, so a metric counts as regressed only when the paired interval on its drop excludes zero.
+An older baseline without per-case values counts a metric as regressed when the baseline mean
+lies above this run's 95% interval; the fixed 0.10 tolerance applies only when neither side
+has intervals. A rise in
 errored cases, or a metric the baseline has that the run could not compute, always fails the
 check. So does a run with no baseline entry to compare with: the entry is keyed on the label,
 dataset and case count (`chain/golden/258`), so `-n 5`, `--model`, a non-default `-k` or a
