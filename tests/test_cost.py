@@ -279,7 +279,7 @@ def test_diff_marks_a_stopped_run_and_pairs_only_what_ran():
 # --- the commands -------------------------------------------------------------------------------
 
 
-def _previous_run(tmp_path, name="20260101-000000-chain-golden"):
+def _previous_run(tmp_path, name="20260101-000000-chain-golden", stopped=None):
     rows = [
         {
             **_row(f"c{i}", inp=1000, out=200, judge=(2000, 300)),
@@ -296,6 +296,8 @@ def _previous_run(tmp_path, name="20260101-000000-chain-golden"):
         "embed_model": "e",
         "top_k": 5,
     }
+    if stopped:
+        report["stopped"] = stopped
     out = tmp_path / "data" / "runs" / name
     out.mkdir(parents=True)
     (out / "report.json").write_text(json.dumps(report))
@@ -329,5 +331,11 @@ def test_eval_cost_command_shows_tokens_cost_and_projection(tmp_path):
     payload = json.loads(runner.invoke(app, ["eval", "cost", "lab-acct", "--json"]).stdout)
     assert payload["total"]["judge"]["input"] == 8000
     assert payload["total"]["total"] == pytest.approx(4 * (2000 * 0.30 + 300 * 2.50) / 1e6)
+    _previous_run(tmp_path, "20260102-000000-chain-golden", stopped={"skipped": 1, "reason": "x"})
+    both = runner.invoke(app, ["eval", "cost", "lab-acct"], standalone_mode=False)
+    assert both.exit_code == 0 and "total" in both.output  # a row per run, then the sum
+    runs = json.loads(runner.invoke(app, ["eval", "cost", "lab-acct", "--json"]).stdout)["runs"]
+    stopped = {r["run"]: bool(r["stopped"]) for r in runs}
+    assert stopped == {"20260101-000000-chain-golden": False, "20260102-000000-chain-golden": True}
     missing = runner.invoke(app, ["eval", "cost", "nothing-by-this-name"])
     assert "no eval runs named" in str(missing.exception)

@@ -1216,11 +1216,13 @@ def eval_cost(
     )
     for r in runs:
         c = r["cost"]
-        mark = " [stopped]" if r["stopped"] else ""
+        cases = str(r["cases"])
+        if r["stopped"]:
+            cases = f"{r['cases'] - r['stopped']['skipped']} of {cases} (stopped)"
         table.add_row(
             r["run"],
-            f"{r['label']} / {r['dataset']}{mark}",
-            str(r["cases"]),
+            f"{r['label']} / {r['dataset']}",
+            cases,
             _tokens(c["engine"]),
             f"{c['engine']['output']:,}",
             _tokens(c["judge"]) if c["judge"]["model"] else "-",
