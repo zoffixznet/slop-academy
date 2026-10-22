@@ -67,6 +67,25 @@ def test_answer_cache_serves_a_hit_without_running_the_engine(runtime):
     assert not cache.entries[("chain", Q.lower())].cache_hit
 
 
+def test_streamed_answers_use_the_same_cache(runtime):
+    chunk = runtime.retriever.search(Q)[0].chunk
+    model = FakeStructuredChat(responses=[ai(answer_json(chunk))])  # one answer only
+    runtime.answer_cache = cache = DictCache(aliases={Q_PARAPHRASE: Q})
+    engine = build_engine("chain", runtime, model=model)
+
+    first = list(engine.stream(Q))
+    assert any(event == "token" for event, _ in first)
+    assert first[-1][0] == "result" and not first[-1][1].cache_hit
+    assert ("chain", Q.lower()) in cache.entries
+
+    second = list(engine.stream(Q_PARAPHRASE))  # a second engine run would exhaust the fake
+    assert [event for event, _ in second] == ["step", "result"]
+    assert second[0][1] == "cache_hit" and second[-1][1].cache_hit
+    assert second[-1][1].answer == first[-1][1].answer
+    # one lookup per question: answer() draining stream() does not ask twice
+    assert cache.lookups == [("chain", Q), ("chain", Q_PARAPHRASE)]
+
+
 def test_without_a_cache_nothing_changes(runtime):
     assert runtime.answer_cache is None
     chunk = runtime.retriever.search(Q)[0].chunk
