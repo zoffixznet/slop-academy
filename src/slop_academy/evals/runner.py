@@ -249,7 +249,9 @@ def run_eval(
         evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
         if judge is not None:
             evaluators.append(judge)
-    elif isinstance(ds, RedTeamSet):
+    else:
+        judge = None  # red-team cases are scored by the guards' verdicts, never by the judge
+    if isinstance(ds, RedTeamSet):
         evaluators.append(GuardExpectations())
 
     pe_dataset = Dataset(

@@ -51,11 +51,17 @@ else for the room it needs.
 ## Eval command
 
 ```sh
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash \
 slop compare --engine chain --dataset golden --limit 10 \
     --model ollama:slop-qwen3-4b-instruct \
     --model ollama:<your-partial-offload-qwen3-8b-tag> \
     --model ollama:<your-reduced-context-tag>
 ```
+
+`slop compare` unloads each chat model before loading the next, but a local judge would load
+next to the model under test on every judged case, so two chat models would be resident at
+once. Use a cloud judge as above (see "Choosing a judge" in the README), or add `--no-judge`
+and compare retrieval, refusal and latency only.
 
 Compare the summary table's `faithful`/`coverage`/`mean_latency_s` columns across
 configurations, alongside your own VRAM (`slop vram`) and tokens/s measurements for each.

@@ -51,7 +51,16 @@ def fake_eval(monkeypatch, tmp_path):
     monkeypatch.setattr("slop_academy.runtime.build_runtime", build_runtime)
     monkeypatch.setattr("slop_academy.evals.runner.run_eval", run_eval)
     monkeypatch.setattr("slop_academy.evals.runner.write_run", lambda *a, **k: tmp_path)
-    monkeypatch.setattr("slop_academy.evals.runner.write_compare", lambda *a, **k: tmp_path)
+
+    def write_compare(results, runs_dir, experiment=None):
+        calls["record"] = experiment
+        return tmp_path
+
+    monkeypatch.setattr("slop_academy.evals.runner.write_compare", write_compare)
+    monkeypatch.setattr(
+        "slop_academy.ollama_api.OllamaClient.unload",
+        lambda self, tag: calls.setdefault("unloaded", []).append(tag),
+    )
     monkeypatch.setattr(report, "summary_table", lambda results: "")
     monkeypatch.setattr("slop_academy.cli.vram_preflight", lambda *a, **k: None)
     monkeypatch.setattr(report, "BASELINE_PATH", tmp_path / "baseline.json")
@@ -81,3 +90,25 @@ def test_save_baseline_refuses_a_run_the_judge_never_scored(fake_eval):
     res = CliRunner().invoke(app, ["eval", "run", "--save-baseline"])
     assert res.exit_code == 0
     assert "chain/golden/2" in json.loads(report.BASELINE_PATH.read_text())
+
+
+def test_compare_unloads_each_model_and_records_the_ones_that_ran(fake_eval):
+    two_models = ["--model", "ollama:small-tag", "--model", "ollama:big-tag"]
+    res = CliRunner().invoke(app, ["compare", "-e", "chain", "-d", "golden", *two_models])
+    assert res.exit_code == 0, res.output
+    assert fake_eval["unloaded"] == ["small-tag"]  # the last one is left to the keep-alive
+    settings = fake_eval["record"]["settings"]
+    assert settings["chat_model"] == ["ollama:small-tag", "ollama:big-tag"]
+    assert settings["judge_model"] == "ollama:slop-qwen3-4b-instruct"
+
+    res = CliRunner().invoke(
+        app, ["compare", "-e", "chain", "-d", "golden", "--no-judge", "--model", "ollama:x"]
+    )
+    assert fake_eval["record"]["settings"]["chat_model"] == "ollama:x"
+
+
+def test_compare_runs_every_red_team_case_without_a_judge(fake_eval):
+    res = CliRunner().invoke(app, ["compare", "-e", "chain", "-d", "redteam-v2", "-n", "5"])
+    assert res.exit_code == 0, res.output
+    [call] = fake_eval["run_eval"]
+    assert call["limit"] is None and call["judge_model"] is None
