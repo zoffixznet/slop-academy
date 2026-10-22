@@ -628,3 +628,31 @@ def test_a_red_team_run_records_no_judge(runtime, tmp_path):
     )
     result = run_eval(runtime, "chain", path, judge_model=TestModel())
     assert result["judge_model"] is None
+
+
+def test_baseline_check_uses_the_configured_bootstrap(tmp_path, monkeypatch):
+    import slop_academy.evals.report as report_module
+    from slop_academy.config import Settings
+
+    seen = []
+    real = report_module.paired_bootstrap
+
+    def spy(before, after, resamples, seed):
+        seen.append((resamples, seed))
+        return real(before, after, resamples=resamples, seed=seed)
+
+    monkeypatch.setattr(report_module, "paired_bootstrap", spy)
+    rows = [{"id": f"c{i}", "status": "answered", "scores": {"hit@5": 1.0}} for i in range(3)]
+    result = {
+        "label": "chain",
+        "dataset": "golden",
+        "chat_model": "m",
+        "created": "t",
+        "summary": {"cases": 3, "hit@5": 1.0},
+        "cases": rows,
+    }
+    baseline = __import__("json").loads(update_baseline([result], tmp_path / "b.json").read_text())
+    regressions(result, baseline, resamples=50, seed=7)
+    assert seen == [(50, 7)]
+    with pytest.raises(ValueError):
+        Settings(bootstrap_resamples=0)

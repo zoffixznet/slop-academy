@@ -11,7 +11,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .stats import Interval, bootstrap_mean, fmt_interval, paired_bootstrap, verdict
+from .stats import (
+    DEFAULT_RESAMPLES,
+    DEFAULT_SEED,
+    Interval,
+    bootstrap_mean,
+    fmt_interval,
+    paired_bootstrap,
+    verdict,
+)
 
 BASELINE_PATH = Path(__file__).resolve().parents[3] / "evals" / "baseline.json"
 
@@ -276,7 +284,12 @@ def update_baseline(results: list[dict[str, Any]], path: Path | None = None) -> 
     return path
 
 
-def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, Any]]:
+def compare_to_baseline(
+    result: dict[str, Any],
+    baseline: dict[str, Any],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+) -> list[dict[str, Any]]:
     """Metric by metric against the baseline entry for the same engine, dataset and case
     count. Each row: metric, baseline, run, delta, interval (on the paired difference when
     the baseline has per-case values), verdict, regressed. Empty when there is no entry."""
@@ -309,7 +322,11 @@ def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> lis
         else:
             old_cases = (base.get("per_case") or {}).get(key) or {}
             new_cases = per_case_values(result, key)
-            delta = paired_bootstrap(old_cases, new_cases) if old_cases and new_cases else None
+            delta = (
+                paired_bootstrap(old_cases, new_cases, resamples=resamples, seed=seed)
+                if old_cases and new_cases
+                else None
+            )
             if delta is not None:
                 row["interval"] = delta.as_list()
                 row["n"] = delta.n
@@ -332,12 +349,17 @@ def compare_to_baseline(result: dict[str, Any], baseline: dict[str, Any]) -> lis
     return rows
 
 
-def regressions(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
+def regressions(
+    result: dict[str, Any],
+    baseline: dict[str, Any],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+) -> list[str]:
     """One line per regressed metric: a drop whose paired interval excludes zero, a metric the
     baseline has but this run could not compute, or a rise in errored cases."""
     name = baseline_key(result)
     out = []
-    for row in compare_to_baseline(result, baseline):
+    for row in compare_to_baseline(result, baseline, resamples=resamples, seed=seed):
         if not row["regressed"]:
             continue
         key, old, new = row["metric"], row["baseline"], row["run"]

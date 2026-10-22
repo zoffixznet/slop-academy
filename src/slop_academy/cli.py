@@ -1017,7 +1017,11 @@ def eval_run(
     out = write_run(result, s.runs_dir, experiment=record)
     baseline = load_baseline() if check else {}
     unchecked = check and baseline_key(result) not in baseline
-    found = regressions(result, baseline) if check else []
+    found = (
+        regressions(result, baseline, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
+        if check
+        else []
+    )
     if as_json:
         print(
             json.dumps(

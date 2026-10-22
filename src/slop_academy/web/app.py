@@ -339,7 +339,8 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         kind, results = services.load_eval_run(settings, name)
         baseline = load_baseline()
         diffs = {
-            r["label"] + "/" + r["dataset"]: services.baseline_diff(r, baseline) for r in results
+            r["label"] + "/" + r["dataset"]: services.baseline_diff(r, baseline, settings)
+            for r in results
         }
         return page(
             request,
