@@ -586,7 +586,9 @@ result, and a stretch goal. None of them is solved in the codebase.
 
 For going one level deeper, `docs/field-guide/reading-the-source/` has a guided reading list
 into each framework's own code as installed in `.venv` (LangGraph, LangChain, PydanticAI,
-Google ADK, pydantic-evals, the Qdrant client and LiteLLM), and
+Google ADK, pydantic-evals, the Qdrant client and LiteLLM), plus the plumbing around them (the
+Ollama HTTP API as the installed clients use it, OpenTelemetry with the OpenInference
+instrumentors, and FastAPI with Starlette), and
 `docs/field-guide/concepts-map.md` maps the terms job descriptions use to the code that
 implements them and the lab that deepens each one.
 

@@ -44,7 +44,9 @@ able to answer about it after reading the page and the code it points at.
   repository with line-level citations, and `--context` shows which related code it picked and why.
 - [Reading the source](reading-the-source/README.md): ordered reading lists into the
   installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and
-  LiteLLM packages, with what to look for and questions to answer after reading.
+  LiteLLM packages, and into the Ollama clients, OpenTelemetry with the OpenInference
+  instrumentors, and FastAPI with Starlette, with what to look for and questions to answer
+  after reading.
 - [Concepts map](concepts-map.md): job-description terms mapped to the concept, where it
   lives in this repository, and the lab or reading guide that goes further.
 - [Running in containers, and CI](../deploying.md): the Docker image, the compose stack with
