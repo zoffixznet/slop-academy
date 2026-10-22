@@ -88,8 +88,11 @@ kind needs.
 
 ## Eval command
 
+`--model` swaps the chat model and keeps the judge on the default one; setting
+`SLOP_CHAT_MODEL` instead would make the small model judge its own run.
+
 ```sh
-SLOP_CHAT_MODEL=ollama:<small tag> slop eval run -e chain -d golden-hard -x lab34-small
+slop eval run -e chain -d golden-hard --model ollama:<small tag> -x lab34-small
 slop eval run -e chain -d golden-hard -x lab34-large
 slop eval run -e router -d golden-hard -x lab34-difficulty --note "route before answering"
 SLOP_ROUTER_MODE=cascade slop eval run -e router -d golden-hard -x lab34-cascade
