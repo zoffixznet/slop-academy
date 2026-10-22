@@ -598,9 +598,10 @@ Measure every lab the same way: a named experiment before the change, one after,
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
-snippets, the measured difference with its interval, the gotchas, and what to try next. Each lab
-ends with a pointer to its notes; open them only after attempting the lab, since reading the
-solution first defeats the purpose. Solutions never change the code or the baselines on the main
+snippets, the measured difference with its interval, the gotchas, and what to try next. Labs
+that have reference notes (currently 1-7, 10-12, 14, 18-20, 27 and 29) end with a pointer to
+them; open them only after attempting the lab, since reading the solution first defeats the
+purpose. Solutions never change the code or the baselines on the main
 branch; the few that are too large for snippets name a `solutions/lab-NN` branch instead.
 
 `docs/exercises/` has eight debugging exercises. Each one is a patch under `scripts/exercises/`
