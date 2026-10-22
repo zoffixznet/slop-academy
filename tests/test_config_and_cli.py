@@ -269,3 +269,19 @@ def test_eval_list_and_diff_commands(tmp_path):
     assert payload["settings_changed"] == {"top_k": [5, 8]}
     missing = runner.invoke(app, ["eval", "diff", "nope", "nope2"], standalone_mode=False)
     assert "no eval run named" in str(missing.exception)
+
+
+def test_pydantic_ai_ollama_path_reports_settings_it_cannot_send(caplog):
+    import logging
+
+    from slop_academy.llm import pydantic_ai_model
+
+    with caplog.at_level(logging.WARNING):
+        pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+    assert "llm.settings_ignored" not in caplog.text
+
+    s = Settings(num_ctx=4096, ollama_keep_alive="0")
+    with caplog.at_level(logging.WARNING):
+        pydantic_ai_model(s.chat, s)
+    assert "llm.settings_ignored" in caplog.text
+    assert "num_ctx=4096" in caplog.text and "keep_alive=0" in caplog.text

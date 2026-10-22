@@ -67,13 +67,17 @@ this same check before any command that's about to load a model (`ask`, `study`,
   `PARAMETER num_ctx 2048` for the embedding and guard models), so the KV-cache footprint is
   predictable and identical on every API path (native `/api/chat`/`/api/embed` and the
   OpenAI-compatible `/v1` endpoints PydanticAI and LiteLLM use). `Settings.num_ctx` can
-  override this per request, but doing so with a value larger than the Modelfile's grows the
-  KV cache past what was budgeted for.
+  override this per request on the LangChain and ADK paths, but doing so with a value larger
+  than the Modelfile's grows the KV cache past what was budgeted for. The PydanticAI path (the
+  `pydantic-ai` engine and the eval judge) cannot send it: `/v1` has no `num_ctx` field, so
+  those calls always run at the Modelfile's context.
 - **Full GPU placement.** Every committed Modelfile sets `PARAMETER num_gpu 99` (fit the
   whole model on the GPU) rather than a partial layer count; see the trade-off below.
 - **`ollama_keep_alive`** (`Settings.ollama_keep_alive`, default `"5m"`) controls how long a
   model stays resident after its last request, so a model isn't held in VRAM indefinitely
-  just because it was used once.
+  just because it was used once. It reaches Ollama on the LangChain and ADK paths only; models
+  loaded by the PydanticAI path (the `pydantic-ai` engine and the eval judge) follow the
+  server's `OLLAMA_KEEP_ALIVE`.
 - **The budget itself** is a setting, `SLOP_VRAM_BUDGET_MB` (`Settings.vram_budget_mb`), not
   a constant, so it's specific to whatever the rest of the machine needs.
 

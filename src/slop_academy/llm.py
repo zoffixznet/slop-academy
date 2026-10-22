@@ -10,6 +10,7 @@ each call and its output can break JSON parsing:
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -22,6 +23,12 @@ from .errors import (
     OllamaUnavailable,
     ProviderUnavailable,
 )
+from .logs import get_logger, log_event
+
+log = get_logger("llm")
+
+# Settings.ollama_keep_alive's default, which is also the Ollama server's own default.
+DEFAULT_KEEP_ALIVE = "5m"
 
 KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
@@ -77,6 +84,24 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         from pydantic_ai.providers.ollama import OllamaProvider
 
         provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        # The OpenAI-compatible endpoint has no num_ctx or keep_alive: the Modelfile's context
+        # and the server's OLLAMA_KEEP_ALIVE apply. Say so instead of dropping them silently.
+        ignored = {
+            "num_ctx": settings.num_ctx,
+            "keep_alive": settings.ollama_keep_alive
+            if settings.ollama_keep_alive != DEFAULT_KEEP_ALIVE
+            else None,
+        }
+        ignored = {k: v for k, v in ignored.items() if v is not None}
+        if ignored:
+            log_event(
+                log,
+                "llm.settings_ignored",
+                level=logging.WARNING,
+                path="pydantic-ai /v1",
+                model=spec.name,
+                **ignored,
+            )
         # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort "none" is
         # forwarded as-is and Ollama honours it.
         model_settings = OpenAIChatModelSettings(

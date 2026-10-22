@@ -226,7 +226,7 @@ to the home.
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
-| `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx` |
+| `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |
 | `SLOP_TOP_K` / `SLOP_FETCH_K` | `5` / `20` | Chunks given to the model / candidates per retrieval leg before fusion |
 | `SLOP_MIN_DENSE_SCORE` | `0.5` | Below this best-hit similarity, answers are refused |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
@@ -274,7 +274,9 @@ Knobs, roughly in order of preference:
 - **KV-cache quantisation** on the Ollama server: `OLLAMA_FLASH_ATTENTION=1` with
   `OLLAMA_KV_CACHE_TYPE=q8_0` halves the KV cache.
 - **Reserve headroom on the server** with `OLLAMA_GPU_OVERHEAD` (bytes), limit resident models
-  with `OLLAMA_MAX_LOADED_MODELS`, and unload sooner with `SLOP_OLLAMA_KEEP_ALIVE`.
+  with `OLLAMA_MAX_LOADED_MODELS`, and unload sooner with `SLOP_OLLAMA_KEEP_ALIVE`. The
+  `pydantic-ai` engine and the eval judge go through Ollama's `/v1` endpoint, which takes no
+  keep-alive, so the models they load follow the server's `OLLAMA_KEEP_ALIVE` instead.
 - **Partial offload** (`PARAMETER num_gpu N` layers in a Modelfile) fits bigger models but moves
   work to the CPU: expect a large drop in tokens per second and a busy CPU.
 - **CPU only**: `make models-cpu` creates `-cpu` variants with `num_gpu 0`, and
