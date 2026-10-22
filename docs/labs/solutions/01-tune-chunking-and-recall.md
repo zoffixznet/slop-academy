@@ -31,7 +31,7 @@ slop eval diff <chunk1200 run> <chunk2000 run>
 ```
 
 To keep the default index untouched, give each setting its own data dir that shares the
-fetched corpus (`SLOP_DATA_DIR=/tmp/chunk600`, with `corpus` symlinked to the real one) and
+fetched corpus (`SLOP_DATA_DIR=./data-chunk600`, with `corpus` symlinked to the real one) and
 copy the run directories into `data/runs/` afterwards so `slop eval diff` sees both. That is
 what the measurement below did.
 
@@ -99,3 +99,4 @@ show a paired gain over the whole set.
 - 2026-10-22: corrected the chunk1200 recall@5 and MRR intervals to what the `lab01-chunk1200`
   run records ([0.84, 0.91] and [0.69, 0.78]), and named the three experiments the table comes
   from.
+- 2026-10-22: the separate data dir example uses a path relative to the checkout.
