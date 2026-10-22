@@ -3741,8 +3741,8 @@ cases:
   expected_sources:
   - source: field-guide
     path: google-adk.md
-    heading: 'Google ADK > Where this repo uses it > The Workflow: guard, route, run the agent, validate, retry
-      or finalize'
+    heading: 'Google ADK > Where this repo uses it > The Workflow: guard, retrieve, run the agent, validate,
+      retry or finalize'
   key_points:
   - guard_input returns Event(route="blocked" | "ok") to send the run to refuse or to the agent
   - validate parses the agent's final text as JSON against Answer and runs citation_problems()
