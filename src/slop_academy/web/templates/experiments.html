@@ -9,7 +9,7 @@
   {% if g.baseline %}<tr class="xbase"><td class="num">-</td><td><strong>Baseline</strong>{% if g.baseline.experiment %} <span class="small">({{ g.baseline.experiment }})</span>{% endif %}<div class="mono small nowrap">{{ g.baseline.key }}</div></td><td class="small nowrap">{{ short_date(g.baseline.created or "", "%d %b %Y") }}</td><td class="num">{{ g.baseline.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(g.baseline.metrics[m]) }}</td>{% endfor %}</tr>{% endif %}
   {% for p in g.points|reverse %}{% set i = g.points|length - loop.index %}
   <tr data-i="{{ i }}"><td class="num">{{ i + 1 }}</td>
-    <td><a href="{{ run_href(p) }}"><strong>{{ p.experiment }}</strong></a>{% if p.kind == "compare" %} <span class="small">(comparison)</span>{% endif %}{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}<div class="mono small">{{ (p.model or "no chat model")|replace("ollama:", "") }}{% if p.commit %}, {{ p.commit[:10] }}{% if p.dirty %} dirty{% endif %}{% endif %}</div></td>
+    <td><a href="{{ run_href(p) }}"><strong>{{ p.experiment }}</strong></a>{% if p.kind == "compare" %} <span class="small">(comparison)</span>{% endif %}{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}<div class="mono small"><span class="nowrap">{{ (p.model or "no chat model")|replace("ollama:", "") }}</span>{% if p.commit %}, <span class="nowrap">{{ p.commit[:10] }}{% if p.dirty %} dirty{% endif %}</span>{% endif %}</div></td>
     <td class="small nowrap">{{ short_time(p.created) }}</td>
     <td class="num">{{ p.cases }}</td>
     {% for m in g.metrics %}<td class="num">{{ reading(p.metrics[m]) }}</td>{% endfor %}

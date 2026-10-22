@@ -333,7 +333,9 @@ details.case[open] summary { margin-bottom: .6rem; }
 .xchart figcaption .small { color: var(--ink-2); flex-basis: 100%; text-align: right; }
 .xchart svg { display: block; width: 100%; max-width: 26rem; height: auto; overflow: visible; }
 .xchart .grid { stroke: var(--line); stroke-width: 1; }
-.xchart .tick { font: 400 14px var(--sans); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* SVG text is in viewBox units: a chart in a desktop row draws at about 0.8x, a full-width
+   phone chart at about 1.3x, so the size steps down on narrow screens to land near 13px */
+.xchart .tick { font: 400 16px var(--sans); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .xchart .col { fill: transparent; cursor: pointer; }
 .xchart .col.on { fill: var(--blue-wash); }
 .xchart .band { fill: #184A85; fill-opacity: .16; }
@@ -360,4 +362,5 @@ details.case[open] summary { margin-bottom: .6rem; }
 @media (max-width: 720px) {
   .xkey .sep { margin-left: 0; width: 100%; }
   .xchart figcaption .small { text-align: left; }
+  .xchart .tick { font-size: 12px; }
 }
