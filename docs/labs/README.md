@@ -61,3 +61,7 @@ and you find it with the same traces, evals and tests these labs use.
 28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](28-graphrag-lite.md)
 29. [Screener grader consistency: test-retest, difficulty and style](29-screener-grader-consistency.md)
 30. [Judge robustness: answers that try to game the grader](30-judge-robustness.md)
+31. [Framework migration: port the corrective-RAG graph and prove it behaves the same](31-framework-migration.md)
+32. [A cost model: token accounting, projected spend and a budget guard](32-cost-model.md)
+33. [Prompt management: versioned prompts, a registry and A/B by experiment](33-prompt-management.md)
+34. [Model routing: a small model for easy questions, a larger one for hard ones](34-model-routing.md)

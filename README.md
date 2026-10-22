@@ -435,7 +435,10 @@ detectable difference" when the interval contains zero. Pairing cancels case dif
 consistent small shift is detected where two separate intervals would overlap. Below that it
 lists the cases whose checks flipped (pass to fail and back), the status changes (answered,
 refused, blocked, error) and score moves of 0.25 or more, each with the case's input, which is
-usually where the real finding is. The settings that differ between the two runs are listed last,
+usually where the real finding is. A "Path changes" table follows: the cases where the two runs
+took different steps (the `trace` on each row, such as a rewrite round or a citation retry that
+only one run needed), the first 40 in the markdown and all of them in `--json`. The settings
+that differ between the two runs are listed last,
 and a warning appears when the dataset changed between them (only shared case ids are paired).
 
 Every run directory also holds `experiment.json`: the name and note (`-x`, `--note`), the git
@@ -567,6 +570,10 @@ with your status on each lab and the eval runs you named after it
 28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](docs/labs/28-graphrag-lite.md)
 29. [Screener grader consistency: test-retest, difficulty and style](docs/labs/29-screener-grader-consistency.md)
 30. [Judge robustness: answers that try to game the grader](docs/labs/30-judge-robustness.md)
+31. [Framework migration: port the corrective-RAG graph and prove it behaves the same](docs/labs/31-framework-migration.md)
+32. [A cost model: token accounting, projected spend and a budget guard](docs/labs/32-cost-model.md)
+33. [Prompt management: versioned prompts, a registry and A/B by experiment](docs/labs/33-prompt-management.md)
+34. [Model routing: a small model for easy questions, a larger one for hard ones](docs/labs/34-model-routing.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
