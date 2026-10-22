@@ -43,7 +43,9 @@ identical boilerplate chunks inside one document collapse into one (the `unique`
 The last entry in `sources.yaml`, `repo`, is a `kind: local` source with `path: .` and
 `format: auto`: the checkout itself. Its `include` list is `src/**/*.py`, `README.md`,
 `Makefile`, `docs/**/*.md` and `evals/*.md` (the judge rubric); `exclude` drops
-`docs/field-guide/**`, which is already its own source, and `docs/assets/**`. The eval
+`docs/field-guide/**`, which is already its own source, `docs/assets/**`, and the lab and
+exercise solution notes (`docs/labs/solutions/**`, `docs/exercises/solutions/**`), so `slop
+ask` and the screener cannot hand out a solution before the lab is attempted. The eval
 datasets (`evals/datasets/*.yaml`) are not included on purpose: indexing the golden set would
 put every case's expected sources and key points into retrieval, and the engines would answer
 eval questions by retrieving the answer key. `src/slop_academy/corpus/load.py` lists a local
