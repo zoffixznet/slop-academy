@@ -26,7 +26,7 @@ DOCKER_NETWORK  ?= bridge
 COMPOSE         := docker compose -f docker-compose.yml \
                    $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
-.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test coverage smoke e2e \
+.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test coverage smoke browser e2e \
         lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
         phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
 
@@ -102,7 +102,10 @@ coverage: ## Unit-test line coverage per module: terminal table plus HTML under 
 smoke: ## CLI end to end against real Ollama on the fixture corpus (temporary data dir)
 	$(UV) run pytest -q -m smoke tests/smoke
 
-e2e: ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
+browser: ## Install headless Chromium for make e2e and make screenshots (a quick no-op once it is there)
+	$(UV) run playwright install chromium
+
+e2e: browser ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
 	$(UV) run pytest -q -m e2e tests/e2e
 
 lint: ## Lint with ruff
@@ -131,7 +134,7 @@ rebaseline-hard: ## Re-record the hard-set baselines: every engine on all of gol
 			--note "$$e, full golden-hard and redteam-v2" || exit 1; \
 	done
 
-screenshots: ## Regenerate the README screenshots (headless browser, temporary data dir)
+screenshots: browser ## Regenerate the README screenshots (headless browser, temporary data dir)
 	$(UV) run python scripts/screenshots.py --out docs/assets
 
 dev-server: ## Run the web app with auto-reload on http://127.0.0.1:8420 (PORT=... to change)

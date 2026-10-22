@@ -161,7 +161,8 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 
 More captures: [Progress](docs/assets/progress.png), [Curriculum](docs/assets/curriculum.png),
 [Evals](docs/assets/evals.png), [Experiments](docs/assets/experiments.png),
-[System](docs/assets/system.png). `make screenshots` regenerates them all.
+[System](docs/assets/system.png). `make screenshots` regenerates them all (it installs
+headless Chromium on first use).
 
 Model work from every tab goes through one queue with a single worker, so the models stay
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
@@ -739,6 +740,7 @@ every target:
 | `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
 | `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
+| `make browser` | Installs the headless Chromium that `make e2e` and `make screenshots` drive (both run it first; it is a quick no-op once the browser is there) |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
 | `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden set, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
