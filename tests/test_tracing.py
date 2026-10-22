@@ -187,3 +187,30 @@ def test_phoenix_links_and_reconfiguration(monkeypatch, exporter):
     with tracing.span("after-shutdown"):
         pass
     assert "after-shutdown" not in [x.name for x in other.get_finished_spans()]
+
+
+class SnapshotExporter(InMemorySpanExporter):
+    """Copies each span's attributes when it is exported, the way a real exporter serializes
+    them, so a rewrite that happens after export is not seen."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.snapshots: dict[str, dict] = {}
+
+    def export(self, spans):
+        for s in spans:
+            self.snapshots[s.name] = dict(s.attributes or {})
+        return super().export(spans)
+
+
+def test_pydantic_ai_spans_are_converted_before_they_are_exported(runtime):
+    exp = SnapshotExporter()
+    tracing.configure_tracing(Settings(), exporter=exp)
+    try:
+        model = fake_for("pydantic-ai", runtime)
+        build_engine("pydantic-ai", runtime, model=model).answer(Q)
+    finally:
+        tracing.shutdown_tracing()
+    kinds = {name: attrs.get("openinference.span.kind") for name, attrs in exp.snapshots.items()}
+    assert kinds["invoke_agent agent"] == "AGENT"
+    assert kinds["execute_tool search_docs"] == "TOOL"

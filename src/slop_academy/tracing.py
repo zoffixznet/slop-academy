@@ -79,6 +79,9 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
         }
     )
     provider = TracerProvider(resource=resource)
+    # First, so the span processors that rewrite attributes in place run before the export
+    # processor below: the SDK calls on_end in registration order on the same span.
+    _instrument_frameworks(provider)
     if exporter is None:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
@@ -88,7 +91,6 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
         provider.add_span_processor(SimpleSpanProcessor(exporter))
     _provider = provider
     _mode = settings.tracing if settings.tracing != "off" else "memory"
-    _instrument_frameworks(provider)
     # Nothing in the app is allowed to crash because the collector is down: the exporter logs
     # a line and drops the batch, and that line is noise for a user who stopped Phoenix.
     logging.getLogger("opentelemetry.exporter.otlp.proto.http.trace_exporter").setLevel(
