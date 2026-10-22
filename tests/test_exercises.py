@@ -112,14 +112,14 @@ def _all_checks(first: dict | None = None) -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory) -> Iterator[dict[str, PatchedRun]]:
+def runs(tmp_path_factory, checkout_snapshot) -> Iterator[dict[str, PatchedRun]]:
     """Every patch applied in a worktree of its own, all of them checked at once: one pytest
     process per patch, most of it import time, so running them side by side keeps this file
     about as fast as a single check. The extra worktree, never patched, is the control."""
     if shutil.which("git") is None or not (ROOT / ".git").exists():
         pytest.skip("needs git and a git checkout")
     base = tmp_path_factory.mktemp("exercises")
-    snapshot = _git("stash", "create").strip() or "HEAD"
+    snapshot = checkout_snapshot
     trees: list[Path] = []
     try:
         clean = _worktree(base / "clean", snapshot)

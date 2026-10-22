@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
+import os
+import shutil
 import socket
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -17,6 +22,7 @@ from slop_academy.store.ingest import ingest_documents
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIXTURE_MANIFEST = FIXTURES / "corpus" / "sources.yaml"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class NetworkBlocked(RuntimeError):
@@ -92,3 +98,41 @@ def runtime(settings, fixture_docs) -> Runtime:
     ingest_documents(fixture_docs, rt.store, rt.dense, rt.sparse)
     yield rt
     rt.close()
+
+
+@pytest.fixture(scope="session")
+def checkout_snapshot(tmp_path_factory) -> str:
+    """A commit to build a throwaway worktree of this checkout from: the current commit plus
+    uncommitted changes to tracked files (`git stash create`), or HEAD when nothing changed.
+
+    Made once per run and shared by every pytest-xdist worker. `git stash create` takes the
+    index lock, so two of them at once (or one next to a `git status` elsewhere in the suite)
+    can fail; the first worker creates it under a file lock and the others read it back, and
+    a busy index is retried for a few seconds.
+    """
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("needs git and a git checkout")
+    base = tmp_path_factory.getbasetemp()
+    shared = base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base
+    result = shared / "checkout-snapshot"
+    with open(shared / "checkout-snapshot.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if result.exists():
+            return result.read_text().strip()
+        for _ in range(50):
+            out = subprocess.run(
+                ["git", "stash", "create"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=120,
+            )
+            if out.returncode == 0:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError(f"git stash create failed:\n{out.stdout}{out.stderr}")
+        snapshot = out.stdout.strip() or "HEAD"
+        result.write_text(snapshot)
+        return snapshot

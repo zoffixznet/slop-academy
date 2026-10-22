@@ -110,12 +110,11 @@ def test_the_set_covers_every_kind_of_problem():
 
 
 @pytest.fixture(scope="module")
-def tree(tmp_path_factory):
+def tree(tmp_path_factory, checkout_snapshot):
     if shutil.which("git") is None or not (ROOT / ".git").exists():
         pytest.skip("needs git and a git checkout")
     path = tmp_path_factory.mktemp("review") / "tree"
-    snapshot = _git("stash", "create").stdout.strip() or "HEAD"
-    _git("worktree", "add", "--detach", str(path), snapshot)
+    _git("worktree", "add", "--detach", str(path), checkout_snapshot)
     try:
         yield path
     finally:
