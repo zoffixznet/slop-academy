@@ -283,9 +283,12 @@ _PHONE = re.compile(
 # whole groups in it with 13 to 19 digits that passes the Luhn check, so a card that follows
 # another number ("order 12 4111 1111 1111 1111") is still found.
 _DIGIT_RUN = re.compile(r"\b\d+(?:[ -]\d+)*\b")
+# Keys may end in "-", after which a closing \b would need a word character: end the match
+# where the key alphabet ends instead.
 _API_KEY = re.compile(
     r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|"
-    r"gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})\b"
+    r"gh[pousr]_[A-Za-z0-9]{36,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})"
+    r"(?![A-Za-z0-9_-])"
 )
 
 
