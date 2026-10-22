@@ -1,9 +1,12 @@
 """The README and docs cite real files, and the README's table of contents resolves."""
 
 import re
+import sysconfig
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SITE = Path(sysconfig.get_paths()["purelib"])
+READING_GUIDES = ROOT / "docs" / "field-guide" / "reading-the-source"
 DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
 PATH_RE = re.compile(r"`((?:src|tests|evals|docs|ollama|scripts)/[\w./-]+)`")
 
@@ -21,8 +24,13 @@ def test_cited_paths_exist():
             path = path.rstrip(".,:")
             if "*" in path or "<" in path:
                 continue
-            if not (ROOT / path).exists():
-                missing.append(f"{doc.relative_to(ROOT)}: {path}")
+            if (ROOT / path).exists():
+                continue
+            # The source reading guides cite installed packages, and the ollama package's
+            # files look like this repository's ollama/ directory.
+            if doc.is_relative_to(READING_GUIDES) and (SITE / path).is_file():
+                continue
+            missing.append(f"{doc.relative_to(ROOT)}: {path}")
     assert not missing, "\n".join(missing)
 
 

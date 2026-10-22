@@ -93,21 +93,21 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 
 | Term | The concept | Where it lives here | Go deeper |
 |---|---|---|---|
-| Local inference, Ollama, self-hosted models | Run open-weight models on your own hardware | `src/slop_academy/llm.py`, `ollama/*.Modelfile` | [VRAM budget page](vram-budget.md) |
-| Quantization, KV cache, context length | The knobs that decide whether a model fits in memory and how fast it runs | `src/slop_academy/vram.py`, `slop vram` | [Lab 12](../labs/12-vram-budget-bigger-model.md) |
+| Local inference, Ollama, self-hosted models | Run open-weight models on your own hardware | `src/slop_academy/llm.py`, `ollama/*.Modelfile` | [VRAM budget page](vram-budget.md), [Ollama API source guide](reading-the-source/ollama.md) |
+| Quantization, KV cache, context length | The knobs that decide whether a model fits in memory and how fast it runs | `src/slop_academy/vram.py`, `slop vram` | [Lab 12](../labs/12-vram-budget-bigger-model.md), [Ollama API source guide](reading-the-source/ollama.md) question 3 |
 | Model routing, provider abstraction, gateways | One call shape across providers; swap models by configuration | `src/slop_academy/llm.py` (one factory per framework), LiteLLM under ADK | [Lab 17](../labs/17-provider-swap.md), [LiteLLM source guide](reading-the-source/litellm.md) |
 | LLM routing, model cascades | Send easy questions to a small model and hard ones to a larger one, or escalate when the small answer looks weak | `EngineResult.model` and the summary's `models` counts, `OllamaClient.unload()` in `src/slop_academy/ollama_api.py` (no router ships) | [Lab 34](../labs/34-model-routing.md), [VRAM budget page](vram-budget.md) |
 | Latency, throughput, cost optimisation | Measure tokens and time per step, cut calls that do not pay for themselves | Usage counters on every run, `slop compare` | [Lab 8](../labs/08-opentelemetry-tracing.md), [Lab 18](../labs/18-production-concerns.md) |
 | Cost tracking, token budgets, spend guards | Count every token a run spends, price it, project it onto other models and stop a run over its budget | `evals/prices.yaml` and `load_prices()` in `src/slop_academy/evals/prices.py`, the `CaseHook` in `src/slop_academy/evals/runner.py` (no cost model ships) | [Lab 32](../labs/32-cost-model.md), [Lab 18](../labs/18-production-concerns.md) |
 | Rate limits, retries, timeouts, backoff | Survive a flaky or overloaded provider without hammering it | `llm_timeout_s` in `src/slop_academy/llm.py`, `classify_error` | [Lab 18](../labs/18-production-concerns.md), [LiteLLM source guide](reading-the-source/litellm.md) item 13 |
-| Streaming | Send tokens and progress events as they are produced | Server-sent progress events in `src/slop_academy/web/app.py` | [Lab 9](../labs/09-fastapi-streaming.md), [Lab 16](../labs/16-streaming.md) |
-| Serving, APIs, concurrency control | Put model work behind an HTTP API without exceeding the hardware | `src/slop_academy/web/app.py`, `src/slop_academy/web/jobs.py` (one worker queue) | [Serving layer page](serving-layer.md), [Lab 9](../labs/09-fastapi-streaming.md) |
+| Streaming | Send tokens and progress events as they are produced | Server-sent progress events in `src/slop_academy/web/app.py` | [Lab 9](../labs/09-fastapi-streaming.md), [Lab 16](../labs/16-streaming.md), [FastAPI source guide](reading-the-source/fastapi.md) items 11 and 12 |
+| Serving, APIs, concurrency control | Put model work behind an HTTP API without exceeding the hardware | `src/slop_academy/web/app.py`, `src/slop_academy/web/jobs.py` (one worker queue) | [Serving layer page](serving-layer.md), [Lab 9](../labs/09-fastapi-streaming.md), [FastAPI source guide](reading-the-source/fastapi.md) |
 
 ## Operating it
 
 | Term | The concept | Where it lives here | Go deeper |
 |---|---|---|---|
-| Observability, tracing, OpenTelemetry | Spans for every model call, retrieval and guard check, viewable in one trace | `src/slop_academy/tracing.py` | [Tracing page](tracing.md), [Lab 8](../labs/08-opentelemetry-tracing.md) |
+| Observability, tracing, OpenTelemetry | Spans for every model call, retrieval and guard check, viewable in one trace | `src/slop_academy/tracing.py` | [Tracing page](tracing.md), [Lab 8](../labs/08-opentelemetry-tracing.md), [OpenTelemetry source guide](reading-the-source/opentelemetry.md) |
 | Structured logging | Machine-readable events with stable names | `src/slop_academy/logs.py` | [Lab 18](../labs/18-production-concerns.md) |
 | Semantic caching, response caching | Serve a stored answer for a repeated or paraphrased question; measure hits, false hits and quality | The `AnswerCache` hook in `src/slop_academy/engines/base.py` (`Runtime.answer_cache`), `evals/datasets/cache-paraphrases.yaml` (no cache ships) | [Lab 27](../labs/27-semantic-caching.md) |
 | Testing LLM applications | Deterministic tests with fake models; real models only in smoke tests | `tests/fakes.py`, `tests/smoke/` | [PydanticAI source guide](reading-the-source/pydantic-ai.md) item 14 |
