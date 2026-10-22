@@ -1,7 +1,7 @@
 # The serving layer: a web app over the same engines
 
-`slop serve` runs a small FastAPI app (`src/slop_academy/web/`) with six screens: Study,
-Compare, Screener, Progress, Evals and System. It adds no new AI logic. The CLI and the web app
+`slop serve` runs a small FastAPI app (`src/slop_academy/web/`) with seven screens: Study,
+Compare, Screener, Progress, Curriculum, Evals and System. It adds no new AI logic. The CLI and the web app
 are both thin layers over `src/slop_academy/services.py` and the modules behind it, so an answer,
 a comparison or a screener grade is computed by the same code whichever front end asked.
 
@@ -130,6 +130,20 @@ The job ends as `failed` with that message and the command that fixes it
 exceptions are logged with their traceback to the log file, and the page gets a one-line
 message. The server keeps running either way.
 
+## Keeping other web pages out
+
+The app has no login, so its defences are about which browser pages may talk to it
+(`src/slop_academy/web/security.py`). A page on any other site can make your browser send a
+form or `fetch()` POST to `http://127.0.0.1:8420` (cross-site request forgery), so every
+state-changing request (POST, PUT, DELETE) must carry an `Origin` header, or a `Referer` when
+`Origin` is absent, that names the app's own host; anything else gets a 403, while requests with
+neither header (curl, scripts) pass because no browser page sent them. A page can also point
+its own domain at 127.0.0.1 (DNS rebinding) and then read responses as same-origin, so
+Starlette's `TrustedHostMiddleware` refuses any `Host` header other than `localhost`,
+`127.0.0.1`, the configured `SLOP_WEB_HOST` and the names in `SLOP_WEB_ALLOWED_HOSTS`. Form
+return addresses (`next`) are checked with `urlsplit`: no scheme, no host, one leading slash,
+no backslashes or control characters, so a link cannot bounce you to another site.
+
 ## Questions you should be able to answer
 
 - **Why return 202 and a job id instead of the answer?** Generation on a local model takes
@@ -140,5 +154,8 @@ message. The server keeps running either way.
   events.
 - **How do you stop two users from blowing the VRAM budget?** Put every model call behind one
   queue with a single worker, and show the queue instead of hiding it.
+- **Why check `Origin` when the server only listens on localhost?** Binding to localhost
+  stops other machines, not other web pages: your own browser is on localhost and will send
+  whatever a hostile page asks it to.
 - **When would you run Compare in parallel?** When the bottleneck is not one local GPU: a
   hosted API with enough rate limit, or several model servers.

@@ -87,6 +87,7 @@ make models           # pulls the base models and creates the budgeted tags from
 ./slop study          # interactive REPL
 ./slop screener       # mock screener session
 ./slop progress       # per-topic scores
+./slop curriculum     # the labs in order, your status on each, and their experiments
 ```
 
 `./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
@@ -125,6 +126,10 @@ and eval runs. Both call the same services, so answers, grades and reports are i
   answer and grader notes folded away. Sessions are listed for resuming; reloading
   mid-session picks up from the checkpoint.
 - **Progress**: mean score per topic, the weak spots, and the trend across sessions.
+- **Curriculum**: the labs in a recommended order, grouped into stages, each with its field-guide
+  pages and source reading guides. Mark a lab not started, attempted or done (stored in the
+  progress database); eval runs named `labNN-something` are listed under lab NN. Labs and guides
+  open inside the app, with the status switch on every lab page.
 - **Evals**: the reports under the data dir, a comparison table across engines and model
   configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
   citations, evaluator scores, the judge's reasoning, guard verdicts).
@@ -136,12 +141,14 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 
 ![Screener: a graded answer and the next question](docs/assets/screener.png)
 
-More captures: [Progress](docs/assets/progress.png), [Evals](docs/assets/evals.png),
-[System](docs/assets/system.png). `make screenshots` regenerates them all.
+More captures: [Progress](docs/assets/progress.png), [Curriculum](docs/assets/curriculum.png),
+[Evals](docs/assets/evals.png), [System](docs/assets/system.png). `make screenshots` regenerates them all.
 
 Model work from every tab goes through one queue with a single worker, so the models stay
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
-server binds to localhost by default. `docs/field-guide/serving-layer.md` explains the design.
+server binds to localhost by default, answers only to localhost, 127.0.0.1, `SLOP_WEB_HOST` and
+the names in `SLOP_WEB_ALLOWED_HOSTS`, and refuses state-changing requests sent from other
+sites. `docs/field-guide/serving-layer.md` explains the design.
 
 The `chain` engine's answer appears on the Study screen as it is written. It is a draft until
 the citation and output-guard checks have run on the complete text, which then replaces it (a
@@ -182,6 +189,7 @@ print(done.model_extra["slop"]["citations"])
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
+| `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
@@ -247,6 +255,7 @@ to the home.
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
+| `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
 | `SLOP_WEB_TOKEN_BUDGET` / `SLOP_WEB_RATE_LIMIT` | `100000` / `20` | Per browser session (or API key): output tokens over the session, and jobs per minute. `0` switches a limit off |
 | `SLOP_WEB_TOKEN_RESERVE` | `1000` | Output tokens held against the budget per engine run from the moment a job is admitted until it settles with what it actually used |
@@ -331,6 +340,11 @@ Datasets are committed YAML in `evals/datasets/`:
   repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
   card at the top of the file covers provenance, counts and how the cases were checked. Run it
   with `slop eval run -d golden-hard`; its `chain` baseline is in `evals/baseline.json`.
+- `cache-paraphrases.yaml`: 63 cases for measuring an answer cache (lab 27), built from the golden
+  set with no new facts: 16 seed questions, a trivially reworded and a genuinely paraphrased
+  repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in
+  file order so the seeds fill the cache first; the dataset card explains how to count hits and
+  false hits. Run it with `slop eval run -d cache-paraphrases`.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
@@ -518,7 +532,8 @@ Phoenix stores every traced prompt and answer, including screener replies, and h
 authentication by default, so `make phoenix-up` binds it to localhost only. Exposing it on a
 network needs Phoenix's own auth (`PHOENIX_ENABLE_AUTH=true` with a `PHOENIX_SECRET`). The same
 goes for `make qdrant-up`, which holds the whole index. `docs/field-guide/tracing.md` explains how
-to read a trace and what to look for; lab 08 uses traces to find and fix an inefficiency.
+to read a trace and what to look for, `docs/field-guide/walkthroughs/` reads one real trace per
+engine step by step, and lab 08 uses traces to find and fix an inefficiency.
 
 ## Labs
 
@@ -532,6 +547,16 @@ into each framework's own code as installed in `.venv` (LangGraph, LangChain, Py
 Google ADK, pydantic-evals, the Qdrant client and LiteLLM), and
 `docs/field-guide/concepts-map.md` maps the terms job descriptions use to the code that
 implements them and the lab that deepens each one.
+
+`docs/field-guide/walkthroughs/` follows one real question through each engine and the
+screener graph, span by span from a captured trace: what each node or hook did, the prompt the
+model saw, tool calls, retries and guard verdicts, where the time went, and what to change.
+`scripts/capture_trace.py` prints the same span tree for any question without a collector.
+
+`docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
+read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
+with your status on each lab and the eval runs you named after it
+(`slop eval run -x lab07-first-try`).
 
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
@@ -559,6 +584,10 @@ implements them and the lab that deepens each one.
 24. [Metadata-filtered retrieval and source routing](docs/labs/24-metadata-filters-and-source-routing.md)
 25. [Long context versus RAG inside an 8K window](docs/labs/25-long-context-versus-rag.md)
 26. [Tool-calling reliability across models](docs/labs/26-tool-calling-reliability.md)
+27. [Semantic caching in front of generation](docs/labs/27-semantic-caching.md)
+28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](docs/labs/28-graphrag-lite.md)
+29. [Screener grader consistency: test-retest, difficulty and style](docs/labs/29-screener-grader-consistency.md)
+30. [Judge robustness: answers that try to game the grader](docs/labs/30-judge-robustness.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

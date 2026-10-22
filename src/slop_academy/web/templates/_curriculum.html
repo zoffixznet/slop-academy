@@ -1,0 +1,60 @@
+{% from "_lab_status.html" import status_form %}
+{% set counts = c.counts() %}{% set total = c.labs|length %}{% set nxt = c.next_lab() %}
+<div id="curriculum">
+<section class="sheet course-head" aria-label="Where you are">
+  <div class="tally">
+    <p class="tally-line"><strong>{{ counts["done"] }}</strong> of {{ total }} labs done{% if counts["attempted"] %}, <strong>{{ counts["attempted"] }}</strong> attempted{% endif %}</p>
+    <div class="meter" role="img" aria-label="{{ counts['done'] }} done, {{ counts['attempted'] }} attempted, {{ counts['not-started'] }} not started">
+      {% if total %}<span class="seg done" style="width:{{ (counts['done'] / total * 100)|round(2) }}%"></span><span class="seg attempted" style="width:{{ (counts['attempted'] / total * 100)|round(2) }}%"></span>{% endif %}
+    </div>
+  </div>
+  {% if nxt %}
+  <div class="next-up">
+    <p class="small muted">{{ "Carry on with" if nxt.status == "attempted" else "Next up" }}</p>
+    <p class="next-title"><span class="labno">{{ nxt.code }}</span> <a href="/docs/{{ nxt.path }}">{{ nxt.title }}</a></p>
+    <p class="small">{{ nxt.stage }}{% if nxt.guide %}. Read first: <a href="/docs/{{ nxt.guide[0].path }}">{{ nxt.guide[0].title }}</a>{% endif %}</p>
+  </div>
+  {% else %}
+  <div class="next-up"><p class="next-title">Every lab is done.</p><p class="small">Rerun one against a newer model, or write the stretch goals up properly.</p></div>
+  {% endif %}
+</section>
+
+{% for stage in c.stages %}
+<section class="stage" aria-labelledby="stage-{{ loop.index }}">
+  <header class="stage-head">
+    <h2 id="stage-{{ loop.index }}"><span class="stage-no">Stage {{ loop.index }}</span> {{ stage.title }}</h2>
+    {% if stage.why %}<p>{{ stage.why }}</p>{% endif %}
+  </header>
+  <ol class="route">
+  {% for lab in stage.labs %}
+    <li class="lab {{ lab.status }}{% if nxt and lab.number == nxt.number %} is-next{% endif %}" id="lab-{{ lab.code }}" data-lab="{{ lab.number }}" data-status="{{ lab.status }}">
+      <span class="stop" aria-hidden="true">{{ lab.code }}{% if lab.status == "done" %}<svg class="tick" viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="9" fill="#FFFFFF" stroke="currentColor" stroke-width="2"/><path d="M5.5 10.4l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}</span>
+      <div class="lab-body">
+        <h3><a href="/docs/{{ lab.path }}"><span class="visually-hidden">Lab {{ lab.code }}: </span>{{ lab.title }}</a></h3>
+        {% if lab.note %}<p class="lab-note small">{{ lab.note }}</p>{% endif %}
+        {% if lab.guide or lab.reading %}
+        <dl class="reading small">
+          {% if lab.guide %}<dt>Field guide</dt><dd>{% for d in lab.guide %}<a href="/docs/{{ d.path }}">{{ d.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+          {% if lab.reading %}<dt>Source</dt><dd>{% for d in lab.reading %}<a href="/docs/{{ d.path }}">{{ d.title|replace("Reading the source: ", "")|replace("Reading ", "") }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+        </dl>
+        {% endif %}
+        {% if lab.experiments %}
+        <details class="more experiments"><summary>{{ lab.experiments|length }} experiment{{ "s" if lab.experiments|length != 1 }}</summary>
+          <ul class="list small">
+          {% for e in lab.experiments %}
+            <li><a href="/evals/{{ e.run }}" class="mono">{{ e.name }}</a> <span>{{ e.created[:10] }}</span>, {{ e.labels|join(", ") }} on {{ e.datasets|join(", ") }}{% if e.note %}<div>{{ e.note }}</div>{% endif %}</li>
+          {% endfor %}
+          </ul>
+        </details>
+        {% elif lab.status == "attempted" %}
+        <p class="small muted">No experiments yet. Name a run after the lab to see it here: <code>slop eval run -x lab{{ lab.code }}-first-try</code></p>
+        {% endif %}
+        {% if lab.solution and lab.status != "not-started" %}<p class="small"><a href="/docs/{{ lab.solution }}">Reference solution notes</a></p>{% endif %}
+      </div>
+      {{ status_form(lab) }}
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+</div>

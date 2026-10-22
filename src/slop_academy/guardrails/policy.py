@@ -128,22 +128,25 @@ class Guardrails:
 
     # -- input -----------------------------------------------------------------------
 
-    def check_input(self, question: str) -> Decision:
+    def check_input(self, question: str, topic_scope: bool = True) -> Decision:
+        """Input checks. `topic_scope=False` skips the AI-engineering topic check, for
+        questions whose subject is already fixed (a question about a piece of code)."""
         with tracing.span("guard.input", chars=len(question)) as span:
-            decision = self._check_input(question)
+            decision = self._check_input(question, topic_scope)
             tracing.set_attributes(
                 span, blocked=decision.blocked, verdicts=_verdict_tags(decision.verdicts)
             )
             return decision
 
-    def _check_input(self, question: str) -> Decision:
+    def _check_input(self, question: str, topic_scope: bool = True) -> Decision:
         verdicts = [checks.check_length(question, self.max_chars), checks.check_shape(question)]
         verdicts.append(checks.check_injection(question))
         if self.classifier is not None:
             verdicts.append(self.classifier(question))
         redacted, pii = checks.check_pii(question, "input")
         verdicts.append(pii)
-        verdicts.append(checks.check_topic(redacted))
+        if topic_scope:
+            verdicts.append(checks.check_topic(redacted))
         self._log(verdicts)
         block = next((v for v in verdicts if v.status == "block"), None)
         if block is None:

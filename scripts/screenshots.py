@@ -2,7 +2,8 @@
 
 Starts `slop serve` on a free port with the small fixture corpus in a temporary data dir, runs
 a few real questions, a two-case eval and one screener round against the configured Ollama
-models, and saves full-page PNGs with headless Chromium. Your own data dir is never touched.
+models, marks a few labs on the curriculum, and saves full-page PNGs with headless Chromium.
+Your own data dir is never touched.
 
     uv run python scripts/screenshots.py --out docs/assets
 """
@@ -96,9 +97,9 @@ def main() -> None:
         "-n",
         "2",
         "-x",
-        "fixture-demo",
+        "lab01-baseline",
         "--note",
-        "two fixture questions through the chain engine",
+        "two fixture questions through the chain engine, before changing chunking",
     )
 
     port = free_port()
@@ -157,6 +158,11 @@ def main() -> None:
 
             page.goto(f"{base}/progress")
             shot("progress")
+            for lab, status in ((1, "attempted"), (2, "done"), (4, "done")):
+                httpx.put(f"{base}/api/curriculum/labs/{lab}", json={"status": status})
+            page.goto(f"{base}/curriculum")
+            page.locator("#lab-01 details.experiments summary").click()
+            shot("curriculum")
             page.goto(f"{base}/evals")
             page.locator("tbody a").first.click()
             page.locator("details.case summary").first.click()

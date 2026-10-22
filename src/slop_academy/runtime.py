@@ -6,6 +6,7 @@ Tests build a Runtime directly with in-memory Qdrant and fake encoders.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from qdrant_client import QdrantClient
 
@@ -19,6 +20,9 @@ from .store.ingest import IngestReport, ingest_documents
 from .store.qdrant import VectorStore, open_client
 from .store.retriever import Retriever
 
+if TYPE_CHECKING:
+    from .engines.base import AnswerCache
+
 
 @dataclass
 class Runtime:
@@ -29,6 +33,9 @@ class Runtime:
     sparse: SparseEncoder
     retriever: Retriever
     guardrails: Guardrails = field(default_factory=Guardrails)
+    # A cache in front of every engine's answer() (engines/base.py `AnswerCache`); none by
+    # default.
+    answer_cache: AnswerCache | None = None
 
     def close(self) -> None:
         self.client.close()

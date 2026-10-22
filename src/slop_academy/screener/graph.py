@@ -13,6 +13,7 @@ from __future__ import annotations
 import random
 import sqlite3
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -264,6 +265,63 @@ def _structured_call(
     raise ScreenerGenerationError(f"model never produced a valid {schema.__name__}: {problems}")
 
 
+@dataclass(frozen=True)
+class GradeOutcome:
+    grade: Grade
+    clean_answer: str  # the answer as the grader saw it, after PII redaction
+    llm_calls: int
+    dropped_citations: int
+    pii_status: str
+
+
+def grade_answer(
+    chat: Any,
+    question: Question,
+    retrieved: list[RetrievedChunk],
+    answer: str,
+    *,
+    topic: str,
+    style: str,
+    difficulty: str | None = None,
+    max_retries: int = 2,
+) -> GradeOutcome:
+    """Grade one answer to one question against its rubric and documents: the screener's
+    grade step without the session around it. Calling it again with the same arguments is a
+    test-retest of the grader; changing only `difficulty` or `style` shows how much the
+    grading rule moves the score for an identical answer.
+
+    The answer goes through PII redaction before it reaches the prompt. After the retries,
+    citations that name an unknown chunk or misquote one are dropped and the rubric numbers
+    are tidied, exactly as in a live session.
+    """
+    # The candidate's typed answer goes through PII redaction before it ever reaches a
+    # grading prompt, the same as any other untrusted input.
+    redacted, pii_verdict = check_pii(answer, "input")
+    system = _grade_system_prompt(topic, style, question, _format_context(retrieved), difficulty)
+    human = f"Candidate's answer:\n\n{redacted}"
+    grade_obj, calls = _structured_call(
+        chat,
+        Grade,
+        [SystemMessage(system), HumanMessage(human)],
+        lambda g: [
+            *_invalid_grade_citations(g, retrieved),
+            *_invalid_rubric_numbers(g, len(question.rubric)),
+        ],
+        max_retries,
+    )
+    by_id = {r.chunk.id: r.chunk for r in retrieved}
+    kept = [
+        c
+        for c in grade_obj.citations
+        if c.chunk_id in by_id and quote_in_chunk(c.quote, by_id[c.chunk_id].text)
+    ]
+    dropped = len(grade_obj.citations) - len(kept)
+    if dropped:
+        grade_obj = grade_obj.model_copy(update={"citations": kept})
+    grade_obj = _tidy_grade(grade_obj, len(question.rubric), set(by_id))
+    return GradeOutcome(grade_obj, redacted, calls, dropped, pii_verdict.status)
+
+
 def _is_code(r: RetrievedChunk) -> bool:
     return r.chunk.line_start is not None and r.chunk.path.endswith(".py")
 
@@ -482,51 +540,29 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
 
     def grade(state: ScreenerState) -> dict:
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
-        question = Question.model_validate(state["question"])
-        # The candidate's typed answer goes through PII redaction before it ever reaches a
-        # grading prompt, the same as any other untrusted input.
-        redacted, pii_verdict = check_pii(state["raw_answer"], "input")
-        system = _grade_system_prompt(
-            state["topic"],
-            state["style"],
-            question,
-            _format_context(retrieved),
-            state.get("difficulty"),
-        )
-        human = f"Candidate's answer:\n\n{redacted}"
         with translate_errors(settings):
-            grade_obj, calls = _structured_call(
+            graded = grade_answer(
                 chat,
-                Grade,
-                [SystemMessage(system), HumanMessage(human)],
-                lambda g: [
-                    *_invalid_grade_citations(g, retrieved),
-                    *_invalid_rubric_numbers(g, len(question.rubric)),
-                ],
-                settings.output_retries,
+                Question.model_validate(state["question"]),
+                retrieved,
+                state["raw_answer"],
+                topic=state["topic"],
+                style=state["style"],
+                difficulty=state.get("difficulty"),
+                max_retries=settings.output_retries,
             )
-        # After the retries, drop citations that name an unknown chunk or misquote one.
-        by_id = {r.chunk.id: r.chunk for r in retrieved}
-        kept = [
-            c
-            for c in grade_obj.citations
-            if c.chunk_id in by_id and quote_in_chunk(c.quote, by_id[c.chunk_id].text)
-        ]
-        dropped = len(grade_obj.citations) - len(kept)
-        if dropped:
-            grade_obj = grade_obj.model_copy(update={"citations": kept})
-        grade_obj = _tidy_grade(grade_obj, len(question.rubric), set(by_id))
+        grade_obj = graded.grade
         log_event(
             log,
             "screener.grade",
             topic=state["topic"],
             score=grade_obj.score,
-            llm_calls=calls,
-            pii=pii_verdict.status,
-            dropped_citations=dropped,
+            llm_calls=graded.llm_calls,
+            pii=graded.pii_status,
+            dropped_citations=graded.dropped_citations,
         )
         return {
-            "clean_answer": redacted,
+            "clean_answer": graded.clean_answer,
             "grade": grade_obj.model_dump(),
             "pending_follow_up": bool(grade_obj.follow_up and grade_obj.follow_up.strip()),
         }

@@ -17,13 +17,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi import FastAPI, Form, HTTPException, Query, Request, Response
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import metering, services, tracing
+from .. import curriculum, metering, services, tracing
 from ..config import Settings, get_settings
 from ..engines.base import REGISTRY
 from ..errors import SessionNotFound, SlopError
@@ -33,6 +42,7 @@ from . import openai_compat as oai
 from .budget import OverBudget, SessionLedger
 from .jobs import FINAL, Job, JobManager, fix_command
 from .render import compare_analysis, highlight, inline_code, verdict_counts
+from .security import OriginCheck, allowed_hosts, safe_next
 
 log = get_logger("web")
 HERE = Path(__file__).parent
@@ -50,6 +60,7 @@ NAV = [
     ("compare", "/compare", "Compare"),
     ("screener", "/screener", "Screener"),
     ("progress", "/progress", "Progress"),
+    ("curriculum", "/curriculum", "Curriculum"),
     ("evals", "/evals", "Evals"),
     ("system", "/system", "System"),
 ]
@@ -75,6 +86,10 @@ class SessionIn(BaseModel):
 
 class AnswerIn(BaseModel):
     text: str = Field(min_length=1)
+
+
+class LabStatusIn(BaseModel):
+    status: str
 
 
 class ChatCompletionIn(BaseModel):
@@ -111,6 +126,9 @@ def create_app(
     app.state.settings = settings
     app.state.jobs = jobs
     app.state.ledger = ledger
+    # Last added runs first: unknown Host headers are refused before the origin is looked at.
+    app.add_middleware(OriginCheck)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(
@@ -119,6 +137,7 @@ def create_app(
         nav=NAV,
         highlight=highlight,
         verdict_counts=verdict_counts,
+        status_labels=curriculum.STATUS_LABELS,
     )
     templates.env.filters["pct"] = lambda v: "-" if v is None else f"{v * 100:.0f}%"
     templates.env.filters["num"] = _num
@@ -163,6 +182,14 @@ def create_app(
             error=exc.message,
             fix=fix_command(exc),
             status_code=status,
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        if request.url.path.startswith("/api/") or request.method != "GET":
+            return await http_exception_handler(request, exc)
+        return page(
+            request, "error.html", "", status_code=exc.status_code, error=exc.detail, fix=None
         )
 
     @app.exception_handler(Exception)
@@ -285,13 +312,76 @@ def create_app(
         overview = services.progress_overview(settings)
         return page(request, "progress.html", "progress", o=overview)
 
+    # -- curriculum and docs --------------------------------------------------------------------
+
+    def lab_or_404(number: int) -> curriculum.Lab:
+        lab = curriculum.load(settings).lab(number)
+        if lab is None:
+            raise HTTPException(404, f"no lab {number:02d}")
+        return lab
+
+    @app.get("/curriculum", response_class=HTMLResponse)
+    async def curriculum_page(request: Request):
+        return page(request, "curriculum.html", "curriculum", c=curriculum.load(settings))
+
+    @app.post("/curriculum/labs/{number}/status")
+    async def curriculum_set_status(
+        request: Request,
+        number: int,
+        status: Annotated[str, Form()],
+        next_url: Annotated[str, Form(alias="next")] = "",
+    ):
+        lab_or_404(number)
+        if status not in curriculum.STATUSES:
+            raise HTTPException(422, f"unknown status {status!r}")
+        curriculum.set_status(settings.progress_db, number, status)
+        if request.headers.get("hx-request"):
+            return HTMLResponse(render("_curriculum.html", c=curriculum.load(settings)))
+        return RedirectResponse(safe_next(next_url, f"/curriculum#lab-{number:02d}"), 303)
+
+    def doc_page(request: Request, base: Path, rel: str, url: str):
+        from .docs import IMAGE_TYPES, render_markdown, resolve
+
+        path = resolve(base, rel)
+        if path is None:
+            raise HTTPException(404, f"no document at {url}")
+        if path.suffix.lower() in IMAGE_TYPES:
+            return FileResponse(path, media_type=IMAGE_TYPES[path.suffix.lower()])
+        if path.suffix.lower() != ".md":
+            raise HTTPException(404, f"no document at {url}")
+        lab = None
+        if rel.startswith("labs/") and rel.count("/") == 1:
+            m = curriculum.lab_files(base)
+            number = next((n for n, p in m.items() if p.name == path.name), None)
+            lab = curriculum.load(settings, base).lab(number) if number is not None else None
+        return page(
+            request,
+            "doc.html",
+            "curriculum",
+            title=curriculum.doc_title(path),
+            html=render_markdown(path.read_text(encoding="utf-8")),
+            source=url,
+            lab=lab,
+        )
+
+    @app.get("/docs/{rel:path}", response_class=HTMLResponse)
+    async def docs_page(request: Request, rel: str):
+        return doc_page(request, curriculum.require_docs_dir(), rel, f"docs/{rel}")
+
+    @app.get("/README.md", response_class=HTMLResponse)
+    async def readme_page(request: Request):
+        docs = curriculum.require_docs_dir()
+        return doc_page(request, docs.parent, "README.md", "README.md")
+
     @app.get("/evals", response_class=HTMLResponse)
     async def evals_page(request: Request):
         return page(request, "evals.html", "evals", runs=services.list_eval_runs(settings))
 
     @app.get("/evals/diff", response_class=HTMLResponse)
     async def eval_diff_page(request: Request, run: Annotated[list[str] | None, Query()] = None):
-        runs = [r for r in (run or []) if r]
+        # Ticked boxes arrive in list order (newest first); diff the older run as A so "B minus
+        # A" reads as the change since then. Run names start with their timestamp.
+        runs = sorted(r for r in (run or []) if r)
         if len(runs) != 2:
             return page(
                 request,
@@ -594,6 +684,18 @@ def create_app(
     @app.get("/api/progress")
     async def api_progress():
         return services.progress_overview(settings)
+
+    @app.get("/api/curriculum")
+    async def api_curriculum():
+        return curriculum.load(settings).to_dict()
+
+    @app.put("/api/curriculum/labs/{number}")
+    async def api_lab_status(number: int, body: LabStatusIn):
+        lab_or_404(number)
+        if body.status not in curriculum.STATUSES:
+            raise HTTPException(422, f"status must be one of {', '.join(curriculum.STATUSES)}")
+        curriculum.set_status(settings.progress_db, number, body.status)
+        return curriculum.lab_dict(lab_or_404(number))
 
     @app.get("/api/evals")
     async def api_evals():

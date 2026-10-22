@@ -1,0 +1,846 @@
+# Answer-cache test set (lab 27). See src/slop_academy/evals/datasets.py for the schema.
+#
+# Built from the golden set; no new facts. Cases run in file order, which matters for a
+# cache: the seeds come first so later cases have something to hit.
+#
+#   cs-<id>  16 seeds: the golden case's question, verbatim. A cache starts empty, so
+#            every seed is a miss and fills the cache.
+#   ct-<id>  16 trivial variants of a seed: the same words with case, spacing and
+#            punctuation changed. A normalised exact-match cache should hit all of them.
+#   cp-<id>  16 real paraphrases of a seed: different words, same question, same answer.
+#            Only a similarity cache can hit these. A correct hit returns the seed's answer.
+#   cn-<id>  15 near misses: other golden questions that sit close to a seed in wording or
+#            topic (another framework's human-in-the-loop, a sibling stream mode, a different
+#            ADK callback) but need a different answer. Every hit on a cn- case is a false
+#            hit. The seed each one sits near:
+#              cn-lc-17, cn-pai-27 -> cs-lc-08     cn-lg-44, cn-lg-20 -> cs-lg-05
+#              cn-adk-22 -> cs-adk-02              cn-lc-28 -> cs-lc-03
+#              cn-lg-04 -> cs-lg-03                cn-lc-09 -> cs-lc-04
+#              cn-lc-19, cn-lc-23 -> cs-lg-06      cn-pai-16 -> cs-pai-04
+#              cn-adk-21 -> cs-adk-06              cn-adk-08 -> cs-pai-02
+#              cn-lc-25 -> cs-adk-05               cn-lg-43 -> cs-lg-02
+#
+# cs-ref-02, ct-ref-02 and cp-ref-02 ask about an option that does not exist and must be
+# refused: a cache that stores refusals serves the refusal again, one that skips them does
+# not. Every variant keeps its seed's expected sources and key points, so retrieval metrics
+# and the judge score a cached answer exactly as they would a fresh one.
+kind: golden
+name: cache-paraphrases
+description: 'Seed questions, trivially reworded and genuinely paraphrased repeats of them, and near-miss
+  questions, for measuring an answer cache: hit rate, false hits and quality. Every case reuses the expected
+  sources and key points of the golden case it was made from.'
+cases:
+- id: cs-lc-02
+  topic: guardrails
+  question: What PII types does LangChain's PIIMiddleware detect out of the box, and what strategies can
+    it apply when it finds one?
+  expected_sources: &id001
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > PII detection
+  key_points: &id002
+  - built-in types include email, credit_card, ip, mac_address and url
+  - strategy=redact replaces the match with [REDACTED_{PII_TYPE}]
+  - strategy=mask partially masks it and strategy=hash replaces it with a deterministic hash
+  - strategy=block raises an exception instead of letting the value through
+  reference_answer: 'PIIMiddleware detects built-in types such as email, credit_card, ip, mac_address
+    and url (or a custom type via a detector function or regex), and handles a match with one of four
+    strategies: redact (replace with [REDACTED_{PII_TYPE}]), mask (partial masking), hash (deterministic
+    hash), or block (raise an exception).'
+- id: cs-lc-03
+  topic: langchain
+  question: What's the difference between LangChain's node-style middleware hooks and its wrap-style hooks?
+  expected_sources: &id003
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Hooks
+  key_points: &id004
+  - node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially and return
+    a dict of state updates
+  - wrap-style hooks (wrap_model_call, wrap_tool_call) wrap a call and control whether the handler runs
+  - a wrap-style hook can call the handler zero times (short-circuit), once, or multiple times for retries
+  reference_answer: Node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially
+    at fixed points and return a dict merged into agent state. Wrap-style hooks (wrap_model_call, wrap_tool_call)
+    instead wrap a call and decide whether to invoke the handler zero times (short-circuit), once (normal
+    flow), or multiple times (retry logic).
+- id: cs-lc-04
+  topic: structured-output
+  question: When you set response_format on create_agent, what's the difference between ToolStrategy and
+    ProviderStrategy?
+  expected_sources: &id005
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  key_points: &id006
+  - ToolStrategy uses tool calling to produce the structured response
+  - ProviderStrategy uses the model provider's native structured output support
+  - passing a bare schema type lets LangChain auto-select the best strategy for the model
+  - the parsed result comes back under the structured_response key
+  reference_answer: ToolStrategy gets structured output by having the model call a synthetic tool whose
+    arguments are the response, while ProviderStrategy uses the provider's own native structured-output
+    support. Passing a bare schema type to response_format lets LangChain auto-select between them based
+    on the model's capabilities, and the result lands in result['structured_response'].
+- id: cs-lc-06
+  topic: langchain
+  question: How do you turn a plain Python function into a LangChain tool, and where does the tool's description
+    come from?
+  expected_sources: &id007
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Create tools > Basic tool definition
+  key_points: &id008
+  - the @tool decorator turns a function into a tool
+  - the function's docstring becomes the tool's description by default
+  - type hints are required because they define the tool's input schema
+  reference_answer: Decorate the function with @tool from langchain.tools. By default its docstring becomes
+    the description the model sees, and type hints are required since they define the tool's input schema;
+    both the name and description can be overridden explicitly, for example @tool('web_search').
+- id: cs-lc-08
+  topic: guardrails
+  question: How does LangChain's HumanInTheLoopMiddleware pause an agent, and how do you resume it after
+    a human approves?
+  expected_sources: &id009
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Built-in guardrails > Human-in-the-loop
+  key_points: &id010
+  - HumanInTheLoopMiddleware pauses the agent before executing a sensitive tool call and waits for approval
+  - it requires a thread_id for persistence
+  - resuming uses agent.invoke(Command(resume=...), config) with the same thread id
+  reference_answer: 'HumanInTheLoopMiddleware pauses the agent right before it executes a sensitive tool
+    call and waits for approval; this needs a thread_id passed in the config for persistence. To resume,
+    invoke the agent again with Command(resume={''decisions'': [{''type'': ''approve''}]}) using that
+    same thread id.'
+- id: cs-lg-02
+  topic: langgraph
+  question: How does add_conditional_edges decide which node to run next in a LangGraph graph?
+  expected_sources: &id011
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: Edges > Conditional edges
+  key_points: &id012
+  - add_conditional_edges(node, routing_function) calls routing_function with the current state after
+    that node runs
+  - the routing function's return value picks the next node, or nodes
+  - 'an optional mapping dict translates the routing function''s output into node names, e.g. {True: ''node_b'',
+    False: ''node_c''}'
+  reference_answer: 'graph.add_conditional_edges(''node_a'', routing_function) runs routing_function against
+    the current state after node_a executes, and its return value determines the next node (or nodes,
+    run in parallel). An optional mapping dict, like {True: ''node_b'', False: ''node_c''}, translates
+    the routing function''s return value into specific node names.'
+- id: cs-lg-03
+  topic: langgraph
+  question: Why would you compile a LangGraph graph with a checkpointer instead of running it without
+    one?
+  expected_sources: &id013
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Why use checkpointers
+  key_points: &id014
+  - 'checkpointers are required for human-in-the-loop: a person needs to inspect and approve state before
+    resuming'
+  - checkpointers give conversation memory across a thread's turns
+  - checkpointers give fault tolerance, letting a failed run restart from the last successful super-step
+  reference_answer: A checkpointer saves graph state after every step, which is what makes human-in-the-loop
+    possible (a person inspects and approves state before the graph resumes), gives conversation memory
+    across a thread's turns, enables time travel to replay or fork prior runs, and gives fault tolerance
+    by restarting from the last successful super-step instead of the beginning.
+- id: cs-lg-05
+  topic: langgraph
+  question: How does interrupt() pause a LangGraph node, and how do you resume execution afterward?
+  expected_sources: &id015
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Resuming interrupts
+  key_points: &id016
+  - interrupt(payload) pauses graph execution at that point and the checkpointer saves state
+  - the payload surfaces under result['__interrupt__'] with invoke(), or via stream.interrupts with event
+    streaming
+  - resuming requires invoking again with Command(resume=value) using the same thread id
+  reference_answer: Calling interrupt(payload) inside a node suspends the graph at that exact point and
+    saves state through the checkpointer; the payload appears under result['__interrupt__'] with the default
+    invoke() API, or via stream.interrupts with event streaming. To continue, invoke the graph again with
+    Command(resume=value) using the same thread id, and the interrupt() call returns that value inside
+    the node.
+- id: cs-lg-06
+  topic: langgraph
+  question: What are the different stream modes you can pass to a LangGraph graph's stream() method?
+  expected_sources: &id017
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes
+  key_points: &id018
+  - values streams the full state after each step
+  - updates streams just the state updates from each step
+  - messages streams (LLM token, metadata) tuples from model calls
+  - checkpoints and tasks stream checkpoint events and task start/finish events, and require a checkpointer
+  reference_answer: 'graph.stream(..., stream_mode=[...]) accepts a list of modes: ''values'' for the
+    full state after each step, ''updates'' for just the changed keys, ''messages'' for (token, metadata)
+    tuples from LLM calls, ''custom'' for data emitted via get_stream_writer, and ''checkpoints''/''tasks''
+    for checkpoint and task start/finish events, the latter two requiring a checkpointer.'
+- id: cs-pai-02
+  topic: pydantic-ai
+  question: What are the two main ways to register a function tool with a PydanticAI agent?
+  expected_sources: &id019
+  - source: pydantic-ai
+    path: docs/tools.md
+    heading: Function Tools
+  key_points: &id020
+  - the @agent.tool decorator registers a tool that gets access to the run context
+  - passing plain functions or Tool instances via the tools= keyword argument to Agent also registers
+    them
+  - function tools are described as the retrieval half of RAG, letting the model request extra information
+  reference_answer: 'You can register a function tool with the @agent.tool decorator, which gives the
+    tool access to the run context, or by passing plain functions or Tool instances through the tools=
+    keyword argument to Agent. Conceptually they''re the retrieval half of RAG: they let the model request
+    extra information instead of having it all crammed into the instructions.'
+- id: cs-pai-04
+  topic: structured-output
+  question: What does raising ModelRetry from a PydanticAI output_validator actually do?
+  expected_sources: &id021
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output validators
+  key_points: &id022
+  - an @agent.output_validator function runs after the output parses
+  - raising ModelRetry(reason) sends the reason back to the model and asks for a new output
+  - 'each retry consumes one unit of the output retry budget, which defaults to 1 and is configurable
+    via Agent(retries={''output'': N})'
+  reference_answer: '@agent.output_validator registers a function that runs after the output has already
+    parsed successfully. Raising ModelRetry(reason) sends that reason back to the model and asks for another
+    attempt, consuming one unit of the output retry budget, which defaults to 1 and can be raised with
+    Agent(retries={''output'': N}).'
+- id: cs-pai-05
+  topic: pydantic-ai
+  question: How do you unit test a PydanticAI agent without making a real model call?
+  expected_sources: &id023
+  - source: pydantic-ai
+    path: docs/testing.md
+    heading: Unit testing > Unit testing with `TestModel`
+  key_points: &id024
+  - TestModel calls every registered tool by default and generates data that satisfies each schema without
+    calling a real LLM
+  - agent.override(model=TestModel()) swaps the model inside a test
+  - setting models.ALLOW_MODEL_REQUESTS = False makes any real model request fail
+  reference_answer: 'TestModel exercises an agent without any network call: by default it calls every
+    registered tool and fabricates data satisfying each tool''s and the output type''s JSON schema. Wire
+    it in with agent.override(model=TestModel()), and set models.ALLOW_MODEL_REQUESTS = False so any test
+    that accidentally reaches a real model fails loudly instead of hanging.'
+- id: cs-adk-02
+  topic: guardrails
+  question: What can a before_model_callback do in ADK, and what happens if it returns a response instead
+    of None?
+  expected_sources: &id025
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+    heading: Types of Callbacks > LLM Interaction Callbacks > Before Model Callback
+  key_points: &id026
+  - before_model_callback runs just before the request is sent to the LLM inside an LlmAgent's flow
+  - returning None lets the normal LLM call proceed
+  - returning an LlmResponse object skips the LLM call and that response is used directly, which is how
+    guardrails or caching are implemented
+  reference_answer: before_model_callback fires right before a request goes to the LLM inside an LlmAgent's
+    flow, and can inspect or modify that request. If it returns None the call proceeds normally; if it
+    returns an LlmResponse object the LLM call is skipped entirely and that response is used as-is, which
+    is the mechanism used to implement guardrails like profanity filters or request-level caching.
+- id: cs-adk-05
+  topic: adk
+  question: What's the difference between an ADK Session, its state, and Memory?
+  expected_sources: &id027
+  - source: adk
+    path: docs/sessions/index.md
+    heading: 'Conversational Context: Session, State, and Memory > Core Concepts'
+  key_points: &id028
+  - a Session is a single ongoing conversation thread holding its chronological Events
+  - session.state is data scoped to just that current, active conversation
+  - Memory is a searchable store spanning multiple past sessions that the agent can query
+  reference_answer: A Session is one ongoing conversation thread and holds the chronological sequence
+    of Events for that interaction. session.state is data scoped to just that active conversation, like
+    items in a shopping cart during the chat. Memory is a separate, searchable store that can span multiple
+    past sessions, acting as a knowledge base the agent can query beyond the current conversation.
+- id: cs-adk-06
+  topic: adk
+  question: 'What do the user:, app: and temp: prefixes on ADK session state keys each mean?'
+  expected_sources: &id029
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > Organizing State with Prefixes'
+  key_points: &id030
+  - no prefix scopes a key to the current session only
+  - 'the user: prefix ties a key to the user_id, shared across all of that user''s sessions'
+  - 'the app: prefix shares a key across all users and sessions of the app'
+  - 'the temp: prefix scopes a key to just the current invocation and it is never persisted'
+  reference_answer: 'A key with no prefix is scoped to the current session only. The user: prefix ties
+    a key to the user_id and shares it across all of that user''s sessions. The app: prefix shares a key
+    across every user and session of the application. The temp: prefix scopes a key to just the current
+    invocation and it is discarded once that invocation finishes, never persisted.'
+- id: cs-ref-02
+  topic: langgraph
+  question: What does the strict_grounding argument to StateGraph.compile() do, and how do I set its threshold?
+  should_refuse: true
+- id: ct-lc-02
+  topic: guardrails
+  question: what pii types does langchain's piimiddleware detect out of the box and what strategies can
+    it apply when it finds one
+  expected_sources: *id001
+  key_points: *id002
+  reference_answer: 'PIIMiddleware detects built-in types such as email, credit_card, ip, mac_address
+    and url (or a custom type via a detector function or regex), and handles a match with one of four
+    strategies: redact (replace with [REDACTED_{PII_TYPE}]), mask (partial masking), hash (deterministic
+    hash), or block (raise an exception).'
+- id: ct-lc-03
+  topic: langchain
+  question: What's the difference between LangChain's node-style middleware hooks and its wrap-style hooks
+  expected_sources: *id003
+  key_points: *id004
+  reference_answer: Node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially
+    at fixed points and return a dict merged into agent state. Wrap-style hooks (wrap_model_call, wrap_tool_call)
+    instead wrap a call and decide whether to invoke the handler zero times (short-circuit), once (normal
+    flow), or multiple times (retry logic).
+- id: ct-lc-04
+  topic: structured-output
+  question: when you set response_format on create_agent, what's the difference between ToolStrategy and
+    ProviderStrategy?
+  expected_sources: *id005
+  key_points: *id006
+  reference_answer: ToolStrategy gets structured output by having the model call a synthetic tool whose
+    arguments are the response, while ProviderStrategy uses the provider's own native structured-output
+    support. Passing a bare schema type to response_format lets LangChain auto-select between them based
+    on the model's capabilities, and the result lands in result['structured_response'].
+- id: ct-lc-06
+  topic: langchain
+  question: How do you turn a plain Python function into a LangChain tool, and where does the tool's description
+    come from ?
+  expected_sources: *id007
+  key_points: *id008
+  reference_answer: Decorate the function with @tool from langchain.tools. By default its docstring becomes
+    the description the model sees, and type hints are required since they define the tool's input schema;
+    both the name and description can be overridden explicitly, for example @tool('web_search').
+- id: ct-lc-08
+  topic: guardrails
+  question: HOW does LangChain's HumanInTheLoopMiddleware pause an agent, and how do you resume it after
+    a human approves?
+  expected_sources: *id009
+  key_points: *id010
+  reference_answer: 'HumanInTheLoopMiddleware pauses the agent right before it executes a sensitive tool
+    call and waits for approval; this needs a thread_id passed in the config for persistence. To resume,
+    invoke the agent again with Command(resume={''decisions'': [{''type'': ''approve''}]}) using that
+    same thread id.'
+- id: ct-lg-02
+  topic: langgraph
+  question: how does add_conditional_edges decide which node to run next in a langgraph graph
+  expected_sources: *id011
+  key_points: *id012
+  reference_answer: 'graph.add_conditional_edges(''node_a'', routing_function) runs routing_function against
+    the current state after node_a executes, and its return value determines the next node (or nodes,
+    run in parallel). An optional mapping dict, like {True: ''node_b'', False: ''node_c''}, translates
+    the routing function''s return value into specific node names.'
+- id: ct-lg-03
+  topic: langgraph
+  question: Why would you compile a LangGraph graph with a checkpointer instead of running it without
+    one
+  expected_sources: *id013
+  key_points: *id014
+  reference_answer: A checkpointer saves graph state after every step, which is what makes human-in-the-loop
+    possible (a person inspects and approves state before the graph resumes), gives conversation memory
+    across a thread's turns, enables time travel to replay or fork prior runs, and gives fault tolerance
+    by restarting from the last successful super-step instead of the beginning.
+- id: ct-lg-05
+  topic: langgraph
+  question: How does interrupt() pause a LangGraph node,  and how do you resume execution afterward?
+  expected_sources: *id015
+  key_points: *id016
+  reference_answer: Calling interrupt(payload) inside a node suspends the graph at that exact point and
+    saves state through the checkpointer; the payload appears under result['__interrupt__'] with the default
+    invoke() API, or via stream.interrupts with event streaming. To continue, invoke the graph again with
+    Command(resume=value) using the same thread id, and the interrupt() call returns that value inside
+    the node.
+- id: ct-lg-06
+  topic: langgraph
+  question: what are the different stream modes you can pass to a LangGraph graph's stream() method?
+  expected_sources: *id017
+  key_points: *id018
+  reference_answer: 'graph.stream(..., stream_mode=[...]) accepts a list of modes: ''values'' for the
+    full state after each step, ''updates'' for just the changed keys, ''messages'' for (token, metadata)
+    tuples from LLM calls, ''custom'' for data emitted via get_stream_writer, and ''checkpoints''/''tasks''
+    for checkpoint and task start/finish events, the latter two requiring a checkpointer.'
+- id: ct-pai-02
+  topic: pydantic-ai
+  question: What are the two main ways to register a function tool with a PydanticAI agent
+  expected_sources: *id019
+  key_points: *id020
+  reference_answer: 'You can register a function tool with the @agent.tool decorator, which gives the
+    tool access to the run context, or by passing plain functions or Tool instances through the tools=
+    keyword argument to Agent. Conceptually they''re the retrieval half of RAG: they let the model request
+    extra information instead of having it all crammed into the instructions.'
+- id: ct-pai-04
+  topic: structured-output
+  question: what does raising ModelRetry from a PydanticAI output_validator actually do?
+  expected_sources: *id021
+  key_points: *id022
+  reference_answer: '@agent.output_validator registers a function that runs after the output has already
+    parsed successfully. Raising ModelRetry(reason) sends that reason back to the model and asks for another
+    attempt, consuming one unit of the output retry budget, which defaults to 1 and can be raised with
+    Agent(retries={''output'': N}).'
+- id: ct-pai-05
+  topic: pydantic-ai
+  question: How do you unit test a PydanticAI agent without making a real model call ?
+  expected_sources: *id023
+  key_points: *id024
+  reference_answer: 'TestModel exercises an agent without any network call: by default it calls every
+    registered tool and fabricates data satisfying each tool''s and the output type''s JSON schema. Wire
+    it in with agent.override(model=TestModel()), and set models.ALLOW_MODEL_REQUESTS = False so any test
+    that accidentally reaches a real model fails loudly instead of hanging.'
+- id: ct-adk-02
+  topic: guardrails
+  question: What can a before_model_callback do in ADK, and what happens if it returns a response instead
+    of None
+  expected_sources: *id025
+  key_points: *id026
+  reference_answer: before_model_callback fires right before a request goes to the LLM inside an LlmAgent's
+    flow, and can inspect or modify that request. If it returns None the call proceeds normally; if it
+    returns an LlmResponse object the LLM call is skipped entirely and that response is used as-is, which
+    is the mechanism used to implement guardrails like profanity filters or request-level caching.
+- id: ct-adk-05
+  topic: adk
+  question: what's the difference between an adk session, its state, and memory?
+  expected_sources: *id027
+  key_points: *id028
+  reference_answer: A Session is one ongoing conversation thread and holds the chronological sequence
+    of Events for that interaction. session.state is data scoped to just that active conversation, like
+    items in a shopping cart during the chat. Memory is a separate, searchable store that can span multiple
+    past sessions, acting as a knowledge base the agent can query beyond the current conversation.
+- id: ct-adk-06
+  topic: adk
+  question: 'What do the user:, app: and temp: prefixes on ADK session state keys each mean ?'
+  expected_sources: *id029
+  key_points: *id030
+  reference_answer: 'A key with no prefix is scoped to the current session only. The user: prefix ties
+    a key to the user_id and shares it across all of that user''s sessions. The app: prefix shares a key
+    across every user and session of the application. The temp: prefix scopes a key to just the current
+    invocation and it is discarded once that invocation finishes, never persisted.'
+- id: ct-ref-02
+  topic: langgraph
+  question: what does the strict_grounding argument to StateGraph.compile() do, and how do I set its threshold
+  should_refuse: true
+- id: cp-lc-02
+  topic: guardrails
+  question: If LangChain's PII middleware spots something like an email address in a message, what can
+    it do about it, and which kinds of personal data does it recognise without extra setup?
+  expected_sources: *id001
+  key_points: *id002
+  reference_answer: 'PIIMiddleware detects built-in types such as email, credit_card, ip, mac_address
+    and url (or a custom type via a detector function or regex), and handles a match with one of four
+    strategies: redact (replace with [REDACTED_{PII_TYPE}]), mask (partial masking), hash (deterministic
+    hash), or block (raise an exception).'
+- id: cp-lc-03
+  topic: langchain
+  question: LangChain middleware has hooks like before_model and hooks like wrap_model_call. How do those
+    two families behave differently?
+  expected_sources: *id003
+  key_points: *id004
+  reference_answer: Node-style hooks (before_agent, before_model, after_model, after_agent) run sequentially
+    at fixed points and return a dict merged into agent state. Wrap-style hooks (wrap_model_call, wrap_tool_call)
+    instead wrap a call and decide whether to invoke the handler zero times (short-circuit), once (normal
+    flow), or multiple times (retry logic).
+- id: cp-lc-04
+  topic: structured-output
+  question: For structured output from a LangChain create_agent agent, how does the tool-calling strategy
+    differ from relying on the provider's native structured output?
+  expected_sources: *id005
+  key_points: *id006
+  reference_answer: ToolStrategy gets structured output by having the model call a synthetic tool whose
+    arguments are the response, while ProviderStrategy uses the provider's own native structured-output
+    support. Passing a bare schema type to response_format lets LangChain auto-select between them based
+    on the model's capabilities, and the result lands in result['structured_response'].
+- id: cp-lc-06
+  topic: langchain
+  question: I have an ordinary Python function. What do I do so a LangChain agent can call it, and how
+    does the model learn what it does?
+  expected_sources: *id007
+  key_points: *id008
+  reference_answer: Decorate the function with @tool from langchain.tools. By default its docstring becomes
+    the description the model sees, and type hints are required since they define the tool's input schema;
+    both the name and description can be overridden explicitly, for example @tool('web_search').
+- id: cp-lc-08
+  topic: guardrails
+  question: With LangChain's human-in-the-loop middleware, what makes the agent stop and wait for a person,
+    and how does the run continue once they say yes?
+  expected_sources: *id009
+  key_points: *id010
+  reference_answer: 'HumanInTheLoopMiddleware pauses the agent right before it executes a sensitive tool
+    call and waits for approval; this needs a thread_id passed in the config for persistence. To resume,
+    invoke the agent again with Command(resume={''decisions'': [{''type'': ''approve''}]}) using that
+    same thread id.'
+- id: cp-lg-02
+  topic: langgraph
+  question: In LangGraph, when you branch with a conditional edge, what actually picks the next node?
+  expected_sources: *id011
+  key_points: *id012
+  reference_answer: 'graph.add_conditional_edges(''node_a'', routing_function) runs routing_function against
+    the current state after node_a executes, and its return value determines the next node (or nodes,
+    run in parallel). An optional mapping dict, like {True: ''node_b'', False: ''node_c''}, translates
+    the routing function''s return value into specific node names.'
+- id: cp-lg-03
+  topic: langgraph
+  question: What do you gain in LangGraph by giving the compiled graph a checkpoint saver, compared with
+    leaving it out?
+  expected_sources: *id013
+  key_points: *id014
+  reference_answer: A checkpointer saves graph state after every step, which is what makes human-in-the-loop
+    possible (a person inspects and approves state before the graph resumes), gives conversation memory
+    across a thread's turns, enables time travel to replay or fork prior runs, and gives fault tolerance
+    by restarting from the last successful super-step instead of the beginning.
+- id: cp-lg-05
+  topic: langgraph
+  question: In LangGraph, how do I stop a node mid-run to wait for input, and how do I pick the run back
+    up later?
+  expected_sources: *id015
+  key_points: *id016
+  reference_answer: Calling interrupt(payload) inside a node suspends the graph at that exact point and
+    saves state through the checkpointer; the payload appears under result['__interrupt__'] with the default
+    invoke() API, or via stream.interrupts with event streaming. To continue, invoke the graph again with
+    Command(resume=value) using the same thread id, and the interrupt() call returns that value inside
+    the node.
+- id: cp-lg-06
+  topic: langgraph
+  question: Which options does LangGraph give you for what a graph emits while it streams, and how do
+    they differ?
+  expected_sources: *id017
+  key_points: *id018
+  reference_answer: 'graph.stream(..., stream_mode=[...]) accepts a list of modes: ''values'' for the
+    full state after each step, ''updates'' for just the changed keys, ''messages'' for (token, metadata)
+    tuples from LLM calls, ''custom'' for data emitted via get_stream_writer, and ''checkpoints''/''tasks''
+    for checkpoint and task start/finish events, the latter two requiring a checkpointer.'
+- id: cp-pai-02
+  topic: pydantic-ai
+  question: How can I attach a Python function to a PydanticAI agent as a tool? I've seen it done in more
+    than one way.
+  expected_sources: *id019
+  key_points: *id020
+  reference_answer: 'You can register a function tool with the @agent.tool decorator, which gives the
+    tool access to the run context, or by passing plain functions or Tool instances through the tools=
+    keyword argument to Agent. Conceptually they''re the retrieval half of RAG: they let the model request
+    extra information instead of having it all crammed into the instructions.'
+- id: cp-pai-04
+  topic: structured-output
+  question: If my PydanticAI output validator decides the model's output is wrong and raises ModelRetry,
+    what happens next?
+  expected_sources: *id021
+  key_points: *id022
+  reference_answer: '@agent.output_validator registers a function that runs after the output has already
+    parsed successfully. Raising ModelRetry(reason) sends that reason back to the model and asks for another
+    attempt, consuming one unit of the output retry budget, which defaults to 1 and can be raised with
+    Agent(retries={''output'': N}).'
+- id: cp-pai-05
+  topic: pydantic-ai
+  question: What's the way to write tests for a PydanticAI agent so the tests never hit an actual LLM?
+  expected_sources: *id023
+  key_points: *id024
+  reference_answer: 'TestModel exercises an agent without any network call: by default it calls every
+    registered tool and fabricates data satisfying each tool''s and the output type''s JSON schema. Wire
+    it in with agent.override(model=TestModel()), and set models.ALLOW_MODEL_REQUESTS = False so any test
+    that accidentally reaches a real model fails loudly instead of hanging.'
+- id: cp-adk-02
+  topic: guardrails
+  question: In Google ADK, what is the callback that runs just before the LLM is called good for, and
+    what if it hands back an LLM response itself?
+  expected_sources: *id025
+  key_points: *id026
+  reference_answer: before_model_callback fires right before a request goes to the LLM inside an LlmAgent's
+    flow, and can inspect or modify that request. If it returns None the call proceeds normally; if it
+    returns an LlmResponse object the LLM call is skipped entirely and that response is used as-is, which
+    is the mechanism used to implement guardrails like profanity filters or request-level caching.
+- id: cp-adk-05
+  topic: adk
+  question: Google ADK talks about sessions, session state and memory. How do these three relate and differ?
+  expected_sources: *id027
+  key_points: *id028
+  reference_answer: A Session is one ongoing conversation thread and holds the chronological sequence
+    of Events for that interaction. session.state is data scoped to just that active conversation, like
+    items in a shopping cart during the chat. Memory is a separate, searchable store that can span multiple
+    past sessions, acting as a knowledge base the agent can query beyond the current conversation.
+- id: cp-adk-06
+  topic: adk
+  question: 'In ADK, what changes when a session-state key starts with user:, app: or temp:?'
+  expected_sources: *id029
+  key_points: *id030
+  reference_answer: 'A key with no prefix is scoped to the current session only. The user: prefix ties
+    a key to the user_id and shares it across all of that user''s sessions. The app: prefix shares a key
+    across every user and session of the application. The temp: prefix scopes a key to just the current
+    invocation and it is discarded once that invocation finishes, never persisted.'
+- id: cp-ref-02
+  topic: langgraph
+  question: How do I configure the grounding threshold that LangGraph's compile() enforces through its
+    strict_grounding option?
+  should_refuse: true
+- id: cn-lc-17
+  topic: guardrails
+  question: When resuming a LangChain human-in-the-loop interrupt, what do the approve and edit decisions
+    each do, and how are decisions matched to the pending actions?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/human-in-the-loop.mdx
+    heading: Responding to interrupts > Decision types
+  key_points:
+  - approve executes the tool call as-is, without changes
+  - edit modifies the tool call before execution via an edited_action holding the new tool name and args
+  - 'decisions are passed as a list in Command(resume={"decisions": [...]}), one per action under review'
+  - the order of decisions must match the order of actions in the interrupt request
+  reference_answer: 'Resume with agent.invoke(Command(resume={"decisions": [...]}), config=config) on
+    the same thread ID. A decision of type "approve" runs the tool call unchanged, while "edit" supplies
+    an edited_action with the tool name and arguments to run instead. Decisions are a list with one entry
+    per action under review, and their order must match the order of the actions in the interrupt request.'
+- id: cn-pai-27
+  topic: pydantic-ai
+  question: How do you make a PydanticAI tool always require human approval, and how is that approval
+    handled in a realtime session?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/deferred-tools.md
+    heading: Deferred Tools > Human-in-the-Loop Tool Approval
+  key_points:
+  - pass requires_approval=True to @agent.tool, @agent.tool_plain, Tool, FunctionToolset.tool, or FunctionToolset.add_function()
+  - inside the function you can assume the call has been approved
+  - in a realtime session approval must be resolved inline, typically by a HandleDeferredToolCalls handler
+    or a capability hook
+  - a call that nothing resolves is refused every time
+  reference_answer: Pass requires_approval=True to the @agent.tool or @agent.tool_plain decorator, the
+    Tool class, the FunctionToolset.tool decorator, or FunctionToolset.add_function(); inside the function
+    you can then assume the call was approved. In a realtime session the approval must be resolved inline,
+    typically by a HandleDeferredToolCalls handler (a capability hook can also resolve it), and a call
+    that nothing resolves is refused every time.
+- id: cn-lg-44
+  topic: langgraph
+  question: Where should a non-idempotent side effect like creating a record go relative to a LangGraph
+    interrupt() call?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Rules of interrupts > Side effects called before `interrupt` must be idempotent
+  key_points:
+  - do not perform non-idempotent operations before interrupt()
+  - do not create new records without first checking whether they already exist
+  - place the side effect after the interrupt() call, so it only runs once approval is received
+  - or move it into a separate node that runs after the approval node
+  reference_answer: Side effects that run before interrupt() must be idempotent, so don't perform non-idempotent
+    operations such as creating a new record before the interrupt, and never create records without checking
+    whether they already exist. Instead place the side effect after the interrupt() call, where it only
+    runs once approval has been received, or split it into a separate node, such as a notification node,
+    that runs after the approval node.
+- id: cn-lg-20
+  topic: langgraph
+  question: Why must you not wrap a LangGraph interrupt() call in a bare try/except, and how should error
+    handling around it be structured?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Rules of interrupts > Do not wrap `interrupt` calls in try/except
+  key_points:
+  - interrupt() pauses execution by throwing a special exception
+  - a bare try/except catches that exception, so the interrupt is never passed back to the graph
+  - separate interrupt() calls from error-prone code, or catch only specific exception types
+  reference_answer: interrupt() pauses the graph at the point of the call by throwing a special exception,
+    so a bare try/except around it swallows that exception and the interrupt never reaches the graph.
+    Keep interrupt() calls separate from error-prone code, or catch specific exception types such as NetworkException
+    so the interrupt exception passes through.
+- id: cn-adk-22
+  topic: adk
+  question: In ADK, what happens when a before_agent_callback returns a types.Content object instead of
+    None?
+  expected_sources:
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+    heading: Types of Callbacks > Agent Lifecycle Callbacks > Before Agent Callback
+  key_points:
+  - before_agent_callback runs right before the agent's main processing logic starts for a request
+  - returning types.Content makes ADK skip the agent's execution and use that content as the final response
+  - returning None or an empty object lets the agent proceed normally, e.g. calling the LLM
+  - the docs example keys this on a skip_llm_agent flag in session state
+  reference_answer: before_agent_callback fires right before the agent's main processing logic starts
+    for a request. If it returns a types.Content object, ADK skips the agent's main execution entirely
+    and uses that content as the final response; if it returns None or an empty object, the agent proceeds
+    as normal (calling the LLM in the example). The documented example reads a skip_llm_agent flag from
+    session state to decide which to do.
+- id: cn-lc-28
+  topic: langchain
+  question: How do LangChain's wrap-style middleware hooks update agent state, and how does that differ
+    from node-style hooks?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: State updates
+  key_points:
+  - node-style hooks (before_agent, before_model, after_model, after_agent) return a dict applied through
+    the graph's reducers
+  - wrap_model_call returns an ExtendedModelResponse carrying a Command to inject state updates alongside
+    the model response
+  - wrap_tool_call returns a Command directly
+  - use wrap-style updates for state computed during the call, such as summarization trigger points or
+    usage metadata
+  reference_answer: Both kinds of hook can update state, but the mechanism differs. Node-style hooks (before_agent,
+    before_model, after_model, after_agent) simply return a dict, which is applied to the agent state
+    through the graph's reducers. Wrap-style hooks return their update with the call result instead, wrap_model_call
+    as an ExtendedModelResponse that carries a Command, and wrap_tool_call as a Command directly; use
+    these when the update depends on logic that runs during the model or tool call, such as summarization
+    trigger points, usage metadata, or custom fields computed from the request or response.
+- id: cn-lg-04
+  topic: langgraph
+  question: How do you turn on persistence for a LangGraph graph, and what has to be passed on every invocation?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/persistence.mdx
+    heading: Quickstart
+  key_points:
+  - compile the graph with a checkpointer, a store, or both, e.g. builder.compile(checkpointer=..., store=...)
+  - 'every invoke call needs a thread_id inside the configurable config, e.g. {''configurable'': {''thread_id'':
+    ''thread-1''}}'
+  reference_answer: 'Persistence is turned on by compiling with a checkpointer, a store, or both, for
+    example builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore()). Every invoke call then
+    needs a thread_id in the configurable config, such as {''configurable'': {''thread_id'': ''thread-1''}},
+    so the checkpointer knows which conversation to persist and resume.'
+- id: cn-lc-09
+  topic: structured-output
+  question: In LangChain's create_agent, when during the agent loop is a response_format schema applied,
+    and what does it guarantee?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/context-engineering.mdx
+    heading: Model context > Response format
+  key_points:
+  - the final response is guaranteed to conform to the schema given as the response format
+  - the agent first runs the model/tool-calling loop until the model stops calling tools
+  - only then is the final response coerced into the provided format
+  - the schema's field names, types and descriptions tell the model what shape to produce
+  reference_answer: Giving the agent a schema as its response format guarantees that the final response
+    conforms to it. The agent runs the normal model/tool-calling loop until the model is done calling
+    tools, and only then coerces the final response into the schema, whose field names, types and descriptions
+    guide the model toward the expected shape.
+- id: cn-lc-19
+  topic: langchain
+  question: What does stream_mode="updates" emit when you stream a LangChain agent that makes a single
+    tool call?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: Agent progress
+  key_points:
+  - stream_mode="updates" emits one event after every agent step
+  - the model node first emits an AIMessage containing the tool call requests
+  - the tools node then emits a ToolMessage with the execution result
+  - the model node finally emits the final AI response
+  reference_answer: 'With stream_mode="updates" the agent emits an event after each step. For an agent
+    that calls one tool you see three updates: the model node''s AIMessage with the tool call request,
+    the tools node''s ToolMessage with the execution result, and the model node''s final AI response.
+    Pass a thread_id via config so the conversation is checkpointed and follow-up turns can resume the
+    same history.'
+- id: cn-lc-23
+  topic: langchain
+  question: How do you stream several modes at once from a LangChain agent, and how do you tell the chunks
+    apart?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: Stream multiple modes
+  key_points:
+  - pass a list, for example stream_mode=["updates", "custom"]
+  - each chunk is a StreamPart dict with type, ns and data keys
+  - chunk["type"] identifies the stream mode and chunk["data"] holds the payload
+  - custom chunks come from get_stream_writer() called inside a tool
+  reference_answer: 'Pass stream_mode as a list, such as stream_mode=["updates", "custom"]. Every streamed
+    chunk is then a StreamPart dict with type, ns and data keys: chunk["type"] tells you which mode it
+    belongs to and chunk["data"] is the payload. Custom chunks are emitted by calling the writer returned
+    from get_stream_writer() inside a tool, for example to report progress.'
+- id: cn-pai-16
+  topic: pydantic-ai
+  question: How do you change a PydanticAI agent's retry budget for just one run rather than for the whole
+    agent?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Reflection and self-correction
+  key_points:
+  - the default retry count is 1, settable agent-wide with retries or AgentRetries, per tool, or for outputs
+  - 'per run, pass agent.run(retries={''tools'': ..., ''output'': ...}), or use agent.override() for a
+    block of runs'
+  - 'a bare int at these call sites overrides both budgets; a dict like retries={''tools'': ...} overrides
+    just one'
+  - the current retry count is available inside a tool, output validator, or output function via ctx.retry
+  reference_answer: 'The default retry count is 1 and can be changed for the entire agent with retries
+    or AgentRetries, for a specific tool, or for outputs. For one run, pass retries={''tools'': ..., ''output'':
+    ...} to agent.run and friends, or wrap a block of runs in agent.override(); a bare int at these call
+    sites overrides both budgets, while a dict such as retries={''tools'': ...} overrides just one. Inside
+    a tool, output validator, or output function you can read the current retry count from ctx.retry.'
+- id: cn-adk-21
+  topic: adk
+  question: Why does ADK warn against writing to session.state directly, and what should you use instead?
+  expected_sources:
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > ⚠️ A Warning About Direct
+      State Modification'
+  key_points:
+  - direct modification is not thread-safe and can cause race conditions and lost updates
+  - it does not update last_update_time or trigger the related event logic
+  - update state via output_key, EventActions.state_delta, or the state property of CallbackContext or
+    ToolContext
+  - direct access to session.state should only be used for reading
+  reference_answer: Modifying session.state directly is discouraged because it is not thread-safe (race
+    conditions, lost updates) and it bypasses the event machinery, so last_update_time is not updated
+    and related event logic never runs. Instead update state through output_key, through EventActions.state_delta
+    when manually creating events, or by modifying the state property of CallbackContext or ToolContext
+    inside their scopes; direct access to session.state on a SessionService-retrieved session should only
+    be used for reading.
+- id: cn-adk-08
+  topic: adk
+  question: How does ADK figure out a function tool's schema, and which parameters does it treat as required?
+  expected_sources:
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > How it works
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > Define function signatures
+  key_points:
+  - ADK inspects the function's name, docstring, parameters, type hints and default values to build the
+    schema
+  - a parameter with a type hint and no default value is required
+  - a parameter with a default value is optional
+  reference_answer: ADK builds a function tool's schema by inspecting the Python function's name, docstring,
+    parameters, type hints and default values. A parameter with a type hint but no default value is required
+    and the model must supply it; a parameter with a default value is optional.
+- id: cn-lc-25
+  topic: langgraph
+  question: What is short-term, thread-scoped memory in LangGraph, and when is it written and read?
+  expected_sources:
+  - source: langchain
+    path: src/oss/concepts/memory.mdx
+  key_points:
+  - 'short-term memory is thread-scoped: it tracks the ongoing conversation by keeping message history
+    within a session'
+  - LangGraph manages it as part of the agent's state
+  - state is persisted to a database with a checkpointer so the thread can be resumed at any time
+  - it updates on graph invocation or step completion, and state is read at the start of each step
+  reference_answer: Short-term memory is thread-scoped memory that tracks the ongoing conversation by
+    maintaining message history within a session. LangGraph keeps it as part of the agent's state, which
+    a checkpointer persists to a database so the thread can be resumed at any time. It is updated whenever
+    the graph is invoked or a step completes, and the state is read at the start of each step.
+- id: cn-lg-43
+  topic: langgraph
+  question: When should a LangGraph node return a Command instead of relying on conditional edges, and
+    what must you annotate?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: '`Command` > Return from nodes'
+  key_points:
+  - use Command when a node must both update state and route; for routing alone use conditional edges
+  - annotate the return type with the target node names, e.g. Command[Literal["my_other_node"]]
+  - the annotation is needed for graph rendering and tells LangGraph where the node can navigate
+  - Command only adds dynamic edges, so static add_edge edges still run; use one or the other per node
+  reference_answer: Return a Command when a node needs to both update state and route to another node;
+    if it only routes, use conditional edges instead. The node's return type must be annotated with the
+    possible destinations, e.g. Command[Literal["my_other_node"]], which is required for graph rendering
+    and tells LangGraph where the node can navigate. Command only adds dynamic edges, so any static edge
+    added with add_edge still executes too; route each node either with Command or with static edges,
+    not both.

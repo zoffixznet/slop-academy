@@ -127,7 +127,10 @@ accepts an optional `reranker` and, when one is set, fetches `fetch_k` candidate
 sit in front of the search: a `SourceRouter` (`route(query)`) picks the sources to filter on
 when the caller did not name one, and a `QueryTransform` (`transform(query)`) turns the
 question into the queries actually run, several of them fused again with RRF. Neither is set
-by default; labs 23 and 24 fill them in. Every engine retrieves through this one `Retriever`,
+by default; labs 23 and 24 fill them in. One hook sits after it: an `Expander`
+(`expand(query, hits, k)`) returns one more ranked list, for example the chunks in a
+knowledge graph's neighbourhood of the hits, which is fused with the hybrid results by RRF
+(lab 28). Every engine retrieves through this one `Retriever`,
 so differences between engines in `slop compare` come from orchestration and guardrails, not
 from different data access.
 

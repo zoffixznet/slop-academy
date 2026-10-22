@@ -22,11 +22,14 @@ able to answer about it after reading the page and the code it points at.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
   it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
-  the job queue that keeps model work inside the VRAM budget, and why Compare runs
-  sequentially.
+  the job queue that keeps model work inside the VRAM budget, why Compare runs
+  sequentially, and how the app keeps other web pages out (Origin and Host checks).
 - [Tracing with OpenTelemetry](tracing.md): spans from every engine, the retriever and the
   guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
   and how to read a trace to see where time and tokens go.
+- [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
+  five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
+  tool calls, retries, guard verdicts, where the time went and what to change.
 - [Reading the source](reading-the-source/README.md): ordered reading lists into the
   installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and
   LiteLLM packages, with what to look for and questions to answer after reading.

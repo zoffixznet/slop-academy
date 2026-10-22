@@ -14,6 +14,12 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 [concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
 term.
 
+[curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
+and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
+in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and
+lists the eval runs you named after it: name a run `labNN-something`
+(`slop eval run -x lab07-first-try`) and it shows up under lab NN.
+
 1. [Tune chunking and measure retrieval recall](01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](02-cross-encoder-reranker.md)
 3. [Swap the vector store to pgvector](03-pgvector-store.md)
@@ -44,3 +50,7 @@ term.
 24. [Metadata-filtered retrieval and source routing](24-metadata-filters-and-source-routing.md)
 25. [Long context versus RAG inside an 8K window](25-long-context-versus-rag.md)
 26. [Tool-calling reliability across models](26-tool-calling-reliability.md)
+27. [Semantic caching in front of generation](27-semantic-caching.md)
+28. [GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](28-graphrag-lite.md)
+29. [Screener grader consistency: test-retest, difficulty and style](29-screener-grader-consistency.md)
+30. [Judge robustness: answers that try to game the grader](30-judge-robustness.md)

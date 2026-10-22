@@ -103,3 +103,7 @@ Automate the first half: a script that runs `uv lock --upgrade` into a scratch l
 lists the pins that would change and the constraint that blocked each one that would not,
 and opens the changelog pages for the movers, so the monthly refresh starts from a diff
 instead of a blank terminal. Then try `requires-python = ">=3.13"`.
+
+---
+
+Solution notes: [solutions/20-dependency-refresh.md](solutions/20-dependency-refresh.md). Open them only after attempting the lab.

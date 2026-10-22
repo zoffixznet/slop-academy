@@ -55,6 +55,8 @@ def _isolated_env(request, tmp_path, monkeypatch):
     monkeypatch.setenv("SLOP_HOME", str(tmp_path))
     monkeypatch.setenv("SLOP_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SLOP_CORPUS_MANIFEST", str(FIXTURE_MANIFEST))
+    # FastAPI's TestClient sends `Host: testserver`; the web app refuses unknown hosts.
+    monkeypatch.setenv("SLOP_WEB_ALLOWED_HOSTS", "testserver")
     monkeypatch.chdir(tmp_path)
     reset_settings_cache()
     try:

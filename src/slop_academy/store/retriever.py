@@ -1,10 +1,12 @@
 """Hybrid retrieval: dense + BM25-style sparse, fused with reciprocal rank fusion.
 
 Every engine retrieves through `Retriever.search`, so engine comparisons measure
-orchestration, not data access. Three optional hooks change what a search does without
+orchestration, not data access. Four optional hooks change what a search does without
 touching any engine: a `SourceRouter` picks which sources to search, a `QueryTransform`
-turns the question into one or more search queries (fused with RRF), and a `Reranker`
-reorders each query's candidates. None is set by default.
+turns the question into one or more search queries (fused with RRF), a `Reranker`
+reorders each query's candidates, and an `Expander` contributes one more ranked list (a
+graph neighbourhood, a second index) that is fused with the hybrid results. None is set by
+default.
 """
 
 from __future__ import annotations
@@ -55,6 +57,16 @@ class SourceRouter(Protocol):
     def route(self, query: str) -> list[str] | None: ...
 
 
+class Expander(Protocol):
+    """Extension point: one more ranked list of chunks for a query, fused with the hybrid
+    results by RRF. It sees the hybrid hits, so it can start from them (the entities their
+    chunks mention, their neighbours in a graph) as well as from the query. Return an empty
+    list to leave the hits as they are. Chunks it adds without a dense score keep None, so
+    they never lift the refusal floor on their own."""
+
+    def expand(self, query: str, hits: list[RetrievedChunk], k: int) -> list[RetrievedChunk]: ...
+
+
 Sources = str | list[str] | None
 
 
@@ -96,6 +108,7 @@ class Retriever:
         reranker: Reranker | None = None,
         query_transform: QueryTransform | None = None,
         router: SourceRouter | None = None,
+        expander: Expander | None = None,
     ) -> None:
         self.store = store
         self.dense = dense
@@ -105,6 +118,7 @@ class Retriever:
         self.reranker = reranker
         self.query_transform = query_transform
         self.router = router
+        self.expander = expander
         self._checked = False
         self._dim_checked = False
 
@@ -130,8 +144,12 @@ class Retriever:
                 hits = self._search(queries[0], k, source)
             else:
                 hits = fuse_results([self._search(q, k, source) for q in queries], k)
+            extra = self.expander.expand(query, hits, k) if self.expander is not None else []
+            if extra:
+                hits = fuse_results([hits, extra], k)
             tracing.set_attributes(
                 span,
+                expanded=len(extra),
                 hits=len(hits),
                 chunk_ids=[h.chunk.id for h in hits],
                 top_dense=max((h.dense_score or 0.0 for h in hits), default=0.0),

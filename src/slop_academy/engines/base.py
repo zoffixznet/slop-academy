@@ -5,9 +5,10 @@ from __future__ import annotations
 import functools
 import importlib
 import importlib.util
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .. import tracing
 from ..errors import ConfigError
@@ -24,6 +25,22 @@ REGISTRY: dict[str, str] = {
     "adk": "slop_academy.engines.adk.engine:ADKEngine",
     "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
 }
+
+
+class AnswerCache(Protocol):
+    """Extension point: a cache in front of generation (exact match, embedding similarity).
+
+    When the runtime has one (`Runtime.answer_cache`), every engine's `answer()` (and a
+    `stream()` it overrides) asks it first. A hit is returned without running the engine,
+    marked `cache_hit` with fresh usage (no model calls, the lookup's own latency) and the new
+    question; a miss runs the engine and hands the result to `store()`. What to keep
+    (refusals? blocked inputs?) and how keys are built (which engine, which model, which
+    settings) is the cache's decision.
+    """
+
+    def lookup(self, engine: str, question: str) -> EngineResult | None: ...
+
+    def store(self, engine: str, question: str, result: EngineResult) -> None: ...
 
 
 class Engine(ABC):
@@ -43,12 +60,13 @@ class Engine(ABC):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # Every engine's answer(), and a stream() it overrides, runs inside one `engine.answer`
-        # span, so traces carry the engine, model, case id and outcome without each engine
-        # knowing about tracing.
+        # span behind the answer cache, so traces carry the engine, model, case id and outcome
+        # and a cache serves both paths, without each engine knowing about either.
         if "answer" in cls.__dict__:
-            cls.answer = _traced(cls.__dict__["answer"])  # type: ignore[method-assign]
+            cls.answer = _traced(_cached(cls.__dict__["answer"]))  # type: ignore[method-assign]
         if "stream" in cls.__dict__:
-            cls.stream = _traced_stream(cls.__dict__["stream"])  # type: ignore[method-assign]
+            stream = _cached_stream(cls.__dict__["stream"])
+            cls.stream = _traced_stream(stream)  # type: ignore[method-assign]
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...
@@ -86,11 +104,71 @@ def _record(span: Any, trace_id: str | None, result: EngineResult) -> None:
         retries=result.usage.retries,
         latency_s=result.usage.latency_s,
         citations=len(result.answer.citations) if result.answer else 0,
+        cache_hit=result.cache_hit,
         flagged=[f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"],
         steps=result.trace,
     )
     if trace_id and result.trace_id is None:
         result.trace_id = trace_id
+
+
+def _cache_hit(engine: Engine, question: str) -> EngineResult | None:
+    """The cached result for this question, dressed as a fresh run, or None on a miss."""
+    from ..schemas import Usage
+
+    started = time.perf_counter()
+    hit = engine.rt.answer_cache.lookup(engine.name, question)
+    if hit is None:
+        return None
+    return hit.model_copy(
+        deep=True,
+        update={
+            "question": question,
+            "cache_hit": True,
+            "usage": Usage(latency_s=round(time.perf_counter() - started, 4)),
+            "trace": ["cache_hit", *hit.trace],
+            "trace_id": None,
+        },
+    )
+
+
+def _cached(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+    @functools.wraps(answer)
+    def wrapper(self: Engine, question: str) -> EngineResult:
+        cache: AnswerCache | None = getattr(self.rt, "answer_cache", None)
+        if cache is None:
+            return answer(self, question)
+        hit = _cache_hit(self, question)
+        if hit is not None:
+            return hit
+        result = answer(self, question)
+        cache.store(self.name, question, result)
+        return result
+
+    return wrapper
+
+
+def _cached_stream(
+    stream: Callable[..., Iterator[tuple[str, Any]]],
+) -> Callable[..., Iterator[tuple[str, Any]]]:
+    """The cache in front of an overridden stream(): a hit is the result alone, no tokens."""
+
+    @functools.wraps(stream)
+    def wrapper(self: Engine, question: str) -> Iterator[tuple[str, Any]]:
+        cache: AnswerCache | None = getattr(self.rt, "answer_cache", None)
+        if cache is None:
+            yield from stream(self, question)
+            return
+        hit = _cache_hit(self, question)
+        if hit is not None:
+            yield "result", hit
+            return
+        for event, payload in stream(self, question):
+            if event == "result":
+                cache.store(self.name, question, payload)
+            yield event, payload
+
+    return wrapper
 
 
 def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:

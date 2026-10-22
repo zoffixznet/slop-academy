@@ -58,3 +58,7 @@ equivalent metrics) rather than as two disconnected reports.
 
 Run the comparison across two or three engines, not just one, and note whether the two
 frameworks agree on which engine performs best, not just on the absolute scores.
+
+---
+
+Solution notes: [solutions/11-ragas-or-deepeval.md](solutions/11-ragas-or-deepeval.md). Open them only after attempting the lab.

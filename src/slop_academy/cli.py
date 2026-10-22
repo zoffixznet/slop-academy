@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -399,6 +399,106 @@ def ask(
         raise typer.Exit(6)
 
 
+# --- explain ------------------------------------------------------------------------------
+
+
+def run_explain(spec: str, question: str | None, source: str):
+    from .explain import explain_code
+
+    vram_preflight()
+    return explain_code(settings(), spec, question, source)
+
+
+def render_explanation(exp, show_context: bool = False) -> None:
+    from rich.panel import Panel
+
+    from .text import tidy_fences
+
+    result = exp.result
+    color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
+        result.status
+    ]
+    body = tidy_fences(result.answer.answer) if result.answer else (result.error or "")
+    where = exp.target
+    if exp.symbol and exp.lines:
+        where += f" (L{exp.lines[0]}-L{exp.lines[1]})"
+    console.print(Panel(body, title=f"[{color}]{result.status}[/] {where}", title_align="left"))
+    if exp.stale:
+        console.print(
+            f"[yellow]note:[/] {exp.path} changed since the last ingest; related code comes "
+            f"from the index (`slop ingest -s {exp.source}` refreshes it)"
+        )
+    if exp.omitted:
+        console.print(f"[yellow]note:[/] too long to show whole; left out {', '.join(exp.omitted)}")
+    if exp.citations:
+        console.print("[bold]Sources[/]")
+        for i, c in enumerate(exp.citations, start=1):
+            role = f" [dim]({c.role})[/]" if c.role and c.role != "target" else ""
+            console.print(f" [{i}] [cyan]{c.locator}[/]{role}", highlight=False)
+            if c.quote:
+                console.print(f'     "{c.quote}"', markup=False, highlight=False)
+    for v in result.verdicts:
+        if v.status != "pass":
+            console.print(f"[yellow]guard[/] {v.stage}/{v.check}: {v.status} ({v.reason})")
+    if show_context:
+        console.print("[bold]Context[/]")
+        for entry in exp.context:
+            console.print(
+                f" [dim]{entry.role:<10}[/] [cyan]{entry.locator}[/] [dim]{entry.reason}[/]",
+                highlight=False,
+            )
+    u = result.usage
+    tokens = (
+        f", tokens in/out {u.input_tokens}/{u.output_tokens}" if u.input_tokens is not None else ""
+    )
+    console.print(
+        f"[dim]{len(exp.context)} excerpt(s), {u.llm_calls} LLM call(s), {u.retries} retries"
+        f"{tokens}, {u.latency_s:.1f}s[/]"
+    )
+
+
+@app.command(
+    epilog=examples(
+        "slop explain src/slop_academy/store/retriever.py:rrf_fuse",
+        "slop explain src/slop_academy/engines/chain.py:ChainEngine.answer "
+        '-q "When does it stop retrying?"',
+        "slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context",
+        "slop explain src/slop_academy/citations.py --json",
+    )
+)
+def explain(
+    target: Annotated[
+        str,
+        typer.Argument(
+            help="A file, path:symbol (Class.method for a method) or path:L10-L40.",
+        ),
+    ],
+    question: Annotated[
+        str | None,
+        typer.Option("--question", "-q", help="Ask something specific about the code."),
+    ] = None,
+    source: Annotated[
+        str, typer.Option("--source", "-s", help="Corpus source the file belongs to.")
+    ] = "repo",
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the explanation, context and result as JSON.")
+    ] = False,
+    show_context: Annotated[
+        bool, typer.Option("--context", help="List the excerpts the model saw, and why.")
+    ] = False,
+) -> None:
+    """Explain a piece of this repository's code, with path:Lx-Ly citations."""
+    if question is not None and not question.strip():
+        raise typer.BadParameter("the question is empty", param_hint="--question")
+    exp = run_explain(target, question.strip() if question else None, source)
+    if as_json:
+        print(exp.model_dump_json(indent=2))
+    else:
+        render_explanation(exp, show_context)
+    if exp.result.status == "error":
+        raise typer.Exit(6)
+
+
 # --- study REPL -------------------------------------------------------------------------
 
 STUDY_HELP = (
@@ -632,6 +732,120 @@ def progress(as_json: JsonOpt = False) -> None:
     console.print(
         f"weak spots: {', '.join(overview['weak_spots'])} (the screener picks these more often)"
     )
+
+
+# --- curriculum ---------------------------------------------------------------------
+
+
+class LabStatus(StrEnum):
+    not_started = "not-started"
+    attempted = "attempted"
+    done = "done"
+
+
+@app.command(
+    epilog=examples(
+        "slop curriculum",
+        "slop curriculum 7",
+        "slop curriculum 7 --set attempted",
+    )
+)
+def curriculum(
+    lab: Annotated[
+        str | None, typer.Argument(help="A lab number (7, 07 or lab07) to show or update.")
+    ] = None,
+    set_status: Annotated[
+        LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """The labs in recommended order, your status on each, and the experiments named after them.
+
+    Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
+    under lab NN.
+    """
+    from . import curriculum as cur
+
+    s = settings()
+    if set_status is not None and lab is None:
+        raise cur.CurriculumError("--set needs a lab number", hint="`slop curriculum 7 --set done`")
+    plan = cur.load(s)
+    if lab is None:
+        if as_json:
+            print(json.dumps(plan.to_dict(), indent=2, default=str))
+            return
+        _print_curriculum(plan)
+        return
+    number = cur.parse_lab(lab)
+    if plan.lab(number) is None:
+        raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+    if set_status is not None:
+        cur.set_status(s.progress_db, number, set_status.value)
+        plan = cur.load(s)
+    item = plan.lab(number)
+    assert item is not None
+    if as_json:
+        print(json.dumps(cur.lab_dict(item), indent=2, default=str))
+        return
+    if set_status is not None:
+        console.print(f"lab {item.code} marked {item.status_label.lower()}")
+    _print_lab(item)
+
+
+_STATUS_STYLE = {"not-started": "", "attempted": "bold yellow", "done": "bold green"}
+
+
+def _print_curriculum(plan) -> None:
+    table = Table("lab", "title", "status", "experiments", show_lines=False)
+    for i, stage in enumerate(plan.stages, 1):
+        table.add_row("", f"[bold]Stage {i}: {stage.title}[/]", "", "", end_section=False)
+        for lab in stage.labs:
+            style = _STATUS_STYLE[lab.status]
+            status = f"[{style}]{lab.status_label}[/]" if style else lab.status_label
+            table.add_row(lab.code, lab.title, status, str(len(lab.experiments) or ""))
+        table.add_section()
+    console.print(table)
+    counts = plan.counts()
+    console.print(
+        f"{counts['done']} of {len(plan.labs)} done, {counts['attempted']} attempted",
+        highlight=False,
+    )
+    nxt = plan.next_lab()
+    if nxt is not None:
+        console.print(f"next: lab {nxt.code}, {nxt.title} (docs/{nxt.path})", highlight=False)
+
+
+def _print_lab(lab) -> None:
+    console.print(f"[bold]Lab {lab.code}: {lab.title}[/]", highlight=False)
+    console.print(f"stage:   {lab.stage}", highlight=False)
+    console.print(f"status:  {lab.status_label}", highlight=False)
+    console.print(f"lab:     docs/{lab.path}", highlight=False)
+    if lab.note:
+        console.print(f"note:    {lab.note}", highlight=False)
+    for d in lab.guide:
+        console.print(f"guide:   docs/{d.path}", highlight=False)
+    for d in lab.reading:
+        console.print(f"source:  docs/{d.path}", highlight=False)
+    if lab.solution and lab.status != "not-started":
+        console.print(f"notes:   docs/{lab.solution}", highlight=False)
+    if lab.experiments:
+        table = Table("experiment", "run", "created", "engine", "dataset")
+        for e in lab.experiments:
+            table.add_row(
+                e.name,
+                e.run,
+                e.created[:16].replace("T", " "),
+                ", ".join(e.labels),
+                ", ".join(e.datasets),
+            )
+        console.print(table)
+    else:
+        console.print(
+            f"no experiments yet: name a run after the lab, for example "
+            f"`slop eval run -x lab{lab.code}-first-try`",
+            highlight=False,
+            markup=False,
+        )
 
 
 # --- evals ------------------------------------------------------------------------------
@@ -993,7 +1207,7 @@ def serve(
     ] = None,
     port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
 ) -> None:
-    """Run the web app: study, compare, screener, progress, evals and system screens."""
+    """Run the web app: study, compare, screener, progress, curriculum, evals and system screens."""
     import uvicorn
 
     from .web.app import create_app
@@ -1001,7 +1215,15 @@ def serve(
     s = settings()
     host = host or s.web_host
     port = port or s.web_port
+    if host != s.web_host:
+        s = s.model_copy(update={"web_host": host})
     err.print(f"Slop Academy is running at http://{host}:{port}/ (Ctrl-C stops it)")
+    if host in ("0.0.0.0", "::"):
+        err.print(
+            "listening on every interface: requests are only answered for localhost, 127.0.0.1 "
+            "and the names in SLOP_WEB_ALLOWED_HOSTS",
+            highlight=False,
+        )
     uvicorn.run(create_app(s), host=host, port=port, log_level="warning")
 
 

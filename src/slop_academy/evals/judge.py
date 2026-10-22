@@ -55,10 +55,17 @@ def judge_prompt(question: str, result: EngineResult, key_points: list[str]) -> 
     )
 
 
-def build_judge_agent(model: Any):
+def build_judge_agent(model: Any, instructions: str | None = None):
+    """The judge agent. `instructions` replaces the rubric file (a hardened rubric, a
+    different grading order); None uses evals/judge_rubric.md."""
     from pydantic_ai import Agent
 
-    return Agent(model, output_type=JudgeVerdict, instructions=load_rubric(), retries=2)
+    return Agent(
+        model,
+        output_type=JudgeVerdict,
+        instructions=instructions if instructions is not None else load_rubric(),
+        retries=2,
+    )
 
 
 class JudgeError(LLMError):
@@ -101,10 +108,22 @@ def judge_error(exc: BaseException, model: Any) -> JudgeError:
 
 @dataclass
 class JudgeEvaluator(Evaluator):
-    """Scores faithfulness (normalised to 0-1) and coverage of the case's key points."""
+    """Scores faithfulness (normalised to 0-1) and coverage of the case's key points.
+
+    `instructions()` and `prompt()` are the two places a subclass changes what the judge
+    reads (a hardened rubric, the answer fenced off as untrusted data, citations shown or
+    checked first) without touching the scoring. Pass an instance to
+    `run_eval(judge_evaluator=...)` to run a whole eval with it."""
 
     model: Any = None
     _agent: Any = field(default=None, repr=False)
+
+    def instructions(self) -> str | None:
+        """The judge's system instructions; None means evals/judge_rubric.md."""
+        return None
+
+    def prompt(self, question: str, result: EngineResult, key_points: list[str]) -> str:
+        return judge_prompt(question, result, key_points)
 
     async def evaluate(self, ctx: EvaluatorContext) -> dict[str, float | EvaluationReason]:
         # Async on purpose: pydantic-evals calls evaluators from its own event loop.
@@ -113,9 +132,14 @@ class JudgeEvaluator(Evaluator):
         if not isinstance(case, GoldenCase) or result.status != "answered" or not result.answer:
             return {}
         if self._agent is None:
-            self._agent = build_judge_agent(self.model)
+            custom = self.instructions()
+            self._agent = (
+                build_judge_agent(self.model)
+                if custom is None
+                else build_judge_agent(self.model, custom)
+            )
         try:
-            run = await self._agent.run(judge_prompt(case.question, result, case.key_points))
+            run = await self._agent.run(self.prompt(case.question, result, case.key_points))
         except JudgeError:
             raise
         except Exception as exc:
