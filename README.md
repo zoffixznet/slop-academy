@@ -535,6 +535,13 @@ failure modes), each cell pointing at the file and symbol that shows it. `docs/s
 a four-week plan through the field guide, reading guides, walkthroughs, all labs and the
 screener, in the Curriculum screen's order, with a checklist per week.
 
+`docs/design-rationale.md` explains why the project is built the way it is: the shared Engine
+interface, one retriever for every framework, embedded Qdrant, hybrid retrieval, bounded
+retries, checked citations, the guardrail hooks, the eval statistics, named experiments, the
+VRAM budget, tracing, the web job queue, the repository as its own corpus and the unsolved
+labs. Each one gets the problem, the choice, the alternatives, the trade-off and the code that
+shows it.
+
 `docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
 read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
 with your status on each lab and the eval runs you named after it

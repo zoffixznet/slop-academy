@@ -17,6 +17,10 @@ term.
 The [four-week study plan](../study-plan.md) puts every lab in the Curriculum screen's order next
 to the reading and screener sessions that go with it, with a checklist per week.
 
+Most labs undo or extend one design choice. [Design rationale](../design-rationale.md) gives
+the reason for each choice, the alternatives and the trade-off, so you know what your change
+has to measure.
+
 [curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
 and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
 in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and

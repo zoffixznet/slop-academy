@@ -16,6 +16,8 @@ able to answer about it after reading the page and the code it points at.
 - [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
   Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
   deployment and what each does when the model misbehaves, every cell pointing at the code.
+- [Design rationale](../design-rationale.md): why each major part of the project is built the
+  way it is, with the alternatives, the trade-off and the code that shows it.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
   a model, and why that alone is never enough.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
