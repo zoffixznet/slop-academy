@@ -90,6 +90,12 @@ ADDED: dict[str, set[str]] = {
         "setting:memory_db",
         "progress.topic_weights",
     },
+    "labs/16-streaming": {
+        "src/slop_academy/engines/streaming.py",
+        "tests/test_streaming.py",
+        "RunState.token",
+        "Usage.first_token_s",
+    },
     "labs/18-production-concerns": {
         "src/slop_academy/resilience.py",
         "src/slop_academy/cost.py",
