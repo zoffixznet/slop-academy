@@ -91,7 +91,8 @@ case, why a branch is there, what happens on an edge case, what would break if i
   through the `repo` corpus source (chunked per function and class with line ranges). The
   question ends with a `Code:` line giving the file, line range and qualified name, so you can
   open the code. It needs the repository ingested (`slop ingest` indexes it by default); when
-  no code is indexed for the topic, the question falls back to a technical one.
+  no code is indexed for the topic, the question falls back to a technical one (or, right after
+  a technical question, to another documentation style).
 - **Rubric:** the behaviors of that code a correct answer describes: control flow, the values
   or conditions that matter, the edge case asked about.
 - **Grading:** against the code, not general knowledge. Describing behavior the code does not
