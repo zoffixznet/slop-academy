@@ -131,9 +131,10 @@ the web app (`web/templates/eval_run.html`) shows the id per case; the answer pa
 panel (`_answer.html`) shows its first 16 hex characters and an "Open in Phoenix" link.
 
 That link comes from `phoenix_trace_url()`. Phoenix addresses a trace by its own project id,
-not the project name, so the function looks the id up once per process with `GET
-/v1/projects` (3 second timeout, cached in `_project_ids`, cleared by `forget_project_ids()`)
-and falls back to the projects list when the lookup fails. It returns `None` unless
+not the project name, so the function looks the id up with `GET /v1/projects` (3 second
+timeout) and falls back to the projects list when the lookup fails. A found id is cached in
+`_project_ids` (cleared by `forget_project_ids()`); a failed lookup is not, because Phoenix
+only creates the project when the first batch of spans arrives. It returns `None` unless
 `tracing` is `phoenix`: an OTLP collector has no URL scheme the app could guess.
 
 ### What a trace looks like
