@@ -111,3 +111,7 @@ the covered rubric points instead of asking for it (a fixed mapping, with the le
 a cap), or grade three times and take the median, or ask for the evidence quote from the
 answer for each covered point before the score. Compare cost (calls per grade) against the
 agreement gained, and keep whichever buys the most agreement per call.
+
+---
+
+Solution notes: [solutions/29-screener-grader-consistency.md](solutions/29-screener-grader-consistency.md). Open them only after attempting the lab.
