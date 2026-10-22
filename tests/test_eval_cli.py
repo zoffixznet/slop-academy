@@ -46,7 +46,11 @@ def fake_eval(monkeypatch, tmp_path):
 
     def run_eval(rt, engine, dataset, **kw):
         calls["run_eval"].append({"engine": engine, "dataset": dataset, **kw})
-        return {**calls["result"], "dataset": dataset}
+        result = {**calls["result"], "dataset": dataset}
+        if dataset.startswith("redteam"):  # never judged, as in the real runner
+            rows = [{k: v for k, v in r.items() if k != "judge_error"} for r in result["cases"]]
+            result.update(kind="redteam", cases=rows)
+        return result
 
     monkeypatch.setattr("slop_academy.runtime.build_runtime", build_runtime)
     monkeypatch.setattr("slop_academy.evals.runner.run_eval", run_eval)
@@ -85,6 +89,11 @@ def test_save_baseline_refuses_a_run_the_judge_never_scored(fake_eval):
 
     res = CliRunner().invoke(app, ["compare", "-e", "chain", "-d", "golden", "--save-baseline"])
     assert res.exit_code == 6 and not report.BASELINE_PATH.exists()
+
+    # The default datasets add red-team rows, which the judge never sees: still fatal.
+    res = CliRunner().invoke(app, ["compare", "-e", "chain", "--save-baseline"])
+    assert res.exit_code == 6 and not report.BASELINE_PATH.exists()
+    assert "judge failed on 2 of 2 answered cases" in res.stderr
 
     fake_eval["result"] = _result()
     res = CliRunner().invoke(app, ["eval", "run", "--save-baseline"])

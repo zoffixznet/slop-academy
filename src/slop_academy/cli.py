@@ -900,13 +900,15 @@ def _short(model: str) -> str:
 
 def judge_failure_line(results: list[dict]) -> tuple[str | None, bool]:
     """(message, fatal) for judge failures across results: fatal when the judge scored no
-    case at all, which means the judge itself is broken, not one flaky call."""
+    case at all, which means the judge itself is broken, not one flaky call. Red-team
+    results are never judged, so their answered cases do not count as judged."""
     failed = [r for res in results for r in res["cases"] if r.get("judge_error")]
     if not failed:
         return None, False
     judged = [
         r
         for res in results
+        if res.get("kind") != "redteam"
         for r in res["cases"]
         if r.get("status") == "answered" and r.get("answer") is not None
     ]
