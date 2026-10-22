@@ -248,19 +248,26 @@ def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_
             assert email not in str(value) and key not in str(value), s.name
 
 
-def test_a_failed_project_lookup_is_retried(monkeypatch):
+def test_a_failed_project_lookup_is_retried_after_a_pause(monkeypatch):
     s = Settings(tracing="phoenix")
-    answers = iter([None, "UHJvamVjdDox"])
+    answers = iter([None, None, "UHJvamVjdDox"])
     calls = []
+    now = [1000.0]
 
     def lookup(base, name):
         calls.append(name)
         return next(answers)
 
     monkeypatch.setattr(tracing, "_lookup_project_id", lookup)
+    monkeypatch.setattr(tracing.time, "monotonic", lambda: now[0])
     tracing.forget_project_ids()
     assert tracing.phoenix_trace_url(s, "ab") == "http://localhost:6006/projects"
+    assert tracing.phoenix_trace_url(s, "ab") == "http://localhost:6006/projects"
+    assert len(calls) == 1  # a lookup that just failed is not repeated on every render
+    now[0] += tracing.LOOKUP_RETRY_S
+    assert tracing.phoenix_trace_url(s, "ab") == "http://localhost:6006/projects"
+    now[0] += tracing.LOOKUP_RETRY_S
     assert tracing.phoenix_trace_url(s, "ab").endswith("/projects/UHJvamVjdDox/traces/ab")
     assert tracing.phoenix_trace_url(s, "ab").endswith("/traces/ab")
-    assert len(calls) == 2  # the found id is kept
+    assert len(calls) == 3  # the found id is kept
     tracing.forget_project_ids()

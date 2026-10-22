@@ -462,7 +462,8 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     async def api_job(job_id: str):
         job = get_job(job_id)
         out = job_json(job)
-        out["html"] = result_html(job)
+        # Rendering may look up the Phoenix project id over HTTP: keep it off the event loop.
+        out["html"] = await asyncio.to_thread(result_html, job)
         return out
 
     @app.post("/api/jobs/{job_id}/cancel")
@@ -492,7 +493,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
                     seq = e["seq"]
                     data = dict(e["data"])
                     if e["type"] == "status":
-                        data["html"] = result_html(job)
+                        data["html"] = await asyncio.to_thread(result_html, job)
                         data["position"] = 0
                     yield f"id: {seq}\nevent: {e['type']}\ndata: {json.dumps(data, default=str)}\n\n"
                 if job.status in FINAL and not job.events_after(seq, 0):

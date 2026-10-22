@@ -20,6 +20,7 @@ import contextlib
 import contextvars
 import logging
 import os
+import time
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
@@ -271,6 +272,10 @@ def current_case_id() -> str | None:
 # --- Phoenix links ----------------------------------------------------------------------------
 
 _project_ids: dict[str, str | None] = {}
+# When each project's last lookup failed (monotonic seconds), so a Phoenix that is down or
+# has not created the project yet is asked again only every LOOKUP_RETRY_S, not per render.
+_lookup_failed_at: dict[str, float] = {}
+LOOKUP_RETRY_S = 30.0
 
 
 def phoenix_trace_url(settings: Settings, trace_id: str | None) -> str | None:
@@ -284,10 +289,17 @@ def phoenix_trace_url(settings: Settings, trace_id: str | None) -> str | None:
     base = settings.phoenix_url.rstrip("/")
     name = settings.trace_project
     # Only a found id is cached: Phoenix creates the project when its first spans arrive, so
-    # a lookup made before the first batch is exported (or while Phoenix is down) is retried.
-    project_id = _project_ids.get(name) or _lookup_project_id(base, name)
-    if project_id is not None:
-        _project_ids[name] = project_id
+    # a lookup made before the first batch is exported (or while Phoenix is down) is retried,
+    # after a pause.
+    project_id = _project_ids.get(name)
+    if project_id is None and (
+        time.monotonic() - _lookup_failed_at.get(name, float("-inf")) >= LOOKUP_RETRY_S
+    ):
+        project_id = _lookup_project_id(base, name)
+        if project_id is None:
+            _lookup_failed_at[name] = time.monotonic()
+        else:
+            _project_ids[name] = project_id
     if project_id is None:
         return f"{base}/projects"
     return f"{base}/projects/{project_id}/traces/{trace_id}"
@@ -297,7 +309,7 @@ def _lookup_project_id(base: str, name: str) -> str | None:
     import httpx
 
     try:
-        res = httpx.get(f"{base}/v1/projects", timeout=3)
+        res = httpx.get(f"{base}/v1/projects", timeout=1)
         res.raise_for_status()
         for project in res.json().get("data", []):
             if project.get("name") == name:
@@ -309,3 +321,4 @@ def _lookup_project_id(base: str, name: str) -> str | None:
 
 def forget_project_ids() -> None:
     _project_ids.clear()
+    _lookup_failed_at.clear()
