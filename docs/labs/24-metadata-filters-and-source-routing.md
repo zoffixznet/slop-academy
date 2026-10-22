@@ -98,3 +98,7 @@ get their own value), index it on the server path, and route on it instead of `s
 Re-ingest, re-run the diffs and check that the `langgraph` and `langchain` questions are now
 separable. Then give `slop search` a repeatable `-s` so the list filter is reachable from
 the command line.
+
+---
+
+Solution notes: [solutions/24-metadata-filters-and-source-routing.md](solutions/24-metadata-filters-and-source-routing.md). Open them only after attempting the lab.
