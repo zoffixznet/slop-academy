@@ -3,6 +3,7 @@ the command runs, and comparing two records reports exactly the settings that di
 
 from __future__ import annotations
 
+import functools
 import math
 
 import pytest
@@ -10,6 +11,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from slop_academy.config import Settings, checkout_root
+from slop_academy.evals import experiments
 from slop_academy.evals.experiments import (
     SETTING_KEYS,
     dataset_label,
@@ -127,6 +129,9 @@ def test_settings_differences_are_exact_and_symmetric(a, b):
     assert settings_differences(ra, ra) == {}
 
 
+_dataset_version = functools.cache(experiments.dataset_version)
+
+
 @SETTINGS
 @given(
     temperature=st.floats(0, 2, allow_nan=False),
@@ -136,8 +141,15 @@ def test_settings_differences_are_exact_and_symmetric(a, b):
     datasets=st.lists(st.sampled_from(["golden", "redteam"]), max_size=2),
 )
 def test_a_real_record_survives_the_round_trip(
-    temperature, top_k, num_ctx, name, datasets, tmp_path_factory
+    temperature, top_k, num_ctx, name, datasets, tmp_path_factory, monkeypatch
 ):
+    # The version of a dataset file is the same for every example, and parsing the golden set
+    # takes most of a fifth of a second, so each file is versioned once per run.
+    monkeypatch.setattr(
+        experiments,
+        "dataset_version",
+        lambda d, directory=None: dict(_dataset_version(d, directory)),
+    )
     s = Settings(temperature=temperature, top_k=top_k, num_ctx=num_ctx)
     record = experiment_record(s, datasets, name=name, note="n")
     run_dir = tmp_path_factory.mktemp("run")

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -181,10 +182,16 @@ def option_names(cmd) -> set[str]:
     return {opt for p in cmd.params for opt in (*p.opts, *p.secondary_opts)} | {"--help"}
 
 
+@cache
+def cli():
+    """The click command tree behind `slop`; building it is the slow part of a check."""
+    return get_command(app)
+
+
 def parse_slop(argv: list[str], strict: bool = True) -> None:
     """Resolve the command path and parse its arguments; raise Unsupported when the CLI would
     reject the command."""
-    cmd = get_command(app)
+    cmd = cli()
     args = list(argv)
     path = ["slop"]
     while isinstance(cmd, TyperGroup):
@@ -224,9 +231,11 @@ def _key(path: list[str], exc: TyperException) -> str | None:
     return None
 
 
+@cache
 def failures(inline: bool) -> tuple[list[str], dict[str, set[str]]]:
     """Commands the CLI rejects (minus the ones their page is allowed to add), and the ADDS
-    entries each page actually used."""
+    entries each page actually used. Two tests read the same result, so it is worked out once
+    per run; callers must not change it."""
     bad, used = [], {}
     for doc in DOCS:
         rel = str(doc.relative_to(ROOT))

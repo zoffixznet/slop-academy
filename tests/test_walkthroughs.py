@@ -8,6 +8,7 @@ walkthrough pointing at nothing fails here.
 
 import ast
 import re
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -38,10 +39,17 @@ def _defined(body: list[ast.stmt], name: str) -> ast.AST | None:
     return None
 
 
+@cache
+def _parse(path: Path, mtime_ns: int) -> ast.Module:
+    """A file's syntax tree, parsed once per version of the file; many pages cite the same
+    files, and the trees are only read."""
+    return ast.parse(path.read_text(encoding="utf-8"))
+
+
 def symbol_exists(path: Path, symbol: str) -> bool:
     """Whether a dotted name is defined in a Python file: module-level names, then class
     attributes, methods and functions nested inside functions."""
-    node: ast.AST = ast.parse(path.read_text(encoding="utf-8"))
+    node: ast.AST = _parse(path, path.stat().st_mtime_ns)
     for part in symbol.split("."):
         found = _defined(getattr(node, "body", []), part)
         if found is None:
@@ -53,7 +61,9 @@ def symbol_exists(path: Path, symbol: str) -> bool:
 MEMBER_RE = re.compile(r"`([A-Z]\w+)\.(\w+)`")
 
 
+@cache
 def repo_classes() -> dict[str, list[ast.ClassDef]]:
+    """Every class defined under src/, by name. Parsed once per run; callers only read it."""
     classes: dict[str, list[ast.ClassDef]] = {}
     for path in (ROOT / "src" / "slop_academy").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
