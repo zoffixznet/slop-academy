@@ -66,15 +66,14 @@ except the ones in `tests/test_tracing.py` that opt in with the in-memory export
 
 ### Instrumentors per framework
 
-`_instrument_frameworks()` attaches exactly one instrumentation per framework, so nothing is
-reported twice:
+`_instrument_frameworks()` attaches exactly one instrumentation per framework:
 
 | Framework (engines) | Instrumentation | Spans it emits |
 |---|---|---|
 | LangChain and LangGraph (`chain`, `langgraph`, `lc-agent`, the screener graph) | `LangChainInstrumentor` | `RunnableSequence`, `ChatPromptTemplate`, the chat model class, the output parser, `LangGraph` with one span per node named after the node (`retrieve`, `grade_documents`, `rewrite_query`, `generate`, `validate`, ...), and `create_agent`'s middleware hooks |
 | PydanticAI (`pydantic-ai`, and the eval judge) | `Agent.instrument_all(InstrumentationSettings(...))` plus `OpenInferenceSpanProcessor` | PydanticAI's own spans (`agent run`, model request, tool execution), rewritten by the processor so Phoenix shows `invoke_agent`, `chat <model>` and `execute_tool search_docs` |
 | Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
-| LiteLLM (the provider call underneath ADK) | `LiteLLMInstrumentor` | `acompletion`, with the model tag and the token counts |
+| LiteLLM (the provider call underneath ADK) | `LiteLLMInstrumentor` | `acompletion`, with the model tag and the request parameters (its token counts are removed, see below) |
 
 LangGraph runs through LangChain's callback system, so one instrumentor covers three engines
 and the screener. The ADK engine's model is a `LiteLlm` (`llm.py`, `adk_model`, model
@@ -82,8 +81,14 @@ and the screener. The ADK engine's model is a `LiteLlm` (`llm.py`, `adk_model`, 
 nowhere else: the other engines reach Ollama through LangChain's and PydanticAI's own
 clients. ADK's `call_llm` and LiteLLM's `acompletion` are two levels of the same call, not
 a duplicate: the outer one is what the agent asked for, the inner one is what went over the
-wire. Each instrumentor is uninstrumented first when it reports being already attached, so a
-reconfigure never stacks wrappers.
+wire. Both are LLM spans, though, and both instrumentors write the call's `llm.token_count.*`
+attributes. Phoenix sums token counts over every LLM span in a trace, so the adk engine's
+totals would come out doubled; a small span processor (`_nested_token_count_stripper()` in
+`tracing.py`) removes them from `acompletion` and leaves them on `call_llm`. It and
+`OpenInferenceSpanProcessor` are registered before the export processor, because the SDK
+calls processors in registration order and both edit the span in place. Each instrumentor
+is uninstrumented first when it reports being already attached, so a reconfigure never
+stacks wrappers.
 
 ### The app's own spans
 
@@ -143,7 +148,7 @@ engine.answer                      engine=adk status=answered llm_calls=... flag
     guard.context                  chunks=5 kept=5 dropped=0
     agent_run [slop_study_agent]
       call_llm
-        acompletion                model=ollama_chat/slop-qwen3-4b-instruct, token counts
+        acompletion                model=ollama_chat/slop-qwen3-4b-instruct, request parameters
     guard.output                   citations=2 blocked=false verdicts=[canary:pass, citations:pass, support:pass, pii:pass]
 ```
 
@@ -178,8 +183,8 @@ twice has two `execute_tool` spans. The `steps` attribute on `engine.answer` lis
 `generate`, `generate_retry`, `fallback_search`) against what the frameworks recorded; the
 web inspector highlights repeated steps, and the trace shows what each repeat cost.
 
-**Tokens.** The OpenInference LLM spans (`chat <model>`, `call_llm`/`acompletion`, the
-LangChain chat model span) carry `llm.token_count.prompt`, `llm.token_count.completion` and
+**Tokens.** The OpenInference LLM spans (`chat <model>`, `call_llm`, the LangChain chat model
+span) carry `llm.token_count.prompt`, `llm.token_count.completion` and
 `llm.token_count.total`, which Phoenix sums per trace and shows next to latency. Prompt
 tokens stepping up across consecutive LLM spans in one trace mean context is being re-sent:
 retry feedback, a merged chunk pool, a grading prompt that grows with every rewrite.

@@ -43,8 +43,8 @@ engine.answer                              0ms  2464ms  status=answered llm_call
 ```
 
 The Google ADK instrumentor records the runner (`invocation`), the agent (`agent_run`) and the
-model call (`call_llm`); LiteLLM's instrumentor adds `acompletion` under it, the request as it
-actually left for Ollama. Workflow function nodes get no spans of their own, so `guard_input`,
+model call (`call_llm`, which holds the token counts); LiteLLM's instrumentor adds
+`acompletion` under it, the request as it actually left for Ollama. Workflow function nodes get no spans of their own, so `guard_input`,
 `retrieve` and `validate` are visible only through the app spans they open (`guard.input`,
 `retrieval`, `guard.output`) and through the result's step list (`input_guard`, `retrieve`,
 `validate`, `output_guard`, `finalize`).

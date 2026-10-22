@@ -110,7 +110,8 @@ def _instrument_frameworks(provider: Any) -> None:
     span processor rewrites their attributes so Phoenix shows them as LLM and agent spans.
     Google ADK's instrumentor wraps the runner, agents, model calls and tools; LiteLLM's wraps
     the completion call underneath, so an Ollama-backed ADK run shows the provider-level call
-    (model tag, token counts) inside ADK's model span.
+    (model tag, request parameters) inside ADK's model span. The token counts stay on ADK's
+    span only, so they are not counted twice.
     """
     # Importing litellm fetches its model price table unless told to use the bundled copy;
     # tracing must never open a connection the app itself would not.
@@ -124,6 +125,7 @@ def _instrument_frameworks(provider: Any) -> None:
     from pydantic_ai.models.instrumented import InstrumentationSettings
 
     provider.add_span_processor(OpenInferenceSpanProcessor())
+    provider.add_span_processor(_nested_token_count_stripper())
     Agent.instrument_all(InstrumentationSettings(tracer_provider=provider))
     for cls in (LangChainInstrumentor, GoogleADKInstrumentor, LiteLLMInstrumentor):
         inst = cls()
@@ -131,6 +133,32 @@ def _instrument_frameworks(provider: Any) -> None:
             inst.uninstrument()
         inst.instrument(tracer_provider=provider)
         _instrumentors.append(inst)
+
+
+_LITELLM_SCOPE = "openinference.instrumentation.litellm"
+_TOKEN_COUNT_PREFIX = "llm.token_count."
+
+
+def _nested_token_count_stripper() -> Any:
+    """A span processor that drops the token counts from LiteLLM's `acompletion` spans.
+
+    LiteLLM is only reached through ADK's `LiteLlm` here, so every `acompletion` span sits
+    inside ADK's `call_llm` span, which already carries the same `llm.token_count.*` values.
+    Phoenix sums token counts over every LLM span in a trace, so keeping both would double
+    the adk engine's totals. The span keeps its model tag, messages and parameters.
+    """
+    from opentelemetry.sdk.trace import SpanProcessor
+
+    class NestedTokenCountStripper(SpanProcessor):
+        def on_end(self, span: Any) -> None:
+            scope = span.instrumentation_scope
+            if scope is None or scope.name != _LITELLM_SCOPE or not span.attributes:
+                return
+            span._attributes = {
+                k: v for k, v in span.attributes.items() if not k.startswith(_TOKEN_COUNT_PREFIX)
+            }
+
+    return NestedTokenCountStripper()
 
 
 def shutdown_tracing() -> None:

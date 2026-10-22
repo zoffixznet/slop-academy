@@ -214,3 +214,22 @@ def test_pydantic_ai_spans_are_converted_before_they_are_exported(runtime):
     kinds = {name: attrs.get("openinference.span.kind") for name, attrs in exp.snapshots.items()}
     assert kinds["invoke_agent agent"] == "AGENT"
     assert kinds["execute_tool search_docs"] == "TOOL"
+
+
+def test_litellm_spans_do_not_repeat_the_token_counts(exporter):
+    from opentelemetry.trace import get_tracer
+
+    tracer = get_tracer("openinference.instrumentation.litellm", tracer_provider=tracing._provider)
+    adk_tracer = get_tracer(
+        "openinference.instrumentation.google_adk", tracer_provider=tracing._provider
+    )
+    counts = {"llm.token_count.prompt": 10, "llm.token_count.total": 15}
+    with (
+        adk_tracer.start_as_current_span("call_llm", attributes=counts),
+        tracer.start_as_current_span("acompletion", attributes={**counts, "llm.model_name": "m"}),
+    ):
+        pass
+    inner, outer = span(exporter, "acompletion"), span(exporter, "call_llm")
+    assert inner.attributes["llm.model_name"] == "m"
+    assert not [k for k in inner.attributes if k.startswith("llm.token_count.")]
+    assert outer.attributes["llm.token_count.total"] == 15
