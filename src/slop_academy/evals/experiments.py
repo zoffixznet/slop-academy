@@ -34,6 +34,7 @@ SETTING_KEYS = (
     "llm_timeout_s",
     "top_k",
     "fetch_k",
+    "expander",
     "min_dense_score",
     "chunk_size",
     "chunk_overlap",

@@ -143,6 +143,10 @@ class Settings(BaseSettings):
 
     top_k: int = 5
     fetch_k: int = 20
+    # One more ranked list fused into every search: "graph" reads the knowledge graph that
+    # scripts/build_graph.py builds (graph_db, default <data_dir>/graph.sqlite). Empty is off.
+    expander: Literal["", "graph"] = ""
+    graph_db: Path | None = None
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
@@ -231,6 +235,10 @@ class Settings(BaseSettings):
     @property
     def checkpoints_db(self) -> Path:
         return self.data_path / "checkpoints.sqlite"
+
+    @property
+    def graph_path(self) -> Path:
+        return (self.graph_db or self.data_path / "graph.sqlite").expanduser()
 
     @property
     def runs_dir(self) -> Path:
