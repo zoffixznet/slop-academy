@@ -1,7 +1,7 @@
 # A four-week study plan
 
 Four weeks through the field guide, the source reading guides, the engine walkthroughs, all
-thirty labs and the mock screener. The labs come in the same order as the Curriculum screen
+thirty-four labs and the mock screener. The labs come in the same order as the Curriculum screen
 (`slop curriculum`), in the same stages, so the plan and the screen never disagree about
 what comes next; each week covers whole stages.
 
