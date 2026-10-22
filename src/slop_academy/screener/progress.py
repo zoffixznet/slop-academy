@@ -90,17 +90,21 @@ class TopicStats:
 @dataclass(frozen=True)
 class SessionOptions:
     """What a session is restricted to. Empty tuples mean "everything"; difficulty "auto"
-    means each topic's own level from `topic_levels`."""
+    means each topic's own level from `topic_levels`. `questions` is where questions come
+    from: "generate" (written by the model from retrieved docs) or "bank" (the hand-written
+    question bank)."""
 
     topics: tuple[str, ...] = ()
     styles: tuple[str, ...] = ()
     difficulty: str = "auto"
+    questions: str = "generate"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "topics": list(self.topics),
             "styles": list(self.styles),
             "difficulty": self.difficulty,
+            "questions": self.questions,
         }
 
     @classmethod
@@ -110,6 +114,7 @@ class SessionOptions:
             topics=tuple(raw.get("topics") or ()),
             styles=tuple(raw.get("styles") or ()),
             difficulty=raw.get("difficulty") or "auto",
+            questions=raw.get("questions") or "generate",
         )
 
 

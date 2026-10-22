@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ from ..runtime import Runtime
 from ..schemas import Grade, Question, RetrievedChunk
 from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
 from . import progress
+from .bank import QuestionBankError, load_bank
 from .graph import build_graph, session_config
 from .progress import ProgressStore, SessionInfo, SessionOptions, TopicStats
 from .styles import LEVELS, STYLE_NAMES
@@ -147,9 +149,13 @@ def session_options(
     topics: list[str] | None = None,
     styles: list[str] | None = None,
     difficulty: str | None = None,
+    questions: str | None = None,
+    bank: Path | str | None = None,
 ) -> SessionOptions:
     """Validated session restrictions, from CLI or API input. Raises ScreenerError for an
-    unknown name or a combination no question can satisfy."""
+    unknown name or a combination no question can satisfy. `questions` is "generate" (the
+    default) or "bank"; a bank session also checks that the question bank at `bank` (the
+    shipped one when None) loads and has a question for these restrictions."""
     topics = list(dict.fromkeys(topics or []))
     styles = list(dict.fromkeys(styles or []))
     bad = [t for t in topics if t not in TOPIC_NAMES]
@@ -173,7 +179,23 @@ def session_options(
             f"{', '.join(pool_styles)} (the repository has no code of its own for "
             "these topics)"
         )
-    return SessionOptions(topics=tuple(topics), styles=tuple(styles), difficulty=difficulty)
+    questions = questions or "generate"
+    if questions not in ("generate", "bank"):
+        raise ScreenerError(f"unknown question source {questions!r}; choose from generate, bank")
+    try:
+        bank_questions = (
+            load_bank(bank).matching(pool_topics, pool_styles) if questions == "bank" else None
+        )
+    except QuestionBankError as exc:
+        raise ScreenerError(str(exc)) from exc
+    if bank_questions == []:
+        raise ScreenerError(
+            f"the question bank has no {', '.join(pool_styles)} question on "
+            f"{', '.join(pool_topics)}"
+        )
+    return SessionOptions(
+        topics=tuple(topics), styles=tuple(styles), difficulty=difficulty, questions=questions
+    )
 
 
 class ScreenerSession:

@@ -77,6 +77,8 @@ class SessionIn(BaseModel):
     topics: list[str] = Field(default_factory=list)
     styles: list[str] = Field(default_factory=list)
     difficulty: str = "auto"
+    # "generate" or "bank"; empty means the SLOP_SCREENER_QUESTIONS setting.
+    questions_from: str = ""
 
 
 class AnswerIn(BaseModel):
@@ -506,7 +508,13 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         from ..screener.session import ScreenerError, session_options
 
         try:
-            options = session_options(body.topics, body.styles, body.difficulty)
+            options = session_options(
+                body.topics,
+                body.styles,
+                body.difficulty,
+                body.questions_from or settings.screener_questions,
+                settings.question_bank,
+            )
         except ScreenerError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         session_id = uuid.uuid4().hex
