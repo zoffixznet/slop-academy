@@ -192,15 +192,21 @@ def test_before_model_callback_blocks_injection_with_zero_model_calls(runtime):
     assert any(v.status == "block" for v in eng.run.verdicts)
 
 
-def test_web_root_agent_builds_from_settings_without_network(runtime):
+def test_web_root_agent_builds_from_settings_without_network(runtime, monkeypatch):
     """The `adk web` entry point builds the same Workflow from real Settings. Importing it
     must not need the network: no chat model call, no Ollama probe. (Retrieval itself would
-    still need a real embedder; that is only exercised by asking a question through it.)"""
+    still need a real embedder; that is only exercised by asking a question through it.)
+    The BM25 model is swapped for the hashing fake: on a fresh machine fastembed would
+    download it from Hugging Face, which the network guard refuses."""
     import importlib
     import sys
 
     from google.adk.workflow import Workflow
 
+    from slop_academy import runtime as runtime_module
+    from slop_academy.store.embeddings import HashingBM25
+
+    monkeypatch.setattr(runtime_module, "FastEmbedBM25", HashingBM25)
     module_name = "slop_academy.engines.adk.web.slop_study.agent"
     sys.modules.pop(module_name, None)  # force it to rebuild under this test's isolated settings
     module = importlib.import_module(module_name)
