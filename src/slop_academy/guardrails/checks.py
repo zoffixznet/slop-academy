@@ -325,14 +325,16 @@ def _redact_cards(text: str, found: list[str]) -> str:
                     break
                 if digits >= 13 and luhn_ok(run[groups[i][0] : groups[j][1]]):
                     valid.append((digits, i, j))
-        # Longest first, so a short number that happens to pass Luhn together with the start
-        # of a card never wins over the card itself.
-        taken: list[tuple[int, int]] = []
-        for _, i, j in sorted(valid, key=lambda v: (-v[0], v[1])):
-            if all(j < a or i > b for a, b in taken):
-                taken.append((i, j))
+        # Redact the union of overlapping windows. Keeping only one of two overlapping valid
+        # windows would leave the rest of the other one, possibly most of a card, in clear.
+        merged: list[list[int]] = []
+        for _, i, j in sorted(valid, key=lambda v: v[1]):
+            if merged and i <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], j)
+            else:
+                merged.append([i, j])
         out, pos = [], 0
-        for i, j in sorted(taken):
+        for i, j in merged:
             out += [run[pos : groups[i][0]], "[CREDIT_CARD]"]
             found.append("credit_card")
             pos = groups[j][1]

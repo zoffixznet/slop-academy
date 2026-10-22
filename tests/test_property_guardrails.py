@@ -4,10 +4,13 @@ like the textbook algorithm, and redacting twice changes nothing."""
 
 from __future__ import annotations
 
+import re
+
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from slop_academy.guardrails.checks import (
+    _redact_cards,
     check_length,
     check_pii,
     luhn_ok,
@@ -124,6 +127,39 @@ def test_cards_failing_luhn_are_not_reported_as_cards(number, before, after):
     broken = number[:-1] + str((int(number[-1]) + 1) % 10)
     _, found = redact_pii(in_sentence(before, grouped(broken, " "), after))
     assert "credit_card" not in found
+
+
+def covered_groups(groups: list[str]) -> set[int]:
+    """Indexes of the digit groups inside any Luhn-valid window of whole groups (brute force)."""
+    covered: set[int] = set()
+    for i in range(len(groups)):
+        for j in range(i, len(groups)):
+            if luhn_ok("".join(groups[i : j + 1])):
+                covered.update(range(i, j + 1))
+    return covered
+
+
+digit_groups = st.lists(st.from_regex(r"[0-9]{1,4}", fullmatch=True), max_size=3)
+
+
+@SETTINGS
+# The window "1111 1111 1111 443 780" is valid too and longer than the card; keeping only the
+# longest window left the card's first group in clear.
+@example(number="4111111111111111", before=[], after=["443", "780"])
+@given(number=card_numbers(), before=digit_groups, after=digit_groups)
+def test_no_group_of_a_valid_window_survives(number, before, after):
+    groups = [*before, *grouped(number, " ").split(), *after]
+    found: list[str] = []
+    redacted = _redact_cards(" ".join(groups), found)
+    covered = covered_groups(groups)
+    assert re.findall(r"[0-9]+", redacted) == [g for k, g in enumerate(groups) if k not in covered]
+    assert found
+
+
+def test_overlapping_card_windows_are_redacted_as_one():
+    redacted, found = redact_pii("card 4111 1111 1111 1111 443 780 thanks")
+    assert redacted == "card [CREDIT_CARD] thanks"
+    assert found == ["credit_card"]
 
 
 email_local = st.from_regex(r"[A-Za-z0-9]([A-Za-z0-9._%+-]{0,14}[A-Za-z0-9])?", fullmatch=True)
