@@ -344,6 +344,23 @@ def test_experiments_page_prefix_filter_and_empty_states(web):
     assert 'href="/experiments?prefix=lab01-">Show every engine and dataset' in scoped
 
 
+def test_single_run_tables_are_split_by_their_columns(settings, monkeypatch):
+    monkeypatch.setattr("slop_academy.evals.report.load_baseline", lambda path=None: {})
+    runs = settings.runs_dir
+    write_run(runs, "20260101-000000-chain-golden", [result(hit_at_5=0.7)], record("lab01-k5"))
+    eight = result("adk", created=T(2), top_k=8, hit_at_8=0.9)
+    write_run(runs, "20260102-000000-adk-golden", [eight], record("lab01-k8"))
+    app = create_app(settings, JobManager(timeout_s=30))
+    with TestClient(app) as c:
+        page = c.get("/experiments").text
+    singles = page.split("Engines with one named run on golden", 1)[1]
+    tables = re.findall(r"<table.*?</table>", singles, re.S)
+    assert len(tables) == 2
+    by_header = {("Hit@8" if "Hit@8" in t else "Hit@5"): t for t in tables}
+    assert "adk" in by_header["Hit@8"] and "adk" not in by_header["Hit@5"]
+    assert "chain" in by_header["Hit@5"] and "Hit@8" not in by_header["Hit@5"]
+
+
 def test_experiments_page_with_no_runs(settings):
     app = create_app(settings, JobManager(timeout_s=30))
     with TestClient(app) as c:
