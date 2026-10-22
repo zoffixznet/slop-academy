@@ -341,6 +341,11 @@ def test_evals_pages_show_reports_and_baseline_diff(client, settings, monkeypatc
     ).text
     assert "Larger score changes" in diff and "0.25" in diff and "faithfulness" in diff
     assert "How do I resume after interrupt()?" in diff
+    # ticked boxes arrive newest first; the older run is still A
+    swapped = client.get(
+        "/evals/diff?run=20260102-000000-chain-golden&run=20260101-000000-chain-golden"
+    ).text
+    assert '<strong>A</strong> <a href="/evals/20260101-000000-chain-golden">' in swapped
     assert "pick two runs" in client.get("/evals/diff?run=20260101-000000-chain-golden").text
     assert "no eval run named" in client.get("/evals/diff?run=a&run=b").text
     api = client.get(

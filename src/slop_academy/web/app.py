@@ -315,7 +315,9 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
 
     @app.get("/evals/diff", response_class=HTMLResponse)
     async def eval_diff_page(request: Request, run: Annotated[list[str] | None, Query()] = None):
-        runs = [r for r in (run or []) if r]
+        # Ticked boxes arrive in list order (newest first); diff the older run as A so "B minus
+        # A" reads as the change since then. Run names start with their timestamp.
+        runs = sorted(r for r in (run or []) if r)
         if len(runs) != 2:
             return page(
                 request,
