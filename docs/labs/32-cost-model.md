@@ -115,3 +115,7 @@ price as a setting, so `ollama:*` gets a real per-run cost and the projection ca
 "at what volume does the cloud model become cheaper than the local one?". Then use the cost
 per case as a metric in `slop eval diff`, so a change that keeps quality but doubles the
 judge's tokens shows up as a regression.
+
+---
+
+Solution notes: [solutions/32-cost-model.md](solutions/32-cost-model.md). Open them only after attempting the lab.
