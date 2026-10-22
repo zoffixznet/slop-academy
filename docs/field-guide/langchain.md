@@ -237,9 +237,10 @@ concrete comparison for the same task.
   on the result records the largest single prompt. Inside an 8K window that is where lab 35
   works, through `extra_middleware`: `SummarizationMiddleware`, trimming old tool results, or
   returning fewer chunks per search.
-- **Streaming.** `Engine.stream()` (`src/slop_academy/engines/base.py:Engine.stream`) is the
-  default phase-only stream the web app consumes; lab 16 overrides it with LangChain's native
-  streaming. A streamed draft is text the citation check and the output guard have not seen
+- **Streaming.** `Engine.stream()` (`src/slop_academy/engines/base.py:Engine.stream`) yields
+  only the final result by default; an override yields `("token", str)` and `("step", str)`
+  as they happen, which is what lab 16 adds with LangChain's native streaming. A streamed
+  draft is text the citation check and the output guard have not seen
   yet, so the client must replace it with the final result, and the `with_structured_output`
   parser has to move out of the streamed runnable.
 - **Share the client, rebuild the graph.** The `ChatOllama` (or cloud) client holds the HTTP

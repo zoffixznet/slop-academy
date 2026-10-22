@@ -313,8 +313,8 @@ question at a time.
   chunks, typed answer and grade as they were at grading time; lab 29 regrades them to measure
   the grader's consistency. `slop progress` shows the per-topic scores `record` wrote.
 - **The eval columns.** `retries` (rewrites included, see above), `llm_calls`, `latency_s`
-  (median 7.5 s against `chain`'s 3.3 s on the first 40 golden cases, since every rewrite
-  round is a rewrite call, a retrieval and another grade), and `status` with
+  (median 7.5 s on the first 40 golden cases against `chain`'s 3.3 s on the full set, since
+  every rewrite round is a rewrite call, a retrieval and another grade), and `status` with
   `reasons.refusal_correct`; `.cases[] | select(.status=="refused") | .id` lists the refusals
   and `.cases[] | select(.trace | index("rewrite_query")) | .id` the cases that rewrote.
 - **Tests with fakes.** `tests/test_engine_langgraph.py` drives the whole graph with a
