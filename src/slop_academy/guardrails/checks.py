@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..citations import citation_issues
+from ..citations import citation_issues, quote_in_chunk
 from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk
 
 # --- input shape ------------------------------------------------------------------
@@ -389,11 +389,15 @@ def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> tuple[An
             reason="; ".join(i.message for i in hard),
         )
     if issues:
-        bad = {i.chunk_id for i in issues}
+        # Per citation, not per chunk id: the same chunk can be cited twice, once with a good
+        # quote and once with a bad one, and only the bad one goes.
+        text_of = {r.chunk.id: r.chunk.text for r in retrieved}
         cleaned = answer.model_copy(
             update={
                 "citations": [
-                    c.model_copy(update={"quote": ""}) if c.chunk_id in bad else c
+                    c
+                    if quote_in_chunk(c.quote, text_of[c.chunk_id.strip()])
+                    else c.model_copy(update={"quote": ""})
                     for c in answer.citations
                 ]
             }

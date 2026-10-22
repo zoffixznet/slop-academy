@@ -151,3 +151,19 @@ def test_citation_guard_verdicts(case):
         # The cleaned answer passes on a second look: the guard is idempotent.
         assert not citation_issues(cleaned, retrieved)
         assert check_citations(cleaned, retrieved)[1].status == "pass"
+
+
+@SETTINGS
+@given(case=answers())
+def test_citation_guard_never_blanks_a_good_quote(case):
+    answer, retrieved = case
+    cleaned, verdict = check_citations(answer, retrieved)
+    if answer.refused or verdict.status == "block":
+        return
+    by_id = {r.chunk.id: r.chunk.text for r in retrieved}
+    for before, after in zip(answer.citations, cleaned.citations, strict=True):
+        assert after.chunk_id == before.chunk_id
+        if quote_in_chunk(before.quote, by_id[before.chunk_id]):
+            assert after.quote == before.quote
+        else:
+            assert after.quote == ""
