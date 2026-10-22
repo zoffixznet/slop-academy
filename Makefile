@@ -30,7 +30,7 @@ DOCKER_NETWORK  ?= bridge
 COMPOSE         := docker compose -f docker-compose.yml \
                    $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
-.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test test-fast coverage smoke browser e2e \
+.PHONY: help deps install install-cli uninstall-cli models models-cpu setup test test-fast coverage smoke browser e2e a11y \
         lint fmt docs-check release-check clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
         phoenix-up phoenix-down mutate docker-build docker-up docker-down docker-ingest docker-logs
 
@@ -163,6 +163,9 @@ mutate: ## Mutation testing of the core, one module at a time under a memory cap
 	done; \
 	$(UV) run python scripts/mutation_score.py --survivors $$(echo "$(MUTATE)" | tr , ' '); \
 	exit $$failed
+
+a11y: ## Accessibility audit of every screen: axe-core and keyboard checks in headless Chromium (no Ollama)
+	$(UV) run pytest -q -m e2e tests/e2e/test_a11y_e2e.py
 
 lint: ## Lint with ruff
 	$(UV) run ruff check src tests scripts

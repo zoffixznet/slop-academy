@@ -1,6 +1,7 @@
 """Browser tests: headless Chromium against a real `slop serve`, the fixture corpus in a
 temporary data dir, and a real Ollama server. Run with `make e2e`; they skip with the reason
-when Ollama, the models or the browser are missing."""
+when Ollama, the models or the browser are missing. The accessibility audit
+(test_a11y_e2e.py) is the exception: it fakes the models and needs only the browser."""
 
 from __future__ import annotations
 
