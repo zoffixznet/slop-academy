@@ -131,8 +131,9 @@ slop eval history -p lab15-
 
 (`SLOP_TOOL_APPROVAL` is the setting you add; name it as you like, and add it to
 `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` so the diff's "Settings that
-differ" line shows which arm had the gate.) Repeat the first block for `lc-agent`, `adk`,
-`langgraph` and `chain` with their own experiment names, or run all five at once with
+differ" line shows which arm had the gate.) Repeat the three `pydantic-ai` runs and their
+diffs for `lc-agent`, `adk`, `langgraph` and `chain` with their own experiment names, or run
+all five at once with
 `slop compare -d golden -n 20 -x lab15-approval-auto`. Success in the first diff is every
 quality row reading "no detectable difference" and an empty "Checks that flipped" table;
 `mean_llm_calls` may read "B worse by ..." with a bracket clear of zero for the frameworks
