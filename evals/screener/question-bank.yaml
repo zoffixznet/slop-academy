@@ -208,6 +208,48 @@ questions:
     never sees the raw number. If nothing changed it returns None. A blocked question sets
     `blocked_message` and returns `{"jump_to": "end", "messages": [AIMessage(...)]}`.
 
+- id: langchain-technical-02
+  topic: langchain
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    You want to add `HumanInTheLoopMiddleware` to a `create_agent` engine that compiles a new
+    agent graph per question so `search_docs` calls need approval. What does the middleware
+    need that such an engine does not provide, how does a decision get back in, and what
+    should the eval diff show with auto-approval?
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Where this repo uses it
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Questions you should be able to answer
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > How to debug it
+  rubric:
+  - point: "interrupt_on per tool with approve, edit and reject decisions"
+    source: 1
+  - point: "Needs a checkpointer and a thread_id; it is LangGraph's interrupt"
+    source: 2
+  - point: "Resume with Command(resume={\"decisions\": [...]})"
+    source: 1
+  - point: "Model re-entered after the decision: mean_llm_calls rises"
+    source: 2
+  - point: "Quality rows no detectable difference; Checks that flipped empty"
+    source: 3
+  model_answer: >-
+    `HumanInTheLoopMiddleware(interrupt_on={"search_docs": {...}})` interrupts before the
+    chosen tool calls and offers `approve`, `edit` and `reject` decisions. It is LangGraph's
+    `interrupt()` packaged for tool calls, so it needs a checkpointer and a `thread_id` in
+    the config, and a per-question graph compiled without either cannot pause; give it an
+    in-memory saver and a per-run thread id. The decision comes back with
+    `Command(resume={"decisions": [...]})` on the same thread. The middleware re-enters the
+    model after the decision, so in an approval-off versus auto-approve diff `mean_llm_calls`
+    reads worse while every quality row reads "no detectable difference" and the "Checks
+    that flipped" table is empty. A deny run should move answered cases to refused or
+    blocked, never to error.
+
 # -- langgraph ----------------------------------------------------------------------------------
 
 - id: langgraph-recruiter-01
@@ -429,6 +471,84 @@ questions:
     closure over the engine instance. `config["configurable"]` is the older mechanism for
     dependencies and remains the place for `thread_id` and checkpoint settings.
 
+- id: langgraph-design-02
+  topic: langgraph
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Put a human approval gate in front of the retrieval step of a single-shot corrective-RAG
+    LangGraph engine that is compiled without a checkpointer. Constraints: evals must be
+    able to run it unattended with auto-approve and auto-deny, a denial must not count as an
+    engine failure, and auto-approve must not change any quality number.
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Where this repo uses it
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Design trade-offs and alternatives
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Common mistakes
+  rubric:
+  - point: "Retrieval is a node, so the gate is an interrupt() in the graph"
+    source: 1
+  - point: "interrupt needs a checkpointer: InMemorySaver with a per-run thread_id"
+    source: 1
+  - point: "One approver interface with auto, deny and interactive versions"
+    source: 2
+  - point: "Denial ends as refused or blocked with a verdict, never error"
+    source: 3
+  - point: "Two diffs: auto-approve no quality change, deny moves cases to refused"
+    source: 1
+  model_answer: >-
+    In the LangGraph engine retrieval is a node, not a tool, so the gate is an `interrupt()`
+    at the top of that node (or a node of its own before it) with a plain, JSON-serialisable
+    payload: the query. `interrupt()` needs a checkpointer, and a single-shot engine does not
+    need durability, so compile with an `InMemorySaver` and a per-run `thread_id`. Keep the
+    code above the interrupt side-effect free, because resume re-runs the node from its
+    first line. Evals cannot wait for a person, so define one approver interface,
+    `(tool_name, args) -> decision`, with auto, deny and interactive implementations, and
+    translate the decision into `Command(resume=...)`. A denial is a policy outcome: end the
+    run with `run.blocked(...)` or a refusing answer and a verdict such as
+    `check="tool_approval"`, never as `error`. Measure with two diffs: approval off versus
+    auto must read "no detectable difference" on every quality row; off versus deny must
+    move every answered case to refused or blocked and none to error.
+
+- id: langgraph-debugging-02
+  topic: langgraph
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    An interview graph pauses with `interrupt(payload)`. The unit tests pass, but behind the
+    web API every pause fails with a serialisation error, and the question counter in state
+    goes up by two for every question answered. What are the two bugs?
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Common mistakes
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Questions you should be able to answer
+  rubric:
+  - point: "Payload must be plain data; a dataclass or model fails across HTTP"
+    source: 1
+  - point: "Resume re-runs the interrupted node from its first line"
+    source: 2
+  - point: "Counter increment above interrupt() runs twice"
+    source: 1
+  - point: "Fix: only rebuild the payload from state before the call; move side effects"
+    source: 1
+  model_answer: >-
+    First, the `interrupt()` payload is what the CLI, the web app and other front ends
+    render; a dataclass or model object in it works inside a test process and fails as soon
+    as it has to be serialised for an HTTP response. Make it a plain dict built from state.
+    Second, resuming with `Command(resume=value)` re-executes the interrupted node from its
+    first line, and this time `interrupt()` returns the value instead of pausing. Anything
+    above the call therefore runs twice, including the counter increment. The node before the
+    pause should only rebuild its payload from state; move the increment and any other side
+    effect into the node that processes the answer, or after the `interrupt()` call.
+
 # -- pydantic-ai --------------------------------------------------------------------------------
 
 - id: pydantic-ai-recruiter-01
@@ -616,6 +736,47 @@ questions:
     `format_context` of only this call's new hits that passed the guard; repeating the whole
     accumulated context on every search would grow the prompt for nothing.
 
+- id: pydantic-ai-technical-02
+  topic: pydantic-ai
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How does PydanticAI pause a run for a human to approve a tool call when it has no
+    checkpointer, and how does the run continue afterwards? What does the approval cost in
+    model calls compared with no approval?
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Where this repo uses it
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Design trade-offs and alternatives
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Common mistakes
+  rubric:
+  - point: "requires_approval=True ends the run with DeferredToolRequests"
+    source: 1
+  - point: "New run gets message history plus DeferredToolResults by call id"
+    source: 1
+  - point: "Approval is True or ToolDenied; HandleDeferredToolCalls resolves inline"
+    source: 1
+  - point: "You persist the messages and the waiting bookkeeping yourself"
+    source: 2
+  - point: "Model is asked again: mean_llm_calls rises"
+    source: 3
+  model_answer: >-
+    PydanticAI uses a deferred-result shape. A tool marked `requires_approval=True` (or an
+    `ApprovalRequiredToolset` deciding per call) makes the run end with a
+    `DeferredToolRequests` output listing the calls awaiting approval. Nothing is paused in
+    memory: you store the message history yourself, and the continuation is a new run with
+    that history plus `DeferredToolResults`, keyed by tool call id, with `True` for approval
+    or `ToolDenied` for a denial. Alternatively the `HandleDeferredToolCalls` capability
+    resolves the requests inline with a handler. Since nothing re-executes, there is no
+    "code before the pause runs twice" problem, but the model is asked again after the
+    decision, so `mean_llm_calls` rises in an auto-approve diff while quality stays the same.
+    You also own the "which run is waiting for what" bookkeeping a checkpointer would give you.
+
 # -- adk ----------------------------------------------------------------------------------------
 
 - id: adk-recruiter-01
@@ -794,6 +955,83 @@ questions:
     reasoning as parts with `thought` set; including them would make the canary scan and the
     JSON parsing look at the reasoning trace instead of the visible answer, which could both
     raise false leak alarms and break validation.
+
+- id: adk-debugging-02
+  topic: adk
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You ported an interview loop to an ADK 2.x Workflow whose `ask` node returns
+    `RequestInput(interrupt_id="ask", ...)`. First the candidate's answer became the node's
+    output and `raw_answer` was never written. After fixing that, question two receives
+    question one's answer, and later a node fails with "string indices must be integers".
+    Explain all three.
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Common mistakes
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Where this repo uses it
+  rubric:
+  - point: "Missing rerun_on_resume=True: node marked complete, answer is its output"
+    source: 1
+  - point: "Needs an explicit FunctionNode; bare-function edges cannot set it"
+    source: 1
+  - point: "Interrupt id must carry the question index, e.g. ask:{index}"
+    source: 1
+  - point: "resume_inputs holds the bare text, not the {'result': ...} dict"
+    source: 1
+  - point: "Answer is a FunctionResponse with the same id; node reruns from its top"
+    source: 2
+  model_answer: >-
+    Without `rerun_on_resume=True`, ADK marks the paused node complete on resume and the
+    candidate's answer simply becomes the node's output, so `ask` never runs again to store
+    it. The flag is only reachable by building the node explicitly as
+    `FunctionNode(func=ask, rerun_on_resume=True)`, not through the bare-function edge
+    syntax. With the flag the node runs again from its top and reads the value from
+    `ctx.resume_inputs[interrupt_id]`. If every visit uses the same `interrupt_id`, question
+    two finds question one's entry there; the id must carry the question index
+    (`ask:{index}`). Finally, the answer is sent as a `FunctionResponse` built with
+    `create_request_input_response(id, {"result": text})`, but it arrives in `resume_inputs`
+    as the bare text, so a node indexing `["result"]` fails with "string indices must be
+    integers".
+
+- id: adk-technical-02
+  topic: adk
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How do you require a human to confirm an ADK tool call before it runs, what does the
+    confirmation round trip look like, and what limitation would stop you using it in an ADK
+    Workflow that keeps its sessions in a database?
+  sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Where this repo uses it
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > Questions you should be able to answer
+  rubric:
+  - point: "FunctionTool(require_confirmation=True), a callable, or request_confirmation"
+    source: 1
+  - point: "Comes back as a function response named adk_request_confirmation"
+    source: 1
+  - point: "Resumed call reads tool_context.tool_confirmation"
+    source: 2
+  - point: "Experimental; not supported with Database or Vertex session services"
+    source: 2
+  model_answer: >-
+    Wrap the function as `FunctionTool(search_docs, require_confirmation=True)` to gate every
+    call, pass a callable instead to decide per call from the arguments, or call
+    `tool_context.request_confirmation(hint=..., payload=...)` from inside the tool. The run
+    pauses until a function response named `adk_request_confirmation` arrives for that
+    request; the resumed call then sees the decision in `tool_context.tool_confirmation`. A
+    denial can take the same shape the engine's `before_tool_callback` already uses for a
+    bad query: return a result dict instead of running the tool. The feature is
+    experimental, and its documented limitations exclude `DatabaseSessionService` and
+    `VertexAiSessionService`, so it works with an in-memory session service but not with a
+    Workflow persisted in a database.
 
 # -- rag ----------------------------------------------------------------------------------------
 
@@ -2306,6 +2544,238 @@ questions:
     run it, and compare its golden-set scores (citations ok, faithfulness, coverage) with the
     native engines, using a paired diff on the same cases.
 
+- id: mcp-technical-03
+  topic: mcp
+  style: technical
+  difficulty: basic
+  prompt: >-
+    How does a plain typed Python function become a tool a model can call, and what is the
+    call cycle once the model decides to use it? Where does MCP change that picture?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > The concept
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Questions you should be able to answer
+  rubric:
+  - point: "Name, typed parameters and docstring become the JSON schema"
+    source: 1
+  - point: "Model emits name and arguments; runtime validates and runs the handler"
+    source: 1
+  - point: "Result goes back into the conversation as a tool message"
+    source: 1
+  - point: "Rendered by function_schema, convert_to_openai_tool, build_function_declaration"
+    source: 2
+  - point: "MCP moves the tool behind a client/server boundary over stdio or HTTP"
+    source: 1
+  model_answer: >-
+    The framework reads the function's signature and docstring: the function name becomes
+    the tool name, the typed parameters become the parameters schema and the docstring the
+    description. That schema is sent with the request. When the model calls the tool it
+    emits a structured call, a name plus arguments; the runtime validates the arguments
+    against the schema, runs the handler and appends the result as a tool message for the
+    next model turn. PydanticAI renders the schema with `function_schema`, LangChain with
+    `convert_to_openai_tool`, ADK with `build_function_declaration`. A native tool is bound
+    in-process like that. MCP keeps the same cycle but puts the tool behind a client and
+    server boundary: the server lists its tools (and resources and prompts) and executes
+    calls over stdio or HTTP, so any MCP-aware client can mount it regardless of framework.
+
+- id: mcp-debugging-02
+  topic: mcp
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You moved `search_docs` behind an MCP server and mounted it in a PydanticAI agent with
+    `MCPToolset`. The end-to-end eval diff against the native engine now shows a drop in
+    `citations ok`, and a trace of one run shows the model received a long JSON list of hit
+    records instead of the usual `<documents>` block. What happened, and how do you fix it?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Design trade-offs and alternatives
+  rubric:
+  - point: "Result carries a text view and a structured view of the same hits"
+    source: 1
+  - point: "PydanticAI prefers the structured content when all parts are text"
+    source: 3
+  - point: "Fix: a process_tool_call hook returns the text view to the model"
+    source: 1
+  - point: "The two engines' prompts must be identical for the diff to mean anything"
+    source: 2
+  model_answer: >-
+    The server's tool result carries two views of the same hits: text content (the
+    `<documents>` block the native tool hands its model) and structured content (the
+    `RetrievedChunk` records plus the guard's dropped count and verdict). PydanticAI prefers
+    the structured view whenever every content part is text, so without intervention the
+    model gets JSON of the hits instead of the excerpts it is used to quoting from, and
+    citations suffer. The fix is the `process_tool_call` hook on the toolset: it does what
+    the native tool did inline (count the attempt, record the call, merge the hits through
+    `set_retrieved`, carry the server's verdict) and returns the text view to the model.
+    That restores identical prompts on both engines, which is the premise of the diff: then
+    a remaining difference is a protocol effect rather than a prompt change.
+
+- id: mcp-design-02
+  topic: mcp
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design how a docs-search MCP server handles guardrails. Constraints: retrieved chunks may
+    contain planted injections, the client agent is in another framework and keeps its own
+    run record and eval rows, the model can be talked into putting instructions into its
+    search query, and an eval must still show when an injected chunk was retrieved.
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > In production
+  rubric:
+  - point: "Query checks and the context guard run on the server"
+    source: 1
+  - point: "A rejected query is a tool error the client turns into model feedback"
+    source: 1
+  - point: "Carry the server's verdict and dropped count across to the client"
+    source: 2
+  - point: "Route the fallback search through the server too"
+    source: 2
+  - point: "Tool results are untrusted input; remote outputs get the same check"
+    source: 3
+  model_answer: >-
+    The server runs the same pipeline as the native tool: length and injection checks on the
+    query, the retriever, then the context guard on the hits before building the result. A
+    rejected query comes back as a tool error, which the client framework turns into model
+    feedback the way a native `ModelRetry` would, and the rejection with its reason lands in
+    the client's tool log. Because the guard drops the injected chunk on the server, the
+    client's own `set_retrieved()` only ever sees clean chunks and would record a pass; so
+    the structured content carries the server's verdict and the number of chunks dropped,
+    and the client merges that verdict into its run so the eval row still shows the
+    injection. Any fallback search the engine makes on the model's behalf must also go
+    through the server, or "every chunk crossed the protocol" is false exactly when the
+    model misbehaved. Everything a tool returns is untrusted input to the next prompt.
+
+- id: mcp-technical-04
+  topic: mcp
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A stdio MCP server spawned from inside `slop ask` fails with "the vector store is in use
+    by another slop process", and a different attempt corrupted the protocol stream. Explain
+    both, and the ways to run the server so it works.
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Design trade-offs and alternatives
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  rubric:
+  - point: "Embedded Qdrant store is single-occupancy; the parent already holds it"
+    source: 1
+  - point: "Mount in-process, run an HTTP server from another shell, or a Qdrant server"
+    source: 1
+  - point: "Over stdio, stdout is the protocol channel"
+    source: 2
+  - point: "Banners and prints corrupt it; logs go to a file and stderr"
+    source: 2
+  model_answer: >-
+    The embedded Qdrant store can only be opened by one process. When `slop ask` spawns a
+    stdio server, the parent already holds the index, so the child cannot open it. There are
+    three ways round it: mount the server in-process so it shares the parent's store, run the
+    server over HTTP from a separate shell and connect to it, or move the index to a Qdrant
+    server (`make qdrant-up`, `SLOP_QDRANT_URL`) that several processes can share. The
+    second failure is the stdio transport itself: stdout is the protocol channel, so a
+    startup banner or a stray print in a tool handler injects non-protocol bytes and the
+    client fails to parse the stream. Logs belong in the log file and on stderr.
+
+- id: mcp-recruiter-02
+  topic: mcp
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Have you worked with agent protocols beyond plain tool calling, such as MCP or A2A? When
+    would you reach for each, and when is a local sub-agent the better choice?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > The concept
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Design trade-offs and alternatives
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Questions you should be able to answer
+  rubric:
+  - point: "MCP exposes tools, resources and prompts to any client"
+    source: 1
+  - point: "A2A exposes a whole agent via an agent card and task protocol"
+    source: 3
+  - point: "Remote agent pays off for another team, other hardware, discovery"
+    source: 2
+  - point: "Same process and trust boundary: an agent-as-tool is simpler"
+    source: 2
+  model_answer: >-
+    MCP is a tool protocol: a server lists tools, resources and prompts and executes calls
+    over stdio or HTTP, so one server can feed agents in any framework. I would use it to
+    share a capability such as documentation search across teams or frameworks; measured on
+    a docs search, the boundary itself cost a few milliseconds against a 100 ms search. A2A
+    is one level up: a whole agent is reachable through an agent card and a task protocol,
+    so another agent can delegate to it across processes or organisations. ADK consumes
+    both (`McpToolset`, `RemoteA2aAgent`). A remote agent earns its protocol when it belongs
+    to another team, runs on other hardware or needs discovery; inside one process and one
+    trust boundary an agent-as-tool does the same delegation without a network, auth or a
+    second place to run guardrails.
+
+- id: mcp-debugging-03
+  topic: mcp
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You check an MCP docs server's ranking against `slop search` on the golden questions and
+    find one question where the server returns one chunk fewer. A colleague concludes the
+    protocol layer loses results. What is the better explanation, and how should the
+    fidelity check be set up instead?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > How to debug it
+  rubric:
+  - point: "slop search prints the unguarded ranking the engines never see"
+    source: 1
+  - point: "The context guard dropped a chunk that describes injection"
+    source: 2
+  - point: "Compare against the native tool's guarded ranking instead"
+    source: 1
+  - point: "Same chunk ids in order: native, in-process, stdio; warm up first"
+    source: 3
+  model_answer: >-
+    `slop search` prints the raw retriever's ranking, but the engines never see that: the
+    native tool runs the context guard on the hits first. The server runs the same guard, so
+    on a question whose hits include a chunk that describes prompt injection, the guard
+    drops it and the server returns one fewer. That matches the recorded result: the server
+    agreed with the native tool on every golden question and with the raw retriever on all
+    but one. The fidelity check should compare the server with what the native tool returns
+    (the guarded ranking): same chunk ids in the same order, native against in-process
+    against stdio, with a minimal client script so the other framework's client is not part
+    of the test, and a warm-up call before timing so the embedding model load does not
+    distort the latency numbers.
+
 # -- multi-agent --------------------------------------------------------------------------------
 
 - id: multi-agent-recruiter-01
@@ -2495,6 +2965,233 @@ questions:
     defensible, but they answer different questions, so write the choice in the experiment
     note.
 
+- id: multi-agent-technical-03
+  topic: multi-agent
+  style: technical
+  difficulty: basic
+  prompt: >-
+    What is the difference between a supervisor, a hand-off and an agent-as-tool? For a
+    question whose answer has to be merged from several documentation pages, which one fits,
+    and why?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > The concept
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Design trade-offs and alternatives
+  rubric:
+  - point: "Supervisor decides, keeps control and merges every worker's output"
+    source: 1
+  - point: "Hand-off transfers the conversation and leaves it with the specialist"
+    source: 1
+  - point: "Agent-as-tool: outer model calls it and sees only its final text"
+    source: 1
+  - point: "Retrieval needing a merge suits a supervisor; hand-off suits distinct phases"
+    source: 2
+  model_answer: >-
+    A supervisor (planner, router) decides what to do with a request, splits it or picks a
+    specialist, keeps control and sees every worker's output, then a fan-in step merges
+    them. A hand-off transfers the whole conversation to another agent and keeps it there,
+    so control follows the user instead of returning to a planner (`Command(goto=...)` in
+    LangGraph, `transfer_to_agent` in ADK). An agent-as-tool nests one agent in another's
+    tool list: the outer model decides when to call it and only sees its final text. For a
+    multi-page retrieval question the parts have to be merged into one cited answer, so a
+    supervisor with fan-out and synthesis fits; a hand-off suits a support flow with
+    distinct phases and fits a merge badly.
+
+- id: multi-agent-debugging-02
+  topic: multi-agent
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You added three retrieval worker nodes to an ADK 2.x Workflow, each feeding a
+    `JoinNode` before synthesis. On questions the planner splits into three parts it works;
+    on one-part questions the run never finishes until the job timeout. Separately, the
+    trace shows three nodes all called `worker`. What is wrong in each case?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Common mistakes
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Questions you should be able to answer
+  rubric:
+  - point: "JoinNode waits for an output from every static predecessor"
+    source: 2
+  - point: "A worker returning None for a missing sub-question hangs the join"
+    source: 1
+  - point: "Fix: return an empty finding (empty dict) instead"
+    source: 1
+  - point: "FunctionNode names default to __name__; pass name=worker_1 etc."
+    source: 1
+  model_answer: >-
+    A `JoinNode` fires only after every predecessor has produced an output, and its
+    predecessor set is fixed by the edges. On a one-part question the two idle workers have
+    no sub-question; if they return `None` they produce no output, so the join waits forever
+    and the run ends at the timeout. Idle workers must return an empty finding (an empty
+    dict) so the join always receives every predecessor's output and synthesis runs on what
+    the busy worker found. The naming problem is separate: an ADK `FunctionNode` takes its
+    name from the function's `__name__`, so three closures defined as `worker` are three
+    nodes with one name, which confuses the trace and the join's keyed outputs. Pass
+    `name="worker_1"` and so on when building the nodes.
+
+- id: multi-agent-design-02
+  topic: multi-agent
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A supervisor-and-workers engine raised coverage on broad questions over a single-pass
+    chain. Design the experiment that tells whether the gain came from the decomposition or
+    simply from searching more than once. Constraints: one local model, the same dataset for
+    every arm, and you must report what the gain cost.
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Design trade-offs and alternatives
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Questions you should be able to answer
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > How to debug it
+  rubric:
+  - point: "Control arm: paraphrase the question, fuse two searches, answer"
+    source: 2
+  - point: "Questions left whole still gained from the second search"
+    source: 1
+  - point: "Count worker steps per case before blaming the framework"
+    source: 3
+  - point: "Paired diff: coverage target, recall@5 control, calls and latency price"
+    source: 3
+  model_answer: >-
+    Add a cheaper control arm: replace the planner with one paraphrase of the question, fuse
+    the two searches and answer with the same prompt. The lab measurement already hinted at
+    this: questions the planner left whole still gained coverage, because a second reworded
+    search finds chunks the first missed. Run chain, the control and the orchestrator on the
+    same coverage dataset version and compare them with paired diffs. `coverage` is the
+    target; `recall@5` is a control if the first search stays the original question;
+    `mean_llm_calls`, `mean_latency_s` and input tokens per row are the price. Count the
+    `worker` steps per case so you know how often the planner actually split. If most of the
+    gain survives in the control arm, multi-query retrieval is the cheaper design and the
+    planner call is not paying for itself.
+
+- id: multi-agent-technical-04
+  topic: multi-agent
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A LangGraph fan-out uses `Send` to run retrieval workers against a single local Ollama
+    server, and the solution sets `max_concurrency: 1` in the run config. Why would you limit
+    a parallel fan-out to one task at a time, and when would you lift the limit?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Design trade-offs and alternatives
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > In production
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Common mistakes
+  rubric:
+  - point: "On one local server the requests queue anyway"
+    source: 1
+  - point: "RunState is not built for concurrent writers"
+    source: 1
+  - point: "Fan-out stays visible as worker steps while running one at a time"
+    source: 1
+  - point: "Lift it with a batching server or cloud provider, after making state safe"
+    source: 2
+  - point: "Latency without the cap measures the queue, not the graph"
+    source: 3
+  model_answer: >-
+    `Send` tasks are real parallelism in the graph, but a single local model server queues
+    the requests, so running them concurrently does not make the model work faster. The
+    per-run bookkeeping object (`RunState`: guard verdicts, usage counters, the trace) is
+    also not built for concurrent writers. `max_concurrency: 1` keeps the fan-out honest:
+    one task per worker, visible as `worker` steps in the trace, executed one at a time, and
+    latency that reflects the graph rather than the queue. Lift it when the backend batches
+    requests (a batching server or a cloud provider), where fan-out latency drops to the
+    slowest worker, and only after making per-run state safe for concurrent writes.
+
+- id: multi-agent-debugging-03
+  topic: multi-agent
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    The same supervisor prompt is implemented in LangGraph and in an ADK Workflow on the same
+    4B model. The ADK version shows higher coverage, and a teammate concludes ADK is the
+    better framework for orchestration. Both versions also show `citations ok` falling and
+    retries rising compared with the single-pass chain. What would you check before
+    accepting either conclusion?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Common mistakes
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Questions you should be able to answer
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > How to debug it
+  rubric:
+  - point: "Schema-constrained planner split far fewer questions than free text"
+    source: 2
+  - point: "More searches mean more coverage; count worker steps per case"
+    source: 1
+  - point: "Twelve-chunk pool makes a small model paraphrase quotes"
+    source: 1
+  - point: "Each retry re-sends the whole pool: tokens and latency grow"
+    source: 1
+  - point: "Read the citations verdict reasons and trace per case"
+    source: 3
+  model_answer: >-
+    First count the `worker` steps per case. The LangGraph planner was constrained to a JSON
+    schema through `with_structured_output`, while the ADK planner wrote free text parsed by
+    hand; with the same prompt the schema version produced one sub-question for about half
+    of the golden questions and the free-text version split three quarters of them. More
+    sub-questions means more searches and more coverage, so the difference is the planner's
+    output mode, not the framework. The citation drop has a different cause: with up to
+    twelve chunks in the prompt a small model paraphrases quotes and mangles chunk ids, and
+    every validation retry re-sends the whole pool, which is where the extra input tokens
+    and latency go. The `citations` verdict reasons ("removed N quote(s) not found
+    verbatim") and the per-case traces confirm both.
+
+- id: multi-agent-recruiter-02
+  topic: multi-agent
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    When would you not build a multi-agent system? Tell me about a problem where a simpler
+    single-retrieval design would have been the better call.
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Design trade-offs and alternatives
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > The concept
+  rubric:
+  - point: "Every agent is at least one more model call"
+    source: 2
+  - point: "Synthesis prompt is several times larger, re-sent on retries"
+    source: 2
+  - point: "Larger top_k, metadata routing or graph expansion attack the same miss"
+    source: 1
+  - point: "Measure the alternatives with the same coverage diff against chain"
+    source: 1
+  model_answer: >-
+    Every agent in the system is at least one more model call, and the synthesis step reads
+    a prompt several times larger than one retrieval, re-sent on every validation retry, so
+    orchestration has a real cost in calls, tokens and latency. If the problem is that a
+    single top-k search misses part of a multi-page answer, there are cheaper fixes to try
+    first: a larger `top_k`, metadata filters or source routing, or graph-neighbourhood
+    expansion over related chunks. None of these needs a second model call. I would run each
+    against the same coverage dataset with a paired diff against the plain chain, and only
+    keep the multi-agent design if it beats them by enough to justify roughly double the
+    calls.
+
 # -- agent-memory -------------------------------------------------------------------------------
 
 - id: agent-memory-recruiter-01
@@ -2683,6 +3380,237 @@ questions:
     releases the file handle, and the checkpoints remain on disk. `model` lets tests inject a
     fake chat model instead of building one from settings.
 
+- id: agent-memory-code-reading-02
+  topic: agent-memory
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `topic_weight` and `weighted_topic_choice` in src/slop_academy/screener/progress.py.
+    What weight does an untried topic get, what does a tried topic with mean score 2 get, and
+    one with no recorded mean? Why is the chooser written to take an `rng` argument?
+  sources:
+  - source: repo
+    path: src/slop_academy/screener/progress.py
+    heading: topic_weight
+  - source: repo
+    path: src/slop_academy/screener/progress.py
+    heading: weighted_topic_choice
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Common mistakes
+  rubric:
+  - point: "Untried topic (no stats or zero attempts) weighs 3.0"
+    source: 1
+  - point: "Tried topic: 1 + 0.6 per point below 5, so mean 2 gives 2.8"
+    source: 1
+  - point: "Missing mean counts as 2.5; weight never drops to zero"
+    source: 1
+  - point: "rng.choices with those weights; pure and deterministic for a seeded rng"
+    source: 2
+  - point: "Seeded per session and question index so a resume replays the same pick"
+    source: 3
+  model_answer: >-
+    `topic_weight` returns 1.0 + 2.0 = 3.0 for a topic with no stats or zero attempts. A
+    tried topic gets 1.0 + max(0, 5 - mean) * 0.6, so a mean of 2 gives 1 + 3 * 0.6 = 2.8,
+    and a mean of 5 gives the floor of 1.0; a tried topic with no recorded mean is treated
+    as 2.5, giving 2.5. The floor means every topic keeps some chance, and a topic averaging
+    below about 1.7 outranks an untried one. `weighted_topic_choice` computes those weights
+    for the allowed topics and calls `rng.choices(..., weights=..., k=1)`. Taking the rng as
+    an argument keeps it a pure function: tests pass a seeded `random.Random`, and the graph
+    seeds it from the session id and question index (`topic_seed`), so a resumed session
+    replays exactly the same choice instead of drawing a new one.
+
+- id: agent-memory-debugging-02
+  topic: agent-memory
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You added a LangGraph `SqliteStore` for long-term memory next to the screener's
+    `SqliteSaver`, opening it with the same `sqlite3.connect(...)` line the checkpointer uses.
+    The first memory write works; the second fails with "cannot start a transaction within a
+    transaction". Why, and what is the fix?
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Common mistakes
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Questions you should be able to answer
+  rubric:
+  - point: "SqliteStore wraps each operation in its own BEGIN and COMMIT"
+    source: 1
+  - point: "Python's default isolation_level opens an implicit transaction"
+    source: 2
+  - point: "Fix: an autocommit connection, isolation_level=None"
+    source: 1
+  - point: "from_conn_string sets it; SqliteSaver does not care, so the copy misled"
+    source: 1
+  model_answer: >-
+    `SqliteStore` issues its own explicit `BEGIN` and `COMMIT` around every operation. A
+    connection opened with Python's default `isolation_level` starts implicit transactions
+    of its own, so the store's next `BEGIN` arrives inside one that is still open and SQLite
+    refuses it. The store wants an autocommit connection, `isolation_level=None`, which is
+    what `SqliteStore.from_conn_string` passes. The checkpointer is indifferent to the
+    setting, which is why copying its connection line looked safe and was not: the two
+    connections must be opened differently.
+
+- id: agent-memory-debugging-03
+  topic: agent-memory
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    After a refactor that moved the screener's session id from `configurable.thread_id` into
+    the run's `metadata` "for cleaner tracing", the second `slop screener` session a user
+    starts immediately prints the first session's summary. The checkpoints database still
+    gets a row per step. What happened?
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Common mistakes
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Where this repo uses it
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > How to debug it
+  rubric:
+  - point: "Checkpoints are keyed by thread_id; metadata is stored but not the key"
+    source: 1
+  - point: "Every session became one conversation on the same thread"
+    source: 1
+  - point: "session_config sets thread_id = session_id"
+    source: 2
+  - point: "Confirm by counting checkpoints grouped by thread_id"
+    source: 3
+  model_answer: >-
+    A checkpointer keys a thread's snapshots by `configurable.thread_id`. Metadata is saved
+    next to every checkpoint but is not part of the key, so once the session id moved out of
+    `thread_id` every session wrote to and read from the same thread. The second session
+    therefore resumed the first one's state, which was already finished, and printed its
+    summary. The screener's `session_config` maps `thread_id` to the session id for exactly
+    this reason. To confirm, query the checkpoints file: `select thread_id, count(*) from
+    checkpoints group by thread_id` shows one thread holding every session's steps. Put the
+    session id back into `thread_id`; it can be in metadata as well for tracing.
+
+- id: agent-memory-technical-02
+  topic: agent-memory
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How does Google ADK split short-term from long-term memory, and what are the two ways the
+    model can reach long-term memory? With a small local model, which would you pick and why?
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Questions you should be able to answer
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Design trade-offs and alternatives
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Where this repo uses it
+  rubric:
+  - point: "SessionService holds one session's events and state"
+    source: 1
+  - point: "A separate MemoryService: add_session_to_memory, search_memory"
+    source: 1
+  - point: "load_memory is a tool the model must decide to call"
+    source: 2
+  - point: "preload_memory searches with the user message before the model runs"
+    source: 3
+  - point: "Small models skip tools; preload or prompt blocks are safer"
+    source: 2
+  model_answer: >-
+    ADK keeps a session's events and state in a `SessionService` (in-memory, SQLite, a
+    database or Vertex) and long-term knowledge in a separate `BaseMemoryService` with
+    `add_session_to_memory`, `add_events_to_memory`, `add_memory` and `search_memory`. The
+    model reaches it either through `LoadMemoryTool`, a tool it has to decide to call, or
+    through `PreloadMemoryTool`, which searches memory with the user's message before the
+    model runs and inserts the result into the request. A tool costs nothing until used but
+    is used only when the model chooses to, and small local models skip tools often; that is
+    the same failure as a skipped search. So with a small model I would preload, or put a
+    short bounded block of remembered items in the system prompt, and count the extra tokens.
+
+- id: agent-memory-design-02
+  topic: agent-memory
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design long-term memory for a multi-user interview coach that will run behind several
+    web workers. Constraints: users can ask to be forgotten, answers may contain personal
+    data, remembered text is fed back into later prompts, and item formats will change over
+    time.
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > In production
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Design trade-offs and alternatives
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Questions you should be able to answer
+  rubric:
+  - point: "Shared Postgres or Redis store and checkpointer instead of SQLite"
+    source: 1
+  - point: "Namespace by user from day one; a wrong namespace is a privacy incident"
+    source: 1
+  - point: "Small bounded items with retention, not transcripts"
+    source: 2
+  - point: "Forget me deletes namespace, checkpoints and progress rows"
+    source: 1
+  - point: "Recalled items get the injection check; version and convert old items"
+    source: 3
+  model_answer: >-
+    SQLite savers and stores serve one process, so several workers need a shared backend
+    (the Postgres checkpointer and store, or Redis) with the same `thread_id` and namespace
+    conventions; the nodes do not change. Namespace every item by user, `("memory",
+    user_id)`, from the start, because reading the wrong namespace leaks one user's data to
+    another. Store small items (prompt, score, missed points) rather than transcripts, cap
+    them (for example twenty per topic) and apply a retention rule; transcripts grow without
+    bound and hold everything the user typed. "Forget me" deletes the namespace and also the
+    user's thread checkpoints and progress rows. Treat recalled text as untrusted: run the
+    same injection check on it as on retrieved chunks, since a poisoned item would return in
+    a later system prompt. Finally, version the item shape and read old items through a
+    converter, since stored data outlives the code that wrote it.
+
+- id: agent-memory-technical-03
+  topic: agent-memory
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You are adding memory to an interview graph that pauses with `interrupt()` and resumes
+    from a checkpoint. Which node should write a memory item, and what must stay true of the
+    topic picker so that a resumed session asks the same next question it was about to ask?
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Common mistakes
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Questions you should be able to answer
+  rubric:
+  - point: "Write in the node that records the grade, once per question"
+    source: 2
+  - point: "Not in summarize (abandoned sessions lose it) or before interrupt"
+    source: 1
+  - point: "Code before interrupt() runs again on resume"
+    source: 1
+  - point: "Picker is a pure function of stats, memory and a session-derived seed"
+    source: 2
+  - point: "No time-based weights; no write before the checkpoint commits"
+    source: 1
+  model_answer: >-
+    Write the item in the node that records the graded turn (`record` in the screener): the
+    grade and the rubric are both in state there, it runs once per question, and a session
+    abandoned after one question still leaves a trace. Writing in the final summary node
+    loses every abandoned session, and writing in the asking node is wrong because
+    everything before `interrupt()` runs a second time when the run resumes. For replay, the
+    picker must be a pure function of its inputs: the progress statistics, the memory, and a
+    seed derived from the session id and question index; those inputs may only change in
+    the recording node. A time-based weight such as decay by age, or a memory write that
+    lands before the checkpoint commits, would make the resumed run draw a different topic.
+
 # -- streaming ----------------------------------------------------------------------------------
 
 - id: streaming-recruiter-01
@@ -2856,6 +3784,235 @@ questions:
     answer cache when one is configured. An overridden `stream()` that does not call
     `answer()` would bypass both, which is one reason to have `answer()` drain `stream()`
     instead.
+
+- id: streaming-technical-02
+  topic: streaming
+  style: technical
+  difficulty: basic
+  prompt: >-
+    What does streaming a local model's answer actually buy you, and what does it not change?
+    Break time to first token into its parts, and say why the first question after a pause
+    can show a much worse number.
+  sources:
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > The concept"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  rubric:
+  - point: "Total latency is unchanged; perceived progress and early cancel improve"
+    source: 1
+  - point: "TTFT = queue wait + model load if unloaded + prompt evaluation"
+    source: 1
+  - point: "Prompt eval is much faster per token than generation"
+    source: 1
+  - point: "After keep_alive expires the load lands in TTFT; warm up first"
+    source: 2
+  model_answer: >-
+    Streaming changes what the user waits for, not how long the work takes: total latency
+    is the same, but the user sees progress, can cancel early, and the UI has something to
+    render during the seconds a local model needs. Time to first token is the queue wait,
+    then the model load if the model was unloaded, then prompt evaluation; after that tokens
+    arrive at the generation rate. Prompt evaluation runs at a much higher rate than
+    generation, so a few thousand prompt tokens cost a fraction of a second. A model that
+    was unloaded because `keep_alive` expired (five minutes by default) adds seconds of load
+    time, so a TTFT measured on the first question after a pause is a load time, not a
+    prefill time. Warm the model up or record the load separately.
+
+- id: streaming-debugging-02
+  topic: streaming
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You switched a PydanticAI engine with `output_type=[ToolOutput(Answer), str]` from
+    `run` to `run_stream` so the answer streams. Now some runs end with an answer but the
+    tool log shows no search, even though the model's response contained a search call. What
+    is happening, and which API should the stream use instead?
+  sources:
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Where this repo uses it > What labs 09 and 16 add"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > How to debug it"
+  rubric:
+  - point: "run_stream stops at the first thing that counts as a final result"
+    source: 1
+  - point: "Output tool or start of plain text ends it; a search alongside is skipped"
+    source: 1
+  - point: "Use run_stream_events or iter, which run the whole graph"
+    source: 2
+  - point: "Make answer() drain stream() so evals measure the streaming path"
+    source: 2
+  - point: "Verify with a named before/after eval diff: no detectable difference"
+    source: 3
+  model_answer: >-
+    `run_stream` returns as soon as it sees something that counts as a final result. With
+    `[ToolOutput(Answer), str]` that is the `Answer` output-tool call or the start of plain
+    text, so when the model emits the output tool alongside a `search_docs` call the run
+    ends and the search is never executed. `run_stream_events` and `iter` run the whole
+    agent graph and still let you yield tokens and step events, which is why they are the
+    right API here. Wire it so `answer()` drains `stream()` and returns the final payload,
+    so there is one code path and the eval harness measures the streaming version. Then run
+    a named experiment before and after and read `slop eval diff`: every quality row and
+    `mean_llm_calls` should read "no detectable difference".
+
+- id: streaming-design-02
+  topic: streaming
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Stream an engine's prose answer to the browser while keeping the output guardrails
+    meaningful. Constraints: the system prompt contains a canary that must never be shown,
+    PII in the answer must be redacted, citations are only checked against the whole answer,
+    and a validation failure can trigger a retry that replaces the first draft.
+  sources:
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Trade-offs and alternatives"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Where this repo uses it"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  rubric:
+  - point: "Holding everything until the guard defeats streaming; retracting leaks"
+    source: 1
+  - point: "Incremental guard: scan accumulated text for canary and PII as chunks arrive"
+    source: 1
+  - point: "Hold back a tail, since a pattern can span chunks; stop when a check fires"
+    source: 1
+  - point: "Citation and support checks stay at the end on the full Answer"
+    source: 2
+  - point: "Final status event replaces the draft with the checked result"
+    source: 3
+  model_answer: >-
+    Holding the whole stream until the output guard has run removes the benefit of
+    streaming; showing everything and retracting on a block leaks what the guard would have
+    caught. The middle ground is an incremental guard: as chunks arrive, scan the
+    accumulated text for the canary and the PII patterns, keep back a short tail before
+    emitting (a pattern can straddle two chunks), and stop the stream the moment a check
+    fires. The checks that need the whole answer, verbatim citations and the support check,
+    still run in `finish()` on the complete `Answer`. Because a citation failure triggers a
+    retry and a block turns the answer into a refusal, the streamed text is a draft: the
+    final `status` event carries the checked result and the page must replace the draft with
+    it, visibly.
+
+- id: streaming-debugging-03
+  topic: streaming
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    After enabling ADK's SSE streaming mode in an engine, the eval report shows
+    `mean_llm_calls` jumping from about 2 to over 40 while answers look the same, and some
+    answers contain sentence fragments repeated. What went wrong?
+  sources:
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Where this repo uses it"
+  rubric:
+  - point: "Streaming mode yields many partial events per model response"
+    source: 1
+  - point: "llm_calls must count whole responses, not partials"
+    source: 1
+  - point: "Callbacks must skip partial responses, as _response_text does"
+    source: 2
+  - point: "Otherwise partial and final text are both collected"
+    source: 2
+  model_answer: >-
+    With `RunConfig(streaming_mode=StreamingMode.SSE)` one model response turns into many
+    partial events followed by the complete one. Code that increments `llm_calls` per model
+    event now counts every partial, which inflates the cost columns while nothing really
+    changed; count only whole (non-partial) responses. The repeated fragments come from the
+    same cause: if text is collected from every event, the partial chunks and the final
+    aggregated response both end up in the answer. The engine's after-model callback already
+    skips partial responses through `_response_text`, which is the pattern every consumer of
+    the event stream needs once streaming is on.
+
+- id: streaming-technical-03
+  topic: streaming
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    The LLM timeout is set to 120 seconds and handed to each client library as its HTTP
+    timeout. Why can a streamed generation run well past 120 seconds, what bounds it instead,
+    and why is a transport retry on a stalled stream a problem?
+  sources:
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Where this repo uses it"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  rubric:
+  - point: "An HTTP read timeout bounds the gap between chunks, not the whole call"
+    source: 1
+  - point: "The web job timeout (900 s) still bounds the job"
+    source: 1
+  - point: "SDK retries timeouts by default; max_retries = 0 avoids tripling a hang"
+    source: 2
+  - point: "A retry restarts the stream after half an answer was shown"
+    source: 2
+  model_answer: >-
+    `SLOP_LLM_TIMEOUT_S` is passed to the client libraries as an HTTP timeout. On a streamed
+    call the read timeout applies between chunks, so as long as tokens keep arriving the
+    call never trips it and a long generation can run past 120 seconds. What bounds the
+    whole thing is the web job timeout, `SLOP_WEB_JOB_TIMEOUT_S` (900 s). Retries are the
+    second trap: the OpenAI SDK retries timeouts and connection errors twice by default,
+    turning one hung call into three times the timeout, which is why the PydanticAI model is
+    built with `max_retries = 0`. On a stream it is worse: a retry after a stall restarts
+    generation from nothing while the client has already shown half an answer, so the
+    client must reset or the retry must not happen silently.
+
+- id: streaming-code-reading-02
+  topic: streaming
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `_Capture.emit` and `_short` in src/slop_academy/web/jobs.py. Which log records
+    become job events, what happens to a 400-character string field and to a list of 25
+    items, and what does this mean for an engine that emits its whole draft so far as one
+    event?
+  sources:
+  - source: repo
+    path: src/slop_academy/web/jobs.py
+    heading: _Capture
+  - source: repo
+    path: src/slop_academy/web/jobs.py
+    heading: _short
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  rubric:
+  - point: "Only records with a slop payload whose event is in PROGRESS_EVENTS"
+    source: 1
+  - point: "Emitted as a progress event with the event name and shortened fields"
+    source: 1
+  - point: "Strings over 160 chars cut to 157 plus '...'"
+    source: 2
+  - point: "Lists and tuples keep their first 10 items, each shortened"
+    source: 2
+  - point: "Whole-draft snapshots get truncated; emit tokens instead"
+    source: 3
+  model_answer: >-
+    `_Capture` is a logging handler attached while a job runs. Its `emit` reads the
+    record's structured `slop` payload and ignores the record unless the payload exists and
+    its `event` name is in `PROGRESS_EVENTS` (engine steps, retrieval, guard, the screener
+    events). Matching records become a `progress` job event carrying the event name and the
+    other fields, each passed through `_short`. `_short` cuts a string longer than 160
+    characters to its first 157 plus "...", turns a list or tuple into a list of its first
+    10 items (each shortened the same way), and leaves other values alone. So a 400-character
+    field arrives as 160 characters and a 25-item list as 10. An engine that emits "the whole
+    draft so far" as one event gets truncated snapshots; individual token events are short
+    and pass through intact.
 
 # -- production ---------------------------------------------------------------------------------
 
@@ -3047,6 +4204,284 @@ questions:
     refused" messages become `OllamaUnavailable` with a hint to start the server. Nothing
     matched returns None, and `translate_errors` then re-raises the original exception
     unchanged; a match is raised `from` the original so the traceback is kept.
+
+- id: production-technical-02
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    An eval report sums `input_tokens` and `output_tokens` over every row into a run total,
+    and you are asked to turn that into the run's cost. What does that total leave out, and
+    what can make it wrong even for the calls it does count?
+  sources:
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  rubric:
+  - point: "Judge usage is dropped; with a cloud judge it is most of the bill"
+    source: 1
+  - point: "Also uncounted: guard classifier, query embeddings, dataset synthesis"
+    source: 1
+  - point: "Paths without usage report None, summed as zero: looks cheaper"
+    source: 2
+  - point: "Mixed-model runs must be priced per row using the model field"
+    source: 2
+  - point: "Compare cost per case; a price table needs a date and source"
+    source: 2
+  model_answer: >-
+    The total only covers the engines' own calls. The judge runs an agent per case and its
+    usage is dropped, and with engines local and a cloud judge the judge is essentially the
+    whole bill. The optional safety classifier, the query embeddings and `slop eval synth`
+    are not counted either. Within what is counted, a code path that reports no usage
+    leaves the fields `None`, and the aggregate treats `None` as nothing, so the run looks
+    cheaper rather than unknown; check for null counts on the rows. A cascade or fallback
+    answers some cases with another model, so price per row with each row's `model` (the
+    summary's `models` count shows when a run mixed). Compare runs per case, not by totals
+    of different sizes, and price from a table with an `as_of` date and a source, since
+    prices and tiers change.
+
+- id: production-design-02
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Add a money budget to eval runs that may use a cloud chat model and a cloud judge.
+    Constraints: a run whose projected cost is over the limit must not start, a run that
+    crosses the limit while running must stop, a single runaway case must be caught, and the
+    run's other cases must still produce rows when one case is stopped.
+  sources:
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  rubric:
+  - point: "Project from a dated price table before the run; refuse if over"
+    source: 1
+  - point: "CaseHook before_case/after_case counts actual spend per case"
+    source: 1
+  - point: "A raising hook ends that case as a crashed row; the run goes on"
+    source: 1
+  - point: "Count output tokens per case; call limits miss costly retries"
+    source: 3
+  - point: "Include the judge's usage; budgets per call, run, session, day differ"
+    source: 2
+  model_answer: >-
+    Before the run, project its cost: expected tokens per case times cases, priced per model
+    from the committed price table (dated, with sources), including the judge; refuse to
+    start if the projection is over the limit. During the run, count actual spend where it
+    happens. The runner's `CaseHook` gives `before_case(case_id, question)` and
+    `after_case(case_id, result)` inside each case; `after_case` adds the case's input and
+    output tokens priced at the row's model, plus the judge's usage, which the judge
+    otherwise drops. An exception from a hook ends only that case as a crashed row, so a
+    per-case limit stops a runaway case and the rest continue; once the run total crosses the
+    limit, stop the remaining cases. Count output tokens per case, not just calls: one retry
+    loop produced fifteen times a typical case's output, and output is priced several times
+    higher than input. Call caps, run budgets, session budgets and daily caps are separate
+    guards with different actions when hit.
+
+- id: production-design-03
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Route questions between a small and a larger local chat model on one GPU whose budget
+    holds only one of them. Constraints: keep as much of the larger model's quality as
+    possible at a fraction of its time, prove the two models never sat in VRAM together, and
+    report numbers you could actually deliver.
+  sources:
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  rubric:
+  - point: "Pre-router pays one model but needs a signal before answering"
+    source: 1
+  - point: "Cascade escalates on refusal, citation block or low support"
+    source: 1
+  - point: "unload() with keep_alive 0 before the swap; /api/ps as proof"
+    source: 3
+  - point: "Time the cascade including swap load times"
+    source: 2
+  - point: "Router is an Engine in REGISTRY; paired diff against always-large"
+    source: 3
+  model_answer: >-
+    Two designs. A pre-router decides before answering from the question's shape or the
+    retrieval scores, so it pays for one model per question but needs a signal that exists
+    up front. A cascade lets the small model answer first and escalates when the answer
+    looks weak (a refusal, a citation block, a low support score); its signal is more
+    reliable but escalated cases pay twice. On one GPU a swap means unloading the small
+    model first: the server keeps a model for `keep_alive` after its last call and may spill
+    layers to the CPU rather than refuse, so send `keep_alive: 0` to unload and read
+    `/api/ps` (`size_vram`) after each swap as proof. Time escalated cases including the
+    unload and load, or the reported latency is one the budget cannot deliver. Implement the
+    router as an `Engine` registered in `REGISTRY` over two runtimes with different chat
+    models, so it runs under `slop eval run`, and report quality and time as paired diffs
+    against always-large on a hard dataset.
+
+- id: production-debugging-02
+  topic: production
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You put a semantic answer cache in front of the engines. Hit rate looks great, but after
+    rebuilding the index and changing the prompt, an eval diff shows no change at all, and a
+    user got a confident answer to a different question that happened to share most of its
+    words with an earlier one. What is wrong with the cache design?
+  sources:
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  rubric:
+  - point: "Key lacks engine, model, prompt version and index build: stale answers"
+    source: 1
+  - point: "The diff measured the cache, not the change"
+    source: 1
+  - point: "Threshold chosen without near misses causes false hits"
+    source: 1
+  - point: "False hit is a wrong answer served with confidence; measure them first"
+    source: 2
+  - point: "Near-miss cases in the paraphrase set pick the threshold"
+    source: 3
+  model_answer: >-
+    The cache is keyed on the question alone. The same question through a different engine,
+    model, prompt version or index build has a different answer, so after the rebuild and
+    the prompt change every repeated question was served the old answer, and the eval diff
+    that should have shown the change showed the cache. The key must include those, or the
+    cache must be invalidated when they change. The wrong answer is a false hit: a
+    similarity threshold chosen without near misses matches questions that share a seed's
+    wording but need a different answer. Exact match never does that; a semantic cache
+    trades precision for recall. Measure false hits before hit rate, using near-miss cases
+    (the `cn-` cases in `cache-paraphrases.yaml`) to pick the threshold. Also decide
+    deliberately about caching refusals, and remember a hit skips the input guard.
+
+- id: production-code-reading-02
+  topic: production
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read the `_cached` wrapper in src/slop_academy/engines/base.py. What happens when the
+    runtime has no answer cache, what exactly does a hit return (question, usage, trace,
+    trace id), and what does a miss do?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/base.py
+    heading: _cached
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  rubric:
+  - point: "No answer_cache on the runtime: calls answer() directly"
+    source: 1
+  - point: "Hit: deep copy with the new question and cache_hit=True"
+    source: 1
+  - point: "Fresh Usage with only the lookup latency; zero model calls"
+    source: 1
+  - point: "trace gets cache_hit prepended; trace_id cleared to None"
+    source: 1
+  - point: "Miss: run answer(), then cache.store(engine name, question, result)"
+    source: 2
+  model_answer: >-
+    The wrapper reads `answer_cache` from the runtime; when it is `None` it simply calls the
+    wrapped `answer()`. Otherwise it times a `cache.lookup(self.name, question)`. On a hit it
+    returns a deep copy of the stored result updated with the question as asked this time,
+    `cache_hit=True`, a fresh `Usage` whose only value is the lookup's latency (so zero
+    model calls and tokens), a trace with `cache_hit` prepended to the stored steps, and
+    `trace_id` set to `None` because no new trace was produced. On a miss it runs the real
+    `answer()` and hands the result to `cache.store(self.name, question, result)` before
+    returning it. Key building and what to keep are left to the cache implementation.
+
+- id: production-code-reading-03
+  topic: production
+  style: code-reading
+  difficulty: basic
+  prompt: >-
+    Read `PriceTable.price_for` and `load_prices` in src/slop_academy/evals/prices.py. How is
+    a model's price looked up, what does an unknown model get, and name three entries the
+    loader rejects.
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/prices.py
+    heading: PriceTable.price_for
+  - source: repo
+    path: src/slop_academy/evals/prices.py
+    heading: load_prices
+  rubric:
+  - point: "Exact provider:model entry first, then the provider:* wildcard"
+    source: 1
+  - point: "Otherwise None: unknown, which is not the same as free"
+    source: 1
+  - point: "Rejects an unknown provider or invalid model spec"
+    source: 2
+  - point: "Rejects entries without exactly input and output"
+    source: 2
+  - point: "Rejects negative, boolean or non-numeric prices with ConfigError"
+    source: 2
+  model_answer: >-
+    `price_for` returns the model's own entry if the `provider:model` key is in the table,
+    otherwise the provider's wildcard entry `provider:*` (that is how every `ollama:` model
+    prices at zero), otherwise `None`. `None` means unknown, which callers must not treat as
+    free. `load_prices` validates while it loads and raises a `ConfigError` naming the entry:
+    a key that is not a valid `ModelSpec`, a wildcard for an unknown provider, an entry that
+    does not have exactly `input` and `output`, and a price that is negative, a boolean or not
+    a number. It also rejects unreadable files, invalid YAML and a missing `models` mapping,
+    and defaults the currency to USD.
+
+- id: production-recruiter-02
+  topic: production
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Before running evals against a hosted model, how would you estimate what a full run will
+    cost, and where would you expect the surprises to be?
+  sources:
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > The concept"
+  - source: field-guide
+    path: cost-and-routing.md
+    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  rubric:
+  - point: "Cases x average input and output tokens x per-million prices"
+    source: 1
+  - point: "Count every call: retries, structuring, judge, classifier, embeddings"
+    source: 2
+  - point: "Judge is the whole bill when the engines are local"
+    source: 1
+  - point: "Retries are the outliers; output tokens cost several times input"
+    source: 3
+  model_answer: >-
+    Multiply the number of cases by average input and output tokens per case and by the
+    per-million prices from a dated price table. For example 258 cases at about 2,000 input
+    and 300 output tokens is roughly 516K in and 77K out, which is cents on a flash-class
+    model and a few dollars on a larger one. A run's bill is every call it makes: the
+    engine, its retries and structuring step, the judge, any classifier and the embeddings.
+    With local engines and a cloud judge, the judge is the whole bill. The surprises are
+    retries: one recorded case produced fifteen times a typical case's output across three
+    attempts, and output tokens are priced at five to ten times input, so a per-case output
+    budget matters more than a call count. I would also check that every path actually
+    reports usage, since missing counts look like zero.
 
 # -- judge-statistics ---------------------------------------------------------------------------
 
