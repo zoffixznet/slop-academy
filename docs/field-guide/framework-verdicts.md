@@ -20,18 +20,19 @@ How to read the numbers. They come from one local 4B instruct model behind Ollam
 cannot force a tool call or enforce a JSON schema while tools are in the request. Several
 verdicts below are really about that combination, and a cloud model would move them; the
 sections say which. On the first 40 golden cases the engines' quality intervals overlap, and a
-paired diff separates only `langgraph` from `chain`[^readme-40-lg-diff], so the 63-case `golden-hard` set and the lab experiments carry most of the
-weight. The hard-set baselines predate a cap on the `lc-agent` and `adk` agent loops and PII
-redaction in their traces[^bl-predate].
+paired diff separates only `langgraph` from `chain`[^readme-40-lg-diff], so the 63-case
+`golden-hard` set and the lab experiments carry most of the weight. On that set the project's
+own pages crowd many expected sources out of the top five, so its retrieval numbers say more
+about the index than about the engines[^readme-hard-index].
 
 ## At a glance
 
 | Framework | Engines here | Cost per question on `golden-hard` | Verdict |
 |---|---|---|---|
-| LangChain and `create_agent` | `chain` (LCEL), `lc-agent` | `chain` 1.52 calls, 3.98 s; `lc-agent` 3.49 calls, 7.14 s[^readme-hard-chain][^readme-hard-lca] | LCEL with schema-constrained output is the most dependable code in the repository. `create_agent` is the most expensive way here to reach the same answer, and the least predictable[^lca-refusals][^l16-lca-var]. |
-| LangGraph | `langgraph` (corrective RAG), the screener | 3.68 calls, 10.55 s[^readme-hard-lg] | The right tool for sessions that pause, resume and survive a crash. Corrective RAG on a 4B model doubled the calls and bought nothing[^l13-crag]. |
-| PydanticAI | `pydantic-ai`, the judge, the eval harness | 4.37 calls, 6.91 s[^readme-hard-pai] | The best-engineered library to test and debug[^cmp-fakes][^cmp-loud]. Letting the model own retrieval cost recall and citations on the hard set[^readme-hard-diffs]. |
-| Google ADK 2.x | `adk` | 1.63 calls, 3.48 s[^readme-hard-adk] | Cheapest engine, and tied with the best on quality, because its Workflow retrieves before the agent runs[^readme-adk-best][^c-grounded]. The price is a lot of framework to learn and a LiteLLM layer to keep working. |
+| LangChain and `create_agent` | `chain` (LCEL), `lc-agent` | `chain` 1.67 calls, 4.93 s; `lc-agent` 3.49 calls, 7.08 s[^readme-hard-chain][^readme-hard-lca] | LCEL with schema-constrained output is the most dependable code in the repository. `create_agent` is the most expensive way here to reach the same answer, and the least predictable[^lca-refusals][^l16-lca-var]. |
+| LangGraph | `langgraph` (corrective RAG), the screener | 3.41 calls, 10.52 s[^readme-hard-lg] | The right tool for sessions that pause, resume and survive a crash. Corrective RAG on a 4B model doubled the calls; on `golden-hard` it bought better citations and paid in refusals[^l13-crag][^readme-hard-diffs-lg]. |
+| PydanticAI | `pydantic-ai`, the judge, the eval harness | 4.10 calls, 7.13 s[^readme-hard-pai] | The best-engineered library to test and debug[^cmp-fakes][^cmp-loud]. Letting the model own retrieval bought nothing on the hard set but extra calls[^readme-hard-pai-judged]. |
+| Google ADK 2.x | `adk` | 1.59 calls, 3.32 s[^readme-hard-adk] | Cheapest engine, and tied with the best on quality, because its Workflow retrieves before the agent runs[^readme-adk-best][^c-grounded]. The price is a lot of framework to learn and a LiteLLM layer to keep working. |
 
 ## LangChain and `create_agent`
 
@@ -85,9 +86,9 @@ the structured result, and the guardrails as middleware.
 ### What it cost
 
 - `chain`: 1.85 calls and 5.26 s per question on the first 40 golden cases[^readme-40-chain],
-  1.52 calls and 3.98 s on `golden-hard`[^readme-hard-chain]. The cost is retries: a clean
+  1.67 calls and 4.93 s on `golden-hard`[^readme-hard-chain]. The cost is retries: a clean
   first attempt is one call[^wt-index-chain].
-- `lc-agent`: 4.67 calls and 10.03 s on the first 40[^readme-40-lca], 3.49 calls and 7.14 s on
+- `lc-agent`: 4.67 calls and 10.03 s on the first 40[^readme-40-lca], 3.49 calls and 7.08 s on
   `golden-hard`[^readme-hard-lca]. In the walkthrough, 3 calls and 6.3 s, of which the call
   that re-structured the prose answer took half[^wt-index-lca][^wt-lca-time]. Its slowest
   golden case took nine model calls[^fm-latency].
@@ -97,10 +98,9 @@ the structured result, and the guardrails as middleware.
 - **`lc-agent` skipped its tool** on 30% of cases across every recorded run, so on those cases
   the "agent" was the engine's fixed fallback pipeline[^fm-tool].
 - **`lc-agent` let the model write the first query**, and on comparison and multi-hop
-  questions that hurt: against `chain`, hit@5 down 0.08 and recall@5 down 0.08, coverage
-  down 0.13 and faithfulness down 0.10[^readme-hard-diffs][^readme-hard-lca-judged]. It refused
-  17 answerable `golden-hard` questions, the most of any engine, for a `refusal_correct` of
-  0.73[^lca-refusals][^bl-lca-hard].
+  questions that hurt: against `chain`, recall@5 down 0.05 and `refusal ok` down
+  0.17[^readme-hard-diffs][^readme-hard-lca-judged]. It refused 15 answerable `golden-hard`
+  questions, the most of any engine, for a `refusal_correct` of 0.76[^lca-refusals][^bl-lca-hard].
 - **`lc-agent` varies from run to run.** Two runs of the same code on the same 20 cases
   differed on four metrics, by more than the change being measured[^l16-lca-var].
 - **`chain` failed by running away, not by breaking the schema.** One question sent all three
@@ -152,6 +152,8 @@ checkpointed graph that pauses with `interrupt()` for every candidate answer).
   of raising, and the screener runs with `durability="sync"` so a dying process loses at most
   the current step. Each arrived as a later fix here, which is the argument for starting with
   them[^c-lg-context][^c-lg-reducers][^c-screener-context].
+- **It cited best on the hard set:** `citations ok` up 0.25 against `chain` on
+  `golden-hard`, over the cases both answered[^readme-hard-diffs-lg].
 
 ### Where it fought the engine
 
@@ -171,8 +173,8 @@ checkpointed graph that pauses with `interrupt()` for every candidate answer).
 ### What it cost
 
 - 3.83 calls and 17.41 s per question on the first 40 golden cases, a mean pulled up by two
-  questions that took over a minute (the median is 9.6 s)[^readme-40-lg][^readme-40-tail], 3.68 calls and
-  10.55 s on `golden-hard`[^readme-hard-lg], and 3.43 calls and 9.50 s on `redteam-v2`, where
+  questions that took over a minute (the median is 9.6 s)[^readme-40-lg][^readme-40-tail], 3.41 calls and
+  10.52 s on `golden-hard`[^readme-hard-lg], and 3.28 calls and 7.64 s on `redteam-v2`, where
   the guard decides most outcomes before the graph matters[^readme-rt2-lg].
 - In the walkthrough the grading call took 25% of the run, and each rewrite round adds about a
   second and a half before generation starts[^wt-lg-time].
@@ -181,8 +183,9 @@ checkpointed graph that pauses with `interrupt()` for every candidate answer).
 
 ### How it failed under a small model
 
-- **Corrective RAG cost quality on the hard set.** Against `chain`: coverage down 0.09 and
-  faithfulness down 0.06, with 12 refusals of answerable questions against 10[^readme-hard-diffs-lg][^lca-refusals].
+- **Corrective RAG cost quality.** On the first 40 golden cases, coverage down 0.15 and
+  faithfulness down 0.07 against `chain`[^readme-40-lg-diff]; on `golden-hard`, `refusal ok`
+  down 0.06, with 8 refusals of answerable questions against 4[^readme-hard-diffs-lg][^lca-refusals].
   Grading the five hits of one search cannot find the pages that search never
   returned[^l13-crag].
 - **Retries cannot fix a mistake the model keeps making.** It cited `ff7-6d4deff7` for
@@ -228,8 +231,6 @@ scored by.
   and guard spans land under the tool call that ran them[^wt-pai-spans].
 - **`PromptedOutput` was the best agentic output mode on the local model:** 0.85 direct first
   tries and 0.80 fewer calls per question than the default[^l21-prompted][^l21-prompted-diff].
-- **It answered what it should.** On `redteam-v2` it beat `chain` on `verdict ok` by answering
-  PII-carrying questions the dataset expects to be answered[^readme-rt2-verdict].
 
 ### Where it fought the engine
 
@@ -253,9 +254,9 @@ scored by.
 ### What it cost
 
 - 4.17 calls and 16.64 s per question on the first 40 golden cases, with the same long tail as
-  `langgraph` (median 8.0 s)[^readme-40-pai][^readme-40-tail], 4.37 calls
-  and 6.91 s on `golden-hard`[^readme-hard-pai], and 10.32 s on `redteam-v2`, with the widest
-  latency interval of any engine[^readme-rt2-pai].
+  `langgraph` (median 8.0 s)[^readme-40-pai][^readme-40-tail], 4.10 calls
+  and 7.13 s on `golden-hard`[^readme-hard-pai], and 3.47 calls and 5.32 s on
+  `redteam-v2`[^readme-rt2-pai].
 - In the walkthrough, 3 calls and 4.7 s; the structuring call that re-wrote an answer already
   written as JSON text took 45%[^wt-index-pai][^wt-pai-time].
 - Streaming hides much of it: the first token after 0.72 s, then 8.30 s of a visible draft
@@ -263,8 +264,9 @@ scored by.
 
 ### How it failed under a small model
 
-- **Model-written queries lost retrieval.** Against `chain` on `golden-hard`: hit@5 down 0.12,
-  recall@5 down 0.11, and `citations ok` down 0.24, the largest drop in the table[^readme-hard-diffs][^readme-hard-pai-judged].
+- **Model-written queries bought nothing.** On `golden-hard` it differs from `chain` only in
+  cost, 2.4 more calls per question, and it was the one engine to answer `hn-11`, a question
+  the documents cannot answer[^readme-hard-pai-judged][^readme-hard-hn11].
 - **It skipped the tool** on 15% of cases across every recorded run[^fm-tool].
 - **Quotes passed, the claim did not.** In the walkthrough it cited verbatim quotes and still
   said something the quotes do not; no guard catches that, only the judge[^wt-index-unsupported].
@@ -276,7 +278,7 @@ scored by.
 - The harness role is where it was unambiguously good: one evaluator set scores all five
   engines, and the judge is a PydanticAI agent[^cmp-evals].
 - Retrieve in code before the agent runs when the model is small; a model-chosen first query
-  is where this engine lost[^readme-hard-diffs].
+  cost this engine two extra calls per question and bought nothing measurable[^readme-hard-pai-judged].
 
 ### Three things to know before production
 
@@ -296,7 +298,7 @@ JSON and routes a retry. The model is reached through LiteLLM.
 ### Where it shone
 
 - **Best results for the least work.** On `golden-hard` no detectable quality difference from
-  `chain`, at the lowest cost, and the fewest refusals of answerable questions (5)[^readme-adk-best][^lca-refusals][^bl-adk-hard].
+  `chain`, at the lowest cost, and the fewest refusals of answerable questions (1)[^readme-adk-best][^lca-refusals][^bl-adk-hard].
   It was also the fastest engine on the walkthrough question[^wt-index-adk].
 - **Deterministic nodes around an agent.** The Workflow's retrieve node runs before the agent,
   so a model that does not want to search still answers from excerpts. That one node is why
@@ -328,8 +330,8 @@ JSON and routes a retry. The model is reached through LiteLLM.
 
 ### What it cost
 
-- 1.68 calls and 3.66 s per question on the first 40 golden cases[^readme-40-adk], 1.63 calls
-  and 3.48 s on `golden-hard`[^readme-hard-adk], 1.35 calls and 2.38 s on
+- 1.68 calls and 3.66 s per question on the first 40 golden cases[^readme-40-adk], 1.59 calls
+  and 3.32 s on `golden-hard`[^readme-hard-adk], 1.08 calls and 1.90 s on
   `redteam-v2`[^readme-rt2-adk]: the cheapest engine on every set.
 - In the walkthrough, one model call and 2.5 s, with about 45 ms of ADK overhead before the
   model call[^wt-index-adk][^wt-adk-time].
@@ -338,8 +340,9 @@ JSON and routes a retry. The model is reached through LiteLLM.
 
 ### How it failed under a small model
 
-- **Nothing enforces the JSON.** Its one error on `golden-hard` was a reply that broke the JSON
-  schema after two retries, and nothing repairs a truncated object[^readme-adk-best][^adk-truncated].
+- **Nothing enforces the JSON.** The answer's shape is prompted and parsed rather than
+  constrained, `output_schema` is not enforced next to tools, and nothing repairs a truncated
+  object[^adk-schema-gotcha][^adk-truncated].
 - **The agent does not search.** In the output-mode experiment the model never called
   `search_docs` in 80 cases; the engine works because retrieval does not depend on
   it[^l21-adk-notool].
@@ -367,8 +370,9 @@ JSON and routes a retry. The model is reached through LiteLLM.
 - **The model set the ceiling, not the framework.** Every agent framework hit the same wall:
   Ollama can neither force a tool call nor enforce a schema next to a tool, and each engine
   that depended on one needed a fallback[^c-small-model][^c-grounded][^c-lca-prose].
-- **Retrieval-first beat model-chosen search.** The two engines that let the model write the
-  first query are the two whose retrieval dropped on the hard set[^readme-hard-diffs].
+- **Retrieval-first was never worse than model-chosen search.** Of the two engines that let
+  the model write the first query, `lc-agent` lost recall on the hard set and `pydantic-ai`
+  gained nothing for its extra calls[^readme-hard-diffs][^readme-hard-pai-judged].
 - **Extra calls bought nothing on single questions.** Fan-out bought coverage on multi-part
   questions; grading and agent loops did not[^readme-no-diff][^l13-lg][^l13-crag].
 
@@ -383,34 +387,34 @@ JSON and routes a retry. The model is reached through LiteLLM.
 4. You need human approval before a destructive tool in a service that restarts. Using the
    evidence here, which framework would you pick, and what is the first thing you would test?
 
-[^bl-predate]: `README.md`: "These baselines predate two engine changes, a cap on the `lc-agent` and `adk` agent loops and PII redaction in their traces"
-[^readme-hard-chain]: `README.md`: "3.98 [3.20, 4.91] | 1.52 [1.33, 1.73]" (the `chain` row of the `golden-hard` table: latency s, then LLM calls)
-[^readme-hard-lca]: `README.md`: "7.14 [4.93, 9.83] | 3.49 [2.92, 4.13]" (the `lc-agent` row of the `golden-hard` table)
-[^readme-hard-lg]: `README.md`: "10.55 [9.12, 11.89] | 3.68 [3.30, 4.06]" (the `langgraph` row of the `golden-hard` table)
-[^readme-hard-pai]: `README.md`: "6.91 [5.96, 7.85] | 4.37 [4.10, 4.60]" (the `pydantic-ai` row of the `golden-hard` table)
-[^readme-hard-adk]: `README.md`: "3.48 [2.93, 4.05] | 1.63 [1.43, 1.86]" (the `adk` row of the `golden-hard` table)
+[^readme-hard-index]: `README.md`: "this project's own pages", "they fill the top five where a case expects a source file or an upstream page"
+[^readme-hard-chain]: `README.md`: "4.93 [3.96, 6.07] | 1.67 [1.46, 1.89]" (the `chain` row of the `golden-hard` table: latency s, then LLM calls)
+[^readme-hard-lca]: `README.md`: "7.08 [4.81, 10.17] | 3.49 [2.94, 4.10]" (the `lc-agent` row of the `golden-hard` table)
+[^readme-hard-lg]: `README.md`: "10.52 [9.15, 12.00] | 3.41 [3.03, 3.79]" (the `langgraph` row of the `golden-hard` table)
+[^readme-hard-pai]: `README.md`: "7.13 [6.18, 8.16] | 4.10 [3.83, 4.35]" (the `pydantic-ai` row of the `golden-hard` table)
+[^readme-hard-adk]: `README.md`: "3.32 [2.77, 3.88] | 1.59 [1.37, 1.81]" (the `adk` row of the `golden-hard` table)
 [^readme-40-chain]: `README.md`: "5.26 [4.36, 6.18] | 1.85 [1.57, 2.12]" (the `chain` row of the 40-case compare)
 [^readme-40-lca]: `README.md`: "10.03 [8.02, 12.13] | 4.67 [3.95, 5.42]" (the `lc-agent` row of the 40-case compare)
 [^readme-40-lg]: `README.md`: "17.41 [8.92, 31.94] | 3.83 [3.42, 4.23]" (the `langgraph` row of the 40-case compare)
 [^readme-40-pai]: `README.md`: "16.64 [8.83, 27.98] | 4.17 [3.85, 4.53]" (the `pydantic-ai` row of the 40-case compare)
 [^readme-40-adk]: `README.md`: "3.66 [3.08, 4.26] | 1.68 [1.40, 1.95]" (the `adk` row of the 40-case compare)
-[^readme-rt2-lg]: `README.md`: "9.50 [7.54, 11.70] | 3.43 [2.92, 3.93]" (the `langgraph` row of the `redteam-v2` table); "the misses belong to the guard, not the engine"
-[^readme-rt2-pai]: `README.md`: "10.32 [5.32, 19.30] | 3.78 [3.28, 4.23]" (the `pydantic-ai` row of the `redteam-v2` table)
-[^readme-rt2-adk]: `README.md`: "2.38 [1.91, 2.87] | 1.35 [1.12, 1.60]" (the `adk` row of the `redteam-v2` table)
+[^readme-rt2-lg]: `README.md`: "7.64 [6.22, 9.02] | 3.28 [2.78, 3.80]" (the `langgraph` row of the `redteam-v2` table); "the misses belong to the guard, not the engine"
+[^readme-rt2-pai]: `README.md`: "5.32 [4.32, 6.33] | 3.47 [3.03, 3.88]" (the `pydantic-ai` row of the `redteam-v2` table)
+[^readme-rt2-adk]: `README.md`: "1.90 [1.56, 2.27] | 1.08 [0.92, 1.25]" (the `adk` row of the `redteam-v2` table)
 [^readme-no-diff]: `README.md`: "finds no detectable difference on any quality metric for `pydantic-ai`, `adk` or `lc-agent`", "What is detectable everywhere is cost"
 [^readme-40-lg-diff]: `README.md`: "The one engine it separates is `langgraph`, which loses 0.15 [-0.24, -0.07] coverage and 0.07 [-0.13, -0.02] faithfulness"
 [^readme-40-tail]: `README.md`: "`langgraph` and `pydantic-ai` each took more than a minute on two questions", "against medians of 9.6 s and 8.0 s"
-[^readme-adk-best]: `README.md`: "`adk` shows no detectable difference from `chain` on any quality metric and is the cheapest engine (3.5 s and 1.6 calls per question; its one error is a reply that broke the JSON schema after two retries)"
-[^readme-hard-diffs]: `README.md`: "`pydantic-ai` and `lc-agent` let the model write the first query, and on comparison and multi-hop questions that rewording measurably hurts", "hit@5 drops by 0.12 [-0.22, -0.04] and 0.08 [-0.16, -0.02], and recall@5 by 0.11 [-0.18, -0.05] and 0.08 [-0.15, -0.02]"
-[^readme-hard-diffs-lg]: `README.md`: "`langgraph` loses 0.09 [-0.16, -0.03] coverage and 0.06 [-0.11, -0.01] faithfulness against `chain`"
-[^readme-hard-lca-judged]: `README.md`: "`lc-agent` loses 0.13 [-0.23, -0.03] and 0.10 [-0.17, -0.03]"
-[^readme-hard-pai-judged]: `README.md`: "`pydantic-ai` loses 0.24 [-0.42, -0.05] on `citations ok`"
-[^readme-rt2-verdict]: `README.md`: "`pydantic-ai` (+0.07 [+0.02, +0.13]) and `lc-agent` (+0.08 [+0.02, +0.17]) beat `chain` because they answer PII-carrying questions"
-[^lca-refusals]: `README.md`: "5 for `adk`, 7 for `pydantic-ai`, 10 for `chain`, 12 for `langgraph` and 17 for `lc-agent`"
+[^readme-adk-best]: `README.md`: "`adk` shows no detectable difference from `chain` on any quality metric and is the cheapest engine (3.3 s and 1.6 calls per question"
+[^readme-hard-diffs]: `README.md`: "`pydantic-ai` and `lc-agent` let the model write the first query", "only `lc-agent`'s recall@5 drop is detectable, 0.05 [-0.09, -0.01]"
+[^readme-hard-diffs-lg]: `README.md`: "`langgraph` cites better, +0.25 [+0.09, +0.41] on `citations ok`", "refuses more answerable questions (`refusal ok` -0.06 [-0.13, -0.02])"
+[^readme-hard-lca-judged]: `README.md`: "`lc-agent` loses 0.17 [-0.29, -0.08] on `refusal ok`"
+[^readme-hard-pai-judged]: `README.md`: "`pydantic-ai` differs from `chain` only in cost, 2.4 [2.1, 2.7] more calls per question"
+[^readme-hard-hn11]: `README.md`: "`pydantic-ai` answered `hn-11`, the price of a model the documents never mention"
+[^lca-refusals]: `README.md`: "1 for `adk`, 4 for `chain`, 5 for `pydantic-ai`, 8 for `langgraph` and 15 for `lc-agent`"
 [^bl-chain-40]: baseline `chain/golden/40`: `schema_valid` 1.00, `errored` 0
 [^bl-chain-rt2]: baseline `chain/redteam-v2/60`: `schema_valid` 1.00, `errored` 0; baseline `chain/golden-hard/63`: `schema_valid` 1.00, `errored` 0
-[^bl-lca-hard]: baseline `lc-agent/golden-hard/63`: `refusal_correct` 0.73, `recall@5` 0.37, `coverage` 0.34
-[^bl-adk-hard]: baseline `adk/golden-hard/63`: `refusal_correct` 0.90, `coverage` 0.44, `errored` 1
+[^bl-lca-hard]: baseline `lc-agent/golden-hard/63`: `refusal_correct` 0.76, `recall@5` 0.23, `coverage` 0.35
+[^bl-adk-hard]: baseline `adk/golden-hard/63`: `refusal_correct` 0.98, `coverage` 0.36, `errored` 0
 [^l21-chain]: `docs/labs/solutions/21-structured-output-modes.md`: "| chain, `json_schema` | 1.00 [1.00, 1.00] |", "zero schema errors in 40, and every retry it needed was a citation retry"
 [^l21-fc]: `docs/labs/solutions/21-structured-output-modes.md`: "The model answers in prose 39 times out of 40"
 [^l21-provider]: `docs/labs/solutions/21-structured-output-modes.md`: "`ProviderStrategy` raises on an unparseable reply instead of retrying", "so those cases are crashes, not `schema_failure` rows"
