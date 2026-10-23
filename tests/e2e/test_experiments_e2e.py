@@ -107,7 +107,12 @@ def test_experiments_chart_filter_and_drill_down(recorded, page):
         prefix = prefixes.most_common(1)[0][0]
         page.click(f'.xchips a:text-is("{prefix}")')
         page.wait_for_url(f"**/experiments?prefix={prefix}")
-        names = page.locator(".xtable tbody tr td:nth-child(2) a").all_inner_texts()
+        # textContent, not innerText: a group with more than eight runs starts collapsed, and
+        # Chromium reports an empty innerText for content inside a closed <details>.
+        names = [
+            n.strip()
+            for n in page.locator(".xtable tbody tr td:nth-child(2) a").all_text_contents()
+        ]
         assert names and all(n.lower().startswith(prefix) for n in names)
         assert page.get_attribute(f'.xchips a:text-is("{prefix}")', "aria-current") == "true"
         if not page.locator(".xgroup").count():
