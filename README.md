@@ -399,11 +399,26 @@ cases. Reports also carry `mean_retries` (validation retries per question, lower
 to the other cost rows.
 
 The committed baseline (`make rebaseline`, default models, judge the same 4B model; latency
-depends on the hardware) has two parts. First, `chain` over the whole golden set:
+depends on the hardware) has two parts. First, every engine over the whole golden set
+(`make rebaseline` records `chain`, `make rebaseline-golden` all five, one engine at a time):
 
 | run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | chain | 258 | 1.00 [1.00, 1.00] | 0.76 [0.71, 0.81] | 0.97 [0.95, 0.99] | 0.99 [0.98, 1.00] | 0.86 [0.81, 0.90] | 0.85 [0.81, 0.89] | 0.72 [0.67, 0.77] | 0.89 [0.87, 0.91] | 0.80 [0.76, 0.84] | 4.83 [4.51, 5.14] | 1.58 [1.47, 1.68] |
+| langgraph | 258 | 1.00 [0.99, 1.00] | 0.84 [0.79, 0.88] | 0.95 [0.93, 0.98] | 0.99 [0.98, 1.00] | 0.88 [0.84, 0.92] | 0.88 [0.83, 0.91] | 0.73 [0.68, 0.77] | 0.88 [0.85, 0.91] | 0.78 [0.74, 0.81] | 10.56 [9.93, 11.21] | 4.03 [3.80, 4.25] |
+| pydantic-ai | 258 | 1.00 [0.99, 1.00] | 0.77 [0.71, 0.82] | 0.95 [0.93, 0.98] | 0.99 [0.98, 1.00] | 0.84 [0.79, 0.88] | 0.83 [0.78, 0.87] | 0.69 [0.64, 0.74] | 0.87 [0.85, 0.90] | 0.76 [0.71, 0.80] | 7.44 [6.96, 7.89] | 4.03 [3.90, 4.16] |
+| adk | 258 | 1.00 [0.99, 1.00] | 0.90 [0.86, 0.94] | 0.98 [0.96, 0.99] | 0.99 [0.98, 1.00] | 0.86 [0.82, 0.90] | 0.85 [0.81, 0.89] | 0.72 [0.68, 0.77] | 0.90 [0.88, 0.92] | 0.81 [0.77, 0.84] | 2.90 [2.74, 3.07] | 1.44 [1.35, 1.52] |
+| lc-agent | 258 | 1.00 [1.00, 1.00] | 0.80 [0.75, 0.84] | 0.97 [0.94, 0.98] | 0.99 [0.98, 1.00] | 0.85 [0.80, 0.89] | 0.84 [0.79, 0.88] | 0.72 [0.67, 0.76] | 0.88 [0.85, 0.90] | 0.76 [0.72, 0.80] | 9.07 [7.90, 10.40] | 4.16 [3.87, 4.47] |
+
+The `chain`, `adk` and `lc-agent` rows were recorded after the citation, retry and loop-cap
+fixes and the dataset's second pass; the `langgraph` and `pydantic-ai` rows predate them, so compare new runs
+of those two engines against the 40-case and hard-set baselines, or re-record them first
+(`make rebaseline-golden GOLDEN_ENGINES="langgraph pydantic-ai"`). Over 258 cases the intervals
+are about a third as wide as on 40, and paired against `chain` two differences show: `adk`
+passes the citation check more often, +0.13 [+0.08, +0.19] on `citations ok`, at 1.9 s [1.6,
+2.2] less per question, and `lc-agent` loses 0.05 [-0.07, -0.02] coverage for 2.6 [2.3, 2.9]
+more calls. Retrieval is the same within a few hundredths for every engine. `adk`'s one error,
+`adk-28`, is a reply that failed the schema after two retries.
 
 Then every engine on the first 40 golden cases (`slop compare -n 40`) and the whole red team:
 
@@ -616,6 +631,8 @@ baseline's):
 ```sh
 make rebaseline                  # chain on the full golden and golden-hard sets, then every engine on 40 cases
 make rebaseline BASELINE_SAMPLE=80
+make rebaseline-hard             # every engine on golden-hard and redteam-v2
+make rebaseline-golden           # every engine on the full golden set (GOLDEN_ENGINES=... to narrow)
 ```
 
 Then calibrate: lab 04 is about checking the judge against your own hand labels, and lab 19
