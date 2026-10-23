@@ -74,6 +74,7 @@ addopts = "-m 'not smoke and not e2e'"
 
 [tool.coverage.run]
 source = ["slop_academy"]
+branch = true
 data_file = "build/coverage/.coverage"
 
 [tool.coverage.report]
