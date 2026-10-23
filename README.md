@@ -792,7 +792,38 @@ cards and API keys are redacted wherever they sit in a sentence, and redacting t
 nothing; hit@k, recall@k and MRR match brute-force definitions; reciprocal rank fusion follows its
 formula and breaks ties by id; bootstrap intervals are reproducible under a seed and reach about
 95% coverage on known distributions; the VRAM estimate grows with context length and layer count;
-experiment records read back exactly as they were written.
+experiment records read back exactly as they were written. The `chain` and `lc-agent` engines get
+the same treatment, driven by langchain-core fake chat models that replay generated replies
+(schema-valid, badly cited, refused, malformed) in any order over the fixture corpus: a valid cited
+answer passes through unchanged, the validation retry never asks again past its budget, the last
+schema-valid answer survives malformed retries, a citation outside the retrieved chunks always ends
+in a refusal, usage matches the fake's own call and token counts, streaming ends with the same
+result as `answer()`, and the Engine contract holds for any question.
+
+The engine and the screener get the same treatment. Generated grading patterns drive the
+`langgraph` engine's corrective-RAG graph, and the result is checked against the routing rule
+written out in the test. The rewrite loop stops at its limit, only the chunks the last grading
+round kept reach generation, the engine refuses exactly when nothing is relevant after the last
+rewrite, and answer retries stay within `SLOP_OUTPUT_RETRIES`. On the screener side, a crash is
+injected at the entry or exit of every graph node over generated session shapes. Resuming from the
+checkpoint has to produce the same questions, grades and progress rows as an uninterrupted run.
+Topic, style and difficulty choices stay within the session's restrictions and follow the progress
+weighting. Grades keep every rubric point in exactly one list with a score from 0 to 5, a bank
+session never asks a question twice while unasked ones remain, and the progress database reads back
+exactly what was recorded.
+
+Engine behaviour tests (`tests/test_engine_props_pydantic_ai.py`, `tests/test_engine_props_adk.py`)
+drive the pydantic-ai and adk engines through their own frameworks' fakes and check the limits
+rather than the happy path. For pydantic-ai (`FunctionModel` and `TestModel`): output validator
+retries stop at the output budget and the last schema-valid answer goes to the output guard; a
+search query the tool rejects never reaches the retriever and uses the tool's own retry budget; a
+model that never searches gets a fallback search on the redacted question; the tool-call and
+request limits end a looping run with its usage still reported; and the output-type hooks keep the
+citation validator in force. For adk (a recording fake `BaseLlm`): blocked input stops at the
+workflow's guard node, or at `before_model_callback` when the agent runs alone, with zero model
+calls; `before_tool_callback` rejects bad tool arguments; the model-call cap holds across every
+agent visit; the validate node routes to retry, done or a blocked canary leak; and each run on one
+engine starts from fresh state in its own session.
 
 ## Containers and CI
 
