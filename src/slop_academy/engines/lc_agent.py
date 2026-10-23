@@ -234,6 +234,8 @@ class LCAgentEngine(Engine):
         # before_agent still checks the original question.
         messages: list[BaseMessage] = [HumanMessage(content=checks.redact_pii(question)[0])]
         structured: Answer | None = None
+        # The last schema-valid answer, kept even when a later retry comes back malformed.
+        last_valid: Answer | None = None
         problems: list[str] = []
         with translate_errors(self.settings):
             for attempt in range(self.settings.output_retries + 1):
@@ -242,6 +244,9 @@ class LCAgentEngine(Engine):
                 try:
                     result = agent.invoke({"messages": messages})
                 except ModelCallLimitExceededError as exc:
+                    if last_valid is not None:
+                        # A retry ran out of model calls; the earlier answer still stands.
+                        return run.finish(last_valid)
                     return run.failed(f"usage limit exceeded: {exc}")
                 if guard.blocked_message is not None:
                     return run.blocked(guard.blocked_message)
@@ -257,12 +262,13 @@ class LCAgentEngine(Engine):
                 if structured is None:
                     problems = ["the agent finished without calling the Answer tool"]
                 else:
+                    last_valid = structured
                     problems = citation_problems(structured, run.retrieved)
                 if not problems:
                     return run.finish(structured)
                 messages = [*result["messages"], HumanMessage(content=retry_feedback(problems))]
-        if structured is not None:
+        if last_valid is not None:
             # Schema-valid but still badly cited: the output guard removes bad quotes with a
             # warning and refuses only for unknown or missing citations.
-            return run.finish(structured)
+            return run.finish(last_valid)
         return run.schema_failure(problems)
