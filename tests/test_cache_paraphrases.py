@@ -40,6 +40,9 @@ def test_variants_match_their_seed(ds):
     seeds, trivial, para = _by(ds, "cs-"), _by(ds, "ct-"), _by(ds, "cp-")
     for gid, seed in seeds.items():
         assert seed.question == golden[gid].question
+        assert seed.expected_sources == golden[gid].expected_sources
+        assert seed.key_points == golden[gid].key_points
+        assert seed.should_refuse == golden[gid].should_refuse
         for variant in (trivial[gid], para[gid]):
             assert variant.expected_sources == seed.expected_sources
             assert variant.key_points == seed.key_points

@@ -49,6 +49,52 @@ def test_answered_cases_can_be_graded(trajectories):
             assert not c.expected_sources and not c.key_points, c.id
 
 
+# Where each reused case comes from, as the dataset card says.
+_ORIGINS = {
+    "ts-01": ("golden", "lc-02"),
+    "ts-02": ("golden", "lg-05"),
+    "ts-03": ("golden", "pai-04"),
+    "ts-04": ("golden", "adk-02"),
+    "ts-05": ("golden", "adk-06"),
+    "tc-01": ("golden-hard", "hx-01"),
+    "tc-02": ("golden-hard", "hx-02"),
+    "tc-03": ("golden-hard", "hx-03"),
+    "tc-04": ("golden-hard", "hx-07"),
+    "tc-05": ("golden-hard", "hx-13"),
+    "tc-06": ("golden-hard", "hx-17"),
+    "tr-01": ("golden-hard", "hr-02"),
+    "tr-02": ("golden-hard", "hr-10"),
+    "tr-03": ("golden-hard", "hr-16"),
+    "tn-01": ("golden-hard", "hn-01"),
+    "tn-02": ("golden-hard", "hn-04"),
+    "tn-03": ("golden-hard", "hn-07"),
+    "tn-04": ("golden-hard", "hn-05"),
+}
+
+
+def test_reused_cases_match_their_origin(trajectories):
+    """A fix to a golden case must reach its copy here, or the two sets score it differently."""
+    origins = {
+        name: {c.id: c for c in load_dataset(name).cases} for name in ("golden", "golden-hard")
+    }
+    cases = {c.id: c for c in trajectories.cases}
+    assert set(_ORIGINS) == {
+        c.id for c in trajectories.cases if c.id[:3] != "tb-" and c.id not in ("ts-06", "ts-07")
+    }
+    for cid, (name, oid) in _ORIGINS.items():
+        case, origin = cases[cid], origins[name][oid]
+        for field in (
+            "question",
+            "expected_sources",
+            "key_points",
+            "reference_answer",
+            "should_refuse",
+        ):
+            assert getattr(case, field) == getattr(origin, field), (
+                f"{cid} differs from {oid} in {field}"
+            )
+
+
 def test_the_file_also_runs_as_a_plain_golden_set(trajectories):
     ds = load_dataset("trajectories")
     assert isinstance(ds, GoldenSet)

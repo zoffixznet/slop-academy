@@ -353,7 +353,7 @@ cases:
   expected_sources:
   - source: langchain
     path: src/oss/langchain/middleware/custom.mdx
-    heading: Hooks > Node-style hooks
+    heading: Hooks
   - source: adk
     path: docs/callbacks/index.md
     heading: 'Callbacks: Observe, Customize, and Control Agent Behavior > The Callback Mechanism'
@@ -399,8 +399,7 @@ cases:
     is reached
   - its keep setting, e.g. ("messages", 20), decides how many recent messages stay unsummarized
   - ADK configures compaction with EventsCompactionConfig on the App, with token_threshold triggering it
-  - event_retention_size sets how many recent events stay raw; ADK also has a sliding-window (turn-based) strategy, and token-based
-    wins when both apply
+  - event_retention_size sets how many recent events are kept raw, un-compacted, when the threshold is hit
   reference_answer: SummarizationMiddleware is added to create_agent's middleware list with a summarization model, a trigger
     (for example ("tokens", 4000), or a message count or a fraction of the model's window) and a keep policy such as ("messages",
     20); when the trigger is reached, older messages are replaced by a generated summary and the most recent ones are kept
@@ -430,7 +429,6 @@ cases:
     heading: Unit testing
   - source: langchain
     path: src/oss/langgraph/test.mdx
-    heading: Partial execution
   key_points:
   - PydanticAI recommends TestModel or FunctionModel instead of a real model, swapped in with Agent.override
   - setting ALLOW_MODEL_REQUESTS=False blocks accidental calls to real models
@@ -538,8 +536,7 @@ cases:
   - each retrieval's hits pass the context-injection guard (set_retrieved) before they are kept
   - the kept hits are merged into a pool carried in the graph state, deduplicated by chunk id
   - the first occurrence wins, because earlier rounds ranked it higher, so first-round chunks stay in the pool
-  - the best dense score is the maximum across rounds, and the rewrite node replaces the query and increments the rewrite
-    count
+  - the best dense score is kept as the maximum across rounds, and run.retrieved is set to the whole pool
   reference_answer: Nothing is thrown away. _retrieve_node searches with the current query, runs the hits through run.set_retrieved
     (which applies the indirect-injection context guard), and merges what was kept into state["pool"] with _merge_chunks,
     which appends only chunk ids it has not seen and keeps the first occurrence since earlier rounds ranked it higher. top_dense

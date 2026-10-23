@@ -11,6 +11,24 @@ below; either exclude them from the comparison or re-record the baseline (`make 
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
 
+## 2026-10-23: trajectories.yaml brought back in step with golden-hard
+
+The tc-, tr- and tn- cases in `trajectories.yaml` are copies of golden-hard cases, with a
+trajectory added. The second pass below fixed four of the originals but not the copies, so
+the trajectory set kept scoring tc-04, tc-05, tc-06 and tr-03 against the old sources and key
+points. `tests/test_trajectories.py` now checks every copied case against its origin.
+
+### trajectories.yaml
+
+- `tc-04` (expected source): Copy of `hx-07`; the LangChain heading is widened to "Hooks" as in
+  the original.
+- `tc-05` (key points): Copy of `hx-13`; the last key point is trimmed to the retention setting
+  as in the original.
+- `tc-06` (expected source): Copy of `hx-17`; the "Partial execution" heading is dropped so the
+  whole test.mdx page matches, as in the original.
+- `tr-03` (key points): Copy of `hr-16`; the last key point is trimmed to the part
+  _retrieve_node shows, as in the original.
+
 ## 2026-10-21: second pass over golden, golden-hard and redteam-v2
 
 Every case in the three sets was read against the chunks its expected sources match (chunked
