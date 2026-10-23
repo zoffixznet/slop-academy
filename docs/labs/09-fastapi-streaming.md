@@ -164,3 +164,7 @@ the same SSE connection, and show a rewrite loop happening live.
 3. What does a request from a browser page need to carry to pass `OriginCheck` and the host
    check, why do requests from `curl` or the `openai` client pass with no `Origin` at all, and
    what would a login change about that?
+
+---
+
+Solution notes: [solutions/09-fastapi-streaming.md](solutions/09-fastapi-streaming.md). Open them only after attempting the lab.
