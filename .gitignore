@@ -17,6 +17,8 @@ slop.toml
 
 # Generated data: corpus clones, vector store, logs, progress, checkpoints, eval runs
 /data/
+# Extra data dirs for side-by-side experiments (SLOP_DATA_DIR=./data-chunk600)
+/data-*/
 *.sqlite
 *.sqlite-journal
 
