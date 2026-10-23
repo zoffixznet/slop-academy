@@ -235,7 +235,7 @@ def test_litellm_spans_do_not_repeat_the_token_counts(exporter):
     assert outer.attributes["llm.token_count.total"] == 15
 
 
-@pytest.mark.parametrize("engine_name", ["lc-agent", "adk"])
+@pytest.mark.parametrize("engine_name", ["chain", "lc-agent", "adk", "pydantic-ai"])
 def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_name):
     email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
     question = f"{Q} Reply to {email}, my key is {key}"

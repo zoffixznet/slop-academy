@@ -134,3 +134,40 @@ def test_stray_trailing_code_fence_is_dropped_from_the_answer(runtime):
     result = engine(runtime, ai(raw)).answer(Q)
     assert result.status == "answered"
     assert result.answer.answer == "RRF adds 1 / (k + rank), with rank from 1."
+
+
+def test_prepare_takes_the_run_from_the_config_and_its_input_is_data_only(runtime):
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    from slop_academy.engines.common import RunState
+
+    class Inputs(BaseCallbackHandler):
+        def __init__(self):
+            self.seen = []
+
+        def on_chain_start(self, serialized, inputs, **kwargs):
+            self.seen.append(inputs)
+
+    eng = engine(runtime)
+    run = RunState("chain", Q, runtime.guardrails)
+    recorder = Inputs()
+    out = eng.prepare.invoke(
+        {"question": Q}, config={"configurable": {"run": run}, "callbacks": [recorder]}
+    )
+    assert run.retrieved and out["retrieved"] == run.retrieved
+    assert run.retrieved[0].chunk.id in out["context"]
+    assert recorder.seen
+    assert not any(isinstance(v, RunState) for i in recorder.seen for v in i.values())
+
+
+def test_prepare_still_accepts_the_run_in_its_input(runtime):
+    import pytest
+
+    from slop_academy.engines.common import RunState
+
+    eng = engine(runtime)
+    run = RunState("chain", Q, runtime.guardrails)
+    out = eng.prepare.invoke({"question": Q, "run": run})
+    assert run.retrieved and out["retrieved"] == run.retrieved
+    with pytest.raises(ValueError, match="configurable"):
+        eng.prepare.invoke({"question": Q})

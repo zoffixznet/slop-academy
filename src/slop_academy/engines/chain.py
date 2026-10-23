@@ -10,13 +10,27 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrough
+from langchain_core.runnables import (
+    Runnable,
+    RunnableConfig,
+    RunnableLambda,
+    RunnablePassthrough,
+)
 
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
-from ..schemas import Answer, EngineResult
+from ..schemas import Answer, EngineResult, RetrievedChunk
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
+
+
+def _run_from(x: dict[str, Any], config: RunnableConfig) -> RunState:
+    """The RunState that `prepare` records retrieval on: from the config, or from the input
+    for callers that still pass it there as `{"question": ..., "run": run}`."""
+    run = (config.get("configurable") or {}).get("run") or x.get("run")
+    if run is None:
+        raise ValueError('prepare needs the RunState: config={"configurable": {"run": run}}')
+    return run
 
 
 class ChainEngine(Engine):
@@ -44,14 +58,19 @@ class ChainEngine(Engine):
         )
         self.generate: Runnable = prompt | structured
         # retrieve -> context guard -> format. Kept as an LCEL pipeline so it can be
-        # inspected, batched and streamed like any other runnable.
+        # inspected, batched and streamed like any other runnable. The input is data only
+        # ({"question": ...}); this run's RunState travels in the config
+        # (`configurable["run"]`), so tracers record the question rather than the repr of
+        # the whole run with every retrieved chunk in it.
         self.prepare: Runnable = RunnablePassthrough.assign(
-            retrieved=RunnableLambda(
-                lambda x: x["run"].set_retrieved(self.rt.retriever.search(x["question"]))
-            )
+            retrieved=RunnableLambda(self._retrieve, name="retrieve")
         ) | RunnablePassthrough.assign(
-            context=RunnableLambda(lambda x: format_context(x["retrieved"]))
+            context=RunnableLambda(lambda x: format_context(x["retrieved"]), name="format_context")
         )
+
+    def _retrieve(self, x: dict[str, Any], config: RunnableConfig) -> list[RetrievedChunk]:
+        run = _run_from(x, config)
+        return run.set_retrieved(self.rt.retriever.search(x["question"]))
 
     def revise(self, run: RunState, inputs: dict[str, Any], answer: Answer) -> Answer:
         """A second look at an answer that passed the citation check, before the output
@@ -71,7 +90,9 @@ class ChainEngine(Engine):
 
         with translate_errors(self.settings):
             run.step("retrieve")
-            prepared = self.prepare.invoke({"question": run.clean_question, "run": run})
+            prepared = self.prepare.invoke(
+                {"question": run.clean_question}, config={"configurable": {"run": run}}
+            )
             inputs = {
                 "system": system_prompt(self.rt.guardrails),
                 "context": prepared["context"],
