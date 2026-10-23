@@ -8,6 +8,37 @@ Study screen through the job queue's existing SSE channel, and measure time-to-f
 against total latency with a named experiment whose quality rows all read "no detectable
 difference".
 
+## Before you start
+
+- [The serving layer](../field-guide/serving-layer.md): "Progress over server-sent events"
+  (the channel the tokens will travel on), "The job lock and the VRAM budget" (why one
+  worker thread, which streaming does not change), "Common mistakes" and "How to debug it".
+- [Framework comparison](../field-guide/framework-comparison.md), "Streaming": the four
+  native APIs side by side and what each yields.
+- [Structured output validation](../field-guide/structured-output.md), "The concept": why a
+  JSON `Answer` is not an answer until it closes, which is the whole difficulty here.
+- [Engine walkthroughs](../field-guide/walkthroughs/README.md): the five-engine table of
+  where the time went. Time-to-first-token can hide a long retrieval or a grading call, but
+  not a second structuring call; [pydantic-ai](../field-guide/walkthroughs/pydantic-ai.md)
+  and [lc-agent](../field-guide/walkthroughs/lc-agent.md) show the prose-then-structure path
+  you will be streaming the first half of.
+- Reading the source: [FastAPI](../field-guide/reading-the-source/fastapi.md) (how an SSE
+  response is written and what cancellation does to it), then the
+  [LangGraph](../field-guide/reading-the-source/langgraph.md),
+  [LangChain](../field-guide/reading-the-source/langchain.md),
+  [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md) and
+  [Google ADK](../field-guide/reading-the-source/google-adk.md) guides for where each
+  framework's stream is produced.
+- Failure mode: [12, latency outliers](../field-guide/failure-modes.md#12-latency-outliers):
+  streaming changes what the user sees of an outlier, not the outlier.
+- [Design rationale](../design-rationale.md#the-job-queue-in-the-web-app): the job queue,
+  progress events and timeouts the stream has to fit inside, and
+  [Labs left unsolved](../design-rationale.md#labs-left-unsolved) for why `Engine.stream()`
+  exists but yields only the result.
+- Related: [lab 09](09-fastapi-streaming.md) streams the `chain` engine and adds an
+  OpenAI-compatible endpoint; [lab 18](18-production-concerns.md) takes the engines async,
+  which changes how a stream is consumed.
+
 ## Background
 
 `Engine.stream()` in `src/slop_academy/engines/base.py` is the hook: it yields `(event,
@@ -81,18 +112,21 @@ options"); `_response_text()` in `src/slop_academy/engines/adk/agent.py` already
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 20 -x stream-off --note "answer() before streaming"
+slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-off --note "answer() before streaming"
 # wire stream(), make answer() drain it, then:
-slop eval run -e pydantic-ai -n 20 -x stream-on --note "run_stream_events draft, same result"
+slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-on --note "run_stream_events draft, same result"
 slop eval list
-slop eval diff <stream-off run> <stream-on run>
+slop eval diff <lab16-pai-stream-off run> <lab16-pai-stream-on run>
+slop eval history -p lab16-
 ```
 
-Repeat per engine. Success is every quality row and `mean_llm_calls` reading "no
-detectable difference", `mean_latency_s` reading "no detectable difference" (a visible
-"B worse" means the streaming path added a call or a wait), and the new first-token column
-sitting well under `latency s` on every row of the `stream-on` report, with an interval you
-can quote. In the browser, `slop serve`, ask a question, and watch tokens land in the
+Repeat per engine, with the engine in the experiment name so `slop eval history -p lab16-`
+keeps them apart. Success is every quality row and `mean_llm_calls` reading "no detectable
+difference", `mean_latency_s` reading "no detectable difference" (a "B worse by ..." with
+the bracket clear of zero means the streaming path added a call or a wait), and the new
+first-token column sitting well under `latency s` on every row of the `stream-on` report,
+with a mean and interval you can quote from `summary.intervals` once the column is a
+summary metric. In the browser, `slop serve`, ask a question, and watch tokens land in the
 progress view before the final answer replaces it; `tests/test_web.py` should gain a test
 in which `FakeEngine.stream()` yields tokens and `sse_events()` sees them before `status`.
 
@@ -102,6 +136,16 @@ Stream the `langgraph` engine's node transitions and grading verdicts with the `
 and `custom` modes on the same connection as the tokens, so a rewrite loop is visible
 live, and add cancellation: `Job.check_cancelled()` between tokens, so a cancelled job
 stops the model instead of finishing in the background.
+
+## Checkpoint questions
+
+1. Why should `answer()` drain `stream()` rather than the two being separate code paths,
+   and which rows of the diff would catch the two paths drifting apart?
+2. Where does a new `token` event have to be declared on the server side and on the client
+   side before the Study screen shows it, and why does the job queue's `_short()` decide
+   what you emit?
+3. Why is time-to-first-token a `Usage` field kept out of the baseline through `COST_KEYS`,
+   and what does ADK's streaming mode change about what `after_model_callback` sees per call?
 
 ---
 

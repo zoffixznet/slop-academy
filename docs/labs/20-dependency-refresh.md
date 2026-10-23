@@ -8,6 +8,41 @@ Do the monthly refresh: read the changelogs, bump `google-adk`, `langgraph`, `la
 run the whole suite, and prove with a named experiment and `slop eval diff` that nothing
 regressed.
 
+## Before you start
+
+- [Framework comparison](../field-guide/framework-comparison.md): the whole matrix. Every
+  row is a surface that a version bump can move, and the cells point at the code to re-check.
+- The "Gotchas actually hit in this codebase" sections of the
+  [LangChain](../field-guide/langchain.md), [LangGraph](../field-guide/langgraph.md),
+  [PydanticAI](../field-guide/pydantic-ai.md) and [Google ADK](../field-guide/google-adk.md)
+  pages: most of them were version-specific when they were hit, and each names the version.
+- [Tracing with OpenTelemetry](../field-guide/tracing.md): "Instrumentors per framework"
+  (the four instrumentors) and in "Gotchas actually hit in this codebase" the entry on the
+  pinned OpenTelemetry SDK and the cap `google-adk` puts on it.
+- [LLM evals](../field-guide/evals.md): "The regression check" (`--check` against the
+  baseline) and "Experiment records, `slop eval list` and `slop eval diff`" (the git state
+  in the record, which is what makes the before-arm reproducible).
+- The README's [Experiments and intervals](../../README.md#experiments-and-intervals) and
+  [Repository operations](../../README.md#repository-operations) (the `make` targets in the
+  order this lab runs them).
+- [Engine walkthroughs](../field-guide/walkthroughs/README.md): the behaviour to preserve,
+  one trace per engine; after the bump, capture the same question again and compare trees.
+- Reading the source: the [LangGraph](../field-guide/reading-the-source/langgraph.md),
+  [LangChain](../field-guide/reading-the-source/langchain.md),
+  [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md),
+  [Google ADK](../field-guide/reading-the-source/google-adk.md) and
+  [LiteLLM](../field-guide/reading-the-source/litellm.md) guides. Each names the version its
+  file list belongs to; those files are the ones to re-read after the bump, and the guides
+  are among the docs this lab has to update.
+- Failure mode: [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries),
+  the first symptom when a structured-output or tool-calling path changes under a bump.
+- [Design rationale](../design-rationale.md#named-experiments): why the record carries the
+  commit and the dirty flag, and [The shared Engine interface](../design-rationale.md#the-shared-engine-interface),
+  the contract every engine must still meet afterwards.
+- Related: [lab 31](31-framework-migration.md) ports a graph between frameworks and proves
+  it behaves the same, with the same diff discipline; [lab 17](17-provider-swap.md) adds the
+  provider packages a cloud run needs, which this lab's pins must keep resolvable.
+
 ## Background
 
 `pyproject.toml` pins every framework exactly (`google-adk==2.9.1`, `langgraph==1.2.11`,
@@ -31,10 +66,11 @@ The code that depends on version-specific behaviour is marked. `langgraph_rag.py
 `context_schema` and `langgraph.runtime.Runtime` (its docstring calls this the 1.x way);
 `lc_agent.py` on `create_agent`'s `hook_config(can_jump_to=...)`, `wrap_model_call` and
 `ToolStrategy`; `pydantic_ai.py` on `output_type=[ToolOutput(Answer), str]`,
-`NativeOutput`, `openai_reasoning_effort="none"` and the capability hooks its docstring
-names for a specific version; `adk/agent.py` on `google.adk.workflow`'s `Workflow`,
-`START` and `Event(route=...)`, the `Context` callback signatures and
-`LiteLlm(think=False)`; `tracing.py` on each instrumentor's
+`NativeOutput` and the capability hooks its docstring names for a specific version;
+`adk/agent.py` on `google.adk.workflow`'s `Workflow`, `START` and `Event(route=...)` and
+the `Context` callback signatures; `llm.py` on `ChatOllama(reasoning=False)`,
+`OpenAIChatModelSettings(openai_reasoning_effort="none")` and `LiteLlm(think=False)`, the
+three ways thinking is switched off; `tracing.py` on each instrumentor's
 `instrument(tracer_provider=...)`; the judge and runner on `pydantic_evals`'
 `Dataset.evaluate_sync`, `report.cases` and `evaluator_failures`; the screener on
 `langgraph.checkpoint.sqlite.SqliteSaver` and `interrupt()`. `cli.main()` silences
@@ -79,15 +115,16 @@ LangChain and LangGraph release notes live on their repositories.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 -x deps-before --note "pins as committed"
-slop compare -n 40 -x deps-before --note "all engines, committed pins"
+slop eval run -e chain -n 40 -x lab20-deps-before --note "pins as committed"
+slop compare -n 40 -x lab20-deps-before --note "all engines, committed pins"
 # bump, fix, make lint, make test, make smoke, then:
-slop eval run -e chain -n 40 -x deps-after --note "google-adk 2.12, langgraph 1.2.16, langchain 1.4.6"
-slop compare -n 40 -x deps-after --note "all engines, bumped pins"
+slop eval run -e chain -n 40 -x lab20-deps-after --note "google-adk, langgraph, langchain bumped to <versions>"
+slop compare -n 40 -x lab20-deps-after --note "all engines, bumped pins"
 slop eval list
-slop eval diff <deps-before run> <deps-after run>
-slop eval diff <deps-before compare> <deps-after compare>
+slop eval diff <lab20-deps-before run> <lab20-deps-after run>
+slop eval diff <lab20-deps-before compare> <lab20-deps-after compare>
 slop eval run -e chain -n 40 --check
+slop eval history -p lab20-
 ```
 
 `slop eval diff` pairs two comparisons result by result on matching label and dataset, so
@@ -103,6 +140,15 @@ Automate the first half: a script that runs `uv lock --upgrade` into a scratch l
 lists the pins that would change and the constraint that blocked each one that would not,
 and opens the changelog pages for the movers, so the monthly refresh starts from a diff
 instead of a blank terminal. Then try `requires-python = ">=3.13"`.
+
+## Checkpoint questions
+
+1. Which constraint blocks a plain `pydantic-ai` bump today, which packages share the
+   constrained dependency, and what are the three ways out?
+2. Why must the before-arm run from a clean tree at the committed pins, and which fields of
+   the experiment record would betray a mistake there?
+3. What does `slop eval diff` pair when both records are comparisons, and why is a red-team
+   row that moved the first one to chase after a bump?
 
 ---
 

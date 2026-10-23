@@ -9,6 +9,37 @@ excerpts. Register both as engines so `slop eval` and `slop compare` see them, t
 the coverage dataset that they cover more key points than `chain` and `langgraph`, and what
 that costs in LLM calls and latency.
 
+## Before you start
+
+- [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" under
+  "Where this repo uses it" (the graph your fan-out version extends: `_build_graph()`, the
+  grading call, `_route_grade`) and "Common mistakes" (what a node may and may not do).
+- [Google ADK](../field-guide/google-adk.md): "The Workflow: guard, retrieve, run the agent,
+  validate, retry or finalize" (the nodes and edges the ADK version copies) and in "Common
+  mistakes" the entry on shared per-run state, which three workers writing at once will hit.
+- [Framework comparison](../field-guide/framework-comparison.md), "State and sessions": how
+  each framework carries state between nodes, which decides where the pooled excerpts live.
+- Walkthroughs: [langgraph](../field-guide/walkthroughs/langgraph.md) (a grading call,
+  conditional edges, app spans beside graph nodes) and [adk](../field-guide/walkthroughs/adk.md)
+  (a Workflow around an Agent). Your traces should look like these with the middle widened.
+- Reading the source: [LangGraph](../field-guide/reading-the-source/langgraph.md) (how a
+  step is scheduled and how `Send` becomes a task) and
+  [Google ADK](../field-guide/reading-the-source/google-adk.md) (`Workflow._run_impl`, the
+  function node and what a node may return).
+- [LLM evals](../field-guide/evals.md): "Datasets" (what the coverage set holds) and "Paired
+  differences" (what "B better by" means on six cases).
+- Failure mode: [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions),
+  the cases a single retrieval pass misses, which is what the fan-out is for.
+- [Design rationale](../design-rationale.md#the-shared-engine-interface): what a new engine
+  must keep so the diff is fair, and [One retriever for every framework](../design-rationale.md#one-retriever-for-every-framework):
+  workers that retrieve through the shared retriever make a coverage gain an orchestration
+  result, not a data one.
+- Related: [lab 23](23-query-rewriting-hyde-multi-query.md) tests the same hypothesis
+  (decompose, then retrieve) inside the retriever instead of in a graph;
+  [lab 31](31-framework-migration.md) ports a graph between the two frameworks; the
+  [agent platform choice](../exercises/design/05-agent-platform-choice.md) design exercise
+  asks which of them you would commit to.
+
 ## Background
 
 Every engine answers one question with one retrieval pass over it, and `langgraph` rewrites
@@ -30,7 +61,7 @@ too, so a registered engine shows up everywhere.
 
 The LangGraph pieces are in the corpus: `langgraph.types.Send` for fanning out from a
 conditional edge (`data/corpus/langchain/src/oss/langgraph/graph-api.mdx`, the `Send`
-section, and "Map-reduce and the Send API" in `use-graph-api.mdx`), and a reducer
+section, and "Map-Reduce and the send API" in `use-graph-api.mdx`), and a reducer
 (`Annotated[list, operator.add]`) on the state key the workers write to. The ADK pieces are
 under `data/corpus/adk/docs/graphs/`: a router returning `Event(route=[...])` dispatches to
 every listed branch (`index.md`, "Build processes with graphs"), `JoinNode` from
@@ -89,13 +120,18 @@ pages for how the shipped graphs are wired.
 ## Eval command
 
 ```sh
-slop eval run -d coverage -e chain -x cov-chain --note "one retrieval pass"
-slop eval run -d coverage -e langgraph -x cov-langgraph --note "corrective RAG"
-slop eval run -d coverage -e lg-multi -x cov-lg-multi --note "supervisor + Send workers"
-slop eval run -d coverage -e adk-multi -x cov-adk-multi --note "router, 3 workers, JoinNode"
+slop eval run -d coverage -e chain -x lab13-cov-chain --note "one retrieval pass"
+slop eval run -d coverage -e langgraph -x lab13-cov-langgraph --note "corrective RAG"
+slop eval run -d coverage -e lg-multi -x lab13-cov-lg-multi --note "supervisor + Send workers"
+slop eval run -d coverage -e adk-multi -x lab13-cov-adk-multi --note "router, 3 workers, JoinNode"
 slop eval list
-slop eval diff <cov-chain run> <cov-lg-multi run>
-slop eval diff <cov-langgraph run> <cov-adk-multi run>
+slop eval diff <lab13-cov-chain run> <lab13-cov-lg-multi run>
+slop eval diff <lab13-cov-langgraph run> <lab13-cov-adk-multi run>
+slop eval run -e chain -n 40 -x lab13-golden40-chain --note "single-page questions, baseline"
+slop eval run -e lg-multi -n 40 -x lab13-golden40-lg-multi --note "single-page questions"
+slop eval run -e adk-multi -n 40 -x lab13-golden40-adk-multi --note "single-page questions"
+slop eval diff <lab13-golden40-chain run> <lab13-golden40-lg-multi run>
+slop eval history -p lab13-
 ```
 
 `slop eval diff` pairs the two runs by case id, so any two engines on the same dataset pair
@@ -105,8 +141,10 @@ whose `mean_llm_calls` and `mean_latency_s` rows read "B worse by ..." with the 
 the other side of zero, and whose `citations_valid`, `faithfulness` and `schema_valid` rows
 read "no detectable difference" with no error rows in "Status changes". That is the
 trade-off the lab is about; a diff that only shows the cost side means the pool never
-reached the synthesis prompt. Then run the new engines on the golden set (`-n 40`) and
-check they do not lose to `chain` on single-page questions.
+reached the synthesis prompt. Then the golden-set runs (`-n 40`) check the new engines do
+not lose to `chain` on single-page questions: every quality row "no detectable difference",
+and the cost rows priced. `slop eval history -p lab13-` charts every run named this way
+against the baseline, and the Curriculum screen lists them under lab 13.
 
 ## Stretch goal
 
@@ -115,6 +153,18 @@ and show with two diffs (coverage set and golden set) that it pays the fan-out c
 where coverage gains. Then try running the LangGraph workers truly in parallel and watch
 `mean_latency_s` on a single local model server: the request queue there decides whether
 parallel means faster.
+
+## Checkpoint questions
+
+1. `hit@5`, `recall@5` and `MRR` score `first_retrieval` only. What are the two defensible
+   choices for what an orchestrator records there, and what can `slop eval diff` say about
+   retrieval under each one?
+2. In the ADK version the fan-out width is fixed by the edges and every node feeding the
+   `JoinNode` must produce an output. Why, and how does the LangGraph `Send` version avoid
+   that constraint?
+3. Which rows of the coverage diff must read "no detectable difference" for the result to be
+   a trade-off rather than a regression, and why is a six-case `coverage` gain not a verdict
+   until the golden-set runs are in?
 
 ---
 

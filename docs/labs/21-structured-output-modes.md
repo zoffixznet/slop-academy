@@ -11,6 +11,42 @@ PydanticAI's `NativeOutput`, `ToolOutput` and `PromptedOutput`; LangChain's
 the extra LLM calls, and whether the answers it produced are any worse, with intervals, and
 explain each difference from what actually goes over the wire.
 
+## Before you start
+
+- [Structured output validation](../field-guide/structured-output.md): all of it. "The
+  concept" (the three ways to get a schema out of a model), "Where this repo uses it" (the
+  mode each engine picked and why), "Common mistakes" (the modes that failed on a local
+  model, with numbers) and "How to debug it" (the verdicts and eval columns that show it).
+- [PydanticAI](../field-guide/pydantic-ai.md), "Where this repo uses it" and "Common
+  mistakes"; [LangChain](../field-guide/langchain.md), "Common mistakes" (the output-mode
+  entries); [Google ADK](../field-guide/google-adk.md), "`output_schema` was deliberately
+  left unset".
+- [Framework comparison](../field-guide/framework-comparison.md), "Structured output modes":
+  the four frameworks' modes in one table.
+- Walkthroughs: [chain](../field-guide/walkthroughs/chain.md) (one schema-constrained
+  generation), [pydantic-ai](../field-guide/walkthroughs/pydantic-ai.md) (`ToolOutput`, the
+  validator and the prose fallback), [lc-agent](../field-guide/walkthroughs/lc-agent.md) (the
+  Answer tool the model did not call) and [adk](../field-guide/walkthroughs/adk.md) (a
+  prompted, not enforced, JSON shape). Each shows what one mode put in the request.
+- Reading the source: [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md) (the
+  output modes and how each reaches the request),
+  [LangChain](../field-guide/reading-the-source/langchain.md) (`with_structured_output` and
+  `ToolStrategy`), [Google ADK](../field-guide/reading-the-source/google-adk.md) (the output
+  schema processor) and [Ollama](../field-guide/reading-the-source/ollama.md) (`format` and
+  `tools` on the chat API, and what the `/v1` layer does with a response format).
+- [Exercise 08](../exercises/08-tool-schema.md): pydantic-ai stopped searching on its own.
+  A tool schema and an output schema fail in the same ways.
+- Failure modes: [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries)
+  (its "29 to 40 of 40 under other output modes" is this experiment, recorded),
+  [2, paraphrased quotes](../field-guide/failure-modes.md#2-paraphrased-quotes) and
+  [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called).
+- [Design rationale](../design-rationale.md#validated-outputs-with-bounded-retries): one
+  `Answer` model, a bounded retry per engine, and the mode as a class attribute so a lab can
+  change it without touching the engine.
+- Related: [lab 26](26-tool-calling-reliability.md) measures the tool-calling half of the
+  same question per model; [lab 17](17-provider-swap.md) is where the cloud repeat in the
+  stretch goal gets its keys and judge.
+
 ## Background
 
 The [structured output](../field-guide/structured-output.md) page explains the three ways a
@@ -97,22 +133,26 @@ case.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x so-chain-schema --note "json_schema (default)"
-slop eval run -e chain-fc -n 40 --no-judge -x so-chain-fc --note "function_calling"
-slop eval run -e chain-json -n 40 --no-judge -x so-chain-json --note "json_mode"
-slop eval run -e pydantic-ai -n 40 --no-judge -x so-pai-tool --note "[ToolOutput, str]"
-slop eval run -e pydantic-ai-native -n 40 --no-judge -x so-pai-native --note "NativeOutput"
-slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x so-pai-prompted --note "PromptedOutput"
+slop eval run -e chain -n 40 --no-judge -x lab21-chain-schema --note "json_schema (default)"
+slop eval run -e chain-fc -n 40 --no-judge -x lab21-chain-fc --note "function_calling"
+slop eval run -e chain-json -n 40 --no-judge -x lab21-chain-json --note "json_mode"
+slop eval run -e pydantic-ai -n 40 --no-judge -x lab21-pai-tool --note "[ToolOutput, str]"
+slop eval run -e pydantic-ai-native -n 40 --no-judge -x lab21-pai-native --note "NativeOutput"
+slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x lab21-pai-prompted --note "PromptedOutput"
 slop eval list
-slop eval diff <so-chain-schema run> <so-chain-fc run>
-slop eval diff <so-pai-tool run> <so-pai-prompted run>
+slop eval diff <lab21-chain-schema run> <lab21-chain-fc run>
+slop eval diff <lab21-pai-tool run> <lab21-pai-prompted run>
+slop eval history -p lab21-
 ```
 
 Success is a table, one row per mode and framework, of first-try validity, `schema_valid`,
-`mean_retries` and `mean_llm_calls` with intervals, plus the paired diffs that support each
-"better" or "worse" in it, and one sentence per mode explaining its result from the request
-it sent. Both runs of every diff must use the same cases and the same chat model; the
-experiment records' "Settings that differ" section should be empty apart from the engine.
+`mean_retries` and `mean_llm_calls` with intervals (`summary.intervals` in each
+`report.json`, or the diff's rows), plus the paired diffs that support each "better" or
+"worse" in it, and one sentence per mode explaining its result from the request it sent.
+Both runs of every diff must use the same cases and the same chat model; the experiment
+records' "Settings that differ" line should be empty apart from the engine. A mode that
+fails on most cases makes the "Checks that flipped" table long; that table, not the mean,
+is where to look for which questions a mode cannot handle.
 
 ## Stretch goal
 
@@ -121,3 +161,13 @@ Repeat the three PydanticAI modes on a cloud model (`--model google:gemini-2.5-f
 show whether the ranking of the modes changes. Then add a `TextOutput` function variant that
 parses a plain-text format of your own design (an answer line, then one citation per line)
 and see whether a simpler format beats JSON on a 4B model.
+
+## Checkpoint questions
+
+1. For each mode, where does the schema go in the request (a response-format parameter, a
+   tool definition, the instructions, nowhere), and how would a trace show that a mode is
+   not what its name says?
+2. Why is first-try validity the headline number rather than `schema_valid`, and how do you
+   read it off the rows of a `report.json`?
+3. Why is `json_mode` not a fair comparison without `ANSWER_FORMAT_HINT`, and when you add
+   the hint, is that part of the mode or a confound? What would settle it?

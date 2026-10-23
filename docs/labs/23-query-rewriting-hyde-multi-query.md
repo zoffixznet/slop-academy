@@ -9,6 +9,42 @@ cases, whose answers need two chunks. Show which transform raises `recall@5` (bo
 found), what each costs in LLM calls and latency, and whether the gain survives into answer
 `coverage`.
 
+## Before you start
+
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Retrieval" (the
+  two legs, reciprocal rank fusion and the hooks), "Embedding and the vector store" (the
+  nomic query and document prefixes, which decide how a HyDE passage is embedded), "Common
+  mistakes" and "How to debug it" (`slop search`, the retrieval span, the retrieval-only
+  eval).
+- [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" under
+  "Where this repo uses it", the rewrite loop that is the "rewrite when needed" baseline.
+- [LLM evals](../field-guide/evals.md): "Datasets" (what `golden-hard` holds and how the
+  `hm-` and `hx-` cases are built), "Evaluators" (`hit@5`, `recall@5`, `mrr` and what each
+  counts with two expected sources) and "Paired differences".
+- Walkthroughs: [langgraph](../field-guide/walkthroughs/langgraph.md) (the grading call and
+  the conditional edge that decides to rewrite) and [chain](../field-guide/walkthroughs/chain.md)
+  (one retrieval, the retrieval span you will see widen).
+- Reading the source: [Qdrant client](../field-guide/reading-the-source/qdrant-client.md)
+  (what a query costs, so several per question are priced) and
+  [LangGraph](../field-guide/reading-the-source/langgraph.md) if the transform becomes a
+  graph node rather than a retriever hook.
+- [Exercise 01](../exercises/01-hybrid-search-sparse-half.md): what a retrieval regression
+  looks like in the metrics, which is what an always-on transform risks on simple questions.
+- Failure modes: [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions)
+  (measured on exactly these cases, with the recorded recall) and
+  [3, refusal when an answer existed](../field-guide/failure-modes.md#3-refusal-when-an-answer-existed)
+  (what a missed hop turns into downstream).
+- [Design rationale](../design-rationale.md#hybrid-retrieval-with-fusion): why two legs and
+  RRF, which is the fusion your queries go through again;
+  [One retriever for every framework](../design-rationale.md#one-retriever-for-every-framework)
+  (a transform on the retriever reaches every engine, including the agents' `search_docs`
+  calls) and [Labs left unsolved](../design-rationale.md#labs-left-unsolved) for the
+  `QueryTransform` protocol.
+- Related: [lab 13](13-multi-agent-orchestration.md) decomposes in a graph instead of in the
+  retriever, [lab 28](28-graphrag-lite.md) follows relations between chunks,
+  [lab 24](24-metadata-filters-and-source-routing.md) routes instead of rewriting, and
+  [lab 02](02-cross-encoder-reranker.md) wires a hook the same way this lab does.
+
 ## Background
 
 `Retriever.search()` in `src/slop_academy/store/retriever.py` runs one hybrid search: dense
@@ -79,23 +115,33 @@ pipeline.
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-none
-SLOP_QUERY_TRANSFORM=rewrite slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-rewrite
-SLOP_QUERY_TRANSFORM=hyde slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-hyde
-SLOP_QUERY_TRANSFORM=multi slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-multi
-slop eval diff <qt-none run> <qt-multi run>
+slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-none
+SLOP_QUERY_TRANSFORM=rewrite slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-rewrite
+SLOP_QUERY_TRANSFORM=hyde slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-hyde
+SLOP_QUERY_TRANSFORM=multi slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-multi
+slop eval list
+slop eval diff <lab23-qt-none run> <lab23-qt-multi run>
 # the winner, end to end, against the plain chain and against langgraph's own rewrite loop:
-slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-chain-none
-SLOP_QUERY_TRANSFORM=multi slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-chain-multi
-slop eval run -e langgraph -d golden-hard --case 'hm-*' --case 'hx-*' -x qt-langgraph
-slop eval diff <qt-chain-none run> <qt-chain-multi run>
+slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-none
+SLOP_QUERY_TRANSFORM=multi slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-multi
+slop eval run -e langgraph -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-langgraph
+slop eval diff <lab23-chain-none run> <lab23-chain-multi run>
+# the winner on the main golden set, so an always-on transform is priced on simple questions too:
+slop eval run --retrieval-only -x lab23-golden-none
+SLOP_QUERY_TRANSFORM=multi slop eval run --retrieval-only -x lab23-golden-multi
+slop eval diff <lab23-golden-none run> <lab23-golden-multi run>
+slop eval history -p lab23-
 ```
 
-(`SLOP_QUERY_TRANSFORM` is the setting you add; name it as you like.) Success is a
-retrieval-only diff whose `recall@5` row reads "B better by ..." for at least one transform,
-a table of `recall@5`, `hit@5`, `mrr`, transform calls per question and added latency for all
-three, and an end-to-end diff that shows whether `coverage` follows recall. Then run the
-winner over the main golden set with `--retrieval-only` and check it does not lose there.
+(`SLOP_QUERY_TRANSFORM` is the setting you add; name it as you like, and put it in
+`SETTING_KEYS` so each diff's "Settings that differ" line names the transform.) Success is
+a retrieval-only diff whose `recall@5` row reads "B better by ..." with the bracket clear of
+zero for at least one transform, a table of `recall@5`, `hit@5`, `mrr`, transform calls per
+question and added latency for all three, an end-to-end diff that shows whether `coverage`
+follows recall, and a main-set diff that reads "no detectable difference" or better. On 35
+cases a recall gain has to be large to clear zero; `slop eval history -p lab23-` shows the
+retrieval-only runs side by side with their brackets, which is the honest way to present
+three transforms that all landed inside the noise.
 
 ## Stretch goal
 
@@ -103,3 +149,13 @@ Make the transform conditional: run the plain search first and only transform wh
 dense score or the spread of sources says the first pass was weak, the way the `langgraph`
 engine decides to rewrite. Show with two diffs (hard set and main set) that it keeps most of
 the recall gain at a fraction of the calls.
+
+## Checkpoint questions
+
+1. What does `fuse_results()` keep for each chunk across the per-query lists, and why does
+   the refusal floor depend on it? With four queries and `k` of 5, how many candidates are
+   fused and how many survive?
+2. Why are a transform's own model calls invisible to the eval rows, and how do you get
+   calls per question and added latency into the table anyway?
+3. How is a HyDE passage embedded by default, why is that the wrong prefix for it, and what
+   would you change to embed it as a document?

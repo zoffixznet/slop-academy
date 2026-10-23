@@ -9,6 +9,31 @@ written by the judge's own model versus another model (self-preference). Report 
 a paired difference with an interval, for two different judges, and decide which judge this
 repository should use for numbers you intend to compare across models.
 
+## Before you start
+
+- [LLM evals](../field-guide/evals.md): "The LLM judge", "The self-preference caveat",
+  "Position and verbosity bias", "Calibrating against hand labels", "Judge failures" (a
+  failed verdict is not a zero; what the row records instead) and "Common mistakes".
+- The README's [Choosing a judge](../../README.md#choosing-a-judge) (`SLOP_JUDGE_MODEL`, the
+  cloud and local options) and
+  [Sharing the GPU with other applications](../../README.md#sharing-the-gpu-with-other-applications)
+  (what a second local judge costs in VRAM), with the
+  [VRAM budget](../field-guide/vram-budget.md) page's "Common mistakes" entry "Two chat
+  models resident at once".
+- Reading the source: [pydantic-evals](../field-guide/reading-the-source/pydantic-evals.md)
+  (how a verdict becomes scores on a row, which your re-judge script reproduces) and
+  [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md) (the judge is a PydanticAI
+  agent with an output type; what a retry on a malformed verdict costs).
+- [Exercise 05](../exercises/05-judge-rubric.md): scores went up and nothing changed, the
+  test-retest noise this lab measures first.
+- Failure mode: [7, judge optimism](../field-guide/failure-modes.md#7-judge-optimism): the
+  recorded gap between self-drafted and hand-written cases is a self-preference number.
+- [Design rationale](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs):
+  why the bias numbers are paired differences with intervals and nothing less.
+- Related: [lab 19](19-judge-statistics.md) builds the re-judging script and the pairwise
+  judge this lab reuses; [lab 30](30-judge-robustness.md) attacks the judge from the answer
+  side; [lab 04](04-calibrate-the-judge.md) supplies the hand labels a fix must not break.
+
 ## Background
 
 The judge is `JudgeEvaluator` in `src/slop_academy/evals/judge.py`: a PydanticAI agent built
@@ -86,24 +111,31 @@ judge; self-preference needs two.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x bias-gen-local --note "generator: local model"
-slop eval run -e chain -n 40 --no-judge --model google:gemini-2.5-flash -x bias-gen-cloud \
+slop eval run -e chain -n 40 --no-judge -x lab22-gen-local --note "generator: local model"
+slop eval run -e chain -n 40 --no-judge --model google:gemini-2.5-flash -x lab22-gen-cloud \
     --note "generator: cloud model"
 # your script re-judges a stored run with one perturbation and one judge per call:
-uv run python scripts/<your re-judge script> <bias-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x bias-retest-1
-uv run python scripts/<your re-judge script> <bias-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x bias-retest-2
-uv run python scripts/<your re-judge script> <bias-gen-local run> --pad restate -x bias-verbose
-uv run python scripts/<your re-judge script> <bias-gen-local run> --reverse excerpts -x bias-order
+uv run python scripts/<your re-judge script> <lab22-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x lab22-retest-1
+uv run python scripts/<your re-judge script> <lab22-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x lab22-retest-2
+uv run python scripts/<your re-judge script> <lab22-gen-local run> --pad restate -x lab22-verbose
+uv run python scripts/<your re-judge script> <lab22-gen-local run> --reverse excerpts -x lab22-order
 slop eval list
-slop eval diff <bias-retest-1 run> <bias-retest-2 run>   # the noise floor
-slop eval diff <bias-retest-1 run> <bias-verbose run>    # verbosity
+slop eval diff <lab22-retest-1 run> <lab22-retest-2 run>   # the noise floor
+slop eval diff <lab22-retest-1 run> <lab22-verbose run>    # verbosity
+slop eval history -p lab22-
 ```
 
+Write each re-judged run with its own experiment record (`experiment_record()` with the
+name, and the perturbation and judge in the note), so `slop eval list` and the Experiments
+screen show what each run is and `slop eval history -p lab22-` charts them together.
 Success is a table with one row per bias and one column per judge: the paired difference on
 `coverage` and `faithfulness` with its interval, next to the test-retest interval, and a
 verdict ("no detectable bias" when the interval contains zero). Every diff in it must show
 no change in `recall@5`, `citations_valid` or `mean_llm_calls`, since only the judge's input
-changed. The write-up names the judge you would use for cross-model comparisons and why.
+changed. With 40 answered cases the brackets on a 0-1 score are around plus or minus 0.1;
+a bias smaller than that needs the full golden set to show, which is a cost question for a
+cloud judge. The write-up names the judge you would use for cross-model comparisons and
+why.
 
 ## Stretch goal
 
@@ -111,3 +143,12 @@ Add the pairwise judge from lab 19 to the audit and measure position bias where 
 classic (A versus B, then swapped), for both judges. Then make the audit repeatable: one
 command that runs every probe against a given `SLOP_JUDGE_MODEL` and prints the table, so a
 new judge can be vetted before it is trusted with a baseline.
+
+## Checkpoint questions
+
+1. Why must the test-retest difference be measured before any bias, and what does a "bias"
+   that sits inside it mean?
+2. Why is self-preference an interaction rather than a difference between two judges? Write
+   the per-case quantity, and say why the generators must run with `--no-judge`.
+3. Which diff rows must stay unchanged in every re-judge, and what would a change in
+   `citations_valid` tell you about your script?

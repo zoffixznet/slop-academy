@@ -8,13 +8,40 @@ judge agrees with the absolute one, how often it changes its mind when the two a
 places, and how well it agrees with your hand labels from lab 04 and with a second judge
 model, as a kappa.
 
+## Before you start
+
+- [LLM evals](../field-guide/evals.md): "The LLM judge", all of "Confidence intervals and
+  experiment discipline" (reading `mean [lo, hi]`, paired differences, the regression check,
+  experiment records), "The self-preference caveat", "Position and verbosity bias",
+  "Calibrating against hand labels", "Judge failures" and "Common mistakes".
+- The README's [Experiments and intervals](../../README.md#experiments-and-intervals) (what
+  `slop eval diff` prints and how to read a verdict) and
+  [Choosing a judge](../../README.md#choosing-a-judge) (the second judge).
+- [Engine walkthroughs](../field-guide/walkthroughs/README.md): the five-engine table and
+  the paragraph after it. Those are single runs; this lab is about why that is not enough.
+- [Reading the pydantic-evals source](../field-guide/reading-the-source/pydantic-evals.md):
+  how an evaluator's output becomes a report row, and where a judge failure lands.
+- [Exercise 05](../exercises/05-judge-rubric.md): scores went up and nothing changed. Do it
+  first if you have not; it is the judge moving on its own, which is this lab's noise floor.
+  The [evals as a CI gate](../exercises/design/02-evals-as-a-ci-gate.md) design exercise
+  turns the sample-size question into a false-positive budget.
+- Failure mode: [7, judge optimism](../field-guide/failure-modes.md#7-judge-optimism): what
+  the judge credited that the answer never said, counted.
+- [Design rationale](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs):
+  why every number carries a bootstrap interval and why diffs are paired.
+- Related: [lab 04](04-calibrate-the-judge.md) (the hand labels this lab reuses),
+  [lab 22](22-judge-bias-audit.md) (the biases, each as a controlled experiment),
+  [lab 30](30-judge-robustness.md) (answers written to fool the judge) and
+  [lab 29](29-screener-grader-consistency.md) (the same questions for the screener's grader).
+
 ## Background
 
 The judge is `JudgeEvaluator` in `src/slop_academy/evals/judge.py`: a PydanticAI agent with
 `output_type=JudgeVerdict` (faithfulness 1-5, one covered/missed entry per key point),
-instructed by `evals/judge_rubric.md`, built by `build_judge_agent()` on the model
-`pydantic_ai_model(s.judge, s)` and prompted by `judge_prompt()` with the question, the
-excerpts the engine saw and the answer. Every case row in `report.json` carries its
+instructed by `evals/judge_rubric.md`, built by `build_judge_agent()` on the judge model
+(`src/slop_academy/cli.py` builds it with `pydantic_ai_model(s.judge, s)` and hands it to
+the runner) and prompted by `judge_prompt()` with the question, the excerpts the engine
+saw and the answer. Every case row in `report.json` carries its
 `scores` and the judge's `reasons`; `aggregate()` in `src/slop_academy/evals/runner.py`
 turns the per-case values into means with 95% bootstrap intervals from `bootstrap_mean()`
 in `src/slop_academy/evals/stats.py`, which also has `paired_bootstrap()`,
@@ -66,14 +93,20 @@ of a 40-case run and pairs with it. Read "Confidence intervals and experiment di
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 150 -x judge-n150 --note "absolute judge, local 4B, 150 cases"
-slop eval run -e chain -n 40 -x judge-n40 --note "same, 40 cases"
-slop eval run -e chain -n 10 -x judge-n10 --note "same, 10 cases"
+slop eval run -e chain -n 150 -x lab19-judge-n150 --note "absolute judge, local 4B, 150 cases"
+slop eval run -e chain -n 40 -x lab19-judge-n40 --note "same, 40 cases"
+slop eval run -e chain -n 10 -x lab19-judge-n10 --note "same, 10 cases"
 # re-judge the 40-case report with a second judge (your script writes a new run directory):
-SLOP_JUDGE_MODEL=google:gemini-2.5-flash <your re-judge script> <judge-n40 run> -x judge-n40-gemini
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash <your re-judge script> <lab19-judge-n40 run> -x lab19-judge-n40-gemini
 slop eval list
-slop eval diff <judge-n40 run> <judge-n40-gemini run>
+slop eval diff <lab19-judge-n40 run> <lab19-judge-n40-gemini run>
+slop eval history -p lab19-
 ```
+
+Give the re-judged run its own experiment record (`experiment_record()` with the name and a
+note saying which judge), so `slop eval list` shows the judge next to the run and the diff
+reports `judge_model` under "Settings that differ", which here is the one setting that
+should differ.
 
 Success is a table of interval widths at n=10, 40 and 150 for `coverage` and
 `faithfulness` that shrinks roughly with the square root of n; a judge-versus-judge diff
@@ -90,6 +123,15 @@ Make the judge an ensemble: three verdicts per case (two models, or one model at
 temperatures and a swapped key-point order), majority vote per key point, and compare its
 kappa against your labels with the single judge's. Then use `unpaired_bootstrap()` on the
 same two runs with the case ids shuffled to show, on real data, how much pairing buys.
+
+## Checkpoint questions
+
+1. How does the paired interval differ from two unpaired intervals on the same runs, which
+   test in `tests/test_stats.py` demonstrates it, and when does pairing buy nothing?
+2. What is the smallest `coverage` difference a 40-case paired diff can call "better", where
+   does that number come from, and what does it mean for the verdicts in every other lab?
+3. Why re-judge a stored report rather than re-run the engine when comparing judges, and
+   which diff rows must be unchanged to prove the script did only that?
 
 ---
 

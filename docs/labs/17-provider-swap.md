@@ -7,6 +7,47 @@ with the judge pinned to one model for every run, and use `slop eval diff` to sh
 calling and structured output behave differently from the local 4B model: `citations ok`,
 `schema ok`, retries and LLM calls per answer, and what it cost in tokens.
 
+## Before you start
+
+- [PydanticAI](../field-guide/pydantic-ai.md): "In production" (what a cloud provider
+  changes) and in "Common mistakes" the entries on model profiles and derived tags, since
+  the profile is picked from the model name on both providers.
+- [Google ADK](../field-guide/google-adk.md): "Local models through LiteLLM" (the path the
+  local arm takes), "`output_schema` was deliberately left unset" (the workaround the Gemini
+  arm can drop) and "In production".
+- [LangChain](../field-guide/langchain.md), "In production": the provider packages and what
+  `init_chat_model` needs from them.
+- [Structured output validation](../field-guide/structured-output.md), "Where this repo uses
+  it": the output modes that failed on a local model, which is the list to re-test.
+- [LLM evals](../field-guide/evals.md): "The self-preference caveat" (why the judge must not
+  be the model under test on either arm) and "Experiment records, `slop eval list` and
+  `slop eval diff`" (the "Settings that differ" line this lab's success criterion reads).
+- The README's [Choosing a judge](../../README.md#choosing-a-judge) and
+  [Configuration](../../README.md#configuration) (`SLOP_CHAT_MODEL`, `SLOP_JUDGE_MODEL`, the
+  provider packages that are not installed by default).
+- Walkthroughs: [adk](../field-guide/walkthroughs/adk.md) (LiteLLM underneath, a prompted
+  JSON shape) and [pydantic-ai](../field-guide/walkthroughs/pydantic-ai.md) (the prose
+  fallback costing a second answer, which a stronger model may not need).
+- Reading the source: [LiteLLM](../field-guide/reading-the-source/litellm.md) (what the
+  `provider/model` string becomes on the wire), [Google ADK](../field-guide/reading-the-source/google-adk.md)
+  and [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md) (`infer_model` and the
+  provider classes).
+- [Review exercise 04](../exercises/review/04-provider-error-messages.md): one-line errors
+  for cloud provider failures, the error path a cloud run exercises first.
+- Failure modes: [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called) and
+  [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries)
+  are the two numbers most likely to move with a stronger model;
+  [13, transient model-server errors](../field-guide/failure-modes.md#13-transient-model-server-errors)
+  is what a free tier's 429s look like in a report.
+- [Design rationale](../design-rationale.md#the-vram-budget-and-derived-model-tags): what the
+  local budget constrains and what a cloud provider replaces it with, and
+  [Named experiments](../design-rationale.md#named-experiments) for why the record carries
+  both model settings.
+- Related: [lab 32](32-cost-model.md) turns the token totals into money,
+  [lab 34](34-model-routing.md) sends only the hard questions to the expensive model, and
+  [lab 21](21-structured-output-modes.md)'s stretch goal repeats the output-mode comparison
+  on a cloud model.
+
 ## Background
 
 A model is a `provider:model` string (`ModelSpec` in `src/slop_academy/config.py`,
@@ -78,25 +119,28 @@ Gemini 2.5 model thinks unless told otherwise, and that shows up in latency and 
 ```sh
 export GOOGLE_API_KEY=...                      # or in .env
 export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
-slop eval run -e adk -n 20 -x adk-local --note "qwen3 4B through LiteLLM"
-slop eval run -e adk -n 20 --model google:gemini-2.5-flash -x adk-gemini --note "native Gemini"
-slop eval run -e pydantic-ai -n 20 -x pai-local --note "qwen3 4B, Ollama provider"
-slop eval run -e pydantic-ai -n 20 --model anthropic:claude-sonnet-4-5 -x pai-cloud --note "cloud, same judge"
+slop eval run -e adk -n 20 -x lab17-adk-local --note "qwen3 4B through LiteLLM"
+slop eval run -e adk -n 20 --model google:gemini-2.5-flash -x lab17-adk-gemini --note "native Gemini"
+slop eval run -e pydantic-ai -n 20 -x lab17-pai-local --note "qwen3 4B, Ollama provider"
+slop eval run -e pydantic-ai -n 20 --model anthropic:claude-sonnet-4-5 -x lab17-pai-cloud --note "cloud, same judge"
 slop eval list
-slop eval diff <adk-local run> <adk-gemini run>
-slop eval diff <pai-local run> <pai-cloud run>
+slop eval diff <lab17-adk-local run> <lab17-adk-gemini run>
+slop eval diff <lab17-pai-local run> <lab17-pai-cloud run>
+slop eval history -p lab17-
 ```
 
 `slop compare -e adk -e pydantic-ai -d golden -n 20 --model ollama:slop-qwen3-4b-instruct
---model google:gemini-2.5-flash -x provider-swap` does both engines in one record. Success
-is a diff whose "Settings that differ" lists only `chat_model`, with `judge_model`
-identical in both records; whose `citations_valid`, `schema_valid` and `coverage` rows have
-a verdict you can defend (expect "B better" on citations and schema, and watch whether
-`coverage` moves with them); whose `mean_llm_calls` row shows fewer retries and structuring
-calls; and whose `errored` is 0 on both sides. `recall@5` must read "no detectable
-difference": retrieval is local and shared, and a change there means the engine searched
-differently, not that the model got better. Write the token totals and the price next to
-the verdict.
+--model google:gemini-2.5-flash -x lab17-provider-swap` does both engines in one record,
+and `slop eval diff` on two such comparisons pairs them result by result. Success is a diff
+whose "Settings that differ" lists only `chat_model`, with `judge_model` identical in both
+records; whose `citations_valid`, `schema_valid` and `coverage` rows have a verdict you can
+defend (expect "B better by ..." on citations and schema with the bracket clear of zero,
+and watch whether `coverage` moves with them); whose `mean_llm_calls` row shows fewer
+retries and structuring calls; and whose `errored` is 0 on both sides. `recall@5` must read
+"no detectable difference": retrieval is local and shared, and a change there means the
+engine searched differently, not that the model got better. Twenty cases make wide
+brackets; a quality verdict you intend to quote is worth `-n 40` once the token price of
+the first run is known. Write the token totals and the price next to the verdict.
 
 ## Stretch goal
 
@@ -104,3 +148,13 @@ Run all five engines on one cloud model with `slop compare --model ...` and rank
 cost per answered case rather than by quality alone; then turn thinking on and off for the
 Gemini runs (find the setting in each framework's model configuration) and diff those two,
 to see what reasoning tokens buy on this task.
+
+## Checkpoint questions
+
+1. How is the judge held fixed across `--model` runs, where does the diff show it, and what
+   would it mean if "Settings that differ" listed `judge_model`?
+2. Which of the three local-model workarounds (`[ToolOutput(Answer), str]` plus the
+   structurer, `output_schema` left unset, `FINAL_STEP_HINT`) exist because Ollama ignores
+   `tool_choice`, and how would you tell from a diff whether a cloud model still needs each?
+3. Why must `recall@5` read "no detectable difference" in a provider swap, and what does a
+   change there tell you about the run?

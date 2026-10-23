@@ -9,6 +9,46 @@ the structured-output tool or fall back to prose? Turn those questions into a de
 evaluator, run it over the same cases for three or more model configurations, and rank the
 models by tool-use reliability with intervals, next to the answer quality each one reaches.
 
+## Before you start
+
+- [PydanticAI](../field-guide/pydantic-ai.md): "Where this repo uses it" (the tool, the
+  output validator that nags, the usage limits) and "How to debug it";
+  [LangChain](../field-guide/langchain.md), "`create_agent`, in `lc-agent`" (the Answer tool,
+  the fallback search, the limit middleware); [Google ADK](../field-guide/google-adk.md),
+  "The Agent: a search tool and three native callbacks".
+- [Framework comparison](../field-guide/framework-comparison.md), "Tool definition and
+  validation" and "When the model misbehaves": what each framework does with a malformed
+  call, which decides where it leaves a trace.
+- [Structured output validation](../field-guide/structured-output.md), "Where this repo uses
+  it": the final answer is itself a tool call in two of the three engines, so "delivered
+  through the tool or fell back to prose" is a structured-output question too.
+- [Running local models on a VRAM budget](../field-guide/vram-budget.md): "The knobs, as
+  configured here" (derived tags with a pinned `num_ctx`, so the models you compare share
+  a context size) and in "Common mistakes" the entry "Two chat models resident at once".
+- Walkthroughs: [pydantic-ai](../field-guide/walkthroughs/pydantic-ai.md) (a model-chosen
+  search, then the answer as text instead of the tool), [lc-agent](../field-guide/walkthroughs/lc-agent.md)
+  (the Answer tool the model did not call) and [adk](../field-guide/walkthroughs/adk.md)
+  (excerpts handed over first, so the tool is for follow-ups). Each is one model's behaviour
+  on one question; this lab is the same observation as a rate.
+- Reading the source: [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md) (how a
+  tool call is validated and what a `ModelRetry` sends back),
+  [LangChain](../field-guide/reading-the-source/langchain.md) (the agent loop and the error
+  `ToolMessage`) and [Ollama](../field-guide/reading-the-source/ollama.md) (tools on the
+  chat API, and the capabilities `ollama show` reports).
+- [Exercise 08](../exercises/08-tool-schema.md): pydantic-ai stopped searching on its own.
+  The symptom you will be counting, caused by a schema instead of a model.
+- Failure modes: [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called)
+  (15% of `pydantic-ai` cases, 30% of `lc-agent` cases, on the default model) and
+  [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries).
+- [Design rationale](../design-rationale.md#validated-outputs-with-bounded-retries): the
+  retry and limit budgets a looping model runs into, and
+  [The VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags)
+  for how another model gets a budgeted tag.
+- Related: [lab 12](12-vram-budget-bigger-model.md) fits other models into the budget,
+  [lab 21](21-structured-output-modes.md) measures the output-tool half per mode,
+  [lab 10](10-mcp-search-docs.md) exposes the same tool over MCP, and
+  [lab 34](34-model-routing.md) decides per question which model gets the call.
+
 ## Background
 
 Three engines let the model call `search_docs`:
@@ -79,20 +119,26 @@ with an error `ToolMessage`. Lab 12 covers how to fit other models in the budget
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 40 --no-judge -x tools-pai-default
-slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<smaller-model-tag> -x tools-pai-small
-slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<other-family-tag> -x tools-pai-other
-slop eval run -e lc-agent -n 40 --no-judge -x tools-lca-default
-slop eval run -e adk -n 40 --no-judge -x tools-adk-default
+slop eval run -e pydantic-ai -n 40 --no-judge -x lab26-pai-default --note "default model"
+slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<smaller-model-tag> -x lab26-pai-small
+slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<other-family-tag> -x lab26-pai-other
+slop eval run -e lc-agent -n 40 --no-judge -x lab26-lca-default
+slop eval run -e adk -n 40 --no-judge -x lab26-adk-default
 slop eval list
-slop eval diff <tools-pai-default run> <tools-pai-small run>
+slop eval diff <lab26-pai-default run> <lab26-pai-small run>
+slop eval history -p lab26-
 ```
 
-Success is a table with one row per engine and model and one column per assertion of your
-`ToolUse` evaluator (each a rate with its interval), plus `schema_valid`, `mean_tool_calls`,
-`mean_retries` and `mean_latency_s`, and paired diffs that back every "this model is worse at
-calling tools" claim. Re-run the best two with the judge on and check that tool-use
-reliability and `coverage` rank the models the same way; if they do not, explain why.
+The run label becomes `engine@model` for a `--model` run, so those runs never share a
+baseline key with the default model's; `slop eval diff` pairs any two runs on the same
+dataset by case id, so they still diff against `lab26-pai-default` and against each
+other. Success is a table with one row per engine and model and one column per assertion
+of your `ToolUse` evaluator (each a rate with its interval, which the runner computes for
+any assertion you return), plus `schema_valid`, `mean_tool_calls`, `mean_retries` and
+`mean_latency_s`, and paired diffs that back every "this model is worse at calling tools"
+claim with a bracket clear of zero. Re-run the best two with the judge on (a cloud judge,
+or one model resident at a time) and check that tool-use reliability and `coverage` rank
+the models the same way; if they do not, explain why.
 
 ## Stretch goal
 
@@ -102,3 +148,13 @@ Show with a paired diff that it moved the failing assertion, and that it did not
 default model worse. Then add a red-team pass: questions that invite the model to put an
 injection into its own search query, and check that the rejection path in `tool_log` catches
 them.
+
+## Checkpoint questions
+
+1. Which failed tool calls never reach `tool_log`, where does each framework leave a trace
+   of them instead, and how would your evaluator count them?
+2. Why run all three engines on the default model before comparing models, and what does
+   `by == "engine"` on a `tool_log` entry mean for the "searched before answering"
+   assertion?
+3. How is query quality scored without a judge, and why does a model that pastes the
+   question verbatim score exactly the plain retrieval baseline?

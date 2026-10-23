@@ -8,6 +8,37 @@ when picking the next topic and when writing the next question, and measure it w
 scripted multi-session run and two deterministic numbers: the repeat-question rate and the
 weak-topic pickup.
 
+## Before you start
+
+- [LangGraph](../field-guide/langgraph.md): "The mock screener: `interrupt()`,
+  `Command(resume=...)`, and a SQLite checkpointer" under "Where this repo uses it" (what a
+  thread persists and for how long), and in "Common mistakes" the entries "Side effects
+  before `interrupt()`" and "A node that is not safe to replay": a memory write is a side
+  effect, and resume replays nodes.
+- [Framework comparison](../field-guide/framework-comparison.md), "Memory" and "State and
+  sessions": session state versus a long-term store in each framework, and
+  [Google ADK](../field-guide/google-adk.md), "In production" (session services that outlive a
+  process), if you take the ADK side for a lab 07 port.
+- [The screener walkthrough](../field-guide/walkthroughs/screener.md): one session across
+  three traces, with the resume re-running the interrupted node. What survives that resume
+  is what a memory write has to survive too.
+- [Reading the LangGraph source](../field-guide/reading-the-source/langgraph.md): the
+  checkpointer (what a checkpoint holds, pending writes) and where the store handed to
+  `compile()` ends up.
+- [Mock screener](../screener.md): topics, question styles, difficulty levels and the question
+  bank; `slop progress` reads the same database your memory must not disturb.
+- [Exercise 04](../exercises/04-screener-thread-id.md): a new session opens on an old one's
+  checkpoint. A cross-session memory must not bring that back by another route.
+- Failure modes: the screener is not scored by the evals, so it has no row in the
+  [failure-modes catalogue](../field-guide/failure-modes.md); the recorded mistakes that apply
+  are the LangGraph page's.
+- [Design rationale](../design-rationale.md#labs-left-unsolved): the `store` argument on the
+  screener graph is one of the inert extension points, and why it is inert.
+- Related: [lab 07](07-adk-workflow-screener.md) (the ADK port this memory should also fit),
+  [lab 29](29-screener-grader-consistency.md) (whether the grader is stable enough for your
+  scores to mean anything) and [lab 37](37-simulated-users.md) (a model playing the
+  candidate, which turns the scripted multi-session run into a regression test).
+
 ## Background
 
 The screener (`src/slop_academy/screener/graph.py`) has two kinds of state today.
@@ -66,8 +97,9 @@ screener section of the [LangGraph page](../field-guide/langgraph.md) first.
   last time ("probe these"). Count the prompt growth; the model is small.
 - Write memory in `record`, where the grade and the rubric are both in state, not in
   `summarize`, so a session abandoned after two questions still leaves a trace.
-- `session_view()` reads a session's `history` from its checkpoint without a model; it is
-  how a metric script can list every asked prompt and every missed point per session.
+- `session_view()` in `src/slop_academy/screener/session.py` reads a session's `history`
+  from its checkpoint without a model; it is how a metric script can list every asked prompt
+  and every missed point per session.
 - Near-duplicate prompts are the normal case, not exact repeats: compare normalised token
   sets (Jaccard over lowercased words, a threshold around 0.6) rather than strings.
 
@@ -77,7 +109,7 @@ There is no eval dataset for the screener, so the before/after measurement is a 
 run plus a small script of your own over `progress.sqlite` and the checkpoints:
 
 ```sh
-export SLOP_DATA_DIR=/tmp/slop-memory-before   # a fresh data dir per arm; ingest once each
+export SLOP_DATA_DIR=~/slop-memory-before   # a fresh data dir per arm; ingest once each
 slop screener -q 3 --answers-file answers.txt --json   # repeat three times
 slop progress --json
 # your metric script: repeat-question rate, weak-topic pickup, missed-point follow-ups
@@ -93,13 +125,16 @@ with the same mean scores from the same answers. The engines share the model fac
 retriever and guardrails with the screener, so prove you did not disturb them:
 
 ```sh
-slop eval run -e chain -n 10 -x memory-before --note "before the screener store"
-slop eval run -e chain -n 10 -x memory-after --note "screener store wired in"
-slop eval diff <memory-before run> <memory-after run>
+slop eval run -e chain -n 10 -x lab14-memory-before --note "before the screener store"
+slop eval run -e chain -n 10 -x lab14-memory-after --note "screener store wired in"
+slop eval diff <lab14-memory-before run> <lab14-memory-after run>
+slop eval history -p lab14-
 ```
 
 Every row should read "no detectable difference", with empty "Checks that flipped" and
-"Status changes" tables.
+"Status changes" tables. For the screener numbers themselves there is no interval tooling;
+with three sessions per arm, report counts (repeated prompts out of prompts asked) rather
+than rates, and run both arms twice before believing a difference.
 
 ## Stretch goal
 
@@ -108,6 +143,15 @@ search": an `InMemoryStore` with an `index` built on the project's embedding mod
 whether the SQLite store supports the same) so `generate_question` can ask "what have I
 already asked that is close to this draft" before it commits, and retry the draft when the
 answer is "this one".
+
+## Checkpoint questions
+
+1. What does the checkpointer persist, what does the store persist, what is each keyed by,
+   and which of the two does a new session start without?
+2. Why must a memory-driven topic weight stay a pure function of the stats, the memory and
+   `topic_seed()`, and which test fails when it does not?
+3. Why write memory in `record` rather than `summarize`, and what happens to a memory write
+   made before `interrupt()` when the session is resumed?
 
 ---
 
