@@ -89,7 +89,10 @@ Read [the serving layer](../field-guide/serving-layer.md) page first.
 - `src/slop_academy/llm.py`: `langchain_chat_model()` builds the `ChatOllama` the `chain`
   engine uses (`reasoning=False`, so no thinking tokens arrive in the stream);
   `ChainEngine.structured_method` in `src/slop_academy/engines/chain.py` is the output mode
-  the structured runnable uses, and `revise()` is the retry step that re-runs it.
+  the structured runnable uses; the citation/schema retry loop is in `ChainEngine.answer()`
+  (bounded by `output_retries`, feeding `retry_feedback`), and `revise()` is the
+  post-citation-check hook (a no-op by default) a streaming path must still run before the
+  output guard.
 - The checks a complete answer must pass: `citation_problems()` in
   `src/slop_academy/citations.py` and `Guardrails.check_output()` in
   `src/slop_academy/guardrails/policy.py`, which every engine runs through
