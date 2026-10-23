@@ -3318,6 +3318,238 @@ questions:
     If retries are common, the fix might be prompt guidance on copying quotes, measured with
     an eval diff.
 
+- id: tracing-technical-02
+  topic: tracing
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Framework instrumentors already trace every model and tool call. Why would an app add
+    its own spans as well, which ones are worth having, and why would a retrieval span
+    record chunk ids rather than chunk text?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > The app's own spans
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Design trade-offs and alternatives
+  rubric:
+  - point: "Frameworks do not see the retriever, the guards or the answer boundary"
+    source: 1
+  - point: "engine.answer, retrieval, guard.input/context/output, screener.step"
+    source: 1
+  - point: "Instrumentors for what frameworks own; app spans for the rest"
+    source: 2
+  - point: "Ids and best dense score keep traces readable and storage bounded"
+    source: 1
+  - point: "Attributes cleaned to primitives; None dropped"
+    source: 1
+  model_answer: >-
+    Instrumentors see what the framework owns: model calls, tools, agent steps. They do not
+    see the retriever, the guardrails, or where one answer starts and ends, and those are
+    exactly the parts that differ between engines. So the app opens a few spans of its own:
+    `engine.answer` around each answer (engine, model, case id, then status, calls, retries,
+    citations, flagged verdicts and the step list), `retrieval` per search (query length, k,
+    source, then hit count, chunk ids and best dense score), `guard.input`, `guard.context`
+    and `guard.output` with their verdicts, and `screener.step` around each screener graph
+    invocation. Writing hand-made spans around every model call instead would mean five
+    framework-specific ways to get token counts and a risk of double counting. Recording ids
+    and the top dense score instead of chunk text keeps traces readable and storage
+    proportional to the number of searches, not the corpus. Attribute values are cleaned to
+    primitives or homogeneous lists, with `None` dropped, as OpenTelemetry requires.
+
+- id: tracing-debugging-03
+  topic: tracing
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    An eval case got a wrong answer and you have its trace id. Walk through how you would
+    use the trace to decide whether the problem was the guards, retrieval, or generation.
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Debugging a bad answer
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Where this repo uses it > Trace ids on results and eval rows
+  rubric:
+  - point: "Start at engine.answer: status and flagged verdicts"
+    source: 1
+  - point: "Compare retrieval chunk_ids with the cited ids and expected source"
+    source: 1
+  - point: "guard.context dropped > 0: a chunk removed as injection"
+    source: 1
+  - point: "LLM span input: was the right chunk in the prompt; did it cite it"
+    source: 1
+  - point: "trace_id on every report row, case_id on the span via a context var"
+    source: 2
+  model_answer: >-
+    The report row carries `trace_id`, so pick the case from `report.json` (status, flagged,
+    trace id) and open it. Start at `engine.answer`: if `flagged` is empty and the status is
+    answered, the guards did not interfere and the problem is retrieval or generation;
+    `output/citations:warn` means a quote was blanked, `citations:block` an unknown id,
+    `grounding:block` retrieval under the dense floor. Next compare the `retrieval` spans'
+    `chunk_ids` with the cited ids and the expected source: an expected source in no list is
+    a retrieval miss (reproduce with `slop search`), a weak `top_dense` says hits were
+    marginal. Check `guard.context.dropped`: a dropped chunk was never seen by the model.
+    Finally read the LLM span's input and output: was the right chunk in the prompt or
+    graded out, and did the model cite the chunk it quoted from or a neighbour?
+
+- id: tracing-design-02
+  topic: tracing
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Take an app that traces every answer straight to a local Phoenix and make tracing fit
+    production. Constraints: thousands of requests per hour, questions contain personal
+    data, the web tier hands work to a background job queue, slow and failed requests must
+    always be kept, and the backend is shared with other teams.
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > In production
+  rubric:
+  - point: "Export OTLP to a collector that batches, retries, redacts and fans out"
+    source: 1
+  - point: "Tail sampling keeps errors and slow traces; eval runs unsampled"
+    source: 1
+  - point: "Hide prompt and output text (OPENINFERENCE_HIDE_*); app spans carry lengths"
+    source: 1
+  - point: "Propagate traceparent across hops and into the worker thread"
+    source: 1
+  - point: "Watch BatchSpanProcessor drops; auth on exporter and backend"
+    source: 1
+  model_answer: >-
+    Export with OTLP to an OpenTelemetry Collector rather than straight to a backend; the
+    collector batches, retries, fans out and runs processors such as attribute redaction and
+    tail sampling. Head sampling bounds cost but drops the rare slow or failed request, so
+    use tail sampling: keep every trace with an error span or a duration over a threshold
+    plus a fraction of the rest, and leave eval runs unsampled. LLM spans carry prompts and
+    outputs in full, which is personal data in another system: set the OpenInference hide
+    variables to keep spans and token counts without text, keep app spans to lengths and ids,
+    and hand frameworks the redacted question. Propagate W3C `traceparent` across services,
+    and carry the span context from the request thread into the job worker the way a
+    context variable already carries the case id. `BatchSpanProcessor` silently drops spans
+    when its queue is full, so export its drop counter. Authenticate the exporter with
+    `OTEL_EXPORTER_OTLP_HEADERS` and enable auth on the backend.
+
+- id: tracing-debugging-04
+  topic: tracing
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    The `engine.answer` span of a run reports `llm_calls=2`, but underneath it the trace
+    shows four LLM spans. On another engine with streaming enabled the counter says 40 while
+    the trace shows three model calls. Which number do you believe in each case, and what
+    are likely causes?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Common mistakes
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > How to debug it"
+  - source: field-guide
+    path: streaming.md
+    heading: "Streaming: tokens and events while the answer is being written > Common mistakes"
+  - source: repo
+    path: docs/labs/35-context-engineering.md
+    heading: "Lab 35: context engineering inside an 8K window > Hints"
+  rubric:
+  - point: "The LLM spans are what happened; the engine counter is bookkeeping"
+    source: 1
+  - point: "Fewer counted: a path that never calls usage.add_tokens"
+    source: 1
+  - point: "Middleware like a summarizer makes uncounted calls"
+    source: 4
+  - point: "More counted: partial streaming events counted as calls"
+    source: 3
+  - point: "Each model call is one span; check its prompt token count"
+    source: 2
+  model_answer: >-
+    In both cases believe the trace: the LLM spans under `engine.answer` are what actually
+    happened, while `llm_calls` is the engine's own bookkeeping. Two counted against four
+    spans means some calls never reached `usage`: a code path that skips
+    `usage.add_tokens()`, or middleware that makes its own model calls the engine does not
+    see, such as a summarization middleware, whose calls have to be added to the run's
+    usage explicitly. Forty counted against three spans is the opposite mistake: in a
+    streaming mode one model response arrives as many partial events, and counting each
+    event inflates `llm_calls`; only whole responses should count. Each model call is one
+    span with its own prompt token count, so the trace also shows whether the prompts
+    themselves grew.
+
+- id: tracing-recruiter-02
+  topic: tracing
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Which LLM tracing backend have you used or would you pick, and what would make you
+    choose one over another? How locked in would you be?
+  sources:
+  - source: field-guide
+    path: tracing.md
+    heading: Tracing with OpenTelemetry > Design trade-offs and alternatives
+  rubric:
+  - point: "Phoenix: open source, one container, OpenInference-native"
+    source: 1
+  - point: "Langfuse self-hostable with prompts and scores; Logfire hosted"
+    source: 1
+  - point: "LangSmith deepest for LangChain/LangGraph; OpenLLMetry is instrumentors"
+    source: 1
+  - point: "All accept OTLP: switch backends by endpoint, not code"
+    source: 1
+  model_answer: >-
+    For local work I would pick Phoenix: open source, a single container, no account, and it
+    understands OpenInference spans natively, so LLM, tool and agent spans render with
+    prompts, outputs and token counts without mapping. Langfuse is self-hostable or hosted
+    and adds prompt management and scores; Logfire is Pydantic's hosted service with the
+    tightest PydanticAI integration and SQL over spans; LangSmith gives the deepest view of
+    LangChain and LangGraph runs but is hosted unless you buy the enterprise option.
+    OpenLLMetry is not a backend but a rival set of instrumentors with its own conventions.
+    Lock-in is low if the app emits OpenTelemetry: all of them accept OTLP, so switching is
+    an endpoint and an auth header. What differs is how well each backend understands the
+    OpenInference attributes and whether the app can deep-link to a trace.
+
+- id: tracing-technical-03
+  topic: tracing
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    What should you expect to see in a trace for a LangGraph fan-out with retrieval workers,
+    for a tool served by a separate MCP server process, and for a screener session that was
+    paused for the candidate and then resumed?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > How to debug it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > How to debug it
+  - source: field-guide
+    path: human-in-the-loop.md
+    heading: Human-in-the-loop > How to debug it
+  rubric:
+  - point: "Each Send task is its own node run under the LangGraph span"
+    source: 1
+  - point: "retrieval and guard.context spans appear once per worker"
+    source: 1
+  - point: "An MCP server is a separate trace unless context is propagated"
+    source: 2
+  - point: "Each screener step is a screener.step span with session id and step"
+    source: 3
+  - point: "Resume re-running the interrupted node shows as its span again"
+    source: 3
+  model_answer: >-
+    In a LangGraph fan-out the LangChain instrumentor records each `Send` task as its own
+    node run under the `LangGraph` span, and the app's `retrieval` and `guard.context` spans
+    appear once per worker, so a slow or empty worker is visible directly. A tool executed by
+    a separate MCP server process produces its spans in that process; unless the trace
+    context is propagated across the boundary they land in a separate trace, and the
+    client's trace only shows the tool call. For the screener, each step (`start`, `answer`,
+    `continue`) runs inside a `screener.step` span carrying the session id, so one session
+    with pauses spans several traces; on resume the interrupted node runs again from its
+    top, which shows as that node's span appearing again under the `answer` step.
+
 # -- vram ---------------------------------------------------------------------------------------
 
 - id: vram-recruiter-01
@@ -3546,6 +3778,206 @@ questions:
     sequence. That lets it pack many concurrent requests of different lengths without
     fragmentation. A single-user local setup has one request at a time, so the problem there
     is fitting each model's weights and cache, not sharing a pool.
+
+- id: vram-technical-03
+  topic: vram
+  style: technical
+  difficulty: basic
+  prompt: >-
+    Where does a local model's VRAM actually go, and how do you tell from the model server
+    whether a loaded model is fully on the GPU? How is that different from estimating its
+    footprint before you load it?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > Where VRAM actually goes
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > How to measure it
+  rubric:
+  - point: "Weights, sized by parameter count and quantization"
+    source: 1
+  - point: "KV cache allocated at load for the max context, per parallel slot"
+    source: 1
+  - point: "Compute buffers and duplicate loads of the same weights"
+    source: 1
+  - point: "/api/ps size vs size_vram; under 99% means partly offloaded"
+    source: 2
+  - point: "/api/show metadata is for estimating, not measuring"
+    source: 2
+  model_answer: >-
+    Four things: the weights, sized by parameter count and quantization (Q4 is roughly half
+    of Q8); the KV cache, `2 x layers x KV heads x head dim x bytes x context length`,
+    allocated for the configured maximum context when the model loads and once per parallel
+    request slot whether or not a request uses it; a roughly fixed compute and batch buffer
+    per loaded model; and duplicates, since the same weights loaded twice cost twice. To
+    measure what is resident, read `ollama ps` or `GET /api/ps`: `size_vram` is what sits on
+    the GPU, and the difference from `size` is in system RAM, so a model whose `size_vram` is
+    under 99% of `size` is partly offloaded. `nvidia-smi` cross-checks anything the server
+    does not account for. Estimating before loading is different: `GET /api/show` returns
+    the block count, KV head count and key/value lengths that feed the formula.
+
+- id: vram-debugging-02
+  topic: vram
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    A pull request runs eval cases four at a time against the local model server and
+    reports the full run dropping from 40 to 15 minutes. `slop vram` said the plan fit
+    before the change. What does that speed-up tell you, and what would you expect if the
+    server did not allow parallel requests?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Common mistakes
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > Where VRAM actually goes
+  rubric:
+  - point: "A speed-up needs parallel slots on the server"
+    source: 1
+  - point: "Each parallel slot gets its own KV cache"
+    source: 3
+  - point: "The measurement is evidence the VRAM budget was broken"
+    source: 1
+  - point: "Otherwise requests queue and every case's latency_s is inflated"
+    source: 1
+  - point: "Check /api/ps size_vram during the run, not slop vram before it"
+    source: 2
+  model_answer: >-
+    Against a single local server, four cases can only finish faster if the server runs
+    them in parallel slots, and each slot gets its own KV cache sized for the full context.
+    So the speed-up itself is evidence that the VRAM footprint grew past the plan the budget
+    check approved, possibly with layers spilling to system RAM. The quiet alternative is
+    a server that queues the requests: then the run is no faster, and every case's
+    `latency_s` includes time spent waiting, which corrupts the latency numbers instead. In
+    both cases the fix is not to parallelise against one local model, or to budget for the
+    extra slots explicitly, and to verify with `/api/ps` (`size_vram` against `size`) while
+    the run is going, since a preflight check before it says nothing about what concurrency
+    does.
+
+- id: vram-design-02
+  topic: vram
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Decide whether an 8B chat model is worth using instead of a 4B one under a 5 GB VRAM
+    budget, where the 8B model needs about 6 GB fully on the GPU. Constraints: CPU-only
+    inference is not acceptable, the judge defaults to the chat model, and the answer must
+    rest on measurements rather than model cards.
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: "Running local models on a VRAM budget > Measuring the trade-off: a worked example"
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Common mistakes
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+  rubric:
+  - point: "Partial offload (fewer GPU layers) fits but slows generation 4-6x"
+    source: 1
+  - point: "Shrinking num_ctx frees the KV-cache term"
+    source: 3
+  - point: "Avoid two models resident: --no-judge, keep_alive 0, stop between tags"
+    source: 2
+  - point: "Thinking models need thinking off or structured output breaks"
+    source: 2
+  - point: "Compare quality with slop compare --model and latency side by side"
+    source: 1
+  model_answer: >-
+    The 8B model does not fit fully on the GPU, so the options are partial offload (fewer
+    layers on the GPU via `num_gpu`) and a smaller context; halving `num_ctx` frees roughly
+    the KV-cache term. Partial offload brings it into range but generation drops by a
+    factor of about four to six against a model that fits fully and pins the CPU during
+    every call, so measure throughput as well as VRAM. Run the comparison with `slop compare
+    --model` on the same cases, keep one chat model resident at a time (`--no-judge`, since
+    the judge defaults to the chat model and would keep both loaded, `keep_alive` 0 and an
+    explicit stop between tags), and check `/api/ps` after each switch. Turn thinking off:
+    a thinking model starts its answer with a reasoning block that breaks structured output.
+    The decision is whether the quality gain (for example citation checks it fixes) is worth
+    the latency multiple for this workload.
+
+- id: vram-technical-04
+  topic: vram
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    When a single-user local setup becomes a service serving many concurrent requests on
+    GPUs, how does VRAM planning change? What replaces partial offload, and what would you
+    monitor?
+  sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > In production
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > How serving stacks handle the same problem
+  rubric:
+  - point: "KV pool sized by max length x per-token cache x concurrency"
+    source: 1
+  - point: "Continuous batching and prefix caching turn memory into throughput"
+    source: 1
+  - point: "Never partial: resize, shard with tensor parallelism, or quantize"
+    source: 1
+  - point: "PagedAttention allocates the KV pool in blocks, not worst-case buffers"
+    source: 2
+  - point: "Export resident bytes and offloaded layers; alert on partial loads"
+    source: 1
+  model_answer: >-
+    The budget becomes capacity: one model per server, sized by how many concurrent
+    sequences the KV-cache pool must hold, roughly the maximum context length times the
+    per-token cache size times the target concurrency, which is why serving stacks expose
+    the context ceiling and batch size as settings. vLLM claims a fixed fraction of GPU
+    memory up front and PagedAttention manages the KV pool in fixed-size blocks instead of
+    worst-case contiguous buffers, so requests of different lengths pack without
+    fragmentation; continuous batching and prefix caching (one copy of shared prefixes'
+    KV entries) turn that memory into throughput. A model that does not fit is resized,
+    sharded across GPUs or served in a smaller quantization, never offloaded to the CPU.
+    Monitoring replaces point-in-time checks: export resident bytes, offloaded layers and
+    cache utilisation, and alert on a partial load, which otherwise shows up only as latency.
+
+- id: vram-code-reading-02
+  topic: vram
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `preflight` and `kv_bytes_per_element` in src/slop_academy/vram.py. When does
+    preflight return None, what happens when the plan is over budget with and without
+    `vram_strict`, and how does the KV cache type change the estimate?
+  sources:
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: preflight
+  - source: repo
+    path: src/slop_academy/vram.py
+    heading: kv_bytes_per_element
+  rubric:
+  - point: "None when no Ollama chat model and no embed model, or Ollama unreachable"
+    source: 1
+  - point: "Logs a vram.preflight event with estimate, loaded, budget and over"
+    source: 1
+  - point: "Over budget and strict: raises VramBudgetExceeded with a hint"
+    source: 1
+  - point: "Over budget, not strict: calls the warn callback and returns the report"
+    source: 1
+  - point: "OLLAMA_KV_CACHE_TYPE: f16 2 bytes, q8_0 1, q4_0 0.5; default f16"
+    source: 2
+  model_answer: >-
+    `preflight` returns `None` straight away when the chat model is not an Ollama model and
+    no embedding model is configured, and also when collecting the report raises a
+    `SlopError` (for example Ollama is unreachable), leaving the real call to report that.
+    Otherwise it builds the report, logs a `vram.preflight` event with the estimate, the
+    loaded total, the budget and whether it is over, and when the estimate exceeds the
+    budget it either raises `VramBudgetExceeded` with a hint to pick smaller models or a
+    smaller `num_ctx` (with `vram_strict`) or passes the message to the `warn` callback; in
+    both non-raising cases it returns the report. `kv_bytes_per_element` reads
+    `OLLAMA_KV_CACHE_TYPE` (default `f16`) and maps it to 2 bytes for f16, 1 for q8_0 and 0.5
+    for q4_0, so a quantised KV cache halves or quarters the estimate's KV term.
 
 # -- mcp ----------------------------------------------------------------------------------------
 
