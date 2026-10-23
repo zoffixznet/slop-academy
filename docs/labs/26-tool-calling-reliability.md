@@ -166,3 +166,7 @@ them.
    assertion?
 3. How is query quality scored without a judge, and why does a model that pastes the
    question verbatim score exactly the plain retrieval baseline?
+
+---
+
+Solution notes: [solutions/26-tool-calling-reliability.md](solutions/26-tool-calling-reliability.md). Open them only after attempting the lab.
