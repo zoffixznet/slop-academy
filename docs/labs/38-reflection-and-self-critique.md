@@ -114,3 +114,7 @@ directly. Then try reflection inside the agent engines instead of after them: a
 `ModelRetry` from a critique in the PydanticAI output validator, or an `after_model`
 middleware hook in `lc-agent`, and compare the cost of reflecting in the loop with reflecting
 once at the end.
+
+---
+
+Solution notes: [solutions/38-reflection-and-self-critique.md](solutions/38-reflection-and-self-critique.md). Open them only after attempting the lab.
