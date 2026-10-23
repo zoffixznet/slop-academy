@@ -56,9 +56,11 @@ The only thing that crosses sessions is `src/slop_academy/screener/progress.py`:
 graded answer in `progress.sqlite` (the `answers` table: session, topic, style, difficulty, the
 question prompt, score) and `topic_stats()`, which `pick_topic` feeds to `weighted_topic_choice()` so
 weak and unseen topics come up more often (`topic_weight()`: untried 3.0, tried 1 + 0.6 per
-point under 5). The prompt text is written but never read back, so nothing stops session
-three from asking session one's question again, and `generate_question` never hears what
-the candidate got wrong last time.
+point under 5). In the default mode, where the model writes each question, the prompt text is
+written but never read back, so nothing stops session three from asking session one's
+question again, and `generate_question` never hears what the candidate got wrong last time.
+Only the question-bank mode (`slop screener --bank`) reads it, through `asked_counts()` in
+`src/slop_academy/screener/bank.py`, to prefer the bank questions answered least often.
 
 The hook for long-term memory is already there: `build_graph(settings, store=None)` compiles
 with `store=store`, a LangGraph `BaseStore` shared by every thread, and a node reaches it as

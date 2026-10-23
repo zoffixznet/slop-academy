@@ -86,8 +86,10 @@ discipline" on the [evals page](../field-guide/evals.md).
   cost metrics as lower-is-better and lists the cases whose `trace` changed.
 - Call budgets already in place: `Settings.output_retries` (the citation and schema retries
   in every engine), `UsageLimits(request_limit=12, tool_calls_limit=6)` in
-  `src/slop_academy/engines/pydantic_ai.py`, the rewrite cap in `langgraph_rag.py`
-  (`rewrites` in `GraphState`), and ADK's own call cap on the agent.
+  `src/slop_academy/engines/pydantic_ai.py`, the same two caps as `ModelCallLimitMiddleware`
+  and `ToolCallLimitMiddleware` in `lc_agent.py`, the rewrite cap in `langgraph_rag.py`
+  (`rewrites` in `GraphState`), and `RunConfig(max_llm_calls=12)` on the ADK runner
+  (`adk/engine.py`).
 - `scripts/capture_trace.py` prints the span tree for one question without a collector, for
   a quick look between Phoenix sessions.
 - `slop eval history -p lab08-` charts every run you name after this lab against the

@@ -62,7 +62,7 @@ of a 40-case run and pairs with it. Read "Confidence intervals and experiment di
 - `src/slop_academy/evals/judge.py`: `JudgeVerdict`, `judge_prompt()`,
   `build_judge_agent()`; a second verdict type and prompt for the pairwise judge.
 - `src/slop_academy/evals/stats.py`: the bootstrap helpers; a kappa belongs next to them
-  (numpy is already a dependency, scikit-learn is not).
+  (they already compute with numpy; scikit-learn is not installed).
 - `src/slop_academy/evals/runner.py` (`write_run()`) and `experiments.py`: a re-judging
   script that reads an existing `report.json`, re-scores it, and writes a new run directory
   with its own experiment record, so a diff isolates the judge from the engine.

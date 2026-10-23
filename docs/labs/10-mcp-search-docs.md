@@ -53,7 +53,11 @@ to its framework's own tool mechanism: `src/slop_academy/engines/pydantic_ai.py`
 `src/slop_academy/engines/lc_agent.py`'s `_search_docs_tool()` closure. All three do the same
 thing underneath: call `src/slop_academy/store/retriever.py`'s `Retriever.search()`, merge the
 results into the run's accumulated retrieved set, and return formatted context
-(`engines/common.py`'s `format_context()`). MCP standardizes exactly this shape (a tool a
+(`engines/common.py`'s `format_context()`). They differ in the details a server has to
+choose between: `pydantic-ai` and `adk` return only the kept hits of this call (ADK inside a
+`{"context": ...}` dict), `lc-agent` returns the whole kept pool, and `pydantic-ai` (in the
+tool) and `adk` (in `before_tool_callback`) check the query before searching while `lc-agent`
+does not. MCP standardizes exactly this shape (a tool a
 model can call over a protocol) so that one server implementation can be consumed by any
 MCP-aware client, regardless of which agent framework that client is built on.
 
@@ -80,8 +84,9 @@ MCP-aware client, regardless of which agent framework that client is built on.
   decides whether your server runs in-process or against `make qdrant-up` with
   `SLOP_QDRANT_URL` set.
 - `Retriever.search(query, k=None, source=None)`: `k` defaults to `Settings.top_k`, `source`
-  limits the search. The input checks the native tools run before it, `check_length()` and
-  `check_injection()` in `src/slop_academy/guardrails/checks.py`, and the context guard after
+  limits the search. The input checks the `pydantic-ai` and `adk` tools run before it,
+  `check_length()` and `check_injection()` in `src/slop_academy/guardrails/checks.py`, and the
+  context guard after
   it, `Guardrails.check_context(retrieved)` in `src/slop_academy/guardrails/policy.py`, which
   returns the kept chunks and a verdict. `RunState.set_retrieved()` is where the engines call
   the latter; a server has no `RunState`, so it calls the guard itself.

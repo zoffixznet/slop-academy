@@ -7,17 +7,19 @@ retrieves.
 
 ## Background
 
-`Retriever` (`src/slop_academy/store/retriever.py`), the ingest loop
-(`src/slop_academy/store/ingest.py`) and `slop explain` (`src/slop_academy/explain.py`) use
-these `VectorStore` methods: `exists`, `require`, `meta`, `matches_embedder`, `matches_build`,
-`check_dim`, `check_embedder`, `drop`, `ensure`, `count`, `upsert`, `delete_chunks`,
-`iter_payloads`, `get_chunks`, `all_chunks`, `dense_search` and `sparse_search`.
-`VectorStore` in `src/slop_academy/store/qdrant.py` is a concrete class built around
+`VectorStore` in `src/slop_academy/store/qdrant.py` has these public methods: `exists`,
+`require`, `meta`, `matches_embedder`, `matches_build`, `check_dim`, `check_embedder`, `drop`,
+`ensure`, `count`, `upsert`, `delete_chunks`, `iter_payloads`, `document_hashes`,
+`get_chunks`, `all_chunks`, `dense_search` and `sparse_search`. `Retriever`
+(`src/slop_academy/store/retriever.py`), the ingest loop (`src/slop_academy/store/ingest.py`),
+`slop explain` (`src/slop_academy/explain.py`), the screener's question bank
+(`src/slop_academy/screener/bank.py`) and `slop eval synth` call them, and `get_chunks`
+re-reads the chunks a stored eval run saw. It is a concrete class built around
 `qdrant_client.QdrantClient`, not a formal `Protocol` (unlike `Reranker`, `DenseEncoder` and
 `SparseEncoder`, which are). Several of those methods are backend-neutral once `meta()`,
 `exists()`, `count()` and `iter_payloads()` exist (`require`, `matches_embedder`,
-`matches_build`, `check_dim`, `check_embedder`, `all_chunks`); the rest are storage and
-search.
+`matches_build`, `check_dim`, `check_embedder`, `document_hashes`, `all_chunks`); the rest
+are storage and search.
 
 Four places know about Qdrant, and the lab has to deal with them first:
 
@@ -26,9 +28,10 @@ Four places know about Qdrant, and the lab has to deal with them first:
   `Retriever._search()` passes that filter to `dense_search` and `sparse_search`. Give the two
   methods a backend-neutral `source` argument and build the filter inside the store, so a
   pgvector store never receives Qdrant filter objects.
-- `iter_payloads(fields, flt)` and `all_chunks(flt)` take the same filter type, and `slop
+- `iter_payloads(fields, flt)` and `all_chunks(flt)` take the same filter type. `slop
   explain` calls both with one (a `doc_hash` lookup by source and path, and every chunk of
-  one source).
+  one source), and the screener's question bank builds one in `_named_chunks()` to find the
+  chunks a question is grounded in (by source and path).
 - The sparse side is backend-specific: Qdrant stores a named sparse vector with its IDF
   modifier, and `sparse_search` receives a `SparseVec` (`src/slop_academy/store/embeddings.py`,
   the indices and weights `FastEmbedBM25` produces); the pgvector store has to turn that into
@@ -72,7 +75,8 @@ These hooks, settings and modules exist today; nothing below is solved.
   unchanged) and two backends, in new modules next to it, with one factory that reads the
   setting; nothing else in the code should know two backends exist.
 - `src/slop_academy/store/retriever.py`: `source_filter()`, `Sources`,
-  `Retriever._search()`; `src/slop_academy/explain.py`: the two filtered reads.
+  `Retriever._search()`; `src/slop_academy/explain.py`: the two filtered reads;
+  `src/slop_academy/screener/bank.py`: `_named_chunks()`.
 - `src/slop_academy/config.py`: `qdrant_url` and `qdrant_api_key` are the existing pattern for
   an optional external store; a backend choice and a DSN belong next to them, and in
   `SETTING_KEYS` (`src/slop_academy/evals/experiments.py`) so `slop eval diff` lists the

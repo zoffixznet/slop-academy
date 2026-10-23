@@ -82,8 +82,8 @@ line up against the ones already produced here.
   the intervals reproducible; use the same values on both sides.
 - `scripts/` is where one-off tools live (`scripts/capture_trace.py` is the pattern); a
   `scripts/lab11_*.py` does not exist yet. `pyproject.toml` pins a specific LangChain line, and
-  the other library may pin another; the dev extras are the place for a dependency the app
-  itself does not need, or a separate environment is.
+  the other library may pin another; the place for a dependency the app
+  itself does not need is the `dev` dependency group, or a separate environment.
 - `slop eval run --case` selects cases by id (globs work), so the exact cases you scored
   elsewhere can be re-run here, and `slop eval history -p lab11-` charts every run you name
   after this lab.
@@ -101,8 +101,8 @@ line up against the ones already produced here.
   run` is the equivalent lever on this project's side); RAGAS/DeepEval runs against a local
   model can be slow per case.
 - Both libraries are dependencies you add for this lab only; keep them out of
-  `pyproject.toml`'s main dependency list (a separate environment, or a dev-only extra you
-  add yourself) so the rest of the project's install stays as pinned as it is today.
+  `pyproject.toml`'s main dependency list (a separate environment, or the `dev` dependency
+  group) so the rest of the project's install stays as pinned as it is today.
 - Score the same answers, not a second run. Exporting a finished run's rows and scoring them
   elsewhere means a disagreement is between judges and metric definitions, not between two
   samples of a nondeterministic model.

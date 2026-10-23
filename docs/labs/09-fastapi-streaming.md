@@ -24,7 +24,7 @@ OpenAI-compatible `/v1/chat/completions` endpoint so any OpenAI client can talk 
   with all of them.
 - [The chain walkthrough](../field-guide/walkthroughs/chain.md): one retrieval, one
   schema-constrained generation, the citation check and the guards, which is exactly the
-  sequence you will split into "text arriving" and "checks on the whole".
+  sequence you will split into text that arrives early and checks that need the whole answer.
 - [Reading the source](../field-guide/reading-the-source/fastapi.md): the Starlette middleware
   stack and its order, streaming responses and disconnects; then the
   [Ollama HTTP API](../field-guide/reading-the-source/ollama.md) guide for the `/v1`

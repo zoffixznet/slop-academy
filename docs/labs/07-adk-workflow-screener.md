@@ -81,11 +81,14 @@ Named here so you know what to reuse; none of them is wired to ADK yet.
   `_format_context()`, `topic_seed()` (the seed that makes topic draws reproducible per
   session and question index) and `session_config()`. A port can import all of it.
 - `src/slop_academy/screener/session.py`: `ScreenerSession` (`start`, `resume`, `pending`,
-  `answer`, `list_sessions`) is the only surface the CLI and the web screener use, and its
-  `PendingPrompt` and `SessionSummary` dataclasses are built from the interrupt payload by
-  `_prompt_from_payload()`. A second session class with the same four methods and the same
-  payload keys plugs into `render_prompt()`, `run_scripted()` and `run_interactive()` as they
-  are.
+  `answer`, and `list_sessions` for `--list`) is what the CLI and the web screener drive a
+  session through, and its `PendingPrompt` and `SessionSummary` dataclasses are built from
+  the interrupt payload by `_prompt_from_payload()`. `render_prompt()` and `render_summary()`
+  read only those dataclasses, so they work unchanged for a port that returns them.
+  `run_scripted()`, `run_interactive()` and `run_driven()` (`screener/drive.py`) loop over the
+  four methods but construct `ScreenerSession` themselves, so a second session class needs
+  them to take the class or the session as a parameter. The web app's read-only session
+  pages go through `session_view()`, which reads the LangGraph checkpoint directly.
 - `src/slop_academy/screener/progress.py`: `ProgressStore` (`start_session`, `get_session`,
   `list_sessions`), `record_answer()`, `next_level()`, `topic_levels()` and the two weighted
   choices. `Settings.progress_db` and `Settings.checkpoints_db` (`src/slop_academy/config.py`)
@@ -150,8 +153,10 @@ For a comparison that says something, pair the two orchestrations session by ses
   warm-up session before the clock starts.
 - Scripted answers must match the topic the weighting draws: pick the reply by
   `pending.topic` (one canned answer per entry in the topic bank), or the grader scores
-  everything 0 and identical rows mean nothing. `run_scripted()` cannot do that, so the
-  measurement drives `pending()`/`answer()` itself.
+  everything 0 and identical rows mean nothing. `run_scripted()` replays its answers in order
+  and cannot do that; a responder for `run_driven()` sees the pending prompt and can, once
+  `run_driven()` accepts your session class (or the measurement drives
+  `pending()`/`answer()` itself).
 - Record per session: wall seconds, structured model calls (wrap the chat model and count),
   follow-ups asked, and the `(topic, style, score)` rows the session wrote. Put the paired
   differences through `paired_bootstrap()` in `src/slop_academy/evals/stats.py` and print them

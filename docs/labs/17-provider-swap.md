@@ -21,7 +21,8 @@ calling and structured output behave differently from the local 4B model: `citat
   it": the output modes that failed on a local model, which is the list to re-test.
 - [LLM evals](../field-guide/evals.md): "The self-preference caveat" (why the judge must not
   be the model under test on either arm) and "Experiment records, `slop eval list` and
-  `slop eval diff`" (the "Settings that differ" line this lab's success criterion reads).
+  `slop eval diff`" (the experiment record whose settings the diff compares, the line this
+  lab's success criterion reads).
 - The README's [Choosing a judge](../../README.md#choosing-a-judge) and
   [Configuration](../../README.md#configuration) (`SLOP_CHAT_MODEL`, `SLOP_JUDGE_MODEL`, the
   provider packages that are not installed by default).
