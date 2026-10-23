@@ -45,7 +45,10 @@ def render_markdown(text: str) -> str:
         n = seen.get(base, 0)
         seen[base] = n + 1
         tok.attrSet("id", base if n == 0 else f"{base}-{n}")
-    return _md.renderer.render(tokens, _md.options, {})
+    html = _md.renderer.render(tokens, _md.options, {})
+    # A wide code block scrolls sideways; tabindex lets a keyboard user focus it and scroll.
+    # Raw HTML in the markdown is escaped, so every <pre> here is a rendered code block.
+    return html.replace("<pre>", '<pre tabindex="0">')
 
 
 def resolve(docs: Path, rel: str) -> Path | None:

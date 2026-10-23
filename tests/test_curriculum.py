@@ -206,6 +206,16 @@ def test_markdown_gets_github_heading_ids_and_escapes_html():
     assert slug("`ask` and `--json`: flags") == "ask-and---json-flags"
 
 
+def test_rendered_code_blocks_can_be_focused_and_scrolled_by_keyboard():
+    html = render_markdown(
+        "```sh\nslop eval run -x lab01-a-very-long-experiment-name\n```\n\n    indented\n"
+    )
+    assert html.count('<pre tabindex="0">') == 2
+    assert "<pre>" not in html
+    # Raw HTML is still escaped, so a <pre> written in the markdown gets no tabindex.
+    assert "&lt;pre&gt;" in render_markdown("<pre>raw</pre>")
+
+
 def test_resolve_stays_inside_the_docs_dir(tmp_path):
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "a.md").write_text("# A")
