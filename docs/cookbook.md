@@ -1031,7 +1031,7 @@ no entry to compare with: `tests/test_evals.py::test_baseline_regression_check` 
 
 ```yaml
 # evals/screener/question-bank.yaml (add at the end)
-- id: rag-technical-03
+- id: rag-technical-91
   topic: rag
   style: technical
   difficulty: intermediate
@@ -1108,9 +1108,9 @@ in `docs/screener.md`, the pinned list in `tests/test_screener.py`, and question
  | `judge-statistics` | sample sizes, bootstrap intervals, paired comparisons | `src/slop_academy/evals/stats.py` |
 +| `context-engineering` | context windows, trimming and summarizing history, peak prompt size | (none) |
 @@
- `evals/screener/question-bank.yaml` is the alternative: over 80 hand-written questions covering all
--16 topics and all five styles, each with 3 to 5 rubric points, a difficulty and a model
-+17 topics and all five styles, each with 3 to 5 rubric points, a difficulty and a model
+ `evals/screener/question-bank.yaml` is the alternative: over 170 hand-written questions, at least
+-ten for each of the 16 topics, in all five styles and at all three difficulties, each with 3 to
++ten for each of the 17 topics, in all five styles and at all three difficulties, each with 3 to
 --- a/tests/test_screener.py
 +++ b/tests/test_screener.py
 @@
@@ -1158,9 +1158,10 @@ slop screener --topic context-engineering --questions 1
 
 **Pitfalls.**
 
-- The bank's coverage test wants at least five questions per topic, and a code-reading
-  question for every topic except the two listed in it as having no code; this recipe adds
-  one question, so `tests/test_question_bank.py` fails until the other four are written.
+- The bank's coverage tests want at least ten questions per topic, at more than one
+  difficulty and in several styles, and a code-reading question for every topic except the
+  two listed in them as having no code; this recipe adds one question, so
+  `tests/test_question_bank.py` fails until the other nine are written.
 - The `hint` is a retrieval query, not a question. Check what it pulls up with `slop search`
   before relying on generated questions for the topic.
 - Set `code_hint` (identifiers from this repository) only when the repository has code for
@@ -1489,7 +1490,8 @@ checks that every line reference in the solution points at a changed line of the
 **Goal.** A page on one technology in the field guide's shape: the concept, where this
 repository uses it, trade-offs, mistakes, debugging, production, and questions to answer.
 
-**Files.** A new `docs/field-guide/<slug>.md` and its line in `docs/field-guide/README.md`.
+**Files.** A new `docs/field-guide/<slug>.md`, its line in `docs/field-guide/README.md`, and a
+checklist item in the week of `docs/study-plan.md` that reads it.
 
 **Example.** The skeleton, with the sections the other pages share:
 
@@ -1521,10 +1523,19 @@ size, and `VectorStore.check_embedder` refuses a mismatch with a hint to re-inge
 ```
 
 Then add it to the list in `docs/field-guide/README.md`: a link to the page and one line on
-what it covers, like the entries around it.
+what it covers, like the entries around it, and give it a place in the study plan:
+
+```diff
+--- a/docs/study-plan.md
++++ b/docs/study-plan.md
+@@
+ - [ ] [RAG and vector databases](field-guide/rag-and-vector-databases.md) and
+       [LLM evals](field-guide/evals.md), including the questions at the end of each.
++- [ ] [Embedding models](field-guide/embedding-models.md): what changes when the encoder does.
+```
 
 **Test.** `tests/test_docs.py` checks that every path the page cites exists and every relative
-link resolves. Every claim about the code should name the file and symbol, so the next rename
+link resolves, and `tests/test_study_plan.py` that the study plan links every page. Every claim about the code should name the file and symbol, so the next rename
 fails a test instead of leaving the page wrong.
 
 **Pitfalls.**
@@ -1535,6 +1546,8 @@ fails a test instead of leaving the page wrong.
   numbers); add a new page to its list if it quotes either.
 - `docs/field-guide/concepts-map.md` maps job-description terms to pages and labs, and
   `tests/test_docs_pages.py` checks the symbols it names.
+- The question bank grounds at least one question in every field-guide page, so
+  `tests/test_question_bank.py` fails until the page has one (recipe 15 shows the entry).
 
 ## 23. Add a setting
 
@@ -1854,11 +1867,11 @@ screen list in `docs/field-guide/serving-layer.md`, and an API test.
  ]
 @@
 +    @app.get("/datasets", response_class=HTMLResponse)
-+    async def datasets_page(request: Request):
++    def datasets_page(request: Request):
 +        return page(request, "datasets.html", "datasets", rows=services.dataset_overview())
 +
      @app.get("/system", response_class=HTMLResponse)
-     async def system_page(request: Request):
+     def system_page(request: Request):
 --- a/docs/field-guide/serving-layer.md
 +++ b/docs/field-guide/serving-layer.md
 @@

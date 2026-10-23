@@ -62,9 +62,13 @@ SETTING_RE = re.compile(r"\bSLOP_[A-Z0-9_]+\b")
 # Tests a recipe names that cannot run in the applied copy, with the reason.
 NOT_IN_COPY = {
     # The copy holds every recipe at once, and the topic and style recipes each add one bank
-    # question where the bank's coverage policy asks for five per topic and ten per style;
-    # both recipes say so in their pitfalls.
+    # question where the bank's coverage policy (and the screener page's claim about it) asks
+    # for ten per topic and ten per style; both recipes say so in their pitfalls. The new
+    # field-guide page likewise has no bank question until one is written.
     "tests/test_question_bank.py::test_shipped_bank_covers_every_topic_style_and_level",
+    "tests/test_question_bank.py::test_every_topic_is_asked_at_more_than_one_level_and_in_several_styles",
+    "tests/test_docs_pages.py::test_screener_bank_claims_match_the_bank",
+    "tests/test_question_bank.py::test_every_field_guide_page_and_lab_from_13_on_grounds_a_question",
 }
 
 
