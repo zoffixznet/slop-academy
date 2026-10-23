@@ -48,15 +48,17 @@ Citation grounding is enforced by an `@agent.output_validator`:
 async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
     ...
     if deps.run.usage.tool_calls == 0:
-        raise ModelRetry("You have not called search_docs yet. ...")
+        raise retry(ctx, "You have not called search_docs yet. ...")
     problems = citation_problems(output, deps.run.retrieved)
     if problems:
-        raise ModelRetry(retry_feedback(problems))
+        raise retry(ctx, retry_feedback(problems))
     return output
 ```
 
-which both forces the model to actually retrieve before answering and rejects a citation that
-doesn't check out against `citations.py`, up to `retries={"output": settings.output_retries}`
+`retry()` builds the `ModelRetry` and counts it in `usage.retries` unless `ctx.last_attempt` is
+set: the rejection that ends the run is not followed by another request, so it is not a retry.
+The validator both forces the model to actually retrieve before answering and rejects a
+citation that doesn't check out against `citations.py`, up to `retries={"output": settings.output_retries}`
 configured on the `Agent` (`retries` takes one int for both budgets or a dict with `tools`
 and `output`; only `output` is set here, so a rejected tool argument keeps PydanticAI's default
 of one retry). That validator only has an `Answer` to check when the model used the
@@ -193,7 +195,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **`slop ask -e pydantic-ai "..." --json`.** `trace` is the step list: `input_guard`,
   `agent_run`, one `search_docs` per tool call, `fallback_search` when the model never searched,
   one `structure_answer` per structuring attempt, `output_guard`. `usage.tool_calls` counts
-  every attempt, `usage.retries` every validator rejection and structuring retry,
+  every attempt, `usage.retries` every validator rejection that led to another request and every structuring retry,
   `usage.llm_calls` comes from `result.usage.requests`, and `tool_log` lists each call with its
   `query`, `hits` and, for a rejected one, `status: rejected` and the `reason`. A run that hit
   the cap has `status: error` and an `error` starting with `usage limit exceeded`.

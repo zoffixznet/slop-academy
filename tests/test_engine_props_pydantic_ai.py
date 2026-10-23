@@ -622,3 +622,28 @@ def test_runs_on_one_engine_share_no_state(runtime):
     assert [t.args["query"] for t in second.tool_log] == [q2]
     assert second.usage.tool_calls == 1 and second.usage.llm_calls == 2
     assert second.question == q2
+
+
+# --- retry accounting ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("output_retries", [0, 1, 3])
+@pytest.mark.parametrize("answer_kind", ["tool", "prose"])
+def test_exhausted_runs_report_only_the_retries_that_happened(runtime, output_retries, answer_kind):
+    """`usage.retries` counts re-asks, as in every other engine: the rejection that ends the
+    run is not followed by another request, so it is not a retry."""
+    rt = runtime_with(runtime, output_retries=output_retries)
+    chunk = top_chunk(runtime)
+    if answer_kind == "tool":  # searched, then a badly cited answer every time
+        script = Script(lambda messages, n: search() if n == 1 else final(BAD_CITATION))
+        answer_calls = lambda: script.main_calls - 1  # noqa: E731
+    else:  # never searches, answers in prose every time, then the fallback answers
+        script = Script(
+            lambda messages, n: text("From memory."),
+            lambda messages, n: text(json.dumps(cited(chunk))),
+        )
+        answer_calls = lambda: script.main_calls  # noqa: E731
+    result = engine(rt, script).answer(Q)
+
+    assert answer_calls() == output_retries + 1
+    assert result.usage.retries == answer_calls() - 1 == output_retries

@@ -90,8 +90,8 @@ is `src/slop_academy/engines/pydantic_ai.py:SEARCH_FIRST`.
 ## Tool calls and retries
 
 One tool call, by the model, five hits, status `ok` (the result's `tool_log`). No retries:
-`usage.retries` counts `ModelRetry` raises (no search yet, or bad citations) and structuring
-retries, and none happened. The run limits are `_REQUEST_LIMIT` = 12 model requests and
+`usage.retries` counts the `ModelRetry` raises (no search yet, or bad citations) that led to
+another request, plus structuring retries, and none happened. The run limits are `_REQUEST_LIMIT` = 12 model requests and
 `_TOOL_CALLS_LIMIT` = 6 tool calls (`UsageLimits`); a model looping on searches ends in a
 `usage limit exceeded` error instead of hanging.
 

@@ -160,25 +160,30 @@ def _build_agent(
         deps.run.record_tool_call("search_docs", {"query": query}, hits=len(this_call))
         return format_context(this_call)
 
+    def retry(ctx: RunContext[Deps], message: str) -> ModelRetry:
+        # On the last attempt PydanticAI ends the run instead of asking again, so that
+        # rejection is not a retry: usage.retries counts re-asks, as in every other engine.
+        if not ctx.last_attempt:
+            ctx.deps.run.usage.retries += 1
+        return ModelRetry(message)
+
     @agent.output_validator
     async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
         deps = ctx.deps
         if isinstance(output, str):
             if deps.run.usage.tool_calls == 0:
-                deps.run.usage.retries += 1
-                raise ModelRetry("Call search_docs to retrieve documentation before answering.")
+                raise retry(ctx, "Call search_docs to retrieve documentation before answering.")
             return output  # structured and checked in _structure()
         deps.last_valid = output
         if deps.run.usage.tool_calls == 0:
-            deps.run.usage.retries += 1
-            raise ModelRetry(
+            raise retry(
+                ctx,
                 "You have not called search_docs yet. Call search_docs to retrieve "
-                "documentation before answering; do not answer from memory."
+                "documentation before answering; do not answer from memory.",
             )
         problems = citation_problems(output, deps.run.retrieved)
         if problems:
-            deps.run.usage.retries += 1
-            raise ModelRetry(retry_feedback(problems))
+            raise retry(ctx, retry_feedback(problems))
         return output
 
     return agent
