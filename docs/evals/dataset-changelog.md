@@ -11,14 +11,22 @@ below; either exclude them from the comparison or re-record the baseline (`make 
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
 
-## 2026-10-23: trajectories.yaml brought back in step with golden-hard
+## 2026-10-23: the lc-agent guardrail case, and trajectories.yaml copies
+
+### golden.yaml
+
+- `fg-10` (key points and reference answer): The last key point said LangChain's built-in
+  PIIMiddleware redacts email and card values on input. In lc-agent the shared guard's
+  `before_agent` hook writes the redacted question back before any `before_model` hook runs,
+  so the built-in layer only ever sees redacted text; the cited field-guide section now says
+  so, and the point and answer follow it.
+
+### trajectories.yaml
 
 The tc-, tr- and tn- cases in `trajectories.yaml` are copies of golden-hard cases, with a
 trajectory added. The second pass below fixed four of the originals but not the copies, so
 the trajectory set kept scoring tc-04, tc-05, tc-06 and tr-03 against the old sources and key
 points. `tests/test_trajectories.py` now checks every copied case against its origin.
-
-### trajectories.yaml
 
 - `tc-04` (expected source): Copy of `hx-07`; the LangChain heading is widened to "Hooks" as in
   the original.

@@ -102,9 +102,10 @@ class GuardrailMiddleware(AgentMiddleware):
         return {"jump_to": "end", "messages": [AIMessage(content=decision.message)]}
 
     def _redacted_question(self, state: Any) -> dict[str, Any] | None:
-        # The shared guard redacts more than the native PIIMiddleware types (phone numbers
-        # and API keys too). Swap the user's message for the redacted text: the add_messages
-        # reducer replaces a message that has the same id, so the model never sees the raw one.
+        # The shared guard has already redacted the question (API keys, email, cards and phone
+        # numbers). Swap the user's message for that text: the add_messages reducer replaces a
+        # message that has the same id, so the model never sees the raw one. The built-in
+        # PIIMiddlewares run later, in before_model, so they only ever see the redacted text.
         clean = self._run.clean_question
         first = next((m for m in state["messages"] if isinstance(m, HumanMessage)), None)
         if first is None or clean == first.content:
@@ -168,6 +169,8 @@ class LCAgentEngine(Engine):
             tools=[self._search_docs_tool(run)],
             system_prompt=self._system_prompt,
             middleware=[
+                # LangChain's own PII layer, kept alongside the shared guard. before_agent
+                # runs before any before_model, so these see the already-redacted question.
                 PIIMiddleware("email", strategy="redact", apply_to_input=True),
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,

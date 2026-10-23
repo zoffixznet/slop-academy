@@ -65,8 +65,10 @@ with the same jump to `end` on a leak) and `wrap_model_call` (one call counted p
 round trip, tokens read from `usage_metadata`) and its async twin `awrap_model_call`, without
 which `ainvoke`/`astream` on the agent raise `NotImplementedError`. It is stacked between LangChain's built-in
 `PIIMiddleware("email", strategy="redact", apply_to_input=True)` plus a second `PIIMiddleware`
-for credit cards in front, and `ToolCallLimitMiddleware(tool_name="search_docs", run_limit=6)`
-plus `ModelCallLimitMiddleware(run_limit=12, exit_behavior="error")` behind: `create_agent`
+for credit cards in front (in list order only: `before_agent` runs before any `before_model`,
+so the two built-in middlewares see the already-redacted question and find nothing), and
+`ToolCallLimitMiddleware(tool_name="search_docs", run_limit=6)` plus
+`ModelCallLimitMiddleware(run_limit=12, exit_behavior="error")` behind: `create_agent`
 compiles its graph with a recursion limit of 9,999, so without those two a small model stuck
 calling `search_docs` would run for thousands of rounds. Past the tool limit the tool answers
 with an error message; past the model limit the run raises

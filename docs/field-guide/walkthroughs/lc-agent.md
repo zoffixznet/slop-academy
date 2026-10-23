@@ -51,9 +51,11 @@ work inside `GuardrailMiddleware.before_agent`, and `retrieval` at +582 ms is in
    `jump_to: "end"` with the refusal, so the model is never called. It also swaps the user's
    message for the redacted text by reusing the message id, which the `add_messages` reducer
    treats as a replacement.
-3. **`PIIMiddleware[email]` and `[credit_card]`** are LangChain's built-in middleware, redacting
-   on input. They run before every model call, which is why they appear twice. Note the order:
-   `before_model` hooks run in list order, `after_model` hooks in reverse.
+3. **`PIIMiddleware[email]` and `[credit_card]`** are LangChain's built-in middleware,
+   configured to redact on input. They run before every model call, which is why they appear
+   twice, and by then step 2 has already swapped in the redacted question, so they find
+   nothing. Note the order: `before_model` hooks run in list order, `after_model` hooks in
+   reverse.
 4. **First `model` call (568 ms):** system prompt plus `FINAL_STEP_HINT`, the question, and two
    tools: `search_docs` and `Answer`. The model called `search_docs` with
    `"how to pause a LangGraph graph to wait for human input and resume it"`.

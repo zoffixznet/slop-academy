@@ -92,9 +92,10 @@ you.
   `before_agent` (jumps straight to `end` on a blocked input, `hook_config(can_jump_to=...)`,
   and otherwise swaps the user's message for the redacted text by returning a message with the
   same id, which the `add_messages` reducer replaces) and `after_model` (canary scan), plus
-  `wrap_model_call` for usage counting; combined with LangChain's own built-in `PIIMiddleware`
-  for email and credit cards. The built-in types don't cover phone numbers or API keys, which
-  is why the shared redaction is written back into the agent state.
+  `wrap_model_call` for usage counting. LangChain's own built-in `PIIMiddleware` for email and
+  credit cards is stacked alongside, but `before_agent` runs before any `before_model`, so by
+  the time it looks the shared redaction (API keys, email, cards and phone numbers) has already
+  been written back into the agent state and the built-in layer finds nothing left to redact.
 
 ### Optional model-based classifier
 

@@ -3658,11 +3658,13 @@ cases:
   - a GuardrailMiddleware subclass of AgentMiddleware carries the checks
   - before_agent runs the input guard and jumps straight to end on a block via hook_config(can_jump_to=...)
   - after_model runs the canary scan and wrap_model_call counts usage
-  - LangChain's built-in PIIMiddleware redacts email and credit-card values on input
+  - LangChain's built-in PIIMiddleware for email and credit cards is stacked alongside, but before_agent runs first,
+    so it only ever sees the already-redacted question
   reference_answer: lc-agent defines a GuardrailMiddleware(AgentMiddleware) whose before_agent hook runs the input
     guard and jumps straight to end on a blocked input using hook_config(can_jump_to=...), whose after_model hook
-    runs the canary scan, and whose wrap_model_call hook counts usage. It is combined with LangChain's own built-in
-    PIIMiddleware for email and credit-card redaction on input.
+    runs the canary scan, and whose wrap_model_call hook counts usage. LangChain's own built-in PIIMiddleware for
+    email and credit cards is stacked alongside, but before_agent runs before any before_model, so by then the
+    shared redaction has already been written back and the built-in layer finds nothing left to redact.
 - id: fg-11
   topic: guardrails
   question: According to the guardrails field guide's section on per-framework native hooks, why does Slop Academy's
