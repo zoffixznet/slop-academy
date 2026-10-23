@@ -253,6 +253,7 @@ to the home.
 | `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
 | `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
+| `SLOP_QUESTION_BANK` | unset (the shipped `evals/screener/question-bank.yaml`) | Question bank file used when questions come from the bank; validated when a bank session starts |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |
