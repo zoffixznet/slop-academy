@@ -190,13 +190,13 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
-| `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
+| `slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
 | `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
 | `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
 | `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
-| `slop compare [-e ENGINE ...] [--model M ...] [-n N] [-x NAME --note "..."]` | Runs engines (and chat models) over both datasets and writes a comparison report |
+| `slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
 | `slop serve [--host H] [--port N]` | The web app (above) |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
 
@@ -717,8 +717,8 @@ with your status on each lab and the eval runs you named after it
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](docs/labs/07-adk-workflow-screener.md)
 8. [Use traces to find and fix a real inefficiency](docs/labs/08-opentelemetry-tracing.md)
 9. [Token streaming, a token budget and an OpenAI-compatible endpoint](docs/labs/09-fastapi-streaming.md)
-10. [Expose search_docs as an MCP server](docs/labs/10-mcp-search-docs.md)
-11. [Run the same eval with RAGAS or DeepEval](docs/labs/11-ragas-or-deepeval.md)
+10. [Expose search_docs as an MCP server and consume it from another framework](docs/labs/10-mcp-search-docs.md)
+11. [Run the same eval with RAGAS or DeepEval and compare the numbers](docs/labs/11-ragas-or-deepeval.md)
 12. [Fit a bigger model into the VRAM budget](docs/labs/12-vram-budget-bigger-model.md)
 13. [Multi-agent orchestration: a supervisor, fan-out workers and synthesis](docs/labs/13-multi-agent-orchestration.md)
 14. [Agent memory: session state versus long-term stores](docs/labs/14-agent-memory.md)

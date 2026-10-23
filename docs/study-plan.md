@@ -1,7 +1,7 @@
 # An eight-week study plan
 
 Eight weeks through everything the repository has for practice: the field guide, the engine
-walkthroughs, the source reading guides, all thirty-eight labs, the debugging, code-review and
+walkthroughs, the source reading guides, all forty-two labs, the debugging, code-review and
 system-design exercises, and the mock screener. Each week is one stage of the Curriculum screen
 (`slop curriculum`), in the same order, so the plan and the screen never disagree about what
 comes next.
@@ -9,11 +9,11 @@ comes next.
 Short on time? [The four-week track](#the-four-week-track) at the end takes a lighter path
 through the same stages: three labs and two exercises a week, and the reading that those need.
 
-Each week assumes roughly a working week of focused time; weeks 2 and 4 carry the most labs,
-weeks 3 and 5 the fewest, and the lighter weeks carry more exercises. Do the reading before the
-labs of the same week: every lab assumes the field guide page it names. Labs marked optional
-need something outside the repository (a Postgres server, a cloud API key, a second judge) and
-nothing later depends on them. When a term is unfamiliar, the [glossary](glossary.md) defines it
+Each week assumes roughly a working week of focused time; weeks 2 and 4 carry the most labs
+and week 5 the fewest, and week 4, the heaviest in labs, carries the fewest exercises. Do the
+reading before the labs of the same week: every lab assumes the field guide page it names. Labs
+marked optional need something outside the repository (a Postgres server, a cloud API key, a
+second judge) and nothing later depends on them. When a term is unfamiliar, the [glossary](glossary.md) defines it
 in a sentence or two and points at the page or code that shows it.
 
 ## How to work through it

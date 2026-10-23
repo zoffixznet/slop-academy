@@ -844,7 +844,7 @@ paired 95% interval that excludes zero.
 | Option | Value | Default | Help |
 |---|---|---|---|
 | `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
-| `--dataset`, `-d` | text | `golden` | golden, redteam or a path. |
+| `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
 | `--judge` / `--no-judge` | flag | `--judge` | Score faithfulness and coverage with the LLM judge. |
