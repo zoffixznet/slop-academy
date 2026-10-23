@@ -110,3 +110,6 @@ lab works on each failure.
 40. [Incremental and git-aware indexing](40-incremental-git-aware-indexing.md)
 41. [Conversational study with history, condensation and retrieval reuse](41-conversational-study.md)
 42. [Span-level citations a reader can check](42-span-level-citations.md)
+43. [Fine-tune the embedding model on this corpus](43-fine-tune-the-embedder.md)
+44. [Text-to-SQL over your own experiments and progress](44-text-to-sql-analytics.md)
+45. [The data flywheel, from thumbs down to eval case](45-data-flywheel.md)

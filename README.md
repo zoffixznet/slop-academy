@@ -184,7 +184,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
 | `slop ingest [-s SOURCE] [--json]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs. Prints the time per phase (load, compare, embed, write); `--json` prints the whole report |
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
-| `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
+| `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped. Every answer is logged under an id (`answer id:` in the output, `answer_id` in the JSON) in `<data dir>/answers/answers.jsonl` |
 | `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
 | `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
@@ -250,6 +250,7 @@ to the home.
 | `SLOP_CHAT_MODEL` | `ollama:slop-qwen3-4b-instruct` | `provider:model`; providers `ollama`, `google`, `anthropic`, `openai` |
 | `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
+| `SLOP_EMBED_PROVIDER` | `ollama` | Which entry of `DENSE_PROVIDERS` (`src/slop_academy/store/embeddings.py`) serves `SLOP_EMBED_MODEL`. Any other provider is left out of the doctor's Ollama model check and the VRAM check (lab 43) |
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
@@ -368,6 +369,12 @@ Datasets are committed YAML in `evals/datasets/`:
   `slop eval run -d conversations` runs the turns in file order, so a single-shot engine sees each
   follow-up alone; `load_conversations()` in `src/slop_academy/evals/conversations.py` reads the
   turn structure.
+- `evals/analytics/questions.yaml`: 24 plain-English questions about your own eval runs and screener
+  progress for lab 44's text-to-SQL. 16 have a reference query whose rows an answer must match, 6
+  must be refused (writes, an injected `DROP`, `ATTACH`, data that is not there, a forecast), and 2
+  have results larger than any sensible limit. They run against the SQLite database
+  `build_analytics_db()` in `src/slop_academy/analytics.py` builds from `data/runs` and the progress
+  database, and `same_result()` scores a result against the reference.
 - [Dataset changelog](docs/evals/dataset-changelog.md): every fix to an existing eval case, with
   its reason, so you can tell which case ids to leave out when comparing runs recorded across a
   change.
@@ -751,6 +758,9 @@ with your status on each lab and the eval runs you named after it
 40. [Incremental and git-aware indexing](docs/labs/40-incremental-git-aware-indexing.md)
 41. [Conversational study with history, condensation and retrieval reuse](docs/labs/41-conversational-study.md)
 42. [Span-level citations a reader can check](docs/labs/42-span-level-citations.md)
+43. [Fine-tune the embedding model on this corpus](docs/labs/43-fine-tune-the-embedder.md)
+44. [Text-to-SQL over your own experiments and progress](docs/labs/44-text-to-sql-analytics.md)
+45. [The data flywheel, from thumbs down to eval case](docs/labs/45-data-flywheel.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

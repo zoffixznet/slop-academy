@@ -1,7 +1,7 @@
 # An eight-week study plan
 
 Eight weeks through everything the repository has for practice: the field guide, the engine
-walkthroughs, the source reading guides, all forty-two labs, the debugging, code-review and
+walkthroughs, the source reading guides, all forty-five labs, the debugging, code-review and
 system-design exercises, and the mock screener. Each week is one stage of the Curriculum screen
 (`slop curriculum`), in the same order, so the plan and the screen never disagree about what
 comes next.

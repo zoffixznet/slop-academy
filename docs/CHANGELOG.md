@@ -111,11 +111,13 @@ section here, newest first, and this summary becomes the history before the firs
   walkthroughs of each engine and the screener graph, a concepts map, a framework comparison,
   evidence-backed framework verdicts, the design rationale, a catalogue of observed failure
   modes, and a glossary.
-- 42 labs, each with a reading list, the extension point it builds on, an eval command and
+- 45 labs, each with a reading list, the extension point it builds on, an eval command and
   checkpoint questions, ordered by a curriculum (`slop curriculum` and the Curriculum screen)
   and an eight-week study plan (with a four-week track), with reference solution notes for
   many of them. Labs 39 to 42 (embedding models, incremental indexing, conversations, span
-  citations) build on hooks in the code and the `conversations` eval dataset.
+  citations) build on hooks in the code and the `conversations` eval dataset; labs 43 to 45
+  (a fine-tuned embedder, text-to-SQL over your own runs, a feedback data flywheel) on the
+  embedding provider registry, the analytics database and the answer log.
 - A first-hour walkthrough, sixteen debugging exercises (a patch, a bug report and a check),
   twelve code-review exercises with planted problems, and six system-design exercises.
 - A hand-written screener question bank grounded in the field guide and the labs, a cookbook of
