@@ -188,6 +188,11 @@ ADDED: dict[str, set[str]] = {
         "slop eval cost",
         "slop eval run --budget",
     },
+    "labs/36-trajectory-evals": {
+        "src/slop_academy/evals/trajectory_scoring.py",
+        "tests/test_trajectory_scoring.py",
+        "slop eval trajectory",
+    },
     "labs/38-reflection-and-self-critique": {
         "src/slop_academy/engines/reflect.py",
         "tests/test_engine_reflect.py",
