@@ -132,6 +132,16 @@ def test_status_round_trip_and_next_lab(settings):
         cur.set_status(path, 4, "finished")
 
 
+def test_a_status_moves_forward_and_back(settings):
+    path = settings.progress_db
+    cur.set_status(path, 5, "attempted")
+    cur.set_status(path, 5, "done")
+    assert cur.read_statuses(path)[5][0] == "done"
+    cur.set_status(path, 5, "attempted")  # reopened after finding a gap
+    assert cur.read_statuses(path)[5][0] == "attempted"
+    assert cur.load(settings, DOCS).lab(5).status == "attempted"
+
+
 def test_status_shares_the_screener_progress_database(settings):
     from slop_academy.screener.progress import ProgressStore, topic_stats
 

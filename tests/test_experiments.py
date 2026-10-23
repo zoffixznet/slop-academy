@@ -114,6 +114,25 @@ def test_history_groups_by_dataset_and_engine_in_time_order():
     assert [ds for ds, _ in by_dataset(groups)] == ["golden", "redteam"]
 
 
+def test_model_configs_of_one_engine_are_separate_groups():
+    # `slop eval run -e chain --model X` labels its result `chain@X`: same engine, another
+    # line. Grouping follows the label, the name every report, filter and baseline key uses.
+    small = result("chain", created=T(1), coverage=0.5)
+    big = {**result("chain@big", created=T(2), coverage=0.7), "engine": "chain"}
+    runs = [
+        ("a", "run", [small], record("lab10-small")),
+        ("b", "run", [big], record("lab10-big")),
+        ("c", "run", [{**small, "created": T(3)}], record("lab10-small-again")),
+    ]
+    groups = {g.engine: g for g in build_history(runs, BASELINE)}
+    assert set(groups) == {"chain", "chain@big"}
+    assert [p.run for p in groups["chain"].points] == ["a", "c"]
+    assert [p.run for p in groups["chain@big"].points] == ["b"]
+    assert groups["chain"].baseline.key == "chain/golden/40"
+    assert groups["chain@big"].baseline is None
+    assert [g.engine for g in build_history(runs, BASELINE, engine="chain@big")] == ["chain@big"]
+
+
 def test_prefix_filter_is_case_insensitive_and_exact_about_numbers():
     runs = [
         ("a", "run", [result(created=T(1))], record("lab01-chunk-800")),

@@ -3,6 +3,7 @@ question is picked and grounded, and a bank session end to end. Fakes only."""
 
 from __future__ import annotations
 
+import os
 import random
 import sqlite3
 from collections import Counter
@@ -23,6 +24,7 @@ from slop_academy.screener.bank import (
     QuestionBankError,
     choose_question,
     counts,
+    cached_bank,
     ground,
     load_bank,
     reference_chunk_id,
@@ -205,6 +207,20 @@ def test_loader_reports_missing_and_malformed_files(tmp_path):
     bad.write_text("questions: []\n", encoding="utf-8")
     with pytest.raises(QuestionBankError, match="questions"):
         load_bank(bad)
+
+
+def test_an_edited_bank_is_reread_by_a_long_running_process(tmp_path):
+    # The web app keeps one process alive, so it only sees an edit if the cache notices it.
+    # Fixing a typo keeps the file the same size; only the modification time moves.
+    path = _write(tmp_path, [_question(prompt="How does hybird search combine results?")])
+    os.utime(path, (1_000_000.0, 1_000_000.0))
+    assert cached_bank(path).questions[0].prompt.startswith("How does hybird")
+    before = path.stat().st_size
+    path.write_text(path.read_text(encoding="utf-8").replace("hybird", "hybrid"), "utf-8")
+    os.utime(path, (1_000_001.0, 1_000_001.0))
+    assert path.stat().st_size == before
+    assert cached_bank(path).questions[0].prompt.startswith("How does hybrid")
+    assert cached_bank(path) is cached_bank(path)  # unchanged file: parsed once
 
 
 def test_a_method_source_matches_its_whole_class_chunk():

@@ -429,6 +429,17 @@ def test_regression_check_forgives_a_drop_the_sample_cannot_support(tmp_path):
     assert row["interval"][1] >= 0 and row["verdict"] == "no detectable difference"
 
 
+def test_regression_check_never_flags_an_improvement(tmp_path):
+    # A clear, consistent rise: its interval excludes zero too, on the good side.
+    base = fake_result("chain", [0.5] * 40)
+    baseline = json.loads(update_baseline([base], tmp_path / "b.json").read_text())
+    better = fake_result("chain", [0.9] * 40)
+    row = next(r for r in compare_to_baseline(better, baseline) if r["metric"] == "hit@5")
+    assert row["interval"][0] > 0 and row["verdict"].startswith("this run better")
+    assert not row["regressed"]
+    assert regressions(better, baseline) == []
+
+
 def test_diff_results_pairs_cases_and_lists_what_changed():
     a = fake_result("chain", [1.0, 1.0, 0.0, 1.0, 0.5], questions={"c02": "What is RRF?"})
     b = fake_result("langgraph", [1.0, 0.0, 1.0, 1.0, 0.5], questions={"c02": "What is RRF?"})
