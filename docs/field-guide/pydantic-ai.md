@@ -146,8 +146,10 @@ delegate it to the framework once it's configured correctly.
 Each of these was made here first and then fixed or measured; the pointers show the fix.
 
 - **Budgeting output retries and forgetting tool retries.** `retries` takes one int for both
-  budgets or a dict with `tools` and `output`; the engine sets only `output`, so a rejected
-  `search_docs` argument gets PydanticAI's default of one retry. Exercise 08 plants a `query`
+  budgets or a dict with `tools` and `output`. The engine first set only `output`, which left a
+  rejected `search_docs` argument on PydanticAI's default of one retry without saying so; it now
+  names both (`_SEARCH_RETRIES`, still 1), so the tool budget is a decision in the code rather
+  than a default nobody read. Exercise 08 plants a `query`
   schema no real query satisfies (`pattern=r"^\S+$"`, one word): every call comes back as a
   validation error, the second attempt ends the run with `UnexpectedModelBehavior` ("Tool
   'search_docs' exceeded max retries count of 1"), and from the outside it looks as if the model
@@ -210,9 +212,10 @@ Each of these was made here first and then fixed or measured; the pointers show 
   the tool's rejection with its text. `tests/test_engine_pydantic_ai.py:has_retry` and
   `tests/test_engine_pydantic_ai.py:tool_return_text` are the helpers.
 - **A trace.** With `SLOP_TRACING=phoenix`, PydanticAI's own spans appear under
-  `engine.answer`: an agent span, one `chat <model>` per request, `execute_tool search_docs`
+  `engine.answer`: an agent span (`invoke_agent search_agent`; the agents are named so the
+  structuring run shows as `invoke_agent structurer`), one `chat <model>` per request, `execute_tool search_docs`
   wrapping `retrieval` and `guard.context`, then `guard.output`. A validator retry is another
-  `chat` span after a retry prompt; the structuring agent's run is a second agent span. The
+  `chat` span after a retry prompt. The
   [walkthrough](walkthroughs/pydantic-ai.md) reads one such trace end to end, with the time per
   part.
 - **In an eval report.** `mean_tool_calls` and `mean_retries` sit next to the cost columns.

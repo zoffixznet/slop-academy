@@ -121,9 +121,18 @@ of searches rather than the size of the corpus. The embedding call to Ollama and
 searches run inside `retrieval` with no child span of their own (as do the extra searches of a
 multi-query transform and an expander's lookups), so its duration is the whole cost of one
 search; likewise the optional Llama Guard classifier call runs inside `guard.input`.
-Attribute values pass through `_clean()`: `None` is dropped, primitives and lists of
-primitives pass, anything else is stringified, because OpenTelemetry attributes must be
-primitives or homogeneous lists.
+Attribute values pass through `_clean()`: `None` is dropped, primitives and lists of one
+primitive type pass, anything else is stringified, because OpenTelemetry attributes must be
+primitives or homogeneous lists. A list that mixes types (`True` and `1` count as two) is sent
+as a list of strings, since the SDK would otherwise drop the whole attribute with a warning.
+
+Every app span carries an `openinference.span.kind` (`_span_kind()`: `RETRIEVER` for
+`retrieval`, `GUARDRAIL` for the `guard.*` spans, `CHAIN` for the rest), so Phoenix files them
+with the framework spans instead of as unknown. An exception leaving a span is recorded on it
+and sets its status to error; an engine that handles its own failure and returns
+`status: error` gets the same mark from `_traced` through
+`src/slop_academy/tracing.py:set_error`, so failed answers can be filtered by span status in
+Phoenix without reading attributes.
 
 ### Trace ids on results and eval rows
 
@@ -341,6 +350,13 @@ Each of these was made here and fixed; the tests named are the ones that now pin
 - **Setting the global tracer provider.** It can be set once per process, so tests could not
   swap exporters and a reconfigure would stack instrumentors. The provider here is passed
   explicitly to every instrumentor, and each is uninstrumented before being attached again.
+- **A list attribute that mixes types.** The SDK drops a list attribute whose items are not
+  all one type (`True` and `1` included) with a warning, so an attribute such as a list of
+  verdict values could vanish from the span. `_clean()` now sends such a list as strings.
+- **Letting the SDK shut providers down at exit.** Its own `atexit` hook keeps every provider a
+  reconfiguration replaced and shuts each one down a second time when the process ends. The
+  provider is built with `shutdown_on_exit=False`, and the app shuts it down itself
+  (`shutdown_tracing`, from the CLI's `atexit` hook and the web app's lifespan).
 - **Trusting the engine's counters over the trace.** `llm_calls` on the engine span is the
   engine's own bookkeeping; the LLM spans under it are what happened. When the two differ,
   the trace is the one to believe, and the engine has a missed `usage.add_tokens()` call.

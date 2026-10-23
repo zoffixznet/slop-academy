@@ -122,8 +122,12 @@ line, and this time `interrupt()` returns the resume value instead of pausing. C
 `interrupt()` therefore has to be idempotent or free of side effects, which is why `ask()`
 only rebuilds its payload from state before the call (its comment says so). Several
 `interrupt()` calls in one node are matched to resume values in order. `session.py`'s
-`ScreenerSession.answer()` resumes with `self.graph.invoke(Command(resume=text), config)`.
-`follow_up_ask` uses the identical mechanism for the grader's optional follow-up question.
+`ScreenerSession.answer()` resumes with `Command(resume=text)` through `_run()`, which calls
+`graph.invoke(..., context=..., durability="sync", version="v2")`: `durability="sync"` writes
+each step's checkpoint before the next step starts, so a process that dies mid-step loses at
+most that step, and `version="v2"` returns a `GraphOutput` whose `interrupts` field carries the
+pending payload instead of an `__interrupt__` key mixed into the state. `follow_up_ask` uses
+the identical mechanism for the grader's optional follow-up question.
 
 Persistence is a `SqliteSaver` (`langgraph.checkpoint.sqlite`) over a plain
 `sqlite3.connect(settings.checkpoints_db, check_same_thread=False)` connection, keyed by
@@ -348,8 +352,8 @@ question at a time.
   node (lists of `RetrievedChunk`, the raw `AIMessage`). If a multi-turn or long-running
   version needs one, keep `RunState` and the collaborators in the run context, where they
   are now, so the checkpoint stays small and serialisable.
-- **Budgets.** `MAX_REWRITES` (2) and `output_retries` (2) bound the loops, `RECURSION_LIMIT`
-  (25) catches a bug, and `llm_timeout_s` bounds each call. A rewrite round costs a rewrite
+- **Budgets.** `MAX_REWRITES` (2) and `output_retries` (2) bound the loops, `recursion_limit()`
+  (25 at the default retry budget) catches a bug, and `llm_timeout_s` bounds each call. A rewrite round costs a rewrite
   call, a retrieval and a grade call; grading all retrieved chunks in one structured call is
   what keeps the grading cost flat as `top_k` grows. The `langgraph` engine is the slowest of
   the pipeline engines for exactly these reasons, and the eval's `mean_latency_s` and
@@ -423,8 +427,10 @@ question at a time.
   `thread_id` and checkpoint settings.
 - **What does `recursion_limit` protect against, and how did you pick the value?** An edge
   that never reaches `END`. The deepest legitimate path here is three retrieve/grade rounds
-  plus a full generate/validate retry budget, so 25 leaves headroom above it and still turns a
-  routing bug into a `GraphRecursionError` within a second instead of a long spin.
+  plus a full generate/validate retry budget (16 steps at two retries), so 25 leaves headroom
+  above it and still turns a routing bug into a `GraphRecursionError` within a second instead
+  of a long spin. `recursion_limit()` computes that path from `SLOP_OUTPUT_RETRIES` and adds
+  five, so a bigger retry budget raises the limit instead of tripping it.
 - **How do you keep a diagram of the graph from drifting?** Build the diagram from the same
   function that wires the real graph (`_build_graph` with placeholder nodes) and render it
   with `get_graph().draw_mermaid()`; a test checks that every node name appears in it.

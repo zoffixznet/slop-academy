@@ -290,9 +290,12 @@ Each of these was made, planted or measured in this repository; the pointer is w
 - **The log record.** Every search writes a `retrieval` event (`query`, `k`, `source`, `hits`,
   `top` ids, `top_dense`, `ms`) through
   `src/slop_academy/store/retriever.py:Retriever._search`;
-  `slop ingest` writes `ingest` (added, updated, unchanged, removed) and one `embed.documents`
-  (`count`) per document embedded. They go to `logs/slop.log` under the data dir and to the
-  terminal with `slop --debug`.
+  `slop ingest` writes `ingest` (added, updated, unchanged, removed, `chunks_written` and the
+  `seconds` spent comparing, embedding and writing) and one `embed.documents` (`count`, the chunks embedded) for the run's new
+  and changed chunks. They go to `logs/slop.log` under the data dir and to the terminal with
+  `slop --debug`. `slop ingest --json` prints the whole report, including `timings`: seconds
+  per phase (`load`, `compare`, `embed`, `write`), which says whether a slow ingest is the
+  embedder or the store.
 - **The span.** `Retriever.search` opens a `retrieval` span with `k`, `source`, `queries`,
   `expanded`, `hits`, `chunk_ids` and `top_dense`; it sits under `engine.answer` next to
   `guard.context`, not under the engine's own retrieve node (the walkthroughs explain why).
@@ -304,11 +307,14 @@ Each of these was made, planted or measured in this repository; the pointer is w
   the numbers with intervals. On a report, `.cases[] | select(.scores["hit@5"]==0) | .id`
   lists the misses and each row's `retrieved` holds the `source:locator` list the engine saw.
 - **The store itself.** `slop doctor` (`src/slop_academy/doctor.py:_store_check`) reports
-  whether the collection exists and how many chunks it holds; which embedder built it is in
-  `VectorStore.meta()` (`embed_model`, `dim`, `chunk_size` and `chunk_overlap`). The
+  whether the collection exists and how many chunks it holds, and its `index embedder` check
+  (`src/slop_academy/doctor.py:_index_embedder_check`) names the embedder and vector size the
+  index was built with and fails when `SLOP_EMBED_MODEL` no longer matches; the full build
+  record is `VectorStore.meta()` (`embed_model`, `dim`, `chunk_size` and `chunk_overlap`). The
   three store errors each carry their fix: `StoreNotBuilt` (run `slop ingest`), `StoreLocked`
-  (close the other process or use a server), `StoreMismatch` (re-ingest or set
-  `SLOP_EMBED_MODEL` back).
+  (close the other process or use a server), `StoreMismatch` (`rebuild_hint()`: keep the old
+  index and build one per model in its own data dir, rebuild in place with `slop ingest`, or
+  set `SLOP_EMBED_MODEL` back).
 - **A chunk boundary.** Run `chunk_document()` on one document from a Python one-liner
   (exercise 07 shows the shape) to see how a page splits and what each piece's heading is;
   `tests/test_property_chunker.py` records the two known losses (section tails and

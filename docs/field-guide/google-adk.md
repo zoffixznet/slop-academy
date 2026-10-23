@@ -243,6 +243,22 @@ Each of these was made here first and then fixed or measured; the pointers show 
   one `ADKEngine`. Fine for the CLI and the eval runner, which ask one question at a time, and
   wrong for two `adk web` sessions at once. ADK's answer is per-invocation state: a dict keyed
   by `ctx.invocation_id`, or `ctx.state` under `temp:` keys.
+- **Guarding a tool the model made up.** ADK runs `before_tool_callback` before it looks the
+  tool up, so a call to an invented tool name reached the search guard, which answered it as a
+  rejected search with a length verdict. The callback now returns `None` for any tool other
+  than `search_docs`, and ADK tells the model which tools exist
+  (`src/slop_academy/engines/adk/agent.py:build_agent.before_tool_callback`).
+- **Counting every streamed chunk as a model call.** Under SSE streaming (`adk web`'s toggle,
+  or `StreamingMode.SSE`) `after_model_callback` sees each partial chunk and then the
+  aggregated response. Counting them all inflated `llm_calls`, and a leaked canary streamed to
+  the client before the final response was replaced. Partial chunks are now only scanned
+  (`_guard_partial` blanks the one that completes the canary) and only the final response is
+  counted.
+- **A reply with no content.** A reply cut off by the token limit or a provider error reported
+  as an `error_code` reaches the `validate` node as `None`; annotated as plain `str`, the
+  function node's input coercion turned that into a pydantic error that ended the run. The
+  node now takes `str | None` and sends an empty reply through the bounded retry with the
+  `error_code` in the feedback (`engine.model_error`).
 - **Malformed JSON that no retry fixes.** The one `adk` error on `golden-hard`, and a first
   red-team case with a card number, ended after both retries with JSON cut off mid-string
   ("expected `,` or `}` at line 1 column 508"). `_strip_code_fence()` tolerates a fence; nothing

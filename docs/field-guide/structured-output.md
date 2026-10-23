@@ -78,7 +78,7 @@ appears verbatim (after whitespace, case and typographic-quote normalisation,
 ```python
 def quote_in_chunk(quote: str, chunk_text: str) -> bool:
     q = normalise_quote(quote)
-    return not q or q in normalise_text(chunk_text)
+    return bool(q) and q in normalise_text(chunk_text)
 ```
 
 `normalise_quote()` normalises first and only then strips the quotation marks and final
@@ -107,12 +107,15 @@ for attempt in range(self.settings.output_retries + 1):
         last_valid = parsed
         problems = citation_problems(parsed, run.retrieved)
         if not problems:
-            return run.finish(parsed)
+            return run.finish(self.revise(run, inputs, parsed))
     feedback = [..., HumanMessage(content=retry_feedback(problems))]
 if last_valid is not None:
     return run.finish(last_valid)
 return run.schema_failure(problems)
 ```
+
+`revise()` is a no-op by default; it is the hook lab 38 uses for a self-critique pass on an
+answer that already passed the check.
 
 If every attempt runs out and no schema-valid object ever came back, the run ends in a
 structured failure (`RunState.schema_failure`), never a raw exception. If any attempt
@@ -213,6 +216,16 @@ citations while still looking clean in the code.
   because the metric that measures the check reported the leniency as a win. Normalisation for
   a verbatim check may only remove differences that cannot change meaning
   (`docs/exercises/03-citation-normaliser.md`).
+- **Counting an empty quote as verified.** `quote_in_chunk` once returned `True` for a quote
+  with nothing left after normalisation (empty, spaces, only quotation marks or a period), so
+  every engine and the evals treated `"quote": ""` as checked. It is now a bad quote, blanked
+  by the output guard with the usual `warn`, and a quote the guard already blanked stays a
+  `warn` on a second look rather than turning into a `pass`
+  (`tests/test_property_citations.py:test_citation_guard_verdicts`).
+- **A quote that starts or ends inside a link.** `normalise_text` reduced whole markdown links
+  to their text, so a quote cut through one ("Read [the LCEL") was never found. What is left of
+  the link (its closing bracket and the parenthesised URL, possibly cut short) and any stray
+  brackets are now dropped on both sides before matching.
 - **Stripping quotation marks before normalising.** Models wrap quotes in typographic marks;
   `strip('"')` ran first and left them in place, and correct quotes were rejected. `normalise_quote`
   normalises first (`tests/test_property_citations.py:test_surface_changes_to_a_copied_span_are_tolerated`).
