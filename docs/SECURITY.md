@@ -68,7 +68,9 @@ hostile cases (`//host`, backslashes, control characters, other origins and unkn
   by default. It is git-ignored. Screener answers and eval reports in it contain whatever you
   typed and whatever the models said.
 - **Keys.** Cloud models are optional. Their keys (`GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`,
-  `OPENAI_API_KEY`) are read from the environment or from `.env`, which is git-ignored. With a
+  `OPENAI_API_KEY`) are read from the process environment only; `slop` does not load them from
+  `.env`. Under `make docker-up` the compose file's `env_file: .env` exports the repository's
+  `.env` into the app container's environment, so keys kept there reach the container. With a
   cloud model configured, your questions and the retrieved documentation are sent to that
   provider.
 - **Personal data.** The input guard redacts email addresses, phone numbers, card numbers and

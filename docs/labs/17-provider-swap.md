@@ -120,7 +120,7 @@ Gemini 2.5 model thinks unless told otherwise, and that shows up in latency and 
 ## Eval command
 
 ```sh
-export GOOGLE_API_KEY=...                      # or in .env
+export GOOGLE_API_KEY=...
 export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
 slop eval run -e adk -n 20 -x lab17-adk-local --note "qwen3 4B through LiteLLM"
 slop eval run -e adk -n 20 --model google:gemini-2.5-flash -x lab17-adk-gemini --note "native Gemini"

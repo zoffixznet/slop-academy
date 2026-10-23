@@ -590,7 +590,7 @@ faithfulness and coverage (self-preference). For numbers you want to trust, use 
 stronger model. The Gemini free tier is the easiest route:
 
 ```sh
-export GOOGLE_API_KEY=your-google-api-key      # or put it in .env
+export GOOGLE_API_KEY=your-google-api-key
 export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
 slop eval run -e chain -n 10
 ```
