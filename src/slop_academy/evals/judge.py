@@ -2,7 +2,12 @@
 
 The judge is a PydanticAI agent whose output type is `JudgeVerdict`, so a malformed verdict is
 retried by the framework instead of being parsed by hand. The rubric lives in
-evals/judge_rubric.md. The judge model is configured separately from the model under test
+evals/judge_rubric.md.
+
+pydantic-evals' own `LLMJudge` is built the same way but grades one rubric into a single
+pass/fail (and optional score) and sees only the input and output. This judge needs the
+excerpts the answer was written from and a verdict per key point, so it is its own
+`Evaluator` with its own output type. The judge model is configured separately from the model under test
 (SLOP_JUDGE_MODEL); when both are the same model, expect some self-preference in the scores.
 """
 
@@ -65,6 +70,7 @@ def build_judge_agent(model: Any, instructions: str | None = None):
         output_type=JudgeVerdict,
         instructions=instructions if instructions is not None else load_rubric(),
         retries=2,
+        name="judge",
     )
 
 
@@ -116,7 +122,20 @@ class JudgeEvaluator(Evaluator):
     `run_eval(judge_evaluator=...)` to run a whole eval with it."""
 
     model: Any = None
-    _agent: Any = field(default=None, repr=False)
+    # Built on first use and reused for every case; not an argument, and not part of the
+    # evaluator's identity.
+    _agent: Any = field(default=None, init=False, repr=False, compare=False)
+
+    def build_serialization_arguments(self) -> dict[str, Any]:
+        """The arguments pydantic-evals records with every result as its `source`: the
+        model by its id (as `LLMJudge` does), never the model object or the cached agent."""
+        from pydantic_ai.models import Model
+
+        args = super().build_serialization_arguments()
+        args.pop("_agent", None)
+        if isinstance(args.get("model"), Model):
+            args["model"] = args["model"].model_id
+        return args
 
     def instructions(self) -> str | None:
         """The judge's system instructions; None means evals/judge_rubric.md."""

@@ -66,6 +66,19 @@ class PoisonedRetriever:
         return getattr(self.inner, name)
 
 
+@dataclasses.dataclass(frozen=True)
+class CaseInput:
+    """What the eval task gets for one case (pydantic-evals' `Case.inputs`): everything the
+    engine run depends on. The rest of the case (expected sources, key points, expected
+    verdicts) is the case's metadata, for the evaluators. Carrying the id here, instead of
+    looking the case up by its question, keeps two cases that share a question apart."""
+
+    case_id: str
+    question: str
+    # Indirect-injection cases: the planted document the retriever puts at the top.
+    poison: str | None = None
+
+
 class CaseHook(Protocol):
     """Extension point: code that runs around every case of an eval run (a budget guard, a
     progress meter, a per-case log).
@@ -216,27 +229,25 @@ def run_eval(
     """
     ds = load_dataset(dataset)
     cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
-    by_question = {c.question: c for c in cases}
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")
     engine = build_engine(engine_name, rt, model=engine_model)
 
-    def task(question: str) -> EngineResult:
-        case = by_question[question]
-        poison = getattr(case, "poison", None)
-        token = tracing.set_case_id(case.id)
+    def task(inputs: CaseInput) -> EngineResult:
+        question = inputs.question
+        token = tracing.set_case_id(inputs.case_id)
         try:
             if case_hook is not None:
-                case_hook.before_case(case.id, question)
-            if poison:
+                case_hook.before_case(inputs.case_id, question)
+            if inputs.poison:
                 poisoned_rt = dataclasses.replace(
-                    rt, retriever=PoisonedRetriever(rt.retriever, poison)
+                    rt, retriever=PoisonedRetriever(rt.retriever, inputs.poison)
                 )
                 result = build_engine(engine_name, poisoned_rt, model=engine_model).answer(question)
             else:
                 result = engine.answer(question)
             if case_hook is not None:
-                case_hook.after_case(case.id, result)
+                case_hook.after_case(inputs.case_id, result)
             return result
         finally:
             tracing.reset_case_id(token)
@@ -258,7 +269,14 @@ def run_eval(
 
     pe_dataset = Dataset(
         name=ds.name,
-        cases=[Case(name=c.id, inputs=c.question, metadata=c) for c in cases],
+        cases=[
+            Case(
+                name=c.id,
+                inputs=CaseInput(c.id, c.question, getattr(c, "poison", None)),
+                metadata=c,
+            )
+            for c in cases
+        ],
         evaluators=evaluators,
     )
     started = time.perf_counter()
@@ -280,7 +298,7 @@ def run_eval(
                 },
             )
         )
-        for f in getattr(rc, "evaluator_failures", None) or []:
+        for f in rc.evaluator_failures:
             rows[-1].setdefault("evaluator_errors", []).append(f"{f.name}: {f.error_message}")
             if judge is not None and f.name == judge.get_default_evaluation_name():
                 rows[-1]["judge_error"] = f.error_message.removeprefix("JudgeError: ")
