@@ -78,7 +78,9 @@ The engines do not leave the same kind of trail. The `adk` engine's Workflow run
 retrieval node with the question before the model gets a turn (`build_workflow` in
 `src/slop_academy/engines/adk/agent.py`), so its `tool_log` holds only follow-up searches.
 `lc-agent` searches on the model's behalf when the model never did (`fallback_search`,
-`by: engine`). PydanticAI records rejected queries with status `rejected`. `chain` and
+`by: engine`). PydanticAI records rejected queries with status `rejected`; its own
+fallback search, when the model never searched, leaves a `fallback_search` step in `trace` and
+no `tool_log` entry. `chain` and
 `langgraph` make no tool calls at all; `langgraph`'s decisions are its `trace` (grade,
 rewrite, retrieve again).
 

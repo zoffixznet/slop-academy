@@ -248,3 +248,17 @@ def test_case_counts_match_the_datasets(number, phrase, count):
 def test_the_case_id_check_finds_the_ids_the_labs_name():
     named = {i for page in ALL_LABS for i in CASE_ID_RE.findall(read(page))}
     assert {"hx-12", "cv-05-t3", "ts-06"} <= named and len(named) >= 8
+
+
+# -- tests named by the labs ------------------------------------------------------------------
+
+
+def test_named_tests_exist():
+    """A lab that warns which test a change breaks names a test that is still there."""
+    defined = {
+        m
+        for p in (ROOT / "tests").rglob("test_*.py")
+        for m in re.findall(r"^def (test_\w+)", p.read_text(encoding="utf-8"), re.M)
+    }
+    named = {n for page in ALL_LABS for n in re.findall(r"`(test_\w+)`", read(page))}
+    assert named and not named - defined, sorted(named - defined)

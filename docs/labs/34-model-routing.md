@@ -85,9 +85,11 @@ kind needs.
   `SLOP_ROUTER_SMALL_MODEL`, `SLOP_ROUTER_LARGE_MODEL`, `SLOP_ROUTER_MODE=difficulty|cascade`
   and a threshold), and `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` so the
   experiment record names them.
-- `ollama/`: a Modelfile for the small model in the same shape as the committed ones (`FROM`,
-  `PARAMETER num_ctx`, `PARAMETER num_gpu 99`). Create it with `ollama create` by hand rather
-  than dropping it into `make models`, which would pull it for everyone.
+- A Modelfile for the small model in the same shape as the committed ones in `ollama/`
+  (`FROM`, `PARAMETER num_ctx`, `PARAMETER num_gpu 99`), kept outside that directory and
+  created with `ollama create` by hand. `make models` builds every `ollama/*.Modelfile` for
+  everyone, and `test_derived_tag_bases_match_the_modelfiles` fails until each file there has
+  its entry in `DERIVED_TAG_BASES` (`src/slop_academy/llm.py`).
 - Tests with fakes: two `FakeStructuredChat` models (`tests/fakes.py`) behind the two inner
   engines, a question each way, and a cascade that escalates on a refusal.
 
