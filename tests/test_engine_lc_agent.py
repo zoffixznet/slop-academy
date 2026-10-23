@@ -209,3 +209,64 @@ def test_looping_model_is_stopped_by_the_call_limits(runtime):
     assert "usage limit exceeded" in (res.error or "")
     assert len(model.seen) == 12
     assert sum(1 for t in res.tool_log if t.tool == "search_docs") == 6
+
+
+def test_a_prose_draft_in_content_blocks_reaches_the_structurer_as_text(runtime):
+    import json
+
+    from langchain_core.runnables import RunnableLambda
+
+    chunk = top_chunk(runtime)
+    prompts: list[str] = []
+
+    class BlockProseModel(FakeToolCallingChat):
+        def with_structured_output(self, schema, **kwargs):
+            payload = {
+                "answer": "Resume with Command.",
+                "citations": [{"chunk_id": chunk.id, "quote": ""}],
+                "refused": False,
+            }
+
+            def structure(messages):
+                prompts.append(messages[-1].content)
+                return {
+                    "raw": AIMessage(content=json.dumps(payload)),
+                    "parsed": schema.model_validate(payload),
+                    "parsing_error": None,
+                }
+
+            return RunnableLambda(structure)
+
+    draft = "You resume the graph by invoking it with Command(resume=...)."
+    model = BlockProseModel(
+        responses=[
+            search_call(Q),
+            AIMessage(content=[{"type": "text", "text": draft}]),
+        ]
+    )
+    result = build_engine("lc-agent", runtime, model=model).answer(Q)
+
+    assert result.status == "answered", result.error
+    assert "structure_answer" in result.trace
+    assert f"Draft answer:\n{draft}\n" in prompts[0]
+    assert "'type'" not in prompts[0]  # the text, not the repr of the block list
+
+
+async def test_the_guardrail_middleware_also_runs_on_the_async_path(runtime):
+    from slop_academy.engines.common import RunState
+    from slop_academy.engines.lc_agent import GuardrailMiddleware
+
+    c = top_chunk(runtime)
+    model = FakeToolCallingChat(responses=[search_call(Q), answer_call(c)])
+    eng = build_engine("lc-agent", runtime, model=model)
+    run = RunState(eng.name, Q, runtime.guardrails)
+    guard = GuardrailMiddleware(run, runtime.guardrails)
+    agent = eng._build_agent(run, guard)
+
+    result = await agent.ainvoke({"messages": [HumanMessage(content=Q)]})
+
+    assert result["structured_response"].citations[0].chunk_id == c.id
+    assert run.usage.llm_calls == 2 and run.usage.input_tokens == 180
+    assert run.usage.tool_calls == 1
+    assert "input_guard" in run.trace
+    assert any(v.check == "prompt_leak" for v in run.verdicts)

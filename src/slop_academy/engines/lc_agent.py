@@ -126,7 +126,14 @@ class GuardrailMiddleware(AgentMiddleware):
         return {"jump_to": "end", "messages": [AIMessage(content=REFUSAL_BLOCKED)]}
 
     def wrap_model_call(self, request: Any, handler: Any) -> Any:
-        response = handler(request)
+        return self._count(handler(request))
+
+    async def awrap_model_call(self, request: Any, handler: Any) -> Any:
+        # create_agent has no sync fallback for wrap hooks: without this twin, `ainvoke` and
+        # `astream` on the agent raise NotImplementedError.
+        return self._count(await handler(request))
+
+    def _count(self, response: Any) -> Any:
         self._run.usage.llm_calls += 1
         for msg in response.result:
             if isinstance(msg, AIMessage):
@@ -191,11 +198,13 @@ class LCAgentEngine(Engine):
         """The agent answered in prose instead of calling the Answer tool. Small local models
         often do, and Ollama cannot force a tool call, so one schema-constrained call turns
         the draft into an Answer. It still goes through the same citation checks."""
+        # `.text` rather than `.content`: providers that answer in content blocks (a list)
+        # would otherwise put the list's repr into the prompt.
         draft = next(
-            (m.content for m in reversed(messages) if isinstance(m, AIMessage) and m.content),
+            (m.text for m in reversed(messages) if isinstance(m, AIMessage) and m.text),
             "",
         )
-        if not draft or not hasattr(self.model, "with_structured_output"):
+        if not draft:
             return None
         run.step("structure_answer")
         structurer = self.model.with_structured_output(
