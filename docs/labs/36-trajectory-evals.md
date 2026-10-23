@@ -157,3 +157,7 @@ the judge agrees.
    and why does your scorer need `query_any` to say more?
 3. Give one way a run scores high on the answer and low on the trajectory, and one the other
    way round. Which of the two would you block in CI, and why?
+
+---
+
+Solution notes: [solutions/36-trajectory-evals.md](solutions/36-trajectory-evals.md). Open them only after attempting the lab.
