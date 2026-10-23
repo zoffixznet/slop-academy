@@ -54,10 +54,13 @@ the pieces a token stream has to live with.
   `src/slop_academy/web/jobs.py:Job.emit` adds any event directly. The engines log those
   records through `src/slop_academy/logs.py:log_event` and do not know a browser is
   watching. `GET /api/jobs/{id}/events` (`src/slop_academy/web/app.py:create_app.api_events`)
-  turns the list into server-sent events with sequence ids, replays from `Last-Event-ID`,
-  sends a comment line every five seconds as a keep-alive, stops when the client
-  disconnects, and marks the response `Cache-Control: no-cache` and `X-Accel-Buffering: no`
-  so a proxy does not buffer it. `follow()` in `src/slop_academy/web/static/app.js`
+  turns the list into server-sent events with sequence ids and replays from `Last-Event-ID`.
+  It is a generator of `ServerSentEvent` items declared with
+  `response_class=EventSourceResponse`, so FastAPI adds the `: ping` keep-alive comment after
+  15 seconds of silence and the `Cache-Control: no-cache` and `X-Accel-Buffering: no` headers
+  that stop a proxy buffering it; Starlette cancels the generator when the client leaves, and
+  its `finally` calls `job.wake()` so the waiting thread does not sit out the timeout.
+  `follow()` in `src/slop_academy/web/static/app.js`
   subscribes to a fixed list of event types and swaps the progress view for the final HTML
   on `status`. The [serving layer page](serving-layer.md) covers the queue and the event
   types in detail.
@@ -141,10 +144,12 @@ what each framework offers for streaming.
 The first three are in this repository's code or history; the rest are the traps the lab
 hints were written against.
 
-- **An SSE stream that assumes the client is still there.** The generator checks
-  `request.is_disconnected()` on every wait and ends after the final event; without the
-  check it would run for the job's lifetime after the tab closed, one thread per dead
-  client, and a token stream has many more waits than a progress feed.
+- **An SSE stream that assumes the client is still there.** Starlette cancels the generator
+  when the client goes away, and its `finally` wakes the waiting thread so it does not sit in
+  `events_after` until the timeout; the generator ends itself after the final event. A
+  hand-written stream that polls the job without either would run for the job's lifetime
+  after the tab closed, one thread per dead client, and a token stream has many more waits
+  than a progress feed.
 - **Shutdown that only set the cancel flag.** The worker went on running queued model calls
   after the server had been asked to stop (`src/slop_academy/web/jobs.py:JobManager.shutdown`
   now finishes waiting jobs as cancelled;
@@ -209,7 +214,7 @@ hints were written against.
   `output_guard` step is the generation that a token stream would have covered.
 - **A stalled stream.** No chunk for `SLOP_LLM_TIMEOUT_S` raises a read timeout inside the
   client; the job fails with "the model did not answer within ..." and the page shows it.
-  No event for five seconds on the SSE side only produces a keep-alive comment, which is
+  No event for 15 seconds on the SSE side only produces FastAPI's `: ping` comment, which is
   normal.
 
 ## In production
