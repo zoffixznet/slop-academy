@@ -6,7 +6,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from slop_academy.citations import citation_issues, normalise_quote, normalise_text
+from slop_academy.citations import (
+    citation_issues,
+    normalise_quote,
+    normalise_text,
+    quote_in_chunk,
+)
 from slop_academy.guardrails import checks
 from slop_academy.guardrails.policy import (
     REFUSAL_BLOCKED,
@@ -54,6 +59,17 @@ def test_normalise_text_drops_what_is_left_of_a_link_a_quote_cut_through():
     assert normalise_text("see guide](https://x.dev/lc") == "see guide"
     assert normalise_text("a [b] c") == "a b c"
     assert normalise_text("the LCEL] guide") == "the lcel guide"
+
+
+def test_quote_that_starts_before_a_link_and_ends_inside_its_url_is_found():
+    chunk = "Read [the LCEL docs](https://example.com/lcel) before composing runnables."
+    for quote in (
+        "Read [the LCEL docs](https://example.com/lc",
+        "Read [the LCEL docs](",
+        "Read [the LCEL docs](https://example.com/lcel",
+    ):
+        assert quote_in_chunk(quote, chunk), quote
+    assert normalise_text("Read [the LCEL docs](https://example.com/lc") == "read the lcel docs"
 
 
 def test_normalise_quote_strips_wrapping_quotes_and_the_final_period():

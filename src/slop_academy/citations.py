@@ -12,7 +12,8 @@ from .schemas import Answer, RetrievedChunk
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 
 
-_MD_LINK = re.compile(r"@?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?")
+# The (url at the end may be cut off by a quote that stops inside it ("[docs](https://ex").
+_MD_LINK = re.compile(r"@?\[([^\]]*)\](?:\([^)]*\)|\([^)\s]*$|\[[^\]]*\])?")
 # What is left of a link a quote cut through: its "](url" tail, possibly truncated.
 _MD_LINK_TAIL = re.compile(r"\]\([^)\s]*\)?")
 
