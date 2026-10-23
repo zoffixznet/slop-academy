@@ -159,3 +159,8 @@ def test_events_after_waits_only_when_there_is_nothing_new(jobs):
 def test_short_trims_strings_over_160_characters():
     assert _short("x" * 160) == "x" * 160
     assert _short("x" * 161) == "x" * 157 + "..."
+
+
+def test_a_job_gets_ten_minutes_and_fifty_finished_jobs_are_kept_by_default():
+    manager = JobManager()
+    assert (manager.timeout_s, manager.keep) == (600.0, 50)
