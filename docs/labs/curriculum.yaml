@@ -25,7 +25,7 @@ stages:
         guide: [evals.md]
         reading: [pydantic-evals.md]
       - lab: 19
-        guide: [evals.md]
+        guide: [judge-statistics.md, evals.md]
         reading: [pydantic-evals.md]
         note: Builds on the hand labels from lab 4.
 
@@ -47,7 +47,7 @@ stages:
         reading: [qdrant-client.md]
         note: Needs a Postgres server with the pgvector extension.
       - lab: 27
-        guide: [rag-and-vector-databases.md, evals.md]
+        guide: [cost-and-routing.md, rag-and-vector-databases.md, evals.md]
       - lab: 28
         guide: [rag-and-vector-databases.md]
         reading: [langgraph.md]
@@ -80,7 +80,7 @@ stages:
         guide: [langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 35
-        guide: [langchain.md, vram-budget.md]
+        guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
         note: Builds on lab 25's measurements of the 8K window.
       - lab: 15
@@ -114,17 +114,17 @@ stages:
       library.
     labs:
       - lab: 22
-        guide: [evals.md]
+        guide: [judge-statistics.md, evals.md]
         reading: [pydantic-evals.md, litellm.md]
         note: Needs a second judge, usually a cloud model with its API key.
       - lab: 30
-        guide: [evals.md]
+        guide: [judge-statistics.md, evals.md]
         reading: [pydantic-evals.md]
       - lab: 36
-        guide: [evals.md, google-adk.md]
+        guide: [judge-statistics.md, evals.md, google-adk.md]
         reading: [google-adk.md, pydantic-evals.md]
       - lab: 29
-        guide: [evals.md, langgraph.md]
+        guide: [judge-statistics.md, evals.md, langgraph.md]
         reading: [langgraph.md]
       - lab: 37
         guide: [evals.md, langgraph.md]
@@ -144,16 +144,16 @@ stages:
         guide: [tracing.md, evals.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 16
-        guide: [serving-layer.md]
+        guide: [streaming.md, serving-layer.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 9
-        guide: [serving-layer.md]
+        guide: [serving-layer.md, streaming.md]
         reading: [langchain.md]
       - lab: 18
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
       - lab: 32
-        guide: [evals.md, serving-layer.md]
+        guide: [cost-and-routing.md, evals.md, serving-layer.md]
         reading: [pydantic-evals.md, pydantic-ai.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
       - lab: 33
@@ -162,7 +162,7 @@ stages:
       - lab: 12
         guide: [vram-budget.md]
       - lab: 34
-        guide: [vram-budget.md, evals.md]
+        guide: [cost-and-routing.md, vram-budget.md, evals.md]
         note: Needs a second, smaller chat model pulled in Ollama.
       - lab: 17
         guide: [pydantic-ai.md, google-adk.md]

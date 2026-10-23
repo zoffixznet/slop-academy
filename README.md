@@ -584,6 +584,11 @@ make rebaseline BASELINE_SAMPLE=80
 Then calibrate: lab 04 is about checking the judge against your own hand labels, and lab 19
 about how many cases a verdict needs.
 
+`docs/field-guide/judge-statistics.md` explains the statistics behind the brackets (how wide an
+interval is at a given case count, why the paired diff is tighter, how many cases a shift of a
+given size needs), the judge's biases and how to audit it by re-judging a stored run, and the
+trajectory evals that score an agent's path rather than its answer.
+
 ## Tracing
 
 ```sh

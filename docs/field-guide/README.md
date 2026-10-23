@@ -70,6 +70,22 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   framework and what happens to a bad call, MCP servers and clients, A2A, how reliably
   small models call tools and the fallbacks that forces, the mistakes made here, and the
   trajectory set that scores the path.
+- [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
+  job queue's SSE channel, what time to first token is made of, what an output guard can
+  check before the answer is complete, the streaming mistakes to avoid, and what proxies,
+  disconnects and the OpenAI-compatible shape demand in production.
+- [Context engineering](context-engineering.md): fitting retrieval and history into the 8K
+  window, what each engine sends and where the agent loops fill up, the sum versus the peak
+  of input tokens, trimming, editing and summarizing without losing the quotes the citations
+  need, and what prompt caching and larger windows change.
+- [Cost and routing](cost-and-routing.md): token accounting per run and per row, the
+  committed price table, the guards that exist and the hook for one in tokens or money,
+  routing and cascades between local models inside the VRAM budget, and answer caching
+  measured on paraphrases and near misses.
+- [Judge statistics](judge-statistics.md): bootstrap intervals and paired diffs, how many
+  cases a verdict needs, absolute versus pairwise judging, judge bias, robustness and
+  re-judging stored runs, the screener's grader, and trajectory evals that score the path an
+  agent took.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
