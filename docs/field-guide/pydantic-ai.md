@@ -47,7 +47,7 @@ Citation grounding is enforced by an `@agent.output_validator`:
 @agent.output_validator
 async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
     ...
-    if deps.run.usage.tool_calls == 0:
+    if not _searched(deps.run):  # a query the tool rejected does not count
         raise retry(ctx, "You have not called search_docs yet. ...")
     problems = citation_problems(output, deps.run.retrieved)
     if problems:

@@ -103,6 +103,12 @@ def _record_usage(run: RunState, usage: RunUsage, messages: list[ModelMessage]) 
     _note_prompts(run, messages)
 
 
+def _searched(run: RunState) -> bool:
+    """Whether a search actually ran. usage.tool_calls also counts queries the tool rejected,
+    which retrieved nothing, so it cannot answer this."""
+    return any(t.tool == "search_docs" and t.status == "ok" for t in run.tool_log)
+
+
 def _build_agent(
     model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
 ) -> Agent[Deps, Answer | str]:
@@ -171,11 +177,11 @@ def _build_agent(
     async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
         deps = ctx.deps
         if isinstance(output, str):
-            if deps.run.usage.tool_calls == 0:
+            if not _searched(deps.run):
                 raise retry(ctx, "Call search_docs to retrieve documentation before answering.")
             return output  # structured and checked in _structure()
         deps.last_valid = output
-        if deps.run.usage.tool_calls == 0:
+        if not _searched(deps.run):
             raise retry(
                 ctx,
                 "You have not called search_docs yet. Call search_docs to retrieve "

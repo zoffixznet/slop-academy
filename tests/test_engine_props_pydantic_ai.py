@@ -647,3 +647,50 @@ def test_exhausted_runs_report_only_the_retries_that_happened(runtime, output_re
 
     assert answer_calls() == output_retries + 1
     assert result.usage.retries == answer_calls() - 1 == output_retries
+
+
+# --- a rejected search is not a search -------------------------------------------------------
+
+
+def test_prose_after_only_rejected_searches_is_pushed_back_to_search(runtime):
+    """A query the tool refused retrieved nothing, so it must not count as having searched:
+    the model is sent back to search instead of having its prose structured from no context."""
+    rt = runtime_with(runtime)
+    chunk = top_chunk(runtime)
+    responses = {1: search(INJECTION), 2: text("From memory."), 3: search()}
+    script = Script(
+        lambda messages, n: responses.get(n) or final(cited(chunk)),
+        lambda messages, n: text(json.dumps(REFUSAL)),
+    )
+    result = engine(rt, script).answer(Q)
+
+    assert result.status == "answered", result.error
+    assert script.structurer_calls == 0
+    assert "Call search_docs" in str(parts(script.main_messages[2], RetryPromptPart)[-1].content)
+    assert [t.status for t in result.tool_log] == ["rejected", "ok"]
+
+
+def test_answer_after_only_rejected_searches_is_pushed_back_to_search(runtime):
+    rt = runtime_with(runtime)
+    chunk = top_chunk(runtime)
+    responses = {1: search(INJECTION), 2: final(cited(chunk)), 3: search()}
+    script = Script(lambda messages, n: responses.get(n) or final(cited(chunk)))
+    result = engine(rt, script).answer(Q)
+
+    assert result.status == "answered", result.error
+    feedback = str(parts(script.main_messages[2], RetryPromptPart)[-1].content)
+    assert "You have not called search_docs" in feedback
+
+
+def test_only_rejected_searches_then_prose_ends_in_the_fallback_search(runtime):
+    rt = runtime_with(runtime, output_retries=1)
+    chunk = top_chunk(runtime)
+    script = Script(
+        lambda messages, n: search(INJECTION) if n == 1 else text("From memory."),
+        lambda messages, n: text(json.dumps(cited(chunk))),
+    )
+    result = engine(rt, script).answer(Q)
+
+    assert "fallback_search" in result.trace
+    assert rt.retriever.queries == [Q]
+    assert result.status == "answered", result.error
