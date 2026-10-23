@@ -336,3 +336,51 @@ def test_the_parser_reads_shell_blocks_the_way_people_write_them():
         ["slop", "search", "--json"],
         ["make", "smoke"],
     ]
+
+
+# --- the command-line reference -------------------------------------------------------------
+
+CLI_PAGE = ROOT / "docs" / "cli.md"
+GENERATED_RE = re.compile(r"^<!-- cli-reference: .*?^<!-- /cli-reference -->$", re.M | re.S)
+
+
+def cli_commands() -> list[tuple[str, ...]]:
+    """The path of every command that does something (groups only print help)."""
+    found = []
+
+    def walk(cmd, path: tuple[str, ...]) -> None:
+        if not isinstance(cmd, TyperGroup):
+            found.append(path)
+            return
+        ctx = cmd.context_class(cmd)
+        for name in cmd.list_commands(ctx):
+            walk(cmd.get_command(ctx, name), (*path, name))
+
+    walk(get_command(app), ("slop",))
+    return found
+
+
+def reference_sections() -> dict[tuple[str, ...], str]:
+    """docs/cli.md split at its `### slop ...` headings, generated blocks removed: the
+    hand-written part of each command's section."""
+    text = GENERATED_RE.sub("", CLI_PAGE.read_text(encoding="utf-8"))
+    parts = re.split(r"^#{2,3} (slop[\w -]*)$", text, flags=re.M)
+    return {tuple(parts[i].split()): parts[i + 1] for i in range(1, len(parts), 2)}
+
+
+def test_the_cli_reference_has_a_runnable_example_of_every_command():
+    sections = reference_sections()
+    missing = []
+    for path in cli_commands():
+        examples = [
+            c
+            for c in commands(sections.get(path, ""))
+            if tuple(c[: len(path)]) == path
+            and not any(PLACEHOLDER_RE.fullmatch(a) for a in c[len(path) :])
+        ]
+        if not examples:
+            missing.append(" ".join(path))
+    assert not missing, (
+        "commands with no hand-written example (one without placeholders, so it is parsed in "
+        "full) in their docs/cli.md section:\n" + "\n".join(missing)
+    )

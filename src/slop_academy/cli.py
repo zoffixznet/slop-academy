@@ -1078,7 +1078,12 @@ def eval_run(
 @eval_app.command(
     "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
 )
-def eval_list(limit: LimitOpt = None, as_json: JsonOpt = False) -> None:
+def eval_list(
+    limit: Annotated[
+        int | None, typer.Option("--limit", "-n", help="Only the newest N runs.")
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
     """List eval runs and comparisons (newest first) with their headline metrics."""
     from dataclasses import asdict
 
@@ -1244,7 +1249,9 @@ def eval_synth(
         int, typer.Option("--limit", "-n", help="How many chunks to sample (one draft each).")
     ] = 10,
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 7,
-    source: Annotated[str | None, typer.Option("--source", "-s")] = None,
+    source: Annotated[
+        str | None, typer.Option("--source", "-s", help="Only sample chunks from this source.")
+    ] = None,
 ) -> None:
     """Draft golden-set candidates from sampled chunks, for you to curate."""
     import yaml
@@ -1286,7 +1293,15 @@ def compare(
         list[EngineName] | None,
         typer.Option("--engine", "-e", help="Engines to include (repeatable; default: all)."),
     ] = None,
-    dataset: Annotated[list[str] | None, typer.Option("--dataset", "-d")] = None,
+    dataset: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--dataset",
+            "-d",
+            help="Datasets: golden, redteam, another dataset name or a path (repeatable; default: "
+            "golden and redteam).",
+        ),
+    ] = None,
     limit: Annotated[
         int | None, typer.Option("--limit", "-n", help="Golden cases per engine.")
     ] = None,
@@ -1295,7 +1310,9 @@ def compare(
         list[str] | None,
         typer.Option("--model", help="Chat model configs to compare (repeatable)."),
     ] = None,
-    save_baseline: Annotated[bool, typer.Option("--save-baseline")] = False,
+    save_baseline: Annotated[
+        bool, typer.Option("--save-baseline", help="Record these runs as the baseline.")
+    ] = False,
     experiment: ExperimentOpt = None,
     note: NoteOpt = None,
 ) -> None:
