@@ -10,10 +10,11 @@
    `tracing.set_attributes(span, blocked=...)`; the engine span's values go through the same
    helper in `_traced()` in `src/slop_academy/engines/base.py`. Both pass through `_clean()` in
    `src/slop_academy/tracing.py` before reaching OpenTelemetry.
-3. **Read the filter.** `_clean()` skips a value with `if not v:`, with the comment "nothing to
-   show: None, "", an empty list". That also skips `False` and `0`.
+3. **Read the filter.** `_clean()` skips a value with `if not v:`, and its docstring says
+   empty values (None, "", []) are left out because there is nothing to show. `not v` is also
+   true for `False` and `0`.
 
-With history, `git log -L '/def _clean/,+15:src/slop_academy/tracing.py'`.
+With history, `git log -L '/def _clean/,+25:src/slop_academy/tracing.py'`.
 
 ## Root cause
 
