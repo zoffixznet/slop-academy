@@ -1240,6 +1240,255 @@ questions:
     ranked 15th. The reranker's output is then sliced to `k` and each result's `rank` is
     rewritten from 1, so downstream code and the retrieval metrics see the reranked order.
 
+- id: rag-technical-03
+  topic: rag
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    What is HyDE, and what goes wrong if you implement it as a query transform that hands
+    the hypothetical passage to a hybrid retriever with nomic-style query and document
+    prefixes? How do you make its cost visible in an eval?
+  sources:
+  - source: repo
+    path: docs/labs/23-query-rewriting-hyde-multi-query.md
+    heading: "Lab 23: query rewriting, HyDE and multi-query retrieval on multi-hop questions > Hints"
+  rubric:
+  - point: "Model writes a passage that would answer; search with the passage"
+    source: 1
+  - point: "Hook strings get the search_query prefix; a passage is a document"
+    source: 1
+  - point: "Decide whether the sparse half should see the passage"
+    source: 1
+  - point: "Small models hallucinate API names and pull in the wrong framework"
+    source: 1
+  - point: "Transform calls are invisible to eval rows; count them yourself"
+    source: 1
+  model_answer: >-
+    HyDE (hypothetical document embeddings) asks the model to write a passage that would
+    answer the question and searches with that passage, on the idea that a fake answer looks
+    more like the right document than the question does. The retriever's `query_transform`
+    hook hands its strings to `dense.embed_query()`, which adds nomic's `search_query: `
+    prefix, and to the BM25 side. A hypothetical passage is a document, not a query, so
+    compare embedding it with the document prefix (an encoder wrapper or retriever
+    subclass), and decide whether sparse search should see a passage full of invented
+    words at all. A 4B model hallucinates API names; that is tolerable as long as the passage
+    resembles the right page, but check the cases where recall fell: a confidently wrong
+    passage pulls in another framework's page. The transform's model calls do not show in
+    the rows (`--retrieval-only` reports zero calls), so count them with a counter or a
+    span and put calls per question and added latency next to `recall@5`.
+
+- id: rag-code-reading-02
+  topic: rag
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `fuse_results` and `Retriever.search` in src/slop_academy/store/retriever.py. With
+    a query transform that returns four sub-queries and k=5, how many candidates are fused
+    and how many survive? Which dense score does a chunk found by several queries keep, and
+    why does that matter? What happens if the transform returns only blank strings?
+  sources:
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: fuse_results
+  - source: repo
+    path: src/slop_academy/store/retriever.py
+    heading: Retriever.search
+  - source: repo
+    path: docs/labs/23-query-rewriting-hyde-multi-query.md
+    heading: "Lab 23: query rewriting, HyDE and multi-query retrieval on multi-hop questions > Background"
+  rubric:
+  - point: "Each query searched for top k: up to 20 candidates, 5 survive"
+    source: 2
+  - point: "RRF over the per-query id lists; re-ranked from 1 with the fused score"
+    source: 1
+  - point: "A chunk keeps its best dense score across the lists"
+    source: 1
+  - point: "The refusal floor (min_dense_score) reads that dense score"
+    source: 3
+  - point: "Blank queries are dropped; nothing left falls back to the question"
+    source: 2
+  model_answer: >-
+    `Retriever.search` asks the transform for queries, drops blank ones, and falls back to
+    the original question if none remain. With one query it runs a single hybrid search;
+    with several it runs `_search(q, k, source)` per query, so four sub-queries at k=5
+    produce up to 20 candidates, and `fuse_results(..., k)` keeps 5. `fuse_results` records,
+    for every chunk id, the hit with the highest `dense_score` across the lists, runs
+    `rrf_fuse` over the per-query id rankings, and returns the top k as copies of those
+    hits with the fused score and ranks renumbered from 1. Keeping the best dense score
+    matters because the refusal floor (`min_dense_score`) checks the best dense similarity;
+    if a chunk carried a weaker query's score, a good match could look like a miss and the
+    engine would refuse. An expander's list is fused the same way afterwards.
+
+- id: rag-design-02
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design source routing for retrieval over a corpus made of several frameworks' docs, a
+    field guide and a code repository, with a metadata filter on each chunk's `source`.
+    Constraints: some questions compare two frameworks, some ask about this repo's wrapper
+    around a framework, two frameworks share one source, and a wrong route must not silently
+    destroy recall.
+  sources:
+  - source: repo
+    path: docs/labs/24-metadata-filters-and-source-routing.md
+    heading: "Lab 24: metadata-filtered retrieval and source routing > Hints"
+  - source: repo
+    path: docs/labs/24-metadata-filters-and-source-routing.md
+    heading: "Lab 24: metadata-filtered retrieval and source routing > Background"
+  rubric:
+  - point: "Score routes offline: exact, superset, missed; misses cap recall at zero"
+    source: 1
+  - point: "Router returns a list: comparisons need two sources, code needs repo too"
+    source: 1
+  - point: "Soft routing: filtered plus unfiltered fused, or abstain when unsure"
+    source: 1
+  - point: "A source filter cannot split two frameworks sharing one source"
+    source: 1
+  - point: "Router only runs when the caller gave no source; applies to search_docs"
+    source: 2
+  model_answer: >-
+    Start offline: compare each router's chosen sources with the golden cases' expected
+    sources and count exact, superset (safe but less useful) and missed routes; a missed
+    route filters out the right source and caps that case's recall at zero, so misses are
+    what matter. Use cheap rules first (framework and API names), then an embedding router
+    with per-source centroids, then an LLM classifier returning a `list` of sources with
+    structured output, and record its latency. Always return lists: a cross-framework
+    question needs both sources, and a question about the repo's own code wants `repo` plus
+    the framework it wraps. Prefer a soft filter, searching filtered and unfiltered and
+    fusing, or letting the router abstain below a confidence threshold, and compare it with
+    the hard filter case by case. A `source` filter cannot separate LangGraph from LangChain
+    when they share a source; that needs a new payload field at ingest. The router hook only
+    runs when no explicit source is passed, and it applies to agent `search_docs` calls too.
+
+- id: rag-design-03
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Build a "long context" variant of a RAG engine that stuffs whole documents into an 8K
+    window instead of the top five chunks, and compare it fairly with the chunked engine.
+    Constraints: citations must still be checked against chunk ids, retrieval metrics must
+    stay comparable, and you must know what happens when a prompt does not fit.
+  sources:
+  - source: repo
+    path: docs/labs/25-long-context-versus-rag.md
+    heading: "Lab 25: long context versus RAG inside an 8K window > Background"
+  - source: repo
+    path: docs/labs/25-long-context-versus-rag.md
+    heading: "Lab 25: long context versus RAG inside an 8K window > Hints"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > The concept"
+  rubric:
+  - point: "Format each page as its stored chunks, in order, so ids stay valid"
+    source: 1
+  - point: "Pick pages the top hits come from, in rank order, until the budget is full"
+    source: 2
+  - point: "set_retrieved first with plain hits so recall@5 stays comparable"
+    source: 2
+  - point: "Overflow is silent: send one on purpose and compare input_tokens"
+    source: 3
+  - point: "Test position (lost in the middle); report tokens next to coverage"
+    source: 2
+  model_answer: >-
+    Load whole pages with `load_document` and pass them through `chunk_document` with the
+    store's settings: that yields the stored chunks, same ids, in reading order, so a page
+    formatted as its chunks keeps the citation check and output guard working (they only
+    accept ids in `run.retrieved`). To isolate context shape from document selection,
+    retrieve as usual and take the pages of the top hits in rank order until the budget
+    (window minus system prompt and answer room) is full; record any cut on the run. Call
+    `run.set_retrieved()` first with the plain hits, which is what `hit@5` and `recall@5`
+    score, and then with the page chunks actually sent. The server fits an over-long prompt
+    by dropping tokens without an error, so send one deliberately and compare its reported
+    `input_tokens` and whether the answer still sees the question. Then vary where the best
+    page sits (first, middle, last), and report `input_tokens` and latency next to
+    `coverage` with paired intervals.
+
+- id: rag-technical-04
+  topic: rag
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You add GraphRAG-style retrieval through the retriever's `expander` hook: entities and
+    relations extracted from chunks, and the chunks in a question's graph neighbourhood
+    fused with the hybrid hits. How do the graph's chunks enter the results, why can't they
+    defeat the refusal floor, and what usually makes graph neighbourhoods useless?
+  sources:
+  - source: repo
+    path: docs/labs/28-graphrag-lite.md
+    heading: "Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval > Background"
+  - source: repo
+    path: docs/labs/28-graphrag-lite.md
+    heading: "Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval > Hints"
+  rubric:
+  - point: "Expander sees query and hybrid hits, returns one more ranked list"
+    source: 1
+  - point: "Fused with fuse_results: shared hits rise, graph-only chunks can enter"
+    source: 1
+  - point: "Graph chunks have no dense score, so the floor depends on hybrid hits"
+    source: 1
+  - point: "Entity resolution and alias tables; hub entities connect everything"
+    source: 2
+  - point: "One hop, down-weight hubs by inverse degree, cap the list"
+    source: 2
+  model_answer: >-
+    The `expander` receives the query, the hybrid hits and k, and returns one more ranked
+    list of chunks; the retriever fuses it with the hits through `fuse_results()`, so a chunk
+    the graph ranks high that hybrid also found rises, and a chunk only the graph found can
+    still enter the top k. Chunks returned without a `dense_score` keep `None`, so the
+    refusal floor still depends on what the hybrid search found: the graph cannot make an
+    unanswerable question look answerable on its own. The usual failure is the graph
+    itself: without entity resolution, `interrupt`, `interrupt()` and
+    `langgraph.types.interrupt` are separate nodes, and generic hubs like "agent", "model"
+    and "tool" connect everything to everything. Normalise names with an alias table, seed
+    from the query's identifiers and the top hits' entities, stay at one hop, down-weight
+    hubs by inverse degree, and cap the list at around 20.
+
+- id: rag-debugging-02
+  topic: rag
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    On multi-hop questions a tool-calling agent's eval rows show `input_tokens` around 20K
+    but `peak_input_tokens` close to 8,000, and some answers ignore the format hint. You add
+    a summarization middleware to stay inside the 8K window; the peak drops and the
+    token totals look cheaper, but `citations_valid` falls and more answers are refused.
+    Explain each observation.
+  sources:
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Common mistakes"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > How to debug it"
+  - source: repo
+    path: docs/labs/35-context-engineering.md
+    heading: "Lab 35: context engineering inside an 8K window > Hints"
+  rubric:
+  - point: "Sum is cost; peak is what had to fit in the window"
+    source: 1
+  - point: "Overflow is silent: answers ignoring the format hint are a sign"
+    source: 2
+  - point: "Search tool returning everything so far grows the context quadratically"
+    source: 1
+  - point: "Summaries drop verbatim chunk text, so citations fail and the guard refuses"
+    source: 1
+  - point: "Summarizer calls are uncounted unless added to run usage"
+    source: 3
+  model_answer: >-
+    The sum of input tokens is what the run cost; the peak, the largest single call, is what
+    had to fit. A peak near 8,192 means one call nearly overflowed, and overflow is silent:
+    the server drops tokens, so an answer that ignores the question or the format hint, or a
+    schema block after retries, is the symptom. The usual culprits are a search tool that
+    returns every chunk retrieved so far on each call, so the conversation grows with the
+    square of the search count, and a citation retry that resends the whole conversation
+    plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
+    the model writes afterwards no longer match a chunk verbatim, citations are dropped and
+    the support check refuses. Keep the cited chunks reachable (the engine's retrieved list)
+    and edit or trim instead. The cheaper totals are also suspect: the summarizer's own
+    model calls are not counted unless you add them to the run's usage.
+
 # -- evals --------------------------------------------------------------------------------------
 
 - id: evals-recruiter-01
