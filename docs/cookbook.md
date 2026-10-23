@@ -1086,7 +1086,8 @@ slop screener --bank --topic rag --questions 1
 more often) and tracked on the Progress screen.
 
 **Files.** `src/slop_academy/screener/topics.py:TOPICS`, the topic table and the bank sentence
-in `docs/screener.md`, and questions in `evals/screener/question-bank.yaml`.
+in `docs/screener.md`, the pinned list in `tests/test_screener.py`, and questions in
+`evals/screener/question-bank.yaml`.
 
 **Example.** Context engineering, with no code-reading questions (no `code_hint`):
 
@@ -1110,6 +1111,12 @@ in `docs/screener.md`, and questions in `evals/screener/question-bank.yaml`.
  `evals/screener/question-bank.yaml` is the alternative: over 80 hand-written questions covering all
 -16 topics and all five styles, each with 3 to 5 rubric points, a difficulty and a model
 +17 topics and all five styles, each with 3 to 5 rubric points, a difficulty and a model
+--- a/tests/test_screener.py
++++ b/tests/test_screener.py
+@@
+         "judge-statistics",
++        "context-engineering",
+     )
 ```
 
 ```yaml
@@ -1141,7 +1148,9 @@ in `docs/screener.md`, and questions in `evals/screener/question-bank.yaml`.
 ```
 
 **Test.** `tests/test_docs_pages.py` holds the topic table and the bank sentence to the code,
-and `tests/test_screener_styles.py` exercises topics and styles in sessions. Then:
+`tests/test_screener.py::test_topic_bank_covers_the_required_technologies` pins the list of
+topics (so adding one is a deliberate change to it), and `tests/test_screener_styles.py`
+exercises topics and styles in sessions. Then:
 
 ```sh
 slop screener --topic context-engineering --questions 1
@@ -1332,9 +1341,10 @@ Do it for `pydantic-ai`, and explain any difference in how often the model compl
 Then add the lab to the numbered list in `docs/labs/README.md`, a link to the file with the
 lab's title, like the lines around it.
 
-**Test.** `tests/test_curriculum.py` requires every lab file to be placed in the curriculum
-(so it fails until recipe 19 is done) and reads the title from the `# Lab NN: Title` line;
-`tests/test_docs.py` checks the paths and links the lab cites.
+**Test.** `tests/test_curriculum.py` and `tests/test_study_plan.py` require every lab file to
+be placed in the curriculum and the study plan (so both fail until recipe 19 is done), and the
+title comes from the `# Lab NN: Title` line; `tests/test_docs.py` checks the paths and links
+the lab cites.
 
 **Pitfalls.**
 
@@ -1350,8 +1360,8 @@ lab's title, like the lines around it.
 **Goal.** Place a lab in the recommended order with the pages to read alongside it, so `slop
 curriculum` and the Curriculum screen show it in its stage.
 
-**Files.** `docs/labs/curriculum.yaml`; it is read by
-`src/slop_academy/curriculum.py:load_plan`.
+**Files.** `docs/labs/curriculum.yaml`, which `src/slop_academy/curriculum.py:load_plan`
+reads, and the week in `docs/study-plan.md` that covers the same stage.
 
 **Example.** Lab 90 from recipe 18, at the end of the last stage:
 
@@ -1364,10 +1374,18 @@ curriculum` and the Curriculum screen show it in its stage.
 +      - lab: 90
 +        guide: [context-engineering.md, evals.md]
 +        note: Needs a small dataset of questions in other languages.
+--- a/docs/study-plan.md
++++ b/docs/study-plan.md
+@@
+ - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md)
++- [ ] [Lab 90: Answer in the language of the question](labs/90-answer-in-the-question-language.md)
 ```
 
 **Test.** `tests/test_curriculum.py::test_repository_plan_places_every_lab_and_every_link_exists`
-checks every lab file is placed once and every listed page exists. Then:
+checks every lab file is placed once and every listed page exists, and
+`tests/test_study_plan.py` that the study plan lists every lab once, in the curriculum's
+order, with each week covering whole stages and its link text matching the lab's title.
+Then:
 
 ```sh
 slop curriculum 90
@@ -1380,7 +1398,8 @@ slop curriculum 90
   error, so the test is what catches a typo.
 - A lab missing from this file still shows, in a final "Not yet placed" stage; one listed
   twice is an error the test reports.
-- `docs/study-plan.md` follows the same order week by week and is written by hand.
+- A new stage needs a week in `docs/study-plan.md` that names it on its `Curriculum stages:`
+  line, or a week that already covers a neighbouring stage taking it over whole.
 
 ## 20. Add a bug-hunt exercise
 
