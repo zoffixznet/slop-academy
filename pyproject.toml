@@ -140,8 +140,18 @@ also_copy = [
     "scripts",
     "slop",
 ]
-# Mutants run in one process each: never under pytest-xdist.
-pytest_add_cli_args = ["-p", "no:cacheprovider", "-p", "no:xdist", "-q"]
+# Mutants run in one process each: never under pytest-xdist. The check that every shipped
+# question-bank source exists reads the whole checkout through the corpus loader (minutes per
+# mutant there); the loader's own tests cover the same code on small trees.
+pytest_add_cli_args = [
+    "-p",
+    "no:cacheprovider",
+    "-p",
+    "no:xdist",
+    "-q",
+    "--deselect",
+    "tests/test_question_bank.py::test_every_shipped_source_is_a_real_section_of_the_checkout",
+]
 # Per-mutant limit in CPU seconds: (clean run time of the mutant's tests + constant) * multiplier * 2.
 # Low enough that a mutant stuck in a loop is stopped in seconds, not minutes.
 timeout_multiplier = 5.0
@@ -190,4 +200,7 @@ pytest_add_cli_args_test_selection = [
     "tests/test_mutation_session.py",
     "tests/test_mutation_runner.py",
     "tests/test_mutation_corpus.py",
+    "tests/test_mutation_ingest.py",
+    "tests/test_mutation_explain.py",
+    "tests/test_mutation_jobs.py",
 ]
