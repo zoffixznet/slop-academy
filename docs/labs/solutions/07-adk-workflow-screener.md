@@ -35,6 +35,13 @@ through LiteLlm does not enforce a JSON schema reliably (the same reason the stu
 Workflow validates by hand), and keeping the calls identical is what makes the two versions
 comparable at the end.
 
+The screener gained the question bank after this port was written. With
+`options.questions == "bank"`, `pick_topic` hands over to `pick_from_bank`, which draws a
+hand-written question into the `bank_question` state key; `generate_question` then grounds
+the bank's fixed rubric with no model call, and `grade` reads the bank's model answer. Those
+are branches inside the same three nodes, keyed on state, so the port carries them the way
+it carries `options`; the measurement below ran generated questions.
+
 ## The code
 
 `src/slop_academy/screener/adk_workflow.py`. The nodes are plain functions taking
@@ -155,10 +162,10 @@ session ids and the same answers through both orchestrations, fresh progress and
 stores for every run, and a paired comparison of what came out. Two passes, one with the
 real model and one without.
 
-The runs below predate question styles other than `recruiter` and `technical`, and the
-difficulty levels; on the current code the same session ids draw from five styles, so the
-topics and styles quoted here will not repeat exactly, while the comparison between the two
-orchestrations holds.
+The runs below predate question styles other than `recruiter` and `technical`, the
+difficulty levels and the question bank; on the current code the same session ids draw
+from five styles, so the topics and styles quoted here will not repeat exactly, while the
+comparison between the two orchestrations holds.
 
 **With the model.** The budgeted chat model through Ollama at the default temperature (0.1),
 four sessions of two questions, each session run once through `ScreenerSession` and once
@@ -283,3 +290,7 @@ identical output.
   after these notes were written. The `ask` payload now carries `difficulty` (as the LangGraph
   node's does, so `render_prompt` shows it), the seed state carries `options`, and the
   measurement is marked as taken before those changes.
+- 2026-10-22: the screener can now draw from the hand-written question bank
+  (`pick_from_bank`, the `bank_question` state key, a model-free `generate_question` for a
+  bank question); the port's three nodes need that branch too, and the measurement is marked
+  as taken before it.

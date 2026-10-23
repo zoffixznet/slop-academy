@@ -100,3 +100,6 @@ show a paired gain over the whole set.
   run records ([0.84, 0.91] and [0.69, 0.78]), and named the three experiments the table comes
   from.
 - 2026-10-22: the separate data dir example uses a path relative to the checkout.
+- 2026-10-22: the runs predate the golden set's second pass (`fg-16`'s expected source
+  changed; see `docs/evals/dataset-changelog.md`), so a re-run against the current file can
+  differ on that one case.

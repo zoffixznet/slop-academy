@@ -1,4 +1,5 @@
-"""The lab and exercise solution notes still describe this repository.
+"""The solution notes (labs, code exercises, review exercises, design exercises) still
+describe this repository.
 
 A solution note shows two kinds of code: what the solution adds (new modules, settings,
 commands) and what already exists here and the solution builds on (hooks, signatures, settings
@@ -35,6 +36,8 @@ PKG = ROOT / "src" / "slop_academy"
 NOTE_DIRS = {
     "labs": ROOT / "docs" / "labs" / "solutions",
     "exercises": ROOT / "docs" / "exercises" / "solutions",
+    "review": ROOT / "docs" / "exercises" / "review" / "solutions",
+    "design": ROOT / "docs" / "exercises" / "design" / "solutions",
 }
 NOTES = sorted(p for d in NOTE_DIRS.values() for p in d.glob("*.md"))
 
@@ -145,6 +148,10 @@ ADDED: dict[str, set[str]] = {
     },
     # The exercise solutions describe the planted defect, which adds this helper.
     "exercises/01-hybrid-search-sparse-half": {"Retriever._sparse_search"},
+    # The review exercises' diffs add these; the solution notes name them to explain the
+    # problems planted around them.
+    "review/01-doctor-settings": {"slop doctor --settings"},
+    "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
 }
 
 # Modules that notes call through their module name (`checks.check_injection`).
@@ -166,7 +173,7 @@ ALIAS_RE = re.compile(r"(?<![\w.])(" + "|".join(MODULE_ALIASES) + r")\.([a-z_]\w
 IMPORT_RE = re.compile(r"^\s*from (slop_academy[\w.]*) import (\([^)]*\)|[^\n]+)", re.M)
 SETTINGS_ATTR_RE = re.compile(r"\bsettings(?:\(\))?\.([a-z_]\w*)")
 # `checks.py`, `progress.sqlite`: file names, not attributes.
-EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt"}
+EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt", "diff", "patch"}
 ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
 INLINE_CMD_RE = re.compile(r"`((?:slop|make) [^`]+)`")
 
@@ -358,7 +365,7 @@ def exists_here(entry: str) -> bool:
 
 
 def test_there_are_notes_and_every_added_list_has_one():
-    assert len(NOTES) >= 20
+    assert len(NOTES) >= 40
     assert set(ADDED) <= {key(n) for n in NOTES}
 
 

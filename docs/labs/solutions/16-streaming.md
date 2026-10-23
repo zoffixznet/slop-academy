@@ -427,16 +427,18 @@ Two rows need a closer look.
 
 Time to first token, from the stream-on reports (the diff's `mean_first_token_s` row reads
 "not comparable (no shared cases)", which is correct: the stream-off rows have no first
-token). Means over the 20 cases with percentile-bootstrap 95% intervals; "head start" is
-latency minus first token per case, the time a reader is already reading:
+token). Means over the 20 cases with the 95% intervals the stream-on reports record
+(`mean_first_token_s` and `mean_latency_s` in each run's `report.json`); "head start" is
+latency minus first token per case, the time a reader is already reading, with its own
+percentile-bootstrap interval:
 
 | engine | first token s | latency s | head start s | median first token / latency |
 |---|---|---|---|---|
-| chain | 1.14 [0.92, 1.39] | 4.79 [3.99, 5.63] | 3.65 [2.75, 4.56] | 0.26 |
-| langgraph | 7.04 [5.45, 8.79] | 9.54 [7.90, 11.32] | 2.50 [2.01, 3.04] | 0.72 |
-| pydantic-ai | 0.72 [0.57, 0.86] | 9.02 [7.51, 10.67] | 8.30 [6.72, 10.04] | 0.08 |
-| adk | 0.69 [0.67, 0.71] | 3.17 [2.66, 3.68] | 2.48 [1.98, 2.99] | 0.23 |
-| lc-agent | 0.81 [0.66, 0.95] | 11.25 [6.47, 19.37] | 10.44 [5.70, 18.56] | 0.10 |
+| chain | 1.14 [0.91, 1.39] | 4.79 [3.93, 5.68] | 3.65 [2.75, 4.56] | 0.26 |
+| langgraph | 7.04 [5.34, 8.77] | 9.54 [7.80, 11.40] | 2.50 [2.01, 3.04] | 0.72 |
+| pydantic-ai | 0.72 [0.56, 0.85] | 9.02 [7.41, 10.74] | 8.30 [6.72, 10.04] | 0.08 |
+| adk | 0.69 [0.67, 0.71] | 3.17 [2.66, 3.65] | 2.48 [1.98, 2.99] | 0.23 |
+| lc-agent | 0.81 [0.66, 0.95] | 11.25 [6.37, 19.28] | 10.44 [5.70, 18.56] | 0.10 |
 
 What the first token measures differs by engine, and that is the finding.
 
@@ -512,3 +514,10 @@ answer replaces it.
   the structured answer that replaces it, which is the honest cost of showing a draft early.
 - Token-level cancellation for the eval harness (a per-case timeout that closes the stream
   instead of waiting for the model to finish), now that every engine can be unwound.
+
+## Changelog
+
+- 2026-10-22: the first-token and latency intervals in the time-to-first-token table are the
+  ones the stream-on runs' reports record (`mean_first_token_s`, `mean_latency_s`); they had
+  been bootstrapped separately and differed from the reports in the second decimal. The
+  means were already the reports'.

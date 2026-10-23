@@ -65,7 +65,8 @@ Reading it:
   backwards). Those are the cases to show a stronger judge.
 - Coverage leans generous, in a specific way: a fluent, on-topic answer gets points it never
   states (pai-34: the adapters that add the capability automatically; pai-14: the list of
-  phases; fg-42 and fg-12: the last key point in each), and an answer that uses different
+  phases, a key point the dataset's second pass has since replaced; fg-42 and fg-12: the
+  last key point in each), and an answer that uses different
   words than the key point loses points it does state (lc-18 names `astream_events` with
   `asyncio.gather` and `stream.interleave` and was marked missed on both; lc-06 names the
   `@tool` decorator and was marked missed). Same-model self-preference predicts the first
@@ -118,3 +119,6 @@ on the `solutions/lab-19` branch.
   `retrieved_ids` and `VectorStore.get_chunks()`, which newer runs carry.
 - 2026-10-22: the next step points at the re-judge script labs 19 and 22 ask for rather than a
   `slop eval judge` command, which only lab 19's reference solution adds.
+- 2026-10-22: `pai-14`'s key points were rewritten in the datasets' second pass
+  (`docs/evals/dataset-changelog.md`), so the phase list the judge was credited for is no
+  longer a key point; the labels and the run stand as recorded.

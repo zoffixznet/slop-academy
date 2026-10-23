@@ -219,6 +219,14 @@ after its rejected draft, up to `output_retries` times, and if the model never g
 the repeat the last schema-valid draft is used and the session goes on (`repeated=True` in the
 `screener.generate_question` log event) rather than failing.
 
+A session drawing from the question bank (`options.questions == "bank"`) takes a different
+path through the same nodes. `pick_topic` hands over to `pick_from_bank`, which draws its topic
+through `weighted_topic_choice` too, so the boost belongs on that call as well;
+`generate_question` returns the bank question without a model call, so the two prompt blocks
+and the duplicate check apply to generated questions only. Bank questions do not repeat on
+their own: `choose_question` skips prompts already asked in the session and prefers the
+least-answered one in the progress database.
+
 `src/slop_academy/screener/session.py`: the session owns the store's connection the way it
 owns the checkpointer's.
 
@@ -468,3 +476,6 @@ session that is affordable, and the scripts above do not care how many there are
   memory arguments. Named the baseline run of the last comparison.
 - 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
   `evals/` is the datasets directory at the top of the repository.
+- 2026-10-22: the screener gained the question bank; the note says which of the three nodes'
+  changes apply to a bank session (the topic boost) and which do not (the prompt blocks and
+  the duplicate check).

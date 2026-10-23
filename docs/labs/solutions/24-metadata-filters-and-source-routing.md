@@ -309,3 +309,11 @@ one miss in 305 cases, no detectable harm. If you route with an LLM, route soft.
   from LangChain ones, then rerun the `lg-` cases routed to it.
 - Raise `fetch_k` with the hard filter to see whether the `pai-48` style losses disappear,
   and whether routing then gains on the main set.
+
+## Changelog
+
+- 2026-10-22: the runs above predate the datasets' second pass (`docs/evals/dataset-changelog.md`):
+  three golden-hard expected sources (`hx-06`, `hx-07`, `hx-17`) and one golden one (`fg-16`)
+  changed, so re-running the retrieval-only commands against the current files can move the
+  hard-set rows by a case or two. The cases named above (`fg-36`, `fg-41`, `hm-11`, `hm-15`,
+  `hx-13`) only had key points edited, which routing and retrieval metrics never read.

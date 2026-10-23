@@ -147,3 +147,6 @@ the next candidate reranker before paying for a judged run.
 
 - 2026-10-22: named the runs behind both tables; the end-to-end baseline is the run behind
   `chain/golden/258` in `evals/baseline.json`, not the 40-case `chain/golden/40` entry.
+- 2026-10-22: the runs predate the golden set's second pass (`fg-16`'s expected source
+  changed; see `docs/evals/dataset-changelog.md`), so a re-run against the current file can
+  differ on that one case.

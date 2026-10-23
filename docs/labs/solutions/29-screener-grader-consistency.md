@@ -252,7 +252,10 @@ so in practice the topic's own spread of scores, not 0.41, is the `s` to put in
   answer ("The candidate's answer is 'first draft'..., it cannot be assessed") instead of
   answering the question. The first regrading run graded the empty string as the "strong"
   answer before this was caught; check the ladder text before spending an hour of grades on
-  it.
+  it. The question bank, added after this measurement, removes the problem for bank
+  sessions: every bank question ships a rubric and a hand-written model answer, and
+  `graded_turns()` on a `slop screener --bank` session returns them with the chunks
+  `ground()` chose.
 - A small model asked to leave one point out often does not. Five of eight partial answers
   still covered the forbidden point, and the grader correctly marked it covered. Check
   "removed point marked missed" per turn; an all-or-nothing split per turn means the ladder,
@@ -275,6 +278,9 @@ so in practice the topic's own spread of scores, not 0.41, is the `s` to put in
 
 ## What to try next
 
+- The same ladder on a `--bank` session: the bank's model answer is the strong rung and its
+  fixed rubric names the point to leave out, so the ladder needs no writer model, and the
+  same questions come back in every run, which separates grader noise from question noise.
 - Answers in the middle of the scale. The ladder spans 0 to 5 with nothing in between, and the
   interesting disagreement is about 2-versus-3 answers. Write two or three intermediate rungs
   (half the points, the points stated wrongly), or regrade your own real answers from
@@ -288,3 +294,9 @@ so in practice the topic's own spread of scores, not 0.41, is the `s` to put in
 - Evidence quotes per covered point (the third stretch option), checked with
   `quote_in_chunk()` against the answer: it would catch "covered" marks with nothing behind
   them, at the cost of a longer structured output.
+
+## Changelog
+
+- 2026-10-22: the screener gained the question bank, which supplies the fixed rubric and
+  model answer this measurement had to write with the chat model; the gotcha and the next
+  steps say so.
