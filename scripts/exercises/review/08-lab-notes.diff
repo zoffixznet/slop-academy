@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index f63f510..dd72ae4 100644
+index abc037c..b7676cb 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -762,6 +762,7 @@ class LabStatus(StrEnum):
+@@ -785,6 +785,7 @@ class LabStatus(StrEnum):
          "slop curriculum",
          "slop curriculum 7",
          "slop curriculum 7 --set attempted",
@@ -10,7 +10,7 @@ index f63f510..dd72ae4 100644
      )
  )
  def curriculum(
-@@ -771,6 +772,9 @@ def curriculum(
+@@ -794,6 +795,9 @@ def curriculum(
      set_status: Annotated[
          LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
      ] = None,
@@ -20,7 +20,7 @@ index f63f510..dd72ae4 100644
      as_json: JsonOpt = False,
  ) -> None:
      """The labs in recommended order, your status on each, and the experiments named after them.
-@@ -794,7 +798,7 @@ def curriculum(
+@@ -817,7 +821,7 @@ def curriculum(
      if plan.lab(number) is None:
          raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
      if set_status is not None:
@@ -29,7 +29,7 @@ index f63f510..dd72ae4 100644
          plan = cur.load(s)
      item = plan.lab(number)
      assert item is not None
-@@ -836,6 +840,8 @@ def _print_lab(lab) -> None:
+@@ -859,6 +863,8 @@ def _print_lab(lab) -> None:
      console.print(f"lab:     docs/{lab.path}", highlight=False)
      if lab.note:
          console.print(f"note:    {lab.note}", highlight=False)

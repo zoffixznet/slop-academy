@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index a41ad29..d37456b 100644
+index abc037c..467ea74 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@ -3,6 +3,7 @@
@@ -80,10 +80,10 @@ index a41ad29..d37456b 100644
          raise typer.Exit(1)
  
 diff --git a/src/slop_academy/doctor.py b/src/slop_academy/doctor.py
-index d1b1a40..e49598f 100644
+index 267aafb..d152f6d 100644
 --- a/src/slop_academy/doctor.py
 +++ b/src/slop_academy/doctor.py
-@@ -97,5 +97,13 @@ def _store_check(settings: Settings) -> Check:
+@@ -134,5 +134,13 @@ def _store_check(settings: Settings) -> Check:
          return Check("vector store", False, str(exc))
  
  

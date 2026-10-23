@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index a41ad29..2319b36 100644
+index abc037c..7b7b13b 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1365,7 +1365,8 @@ def compare(
+@@ -1405,7 +1405,8 @@ def compare(
  )
  def serve(
      host: Annotated[
@@ -12,7 +12,7 @@ index a41ad29..2319b36 100644
      ] = None,
      port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
  ) -> None:
-@@ -1379,7 +1380,8 @@ def serve(
+@@ -1419,7 +1420,8 @@ def serve(
      port = port or s.web_port
      if host != s.web_host:
          s = s.model_copy(update={"web_host": host})
@@ -39,10 +39,10 @@ index 044d649..f0c3055 100644
      # Extra host names the web app answers to, comma separated (a LAN name or a reverse proxy).
      # localhost, 127.0.0.1 and web_host are always allowed; any other Host header is refused.
 diff --git a/src/slop_academy/web/security.py b/src/slop_academy/web/security.py
-index 3d54259..875f73e 100644
+index 695417a..cb3ac9c 100644
 --- a/src/slop_academy/web/security.py
 +++ b/src/slop_academy/web/security.py
-@@ -28,7 +28,14 @@ _WILDCARD_BINDS = {"", "0.0.0.0", "::", "[::]"}
+@@ -29,7 +29,14 @@ _WILDCARD_BINDS = {"", "0.0.0.0", "::", "[::]"}
  
  
  def allowed_hosts(settings: Settings) -> list[str]:

@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/engines/pydantic_ai.py b/src/slop_academy/engines/pydantic_ai.py
-index 87699ee..70f93a5 100644
+index cbd301f..efb1f8e 100644
 --- a/src/slop_academy/engines/pydantic_ai.py
 +++ b/src/slop_academy/engines/pydantic_ai.py
 @@ -30,8 +30,9 @@ fallback search and for building the `EngineResult`, and a blocked input that ne
@@ -13,7 +13,7 @@ index 87699ee..70f93a5 100644
  from pydantic_ai import (
      Agent,
      ModelRetry,
-@@ -106,7 +107,12 @@ def _build_agent(
+@@ -127,7 +128,12 @@ def _build_agent(
      )
  
      @agent.tool

@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index 637bf13..48da716 100644
+index abc037c..bf4bfbe 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1238,6 +1238,25 @@ def eval_diff(
+@@ -1266,6 +1266,25 @@ def eval_diff(
          )
  
  
@@ -76,7 +76,7 @@ index fe8ee91..3ab7d9c 100644
      def system_page(request: Request):
          checks = _doctor(settings, jobs)
 diff --git a/src/slop_academy/web/templates/experiments.html b/src/slop_academy/web/templates/experiments.html
-index eb884fb..7547e37 100644
+index 95e48ad..7055b84 100644
 --- a/src/slop_academy/web/templates/experiments.html
 +++ b/src/slop_academy/web/templates/experiments.html
 @@ -4,15 +4,16 @@
@@ -99,10 +99,10 @@ index eb884fb..7547e37 100644
    </tbody>
  </table>
 diff --git a/tests/test_experiments.py b/tests/test_experiments.py
-index 7d56836..b15191b 100644
+index fb6ec30..5ab5784 100644
 --- a/tests/test_experiments.py
 +++ b/tests/test_experiments.py
-@@ -372,6 +372,27 @@ def test_single_run_tables_are_split_by_their_columns(settings, monkeypatch):
+@@ -391,6 +391,27 @@ def test_single_run_tables_are_split_by_their_columns(settings, monkeypatch):
      assert "chain" in by_header["Hit@5"] and "Hit@8" not in by_header["Hit@5"]
  
  

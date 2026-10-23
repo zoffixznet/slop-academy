@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/llm.py b/src/slop_academy/llm.py
-index 21631ba..e988541 100644
+index 6faf202..e665f86 100644
 --- a/src/slop_academy/llm.py
 +++ b/src/slop_academy/llm.py
-@@ -215,9 +215,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
+@@ -239,9 +239,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
      for e in _chain(exc):
          name = type(e).__name__
          msg = str(e).lower()
@@ -30,7 +30,7 @@ index 21631ba..e988541 100644
                  f"model {settings.ollama_tag(settings.chat.name)!r} is not available in Ollama",
                  hint="run `make models`"
 diff --git a/tests/test_resilience.py b/tests/test_resilience.py
-index c6d47ca..daedb9e 100644
+index aa980e5..b26cc9b 100644
 --- a/tests/test_resilience.py
 +++ b/tests/test_resilience.py
 @@ -15,6 +15,7 @@ from slop_academy.errors import (
