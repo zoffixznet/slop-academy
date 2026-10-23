@@ -16,9 +16,10 @@ down to the user's own browser tabs on this app:
 
 from __future__ import annotations
 
-import json
 from urllib.parse import urlsplit
 
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..config import Settings
@@ -75,6 +76,9 @@ class OriginCheck:
     request was sent to (already vetted by the host check). A request with neither header did
     not come from a web page (browsers send Origin with every cross-site POST), so it passes:
     that is `curl`, a script or a test client, which could call the API directly anyway.
+
+    A plain ASGI middleware rather than `BaseHTTPMiddleware`, which would run every response,
+    the event streams included, through an extra task and memory stream.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -84,27 +88,16 @@ class OriginCheck:
         if scope["type"] != "http" or scope["method"] in SAFE_METHODS:
             await self.app(scope, receive, send)
             return
-        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
+        headers = Headers(scope=scope)
         source = headers.get("origin") or headers.get("referer")
         if source is None or same_origin(source, headers.get("host", "")):
             await self.app(scope, receive, send)
             return
-        await _refuse(scope, send)
+        await _refusal(scope["path"])(scope, receive, send)
 
 
-async def _refuse(scope: Scope, send: Send) -> None:
+def _refusal(path: str) -> Response:
     message = "cross-site request refused: open the app itself and try again"
-    if scope["path"].startswith("/api/"):
-        body = json.dumps({"error": message, "fix": None}).encode()
-        ctype = b"application/json"
-    else:
-        body = message.encode()
-        ctype = b"text/plain; charset=utf-8"
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 403,
-            "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode())],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})
+    if path.startswith("/api/"):
+        return JSONResponse({"error": message, "fix": None}, status_code=403)
+    return PlainTextResponse(message, status_code=403)
