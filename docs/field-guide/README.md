@@ -98,6 +98,8 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   after reading.
 - [Concepts map](concepts-map.md): job-description terms mapped to the concept, where it
   lives in this repository, and the lab or reading guide that goes further.
+- [Glossary](../glossary.md): the terms used across the field guide, labs and code, each
+  defined in a sentence or two with a pointer to the page or symbol that shows it.
 - [Running in containers, and CI](../deploying.md): the Docker image, the compose stack with
   Qdrant and Phoenix, how the containers reach Ollama on the host, the GitHub Actions
   workflow, and what the setup does not do.
@@ -109,4 +111,5 @@ pull requests to review before they break anything, and
 [`../exercises/design/`](../exercises/design/README.md) for system-design exercises that start
 from a blank page and a set of constraints.
 
-For an order to read all of this in, see the [four-week study plan](../study-plan.md).
+For an order to read all of this in, see the [eight-week study plan](../study-plan.md), which
+ends with a lighter four-week track.

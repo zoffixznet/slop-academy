@@ -72,7 +72,8 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   problems, and six system-design exercises in the style of a design interview, each with a worked
   solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
   actually went wrong in the recorded eval and red-team runs, how often, and which lab works on
-  each.
+  each. The [study plan](docs/study-plan.md) puts all of it in an eight-week order, with a lighter
+  four-week track, and the [glossary](docs/glossary.md) defines the terms it uses.
 
 ## Quick start
 
@@ -645,8 +646,10 @@ model saw, tool calls, retries and guard verdicts, where the time went, and what
 up feature by feature as this repository uses them (state, human-in-the-loop, streaming,
 structured output, tools, retries, memory, tracing, evals, fakes, deployment, guardrail hooks,
 failure modes), each cell pointing at the file and symbol that shows it. `docs/study-plan.md` is
-a four-week plan through the field guide, reading guides, walkthroughs, all labs and the
-screener, in the Curriculum screen's order, with a checklist per week.
+an eight-week plan through the field guide, walkthroughs, reading guides, all labs, the
+debugging, review and design exercises and the screener, one Curriculum stage per week, with a
+checklist per week and a lighter four-week track. `docs/glossary.md` defines the terms used
+across the docs and the code, each with a pointer to the page or symbol that shows it.
 [docs/first-hour.md](docs/first-hour.md) is the place to start before week 1.
 
 `docs/design-rationale.md` explains why the project is built the way it is: the shared Engine
