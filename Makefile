@@ -139,7 +139,7 @@ screenshots: browser ## Regenerate the README screenshots (headless browser, tem
 
 dev-server: ## Run the web app with auto-reload on http://127.0.0.1:8420 (PORT=... to change)
 	$(UV) run uvicorn slop_academy.web.app:create_app --factory --reload \
-		--reload-dir src/slop_academy --host 127.0.0.1 --port $(PORT)
+		--reload-dir src/slop_academy --host 127.0.0.1 --port $(PORT) --timeout-graceful-shutdown 3
 
 adk-web: ## Open the ADK dev UI on the study workflow (http://localhost:8000)
 	$(UV) run adk web --session_service_uri memory:// --artifact_service_uri memory:// \

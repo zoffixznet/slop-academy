@@ -93,6 +93,12 @@ class Job:
             self.events.append({"seq": next(self._seq), "type": type_, "data": data})
             self._cond.notify_all()
 
+    def wake(self) -> None:
+        """Release every thread waiting in `events_after` now (an event stream that closed
+        stops waiting, instead of holding its thread until the timeout)."""
+        with self._cond:
+            self._cond.notify_all()
+
     def events_after(self, seq: int, timeout: float) -> list[dict]:
         """Events newer than `seq`, waiting up to `timeout` seconds for one to arrive."""
         with self._cond:
@@ -188,7 +194,9 @@ class JobManager:
             if self._worker is None or not self._worker.is_alive():
                 self._worker = threading.Thread(target=self._run, name="slop-jobs", daemon=True)
                 self._worker.start()
-        self._queue.put(job)
+            # Under the lock, so a worker that is stopping either sees this job or has
+            # already exited and been replaced above.
+            self._queue.put(job)
         position = self.position(job)
         if position:
             job.emit("queued", position=position, behind=self._current_label())
@@ -196,6 +204,12 @@ class JobManager:
 
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
+
+    def queued(self) -> list[Job]:
+        """Jobs waiting for the worker, in the order they will run."""
+        with self._lock:
+            ids = list(self._order)
+        return [j for j in (self._jobs.get(i) for i in ids) if j and j.status == "queued"]
 
     def cancel(self, job_id: str) -> Job | None:
         job = self._jobs.get(job_id)
@@ -223,14 +237,22 @@ class JobManager:
     def _current_label(self) -> str | None:
         return self._current.label if self._current else None
 
-    def shutdown(self) -> None:
+    def shutdown(self, wait_s: float = 0.0) -> None:
+        """Cancel every job and stop the worker, waiting up to `wait_s` seconds for a running
+        job to notice (it only does between steps, so a long model call can outlast that)."""
         for job in list(self._jobs.values()):
             if job.status not in FINAL:
                 job._cancel.set()
                 if job.status == "queued":
                     # Finished here so the worker skips it instead of starting its work.
                     job._finish("cancelled")
-        self._queue.put(None)
+        with self._lock:
+            worker = self._worker
+            if worker is None or not worker.is_alive():
+                return
+            self._queue.put(None)
+        if wait_s > 0:
+            worker.join(wait_s)
 
     # -- the worker ---------------------------------------------------------------------------
 
@@ -238,7 +260,16 @@ class JobManager:
         while True:
             job = self._queue.get()
             if job is None:
-                return
+                with self._lock:
+                    # A job submitted after the stop (the manager is used again, as a second
+                    # lifespan of the same app does) keeps this worker going.
+                    if self._queue.empty():
+                        # Cleared here, not left to is_alive(), which stays true for a moment
+                        # after this returns: a submit in that moment would start no worker.
+                        if self._worker is threading.current_thread():
+                            self._worker = None
+                        return
+                continue
             if job.status != "queued":
                 continue  # cancelled while waiting
             self._current = job

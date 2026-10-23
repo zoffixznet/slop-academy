@@ -1372,7 +1372,7 @@ def serve(
     """Run the web app: study, compare, screener, progress, curriculum, evals and system screens."""
     import uvicorn
 
-    from .web.app import create_app
+    from .web.app import GRACEFUL_SHUTDOWN_S, create_app
 
     s = settings()
     host = host or s.web_host
@@ -1386,7 +1386,13 @@ def serve(
             "and the names in SLOP_WEB_ALLOWED_HOSTS",
             highlight=False,
         )
-    uvicorn.run(create_app(s), host=host, port=port, log_level="warning")
+    uvicorn.run(
+        create_app(s),
+        host=host,
+        port=port,
+        log_level="warning",
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,
+    )
 
 
 def main() -> None:

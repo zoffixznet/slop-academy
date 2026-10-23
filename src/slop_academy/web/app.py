@@ -3,6 +3,10 @@
 Pages are server-rendered Jinja2 templates. Anything that calls a model runs as a job in the
 single-worker queue (`jobs.py`) and streams its progress to the page over server-sent events.
 Run it with `slop serve`, or `make dev-server` for auto-reload.
+
+Routes that read files or the progress database are plain `def` functions, which FastAPI runs
+in its thread pool; `async def` is kept for routes that only touch memory, so a slow disk read
+or a long eval diff never holds up the event loop that serves the job streams.
 """
 
 from __future__ import annotations
@@ -15,15 +19,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
     JSONResponse,
     RedirectResponse,
-    StreamingResponse,
 )
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -60,6 +64,15 @@ NAV = [
     ("experiments", "/experiments", "Experiments"),
     ("system", "/system", "System"),
 ]
+# How long stopping the app waits for a running job to notice it was cancelled, so the spans
+# it ends are still exported.
+SHUTDOWN_WAIT_S = 2.0
+# How long the server gives open requests to finish when it is stopped (uvicorn's
+# `timeout_graceful_shutdown`). An event stream on a running job only ends with the job, so
+# without a limit Ctrl-C would wait for the model.
+GRACEFUL_SHUTDOWN_S = 3
+# How long one wait for new job events lasts on a worker thread before the stream checks again.
+EVENT_WAIT_S = 5.0
 
 
 class AskIn(BaseModel):
@@ -90,6 +103,17 @@ class LabStatusIn(BaseModel):
     status: str
 
 
+async def _job_from_path(job_id: str, request: Request) -> Job:
+    # A dependency, so an unknown id is a 404 before a response (or an event stream) starts.
+    job = request.app.state.jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "no such job")
+    return job
+
+
+JobFromPath = Annotated[Job, Depends(_job_from_path)]
+
+
 def create_app(settings: Settings | None = None, jobs: JobManager | None = None) -> FastAPI:
     settings = settings or get_settings()
     jobs = jobs or JobManager(timeout_s=settings.web_job_timeout_s)
@@ -97,13 +121,21 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         setup_logging(settings.logs_dir)
-        if settings.tracing != "off":
+        # `slop serve` has tracing on already (the CLI sets it up before any command runs) and
+        # shuts it down at exit; the app owns it only when started another way, such as
+        # `uvicorn --factory`. Configuring twice would detach and re-attach every instrumentor.
+        owns_tracing = settings.tracing != "off" and not tracing.enabled()
+        if owns_tracing:
             # Before any job runs an engine: ADK binds litellm.acompletion on first use, so
             # instrumenting LiteLLM later would miss every ADK call in this process.
             tracing.configure_tracing(settings)
         yield
-        jobs.shutdown()
-        tracing.shutdown_tracing()
+        # Jobs first, so the spans a cancelled job ends still reach the exporter.
+        jobs.shutdown(wait_s=SHUTDOWN_WAIT_S)
+        if owns_tracing:
+            tracing.shutdown_tracing()
+        else:
+            tracing.flush()
 
     app = FastAPI(title="Slop Academy", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.settings = settings
@@ -201,12 +233,6 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
             )
         return None
 
-    def get_job(job_id: str) -> Job:
-        job = jobs.get(job_id)
-        if job is None:
-            raise HTTPException(404, "no such job")
-        return job
-
     # -- pages ----------------------------------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -218,14 +244,14 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return page(request, "compare.html", "compare")
 
     @app.get("/screener", response_class=HTMLResponse)
-    async def screener_page(request: Request):
+    def screener_page(request: Request):
         from ..screener.session import list_sessions
 
         sessions = list_sessions(_SettingsOnly(settings))
         return page(request, "screener.html", "screener", sessions=sessions, view=None)
 
     @app.get("/screener/{session_id}", response_class=HTMLResponse)
-    async def screener_session_page(request: Request, session_id: str):
+    def screener_session_page(request: Request, session_id: str):
         from ..screener.session import list_sessions, session_view
 
         view = session_view(settings, session_id)
@@ -233,7 +259,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         running = next(
             (
                 j
-                for j in (jobs.current, *_queued(jobs))
+                for j in (jobs.current, *jobs.queued())
                 if j and j.kind == "screener" and j.label.endswith(session_id[:8])
             ),
             None,
@@ -249,7 +275,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         )
 
     @app.get("/progress", response_class=HTMLResponse)
-    async def progress_page(request: Request):
+    def progress_page(request: Request):
         overview = services.progress_overview(settings)
         return page(request, "progress.html", "progress", o=overview)
 
@@ -262,11 +288,11 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return lab
 
     @app.get("/curriculum", response_class=HTMLResponse)
-    async def curriculum_page(request: Request):
+    def curriculum_page(request: Request):
         return page(request, "curriculum.html", "curriculum", c=curriculum.load(settings))
 
     @app.post("/curriculum/labs/{number}/status")
-    async def curriculum_set_status(
+    def curriculum_set_status(
         request: Request,
         number: int,
         status: Annotated[str, Form()],
@@ -306,20 +332,20 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         )
 
     @app.get("/docs/{rel:path}", response_class=HTMLResponse)
-    async def docs_page(request: Request, rel: str):
+    def docs_page(request: Request, rel: str):
         return doc_page(request, curriculum.require_docs_dir(), rel, f"docs/{rel}")
 
     @app.get("/README.md", response_class=HTMLResponse)
-    async def readme_page(request: Request):
+    def readme_page(request: Request):
         docs = curriculum.require_docs_dir()
         return doc_page(request, docs.parent, "README.md", "README.md")
 
     @app.get("/evals", response_class=HTMLResponse)
-    async def evals_page(request: Request):
+    def evals_page(request: Request):
         return page(request, "evals.html", "evals", runs=services.list_eval_runs(settings))
 
     @app.get("/evals/diff", response_class=HTMLResponse)
-    async def eval_diff_page(request: Request, run: Annotated[list[str] | None, Query()] = None):
+    def eval_diff_page(request: Request, run: Annotated[list[str] | None, Query()] = None):
         # Ticked boxes arrive in list order (newest first); diff the older run as A so "B minus
         # A" reads as the change since then. Run names start with their timestamp.
         runs = sorted(r for r in (run or []) if r)
@@ -338,7 +364,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return page(request, "eval_diff.html", "evals", error=None, out=out)
 
     @app.get("/evals/{name}", response_class=HTMLResponse)
-    async def eval_run_page(request: Request, name: str):
+    def eval_run_page(request: Request, name: str):
         from ..evals.report import COST_COLUMNS, GOLDEN_COLUMNS, REDTEAM_COLUMNS, load_baseline
 
         kind, results = services.load_eval_run(settings, name)
@@ -362,7 +388,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         )
 
     @app.get("/experiments", response_class=HTMLResponse)
-    async def experiments_page(
+    def experiments_page(
         request: Request,
         prefix: str = "",
         dataset: str = "",
@@ -391,18 +417,18 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         )
 
     @app.get("/system", response_class=HTMLResponse)
-    async def system_page(request: Request):
-        checks = await asyncio.to_thread(_doctor, settings, jobs)
+    def system_page(request: Request):
+        checks = _doctor(settings, jobs)
         return page(request, "system.html", "system", checks=checks)
 
     @app.get("/partials/vram", response_class=HTMLResponse)
-    async def vram_partial(request: Request):
-        report, error = await asyncio.to_thread(_vram, settings)
+    def vram_partial(request: Request):
+        report, error = _vram(settings)
         return HTMLResponse(render("_vram.html", report=report, error=error))
 
     @app.get("/partials/status", response_class=HTMLResponse)
     async def status_partial(request: Request):
-        return HTMLResponse(render("_status.html", current=jobs.current, queued=_queued(jobs)))
+        return HTMLResponse(render("_status.html", current=jobs.current, queued=jobs.queued()))
 
     # -- API: jobs ------------------------------------------------------------------------------
 
@@ -412,7 +438,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return {
             "busy": current is not None,
             "current": current.summary() if current else None,
-            "queued": [j.summary() for j in _queued(jobs)],
+            "queued": [j.summary() for j in jobs.queued()],
         }
 
     @app.post("/api/ask", status_code=202)
@@ -459,51 +485,48 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return {**job_json(job), "engines": chosen}
 
     @app.get("/api/jobs/{job_id}")
-    async def api_job(job_id: str):
-        job = get_job(job_id)
+    def api_job(job: JobFromPath):
         out = job_json(job)
-        # Rendering may look up the Phoenix project id over HTTP: keep it off the event loop.
-        out["html"] = await asyncio.to_thread(result_html, job)
+        # Rendering may look up the Phoenix project id over HTTP, hence a plain `def`.
+        out["html"] = result_html(job)
         return out
 
     @app.post("/api/jobs/{job_id}/cancel")
-    async def api_cancel(job_id: str):
-        get_job(job_id)
-        return job_json(jobs.cancel(job_id))
+    async def api_cancel(job: JobFromPath):
+        return job_json(jobs.cancel(job.id))
 
-    @app.get("/api/jobs/{job_id}/events")
-    async def api_events(job_id: str, request: Request):
-        job = get_job(job_id)
+    @app.get("/api/jobs/{job_id}/events", response_class=EventSourceResponse)
+    async def api_events(
+        job: JobFromPath, last_event_id: Annotated[str | None, Header()] = None
+    ) -> AsyncIterator[ServerSentEvent]:
+        """The job's events as server-sent events, from after `Last-Event-ID` when the browser
+        reconnects. FastAPI adds the stream headers and a keep-alive comment while the job is
+        quiet; Starlette cancels this generator when the client goes away."""
         try:
-            last = int(request.headers.get("last-event-id", "0"))
+            seq = int(last_event_id or 0)
         except ValueError:
-            last = 0
-
-        async def stream() -> AsyncIterator[str]:
-            seq = last
-            yield f"event: hello\ndata: {json.dumps(job_json(job) | {'result': None})}\n\n"
+            seq = 0  # an unreadable id replays everything
+        yield ServerSentEvent(event="hello", raw_data=json.dumps(job_json(job) | {"result": None}))
+        try:
             while True:
-                if await request.is_disconnected():
-                    return
-                events = await asyncio.to_thread(job.events_after, seq, 5.0)
-                if not events:
-                    yield ": keep-alive\n\n"
-                    continue
+                # The wait blocks a worker thread, not the event loop.
+                events = await asyncio.to_thread(job.events_after, seq, EVENT_WAIT_S)
                 for e in events:
                     seq = e["seq"]
                     data = dict(e["data"])
                     if e["type"] == "status":
                         data["html"] = await asyncio.to_thread(result_html, job)
                         data["position"] = 0
-                    yield f"id: {seq}\nevent: {e['type']}\ndata: {json.dumps(data, default=str)}\n\n"
+                    yield ServerSentEvent(
+                        id=str(seq), event=e["type"], raw_data=json.dumps(data, default=str)
+                    )
                 if job.status in FINAL and not job.events_after(seq, 0):
                     return
-
-        return StreamingResponse(
-            stream(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
+        finally:
+            # A cancelled stream (the client left, the server is stopping) stops awaiting the
+            # wait at once, but its thread would sit in it until the timeout and hold up the
+            # event loop's shutdown, which waits for every such thread.
+            job.wake()
 
     # -- API: screener --------------------------------------------------------------------------
 
@@ -526,13 +549,13 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return jobs.submit("screener", f"{label} {session_id[:8]}", run)
 
     @app.get("/api/screener/sessions")
-    async def api_sessions():
+    def api_sessions():
         from ..screener.session import list_sessions
 
         return [s.__dict__ for s in list_sessions(_SettingsOnly(settings))]
 
     @app.post("/api/screener/sessions", status_code=202)
-    async def api_new_session(body: SessionIn):
+    def api_new_session(body: SessionIn):
         import uuid
 
         from ..screener.progress import ProgressStore
@@ -558,14 +581,14 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return {"session_id": session_id, "job": job_json(job)}
 
     @app.get("/api/screener/sessions/{session_id}")
-    async def api_session(session_id: str):
+    def api_session(session_id: str):
         from ..screener.session import session_view
 
         view = session_view(settings, session_id)
         return _jsonable(view)
 
     @app.post("/api/screener/sessions/{session_id}/start", status_code=202)
-    async def api_session_start(session_id: str):
+    def api_session_start(session_id: str):
         from ..screener.session import session_view
 
         view = session_view(settings, session_id)
@@ -574,7 +597,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return {"session_id": session_id, "job": job_json(screener_job(session_id, "start"))}
 
     @app.post("/api/screener/sessions/{session_id}/answer", status_code=202)
-    async def api_session_answer(session_id: str, body: AnswerIn):
+    def api_session_answer(session_id: str, body: AnswerIn):
         from ..screener.session import session_view
 
         view = session_view(settings, session_id)
@@ -586,15 +609,15 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
     # -- API: read-only data --------------------------------------------------------------------
 
     @app.get("/api/progress")
-    async def api_progress():
+    def api_progress():
         return services.progress_overview(settings)
 
     @app.get("/api/curriculum")
-    async def api_curriculum():
+    def api_curriculum():
         return curriculum.load(settings).to_dict()
 
     @app.put("/api/curriculum/labs/{number}")
-    async def api_lab_status(number: int, body: LabStatusIn):
+    def api_lab_status(number: int, body: LabStatusIn):
         lab_or_404(number)
         if body.status not in curriculum.STATUSES:
             raise HTTPException(422, f"status must be one of {', '.join(curriculum.STATUSES)}")
@@ -602,29 +625,29 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         return curriculum.lab_dict(lab_or_404(number))
 
     @app.get("/api/evals")
-    async def api_evals():
+    def api_evals():
         return [r.__dict__ for r in services.list_eval_runs(settings)]
 
     @app.get("/api/evals/diff")
-    async def api_eval_diff(a: str, b: str):
+    def api_eval_diff(a: str, b: str):
         return services.diff_eval_runs(settings, a, b)
 
     @app.get("/api/evals/{name}")
-    async def api_eval_run(name: str):
+    def api_eval_run(name: str):
         kind, results = services.load_eval_run(settings, name)
         return {"name": name, "kind": kind, "results": results}
 
     @app.get("/api/experiments")
-    async def api_experiments(prefix: str = "", dataset: str = "", engine: str = ""):
+    def api_experiments(prefix: str = "", dataset: str = "", engine: str = ""):
         history = services.experiment_history(
             settings, prefix=prefix.strip(), dataset=dataset or None, engine=engine or None
         )
         return {**history, "groups": [g.to_dict() for g in history["groups"]]}
 
     @app.get("/api/system")
-    async def api_system():
-        checks = await asyncio.to_thread(_doctor, settings, jobs)
-        report, error = await asyncio.to_thread(_vram, settings)
+    def api_system():
+        checks = _doctor(settings, jobs)
+        report, error = _vram(settings)
         return {
             "checks": [c.__dict__ for c in checks],
             "vram": _vram_json(report) if report else None,
@@ -646,10 +669,6 @@ class _SettingsOnly:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-
-
-def _queued(jobs: JobManager) -> list[Job]:
-    return [j for j in (jobs.get(i) for i in list(jobs._order)) if j and j.status == "queued"]
 
 
 def _doctor(settings: Settings, jobs: JobManager):

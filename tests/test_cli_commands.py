@@ -484,7 +484,13 @@ def test_serve_binds_and_warns_on_every_interface(monkeypatch):
     assert res.exit_code == 0, res.output
     assert runs[-1] == (
         ("app", "127.0.0.1"),
-        {"host": "127.0.0.1", "port": 9123, "log_level": "warning"},
+        {
+            "host": "127.0.0.1",
+            "port": 9123,
+            "log_level": "warning",
+            # an open event stream must not keep a stopped server waiting for the model
+            "timeout_graceful_shutdown": web.GRACEFUL_SHUTDOWN_S,
+        },
     )
     assert "every interface" not in res.output
 

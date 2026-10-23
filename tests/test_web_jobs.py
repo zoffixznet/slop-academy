@@ -216,14 +216,21 @@ def test_sse_sends_keep_alives_while_nothing_happens(client, monkeypatch):
 
     def first_quiet(self, seq, timeout):
         calls["n"] += 1
-        return [] if calls["n"] == 1 else real(self, seq, 0)
+        if calls["n"] == 1:
+            time.sleep(0.3)  # a quiet stretch longer than the keep-alive interval
+            return []
+        return real(self, seq, 0)
 
     job = client.post("/api/ask", json={"question": "How do I resume a graph?"}).json()
     wait(client, job["id"])
     monkeypatch.setattr(Job, "events_after", first_quiet)
+    # FastAPI writes the keep-alive comment itself when the stream is idle this long.
+    monkeypatch.setattr("fastapi.routing._PING_INTERVAL", 0.05)
     with client.stream("GET", f"/api/jobs/{job['id']}/events") as res:
+        assert res.headers["content-type"].startswith("text/event-stream")
+        assert res.headers["cache-control"] == "no-cache"
         body = "".join(res.iter_text())
-    assert ": keep-alive\n\n" in body and "event: status" in body
+    assert ": ping\n\n" in body and "event: status" in body
 
 
 def test_unknown_jobs_are_404(client):
