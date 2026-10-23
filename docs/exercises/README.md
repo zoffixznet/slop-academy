@@ -26,11 +26,11 @@ long enough that the next step is reading rather than thinking.
 | 12 | [Two models, one zig-zag line](12-experiment-history-groups.md) | Experiment history | nothing (offline snippet); the chat model for real runs |
 | 13 | [slop explain says a file changed when it did not](13-explain-staleness.md) | Explain and the index | the chat model |
 | 14 | [Phoenix cannot find the spans where nothing happened](14-span-attributes.md) | Tracing | nothing (scripted fakes); Phoenix for the live view |
-| 15 | [The regression check failed a better run](15-regression-check.md) | Eval regression gate | the embedding model |
+| 15 | [The regression check failed a better run](15-regression-check.md) | Eval regression gate | nothing (offline snippet); the embedding model for the live check |
 | 16 | [Search results from cli.py are filed under module](16-code-chunk-line-ranges.md) | Code chunking | nothing (offline snippet); the embedding model to re-ingest |
 
-They are independent; do them in any order. 02, 03, 06, 07, 09, 10, 11, 12, 14 and 16 can be
-worked entirely offline. The first eight break the core answer path (retrieval, guards,
+They are independent; do them in any order. 02, 03, 06, 07 and 09 to 16 except 13 can
+be worked entirely offline. The first eight break the core answer path (retrieval, guards,
 citations, judging); 09 to 16 break the tools around it (the screener's levels and question
 bank, the curriculum, experiment history, `slop explain`, tracing, the regression gate and the
 code chunker), where a defect tends to look like a display glitch rather than a wrong answer.

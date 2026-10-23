@@ -2,7 +2,7 @@
 
 ## Diagnosis path
 
-1. **Read the message as data.** `(change +LO to +HI)` is the paired-bootstrap interval on
+1. **Read the message as data.** `(change +0.03 to +0.14)` is the paired-bootstrap interval on
    this run minus the baseline. Both ends are positive, so the run is better with 95%
    confidence, and the check called it a regression anyway.
 2. **Find the decision.** `slop eval run --check` calls `regressions()`, which keeps the rows
