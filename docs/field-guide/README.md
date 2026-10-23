@@ -53,6 +53,10 @@ at work.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
   across every engine's native hook points, a real supply-chain lesson, the mistakes made
   here, and what a production guard layer adds.
+- [Security model](../security-model.md): the threat model for the app: what is worth
+  protecting, the seven trust boundaries from user input to the browser, the attack each one
+  admits with a red-team case or exercise, the mitigation and the code behind it, residual risk,
+  and what more users or a public deployment would change.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
   it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
   settings reach which API path, the estimator mistakes made here and how to spot them, and

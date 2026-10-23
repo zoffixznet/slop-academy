@@ -853,6 +853,9 @@ every target:
 docs tests and what they hold the docs to, adding a lab or an exercise, and the commit conventions.
 [docs/SECURITY.md](docs/SECURITY.md) describes what the web app exposes, the localhost binding, the
 Host and Origin checks, and how to report a vulnerability privately.
+[docs/security-model.md](docs/security-model.md) is the threat model behind it: the assets, the
+seven trust boundaries from user input to the browser, the attack each admits with a red-team case
+or exercise, the mitigation and its code, residual risk, and what more users would change.
 [docs/CHANGELOG.md](docs/CHANGELOG.md) summarises the project's history by area; no version has
 been tagged yet.
 

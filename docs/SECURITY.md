@@ -6,6 +6,10 @@ login. Its protections are built around one assumption: the only person who can 
 is the person running it. This page says how that assumption is kept, where it stops holding,
 and how to report a problem.
 
+The full threat model (assets, each trust boundary, the attacks it admits, the mitigation and the
+code and tests behind it, residual risk, and what more users or a public deployment would change)
+is in [security-model.md](security-model.md).
+
 ## Supported versions
 
 No releases have been tagged yet. Security fixes go to the default branch; run the latest
