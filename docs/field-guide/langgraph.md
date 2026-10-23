@@ -426,10 +426,11 @@ question at a time.
 - **How do you keep a diagram of the graph from drifting?** Build the diagram from the same
   function that wires the real graph (`_build_graph` with placeholder nodes) and render it
   with `get_graph().draw_mermaid()`; a test checks that every node name appears in it.
-- **How do you read a paused session without paying for a model?** Compile the graph around
-  a placeholder model and call `get_state(config)`: the checkpoint holds the pending
-  interrupt's payload, the history and the summary, so a list or a status page costs no
-  LLM call. `get_state_history` gives every step for a post-mortem.
+- **How do you read a paused session without paying for a model?** Compile the graph from
+  settings alone (`build_graph(settings)`; the model only arrives as run context on `invoke`)
+  and call `get_state(config)`: the checkpoint holds the pending interrupt's payload, the
+  history and the summary, so a list or a status page costs no LLM call. `get_state_history`
+  gives every step for a post-mortem.
 - **How would you test a graph that pauses for human input?** Drive it with a scripted
   sequence of answers fed to `Command(resume=...)` in place of a real human, and assert on the
   state after each resume; this codebase's `run_scripted()` and its screener tests do exactly

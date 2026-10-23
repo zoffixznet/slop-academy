@@ -188,9 +188,10 @@ Each of these was made here first; the pointers show the fix.
 
 - **What the thread is waiting for.** `graph.get_state(config)` returns `.values`, `.next` and
   `.interrupts`, which is exactly what `pending()` branches on; `get_state_history` gives every
-  step. `src/slop_academy/screener/session.py:session_view` reads all of it without a model by
-  compiling the graph around a placeholder, and `slop screener --list` and
-  `slop screener --resume <id>` are the CLI's view of the same.
+  step. `src/slop_academy/screener/session.py:session_view` reads all of it without a model:
+  `build_graph(settings)` compiles the graph from settings alone, and `get_state` needs no run
+  context. `slop screener --list` and `slop screener --resume <id>` are the CLI's view of the
+  same.
 - **The checkpoint file.** It is plain SQLite under the data directory: one thread per session
   (`select thread_id, count(*) from checkpoints group by thread_id`); a thread with no rows is
   a session that never started, and one `thread_id` for every session is exercise 04.
@@ -286,9 +287,10 @@ Each of these was made here first; the pointers show the fix.
   PydanticAI (a new run) and LangChain (the middleware re-enters the model); `mean_llm_calls`
   in the auto-approve diff reads "B worse by ..." for them while the quality rows read "no
   detectable difference".
-- **How do you read a paused session without paying for a model?** Compile the graph around a
-  placeholder model and call `get_state(config)`; on the ADK side, scan the session's events
-  for the last request-input call without a matching response. Neither touches the model.
+- **How do you read a paused session without paying for a model?** Compile the graph from
+  settings alone (`build_graph(settings)`, no model, no run context) and call
+  `get_state(config)`; on the ADK side, scan the session's events for the last request-input
+  call without a matching response. Neither touches the model.
 - **How do you test a flow that waits for a person?** Drive it with a scripted sequence of
   answers or decisions fed to the resume call, assert the state after each resume, and resume
   in a fresh graph object (a new session over the same file) to prove the pause survived the
