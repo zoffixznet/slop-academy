@@ -67,7 +67,7 @@ line, parallel branches not seeing each other's updates) falls out of that loop.
    `apply_writes`, `_scratchpad`.
    The scheduler. A PULL task is a node whose trigger channels have a newer version than the
    one recorded in `versions_seen` for that node; a PUSH task comes from a `Send` written to
-   the `__pregel_tasks` channel. Task ids are deterministic hashes of the checkpoint id, the
+   the `__pregel_tasks` channel (the `TASKS` constant in `langgraph/_internal/_constants.py`). Task ids are deterministic hashes of the checkpoint id, the
    step and the node path, which is what lets a resumed run match pending writes to the same
    task. `apply_writes` sorts tasks by path before applying, so the order of reducer
    application does not depend on which task finished first. `_scratchpad` collects the

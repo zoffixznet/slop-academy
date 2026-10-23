@@ -4,9 +4,9 @@ Read against `litellm==1.101.0`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 
 LiteLLM is the translation layer under the ADK engine here: ADK's `LiteLlm` model calls
-`litellm.acompletion(model="ollama_chat/<tag>", ...)`. It is very large (`main.py`,
-`utils.py` and `router.py` are each around ten thousand lines), so read it by following one
-call rather than file by file. Do not try to read `main.py` top to bottom.
+`litellm.acompletion(model="ollama_chat/<tag>", ...)`. It is very large (`main.py` and
+`utils.py` are each around ten thousand lines, `router.py` nearer fourteen), so read it by
+following one call rather than file by file. Do not try to read `main.py` top to bottom.
 
 ## The model to hold while reading
 

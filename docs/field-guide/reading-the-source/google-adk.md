@@ -62,8 +62,9 @@ carries.
    guardrails use.
 7. `google/adk/flows/llm_flows/single_flow.py`.
    `_create_request_processors` is the request pipeline in order: basic config, auth,
-   tool confirmation, instructions, identity, compaction, contents (the conversation
-   history), context cache, planning, code execution, output schema. Open
+   tool confirmation, instructions, identity, compaction, the Interactions chain id,
+   contents (the conversation history), context cache, planning, code execution, output
+   schema. Open
    `google/adk/flows/llm_flows/instructions.py` and
    `google/adk/flows/llm_flows/contents.py` from here: the second decides which past events
    the model sees, including how other agents' turns are rewritten as context.
@@ -101,8 +102,8 @@ carries.
     `_quote_unquoted_json_object_keys` near the top show what small local models get wrong in
     tool-call JSON.
 12. `google/adk/agents/context.py`, `Context`.
-    In 2.x one class serves callbacks, tools and workflow nodes (`CallbackContext` is an
-    alias). Read `state` (a delta-tracking view), `actions`, `output`, `run_node` (dynamic
+    In 2.x one class serves callbacks, tools and workflow nodes (`CallbackContext` in
+    `google/adk/agents/callback_context.py` is an alias of it). Read `state` (a delta-tracking view), `actions`, `output`, `run_node` (dynamic
     nodes) and `request_confirmation` (human-in-the-loop for tools).
 13. `google/adk/workflow/_workflow.py`, `Workflow._run_impl` and `_run_loop`, then
     `google/adk/workflow/_graph.py`, `Graph.get_next_pending_nodes`.
