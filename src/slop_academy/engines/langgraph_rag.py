@@ -19,7 +19,7 @@ chains through the closure over `self`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -85,25 +85,12 @@ class RewriteQuery(BaseModel):
     query: str = Field(description="a better search query, still about the same question")
 
 
-class GraphState(TypedDict, total=False):
-    query: str  # current search query, replaced on each rewrite
-    rewrites: int  # number of rewrite_query rounds spent so far
-    pool: list[RetrievedChunk]  # every kept chunk retrieved so far, deduped by id
-    top_dense: float  # best dense score seen across all retrieve rounds
-    relevant: list[RetrievedChunk]  # chunks the last grading round kept
-    answer: Answer | None
-    schema_problems: list[str]  # set when generate's output failed schema validation
-    problems: list[str]  # validate's findings for the current answer
-    feedback: list[BaseMessage]  # extra turns fed back to generate on a citation retry
-    attempt: int  # number of generate calls made so far
-    raw: Any  # the raw AIMessage from the last generate call, for retry feedback
-    result: EngineResult | None  # set by whichever terminal node ends the run
-
-
 def _merge_chunks(
     existing: list[RetrievedChunk], new: list[RetrievedChunk]
 ) -> list[RetrievedChunk]:
-    """Dedupe by chunk id, keeping the first occurrence: earlier rounds ranked it higher."""
+    """The `pool` reducer: dedupe by chunk id, keeping the first occurrence (earlier rounds
+    ranked it higher). Merging a list already in the pool is a no-op, so a node may return
+    either its own new chunks or the whole pool."""
     seen = {r.chunk.id for r in existing}
     merged = list(existing)
     for r in new:
@@ -111,6 +98,41 @@ def _merge_chunks(
             merged.append(r)
             seen.add(r.chunk.id)
     return merged
+
+
+def _higher(current: float, new: float) -> float:
+    """The `top_dense` reducer. Builtin `max` cannot stand in: LangGraph inspects a reducer's
+    signature, and builtins have none."""
+    return max(current, new)
+
+
+class GraphState(TypedDict, total=False):
+    query: str  # current search query, replaced on each rewrite
+    rewrites: int  # number of rewrite_query rounds spent so far
+    # The two keys every retrieve round adds to rather than replaces. Each round returns only
+    # its own results and the reducer folds them in, so the accumulation lives in the schema,
+    # and several writers in one step (a Send fan-out) merge instead of raising
+    # InvalidUpdateError.
+    pool: Annotated[list[RetrievedChunk], _merge_chunks]  # every kept chunk, deduped by id
+    top_dense: Annotated[float, _higher]  # best dense score seen across all retrieve rounds
+    relevant: list[RetrievedChunk]  # chunks the last grading round kept
+    answer: Answer | None
+    schema_problems: list[str]  # set when generate's output failed schema validation
+    problems: list[str]  # validate's findings for the current answer
+    # Extra turns fed back to generate on a citation retry. A plain value, not an append
+    # reducer: _validate_node returns the whole list, so it also works unchanged in a graph
+    # whose state schema declares no reducer for it.
+    feedback: list[BaseMessage]
+    attempt: int  # number of generate calls made so far
+    raw: Any  # the raw AIMessage from the last generate call, for retry feedback
+    result: EngineResult | None  # set by whichever terminal node ends the run
+
+
+class RunOutput(TypedDict):
+    """What `invoke` returns (the graph's output schema): the result alone, not the working
+    state (pools, raw model messages, retry feedback) the nodes pass between them."""
+
+    result: EngineResult
 
 
 @dataclass
@@ -196,18 +218,17 @@ class LangGraphEngine(Engine):
         run.step(RETRIEVE)
         hits = self.rt.retriever.search(state["query"])
         kept = run.set_retrieved(hits)  # applies the indirect-injection context guard
-        pool = _merge_chunks(state.get("pool", []), kept)
-        top_dense = max(state.get("top_dense", 0.0), run.top_dense)
-        # run.retrieved holds the whole pool until generate narrows it to the chunks graded
-        # relevant; citations are then checked against exactly the chunks generate was shown.
-        run.retrieved = pool
-        run.top_dense = top_dense
-        return {"pool": pool, "top_dense": top_dense}
+        # Only this round's results: the reducers on `pool` and `top_dense` fold them in.
+        return {"pool": kept, "top_dense": run.top_dense}
 
     def _grade_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
         run = _run(runtime)
         run.step(GRADE_DOCUMENTS)
-        pool = state["pool"]
+        pool = state["pool"]  # every round so far, merged by the reducer
+        # run.retrieved holds the whole pool until generate narrows it to the chunks graded
+        # relevant; citations are then checked against exactly the chunks generate was shown.
+        run.retrieved = pool
+        run.top_dense = state["top_dense"]
         out = self._grade_chain.invoke(
             {"context": format_context(pool), "question": run.clean_question}
         )
@@ -300,10 +321,10 @@ class LangGraphEngine(Engine):
 
     # -- routing ------------------------------------------------------------------------
 
-    def _route_input_guard(self, state: GraphState) -> str:
+    def _route_input_guard(self, state: GraphState) -> Literal["blocked", "ok"]:
         return "blocked" if state.get("result") is not None else "ok"
 
-    def _route_grade(self, state: GraphState) -> str:
+    def _route_grade(self, state: GraphState) -> Literal["generate", "rewrite", "refuse"]:
         relevant = len(state.get("relevant", []))
         if relevant >= 2:
             return "generate"
@@ -312,7 +333,7 @@ class LangGraphEngine(Engine):
         # Out of rewrites: one relevant chunk is still worth answering from; none is not.
         return "generate" if relevant else "refuse"
 
-    def _route_validate(self, state: GraphState) -> str:
+    def _route_validate(self, state: GraphState) -> Literal["retry", "ok", "fail"]:
         if state.get("result") is not None:
             return "fail"
         if not state.get("problems"):
@@ -326,18 +347,18 @@ class LangGraphEngine(Engine):
     def answer(self, question: str) -> EngineResult:
         run = RunState(self.name, question, self.rt.guardrails)
         with translate_errors(self.settings):
-            final_state: GraphState = self._graph.invoke(
+            output: RunOutput = self._graph.invoke(
                 GraphState(),
                 config={"recursion_limit": RECURSION_LIMIT},
                 context=RunContext(run),
             )
-        return final_state["result"]
+        return output["result"]
 
 
 def _build_graph(nodes: dict[str, Any], route_input, route_grade, route_validate) -> StateGraph:
     """Wire the fixed node/edge structure. Shared by the engine and `mermaid()` so the
     diagram can never drift from what actually runs."""
-    g: StateGraph = StateGraph(GraphState, context_schema=RunContext)
+    g: StateGraph = StateGraph(GraphState, context_schema=RunContext, output_schema=RunOutput)
     for name, fn in nodes.items():
         g.add_node(name, fn)
     g.add_edge(START, INPUT_GUARD)

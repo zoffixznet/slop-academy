@@ -132,3 +132,38 @@ def test_mermaid_contains_every_node():
     diagram = lg.mermaid()
     for node in NODE_NAMES:
         assert node in diagram
+
+
+def test_parallel_writes_to_the_pool_merge_through_the_reducers(runtime):
+    """`pool` and `top_dense` declare reducers, so two tasks of one step (a Send fan-out, as
+    in a multi-query variant) both land instead of raising InvalidUpdateError."""
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Send
+
+    h = hits(runtime)
+
+    def worker(state: dict) -> dict:
+        i = state["i"]
+        return {"pool": [h[i], h[0]], "top_dense": 0.25 * (i + 1)}
+
+    g = StateGraph(lg.GraphState)
+    g.add_node("worker", worker)
+    g.add_conditional_edges(START, lambda s: [Send("worker", {"i": 1}), Send("worker", {"i": 2})])
+    g.add_edge("worker", END)
+    out = g.compile().invoke({"pool": [h[0]], "top_dense": 0.1})
+    ids = [r.chunk.id for r in out["pool"]]
+    assert ids[0] == h[0].chunk.id  # an earlier round's chunk keeps its place
+    assert sorted(ids) == sorted({h[0].chunk.id, h[1].chunk.id, h[2].chunk.id})
+    assert out["top_dense"] == 0.75
+
+
+def test_invoke_returns_only_the_result_not_the_working_state(runtime):
+    from slop_academy.engines.common import RunState
+
+    h = hits(runtime)
+    c0, c1 = h[0].chunk, h[1].chunk
+    eng = engine(runtime, ai(grade_json([c0.id, c1.id])), ai(answer_json(c0)))
+    run = RunState("langgraph", Q, runtime.guardrails)
+    out = eng._graph.invoke(lg.GraphState(), context=lg.RunContext(run))
+    assert set(out) == {"result"}
+    assert out["result"].status == "answered"
