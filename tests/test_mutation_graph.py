@@ -534,3 +534,26 @@ def test_screener_context_builds_the_chat_model_from_settings(monkeypatch):
     assert seen == [("ollama:fake", settings)]
     assert g.screener_context(rt, model="given").chat == "given"
     assert json.dumps(g.session_config("s1")) == '{"configurable": {"thread_id": "s1"}}'
+
+
+def test_each_question_draws_its_topic_from_a_seed_of_the_session_and_its_index(runtime):
+    """Replaying a session after a resume picks the same topics: the topic rng is seeded with
+    the session id and the question's index, nothing else."""
+    import random
+
+    from slop_academy.screener import progress
+
+    def expected(sid: str, index: int) -> str:
+        rng = random.Random(g.topic_seed(sid, index))
+        stats = progress.topic_stats(runtime.settings.progress_db)
+        return progress.weighted_topic_choice(stats, rng, list(TOPIC_NAMES))
+
+    with ScreenerSession(runtime, model=DocGroundedChat()) as session:
+        sid = session.start(3)
+        topics = [expected(sid, 0)]
+        prompts = [session.pending(sid)]
+        for index in (1, 2):
+            # the answer is recorded before the next pick, so the stats read now are its stats
+            prompts.append(session.answer(sid, "an answer"))
+            topics.append(expected(sid, index))
+    assert [p.topic for p in prompts] == topics
