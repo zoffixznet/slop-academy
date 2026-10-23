@@ -220,7 +220,7 @@ class LangGraphEngine(Engine):
         run = _run(runtime)
         decision = run.guard_input()
         if decision.blocked:
-            return {"result": run.blocked(decision.message)}
+            return {"result": _in_state(run, run.blocked(decision.message))}
         return {"query": run.clean_question}
 
     def _retrieve_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
@@ -312,14 +312,14 @@ class LangGraphEngine(Engine):
             return {"problems": problems, "feedback": feedback}
         if answer is None:
             # No schema-valid answer ever came back; nothing left to hand the output guard.
-            return {"problems": problems, "result": run.schema_failure(problems)}
+            return {"problems": problems, "result": _in_state(run, run.schema_failure(problems))}
         # Schema-valid but still badly cited: the output guard removes bad quotes with a
         # warning and refuses only for unknown or missing citations.
         return {"problems": problems}
 
     def _output_guard_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
         run = _run(runtime)
-        return {"result": run.finish(state["answer"])}
+        return {"result": _in_state(run, run.finish(state["answer"]))}
 
     def _refuse_node(self, state: GraphState, runtime: Runtime[RunContext]) -> dict:
         run = _run(runtime)
@@ -327,7 +327,7 @@ class LangGraphEngine(Engine):
         refusal = Answer(answer=REFUSAL_WEAK_RETRIEVAL, citations=[], refused=True)
         # run.finish still runs the output guard on this refusal, so its verdicts (and the
         # "output_guard" step) are recorded exactly as they would be for a real answer.
-        return {"result": run.finish(refusal)}
+        return {"result": _in_state(run, run.finish(refusal))}
 
     # -- routing ------------------------------------------------------------------------
 
@@ -362,7 +362,14 @@ class LangGraphEngine(Engine):
                 config={"recursion_limit": recursion_limit(self.settings.output_retries)},
                 context=RunContext(run),
             )
-        return output["result"]
+        return output["result"].model_copy(update={"question": question})
+
+
+def _in_state(run: RunState, result: EngineResult) -> EngineResult:
+    """The result as it travels through the graph state: with the input guard's redacted
+    question instead of the raw one. Tracing records every node's output, so the raw question
+    (an email address, a key) would otherwise reach a span; `answer` puts it back."""
+    return result.model_copy(update={"question": run.clean_question})
 
 
 def _build_graph(nodes: dict[str, Any], route_input, route_grade, route_validate) -> StateGraph:
