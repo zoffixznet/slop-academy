@@ -27,7 +27,7 @@ that makes this dangerous: question files swapped with a study partner, dropped 
 directory that is read automatically.
 
 The stated reason is also false. `safe_load` supports anchors, aliases and `<<:` merge keys;
-they are core YAML, not Python tags. The new test (diff lines 113-135) passes with the old
+they are core YAML, not Python tags. The new test (diff lines 110-132) passes with the old
 loader unchanged, so it shows nothing about the loader switch. Revert diff line 50 and the test
 still passes, which is the quickest way to show the author.
 
@@ -38,12 +38,13 @@ refused with a `QuestionBankError`, so the next "small loader change" has to get
 
 Kind: silent behaviour change.
 
-`cached_bank` used to key its cache on the path and the file's modification time, so an edit to
-`evals/screener/question-bank.yaml` (or your own bank file) took effect on the next question.
-Now the cache is keyed on the path alone (diff lines 75-91): the first load is kept for the life
-of the process. For the CLI that is harmless, but `slop serve` runs for days, and the web app
-is where most screener sessions happen. A question fixed or added while it runs is ignored
-until a restart, and nothing says so.
+`cached_bank` keys its cache on the path and the file's modification time, so an edit to
+`evals/screener/question-bank.yaml` (or your own bank file) takes effect on the next question.
+For a directory the pull request keys it on the path alone (diff lines 75-88): the first load
+of the directory is kept for the life of the process. For the CLI that is harmless, but
+`slop serve` runs for days, and the web app is where most screener sessions happen. A question
+fixed or added in the directory while it runs is ignored until a restart, and nothing says so.
+The existing test for an edited bank passes because it edits a single file.
 
 It gets worse with the new feature. Session creation validates the options with a fresh
 `load_bank` (`session_options` in `screener/session.py`), but questions are picked from
@@ -71,7 +72,7 @@ rag-technical-01: Value error, unknown topic 'cobol'`). The new message throws a
 away, and the hint sends the user to check that the directory has files in it, which it does.
 The original message survives only as `__cause__`, which the CLI and the web app never print.
 
-The new test pins the wrong message in place (diff lines 138-141): it matches "no usable
+The new test pins the wrong message in place (diff lines 135-138): it matches "no usable
 question bank" for a file with a bad topic.
 
 Fix: let the per-file error through unchanged (it already names the file), or wrap it with

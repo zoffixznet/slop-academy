@@ -13,7 +13,7 @@ index 044d649..277ad27 100644
      screener_questions: Literal["generate", "bank"] = "generate"
      question_bank: Path | None = None
 diff --git a/src/slop_academy/screener/bank.py b/src/slop_academy/screener/bank.py
-index 87c64fd..9886c55 100644
+index 87c64fd..99ad662 100644
 --- a/src/slop_academy/screener/bank.py
 +++ b/src/slop_academy/screener/bank.py
 @@ -13,6 +13,11 @@ reference document. A document the index does not have (an older or partial inge
@@ -51,7 +51,7 @@ index 87c64fd..9886c55 100644
      except FileNotFoundError as exc:
          raise QuestionBankError(f"question bank not found: {p}") from exc
      except yaml.YAMLError as exc:
-@@ -170,19 +183,32 @@ def load_bank(path: Path | str | None = None) -> QuestionBank:
+@@ -170,14 +183,35 @@ def load_bank(path: Path | str | None = None) -> QuestionBank:
          raise QuestionBankError(f"question bank {p} is invalid: {_describe(exc, raw)}") from exc
  
  
@@ -74,24 +74,21 @@ index 87c64fd..9886c55 100644
 +
  @lru_cache(maxsize=4)
 -def _cached(path: str, mtime: float) -> QuestionBank:
-+def _cached(path: str) -> QuestionBank:
++def _cached(path: str, mtime: float | None) -> QuestionBank:
      return load_bank(path)
  
  
  def cached_bank(path: Path | str | None = None) -> QuestionBank:
 -    """load_bank, re-read only when the file changes."""
--    p = bank_path(path)
--    try:
--        mtime = p.stat().st_mtime
--    except FileNotFoundError as exc:
--        raise QuestionBankError(f"question bank not found: {p}") from exc
--    return _cached(str(p), mtime)
-+    """load_bank, read once per path. A directory has no single modification time to check,
-+    and stat-ing every file in it for every question asked is wasted work."""
-+    return _cached(str(bank_path(path)))
- 
- 
- def _describe(exc: ValidationError, raw: dict) -> str:
++    """load_bank, re-read only when the file changes. A directory has no single modification
++    time to check, and stat-ing every file in it for every question asked is wasted work, so a
++    directory is read once."""
+     p = bank_path(path)
++    if p.is_dir():
++        return _cached(str(p), None)
+     try:
+         mtime = p.stat().st_mtime
+     except FileNotFoundError as exc:
 diff --git a/tests/test_question_bank.py b/tests/test_question_bank.py
 index 45b7e06..1dfa1af 100644
 --- a/tests/test_question_bank.py

@@ -19,7 +19,7 @@ Diff: `scripts/exercises/review/07-own-question-files.diff`
 >   several questions. `safe_load` refused them, so the loader uses the full loader now.
 > - `cached_bank` stat-ed the bank file before every question to see whether it changed. With
 >   a directory there is no single file to stat, and walking the directory for every question
->   is wasted work, so the bank is now cached per path.
+>   is wasted work, so a directory bank is now cached per path.
 >
 > Tests for a directory with two files, for anchors, and for a directory with a broken file.
 
