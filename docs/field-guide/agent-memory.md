@@ -90,8 +90,8 @@ Vertex) and long-term knowledge in a separate `BaseMemoryService`
 reached from the model through `LoadMemoryTool`
 (`google/adk/tools/load_memory_tool.py:LoadMemoryTool`, a tool the model calls) or
 `PreloadMemoryTool` (`google/adk/tools/preload_memory_tool.py:PreloadMemoryTool`, which
-searches memory with the user's message before the model runs and puts the result in the
-instruction). PydanticAI has no store: `message_history` goes in, `result.all_messages()`
+searches memory with the user's message before the model runs and inserts the result into the
+request as transient content). PydanticAI has no store: `message_history` goes in, `result.all_messages()`
 comes out, and `pydantic_ai/messages.py:ModelMessagesTypeAdapter` serialises them for
 whatever database you keep.
 
