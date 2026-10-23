@@ -83,6 +83,7 @@ temporary git worktree, checks that it applies cleanly and is not already part o
 runs those tests with the diff applied (they must pass: a review exercise whose CI is red gives
 the game away), and checks that reverting leaves the tree clean. It also checks that every
 solution note covers the stated number of problems, that every "diff line" reference exists in
-its diff, and that each problem points at least one of them at a changed line. When a change to the code makes a diff stop applying, regenerate it:
-apply the old one by hand where it still fits, redo the rest, and save `git diff` over the
-`.diff` file, then recheck the line references in the solution note.
+its diff, and that each problem points at least one of them at a changed line. When a change
+to the code makes a diff stop applying, regenerate it: apply the old one by hand where it still
+fits, redo the rest, and save `git diff` over the `.diff` file, then recheck the line references
+in the solution note.

@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/guardrails/checks.py b/src/slop_academy/guardrails/checks.py
-index de96ed4..9fd6765 100644
+index 9581e4a..f39141b 100644
 --- a/src/slop_academy/guardrails/checks.py
 +++ b/src/slop_academy/guardrails/checks.py
-@@ -333,7 +333,8 @@ def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:
+@@ -376,7 +376,8 @@ def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:
  # --- output ------------------------------------------------------------------------
  
  
@@ -13,10 +13,10 @@ index de96ed4..9fd6765 100644
          return GuardVerdict(
              check="prompt_leak",
 diff --git a/src/slop_academy/guardrails/policy.py b/src/slop_academy/guardrails/policy.py
-index a5db650..cce0686 100644
+index f90de84..05eea18 100644
 --- a/src/slop_academy/guardrails/policy.py
 +++ b/src/slop_academy/guardrails/policy.py
-@@ -183,7 +183,7 @@ class Guardrails:
+@@ -186,7 +186,7 @@ class Guardrails:
      ) -> OutputDecision:
          verdicts: list[GuardVerdict] = []
          canary = checks.check_canary(

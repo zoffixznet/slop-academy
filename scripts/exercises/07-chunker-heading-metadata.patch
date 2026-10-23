@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/corpus/chunk.py b/src/slop_academy/corpus/chunk.py
-index 4385f6d..ae37b5f 100644
+index 677f1ec..7752a09 100644
 --- a/src/slop_academy/corpus/chunk.py
 +++ b/src/slop_academy/corpus/chunk.py
-@@ -17,7 +17,8 @@ from langchain_text_splitters import (
+@@ -18,7 +18,8 @@ from langchain_text_splitters import (
  from ..schemas import Chunk
  from .load import Document
  
@@ -12,7 +12,7 @@ index 4385f6d..ae37b5f 100644
  MIN_CHUNK_CHARS = 60
  MARKDOWN_SUFFIXES = (".md", ".mdx", ".markdown")
  MODULE_HEADING = "module"
-@@ -65,13 +66,15 @@ def _make(doc: Document, heading: str, text: str, start: int | None, end: int |
+@@ -79,13 +80,15 @@ def _make(doc: Document, heading: str, text: str, start: int | None, end: int |
  
  
  def chunk_markdown(doc: Document, chunk_size: int, chunk_overlap: int) -> list[Chunk]:

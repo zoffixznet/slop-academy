@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/vram.py b/src/slop_academy/vram.py
-index b5427ed..2f90fa4 100644
+index a4baf97..928eeb7 100644
 --- a/src/slop_academy/vram.py
 +++ b/src/slop_academy/vram.py
 @@ -114,9 +114,8 @@ def estimate_model(

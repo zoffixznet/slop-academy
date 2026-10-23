@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/llm.py b/src/slop_academy/llm.py
-index 6a5e31d..efbd049 100644
+index 21631ba..e988541 100644
 --- a/src/slop_academy/llm.py
 +++ b/src/slop_academy/llm.py
-@@ -153,9 +153,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
+@@ -215,9 +215,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
      for e in _chain(exc):
          name = type(e).__name__
          msg = str(e).lower()

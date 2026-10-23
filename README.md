@@ -223,8 +223,9 @@ The field guide in `docs/field-guide/` walks through each row in detail.
 ## Configuration
 
 Settings come from environment variables (prefix `SLOP_`), then a `.env` file, then a
-`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them all, except
-`SLOP_CORPUS_MANIFEST`, which is read from the environment only.
+`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults,
+except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`, which are read from the environment only, and
+the two screener bank settings, which the table below covers.
 
 `.env`, `slop.toml` and the default data dir live in the app's home directory, so `slop` behaves
 the same from any working directory. The home is `SLOP_HOME` if set; otherwise the checkout root
@@ -347,6 +348,10 @@ Datasets are committed YAML in `evals/datasets/`:
   this repository's code, four the corpus cannot answer and four the input guard blocks. It runs
   like any golden set with `slop eval run -d trajectories`, and `load_trajectories()` in
   `src/slop_academy/evals/trajectories.py` reads the expected paths back for scoring.
+- `coverage.yaml`: 6 broad, multi-part questions whose key points come from three or more
+  sections of the documentation, so one top-k retrieval rarely sees them all (labs 13 and 25).
+  Run it with `slop eval run -d coverage` and compare an orchestrating engine against the
+  baseline engines on `coverage` and `recall@5` with `slop eval diff`.
 - [Dataset changelog](docs/evals/dataset-changelog.md): every fix to an existing eval case, with
   its reason, so you can tell which case ids to leave out when comparing runs recorded across a
   change.
@@ -658,7 +663,7 @@ with your status on each lab and the eval runs you named after it
 5. [Add a model-based safety classifier and red-team cases](docs/labs/05-model-based-safety-classifier.md)
 6. [Defend against indirect injection from a poisoned doc](docs/labs/06-indirect-injection-defense.md)
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](docs/labs/07-adk-workflow-screener.md)
-8. [Use the traces to find and fix a real inefficiency](docs/labs/08-opentelemetry-tracing.md)
+8. [Use traces to find and fix a real inefficiency](docs/labs/08-opentelemetry-tracing.md)
 9. [Token streaming, a token budget and an OpenAI-compatible endpoint](docs/labs/09-fastapi-streaming.md)
 10. [Expose search_docs as an MCP server](docs/labs/10-mcp-search-docs.md)
 11. [Run the same eval with RAGAS or DeepEval](docs/labs/11-ragas-or-deepeval.md)
@@ -752,7 +757,7 @@ every target:
 | `make browser` | Installs the headless Chromium that `make e2e` and `make screenshots` drive (both run it first; it is a quick no-op once the browser is there) |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
-| `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden set, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
+| `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden and golden-hard sets, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
 | `make rebaseline-hard` | Re-records every engine's `golden-hard` and `redteam-v2` baselines (all 63 and all 60 cases, named experiment `hard-baselines`), one engine at a time; `HARD_ENGINES=...` to narrow it |
 | `make phoenix-up` / `make phoenix-down` | Arize Phoenix in docker on localhost, storage under the data dir |
 | `make dev-server` | The web app with auto-reload on port 8420 (`PORT=...` to change) |

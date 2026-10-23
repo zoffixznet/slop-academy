@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/store/retriever.py b/src/slop_academy/store/retriever.py
-index 52cc126..a113f37 100644
+index 6496285..f48cd16 100644
 --- a/src/slop_academy/store/retriever.py
 +++ b/src/slop_academy/store/retriever.py
-@@ -167,7 +167,7 @@ class Retriever:
+@@ -172,7 +172,7 @@ class Retriever:
              self.store.check_dim(len(qvec))
              self._dim_checked = True
          dense_hits = self.store.dense_search(qvec, self.fetch_k, flt)
@@ -11,7 +11,7 @@ index 52cc126..a113f37 100644
  
          chunks: dict[str, Chunk] = {}
          dense_rank: dict[str, int] = {}
-@@ -213,5 +213,15 @@ class Retriever:
+@@ -218,5 +218,15 @@ class Retriever:
          )
          return results
  

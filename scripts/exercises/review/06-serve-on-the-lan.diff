@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index c2c3105..c3af2c2 100644
+index a41ad29..2319b36 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1203,7 +1203,8 @@ def compare(
+@@ -1365,7 +1365,8 @@ def compare(
  )
  def serve(
      host: Annotated[
@@ -12,7 +12,7 @@ index c2c3105..c3af2c2 100644
      ] = None,
      port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
  ) -> None:
-@@ -1217,7 +1218,8 @@ def serve(
+@@ -1379,7 +1380,8 @@ def serve(
      port = port or s.web_port
      if host != s.web_host:
          s = s.model_copy(update={"web_host": host})
@@ -23,7 +23,7 @@ index c2c3105..c3af2c2 100644
          err.print(
              "listening on every interface: requests are only answered for localhost, 127.0.0.1 "
 diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
-index 77a3e5d..81166cc 100644
+index 044d649..f0c3055 100644
 --- a/src/slop_academy/config.py
 +++ b/src/slop_academy/config.py
 @@ -150,8 +150,9 @@ class Settings(BaseSettings):

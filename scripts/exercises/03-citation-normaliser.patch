@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/citations.py b/src/slop_academy/citations.py
-index 4e590ab..54d8c7c 100644
+index 9e64cec..b3dc5e0 100644
 --- a/src/slop_academy/citations.py
 +++ b/src/slop_academy/citations.py
 @@ -14,6 +14,11 @@ _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "
