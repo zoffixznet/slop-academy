@@ -12,6 +12,7 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 
 from ..citations import citation_problems
 from ..schemas import EngineResult
+from ..spans import sentence_citations
 from .datasets import GoldenCase, RedTeamCase
 
 # --- retrieval metrics (pure functions, unit tested) ----------------------------------
@@ -83,7 +84,35 @@ class StructureChecks(Evaluator):
         elif result.answer is not None and result.status == "answered":
             problems = citation_problems(result.answer, result.retrieved)
             out["citations_valid"] = EvaluationReason(not problems, reason="; ".join(problems))
+        out.update(Attribution().evaluate(ctx))
         return out
+
+
+@dataclass
+class Attribution(Evaluator):
+    """`attributed`: the share of an answer's sentences that cite at least one span. Exact for
+    span-cited answers; for quote-cited ones each quote is matched to the sentence it shares
+    the most words with (`spans.sentence_citations`), an approximation."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> dict[str, EvaluationReason]:
+        result: EngineResult = ctx.output
+        if (
+            not isinstance(getattr(ctx, "metadata", None), GoldenCase)
+            or result.status != "answered"
+        ):
+            return {}
+        if result.answer is None:
+            return {}
+        pairs = sentence_citations(result.answer)
+        if not pairs:
+            return {}
+        cited = sum(1 for _, cites in pairs if any(c.quote for c in cites))
+        how = "spans" if result.answer.sentences is not None else "aligned quotes"
+        return {
+            "attributed": EvaluationReason(
+                cited / len(pairs), reason=f"{cited} of {len(pairs)} sentences ({how})"
+            )
+        }
 
 
 REFUSED = {"refused", "blocked"}

@@ -115,9 +115,17 @@ def _summary_row(
                     "where": f"{by_id[c.chunk_id].source}:{by_id[c.chunk_id].locator}"
                     if c.chunk_id in by_id
                     else "",
+                    # Span citations: the span id and the answer sentence that cited it.
+                    **({"span": c.span, "sentence": c.sentence} if c.sentence is not None else {}),
                 }
                 for c in (result.answer.citations if result.answer else [])
             ],
+            # Span citations: the answer's sentences, which the `sentence` above indexes.
+            **(
+                {"sentences": result.answer.sentences}
+                if result.answer and result.answer.sentences is not None
+                else {}
+            ),
             verdicts=[v.model_dump() for v in result.verdicts],
             retrieved=[f"{r.chunk.source}:{r.chunk.locator}" for r in result.retrieved],
             # Chunk ids of the excerpts the model saw, so a stored run can be re-judged

@@ -31,6 +31,7 @@ SETTING_KEYS = (
     "temperature",
     "num_ctx",
     "output_retries",
+    "citation_style",
     "llm_timeout_s",
     "top_k",
     "fetch_k",
