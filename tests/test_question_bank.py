@@ -55,12 +55,13 @@ def shipped():
 def test_shipped_bank_covers_every_topic_style_and_level(shipped):
     assert BANK_PATH == ROOT / "evals" / "screener" / "question-bank.yaml"
     c = counts(shipped)
-    assert c["total"] >= 80
+    assert c["total"] >= 170
     assert set(c["topics"]) == set(TOPIC_NAMES)
-    assert min(c["topics"].values()) >= 5
+    assert min(c["topics"].values()) >= 10
     assert set(c["styles"]) == set(STYLE_NAMES)
-    assert min(c["styles"].values()) >= 10
+    assert min(c["styles"].values()) >= 20
     assert set(c["difficulty"]) == set(LEVELS)
+    assert min(c["difficulty"].values()) >= 20
     for q in shipped.questions:
         assert 3 <= len(q.rubric) <= 5
         assert q.id.startswith(f"{q.topic}-{q.style}-")
@@ -85,6 +86,35 @@ def test_every_shipped_source_is_a_real_section_of_the_checkout(shipped, monkeyp
             if not any(s.matches(c.source, c.path, c.heading) for c in chunked[key]):
                 missing.append(f"{q.id}: {s.source}:{s.path} > {s.heading}")
     assert not missing, "\n".join(missing)
+
+
+def test_every_topic_is_asked_at_more_than_one_level_and_in_several_styles(shipped):
+    for topic in TOPIC_NAMES:
+        mine = [q for q in shipped.questions if q.topic == topic]
+        assert len({q.difficulty for q in mine}) >= 2, topic
+        assert len({q.style for q in mine}) >= 4, topic
+
+
+def test_shipped_prompts_are_unique(shipped):
+    # Picking and progress both key on the prompt text, so two questions with one prompt
+    # would share their asked counts and their history.
+    prompts = Counter(" ".join(q.prompt.split()) for q in shipped.questions)
+    assert not [p for p, n in prompts.items() if n > 1]
+
+
+def test_every_field_guide_page_and_lab_from_13_on_grounds_a_question(shipped):
+    cited = {(s.source, s.path) for q in shipped.questions for s in q.sources}
+    pages = sorted(
+        p.name for p in (ROOT / "docs" / "field-guide").glob("*.md") if p.name != "README.md"
+    )
+    assert [p for p in pages if ("field-guide", p) not in cited] == []
+    labs = sorted(
+        f"docs/labs/{p.name}"
+        for p in (ROOT / "docs" / "labs").glob("*.md")
+        if p.name[:2].isdigit() and int(p.name[:2]) >= 13
+    )
+    assert len(labs) >= 26
+    assert [lab for lab in labs if ("repo", lab) not in cited] == []
 
 
 def test_every_shipped_source_is_used_by_a_rubric_point(shipped):

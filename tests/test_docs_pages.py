@@ -61,10 +61,16 @@ def test_screener_bank_claims_match_the_bank():
 
     bank = yaml.safe_load((ROOT / "evals" / "screener" / "question-bank.yaml").read_text())
     questions = bank["questions"]
-    claim = re.search(r"over (\d+) hand-written questions covering all\n?\s*(\d+) topics", SCREENER)
+    text = " ".join(SCREENER.split())
+    claim = re.search(
+        r"over (\d+) hand-written questions, at least ten for each of the (\d+) topics", text
+    )
     assert claim, "the bank paragraph changed shape"
     assert len(questions) > int(claim.group(1))
     assert int(claim.group(2)) == len(TOPICS) == len({q["topic"] for q in questions})
+    per_topic = {t.name: sum(q["topic"] == t.name for q in questions) for t in TOPICS}
+    assert min(per_topic.values()) >= 10, per_topic
+    assert {q["difficulty"] for q in questions} == {"basic", "intermediate", "advanced"}
     assert {q["style"] for q in questions} == set(get_args(StyleName))
     assert "questions_from" in (ROOT / "src/slop_academy/web/app.py").read_text()
 
