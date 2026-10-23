@@ -18,6 +18,7 @@ so a node that re-runs after a crash gets the same reply it got the first time.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import itertools
 import json
 import re
@@ -88,9 +89,12 @@ class CrashPlan:
 def crashing_state_graph(plan: CrashPlan) -> type[StateGraph]:
     class CrashingStateGraph(StateGraph):
         def add_node(self, node, action=None, **kwargs):
-            def wrapped(state):
+            # functools.wraps keeps the node's signature visible, so LangGraph still injects
+            # the `runtime` (run context) the screener's nodes declare.
+            @functools.wraps(action)
+            def wrapped(*args, **kw):
                 plan.hit(node, "entry")
-                out = action(state)
+                out = action(*args, **kw)
                 plan.hit(node, "exit")
                 return out
 
