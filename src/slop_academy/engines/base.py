@@ -137,6 +137,8 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                 ],
                 steps=result.trace,
             )
+            if result.status == "error":
+                tracing.set_error(span, result.error)
             if trace_id and result.trace_id is None:
                 result.trace_id = trace_id
             return result

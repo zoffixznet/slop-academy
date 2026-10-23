@@ -10,6 +10,10 @@ OpenInference attributes by a span processor). On top of those, the app opens it
 - `guard.input`, `guard.context`, `guard.output` around the guardrail checks, with the verdicts;
 - `screener.step` around every screener graph invocation.
 
+Each of them carries an OpenInference span kind (RETRIEVER for retrieval, GUARDRAIL for the
+guards, CHAIN for the rest) so Phoenix files them with the framework spans instead of as
+"unknown".
+
 Everything here is a no-op when tracing is off: no provider, no instrumentors, no imports of the
 exporters, and `current_trace_id()` returns None.
 """
@@ -68,18 +72,22 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
     if settings.tracing == "off" and exporter is None:
         return False
 
-    from opentelemetry.sdk.resources import Resource
+    from openinference.semconv.resource import ResourceAttributes
+    from opentelemetry.sdk import resources
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
 
-    resource = Resource.create(
+    resource = resources.Resource.create(
         {
-            "service.name": SERVICE_NAME,
+            resources.SERVICE_NAME: SERVICE_NAME,
             # Phoenix files spans under this project name.
-            "openinference.project.name": settings.trace_project,
+            ResourceAttributes.PROJECT_NAME: settings.trace_project,
         }
     )
-    provider = TracerProvider(resource=resource)
+    # The app shuts its provider down itself (`shutdown_tracing`, from the CLI's atexit hook
+    # and the web app's lifespan). The SDK's own atexit hook would hold on to every provider a
+    # reconfiguration replaced and shut each one down a second time at exit.
+    provider = TracerProvider(resource=resource, shutdown_on_exit=False)
     # First, so the span processors that rewrite attributes in place run before the export
     # processor below: the SDK calls on_end in registration order on the same span.
     _instrument_frameworks(provider)
@@ -196,31 +204,53 @@ def _tracer() -> Any:
     return _provider.get_tracer(SERVICE_NAME) if _provider is not None else None
 
 
+_PRIMITIVES = (str, bool, int, float)
+
+
 def _clean(attrs: dict[str, Any]) -> dict[str, Any]:
+    """Attribute values the SDK accepts: a primitive, or a list of one primitive type.
+
+    The SDK drops a whole list (with a warning) when its items mix types, `True` and `1`
+    included, so such a list is sent as strings instead. None values are left out.
+    """
     out: dict[str, Any] = {}
     for k, v in attrs.items():
         if v is None:
             continue
-        if isinstance(v, (str, bool, int, float)):
+        if isinstance(v, _PRIMITIVES):
             out[k] = v
-        elif isinstance(v, (list, tuple)) and all(
-            isinstance(x, (str, int, float, bool)) for x in v
-        ):
-            out[k] = list(v)
+        elif isinstance(v, (list, tuple)):
+            types = {type(x) for x in v}
+            if len(types) <= 1 and types <= set(_PRIMITIVES):
+                out[k] = list(v)
+            else:
+                out[k] = [str(x) for x in v]
         else:
             out[k] = str(v)
     return out
 
 
+def _span_kind(name: str) -> str:
+    if name == "retrieval":
+        return "RETRIEVER"
+    if name.startswith("guard."):
+        return "GUARDRAIL"
+    return "CHAIN"
+
+
 @contextlib.contextmanager
 def span(name: str, **attributes: Any) -> Iterator[Any]:
     """Open a span when tracing is on; yield a no-op otherwise. Attribute values that are not
-    primitives are stringified; None values are dropped."""
+    primitives are stringified; None values are dropped. An exception leaving the block is
+    recorded on the span and marks it as failed."""
     tracer = _tracer()
     if tracer is None:
         yield _NoSpan()
         return
-    with tracer.start_as_current_span(name, attributes=_clean(attributes)) as s:
+    from openinference.semconv.trace import SpanAttributes
+
+    attrs = {SpanAttributes.OPENINFERENCE_SPAN_KIND: _span_kind(name), **_clean(attributes)}
+    with tracer.start_as_current_span(name, attributes=attrs) as s:
         yield s
 
 
@@ -234,12 +264,25 @@ class _NoSpan:
     def add_event(self, name: str, attributes: dict[str, Any] | None = None) -> None:
         pass
 
+    def set_status(self, status: Any, description: str | None = None) -> None:
+        pass
+
     def get_span_context(self) -> None:
         return None
 
 
 def set_attributes(s: Any, **attributes: Any) -> None:
     s.set_attributes(_clean(attributes))
+
+
+def set_error(s: Any, description: str | None) -> None:
+    """Mark a span as failed for an error the code handled itself (no exception left the
+    span, so the SDK would otherwise leave its status unset)."""
+    if isinstance(s, _NoSpan):
+        return
+    from opentelemetry.trace import Status, StatusCode
+
+    s.set_status(Status(StatusCode.ERROR, description))
 
 
 def current_trace_id() -> str | None:
@@ -249,9 +292,9 @@ def current_trace_id() -> str | None:
     from opentelemetry import trace
 
     ctx = trace.get_current_span().get_span_context()
-    if ctx is None or not ctx.is_valid:
+    if not ctx.is_valid:
         return None
-    return format(ctx.trace_id, "032x")
+    return trace.format_trace_id(ctx.trace_id)
 
 
 # --- the case id an eval run is on, read by the engine span -----------------------------------
