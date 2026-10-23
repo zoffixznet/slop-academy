@@ -718,17 +718,21 @@ def _build_graph_def() -> StateGraph:
         grade_d = state["grade"]
         question = state["question"]
         questions_asked = state.get("questions_asked", 0) + 1
-        progress.record_answer(
-            runtime.context.rt.settings.progress_db,
-            state["session_id"],
-            state["topic"],
-            state["style"],
-            question["prompt"],
-            grade_d["score"],
-            questions_asked,
-            state["questions_target"],
-            difficulty=state.get("difficulty"),
-        )
+        # A crash after the answer is written but before this node's checkpoint is saved
+        # re-runs the node on resume; the row is already there, so it is not written twice.
+        progress_path = runtime.context.rt.settings.progress_db
+        if progress.answers_recorded(progress_path, state["session_id"]) < questions_asked:
+            progress.record_answer(
+                progress_path,
+                state["session_id"],
+                state["topic"],
+                state["style"],
+                question["prompt"],
+                grade_d["score"],
+                questions_asked,
+                state["questions_target"],
+                difficulty=state.get("difficulty"),
+            )
         entry = _feedback_entry(state)
         log_event(
             log,

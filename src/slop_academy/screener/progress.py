@@ -267,6 +267,18 @@ def record_answer(
         conn.close()
 
 
+def answers_recorded(path: Path, session_id: str) -> int:
+    """How many graded answers the progress database holds for one session."""
+    conn = _connect(path)
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM answers WHERE session_id = ?", (session_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row[0]
+
+
 # -- weighted topic choice -------------------------------------------------------------------
 
 
