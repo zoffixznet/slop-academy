@@ -13,6 +13,8 @@ _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "�
 
 
 _MD_LINK = re.compile(r"@?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?")
+# What is left of a link a quote cut through: its "](url" tail, possibly truncated.
+_MD_LINK_TAIL = re.compile(r"\]\([^)\s]*\)?")
 
 
 def normalise_text(text: str) -> str:
@@ -20,6 +22,9 @@ def normalise_text(text: str) -> str:
     link syntax reduced to its text, so a quote of the rendered docs matches the source."""
     text = unicodedata.normalize("NFKC", text).translate(_QUOTE_CHARS)
     text = _MD_LINK.sub(r"\1", text)
+    # A quote may start or end inside a link ("Read [the LCEL"), which the pattern above
+    # cannot match; dropping the leftover tail and brackets on both sides lines it up.
+    text = _MD_LINK_TAIL.sub("", text).replace("[", "").replace("]", "")
     text = re.sub(r"[`*_]", "", text)  # markdown emphasis/code markers
     return re.sub(r"\s+", " ", text).strip().casefold()
 
@@ -74,8 +79,10 @@ def normalise_quote(quote: str) -> str:
 
 
 def quote_in_chunk(quote: str, chunk_text: str) -> bool:
+    """Whether the quote appears in the chunk. A quote with nothing left after normalisation
+    (empty, spaces, only quotation marks or a period) verifies nothing, so it is not found."""
     q = normalise_quote(quote)
-    return not q or q in normalise_text(chunk_text)
+    return bool(q) and q in normalise_text(chunk_text)
 
 
 def citation_problems(answer: Answer, retrieved: list[RetrievedChunk]) -> list[str]:

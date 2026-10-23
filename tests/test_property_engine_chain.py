@@ -8,7 +8,6 @@ token counts, and against the Engine contract.
 
 from __future__ import annotations
 
-import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
@@ -212,7 +211,6 @@ def test_the_engine_contract_holds_for_any_question(runtime, data, question):
 # Known gaps in quote verification, kept as strict expected failures so a fix shows up here.
 
 
-@pytest.mark.xfail(strict=True, reason="a quote with no words in it passes unverified")
 @PROPS
 @given(data=st.data(), quote=st.sampled_from(["", " ", '""', "'.'", "“”", "."]))
 def test_a_citation_without_a_quote_is_not_accepted_as_verified(runtime, data, quote):
@@ -227,9 +225,6 @@ def test_a_citation_without_a_quote_is_not_accepted_as_verified(runtime, data, q
     assert not any(v.check == "citations" and v.status == "pass" for v in result.verdicts)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="markdown link syntax cut at either end of a quote is not normalised"
-)
 def test_a_verbatim_quote_that_cuts_through_a_markdown_link_is_found():
     text = "Read [the LCEL docs](https://example.com/lcel) before composing runnables."
     assert quote_in_chunk("Read [the LCEL", text)

@@ -18,7 +18,7 @@ from langchain_core.messages import AIMessage
 from pydantic import Field
 
 from fakes import FakeStructuredChat
-from slop_academy.citations import citation_problems, quote_in_chunk
+from slop_academy.citations import citation_issues, quote_in_chunk
 from slop_academy.guardrails.policy import REFUSAL_NO_CONTEXT
 from slop_academy.schemas import Answer, EngineResult, RetrievedChunk
 
@@ -254,7 +254,11 @@ def check_contract(result: Any, engine: str, question: str, retries: int, calls:
     assert result.answer is not None and result.error is None
     if result.status == "answered":
         assert not result.answer.refused and result.answer.citations
-        assert not citation_problems(result.answer, result.retrieved)
+        # Every id was retrieved and every quote is verbatim, except the ones the output guard
+        # blanked: an empty quote verifies nothing, so those still read as bad quotes.
+        issues = citation_issues(result.answer, result.retrieved)
+        blanked = {c.chunk_id for c in result.answer.citations if not c.quote}
+        assert all(i.kind == "bad_quote" and i.chunk_id in blanked for i in issues)
         assert {v.check for v in result.verdicts if v.stage == "output"} >= {
             "schema",
             "prompt_leak",

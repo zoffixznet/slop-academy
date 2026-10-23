@@ -153,9 +153,12 @@ def test_citation_guard_verdicts(case):
         assert verdict.status == "block"
     else:
         assert verdict.status in ("pass", "warn")
-        # The cleaned answer passes on a second look: the guard is idempotent.
-        assert not citation_issues(cleaned, retrieved)
-        assert check_citations(cleaned, retrieved)[1].status == "pass"
+        # A second look changes nothing and never blocks: the guard is idempotent. The only
+        # issues left are the blanked quotes, which verify nothing.
+        again, second = check_citations(cleaned, retrieved)
+        assert again == cleaned and second.status in ("pass", "warn")
+        assert all(i.kind == "bad_quote" for i in citation_issues(cleaned, retrieved))
+        assert all(c.quote for c in cleaned.citations) == (second.status == "pass")
 
 
 @SETTINGS
