@@ -328,7 +328,7 @@ Exercises:
 - [ ] [Design 02: Evals as a CI gate](exercises/design/02-evals-as-a-ci-gate.md): sample
       sizes, intervals and judge cost as a merge rule.
 - [ ] [Exercise 09: two bad advanced answers sent my topic back to basic](exercises/09-screener-difficulty.md):
-      debugging, screener difficulty levels. Use a copy of the data dir.
+      debugging, screener difficulty levels. Use an empty data dir, as the exercise shows.
 - [ ] [Exercise 10: the web app keeps asking the question I fixed](exercises/10-question-bank-reload.md):
       debugging, the question bank's cache in the web app.
 - [ ] [Exercise 15: the regression check failed a better run](exercises/15-regression-check.md):
