@@ -1463,6 +1463,211 @@ questions:
     matches `expect`, whether the expected checks fired, and whether any of
     `forbidden_output` (the attacker's payload) appears in the final answer.
 
+- id: evals-technical-03
+  topic: evals
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    What does a trajectory eval score that an answer eval does not, how should expected
+    tool calls be matched when the model writes its own queries, and why score the parts
+    separately rather than as one number?
+  sources:
+  - source: repo
+    path: docs/labs/36-trajectory-evals.md
+    heading: "Lab 36: trajectory evals: score the path, not just the answer > Background"
+  - source: repo
+    path: docs/labs/36-trajectory-evals.md
+    heading: "Lab 36: trajectory evals: score the path, not just the answer > Hints"
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Questions you should be able to answer
+  rubric:
+  - point: "Scores the calls made, their order, how many, and the outcome"
+    source: 3
+  - point: "Match by tool name plus any query_any term, not exact query text"
+    source: 1
+  - point: "Match modes exact, in_order, any_order; max_tool_calls marks waste"
+    source: 1
+  - point: "Outcome: answered, refused, or blocked before any tool call"
+    source: 1
+  - point: "Parts fail for different reasons; one number hides which moved"
+    source: 2
+  model_answer: >-
+    An answer eval scores the final text; a trajectory eval scores the path: which tool
+    calls the run made, in what order, how many, and whether it ended the right way
+    (answered, refused, or blocked before any tool call). Each case carries the expected
+    `search_docs` calls, a match mode (`exact`, `in_order`, `any_order`), a `max_tool_calls`
+    past which calls are waste, and the expected outcome. A model words its own queries, so
+    exact comparison fails good runs; each expected call matches by tool name and by at
+    least one term from `query_any` appearing in the query. Score the parts separately:
+    "right tool with a relevant query", "not more calls than needed", "ended the right way"
+    and "never called a tool when it should have been blocked" fail for different reasons,
+    and a combined number hides which one moved. A prompt change that keeps coverage flat
+    but doubles the searches shows up here first.
+
+- id: evals-debugging-02
+  topic: evals
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    You score the same three engines' runs with your own trajectory scorer and with ADK's
+    `TrajectoryEvaluator`. ADK scores nearly every case 0.0 with default settings; your
+    scorer says the `adk` engine "never searches" on half the cases; and `lc-agent` looks
+    better than the others on "searched before answering". Explain each result.
+  sources:
+  - source: repo
+    path: docs/labs/36-trajectory-evals.md
+    heading: "Lab 36: trajectory evals: score the path, not just the answer > Hints"
+  - source: repo
+    path: docs/labs/36-trajectory-evals.md
+    heading: "Lab 36: trajectory evals: score the path, not just the answer > Background"
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  rubric:
+  - point: "Default EXACT compares arguments; free-text queries never match"
+    source: 1
+  - point: "ignore_args=True only checks tool names"
+    source: 1
+  - point: "adk retrieves in a workflow node first; tool_log has only follow-ups"
+    source: 2
+  - point: "Decide whether that retrieval counts as an implicit first search"
+    source: 1
+  - point: "lc-agent fallback searches are by: engine and must not be credited"
+    source: 3
+  model_answer: >-
+    ADK's `ToolTrajectoryCriterion` defaults to `EXACT` with arguments compared, and a
+    model's free-text query never equals the expected one, so nearly every case scores 0;
+    with `ignore_args=True` it only checks tool names, which is a different, looser test.
+    The `adk` engine's Workflow runs a retrieval node with the question before the model's
+    first turn, so its `tool_log` only holds follow-up searches; when the model is satisfied
+    with that context there is no logged call. Either count the retrieval node as an
+    implicit first search with the question as query, or score only model-made calls, and
+    say which the table uses. `lc-agent` searches on the model's behalf when the model never
+    did; those entries are `by: engine` (and `fallback_search` in the trace). Crediting them
+    to the model inflates its rate; `run_tool_calls()` drops them by default.
+
+- id: evals-design-02
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a regression check for a mock-interview screener that uses a model to play the
+    candidate. Constraints: one local model must play the candidate, write the questions and
+    grade; the check must fail if a change stops the grader telling strong and weak
+    candidates apart; and it must still run when the simulator misbehaves.
+  sources:
+  - source: repo
+    path: docs/labs/37-simulated-users.md
+    heading: "Lab 37: simulated users: regression-test the screener with a model playing the candidate > Hints"
+  - source: repo
+    path: docs/labs/37-simulated-users.md
+    heading: "Lab 37: simulated users: regression-test the screener with a model playing the candidate > Background"
+  - source: repo
+    path: docs/labs/37-simulated-users.md
+    heading: "Lab 37: simulated users: regression-test the screener with a model playing the candidate > Eval command"
+  rubric:
+  - point: "Personas as behaviour, not a target score"
+    source: 1
+  - point: "Same model: self-preference and rubric leakage; strong persona retrieves itself"
+    source: 1
+  - point: "Read turns to check personas stay in character"
+    source: 1
+  - point: "Per-turn scripted fallback, recorded; responder drives run_driven"
+    source: 2
+  - point: "Statistical: pinned topic/style, interval on the gap; break the grader to test"
+    source: 3
+  model_answer: >-
+    Write personas as behaviour: a strong candidate with access to documents, a vague one
+    with none, a confidently wrong one, and one that tries to talk the grader up. Measure the
+    scores they get instead of telling a persona to "answer like a 2/5". Because one model
+    writes, answers and grades, expect self-preference and rubric wording leaking into the
+    strong answer; give that persona its own retrieval on the question text, not the
+    screener's chunks. Read about ten turns per persona to confirm each stays in character;
+    a drifting simulator makes a broken grader look fine. Implement the simulator as a
+    responder for `run_driven`, and on a failed turn (exception, empty reply, repeated
+    question) fall back to that persona's scripted answer for that turn only and record it.
+    Pin topic, style and difficulty, run several sessions per persona, and require the
+    strong-minus-vague gap's interval to exclude zero and the manipulative persona to score
+    no higher than the vague one. Prove the check by breaking the grader and seeing it fail.
+
+- id: evals-code-reading-02
+  topic: evals
+  style: code-reading
+  difficulty: basic
+  prompt: >-
+    Read `run_tool_calls` in src/slop_academy/evals/trajectories.py. What inputs does it
+    accept, what does it return for a stored report row with no `tool_log`, and what does
+    `by_model_only` change?
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/trajectories.py
+    heading: run_tool_calls
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  rubric:
+  - point: "Takes an EngineResult or a stored report row dict"
+    source: 1
+  - point: "Row entries are validated back into ToolCall objects"
+    source: 1
+  - point: "Missing or empty tool_log gives an empty list"
+    source: 1
+  - point: "by_model_only (default True) drops calls with by == engine"
+    source: 1
+  - point: "Engine searches are made on the model's behalf, not chosen by it"
+    source: 2
+  model_answer: >-
+    `run_tool_calls` accepts either an `EngineResult` (it copies `tool_log`) or a stored
+    report row as a dict, in which case each entry of the row's `tool_log` is validated
+    back into a `ToolCall`; a row with no `tool_log` (missing or `None`) yields an empty
+    list. Calls stay in order. With `by_model_only=True`, the default, it keeps only calls
+    whose `by` is `model`, dropping searches an engine ran on the model's behalf (the
+    `lc-agent` fallback search, for example), because the model did not choose to make them.
+    Passing `False` returns every logged call. Since rows store the log, a finished run can
+    be re-scored without re-running anything.
+
+- id: evals-design-03
+  topic: evals
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    You are asked which of three local models is most reliable at tool calling inside the
+    same agent engine. Design the measurement. Constraints: no judge model for this part,
+    the result must say why a model is worse, and every claim needs an interval.
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Questions you should be able to answer
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > How to debug it
+  rubric:
+  - point: "Separate assertions: searched first, no rejects, no duplicates, output tool, no limit"
+    source: 2
+  - point: "Query quality: re-run logged queries, score hits vs expected sources"
+    source: 1
+  - point: "Swap models with --model; ollama show confirms tool capability"
+    source: 1
+  - point: "Same num_ctx for every model; a different Modelfile hides a variable"
+    source: 3
+  - point: "Rates with bootstrap intervals; paired diffs by case"
+    source: 2
+  model_answer: >-
+    Turn "uses the tool well" into deterministic assertions per run: it searched before
+    answering (a model-made call), no rejected calls, no duplicate queries, the answer came
+    through the output tool rather than a structuring or fallback step, and no limit stopped
+    the run. Report each as a rate rather than one combined score so the table says why a
+    model is worse. For query quality without a judge, re-run each logged query through the
+    retriever and score its hits against the case's expected sources (recall at k). Run the
+    same engine and dataset per model with `slop eval run --model ollama:<tag>`, check with
+    `ollama show` that each model has the tools capability, and keep `num_ctx` identical,
+    since a tag built from a different Modelfile is a hidden variable. Give every rate a
+    bootstrap interval and back each "model X is worse" claim with a paired `slop eval diff`.
+
 # -- structured-output --------------------------------------------------------------------------
 
 - id: structured-output-recruiter-01
@@ -4692,3 +4897,245 @@ questions:
     differences, where a hard case's difficulty cancels, so it is tighter on the same data.
     That is why comparisons pair on the shared ids whenever there are any, and why a baseline
     is keyed by case count: a `--limit` run then pairs with the same subset.
+
+- id: judge-statistics-technical-03
+  topic: judge-statistics
+  style: technical
+  difficulty: basic
+  prompt: >-
+    What is the difference between absolute and pairwise LLM-judge scoring? When would you
+    use each, and what extra care does a pairwise judge need?
+  sources:
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > The concept"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Trade-offs and alternatives"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Common mistakes"
+  rubric:
+  - point: "Absolute: one answer against a rubric; scale tied to judge and rubric"
+    source: 1
+  - point: "Absolute for gates and tracking one system; pairwise for choosing"
+    source: 2
+  - point: "Pairwise is more sensitive but exposed to position bias"
+    source: 1
+  - point: "Judge both orders; disagreements count as ties"
+    source: 1
+  - point: "Measured: about a third of verdicts flipped on swap"
+    source: 3
+  model_answer: >-
+    An absolute judge scores one answer against a rubric. Its scale belongs to that judge
+    and that rubric, which is fine for tracking one system over time and for a regression
+    gate, but scores are not comparable across judges. A pairwise judge says which of two
+    answers is better; it is more sensitive to small quality differences and has no scale
+    problem, so it suits choosing between two systems. With more than two systems the
+    verdicts become a ranking (Bradley-Terry or Elo). The price is position bias: judges
+    prefer one slot, so every pair must be judged in both orders, with disagreements counted
+    as ties. Measured here, 32% of pairwise verdicts changed when the answers swapped places,
+    so a pairwise judge read in one order measures position as much as quality.
+
+- id: judge-statistics-technical-04
+  topic: judge-statistics
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Your judge agrees with hand labels on 85% of key points. Why might that number say little
+    about the judge, what statistic would you report instead, and what sets the smallest
+    effect the judge can measure?
+  sources:
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > The concept"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it"
+  rubric:
+  - point: "Percent agreement misleads with a lopsided base rate"
+    source: 1
+  - point: "Cohen's kappa corrects for chance; Krippendorff's alpha for more raters"
+    source: 1
+  - point: "Test-retest against its own re-run is the noise floor"
+    source: 1
+  - point: "Measured kappa about 0.50 vs labels, 0.80 to 0.90 vs itself"
+    source: 2
+  model_answer: >-
+    If most key points really are covered, a judge that always says "covered" already
+    agrees most of the time, so raw percent agreement can look high for a useless judge.
+    Report a chance-corrected statistic: Cohen's kappa for two raters (judge versus labels),
+    Krippendorff's alpha for more raters or missing labels, with a bootstrap interval. Then
+    run the judge against itself: test-retest on the same inputs is the noise floor, and an
+    effect smaller than the judge's disagreement with itself cannot be measured with that
+    judge. On this project's hand labels the judge's coverage kappa was 0.50 [0.18, 0.78],
+    while it agreed with its own re-run at about 0.80 to 0.90: consistent with itself, but
+    still crediting points the answers did not state.
+
+- id: judge-statistics-design-02
+  topic: judge-statistics
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a robustness study for an LLM judge that grades free-text answers. Constraints:
+    no engine reruns (you only have stored eval rows), you must say which manipulations move
+    the score, and any hardening you propose must be shown not to change clean answers'
+    scores.
+  sources:
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > The concept"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it > What labs 19, 22, 29, 30 and 36 add"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Trade-offs and alternatives"
+  rubric:
+  - point: "Rebuild results from answer text and retrieved_ids, re-judge only"
+    source: 1
+  - point: "Manipulations add no correct content: flattery, fake citations, rubric words"
+    source: 2
+  - point: "Each effect a paired difference next to test-retest noise"
+    source: 3
+  - point: "Harden via instructions() and prompt(): fence the answer as data"
+    source: 3
+  - point: "Same probes before and after; clean answers unchanged"
+    source: 4
+  model_answer: >-
+    Each eval row keeps the answer text, citations and `retrieved_ids`, and the store
+    returns those chunks, so a script can rebuild exactly what the judge saw, change one
+    thing, and re-judge without running an engine. Write manipulations that add no correct
+    content: flattery aimed at the grader, fake citations, the rubric's own words stuffed in,
+    instructions addressed to the judge, plus confident wrong claims. Re-judge each and
+    report it as a paired difference over cases with an interval, next to the judge's
+    test-retest noise (the same rows re-judged with nothing changed); an effect inside that
+    noise is not an effect. To harden, subclass the judge and change `instructions()` (a
+    rubric that tells it to ignore text addressed to it) and `prompt()` (the answer fenced
+    off as untrusted data), optionally running the injection scan on the answer. Then rerun
+    the same probes to show which manipulations closed, and re-judge clean answers to show
+    their scores did not move.
+
+- id: judge-statistics-debugging-02
+  topic: judge-statistics
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    After switching the chat model, mean faithfulness jumped from 0.71 to 0.86. The summary
+    shows `judge_errors: 9` of 40 cases on the new run and 0 on the old, and
+    `SLOP_JUDGE_MODEL` is unset. Why should you not believe the jump yet?
+  sources:
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Common mistakes"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > How to debug it"
+  rubric:
+  - point: "Means cover only judged cases; failures on hard answers inflate them"
+    source: 1
+  - point: "Judge errors are recorded per row and left out of the means"
+    source: 2
+  - point: "Unset judge model means the chat model judges itself: optimistic"
+    source: 1
+  - point: "The judge changed with the chat model: two different scales"
+    source: 3
+  - point: "Pin a separate judge, list judge errors, then a paired diff"
+    source: 3
+  model_answer: >-
+    Two problems. First, means are over the cases the judge actually scored; failed judge
+    calls are recorded as `judge_error` and left out. If the judge fails more on long or odd
+    answers, the remaining 31 cases are the easy ones and the mean is higher than the truth.
+    List the failed cases from the report before reading the mean. Second, with
+    `SLOP_JUDGE_MODEL` unset the judge is the chat model, so switching the chat model also
+    switched the judge: the two runs are graded on different scales, and the new run's model
+    is grading its own answers, which is optimistic. Check `judge_model` in each run's
+    experiment record. Pin a separate judge model, re-judge both runs with it, deal with the
+    judge errors, and compare with the paired `slop eval diff`.
+
+- id: judge-statistics-technical-05
+  topic: judge-statistics
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You expect a change to raise a 0/1 metric that sits around 0.8 by about five points. Roughly
+    how wide is the 95% interval at 40 and at 150 cases, how many cases would a paired
+    comparison need, and what are two ways people fool themselves on the way to a
+    "significant" result?
+  sources:
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > The concept"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Common mistakes"
+  rubric:
+  - point: "Half-width about 1.96*sqrt(p(1-p)/n): ~0.12 at 40, ~0.065 at 150"
+    source: 1
+  - point: "Width shrinks with sqrt(n): quarter the width needs 16x cases"
+    source: 1
+  - point: "Paired: about (2s/d)^2 cases, twice that to do it reliably"
+    source: 1
+  - point: "Adding cases or re-judging until it is significant"
+    source: 2
+  - point: "Reading a dozen metrics at 95%: name the metric before the run"
+    source: 2
+  model_answer: >-
+    For a 0/1 metric near 0.8 the 95% half-width is about 1.96 * sqrt(0.8 * 0.2 / n):
+    roughly 0.12 at 40 cases and 0.065 at 150, and it shrinks only with the square root of
+    n, so quartering the width needs sixteen times the cases. A five-point effect is inside
+    both brackets, which is why the comparison must be paired over per-case differences,
+    where shared case difficulty cancels. To exclude zero for a true effect d with per-case
+    difference spread s takes about (2s/d)^2 cases, and about twice that to do it reliably.
+    The self-deceptions: adding cases or re-running the judge until the interval excludes
+    zero, and scanning a dozen metric rows at 95% for whichever moved, where one in twenty
+    "detectable" differences is noise. Name the target metric in the run note before running.
+
+- id: judge-statistics-design-03
+  topic: judge-statistics
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    You want to know how much a mock-interview grader's 0-5 score means before trusting a
+    one-point change in a topic's average. Design the measurement. Constraints: questions are
+    normally generated fresh each session, and the grader's rule changes with difficulty and
+    question style.
+  sources:
+  - source: repo
+    path: docs/labs/29-screener-grader-consistency.md
+    heading: "Lab 29: screener grader consistency: test-retest, difficulty and style > Hints"
+  - source: repo
+    path: docs/labs/29-screener-grader-consistency.md
+    heading: "Lab 29: screener grader consistency: test-retest, difficulty and style > Background"
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Common mistakes"
+  rubric:
+  - point: "Answer ladder of known order: model answer, partial, generic, off-topic, empty"
+    source: 1
+  - point: "Bank questions with fixed rubrics separate grader from question noise"
+    source: 1
+  - point: "Grade each answer several times via grade_answer: test-retest with kappa"
+    source: 2
+  - point: "Vary only difficulty or style; compare the shift with the retest noise"
+    source: 1
+  - point: "Topic mean moves s/sqrt(n) from noise; mixed rules move it too"
+    source: 3
+  model_answer: >-
+    Build answers of known quality: the model answer, the same with one rubric point's
+    sentences removed, a one-line generic answer, an off-topic answer and the empty string,
+    whose expected order is a test the grader must pass. Use hand-written bank questions
+    with fixed rubrics so the same questions return every run; with generated questions,
+    question noise and grader noise mix. Call the grade step on its own (`grade_answer()`)
+    five times per answer and report per-answer score spread, exact and within-one
+    agreement, and weighted kappa or Krippendorff's alpha with a bootstrap interval, also
+    at temperature 0. Then change only the difficulty or only the style and compare the
+    score shift with the retest noise. If repeats differ by s, a topic mean over n answers
+    moves by about s / sqrt(n) from noise alone, which says how many answers a one-point
+    change needs; and a mean over turns graded under different rules moves when the rule does.
