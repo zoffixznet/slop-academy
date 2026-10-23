@@ -53,6 +53,23 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
   how to read a trace to see where time and tokens go, how to debug the tracing itself, and
   sampling and content capture once real users are involved.
+- [Multi-agent orchestration](multi-agent-orchestration.md): supervisor, fan-out and
+  hand-off patterns in LangGraph (`Send`, reducers, `Command`) and ADK Workflows (tuple
+  fan-out, `JoinNode`), shared state and cost, what the fan-out bought and cost on the
+  coverage set, the worker and join mistakes made here, and how to prove a ported graph
+  behaves the same.
+- [Agent memory](agent-memory.md): session state, checkpointers and stores, what the
+  screener persists today and what a long-term store adds, ADK's session and memory
+  services, what to keep and what to forget, the store mistakes made here, and recalled
+  memory as untrusted input.
+- [Human-in-the-loop](human-in-the-loop.md): interrupts, approvals and resumption in every
+  framework (LangGraph `interrupt()`, ADK request-input nodes and tool confirmation,
+  PydanticAI deferred tools, LangChain middleware), what re-runs on resume, the pause
+  mistakes made here, and what approvals need behind several web workers.
+- [Tool protocols](tool-protocols.md): how a function becomes a tool schema in each
+  framework and what happens to a bad call, MCP servers and clients, A2A, how reliably
+  small models call tools and the fallbacks that forces, the mistakes made here, and the
+  trajectory set that scores the path.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
