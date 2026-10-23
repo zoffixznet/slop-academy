@@ -273,3 +273,73 @@ def test_preflight_at_exactly_the_budget_and_the_strict_error(monkeypatch):
         "the configured models need about 1000 MB of VRAM, over the 999 MB budget (see `slop vram`)"
     )
     assert err.value.hint == "pick smaller models or a smaller num_ctx"
+
+
+def test_build_report_tolerates_a_loaded_entry_without_a_name():
+    report = build_report(settings(), SHOWS, SIZES, [{"size": 3 * MB}])
+    assert [m.loaded_total_mb for m in report.models] == [None, None]
+    assert len(report.other_loaded) == 1
+
+
+def test_collect_talks_to_the_configured_server(monkeypatch):
+    import slop_academy.vram as vram
+
+    made: list[str] = []
+
+    class Client(FakeClient):
+        def __init__(self, base_url):
+            super().__init__()
+            made.append(base_url)
+
+    monkeypatch.setattr(vram, "OllamaClient", Client)
+    collect(settings(ollama_base_url="http://ollama.example:11434"))
+    assert made == ["http://ollama.example:11434"]
+
+
+def test_collect_counts_a_model_without_a_size_as_zero_weights():
+    client = FakeClient()
+    body = {"models": [{"name": CHAT}]}
+    original = client._request
+
+    def request(method, path, json=None, timeout=None):
+        if path == "/api/tags":
+            return SimpleNamespace(status_code=200, json=lambda: body)
+        return original(method, path, json, timeout)
+
+    client._request = request
+    chat = next(m for m in collect(settings(), client).models if m.role == "chat")
+    assert chat.weights_mb == 0
+
+
+def test_preflight_logs_its_numbers(monkeypatch, caplog):
+    import logging
+
+    import slop_academy.vram as vram
+
+    est = ModelEstimate("m", "chat", 1500.4, 0, 0, 0)
+    report = VramReport(1000, [est])
+    monkeypatch.setattr(vram, "collect", lambda s, client=None: report)
+    with caplog.at_level(logging.INFO, logger="slop"):
+        preflight(settings(vram_budget_mb=1000))
+    (rec,) = [r.slop for r in caplog.records if getattr(r, "slop", {}).get("event")]
+    assert rec == {
+        "event": "vram.preflight",
+        "estimate_mb": round(report.estimate_mb),
+        "loaded_mb": round(report.loaded_mb),
+        "budget_mb": 1000,
+        "over": True,
+    }
+
+
+def test_preflight_runs_for_a_local_chat_model_without_an_embedder(monkeypatch):
+    import slop_academy.vram as vram
+
+    monkeypatch.setattr(vram, "collect", lambda s, client=None: VramReport(100, []))
+    assert preflight(settings().model_copy(update={"embed_model": ""})) is not None
+
+
+def test_chunk_python_keeps_a_definition_of_exactly_the_minimum_size():
+    fn = "def f():\n    return '" + "a" * (MIN_CHUNK_CHARS - 22) + "'\n"
+    assert len(fn.strip()) == MIN_CHUNK_CHARS
+    assert [c.heading for c in chunk_python(doc("f.py", fn), 1200)] == ["f"]
+    assert chunk_python(doc("f.py", fn.replace("aa'", "a'")), 1200) == []

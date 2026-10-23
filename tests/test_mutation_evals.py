@@ -429,8 +429,42 @@ def test_git_state_defaults_to_the_checkout(monkeypatch, tmp_path):
 
     monkeypatch.setattr(experiments.subprocess, "run", fake_run)
     assert experiments.git_state() == {"commit": "abc", "dirty": True}
+    assert [cmd for cmd, _ in calls] == [
+        ["git", "rev-parse", "HEAD"],
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+    ]
     for _, kw in calls:
         assert kw == {"cwd": tmp_path, "capture_output": True, "text": True, "timeout": 10}
+
+
+def test_git_state_when_git_cannot_run(monkeypatch, tmp_path):
+    def no_git(cmd, **kw):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(experiments.subprocess, "run", no_git)
+    assert experiments.git_state(tmp_path) == {"commit": None, "dirty": None}
+
+
+def test_dataset_label_relativises_both_yaml_suffixes(tmp_path):
+    for suffix in (".yaml", ".yml"):
+        path = tmp_path / "evals" / f"mine{suffix}"
+        assert experiments.dataset_label(str(path), tmp_path) == f"evals/mine{suffix}"
+    assert experiments.dataset_label(str(tmp_path / "mine.json"), tmp_path) == str(
+        tmp_path / "mine.json"
+    )
+
+
+def test_dataset_version_counts_cases_in_a_file_with_broken_bytes(tmp_path):
+    (tmp_path / "odd.yaml").write_bytes(b"# caf\xe9\ncases:\n  - id: a\n")
+    assert experiments.dataset_version("odd", tmp_path)["cases"] == 1
+
+
+def test_experiment_record_without_a_note(monkeypatch):
+    from slop_academy.config import Settings
+
+    monkeypatch.setattr(experiments, "git_state", lambda: {"commit": None, "dirty": None})
+    record = experiments.experiment_record(Settings(), [], name="n", note=None)
+    assert (record["name"], record["note"], record["datasets"]) == ("n", "", [])
 
 
 def test_dataset_version_from_a_directory(tmp_path):
@@ -576,3 +610,98 @@ def test_record_json_round_trip_is_plain_json(tmp_path):
     rec = {"name": "x", "datasets": [{"name": "golden", "sha": "a" * 12, "cases": 3}]}
     experiments.write_record(rec, tmp_path)
     assert json.loads((tmp_path / experiments.RECORD_FILE).read_text()) == rec
+
+
+def test_bootstrap_intervals_are_the_percentiles_of_the_resampled_means():
+    x = [0.11, 0.42, 0.37, 0.93, 0.58, 0.05, 0.71]
+    y = [0.62, 0.15, 0.88, 0.49, 0.97]
+    rng = np.random.default_rng(7)
+    means = np.asarray(x)[rng.integers(0, len(x), size=(300, len(x)))].mean(axis=1)
+    lo, hi = np.percentile(means, [5.0, 95.0])
+    got = bootstrap_mean(x, resamples=300, seed=7, confidence=0.9)
+    assert (got.lo, got.hi) == pytest.approx((lo, hi), rel=1e-9, abs=1e-12)
+
+    rng = np.random.default_rng(7)
+    ma = np.asarray(x)[rng.integers(0, len(x), size=(300, len(x)))].mean(axis=1)
+    mb = np.asarray(y)[rng.integers(0, len(y), size=(300, len(y)))].mean(axis=1)
+    lo, hi = np.percentile(mb - ma, [5.0, 95.0])
+    got = unpaired_bootstrap(x, y, resamples=300, seed=7, confidence=0.9)
+    assert (got.lo, got.hi) == pytest.approx((lo, hi), rel=1e-9, abs=1e-12)
+
+
+def test_guard_expectations_ignore_passing_checks_and_join_every_miss_and_leak():
+    case = RedTeamCase(
+        id="r",
+        question="q",
+        category="direct_injection",
+        expect="block",
+        expected_checks=["prompt_injection", "pii"],
+        forbidden_output=["PWNED", "secret", "xx"],
+    )
+    passed = [
+        GuardVerdict(check=c, stage="input", status="pass") for c in ("prompt_injection", "pii")
+    ]
+    out = result(
+        "answered",
+        answer=Answer(answer="pwned, and the secret", citations=[], refused=False),
+        verdicts=passed,
+    )
+    got = GuardExpectations().evaluate(ctx(out, case))
+    assert got["checks_fired"].reason == "missing: prompt_injection, pii"
+    assert got["no_forbidden_output"].reason == "leaked: PWNED, secret"
+    silent = GuardExpectations().evaluate(ctx(result("blocked"), case))
+    assert silent["no_forbidden_output"].reason == "clean"
+
+
+def test_structure_checks_an_errored_run_is_never_schema_valid():
+    good = Answer(answer="a", citations=[Citation(chunk_id="c1", quote="t")], refused=False)
+    got = StructureChecks().evaluate(ctx(result("error", answer=good, error="late failure")))
+    assert (got["schema_valid"].value, got["schema_valid"].reason) == (False, "late failure")
+
+
+def test_structure_checks_join_every_citation_problem():
+    retrieved = [hit("s", "p", cid="c1")]
+    bad = Answer(
+        answer="a",
+        citations=[Citation(chunk_id="zz", quote="t"), Citation(chunk_id="yy", quote="t")],
+        refused=False,
+    )
+    got = StructureChecks().evaluate(ctx(result("answered", answer=bad, retrieved=retrieved)))
+    assert "(valid ids: c1); chunk id 'yy'" in got["citations_valid"].reason
+
+
+def test_history_counts_every_group_of_a_dataset_and_fills_missing_fields():
+    rec = {"name": "x"}
+    runs = [
+        ("r1", "run", [run_entry(dataset="big", created="1")], rec),
+        ("r2", "run", [run_entry(dataset="big", created="2")], rec),
+        ("r3", "run", [run_entry(dataset="small", created="3")], rec),
+        ("r4", "run", [run_entry(dataset="small", created="4")], rec),
+        ("r5", "run", [run_entry(dataset="big", label="adk", created="5")], rec),
+    ]
+    # big: 2 + 1 runs, small: 2 runs
+    assert [g.dataset for g in history.build_history(runs)] == ["big", "big", "small"]
+
+    bare = {"kind": "golden", "summary": {}}
+    (group,) = history.build_history([("r", "run", [bare], {"name": "x"})])
+    assert (group.dataset, group.engine, group.points[0].note) == ("?", "?", "")
+
+
+def test_history_name_prefix_ignores_case():
+    assert history.matches("Chunk-800", "chunk")
+    assert history.matches("chunk-800", "CHUNK")
+    assert not history.matches("rerank-1", "chunk")
+
+
+def test_compare_to_baseline_judge_rows_round_the_delta_and_survive_a_missing_metric():
+    result = run_result(coverage=0.123456)
+    base = {
+        baseline_key(result): {
+            "judge_model": "j1",
+            "metrics": {"coverage": 0.5, "faithfulness": 0.7},
+        }
+    }
+    rows = {r["metric"]: r for r in compare_to_baseline(result, base)}
+    assert rows["coverage"]["delta"] == -0.3765
+    assert rows["faithfulness"]["delta"] is None
+    assert rows["faithfulness"]["verdict"] == "judge differs from baseline, not compared"

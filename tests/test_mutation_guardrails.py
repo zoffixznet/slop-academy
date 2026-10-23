@@ -200,6 +200,7 @@ def test_check_citations_verdicts():
     )
     _, v = checks.check_citations(answer(("x", "q"), ("y", "q")), [rc()])
     assert v.status == "block" and v.reason.count("; ") == 1
+    assert "(valid ids: c1); chunk id 'y'" in v.reason
     cleaned, v = checks.check_citations(answer(("c1", "made up")), [rc()])
     assert v == verdict(
         "citations", "output", "warn", "removed 1 quote(s) not found verbatim in the cited chunk"

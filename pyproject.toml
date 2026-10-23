@@ -158,4 +158,5 @@ pytest_add_cli_args_test_selection = [
     "tests/test_mutation_core.py",
     "tests/test_question_bank.py",
     "tests/test_mutation_bank.py",
+    "tests/test_mutation_policy.py",
 ]
