@@ -157,3 +157,7 @@ in the framework or in the engine.
    to be fair, and what does summarizing do to `citations_valid` even when `coverage` holds?
 3. Which of the three engines resends every chunk retrieved so far on each tool call, and
    what is the cheapest change that fixes it before any summarization?
+
+---
+
+Solution notes: [solutions/35-context-engineering.md](solutions/35-context-engineering.md). Open them only after attempting the lab.
