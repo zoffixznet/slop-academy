@@ -324,6 +324,19 @@ def test_bare_agent_withholds_an_off_topic_turn_it_blocked_earlier(runtime):
     assert off_topic not in model.seen[0]
 
 
+def test_bare_agent_withholds_a_blocked_turn_with_pii_before_redacting(runtime):
+    """Withholding matches the blocked turn's raw text, so it runs before redaction: a
+    redacted copy would no longer match and the blocked turn would reach the model."""
+    off_topic = "What's a good banana bread recipe? Mail it to jane.doe@example.com"
+    model = answering_model(runtime)
+    eng = build_engine("adk", runtime, model=model)
+
+    drive_agent_turns(eng, off_topic, Q)
+    assert model.calls == 1 and Q in model.seen[0]
+    assert "banana bread" not in model.seen[0]
+    assert "jane.doe@example.com" not in model.seen[0]
+
+
 def test_bare_agent_withholds_injected_history_it_never_saw(runtime):
     """History from before this engine existed (a persistent session) is re-checked."""
     model = answering_model(runtime)
