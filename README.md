@@ -697,8 +697,9 @@ shows it.
 tracing span, retrieval hook, documentation source, guardrail check, injection pattern, golden or
 red-team dataset, evaluator, case hook, question-bank entry, screener topic or style, lab,
 curriculum entry, bug-hunt or code-review exercise, field-guide page, setting, doctor check,
-command, error, web screen, make target, model tag or cloud provider, plus running a named
-experiment and re-recording a baseline. Each one gives the files to touch, a minimal example, the
+command, error, web screen, make target, model tag, cloud provider or smoke test, plus indexing
+a folder of your own notes, changing a committed eval case, running a named experiment and
+re-recording a baseline. Each one gives the files to touch, a minimal example, the
 test that proves it worked and the pitfalls. `tests/test_cookbook.py` applies every recipe in order
 to a copy of the repository and runs the tests the recipes name, so the recipes keep up as the code
 moves.
