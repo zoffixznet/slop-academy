@@ -103,3 +103,98 @@ def test_relative_links_resolve(page: Path):
         if not (page.parent / target).exists()
     ]
     assert not broken, f"{page.name}: {broken}"
+
+
+def quoted_numbers() -> list[tuple[str, str]]:
+    """(page, phrase) pairs: each phrase is built from the value the code holds now, so a
+    changed constant, default, pin or template interval fails here instead of going stale."""
+    import inspect
+    from importlib.metadata import version
+
+    from slop_academy import tracing
+    from slop_academy.errors import VramBudgetExceeded
+    from slop_academy.vram import COMPUTE_OVERHEAD_MB, KV_BYTES
+    from slop_academy.web.jobs import JobManager
+
+    defaults = {name: f.default for name, f in Settings.model_fields.items()}
+    words = {5: "five", 10: "ten"}
+    src = lambda rel: (ROOT / rel).read_text(encoding="utf-8")  # noqa: E731
+    vram_src = src("src/slop_academy/vram.py")
+    encoder_mb = re.search(r"COMPUTE_OVERHEAD_MB if arch not in ENCODER_ARCHS else (\d+)", vram_src)
+    offload = re.search(r"loaded_total_mb \* ([0-9.]+)", vram_src)
+    ctx = lambda tag: re.search(r"num_ctx (\d+)", src(f"ollama/{tag}.Modelfile")).group(1)  # noqa: E731
+    tracing_src = src("src/slop_academy/tracing.py")
+    exporter_timeout = re.search(r"OTLPSpanExporter\(.*timeout=(\d+)", tracing_src).group(1)
+    lookup_timeout = re.search(r'/v1/projects", timeout=(\d+)', tracing_src).group(1)
+    flush_ms = re.search(r"force_flush\(timeout_millis=(\d+)\)", tracing_src).group(1)
+    phoenix_image = re.search(r"^PHOENIX_IMAGE\s*\?=\s*(\S+)", src("Makefile"), re.M).group(1)
+    keepalive = float(
+        re.search(r"job\.events_after, seq, ([0-9.]+)\)", src("src/slop_academy/web/app.py")).group(
+            1
+        )
+    )
+    jobs_src = src("src/slop_academy/web/jobs.py")
+    cut = re.search(r"len\(value\) > (\d+)", jobs_src).group(1)
+    items = int(re.search(r"for v in value\[:(\d+)\]", jobs_src).group(1))
+    templates = " ".join(
+        p.read_text(encoding="utf-8")
+        for p in (ROOT / "src/slop_academy/web/templates").glob("*.html")
+    )
+
+    def poll(name: str) -> str:
+        return re.search(rf'hx-get="/partials/{name}"[^>]*every (\d+)s', templates).group(1)
+
+    keep = inspect.signature(JobManager).parameters["keep"].default
+    return [
+        ("vram-budget", f"`COMPUTE_OVERHEAD_MB`, {COMPUTE_OVERHEAD_MB},"),
+        ("vram-budget", f"gives them a {encoder_mb.group(1)} MB allowance"),
+        (
+            "vram-budget",
+            f"(`f16` = {KV_BYTES['f16']:g} bytes, `q8_0` = {KV_BYTES['q8_0']:g}, `q4_0` = {KV_BYTES['q4_0']:g})",
+        ),
+        ("vram-budget", f"`Settings.vram_budget_mb` (default {defaults['vram_budget_mb']})"),
+        ("vram-budget", f"`PARAMETER num_ctx {ctx('slop-qwen3-4b-instruct')}` for chat"),
+        (
+            "vram-budget",
+            f"`PARAMETER num_ctx {ctx('slop-nomic-embed-text')}` for the embedding and guard models",
+        ),
+        ("vram-budget", f"exits with code {VramBudgetExceeded.exit_code}"),
+        (
+            "vram-budget",
+            f"`size_vram` is under {round(float(offload.group(1)) * 100)}% of its `size`",
+        ),
+        (
+            "vram-budget",
+            f'`Settings.ollama_keep_alive`, default `"{defaults["ollama_keep_alive"]}"`',
+        ),
+        ("tracing", f"`OTLPSpanExporter` (HTTP, {exporter_timeout} second timeout)"),
+        ("tracing", f"`GET /v1/projects` ({lookup_timeout} second timeout)"),
+        ("tracing", f"`LOOKUP_RETRY_S` ({tracing.LOOKUP_RETRY_S:g} s)"),
+        ("tracing", f"`force_flush(timeout_millis={flush_ms})`"),
+        ("tracing", f"default `{tracing.DEFAULT_PHOENIX_URL}`"),
+        ("tracing", f"`{phoenix_image}`"),
+        (
+            "tracing",
+            f"pinned at {version('opentelemetry-sdk')} and the ADK instrumentor at "
+            f"{version('openinference-instrumentation-google-adk')}",
+        ),
+        ("serving-layer", f"every {poll('status')} seconds from `/partials/status`"),
+        ("serving-layer", f"every {poll('vram')} seconds from `/partials/vram`"),
+        (
+            "serving-layer",
+            f"(`SLOP_WEB_JOB_TIMEOUT_S`, {defaults['web_job_timeout_s']:.0f} seconds by default)",
+        ),
+        ("serving-layer", f"keeps the last {keep} finished jobs"),
+        ("serving-layer", f"cut at {cut} characters and lists at {words[items]} items"),
+        ("serving-layer", f"a comment line every {words[int(keepalive)]} seconds as a keep-alive"),
+        ("serving-layer", f"`http://{defaults['web_host']}:{defaults['web_port']}`"),
+    ]
+
+
+def test_quoted_numbers_match_the_code():
+    stale = []
+    for page, phrase in quoted_numbers():
+        body = re.sub(r"\s+", " ", text(GUIDE / f"{page}.md"))
+        if phrase not in body:
+            stale.append(f"{page}: {phrase}")
+    assert not stale, "pages quote values the code no longer has:\n" + "\n".join(stale)

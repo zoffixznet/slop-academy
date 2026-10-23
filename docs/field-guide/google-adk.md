@@ -316,9 +316,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
   functions become nodes in an explicit graph with routing, retries, and human-in-the-loop
   support, alongside the existing `Agent`/callback model from 1.x.
 - **How do you run a local model through ADK?** Through the LiteLLM connector
-  (`google.adk.models.lite_llm.LiteLlm`), with the `ollama_chat/<model>` prefix pointed at
-  `OLLAMA_API_BASE`, since that's the prefix that routes tool calls and context correctly
-  against Ollama.
+  (`google.adk.models.lite_llm.LiteLlm`), with the `ollama_chat/<model>` prefix and `api_base`
+  set to the Ollama base URL (`SLOP_OLLAMA_BASE_URL`), since that's the prefix that routes tool
+  calls and context correctly against Ollama.
 - **How do ADK's callbacks compare to LangChain middleware or LangGraph nodes?** All three
   are native hook points for cross-cutting behavior (guardrails, usage tracking) at fixed
   points in a model/tool call cycle; ADK's are named callbacks on the `Agent`

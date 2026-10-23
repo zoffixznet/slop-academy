@@ -119,3 +119,86 @@ def test_every_lab_and_exercise_mentioned_exists():
             if not list(folder.glob(f"{number}-*.md")):
                 missing.append(f"{page.name}: {'review ' if review else ''}exercise {number}")
     assert not missing, "\n".join(missing)
+
+
+def quoted_numbers() -> list[tuple[str, str]]:
+    """(page, phrase) pairs: each phrase is built from the value the code, the installed
+    packages or the Makefile hold now, so a changed limit, default or pin fails here."""
+    from importlib.metadata import version
+
+    from google.adk.agents.run_config import RunConfig
+    from pydantic_ai.usage import UsageLimits
+
+    from slop_academy.engines import pydantic_ai as pai
+    from slop_academy.engines.adk import engine as adk_engine
+    from slop_academy.errors import EvalError, LLMError
+    from slop_academy.evals.judge import JudgeVerdict
+    from slop_academy.evals.report import PATH_ROWS, PER_CASE_SCORE_DELTA, REGRESSION_TOLERANCE
+
+    defaults = {name: f.default for name, f in Settings.model_fields.items()}
+    src = lambda rel: (ROOT / rel).read_text(encoding="utf-8")  # noqa: E731
+    checks_src = src("src/slop_academy/guardrails/checks.py")
+    block_at = re.search(r"scan\.score >= (\d+)", checks_src).group(1)
+    warn_at = re.search(r"scan\.score == (\d+)", checks_src).group(1)
+    canary = re.search(r"secrets\.token_hex\((\d+)\)", src("src/slop_academy/guardrails/policy.py"))
+    guard_modelfile = src("ollama/slop-llama-guard3.Modelfile")
+    guard_size = re.search(r"^FROM \S+:(\d+)b", guard_modelfile, re.M).group(1)
+    guard_ctx = re.search(r"num_ctx (\d+)", guard_modelfile).group(1)
+    sample = re.search(r"^BASELINE_SAMPLE\s*\?=\s*(\d+)", src("Makefile"), re.M).group(1)
+    bounds = JudgeVerdict.model_fields["faithfulness"].metadata
+    lo = next(m.ge for m in bounds if hasattr(m, "ge"))
+    hi = next(m.le for m in bounds if hasattr(m, "le"))
+    limits = UsageLimits()
+    assert limits.tool_calls_limit is None, "re-read the PydanticAI default the page states"
+    return [
+        (
+            "pydantic-ai",
+            f"`UsageLimits(request_limit={pai._REQUEST_LIMIT}, tool_calls_limit={pai._TOOL_CALLS_LIMIT})`",
+        ),
+        (
+            "pydantic-ai",
+            f"PydanticAI's own default is `request_limit={limits.request_limit}` with no tool-call limit",
+        ),
+        ("pydantic-ai", f"(PydanticAI {version('pydantic-ai-slim')},"),
+        ("pydantic-ai", f"the {pai._REQUEST_LIMIT}-request, {pai._TOOL_CALLS_LIMIT}-search budget"),
+        (
+            "google-adk",
+            f"`RunConfig(max_llm_calls={adk_engine._REQUEST_LIMIT})` is the same budget",
+        ),
+        ("google-adk", f"ADK's own default is {RunConfig().max_llm_calls} model calls per run"),
+        ("google-adk", f"ADK {version('google-adk')} rejects two routes"),
+        ("google-adk", f"`litellm=={version('litellm')}` pin"),
+        ("evals", f"`REGRESSION_TOLERANCE` of {REGRESSION_TOLERANCE:.2f}"),
+        ("evals", f"(default {defaults['bootstrap_resamples']}, `SLOP_BOOTSTRAP_RESAMPLES`)"),
+        (
+            "evals",
+            f"(`bootstrap_seed`, default {defaults['bootstrap_seed']}, `SLOP_BOOTSTRAP_SEED`)",
+        ),
+        ("evals", f"`BASELINE_SAMPLE` ({sample})"),
+        ("evals", f'"Score changes of {PER_CASE_SCORE_DELTA:.2f} or more" (`PER_CASE_SCORE_DELTA`'),
+        ("evals", f"the first {PATH_ROWS} in the markdown"),
+        ("evals", f"line per metric and exits {EvalError.exit_code}."),
+        (
+            "evals",
+            f"and exit code {LLMError.exit_code}, since that means the judge itself is broken",
+        ),
+        ("evals", f"scores **faithfulness** ({lo}-{hi},"),
+        (
+            "guardrails-and-safety",
+            f"A total weight of {block_at} or more blocks; exactly {warn_at} warns.",
+        ),
+        ("guardrails-and-safety", f"(`secrets.token_hex({canary.group(1)})`"),
+        ("guardrails-and-safety", f"a {guard_size}B model with `num_ctx {guard_ctx}`"),
+        ("guardrails-and-safety", f"`SLOP_MIN_DENSE_SCORE`, default {defaults['min_dense_score']}"),
+        ("guardrails-and-safety", f"`SLOP_GUARD_MODEL` (default `{defaults['guard_model']}`"),
+        ("guardrails-and-safety", f"pins `litellm=={version('litellm')}` exactly"),
+    ]
+
+
+def test_quoted_numbers_match_the_code():
+    stale = []
+    for page, phrase in quoted_numbers():
+        body = re.sub(r"\s+", " ", text(GUIDE / f"{page}.md"))
+        if phrase not in body:
+            stale.append(f"{page}: {phrase}")
+    assert not stale, "pages quote values the code no longer has:\n" + "\n".join(stale)

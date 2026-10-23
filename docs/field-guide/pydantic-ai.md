@@ -151,7 +151,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   calls that ended in `ModelRetry`, so a run whose every search was rejected reports zero tool
   calls. `src/slop_academy/engines/pydantic_ai.py:_build_agent.search_docs` increments
   `run.usage.tool_calls` on every attempt and records rejected ones in `tool_log` with the
-  reason; the evaluator lab 26 asks for should score from that log, not from the framework's count.
+  reason; the evaluator that lab 26 asks for should score from that log, not from the framework's count.
 - **Letting the SDK retry underneath.** The provider's OpenAI client retried timeouts,
   connection errors and 5xx twice by default, so one hung call took three times
   `SLOP_LLM_TIMEOUT_S` while the docs said nothing retried at the transport level.

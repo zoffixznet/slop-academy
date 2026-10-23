@@ -1,8 +1,8 @@
 # The serving layer: a web app over the same engines
 
 `slop serve` runs a small FastAPI app (`src/slop_academy/web/`) with the screens listed in
-`NAV` in `src/slop_academy/web/app.py`: Study, Compare, Screener, Progress, Curriculum, Evals
-and System. It adds no new AI logic. The CLI and the web app are both thin layers over
+`NAV` in `src/slop_academy/web/app.py`: Study, Compare, Screener, Progress, Curriculum, Evals,
+Experiments and System. It adds no new AI logic. The CLI and the web app are both thin layers over
 `src/slop_academy/services.py` and the modules behind it, so an answer, a comparison or a
 screener grade is computed by the same code whichever front end asked.
 
@@ -226,8 +226,9 @@ Each of these happened here or is the subject of a review exercise built from a 
 - **A job that ends `timeout`** gave up after `SLOP_WEB_JOB_TIMEOUT_S`; a job that ends
   `failed` with "the model did not answer within ..." hit the per-call `SLOP_LLM_TIMEOUT_S`.
   The first bounds a whole comparison or screener step, the second one model call.
-- **"vector store locked"** from the CLI while the server is up means a job is running;
-  wait for it or use a Qdrant server (`make qdrant-up`). From the System screen the same
+- **"the vector store at ... is in use by another slop process"** (`StoreLocked`, exit
+  code 4) from the CLI while the server is up means a job is running; wait for it or use a
+  Qdrant server (`make qdrant-up`). From the System screen the same
   moment reads "in use by the running job".
 - **Tests.** `tests/test_web.py` drives the pages and the API with a scripted engine over
   Starlette's `TestClient` (progress events, citations, cancel, timeout, resume from a

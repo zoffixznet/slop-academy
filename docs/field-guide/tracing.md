@@ -139,11 +139,12 @@ panel (`_answer.html`) shows its first 16 hex characters and an "Open in Phoenix
 
 That link comes from `src/slop_academy/tracing.py:phoenix_trace_url`. Phoenix addresses a
 trace by its own project id, not the project name, so the function looks the id up with
-`GET /v1/projects` (3 second timeout) and falls back to the projects list when the lookup
+`GET /v1/projects` (1 second timeout) and falls back to the projects list when the lookup
 fails. A found id is cached in `_project_ids` (cleared by `forget_project_ids()`); a failed
 lookup is not, because Phoenix only creates the project when the first batch of spans
-arrives. It returns `None` unless `tracing` is `phoenix`: an OTLP collector has no URL
-scheme the app could guess.
+arrives, but it is remembered for `LOOKUP_RETRY_S` (30 s) so a Phoenix that is down costs
+one blocking request per half minute, not one per rendered link. It returns `None` unless
+`tracing` is `phoenix`: an OTLP collector has no URL scheme the app could guess.
 
 ### What a trace looks like
 
@@ -158,7 +159,7 @@ engine.answer                      engine=adk status=answered llm_calls=... flag
     agent_run [slop_study_agent]
       call_llm
         acompletion                model=ollama_chat/slop-qwen3-4b-instruct, request parameters
-    guard.output                   citations=2 blocked=false verdicts=[canary:pass, citations:pass, support:pass, pii:pass]
+    guard.output                   citations=2 blocked=false verdicts=[prompt_leak:pass, citations:pass, grounding:pass, pii:pass]
 ```
 
 If the agent decides to search again, an `execute_tool` span appears under `agent_run` with
@@ -172,8 +173,8 @@ whichever runnable or node called them. A blocked question is the shortest trace
 `engine.answer` with `status=blocked`, one `guard.input` with `blocked=true`, and no
 retrieval or LLM span at all (`tests/test_tracing.py:test_blocked_input_is_visible_on_the_spans`).
 `scripts/capture_trace.py` prints exactly this tree for any question or screener turn
-without a collector, with durations and the attributes worth reading, and `--json` dumps
-every span with every attribute; the [walkthroughs](walkthroughs/README.md) were written from
+without a collector, with durations and the attributes worth reading, and `--json <file>`
+writes every span with every attribute; the [walkthroughs](walkthroughs/README.md) were written from
 such captures.
 
 ## How to read a trace
@@ -216,7 +217,7 @@ Start at `engine.answer`:
 1. `status` and `flagged`. `flagged` empty and `status=answered` but the answer is wrong
    points at retrieval or generation, not the guards. `output/citations:warn` means a quote
    the output guard could not find in the cited chunk and blanked. `output/citations:block`
-   is an unknown chunk id, `output/support:block` is retrieval that scored under
+   is an unknown chunk id, `output/grounding:block` is retrieval that scored under
    `min_dense_score`; both became a refusal. `input/topic_scope:block` on a legitimate
    question is the topic guard's false positive, the eval's `not_blocked` failure.
 2. `retrieval.chunk_ids` against the citations. The ids the answer cites are on the eval row
@@ -358,7 +359,7 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   is silent by design, so the exporter's dropped batches never show in the app's output.
 - **The tree is wrong, or you want it without Phoenix.** `uv run python
   scripts/capture_trace.py chain "<question>"` runs the real engine with an in-memory
-  exporter and prints the span tree; `--json` writes every attribute, prompts included. The
+  exporter and prints the span tree; `--json <file>` writes every attribute, prompts included. The
   same mechanism is what `tests/test_tracing.py` uses:
   `configure_tracing(settings, exporter=InMemorySpanExporter())`, `mode()` returns `memory`,
   and `test_every_engine_emits_app_and_framework_spans` asserts the shape for each engine.
