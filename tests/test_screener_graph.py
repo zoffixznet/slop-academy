@@ -90,3 +90,28 @@ def test_a_run_reports_interrupts_apart_from_the_state(runtime):
         )
     assert [i.value["kind"] for i in out.interrupts] == ["question"]
     assert out.value["session_id"] == sid and "__interrupt__" not in out.value
+
+
+def _plain(value) -> bool:
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _plain(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(_plain(v) for v in value)
+    return value is None or isinstance(value, str | int | float | bool)
+
+
+def test_the_checkpoint_holds_only_plain_data(runtime):
+    """Nodes store chunks, questions and grades as `model_dump()` dicts. A class instance in
+    the state would load back only with a warning under LangGraph's default checkpoint
+    serialiser, and as a bare dict (breaking attribute access) under its strict mode."""
+    with ScreenerSession(runtime, model=DocGroundedChat()) as session:
+        sid = session.start(2)
+        session.pending(sid)
+        session.answer(sid, "first answer")
+        snapshots = list(session.graph.get_state_history(session_config(sid)))
+    assert snapshots
+    for snap in snapshots:
+        bad = {k for k, v in snap.values.items() if not _plain(v)}
+        assert not bad, f"non-plain values in the checkpoint after {snap.next}: {bad}"
+        for interrupt in snap.interrupts:
+            assert _plain(interrupt.value)
