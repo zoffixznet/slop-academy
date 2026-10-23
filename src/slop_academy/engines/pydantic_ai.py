@@ -42,6 +42,7 @@ from pydantic_ai import (
     UnexpectedModelBehavior,
     UsageLimitExceeded,
     UsageLimits,
+    capture_run_messages,
 )
 from pydantic_ai.messages import ModelMessage, ModelResponse
 
@@ -60,6 +61,9 @@ if TYPE_CHECKING:
 # a model stuck looping on tool calls fails fast with a structured error instead of hanging.
 _REQUEST_LIMIT = 12
 _TOOL_CALLS_LIMIT = 6
+# How many rejected search queries (a ModelRetry from search_docs) the model may correct before
+# the run gives up on the tool and answer() falls back to searching the question itself.
+_SEARCH_RETRIES = 1
 
 
 # The shared system prompt talks about "the excerpts you are given"; here the excerpts only
@@ -90,6 +94,15 @@ def _note_prompts(run: RunState, messages: list[ModelMessage]) -> None:
             run.usage.note_prompt(m.usage.input_tokens)
 
 
+def _record_usage(run: RunState, usage: RunUsage, messages: list[ModelMessage]) -> None:
+    """Add one agent run's usage to the engine's counts, failed runs included: the caller
+    passes the `RunUsage` it handed to the run and the list `capture_run_messages()` filled,
+    and both keep what the run got through before an exception ended it."""
+    run.usage.llm_calls += usage.requests
+    run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
+    _note_prompts(run, messages)
+
+
 def _build_agent(
     model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
 ) -> Agent[Deps, Answer | str]:
@@ -102,7 +115,9 @@ def _build_agent(
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
         output_type=output_type or [ToolOutput(Answer), str],
         instructions=system_prompt(guardrails) + SEARCH_FIRST,
-        retries={"output": output_retries},
+        retries={"tools": _SEARCH_RETRIES, "output": output_retries},
+        # Named so its spans (`invoke_agent search_agent`) are told apart from the structurer's.
+        name="search_agent",
     )
 
     @agent.tool
@@ -184,6 +199,7 @@ class PydanticAIEngine(Engine):
             output_type=self.structurer_output_type(),
             instructions=system_prompt(self.rt.guardrails),
             retries={"output": 1},
+            name="structurer",
         )
 
     def output_type(self) -> Any:
@@ -200,7 +216,12 @@ class PydanticAIEngine(Engine):
 
     def _structure(self, run: RunState, draft: str) -> EngineResult:
         """Turn a prose draft into an Answer grounded in the retrieved chunks, with the same
-        bounded citation retry as the main agent."""
+        bounded citation retry as the main agent.
+
+        The retry is a loop of fresh runs rather than an output validator on the structurer:
+        each attempt sends the excerpts, the draft and the problems once, instead of growing a
+        conversation with every rejected answer in it, which keeps the prompt size flat on a
+        small context window. Failed attempts still count towards the usage."""
         problems: list[str] = []
         answer: Answer | None = None
         for attempt in range(self.settings.output_retries + 1):
@@ -208,20 +229,20 @@ class PydanticAIEngine(Engine):
             if attempt:
                 run.usage.retries += 1
             feedback = f"\n\n{retry_feedback(problems)}" if problems else ""
-            try:
-                out = self.structurer.run_sync(
-                    f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
-                    f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
-                    f"the documents above that support it.{feedback}"
-                )
-            except UnexpectedModelBehavior as exc:
-                problems = [str(exc)]
-                continue
-            run.usage.llm_calls += out.usage.requests
-            run.usage.add_tokens(
-                out.usage.input_tokens, out.usage.output_tokens, calls=out.usage.requests
-            )
-            _note_prompts(run, out.all_messages())
+            usage = RunUsage()
+            with capture_run_messages() as messages:
+                try:
+                    out = self.structurer.run_sync(
+                        f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
+                        f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
+                        f"the documents above that support it.{feedback}",
+                        usage=usage,
+                    )
+                except UnexpectedModelBehavior as exc:
+                    problems = [str(exc)]
+                    continue
+                finally:
+                    _record_usage(run, usage, messages)
             answer = out.output
             problems = citation_problems(answer, run.retrieved)
             if not problems:
@@ -243,19 +264,19 @@ class PydanticAIEngine(Engine):
         usage = RunUsage()
         limits = UsageLimits(request_limit=_REQUEST_LIMIT, tool_calls_limit=_TOOL_CALLS_LIMIT)
 
-        with translate_errors(self.settings):
+        # `usage` and `messages` are filled in as the run goes, so a run that ends in an
+        # exception still reports the calls and prompt sizes it used up.
+        with translate_errors(self.settings), capture_run_messages() as messages:
             run.step("agent_run")
             try:
                 result = self.agent.run_sync(
                     run.clean_question, deps=deps, usage=usage, usage_limits=limits
                 )
             except UsageLimitExceeded as exc:
-                run.usage.llm_calls = usage.requests
-                run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
+                _record_usage(run, usage, messages)
                 return run.failed(f"usage limit exceeded: {exc}")
             except UnexpectedModelBehavior as exc:
-                run.usage.llm_calls = usage.requests
-                run.usage.add_tokens(usage.input_tokens, usage.output_tokens, calls=usage.requests)
+                _record_usage(run, usage, messages)
                 if deps.last_valid is not None:
                     # Schema-valid but the model never fixed it (or never searched): let the
                     # output guard have the final say, same as every other engine.
@@ -269,11 +290,7 @@ class PydanticAIEngine(Engine):
                     return self._structure(run, "(no draft: answer from the excerpts)")
                 return run.schema_failure([str(exc)])
 
-        run.usage.llm_calls = result.usage.requests
-        run.usage.add_tokens(
-            result.usage.input_tokens, result.usage.output_tokens, calls=result.usage.requests
-        )
-        _note_prompts(run, result.all_messages())
+        _record_usage(run, usage, messages)
         if isinstance(result.output, str):
             with translate_errors(self.settings):
                 return self._structure(run, result.output)

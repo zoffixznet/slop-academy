@@ -212,7 +212,7 @@ def test_pydantic_ai_spans_are_converted_before_they_are_exported(runtime):
     finally:
         tracing.shutdown_tracing()
     kinds = {name: attrs.get("openinference.span.kind") for name, attrs in exp.snapshots.items()}
-    assert kinds["invoke_agent agent"] == "AGENT"
+    assert kinds["invoke_agent search_agent"] == "AGENT"
     assert kinds["execute_tool search_docs"] == "TOOL"
 
 
