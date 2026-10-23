@@ -1480,7 +1480,8 @@ checks that every line reference in the solution points at a changed line of the
 
 - `problems` is 2 or 3 and must equal the number of problem sections in the solution note.
   `Kind:` is one of a fixed set (silent behaviour change, missing test, security, performance,
-  wrong error mapping), and the whole set of exercises has to cover every kind.
+  wrong error mapping, docs claim the code does not keep), and the whole set of exercises has
+  to cover every kind.
 - The diff is against the current code; when that code moves, regenerate the diff.
 - Plant problems a careful reader can find from the diff and the code around it, not ones
   that need the author's intent.
