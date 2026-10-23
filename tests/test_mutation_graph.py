@@ -66,8 +66,10 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
             {**grade, "score": 5, "follow_up": "And why?"},
         ]
     )
+    # no code-reading: its fallback to another style would make the logged style vary
+    opts = session_options(styles=["technical", "design", "debugging"])
     with ScreenerSession(runtime, model=chat) as session:
-        sid = session.start(2)
+        sid = session.start(2, opts)
         first = session.pending(sid)
         second = session.answer(sid, "first answer")
         follow = session.answer(sid, "second answer")
@@ -94,7 +96,11 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
     # The question writer is asked with a fixed instruction after the system prompt.
     assert chat.seen[0][1].content == "Write the question and rubric now."
 
-    hits = len(state["retrieved"])
+    events = _events(caplog)
+    # how many chunks each retrieval kept depends on the topic drawn; the last one is in state
+    hits = [e.pop("hits") for e in events if e["event"] == "screener.retrieve"]
+    assert len(hits) == 2 and all(h > 0 for h in hits)
+    assert hits[-1] == len(state["retrieved"])
     expected = []
     for n, (p, score) in enumerate(((first, 3), (second, 5)), start=1):
         expected += [
@@ -108,7 +114,6 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
                 "event": "screener.retrieve",
                 "topic": p.topic,
                 "style": p.style,
-                "hits": hits,
                 "verdict": "pass",
             },
             {"event": "screener.generate_question", "topic": p.topic, "llm_calls": 1},
@@ -125,7 +130,7 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
             expected.append({"event": "screener.follow_up", "topic": p.topic})
         expected.append({"event": "screener.record", "topic": p.topic, "score": score, "asked": n})
     expected.append({"event": "screener.summary", "session_id": sid, "questions": 2})
-    assert _events(caplog) == expected
+    assert events == expected
 
 
 def test_a_bank_session_logs_the_question_it_picked_and_makes_no_writing_call(
