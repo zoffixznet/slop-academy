@@ -38,7 +38,8 @@ _FENCED = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n`]*\n(.*?)\n {0,3}\1[`~]*[ \t]*$"
 def inline_code(text: str | None) -> Markup:
     """Escape model-written text (fences tidied first) and render its fenced blocks as <pre>
     and its `backtick` spans as <code>."""
-    escaped = str(escape(tidy_fences(text or "")))
+    # NUL delimits the stashed-block placeholders below, so none may come from the text.
+    escaped = str(escape(tidy_fences(text or ""))).replace("\x00", "")
     blocks: list[str] = []
 
     def stash(m: re.Match) -> str:

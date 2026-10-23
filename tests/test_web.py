@@ -359,3 +359,13 @@ def test_system_page_reports_ollama_down(client):
     assert res.status_code == 200 and "ollama reachable" in res.text
     vram = client.get("/partials/vram").text
     assert "ollama serve" in vram
+
+
+def test_inline_code_ignores_nul_bytes_in_model_text():
+    """The fenced-block placeholders are NUL-delimited; text that carries its own NUL bytes
+    must not be read as one (it used to raise IndexError and fail the whole page)."""
+    from slop_academy.web.render import inline_code
+
+    assert "hello 0 world" in str(inline_code("hello \x000\x00 world"))
+    out = str(inline_code("```py\nx<y\n```\nthen \x005\x00"))
+    assert "<pre" in out and "x&lt;y" in out and "then 5" in out
