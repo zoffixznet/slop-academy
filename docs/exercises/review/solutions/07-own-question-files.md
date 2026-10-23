@@ -48,10 +48,11 @@ The existing test for an edited bank passes because it edits a single file.
 
 It gets worse with the new feature. Session creation validates the options with a fresh
 `load_bank` (`session_options` in `screener/session.py`), but questions are picked from
-`cached_bank` (`pick_from_bank` in `screener/graph.py`). Add a file with questions on a topic
-the shipped bank lacks while the server is running, start a bank session on that topic, and the
-session is created (the fresh load sees the topic) and then fails on its first question with
-"no question in the bank matches this session's topics and styles" (the cached bank does not).
+`cached_bank` (`pick_from_bank` in `screener/graph.py`). Add a question file while the server
+is running and start a bank session: the fresh load sees the new questions when the session
+is created, but every question is drawn from the stale cache, so none of the new ones is ever
+offered. Fix a wrong rubric point in an existing file and the old, wrong version keeps being
+asked and graded. The two loads disagree, and only a restart brings them back in line.
 
 The description calls this a performance fix, but stat-ing one file per question is
 microseconds next to a model call, and for a directory the right key is cheap too: the
