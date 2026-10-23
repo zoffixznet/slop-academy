@@ -139,24 +139,45 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         return OllamaModel(tag, provider=provider, profile=profile, settings=model_settings)
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
-    from pydantic_ai.models import infer_model
     from pydantic_ai.settings import ModelSettings
 
     try:
-        model = infer_model(f"{spec.provider}:{spec.name}")  # pydantic-ai 2.x calls Gemini "google"
+        model_class = _cloud_model_class(spec.provider)
+        from pydantic_ai import providers
+
+        provider = providers.infer_provider(spec.provider)  # 2.x calls Gemini "google"
     except ImportError as exc:
         raise ProviderUnavailable(
             f"{spec} needs pydantic-ai-slim[{spec.provider}] installed"
         ) from exc
     except (ValueError, UserError) as exc:
         raise ConfigError(f"cannot build {spec}: {exc}") from exc
-    # The same temperature and timeout every other path sends. infer_model takes no settings,
-    # and they are the model's defaults, so the engine and the judge both pick them up.
-    model._settings = {
-        **(model.settings or {}),
-        **ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
-    }
-    return model
+    # The same temperature and timeout every other path sends, as the model's default settings
+    # (the constructor's `settings`), so the engine and the judge both pick them up.
+    return model_class(
+        spec.name,
+        provider=provider,
+        settings=ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
+    )
+
+
+def _cloud_model_class(provider: str) -> type:
+    """The PydanticAI model class for a cloud provider: the one `infer_model()` picks for
+    `provider:name`, imported here so it can be built with default settings. Importing it
+    raises ImportError when the provider's extra is not installed."""
+    if provider == "openai":
+        from pydantic_ai.models.openai import OpenAIResponsesModel
+
+        return OpenAIResponsesModel
+    if provider == "anthropic":
+        from pydantic_ai.models.anthropic import AnthropicModel
+
+        return AnthropicModel
+    if provider == "google":
+        from pydantic_ai.models.google import GoogleModel
+
+        return GoogleModel
+    raise ValueError(f"no PydanticAI model class for provider {provider!r}")
 
 
 # --- Google ADK ---------------------------------------------------------------------

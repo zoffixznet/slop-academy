@@ -57,24 +57,22 @@ def test_missing_langchain_provider_package_names_it(monkeypatch):
 
 
 def test_missing_pydantic_ai_provider_extra_names_it(monkeypatch):
-    import pydantic_ai.models as models
+    import sys
 
-    def missing(name):
-        raise ImportError("anthropic is not installed")
-
-    monkeypatch.setattr(models, "infer_model", missing)
+    # A None entry makes the import fail the way a missing extra does.
+    monkeypatch.setitem(sys.modules, "pydantic_ai.models.anthropic", None)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-key")
     with pytest.raises(ProviderUnavailable, match=r"pydantic-ai-slim\[anthropic\]"):
         llm.pydantic_ai_model(ModelSpec("anthropic:claude-x"), Settings())
 
 
 def test_unknown_pydantic_ai_model_is_a_config_error(monkeypatch):
-    import pydantic_ai.models as models
+    import pydantic_ai.providers as providers
 
     def unknown(name):
         raise ValueError(f"unknown model {name}")
 
-    monkeypatch.setattr(models, "infer_model", unknown)
+    monkeypatch.setattr(providers, "infer_provider", unknown)
     monkeypatch.setenv("OPENAI_API_KEY", "placeholder-key")
     with pytest.raises(ConfigError, match="cannot build openai:gpt-x: unknown model"):
         llm.pydantic_ai_model(ModelSpec("openai:gpt-x"), Settings())

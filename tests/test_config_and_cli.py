@@ -299,6 +299,26 @@ def test_cloud_models_get_the_configured_temperature_and_timeout(monkeypatch):
     assert lite._additional_args["temperature"] == 0.3
 
 
+@pytest.mark.parametrize(
+    "spec", ["openai:gpt-4o-mini", "anthropic:claude-x", "google:gemini-2.5-flash"]
+)
+def test_cloud_models_are_the_class_infer_model_would_pick(monkeypatch, spec):
+    from pydantic_ai.models import infer_model
+
+    from slop_academy.llm import KEY_ENV, pydantic_ai_model
+
+    m = ModelSpec(spec)
+    monkeypatch.setenv(KEY_ENV[m.provider], "placeholder-key")
+    try:
+        expected = infer_model(spec)
+    except ImportError:
+        pytest.skip(f"pydantic-ai-slim[{m.provider}] is not installed")
+    model = pydantic_ai_model(m, Settings(temperature=0.2))
+    assert type(model) is type(expected)
+    assert model.model_name == expected.model_name
+    assert model.settings["temperature"] == 0.2
+
+
 def test_pydantic_ai_ollama_path_makes_no_transport_retries():
     from slop_academy.llm import pydantic_ai_model
 
