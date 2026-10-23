@@ -113,13 +113,14 @@ section here, newest first, and this summary becomes the history before the firs
   modes, and a glossary.
 - 42 labs, each with a reading list, the extension point it builds on, an eval command and
   checkpoint questions, ordered by a curriculum (`slop curriculum` and the Curriculum screen)
-  and an eight-week study plan with a four-week track, with reference solution notes for many
-  of them.
+  and an eight-week study plan (with a four-week track), with reference solution notes for
+  many of them. Labs 39 to 42 (embedding models, incremental indexing, conversations, span
+  citations) build on hooks in the code and the `conversations` eval dataset.
 - A first-hour walkthrough, sixteen debugging exercises (a patch, a bug report and a check),
   twelve code-review exercises with planted problems, and six system-design exercises.
 - A hand-written screener question bank grounded in the field guide and the labs, a cookbook of
-  recipes for extending the project, and a command-line reference generated from the CLI's own
-  help.
+  step-by-step recipes for extending the code, and a CLI reference ([cli.md](cli.md)) generated
+  from the CLI itself.
 
 ### Testing and quality
 
@@ -130,10 +131,11 @@ section here, newest first, and this summary becomes the history before the firs
   intervals, the VRAM estimate, experiment records, the engines and the screener graph,
   including crash-and-resume at every node.
 - Docs tests that hold every page to the code: cited paths and symbols, documented commands and
-  make targets, links and anchors, solution notes. `make coverage`, `make docs-check` and
+  make targets, links and anchors, solution notes, the CLI reference, cookbook recipes,
+  glossary pointers and verdict footnotes. `make coverage`, `make docs-check` and
   `make release-check`.
 - Mutation testing of the framework-neutral core, one module at a time under a memory cap
-  (`make mutate`).
+  (`make mutate`, [mutation-testing.md](mutation-testing.md)).
 
 ### Containers and CI
 
