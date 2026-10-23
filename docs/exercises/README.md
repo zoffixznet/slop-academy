@@ -1,6 +1,6 @@
 # Debugging exercises
 
-Eight bugs, each one a patch that breaks something real in a realistic way. You get the report
+Sixteen bugs, each one a patch that breaks something real in a realistic way. You get the report
 the way a user would write it, a way to reproduce it, and a check that fails until it is fixed.
 The work is the part in between: getting from a symptom to a cause with the tools the project
 already has (`slop search`, `--debug` logs, `--json` results and their traces, eval runs and
@@ -20,8 +20,20 @@ long enough that the next step is reading rather than thinking.
 | 06 | [slop vram says it fits; the GPU says otherwise](06-vram-kv-estimate.md) | VRAM planning | Ollama |
 | 07 | [After a re-ingest, every result lost its section](07-chunker-heading-metadata.md) | Chunking | the embedding model |
 | 08 | [pydantic-ai stopped searching on its own](08-tool-schema.md) | Tool schemas | the chat model |
+| 09 | [Two bad advanced answers sent my topic back to basic](09-screener-difficulty.md) | Screener difficulty | nothing (scripted history) |
+| 10 | [The web app keeps asking the question I fixed](10-question-bank-reload.md) | Question bank loading | nothing (offline snippet); the web app for the live symptom |
+| 11 | [Marking a lab done does nothing](11-curriculum-status.md) | Curriculum status | nothing |
+| 12 | [Two models, one zig-zag line](12-experiment-history-groups.md) | Experiment history | nothing (offline snippet); the chat model for real runs |
+| 13 | [slop explain says a file changed when it did not](13-explain-staleness.md) | Explain and the index | the chat model |
+| 14 | [Phoenix cannot find the spans where nothing happened](14-span-attributes.md) | Tracing | nothing (scripted fakes); Phoenix for the live view |
+| 15 | [The regression check failed a better run](15-regression-check.md) | Eval regression gate | the embedding model |
+| 16 | [Search results from cli.py are filed under module](16-code-chunk-line-ranges.md) | Code chunking | nothing (offline snippet); the embedding model to re-ingest |
 
-They are independent; do them in any order. 02, 03, 06 and 07 can be worked entirely offline.
+They are independent; do them in any order. 02, 03, 06, 07, 09, 10, 11, 12, 14 and 16 can be
+worked entirely offline. The first eight break the core answer path (retrieval, guards,
+citations, judging); 09 to 16 break the tools around it (the screener's levels and question
+bank, the curriculum, experiment history, `slop explain`, tracing, the regression gate and the
+code chunker), where a defect tends to look like a display glitch rather than a wrong answer.
 
 For the other side of the same skill, catching defects before they land, the
 [code-review exercises](review/README.md) give you six pull requests to review, each with a
@@ -68,9 +80,10 @@ noise.
 
 ### Keep your real data out of it
 
-Exercises 04 and 07 write state: screener sessions and a rebuilt index. Run them against a
-copy of the data dir (`data/` in the checkout unless you set `SLOP_DATA_DIR`), so your progress
-history and your index stay as they were:
+Exercises 04, 07, 15 and 16 write state: screener sessions, a rebuilt index, eval runs. Run
+them against a copy of the data dir (`data/` in the checkout unless you set `SLOP_DATA_DIR`),
+so your progress history and your index stay as they were (09 and 11 start from an empty data
+dir of their own):
 
 ```bash
 cp -r data ~/slop-hunt-data

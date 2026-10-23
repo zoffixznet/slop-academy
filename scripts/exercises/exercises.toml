@@ -52,3 +52,56 @@ title = "pydantic-ai stopped searching on its own"
 exposure = [
     "tests/test_engine_pydantic_ai.py::test_happy_path_searches_then_answers_with_valid_citation",
 ]
+
+[[exercise]]
+id = "09"
+slug = "screener-difficulty"
+title = "Two bad advanced answers sent my topic back to basic"
+exposure = [
+    "tests/test_screener_styles.py::test_answers_below_the_level_do_not_promote_and_old_answers_count_as_intermediate",
+]
+
+[[exercise]]
+id = "10"
+slug = "question-bank-reload"
+title = "The web app keeps asking the question I fixed"
+exposure = ["tests/test_question_bank.py::test_an_edited_bank_is_reread_by_a_long_running_process"]
+
+[[exercise]]
+id = "11"
+slug = "curriculum-status"
+title = "Marking a lab done does nothing"
+exposure = ["tests/test_curriculum.py::test_a_status_moves_forward_and_back"]
+
+[[exercise]]
+id = "12"
+slug = "experiment-history-groups"
+title = "Two models, one zig-zag line"
+exposure = ["tests/test_experiments.py::test_model_configs_of_one_engine_are_separate_groups"]
+
+[[exercise]]
+id = "13"
+slug = "explain-staleness"
+title = "slop explain says a file changed when it did not"
+exposure = [
+    "tests/test_explain.py::test_a_short_definition_in_an_unchanged_file_is_not_stale",
+    "tests/test_explain.py::test_a_file_with_nothing_long_enough_to_index_is_never_stale",
+]
+
+[[exercise]]
+id = "14"
+slug = "span-attributes"
+title = "Phoenix cannot find the spans where nothing happened"
+exposure = ["tests/test_tracing.py::test_every_engine_emits_app_and_framework_spans[chain]"]
+
+[[exercise]]
+id = "15"
+slug = "regression-check"
+title = "The regression check failed a better run"
+exposure = ["tests/test_evals.py::test_regression_check_never_flags_an_improvement"]
+
+[[exercise]]
+id = "16"
+slug = "code-chunk-line-ranges"
+title = "Search results from cli.py are filed under module"
+exposure = ["tests/test_corpus.py::test_python_chunks_follow_definitions_with_line_ranges"]

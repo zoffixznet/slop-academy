@@ -1,0 +1,13 @@
+diff --git a/src/slop_academy/evals/history.py b/src/slop_academy/evals/history.py
+index dfdcd58..cdd507f 100644
+--- a/src/slop_academy/evals/history.py
++++ b/src/slop_academy/evals/history.py
+@@ -162,7 +162,7 @@ def build_history(
+             k = _k(r)
+             keys = [_at_k(m, k) for m in HISTORY_METRICS[rkind]]
+             summary = r.get("summary") or {}
+-            key = (r.get("dataset") or "?", r.get("label") or "?", k)
++            key = (r.get("dataset") or "?", r.get("engine") or r.get("label") or "?", k)
+             group = groups.get(key)
+             if group is None:
+                 group = groups[key] = Group(key[0], key[1], rkind, keys, [])

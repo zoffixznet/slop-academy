@@ -1,0 +1,28 @@
+diff --git a/src/slop_academy/screener/bank.py b/src/slop_academy/screener/bank.py
+index 87c64fd..a7a84ce 100644
+--- a/src/slop_academy/screener/bank.py
++++ b/src/slop_academy/screener/bank.py
+@@ -171,7 +171,7 @@ def load_bank(path: Path | str | None = None) -> QuestionBank:
+ 
+ 
+ @lru_cache(maxsize=4)
+-def _cached(path: str, mtime: float) -> QuestionBank:
++def _cached(path: str, size: int) -> QuestionBank:
+     return load_bank(path)
+ 
+ 
+@@ -179,10 +179,12 @@ def cached_bank(path: Path | str | None = None) -> QuestionBank:
+     """load_bank, re-read only when the file changes."""
+     p = bank_path(path)
+     try:
+-        mtime = p.stat().st_mtime
++        # The size, not the mtime: a checkout, a copy into a container or a `touch` moves the
++        # mtime without changing a byte, and every one of those would re-parse the file.
++        size = p.stat().st_size
+     except FileNotFoundError as exc:
+         raise QuestionBankError(f"question bank not found: {p}") from exc
+-    return _cached(str(p), mtime)
++    return _cached(str(p), size)
+ 
+ 
+ def _describe(exc: ValidationError, raw: dict) -> str:

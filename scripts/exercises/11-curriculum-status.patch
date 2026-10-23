@@ -1,0 +1,18 @@
+diff --git a/src/slop_academy/curriculum.py b/src/slop_academy/curriculum.py
+index 4f64948..6a75454 100644
+--- a/src/slop_academy/curriculum.py
++++ b/src/slop_academy/curriculum.py
+@@ -272,10 +272,10 @@ def set_status(path: Path, lab: int, status: str) -> None:
+             if status == "not-started":
+                 conn.execute("DELETE FROM lab_status WHERE lab = ?", (lab,))
+             else:
++                # OR IGNORE: marking a lab with the status it already has is a no-op, so a
++                # double-clicked button or a repeated command never moves updated_at.
+                 conn.execute(
+-                    "INSERT INTO lab_status (lab, status, updated_at) VALUES (?, ?, ?) "
+-                    "ON CONFLICT(lab) DO UPDATE SET status = excluded.status, "
+-                    "updated_at = excluded.updated_at",
++                    "INSERT OR IGNORE INTO lab_status (lab, status, updated_at) VALUES (?, ?, ?)",
+                     (lab, status, time.time()),
+                 )
+     finally:

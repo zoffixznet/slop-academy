@@ -1,0 +1,14 @@
+diff --git a/src/slop_academy/corpus/chunk.py b/src/slop_academy/corpus/chunk.py
+index 677f1ec..0f11b1e 100644
+--- a/src/slop_academy/corpus/chunk.py
++++ b/src/slop_academy/corpus/chunk.py
+@@ -134,8 +134,7 @@ def _line_windows(
+ 
+ 
+ def _first_line(node: ast.stmt) -> int:
+-    decorators = getattr(node, "decorator_list", None) or []
+-    return min([node.lineno, *[d.lineno for d in decorators]])
++    return node.lineno
+ 
+ 
+ def _segments(

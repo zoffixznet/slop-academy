@@ -1,0 +1,13 @@
+diff --git a/src/slop_academy/tracing.py b/src/slop_academy/tracing.py
+index 0d8204d..6f7500e 100644
+--- a/src/slop_academy/tracing.py
++++ b/src/slop_academy/tracing.py
+@@ -199,7 +199,7 @@ def _tracer() -> Any:
+ def _clean(attrs: dict[str, Any]) -> dict[str, Any]:
+     out: dict[str, Any] = {}
+     for k, v in attrs.items():
+-        if v is None:
++        if not v:  # nothing to show: None, "", an empty list
+             continue
+         if isinstance(v, (str, bool, int, float)):
+             out[k] = v

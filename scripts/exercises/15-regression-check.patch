@@ -1,0 +1,13 @@
+diff --git a/src/slop_academy/evals/report.py b/src/slop_academy/evals/report.py
+index 4591e24..047697f 100644
+--- a/src/slop_academy/evals/report.py
++++ b/src/slop_academy/evals/report.py
+@@ -353,7 +353,7 @@ def compare_to_baseline(
+                 row["interval"] = delta.as_list()
+                 row["n"] = delta.n
+                 row["verdict"] = verdict(delta, label="this run")
+-                row["regressed"] = delta.hi < 0
++                row["regressed"] = not delta.contains_zero()
+             elif key in run_intervals:
+                 lo, hi = run_intervals[key]
+                 row["regressed"] = old > hi
