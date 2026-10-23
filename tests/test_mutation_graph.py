@@ -562,3 +562,39 @@ def test_each_question_draws_its_topic_from_a_seed_of_the_session_and_its_index(
             prompts.append(session.answer(sid, "an answer"))
             topics.append(expected(sid, index))
     assert [p.topic for p in prompts] == topics
+
+
+class _HalfGroundedChat(DocGroundedChat):
+    """Always writes one grounded rubric point and one that names no retrieved chunk."""
+
+    def with_structured_output(self, schema, *, method=None, include_raw=False, **kwargs):
+        inner = super().with_structured_output(
+            schema, method=method, include_raw=include_raw, **kwargs
+        )
+        if schema is not Question:
+            return inner
+
+        def add_ungrounded(out):
+            q = out["parsed"]
+            rubric = [*q.rubric, RubricPoint(point="made up", chunk_id="nope")]
+            return {**out, "parsed": q.model_copy(update={"rubric": rubric})}
+
+        return inner | add_ungrounded
+
+
+def test_ungrounded_rubric_points_are_dropped_after_the_retries(runtime):
+    chat = _HalfGroundedChat()
+    with ScreenerSession(runtime, model=chat) as session:
+        sid = session.start(1)
+        session.pending(sid)
+        question = session.graph.get_state(g.session_config(sid)).values["question"]
+    assert [p["point"] for p in question["rubric"]] == ["a key point"]
+    assert chat.calls == 1 + runtime.settings.output_retries  # retried, then kept the rest
+
+
+def test_a_rubric_never_grounded_names_the_problem(runtime):
+    with ScreenerSession(runtime, model=DocGroundedChat(bad_rubric_always=True)) as session:
+        sid = session.start(1)
+        with pytest.raises(g.ScreenerGenerationError) as exc:
+            session.pending(sid)
+    assert str(exc.value) == "model never produced a rubric grounded in the retrieved documents"
