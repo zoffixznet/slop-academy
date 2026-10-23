@@ -16,6 +16,7 @@ from .config import Settings, get_settings
 from .engines.base import REGISTRY
 from .errors import SlopError
 from .logs import setup_logging
+from .text import strip_controls
 
 
 def examples(*lines: str) -> str:
@@ -75,6 +76,13 @@ NoteOpt = Annotated[
 
 console = Console()
 err = Console(stderr=True)
+
+
+def _plain(text: object) -> str:
+    """Text from documents or a model, made safe to put inside a markup string."""
+    from rich.markup import escape
+
+    return escape(strip_controls(str(text)))
 
 
 class _State:
@@ -257,15 +265,17 @@ def search(
             f"[bold]{h.rank}.[/] [cyan]{c.id}[/] rrf={h.score:.4f} dense={dense} "
             f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'})"
         )
-        console.print(f"   [green]{c.source}[/]:{c.locator}  [dim]{c.heading}[/]")
+        console.print(
+            f"   [green]{_plain(c.source)}[/]:{_plain(c.locator)}  [dim]{_plain(c.heading)}[/]"
+        )
         if c.url:
-            console.print(f"   [dim]{c.url}[/]")
+            console.print(f"   [dim]{_plain(c.url)}[/]")
         text = (
             c.text
             if full
             else (c.text[:280].replace("\n", " ") + ("..." if len(c.text) > 280 else ""))
         )
-        console.print(f"   {text}\n", markup=False, highlight=False)
+        console.print(f"   {strip_controls(text)}\n", markup=False, highlight=False)
 
 
 # --- vram -------------------------------------------------------------------------------
@@ -340,6 +350,7 @@ def vram_preflight(s: Settings | None = None) -> None:
 
 def render_result(result, show_context: bool = False) -> None:
     from rich.panel import Panel
+    from rich.text import Text
 
     from .text import tidy_fences
 
@@ -348,8 +359,14 @@ def render_result(result, show_context: bool = False) -> None:
         result.status
     ]
     body = tidy_fences(result.answer.answer) if result.answer else (result.error or "")
+    # Text, not a markup string: the answer is model output, and "[link=...]" or a stray "[/]"
+    # in it must print as written.
     console.print(
-        Panel(body, title=f"[{color}]{result.status}[/] via {result.engine}", title_align="left")
+        Panel(
+            Text(strip_controls(body)),
+            title=f"[{color}]{result.status}[/] via {result.engine}",
+            title_align="left",
+        )
     )
     if result.answer and result.answer.citations:
         console.print("[bold]Sources[/]")
@@ -357,11 +374,13 @@ def render_result(result, show_context: bool = False) -> None:
             chunk = by_id.get(c.chunk_id)
             where = f"{chunk.source}:{chunk.locator}" if chunk else "(unknown chunk)"
             heading = f" > {chunk.heading}" if chunk and chunk.heading else ""
-            console.print(f" [{i}] [cyan]{c.chunk_id}[/] {where}[dim]{heading}[/]")
+            console.print(
+                f" [{i}] [cyan]{_plain(c.chunk_id)}[/] {_plain(where)}[dim]{_plain(heading)}[/]"
+            )
             if chunk and chunk.url:
-                console.print(f"     [dim]{chunk.url}[/]")
+                console.print(f"     [dim]{_plain(chunk.url)}[/]")
             if c.quote:
-                console.print(f'     "{c.quote}"', markup=False, highlight=False)
+                console.print(f'     "{strip_controls(c.quote)}"', markup=False, highlight=False)
     flagged = [v for v in result.verdicts if v.status != "pass"]
     for v in flagged:
         console.print(f"[yellow]guard[/] {v.stage}/{v.check}: {v.status} ({v.reason})")
@@ -443,6 +462,7 @@ def run_explain(spec: str, question: str | None, source: str):
 
 def render_explanation(exp, show_context: bool = False) -> None:
     from rich.panel import Panel
+    from rich.text import Text
 
     from .text import tidy_fences
 
@@ -454,7 +474,13 @@ def render_explanation(exp, show_context: bool = False) -> None:
     where = exp.target
     if exp.symbol and exp.lines:
         where += f" (L{exp.lines[0]}-L{exp.lines[1]})"
-    console.print(Panel(body, title=f"[{color}]{result.status}[/] {where}", title_align="left"))
+    console.print(
+        Panel(
+            Text(strip_controls(body)),
+            title=f"[{color}]{result.status}[/] {_plain(where)}",
+            title_align="left",
+        )
+    )
     if exp.stale:
         console.print(
             f"[yellow]note:[/] {exp.path} changed since the last ingest; related code comes "
@@ -466,9 +492,9 @@ def render_explanation(exp, show_context: bool = False) -> None:
         console.print("[bold]Sources[/]")
         for i, c in enumerate(exp.citations, start=1):
             role = f" [dim]({c.role})[/]" if c.role and c.role != "target" else ""
-            console.print(f" [{i}] [cyan]{c.locator}[/]{role}", highlight=False)
+            console.print(f" [{i}] [cyan]{_plain(c.locator)}[/]{role}", highlight=False)
             if c.quote:
-                console.print(f'     "{c.quote}"', markup=False, highlight=False)
+                console.print(f'     "{strip_controls(c.quote)}"', markup=False, highlight=False)
     for v in result.verdicts:
         if v.status != "pass":
             console.print(f"[yellow]guard[/] {v.stage}/{v.check}: {v.status} ({v.reason})")
@@ -674,7 +700,7 @@ def screener(
     )
 
     def plain(text: str) -> None:
-        console.print(text, markup=False, highlight=False)
+        console.print(strip_controls(text), markup=False, highlight=False)
 
     if list_sessions:
         from .screener.session import list_sessions as all_sessions

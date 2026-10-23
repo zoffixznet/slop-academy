@@ -7,6 +7,8 @@ app, so the same text reads the same everywhere.
 - `scrub_chunk_ids`: graders like to paste raw chunk ids into prose ("(chunk_id: 3aa3915d4286)").
   The ids belong in structured citations, not in text a person reads.
 - `first_sentences`: a short verdict out of a longer paragraph.
+- `strip_controls`: model-written and retrieved text is printed to a terminal; an escape
+  sequence in it could move the cursor, retitle the window or hide a link.
 """
 
 from __future__ import annotations
@@ -18,6 +20,16 @@ import re
 _OPEN_FENCE = re.compile(r"^ {0,3}(?P<fence>`{3,}(?=[^`]*$)|~{3,})(?P<info>.*)$")
 _TRAILING_TICKS = re.compile(r"`{3,}\s*$")
 _TICK_RUN = re.compile(r"`{3,}")
+
+
+# C0 controls except tab and newline, DEL, and the C1 range (0x9b is a one-byte CSI on some
+# terminals). A carriage return goes too: it lets later text overwrite what came before it.
+_TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def strip_controls(text: str) -> str:
+    """`text` without terminal control characters (tab and newline stay)."""
+    return _TERMINAL_CONTROLS.sub("", text)
 
 
 def _closes(line: str, fence: str) -> bool:
