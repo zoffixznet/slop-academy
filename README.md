@@ -777,12 +777,21 @@ every target:
 | `make phoenix-up` / `make phoenix-down` | Arize Phoenix in docker on localhost, storage under the data dir |
 | `make dev-server` | The web app with auto-reload on port 8420 (`PORT=...` to change) |
 | `make lint` / `make fmt` | ruff check and format |
+| `make docs-check` | The docs scan (`scripts/release_check.py`: wording about the writer's own computer, home-directory and `/tmp` paths, graphics-card model names, em-dashes, broken relative links and `#anchors` that name no heading) and the docs tests, without the rest of the suite |
+| `make release-check` | The offline gate before showing the repository to anyone: lint, the docs scan plus commit messages (em-dashes), the docs tests, then the rest of the unit suite, each test once. `make smoke` and `make e2e` stay separate because they need Ollama |
 | `make clean` | Caches and build output; never touches the data dir |
 | `make adk-web` | The ADK dev UI on the study workflow, port 8000 |
 | `make qdrant-up` / `make qdrant-down` | A Qdrant server in docker, bound to localhost |
 | `make docker-build` | Builds the app image (`slop-academy:local`): non-root, `slop` as the entry point, `slop serve` by default |
 | `make docker-up` / `make docker-down` | The app, Qdrant and Phoenix with docker compose on 127.0.0.1; `DOCKER_NETWORK=host` for the Linux host-network variant. See [docs/deploying.md](docs/deploying.md) |
 | `make docker-ingest` / `make docker-logs` | Fetch the docs and build the index inside the stack / follow its logs |
+
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) covers development setup, which check needs what, the
+docs tests and what they hold the docs to, adding a lab or an exercise, and the commit conventions.
+[docs/SECURITY.md](docs/SECURITY.md) describes what the web app exposes, the localhost binding, the
+Host and Origin checks, and how to report a vulnerability privately.
+[docs/CHANGELOG.md](docs/CHANGELOG.md) summarises the project's history by area; no version has
+been tagged yet.
 
 Unit tests use fakes for every framework: scripted LangChain chat models, PydanticAI
 `FunctionModel`/`TestModel`, a scripted ADK `BaseLlm`, in-memory Qdrant with hash-based encoders,

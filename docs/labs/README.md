@@ -36,7 +36,8 @@ in `slop serve`) shows that order, lets you mark each lab not started, attempted
 lists the eval runs you named after it: name a run `labNN-something`
 (`slop eval run -x lab07-first-try`) and it shows up under lab NN.
 `slop eval history -p lab07-` (or the Experiments screen's lab07- chip) charts those runs over
-time against the baseline.
+time against the baseline. Writing a new lab? [Adding a lab](../CONTRIBUTING.md#adding-a-lab) lists
+the files it touches and the tests that check them.
 
 For debugging practice rather than building, the [debugging exercises](../exercises/README.md)
 start from a user's bug report: each one puts a realistic defect into the code with a patch,
