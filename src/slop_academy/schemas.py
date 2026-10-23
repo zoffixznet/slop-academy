@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 # --- corpus / retrieval ------------------------------------------------------
 
@@ -49,6 +50,11 @@ class Citation(BaseModel):
     quote: str = Field(
         description="a short span copied verbatim from that chunk (under 25 words)",
     )
+    # Set only for span citations (spans.to_answer), never by the model, so they stay out of
+    # the JSON schema the model is shown: the span id it cited (`c2.s4`) and the index of the
+    # answer sentence that cited it.
+    span: SkipJsonSchema[str | None] = None
+    sentence: SkipJsonSchema[int | None] = None
 
 
 class Answer(BaseModel):
@@ -58,6 +64,28 @@ class Answer(BaseModel):
     answer: str = Field(description="the answer in plain prose, or a short refusal message")
     citations: list[Citation] = Field(
         description="chunks that support the answer; empty only when refusing"
+    )
+    refused: bool = Field(
+        description="true when the provided documents do not contain enough to answer"
+    )
+    # The answer's sentences, in order, when it was written sentence by sentence with span
+    # citations (`Citation.sentence` indexes this list); None for a quote-cited answer.
+    sentences: SkipJsonSchema[list[str] | None] = None
+
+
+class AnswerSentence(BaseModel):
+    text: str = Field(description="one sentence of the answer")
+    spans: list[str] = Field(
+        description="ids of the excerpt spans that support this sentence, like c2.s4"
+    )
+
+
+class SpanAnswer(BaseModel):
+    """What the model writes when citing spans: the answer one sentence at a time, each with
+    the span ids that support it. Turned into an `Answer` by `spans.to_answer`."""
+
+    sentences: list[AnswerSentence] = Field(
+        description="the answer, one sentence per entry, in reading order"
     )
     refused: bool = Field(
         description="true when the provided documents do not contain enough to answer"

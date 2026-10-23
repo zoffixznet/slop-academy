@@ -49,7 +49,8 @@ from pydantic_ai.messages import ModelMessage, ModelResponse
 from ..citations import citation_problems
 from ..guardrails import checks
 from ..llm import pydantic_ai_model, translate_errors
-from ..schemas import Answer, EngineResult
+from ..schemas import Answer, EngineResult, SpanAnswer
+from ..spans import to_answer
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
@@ -82,6 +83,9 @@ class Deps:
     rt: Runtime
     run: RunState
     max_query_chars: int
+    # Span citations: excerpts are numbered by their place in run.retrieved, and the model's
+    # SpanAnswer is turned into an Answer by the output validator.
+    spans: bool = False
     # The last schema-valid Answer seen by the output validator, kept so a run that
     # exhausts its retry budget still has something to fall back to (see answer()).
     last_valid: Answer | None = field(default=None, init=False, repr=False)
@@ -110,7 +114,11 @@ def _searched(run: RunState) -> bool:
 
 
 def _build_agent(
-    model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
+    model: Any,
+    guardrails: Guardrails,
+    output_retries: int,
+    output_type: Any = None,
+    spans: bool = False,
 ) -> Agent[Deps, Answer | str]:
     agent: Agent[Deps, Answer | str] = Agent(
         model,
@@ -120,7 +128,7 @@ def _build_agent(
         # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
         output_type=output_type or [ToolOutput(Answer), str],
-        instructions=system_prompt(guardrails) + SEARCH_FIRST,
+        instructions=system_prompt(guardrails, spans=spans) + SEARCH_FIRST,
         retries={"tools": _SEARCH_RETRIES, "output": output_retries},
         # Named so its spans (`invoke_agent search_agent`) are told apart from the structurer's.
         name="search_agent",
@@ -164,7 +172,7 @@ def _build_agent(
         # whole accumulated context on every search would blow up the prompt for no reason.
         this_call = [h for h in new_hits if h.chunk.id in kept_ids]
         deps.run.record_tool_call("search_docs", {"query": query}, hits=len(this_call))
-        return format_context(this_call)
+        return format_context(this_call, numbered=deps.run.retrieved if deps.spans else None)
 
     def retry(ctx: RunContext[Deps], message: str) -> ModelRetry:
         # On the last attempt PydanticAI ends the run instead of asking again, so that
@@ -180,6 +188,9 @@ def _build_agent(
             if not _searched(deps.run):
                 raise retry(ctx, "Call search_docs to retrieve documentation before answering.")
             return output  # structured and checked in _structure()
+        if isinstance(output, SpanAnswer):
+            # With span citations the output is a SpanAnswer. Returned in place of the SpanAnswer, so the run's output is always an Answer.
+            output = to_answer(output, deps.run.retrieved)
         deps.last_valid = output
         if not _searched(deps.run):
             raise retry(
@@ -198,17 +209,23 @@ def _build_agent(
 class PydanticAIEngine(Engine):
     name = "pydantic-ai"
     description = "PydanticAI: typed agent, search_docs tool, retry-on-bad-citation validator"
+    span_citations = True
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
+        self.spans = self.settings.citation_style == "spans"
         self.agent = _build_agent(
-            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+            self.model,
+            self.rt.guardrails,
+            self.settings.output_retries,
+            self.output_type(),
+            spans=self.spans,
         )
-        self.structurer: Agent[None, Answer] = Agent(
+        self.structurer: Agent[None, Answer | SpanAnswer] = Agent(
             self.model,
             output_type=self.structurer_output_type(),
-            instructions=system_prompt(self.rt.guardrails),
+            instructions=system_prompt(self.rt.guardrails, spans=self.spans),
             retries={"output": 1},
             name="structurer",
         )
@@ -218,12 +235,16 @@ class PydanticAIEngine(Engine):
         module docstring for why it is `[ToolOutput(Answer), str]`; a subclass can return
         `NativeOutput(Answer)`, `PromptedOutput(Answer)` or another mix to compare modes.
         Keep `str` in the mix to leave the prose path (`_structure()`) reachable."""
-        return [ToolOutput(Answer), str]
+        return [ToolOutput(self.answer_type()), str]
+
+    def answer_type(self) -> type[Answer] | type[SpanAnswer]:
+        """What the model writes: an `Answer`, or a `SpanAnswer` with span citations."""
+        return SpanAnswer if self.spans else Answer
 
     def structurer_output_type(self) -> Any:
         """The tool-free structuring agent's output type. No tools are in its requests, so
         with `NativeOutput` Ollama enforces the Answer schema on the response."""
-        return NativeOutput(Answer)
+        return NativeOutput(self.answer_type())
 
     def _structure(self, run: RunState, draft: str) -> EngineResult:
         """Turn a prose draft into an Answer grounded in the retrieved chunks, with the same
@@ -235,6 +256,12 @@ class PydanticAIEngine(Engine):
         small context window. Failed attempts still count towards the usage."""
         problems: list[str] = []
         answer: Answer | None = None
+        numbered = run.retrieved if self.spans else None
+        cite = (
+            "giving each sentence the span ids of the excerpt sentences that support it"
+            if self.spans
+            else "citing the ids of the documents above that support it"
+        )
         for attempt in range(self.settings.output_retries + 1):
             run.step("structure_answer")
             if attempt:
@@ -244,9 +271,9 @@ class PydanticAIEngine(Engine):
             with capture_run_messages() as messages:
                 try:
                     out = self.structurer.run_sync(
-                        f"{format_context(run.retrieved)}\n\nQuestion: {run.clean_question}\n\n"
-                        f"Draft answer:\n{draft}\n\nReturn the final answer, citing the ids of "
-                        f"the documents above that support it.{feedback}",
+                        f"{format_context(run.retrieved, numbered=numbered)}\n\n"
+                        f"Question: {run.clean_question}\n\n"
+                        f"Draft answer:\n{draft}\n\nReturn the final answer, {cite}.{feedback}",
                         usage=usage,
                     )
                 except UnexpectedModelBehavior as exc:
@@ -255,6 +282,8 @@ class PydanticAIEngine(Engine):
                 finally:
                     _record_usage(run, usage, messages)
             answer = out.output
+            if isinstance(answer, SpanAnswer):
+                answer = to_answer(answer, run.retrieved)
             problems = citation_problems(answer, run.retrieved)
             if not problems:
                 break
@@ -271,7 +300,12 @@ class PydanticAIEngine(Engine):
         if decision.blocked:
             return run.blocked(decision.message)
 
-        deps = Deps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
+        deps = Deps(
+            rt=self.rt,
+            run=run,
+            max_query_chars=self.settings.max_question_chars,
+            spans=self.spans,
+        )
         usage = RunUsage()
         limits = UsageLimits(request_limit=_REQUEST_LIMIT, tool_calls_limit=_TOOL_CALLS_LIMIT)
 

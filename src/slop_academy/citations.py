@@ -45,11 +45,38 @@ def citation_issues(answer: Answer, retrieved: list[RetrievedChunk]) -> list[Cit
     if not answer.citations:
         issues.append(
             CitationIssue(
-                "uncited", "", "the answer cites no documents; cite at least one chunk id"
+                "uncited",
+                "",
+                "the answer cites no excerpt spans; give each sentence the span ids that "
+                "support it, like c1.s2"
+                if answer.sentences is not None
+                else "the answer cites no documents; cite at least one chunk id",
             )
         )
     for c in answer.citations:
         chunk = by_id.get(c.chunk_id.strip())
+        if c.span is not None:
+            # A span citation's quote is the span's own text (spans.to_answer), so the only
+            # questions are whether the excerpt and the span exist.
+            if chunk is None:
+                issues.append(
+                    CitationIssue(
+                        "unknown_id",
+                        c.chunk_id,
+                        f"span id {c.span!r} is not in the provided documents; cite the ids "
+                        "printed in brackets before each excerpt sentence, like c1.s2",
+                    )
+                )
+            elif not quote_in_chunk(c.quote, chunk.text):
+                issues.append(
+                    CitationIssue(
+                        "bad_quote",
+                        c.chunk_id,
+                        f"span {c.span!r} does not exist in that document; cite only the span "
+                        "ids printed in it",
+                    )
+                )
+            continue
         if chunk is None:
             issues.append(
                 CitationIssue(

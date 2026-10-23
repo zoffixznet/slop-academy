@@ -408,7 +408,7 @@ def check_citations(answer: Answer, retrieved: list[RetrievedChunk]) -> tuple[An
                 "citations": [
                     c
                     if quote_in_chunk(c.quote, text_of[c.chunk_id.strip()])
-                    else c.model_copy(update={"quote": ""})
+                    else c.model_copy(update={"quote": "", "span": None})
                     for c in answer.citations
                 ]
             }

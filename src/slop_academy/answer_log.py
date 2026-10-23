@@ -50,7 +50,7 @@ def answer_entry(result: EngineResult, answer_id: str, source: str, settings: Se
         "question": result.question,
         "status": result.status,
         "answer": answer.answer if answer else None,
-        "citations": [c.model_dump() for c in answer.citations] if answer else [],
+        "citations": [c.model_dump(exclude_none=True) for c in answer.citations] if answer else [],
         "retrieved": [
             {
                 "rank": h.rank,

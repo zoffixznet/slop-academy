@@ -51,10 +51,17 @@ class Engine(ABC):
 
     name: str = ""
     description: str = ""
+    # Whether the engine can answer with span citations (`citation_style = "spans"`).
+    span_citations: bool = False
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         self.rt = rt
         self.settings = rt.settings
+        if self.settings.citation_style == "spans" and not self.span_citations:
+            raise ConfigError(
+                f"engine {self.name!r} does not support span citations; "
+                "use SLOP_CITATION_STYLE=quotes with it"
+            )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

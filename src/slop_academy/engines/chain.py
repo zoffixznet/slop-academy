@@ -19,7 +19,8 @@ from langchain_core.runnables import (
 
 from ..citations import citation_problems
 from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
-from ..schemas import Answer, EngineResult, RetrievedChunk
+from ..schemas import Answer, EngineResult, RetrievedChunk, SpanAnswer
+from ..spans import to_answer
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
@@ -40,14 +41,18 @@ class ChainEngine(Engine):
     # constrains decoding to the schema), "function_calling" (the schema as a tool the model
     # calls) or "json_mode" (valid JSON, no schema). A subclass can pick another.
     structured_method: str = "json_schema"
+    span_citations = True
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(self.settings.chat, self.settings)
+        # With span citations the model writes a SpanAnswer (sentences, each with span ids),
+        # turned into an Answer by spans.to_answer before anything checks it.
+        self.spans = self.settings.citation_style == "spans"
         # include_raw keeps parse errors as data instead of exceptions so they can be fed
         # back on a retry.
         structured = llm.with_structured_output(
-            Answer, method=self.structured_method, include_raw=True
+            SpanAnswer if self.spans else Answer, method=self.structured_method, include_raw=True
         )
         prompt = ChatPromptTemplate.from_messages(
             [
@@ -95,8 +100,11 @@ class ChainEngine(Engine):
                 {"question": run.clean_question}, config={"configurable": {"run": run}}
             )
             inputs = {
-                "system": system_prompt(self.rt.guardrails),
-                "context": prepared["context"],
+                "system": system_prompt(self.rt.guardrails, spans=self.spans),
+                # Span citations number every excerpt sentence (c1.s1, c1.s2, ...).
+                "context": format_context(prepared["retrieved"], numbered=prepared["retrieved"])
+                if self.spans
+                else prepared["context"],
                 "question": run.clean_question,
             }
             feedback: list = []
@@ -112,6 +120,8 @@ class ChainEngine(Engine):
                 raw = out.get("raw")
                 run.usage.add_tokens(*usage_from_langchain(raw))
                 parsed: Answer | None = out.get("parsed")
+                if isinstance(parsed, SpanAnswer):
+                    parsed = to_answer(parsed, run.retrieved)
                 if parsed is None:
                     err = out.get("parsing_error")
                     problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
