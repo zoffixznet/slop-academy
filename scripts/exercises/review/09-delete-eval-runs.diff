@@ -1,0 +1,132 @@
+diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
+index 637bf13..48da716 100644
+--- a/src/slop_academy/cli.py
++++ b/src/slop_academy/cli.py
+@@ -1238,6 +1238,25 @@ def eval_diff(
+         )
+ 
+ 
++@eval_app.command(
++    "rm",
++    epilog=examples(
++        "slop eval rm 20260101-120000-chain-golden",
++        "slop eval rm RUN_A RUN_B",
++    ),
++)
++def eval_rm(
++    runs: Annotated[list[str], typer.Argument(help="Run names from `slop eval list`.")],
++) -> None:
++    """Delete eval runs you no longer want in `slop eval list` and the Experiments screen."""
++    from .services import delete_eval_run
++
++    s = settings()
++    for name in runs:
++        delete_eval_run(s, name)
++        console.print(f"deleted {name}", markup=False)
++
++
+ @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
+ def eval_synth(
+     n: Annotated[
+diff --git a/src/slop_academy/services.py b/src/slop_academy/services.py
+index 6a88672..3f96c9b 100644
+--- a/src/slop_academy/services.py
++++ b/src/slop_academy/services.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import json
++import shutil
+ from collections.abc import Callable
+ from dataclasses import dataclass, field
+ from datetime import UTC, datetime
+@@ -189,6 +190,18 @@ def load_eval_run(settings: Settings, name: str) -> tuple[str, list[dict[str, An
+     return _read_results(_run_dir(settings, name))
+ 
+ 
++def delete_eval_run(settings: Settings, name: str) -> None:
++    """Delete one run directory: its report, experiment record and per-case files. The
++    committed baseline keeps its own copy of the numbers, so nothing else changes."""
++    try:
++        shutil.rmtree(settings.runs_dir / name)
++    except OSError as exc:
++        raise EvalError(
++            f"could not delete eval run {name!r}: the runs directory is not writable",
++            hint=f"check the permissions of {settings.runs_dir}",
++        ) from exc
++
++
+ def load_eval_record(settings: Settings, name: str) -> dict[str, Any] | None:
+     """The experiment record of a run, or the one embedded in its report, or None."""
+     from .evals.experiments import read_record, relative_dataset_names
+diff --git a/src/slop_academy/web/app.py b/src/slop_academy/web/app.py
+index fe8ee91..3ab7d9c 100644
+--- a/src/slop_academy/web/app.py
++++ b/src/slop_academy/web/app.py
+@@ -416,6 +416,11 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
+             short_time=charts.short_time,
+         )
+ 
++    @app.post("/experiments/runs/{name}/delete")
++    def experiments_delete_run(name: str, next_url: Annotated[str, Form(alias="next")] = ""):
++        services.delete_eval_run(settings, name)
++        return RedirectResponse(safe_next(next_url, "/experiments"), 303)
++
+     @app.get("/system", response_class=HTMLResponse)
+     def system_page(request: Request):
+         checks = _doctor(settings, jobs)
+diff --git a/src/slop_academy/web/templates/experiments.html b/src/slop_academy/web/templates/experiments.html
+index eb884fb..7547e37 100644
+--- a/src/slop_academy/web/templates/experiments.html
++++ b/src/slop_academy/web/templates/experiments.html
+@@ -4,15 +4,16 @@
+ {% macro reading(v) %}{% if v %}{{ v.mean|num }}{% if v.lo is not none %} <span class="ci">[{{ v.lo|num }}, {{ v.hi|num }}]</span>{% endif %}{% else %}<span class="muted">-</span>{% endif %}{% endmacro %}
+ {% macro runs_table(g) %}
+ <table class="xtable">
+-  <thead><tr><th class="num">#</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in g.metrics %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}</tr></thead>
++  <thead><tr><th class="num">#</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in g.metrics %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}<th><span class="visually-hidden">Actions</span></th></tr></thead>
+   <tbody>
+-  {% if g.baseline %}<tr class="xbase"><td class="num">-</td><td><strong>Baseline</strong>{% if g.baseline.experiment %} <span class="small">({{ g.baseline.experiment }})</span>{% endif %}<div class="mono small nowrap">{{ g.baseline.key }}</div></td><td class="small nowrap">{{ short_date(g.baseline.created or "", "%d %b %Y") }}</td><td class="num">{{ g.baseline.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(g.baseline.metrics[m]) }}</td>{% endfor %}</tr>{% endif %}
++  {% if g.baseline %}<tr class="xbase"><td class="num">-</td><td><strong>Baseline</strong>{% if g.baseline.experiment %} <span class="small">({{ g.baseline.experiment }})</span>{% endif %}<div class="mono small nowrap">{{ g.baseline.key }}</div></td><td class="small nowrap">{{ short_date(g.baseline.created or "", "%d %b %Y") }}</td><td class="num">{{ g.baseline.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(g.baseline.metrics[m]) }}</td>{% endfor %}<td></td></tr>{% endif %}
+   {% for p in g.points|reverse %}{% set i = g.points|length - loop.index %}
+   <tr data-i="{{ i }}"><td class="num">{{ i + 1 }}</td>
+     <td><a href="{{ run_href(p) }}"><strong>{{ p.experiment }}</strong></a>{% if p.kind == "compare" %} <span class="small">(comparison)</span>{% endif %}{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}<div class="mono small"><span class="nowrap">{{ (p.model or "no chat model")|replace("ollama:", "") }}</span>{% if p.commit %}, <span class="nowrap">{{ p.commit[:10] }}{% if p.dirty %} dirty{% endif %}</span>{% endif %}</div></td>
+     <td class="small nowrap">{{ short_time(p.created) }}</td>
+     <td class="num">{{ p.cases }}</td>
+     {% for m in g.metrics %}<td class="num">{{ reading(p.metrics[m]) }}</td>{% endfor %}
++    <td><form method="post" action="/experiments/runs/{{ p.run }}/delete"><input type="hidden" name="next" value="/experiments{{ qs(h.prefix) }}"><button class="btn small" type="submit" aria-label="Delete run {{ p.experiment }}">Delete</button></form></td>
+   </tr>{% endfor %}
+   </tbody>
+ </table>
+diff --git a/tests/test_experiments.py b/tests/test_experiments.py
+index 7d56836..b15191b 100644
+--- a/tests/test_experiments.py
++++ b/tests/test_experiments.py
+@@ -372,6 +372,27 @@ def test_single_run_tables_are_split_by_their_columns(settings, monkeypatch):
+     assert "chain" in by_header["Hit@5"] and "Hit@8" not in by_header["Hit@5"]
+ 
+ 
++def test_a_run_can_be_deleted_from_its_row(web, settings):
++    page = web.get("/experiments?prefix=lab01-").text
++    assert 'action="/experiments/runs/20260101-000000-chain-golden/delete"' in page
++    res = web.post(
++        "/experiments/runs/20260101-000000-chain-golden/delete",
++        data={"next": "/experiments?prefix=lab01-"},
++        follow_redirects=False,
++    )
++    assert res.status_code == 303 and res.headers["location"] == "/experiments?prefix=lab01-"
++    assert not (settings.runs_dir / "20260101-000000-chain-golden").exists()
++    assert web.get("/api/experiments?prefix=lab01-").json()["named_runs"] == 1
++
++
++def test_eval_rm_command(web, settings):
++    out = CliRunner().invoke(cli_app, ["eval", "rm", "20260102-000000-chain-golden"])
++    assert out.exit_code == 0, out.output
++    assert "deleted 20260102-000000-chain-golden" in out.output
++    assert not (settings.runs_dir / "20260102-000000-chain-golden").exists()
++    assert (settings.runs_dir / "20260101-000000-chain-golden").exists()
++
++
+ def test_experiments_page_with_no_runs(settings):
+     app = create_app(settings, JobManager(timeout_s=30))
+     with TestClient(app) as c:

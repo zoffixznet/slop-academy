@@ -1,6 +1,6 @@
 # Code-review exercises
 
-Six pull requests against this repository, each written the way a contributor would send it:
+Twelve pull requests against this repository, each written the way a contributor would send it:
 a description of what it does and why, a diff that applies cleanly, tests that pass. Each one
 also carries two or three problems serious enough that a careful reviewer would not approve it
 as it stands. Your job is to find them and write the review comments you would leave.
@@ -18,8 +18,19 @@ suite is green, and the description sounds reasonable.
 | 04 | [One-line errors for cloud provider failures](04-provider-error-messages.md) | Error handling |
 | 05 | [Run eval cases concurrently](05-concurrent-eval-cases.md) | Evals, VRAM budget |
 | 06 | [Make the web app reachable from other devices by default](06-serve-on-the-lan.md) | Web app security |
+| 07 | [Add your own questions to the screener bank](07-own-question-files.md) | Screener question bank |
+| 08 | [Keep a note with each lab's status](08-lab-notes.md) | Curriculum, progress database |
+| 09 | [Delete eval runs from the Experiments screen](09-delete-eval-runs.md) | Experiments, CLI |
+| 10 | [Give `slop explain` room for whole modules](10-explain-wider-window.md) | Explain, VRAM budget |
+| 11 | [Show the question and the answer on the engine span](11-question-on-spans.md) | Tracing, privacy |
+| 12 | [Post the image size on pull requests](12-image-size-check.md) | CI, containers |
 
-They are independent; 01 is the gentlest and 06 needs the most context. Each exercise has a
+They are independent. The first six change the core (retrieval, guardrails, errors, evals, the
+web server); 01 is the gentlest and 06 needs the most context. The second six change the
+practice tooling built around it (the question bank, the curriculum, experiment history,
+`slop explain`, tracing, the container and CI files), and each one assumes you have read the
+module it touches; 07 and 09 are the most self-contained, 11 and 12 need the most outside
+knowledge (OpenInference instrumentation, GitHub Actions triggers). Each exercise has a
 separate solution note in [solutions/](solutions/) listing every planted problem with the
 lines involved and the reasoning. Read it after you have written your review.
 
@@ -69,7 +80,10 @@ the change looks tidy:
   off, a default that exposes more than before;
 - a performance or resource regression, including VRAM, which on a shared GPU is a correctness
   problem rather than a speed one;
-- an error mapped to the wrong message, so the user is told to fix the wrong thing.
+- an error mapped to the wrong message, so the user is told to fix the wrong thing;
+- a claim the code does not keep: a docstring, a comment, a docs page or the description
+  itself promising something the change does not do. Read every new sentence of prose in a
+  diff as a test case and check it against the code.
 
 Every exercise has at least one problem that the existing suite cannot catch. When you find one,
 the follow-up question is always the same: which test would have caught it, and why does the
@@ -78,7 +92,8 @@ suite not have it?
 ## Keeping the diffs honest
 
 `scripts/exercises/review/review.toml` lists each diff, the tests its author would point to as
-CI, and the number of planted problems. `tests/test_review_exercises.py` applies every diff in a
+CI, and the number of planted problems. A diff may touch code, tests, the container and CI
+files and the docs, never the exercises themselves. `tests/test_review_exercises.py` applies every diff in a
 temporary git worktree, checks that it applies cleanly and is not already part of the code,
 runs those tests with the diff applied (they must pass: a review exercise whose CI is red gives
 the game away), and checks that reverting leaves the tree clean. It also checks that every

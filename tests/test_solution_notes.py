@@ -195,6 +195,8 @@ ADDED: dict[str, set[str]] = {
     },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
+    "review/09-delete-eval-runs": {"slop eval rm"},
+    "review/11-question-on-spans": {"setting:trace_text"},
 }
 
 # Modules that notes call through their module name (`checks.check_injection`).

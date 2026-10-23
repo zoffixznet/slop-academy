@@ -1,0 +1,74 @@
+diff --git a/.github/workflows/image-size.yml b/.github/workflows/image-size.yml
+new file mode 100644
+index 0000000..e947693
+--- /dev/null
++++ b/.github/workflows/image-size.yml
+@@ -0,0 +1,43 @@
++name: image size
++
++# Builds the pull request's image and posts its size on the pull request, so a change that
++# pulls in a heavy dependency shows up in review instead of after the merge. It runs on
++# pull_request_target so that pull requests from forks get the comment too: their
++# pull_request token cannot write comments.
++on:
++  pull_request_target:
++    paths:
++      - Dockerfile
++      - .dockerignore
++      - pyproject.toml
++      - uv.lock
++
++permissions:
++  contents: read
++  pull-requests: write
++
++jobs:
++  size:
++    name: image size
++    runs-on: ubuntu-24.04
++    timeout-minutes: 20
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          ref: ${{ github.event.pull_request.head.sha }}
++      - name: Build
++        run: docker build -t slop-academy:pr .
++      - name: Measure
++        id: size
++        run: |
++          bytes=$(docker image inspect slop-academy:pr --format '{{.Size}}')
++          echo "mb=$((bytes / 1024 / 1024))" >> "$GITHUB_OUTPUT"
++      - name: Comment
++        uses: actions/github-script@v7
++        with:
++          script: |
++            await github.rest.issues.createComment({
++              ...context.repo,
++              issue_number: context.issue.number,
++              body: `Image size with this change: ${{ steps.size.outputs.mb }} MB`,
++            })
+diff --git a/docs/deploying.md b/docs/deploying.md
+index 99fcb5f..835691c 100644
+--- a/docs/deploying.md
++++ b/docs/deploying.md
+@@ -23,6 +23,7 @@ given commit. This page explains the pieces, how they connect, and what they do
+ | [`docker-compose.yml`](../docker-compose.yml) | Three services: `app` (the image above, running the web app), `qdrant` (the vector store as a server) and `phoenix` (trace collector and UI). Every published port is bound to 127.0.0.1 |
+ | [`docker-compose.host-network.yml`](../docker-compose.host-network.yml) | Linux override that puts `app` on the host's network so it reaches an Ollama listening on 127.0.0.1. See [below](#reaching-ollama-on-the-host) |
+ | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Lint and the unit suite on every push and pull request, plus an image build that runs `slop --help` and `slop doctor --json` inside the container |
++| [`.github/workflows/image-size.yml`](../.github/workflows/image-size.yml) | The image size of a pull request that changes the image or its dependencies, posted on the pull request |
+ 
+ Ollama is deliberately not in the stack. It owns the GPU and is usually shared with other
+ applications (see the VRAM budget section of the README), so it keeps running on the host
+@@ -166,6 +167,12 @@ pinned to full commit hashes (the version is in a comment next to each):
+   `slop doctor --json` reports Ollama as unreachable cleanly (valid JSON, exit code 1) rather
+   than crashing.
+ 
++`.github/workflows/image-size.yml` runs on pull requests that change the `Dockerfile`,
++`.dockerignore`, `pyproject.toml` or `uv.lock`, including pull requests from forks. It builds
++the image, posts its size next to the size of the image on `master`, and fails the check when
++the image grows by more than 100 MB, so a heavy new dependency is a decision rather than an
++accident.
++
+ `make smoke`, `make e2e` and evals are not run in CI: they need a real Ollama with the models,
+ and evals need a GPU-sized amount of time. Run them locally before merging changes to the
+ engines, the guardrails or the web app.

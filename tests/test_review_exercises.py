@@ -31,6 +31,7 @@ KINDS = {
     "security",
     "performance",
     "wrong error mapping",
+    "docs claim the code does not keep",
 }
 LINE_REF = re.compile(r"diff lines? (\d+)(?:-(\d+))?")
 
@@ -75,11 +76,27 @@ def test_manifest_matches_the_diffs_and_the_docs():
             assert (ROOT / path).is_file() or in_diff, f"{name}: {node}"
 
 
+# What a pull request may touch: code, tests, the container and CI files, and the docs that
+# describe them. Never the exercises themselves.
+CHANGEABLE = (
+    "src/",
+    "tests/",
+    "docs/",
+    ".github/",
+    "Dockerfile",
+    "docker-compose",
+    ".dockerignore",
+    "Makefile",
+)
+
+
 @pytest.mark.parametrize("entry", MANIFEST, ids=_name)
-def test_diff_touches_only_code_and_tests(entry):
+def test_diff_touches_only_code_tests_and_their_docs(entry):
     out = _git("apply", "--numstat", str(DIFFS / f"{_name(entry)}.diff")).stdout
     touched = [line.split("\t")[-1] for line in out.splitlines() if line]
-    assert touched and all(p.startswith(("src/", "tests/")) for p in touched), touched
+    assert touched, entry["id"]
+    for path in touched:
+        assert path.startswith(CHANGEABLE) and not path.startswith("docs/exercises/"), path
 
 
 @pytest.mark.parametrize("entry", MANIFEST, ids=_name)

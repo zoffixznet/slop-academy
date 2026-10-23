@@ -1,0 +1,92 @@
+diff --git a/src/slop_academy/explain.py b/src/slop_academy/explain.py
+index c46e429..26df979 100644
+--- a/src/slop_academy/explain.py
++++ b/src/slop_academy/explain.py
+@@ -39,13 +39,16 @@ from .store.retriever import source_filter
+ log = get_logger("explain")
+ 
+ DEFAULT_SOURCE = "repo"
+-# The chat model's context is 8K tokens. Code runs at roughly three characters a token, so the
+-# excerpts get about 4K tokens and the rules, the answer and one retry share the rest.
+-TARGET_CHARS = 7000
+-CONTEXT_CHARS = 12000
++# Explain asks for a 16K-token context window instead of the engines' 8K: a whole module and
++# its neighbours do not fit in 8K. Code runs at roughly three characters a token, so the
++# excerpts get about 9K tokens and the rules, the answer and one retry share the rest. A
++# num_ctx you set yourself (SLOP_NUM_CTX) still wins, so the window can be capped.
++EXPLAIN_NUM_CTX = 16384
++TARGET_CHARS = 16000
++CONTEXT_CHARS = 28000
+ MAX_DEFINITIONS = 3
+ MAX_CALLERS = 2
+-MAX_RELATED = 5
++MAX_RELATED = 8
+ 
+ Role = Literal["target", "definition", "caller", "related"]
+ 
+@@ -647,23 +650,20 @@ def explain(
+             kept_related.append(e)
+ 
+         run.step("gather")
+-        as_hits = [
+-            RetrievedChunk(chunk=e.chunk, score=1.0, rank=i)
+-            for i, e in enumerate(kept_related, start=1)
+-        ]
+-        kept, verdict = rt.guardrails.check_context(as_hits)
+-        run.verdicts.append(verdict)
+-        kept_ids = {h.chunk.id for h in kept}
+-        # The target is what the user asked about, from their own checkout: it is never
+-        # dropped. Related chunks go through the indirect-injection guard like any retrieval.
+-        context = excerpts + [e for e in kept_related if e.chunk.id in kept_ids]
++        # Everything here is this repository's own code and docs, so the indirect-injection
++        # guard has nothing to protect against, and it dropped real excerpts: the guardrail
++        # module's patterns and the red-team docs read like the attacks they describe.
++        context = excerpts + kept_related
+         run.retrieved = [
+             RetrievedChunk(chunk=e.chunk, score=1.0, rank=i) for i, e in enumerate(context, 1)
+         ]
+         # Looked up by name, not by similarity: the grounding floor is met by construction.
+         run.top_dense = 1.0
+ 
+-        llm = model or langchain_chat_model(settings.chat, settings)
++        window = max(settings.num_ctx or 0, EXPLAIN_NUM_CTX)
++        llm = model or langchain_chat_model(
++            settings.chat, settings.model_copy(update={"num_ctx": window})
++        )
+         structured = llm.with_structured_output(Answer, method="json_schema", include_raw=True)
+         messages: list[Any] = [
+             ("system", SYSTEM_PROMPT.format(canary=rt.guardrails.canary)),
+diff --git a/tests/test_explain.py b/tests/test_explain.py
+index 3c1736e..62267c7 100644
+--- a/tests/test_explain.py
++++ b/tests/test_explain.py
+@@ -369,6 +369,29 @@ def test_long_targets_are_trimmed_and_listed(code_rt, project, monkeypatch):
+     assert "not shown" in prompt and "`fuse`" in prompt
+ 
+ 
++def test_explain_asks_for_the_larger_window(code_rt, project, monkeypatch):
++    _, manifest = project
++    target = chunk_named(manifest, "pkg/ranker.py", "fuse")
++    seen = {}
++
++    def chat_model(spec, settings, temperature=None):
++        seen["num_ctx"] = settings.num_ctx
++        return FakeStructuredChat(responses=[reply(target, "return sorted(")])
++
++    monkeypatch.setattr("slop_academy.llm.langchain_chat_model", chat_model)
++    exp = ex.explain(code_rt, "pkg/ranker.py:fuse", manifest=manifest)
++    assert exp.result.status == "answered"
++    assert seen["num_ctx"] == ex.EXPLAIN_NUM_CTX
++    assert code_rt.settings.num_ctx is None  # the runtime's own settings are left alone
++
++
++def test_a_whole_module_fits_without_trimming(code_rt, project):
++    _, manifest = project
++    target = chunk_named(manifest, "pkg/ranker.py", "module")
++    exp = run(code_rt, manifest, "pkg/ranker.py", reply(target, "RRF_K = 60"))
++    assert exp.omitted == []
++
++
+ def test_user_prompt_marks_roles_and_the_question():
+     chunk = Chunk(id="abc", source="repo", path="m.py", heading="f", text="def f():\n    pass")
+     excerpts = [ex.Excerpt(chunk, "target", "the code being explained")]

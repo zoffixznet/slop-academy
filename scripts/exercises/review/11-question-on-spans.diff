@@ -1,0 +1,118 @@
+diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
+index 044d649..d37fbba 100644
+--- a/src/slop_academy/config.py
++++ b/src/slop_academy/config.py
+@@ -168,6 +168,9 @@ class Settings(BaseSettings):
+     otel_endpoint: str = ""  # default: phoenix_url + /v1/traces
+     phoenix_url: str = "http://localhost:6006"
+     trace_project: str = "slop-academy"
++    # Put the question and the answer on the app's own engine.answer span. Off keeps every
++    # question and answer out of the traces.
++    trace_text: bool = True
+ 
+     # Where screener questions come from: "generate" writes each one from retrieved docs,
+     # "bank" draws from the hand-written question bank (question_bank, or the shipped
+diff --git a/src/slop_academy/engines/base.py b/src/slop_academy/engines/base.py
+index 3daf2bb..f215e90 100644
+--- a/src/slop_academy/engines/base.py
++++ b/src/slop_academy/engines/base.py
+@@ -117,6 +117,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+             model=self.settings.chat_model,
+             case_id=tracing.current_case_id(),
+             question_chars=len(question),
++            question=question if tracing.record_text() else None,
+         ) as span:
+             trace_id = tracing.current_trace_id()
+             result = answer(self, question)
+@@ -130,6 +131,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
+                 retries=result.usage.retries,
+                 latency_s=result.usage.latency_s,
+                 citations=len(result.answer.citations) if result.answer else 0,
++                answer=result.answer.answer if result.answer and tracing.record_text() else None,
+                 cache_hit=result.cache_hit,
+                 answered_by=result.model,
+                 flagged=[
+diff --git a/src/slop_academy/tracing.py b/src/slop_academy/tracing.py
+index 919107f..2ae2d1d 100644
+--- a/src/slop_academy/tracing.py
++++ b/src/slop_academy/tracing.py
+@@ -14,6 +14,10 @@ Each of them carries an OpenInference span kind (RETRIEVER for retrieval, GUARDR
+ guards, CHAIN for the rest) so Phoenix files them with the framework spans instead of as
+ "unknown".
+ 
++With `SLOP_TRACE_TEXT` on (the default), `engine.answer` also carries the question and the
++answer, so a trace can be read from its root without opening the framework spans. Turn it off
++and spans carry lengths only: no question or answer text leaves the app.
++
+ Everything here is a no-op when tracing is off: no provider, no instrumentors, no imports of the
+ exporters, and `current_trace_id()` returns None.
+ """
+@@ -42,6 +46,7 @@ PHOENIX_TRACES_PATH = "/v1/traces"
+ _provider: Any = None
+ _instrumentors: list[Any] = []
+ _mode: str = "off"
++_record_text: bool = False
+ _case_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("slop_case_id", default=None)
+ 
+ 
+@@ -53,6 +58,11 @@ def mode() -> str:
+     return _mode
+ 
+ 
++def record_text() -> bool:
++    """Whether the app's spans may carry question and answer text."""
++    return _provider is not None and _record_text
++
++
+ def otlp_endpoint(settings: Settings) -> str:
+     """Where spans go: the explicit endpoint, else Phoenix's OTLP/HTTP path."""
+     if settings.otel_endpoint:
+@@ -67,7 +77,7 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
+     otherwise an OTLP/HTTP exporter is built from the settings and spans are batched. Calling
+     this again replaces the previous configuration, so a process can switch exporters.
+     """
+-    global _provider, _mode
++    global _provider, _mode, _record_text
+     shutdown_tracing()
+     if settings.tracing == "off" and exporter is None:
+         return False
+@@ -100,6 +110,7 @@ def configure_tracing(settings: Settings, exporter: Any = None) -> bool:
+         provider.add_span_processor(SimpleSpanProcessor(exporter))
+     _provider = provider
+     _mode = settings.tracing if settings.tracing != "off" else "memory"
++    _record_text = settings.trace_text
+     # Nothing in the app is allowed to crash because the collector is down: the exporter logs
+     # a line and drops the batch, and that line is noise for a user who stopped Phoenix.
+     logging.getLogger("opentelemetry.exporter.otlp.proto.http.trace_exporter").setLevel(
+diff --git a/tests/test_tracing.py b/tests/test_tracing.py
+index 6012ae3..0a171c8 100644
+--- a/tests/test_tracing.py
++++ b/tests/test_tracing.py
+@@ -237,6 +237,8 @@ def test_litellm_spans_do_not_repeat_the_token_counts(exporter):
+ 
+ @pytest.mark.parametrize("engine_name", ["chain", "lc-agent", "adk", "pydantic-ai"])
+ def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_name):
++    # The engine span carries the question itself unless SLOP_TRACE_TEXT is off.
++    tracing.configure_tracing(Settings(trace_text=False), exporter=exporter)
+     email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
+     question = f"{Q} Reply to {email}, my key is {key}"
+     result = build_engine(engine_name, runtime, model=fake_for(engine_name, runtime)).answer(
+@@ -248,6 +250,18 @@ def test_raw_pii_in_the_question_never_reaches_a_span(runtime, exporter, engine_
+             assert email not in str(value) and key not in str(value), s.name
+ 
+ 
++def test_the_engine_span_carries_the_question_and_the_answer(runtime, exporter):
++    result = build_engine("chain", runtime, model=fake_for("chain", runtime)).answer(Q)
++    attrs = span(exporter, "engine.answer").attributes
++    assert attrs["question"] == Q and attrs["answer"] == result.answer.answer
++    off = InMemorySpanExporter()
++    tracing.configure_tracing(Settings(trace_text=False), exporter=off)
++    build_engine("chain", runtime, model=fake_for("chain", runtime)).answer(Q)
++    attrs = span(off, "engine.answer").attributes
++    assert "question" not in attrs and "answer" not in attrs
++    assert attrs["question_chars"] == len(Q)
++
++
+ def test_a_failed_project_lookup_is_retried_after_a_pause(monkeypatch):
+     s = Settings(tracing="phoenix")
+     answers = iter([None, None, "UHJvamVjdDox"])

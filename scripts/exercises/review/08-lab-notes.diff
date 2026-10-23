@@ -1,0 +1,269 @@
+diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
+index 637bf13..ddc1d6d 100644
+--- a/src/slop_academy/cli.py
++++ b/src/slop_academy/cli.py
+@@ -762,6 +762,7 @@ class LabStatus(StrEnum):
+         "slop curriculum",
+         "slop curriculum 7",
+         "slop curriculum 7 --set attempted",
++        'slop curriculum 7 --set attempted --note "stuck on the ADK resume"',
+     )
+ )
+ def curriculum(
+@@ -771,6 +772,9 @@ def curriculum(
+     set_status: Annotated[
+         LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
+     ] = None,
++    note: Annotated[
++        str | None, typer.Option("--note", help="Keep a note of your own with the status.")
++    ] = None,
+     as_json: JsonOpt = False,
+ ) -> None:
+     """The labs in recommended order, your status on each, and the experiments named after them.
+@@ -794,7 +798,7 @@ def curriculum(
+     if plan.lab(number) is None:
+         raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+     if set_status is not None:
+-        cur.set_status(s.progress_db, number, set_status.value)
++        cur.set_status(s.progress_db, number, set_status.value, note)
+         plan = cur.load(s)
+     item = plan.lab(number)
+     assert item is not None
+@@ -836,6 +840,8 @@ def _print_lab(lab) -> None:
+     console.print(f"lab:     docs/{lab.path}", highlight=False)
+     if lab.note:
+         console.print(f"note:    {lab.note}", highlight=False)
++    if lab.my_note:
++        console.print(f"yours:   {lab.my_note}", highlight=False)
+     for d in lab.guide:
+         console.print(f"guide:   docs/{d.path}", highlight=False)
+     for d in lab.reading:
+diff --git a/src/slop_academy/curriculum.py b/src/slop_academy/curriculum.py
+index 4f64948..6a7be79 100644
+--- a/src/slop_academy/curriculum.py
++++ b/src/slop_academy/curriculum.py
+@@ -5,6 +5,10 @@ The order and the reading come from `docs/labs/curriculum.yaml`; titles come fro
+ file's first heading. Status lives in the progress database next to the screener's history,
+ in its own table. Experiments are matched by name: a run named `lab07-...` (or exactly
+ `lab07`) belongs to lab 7, so `slop eval run -x lab07-adk-workflow` is all it takes.
++
++Each lab can also carry a short note of your own (what you tried, where you stopped), set with
++`slop curriculum 7 --note "..."` or the API. A note stays when the lab goes back to not
++started, so resetting a lab never loses what you wrote.
+ """
+ 
+ from __future__ import annotations
+@@ -33,7 +37,8 @@ _SCHEMA = """
+ CREATE TABLE IF NOT EXISTS lab_status (
+     lab INTEGER PRIMARY KEY,
+     status TEXT NOT NULL,
+-    updated_at REAL NOT NULL
++    updated_at REAL NOT NULL,
++    my_note TEXT NOT NULL DEFAULT ''
+ );
+ """
+ 
+@@ -70,6 +75,7 @@ class Lab:
+     solution: str | None = None  # the solution notes, when the repository has them
+     status: str = "not-started"
+     updated_at: float | None = None
++    my_note: str = ""  # the user's own note, as opposed to `note` from curriculum.yaml
+     experiments: list[Experiment] = field(default_factory=list)
+ 
+     @property
+@@ -133,6 +139,7 @@ def lab_dict(lab: Lab) -> dict[str, Any]:
+         "status": lab.status,
+         "updated_at": lab.updated_at,
+         "note": lab.note,
++        "my_note": lab.my_note,
+         "guide": [link.__dict__ for link in lab.guide],
+         "reading": [link.__dict__ for link in lab.reading],
+         "solution": lab.solution,
+@@ -245,23 +252,31 @@ def _connect(path: Path) -> sqlite3.Connection:
+     path.parent.mkdir(parents=True, exist_ok=True)
+     conn = sqlite3.connect(path)
+     conn.execute("PRAGMA journal_mode=WAL")
++    columns = {row[1] for row in conn.execute("PRAGMA table_info(lab_status)")}
++    if columns and "my_note" not in columns:
++        # A table from before notes. It holds one status per lab, quick to set again, so it
++        # is recreated rather than migrated column by column.
++        conn.execute("DROP TABLE lab_status")
+     conn.executescript(_SCHEMA)
+     return conn
+ 
+ 
+-def read_statuses(path: Path) -> dict[int, tuple[str, float]]:
+-    """`{lab: (status, updated_at)}` for every lab the user has marked."""
++def read_statuses(path: Path) -> dict[int, tuple[str, float, str]]:
++    """`{lab: (status, updated_at, my_note)}` for every lab the user has marked."""
+     if not path.exists():
+         return {}
+     conn = _connect(path)
+     try:
+-        rows = conn.execute("SELECT lab, status, updated_at FROM lab_status").fetchall()
++        rows = conn.execute("SELECT lab, status, updated_at, my_note FROM lab_status").fetchall()
+     finally:
+         conn.close()
+-    return {lab: (status, updated) for lab, status, updated in rows if status in STATUSES}
++    return {
++        lab: (status, updated, note) for lab, status, updated, note in rows if status in STATUSES
++    }
+ 
+ 
+-def set_status(path: Path, lab: int, status: str) -> None:
++def set_status(path: Path, lab: int, status: str, note: str | None = None) -> None:
++    """Set a lab's status, and its note when `note` is given (None keeps the current one)."""
+     if status not in STATUSES:
+         raise CurriculumError(
+             f"unknown status {status!r}", hint=f"use one of: {', '.join(STATUSES)}"
+@@ -273,10 +288,12 @@ def set_status(path: Path, lab: int, status: str) -> None:
+                 conn.execute("DELETE FROM lab_status WHERE lab = ?", (lab,))
+             else:
+                 conn.execute(
+-                    "INSERT INTO lab_status (lab, status, updated_at) VALUES (?, ?, ?) "
++                    "INSERT INTO lab_status (lab, status, updated_at, my_note) "
++                    "VALUES (?, ?, ?, COALESCE(?, '')) "
+                     "ON CONFLICT(lab) DO UPDATE SET status = excluded.status, "
+-                    "updated_at = excluded.updated_at",
+-                    (lab, status, time.time()),
++                    "updated_at = excluded.updated_at, "
++                    "my_note = COALESCE(?, lab_status.my_note)",
++                    (lab, status, time.time(), note, note),
+                 )
+     finally:
+         conn.close()
+@@ -322,7 +339,7 @@ def load(settings: Settings, docs: Path | None = None) -> Curriculum:
+     experiments = lab_experiments(settings)
+     for lab in plan.labs:
+         if lab.number in statuses:
+-            lab.status, lab.updated_at = statuses[lab.number]
++            lab.status, lab.updated_at, lab.my_note = statuses[lab.number]
+         lab.experiments = experiments.get(lab.number, [])
+     return plan
+ 
+diff --git a/src/slop_academy/web/app.py b/src/slop_academy/web/app.py
+index fe8ee91..f316f9b 100644
+--- a/src/slop_academy/web/app.py
++++ b/src/slop_academy/web/app.py
+@@ -101,6 +101,7 @@ class AnswerIn(BaseModel):
+ 
+ class LabStatusIn(BaseModel):
+     status: str
++    note: str | None = Field(None, max_length=2000)
+ 
+ 
+ async def _job_from_path(job_id: str, request: Request) -> Job:
+@@ -306,6 +307,18 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
+             return HTMLResponse(render("_curriculum.html", c=curriculum.load(settings)))
+         return RedirectResponse(safe_next(next_url, f"/curriculum#lab-{number:02d}"), 303)
+ 
++    @app.get("/curriculum/labs/{number}/mark/{status}")
++    def curriculum_mark(
++        number: int, status: str, next_url: Annotated[str, Query(alias="next")] = ""
++    ):
++        """The same switch as a plain link, for the end of a lab page: no form to scroll
++        back up to once you have finished reading."""
++        lab_or_404(number)
++        if status not in curriculum.STATUSES:
++            raise HTTPException(422, f"unknown status {status!r}")
++        curriculum.set_status(settings.progress_db, number, status)
++        return RedirectResponse(safe_next(next_url, f"/curriculum#lab-{number:02d}"), 303)
++
+     def doc_page(request: Request, base: Path, rel: str, url: str):
+         from .docs import IMAGE_TYPES, render_markdown, resolve
+ 
+@@ -621,7 +634,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
+         lab_or_404(number)
+         if body.status not in curriculum.STATUSES:
+             raise HTTPException(422, f"status must be one of {', '.join(curriculum.STATUSES)}")
+-        curriculum.set_status(settings.progress_db, number, body.status)
++        curriculum.set_status(settings.progress_db, number, body.status, body.note)
+         return curriculum.lab_dict(lab_or_404(number))
+ 
+     @app.get("/api/evals")
+diff --git a/src/slop_academy/web/templates/_curriculum.html b/src/slop_academy/web/templates/_curriculum.html
+index f210567..5b9ce05 100644
+--- a/src/slop_academy/web/templates/_curriculum.html
++++ b/src/slop_academy/web/templates/_curriculum.html
+@@ -32,6 +32,7 @@
+       <div class="lab-body">
+         <h3><a href="/docs/{{ lab.path }}"><span class="visually-hidden">Lab {{ lab.code }}: </span>{{ lab.title }}</a></h3>
+         {% if lab.note %}<p class="lab-note small">{{ lab.note }}</p>{% endif %}
++        {% if lab.my_note %}<p class="lab-my-note small"><span class="muted">Your note:</span> {{ lab.my_note }}</p>{% endif %}
+         {% if lab.guide or lab.reading %}
+         <dl class="reading small">
+           {% if lab.guide %}<dt>Field guide</dt><dd>{% for d in lab.guide %}<a href="/docs/{{ d.path }}">{{ d.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+diff --git a/src/slop_academy/web/templates/doc.html b/src/slop_academy/web/templates/doc.html
+index 4a92071..b3ce62c 100644
+--- a/src/slop_academy/web/templates/doc.html
++++ b/src/slop_academy/web/templates/doc.html
+@@ -15,4 +15,7 @@
+ <article class="sheet prose">
+ {{ html|safe }}
+ </article>
++{% if lab and lab.status != "done" %}
++<p class="small lab-end"><a href="/curriculum/labs/{{ lab.number }}/mark/done?next=/curriculum%23lab-{{ lab.code }}">Mark lab {{ lab.code }} done</a></p>
++{% endif %}
+ {% endblock %}
+diff --git a/tests/test_curriculum.py b/tests/test_curriculum.py
+index d93baa7..24af1d3 100644
+--- a/tests/test_curriculum.py
++++ b/tests/test_curriculum.py
+@@ -132,6 +132,33 @@ def test_status_round_trip_and_next_lab(settings):
+         cur.set_status(path, 4, "finished")
+ 
+ 
++def test_a_note_is_kept_with_the_status(settings):
++    path = settings.progress_db
++    cur.set_status(path, 4, "attempted", "stuck on the resume step")
++    cur.set_status(path, 4, "done")  # no note given: the old one stays
++    assert cur.read_statuses(path)[4][::2] == ("done", "stuck on the resume step")
++    assert cur.load(settings, DOCS).lab(4).my_note == "stuck on the resume step"
++    cur.set_status(path, 4, "done", "")
++    assert cur.read_statuses(path)[4][2] == ""
++
++
++def test_a_progress_database_from_before_notes_still_opens(settings):
++    import sqlite3
++
++    path = settings.progress_db
++    path.parent.mkdir(parents=True, exist_ok=True)
++    conn = sqlite3.connect(path)
++    conn.execute(
++        "CREATE TABLE lab_status (lab INTEGER PRIMARY KEY, status TEXT NOT NULL, "
++        "updated_at REAL NOT NULL)"
++    )
++    conn.commit()
++    conn.close()
++    assert cur.read_statuses(path) == {}
++    cur.set_status(path, 2, "attempted", "first try")
++    assert cur.read_statuses(path)[2][2] == "first try"
++
++
+ def test_status_shares_the_screener_progress_database(settings):
+     from slop_academy.screener.progress import ProgressStore, topic_stats
+ 
+@@ -260,6 +287,23 @@ def test_status_form_with_htmx_returns_the_fragment(client):
+     assert 'id="lab-02-done" class="done" aria-pressed="true"' in res.text
+ 
+ 
++def test_mark_done_link_sets_the_status_and_returns(client):
++    page = client.get("/docs/labs/04-calibrate-the-judge.md")
++    assert 'href="/curriculum/labs/4/mark/done?next=/curriculum%23lab-04"' in page.text
++    res = client.get(
++        "/curriculum/labs/4/mark/done?next=/curriculum%23lab-04", follow_redirects=False
++    )
++    assert res.status_code == 303 and res.headers["location"] == "/curriculum#lab-04"
++    assert client.get("/api/curriculum").json()["counts"]["done"] == 1
++    assert client.get("/curriculum/labs/4/mark/finished").status_code == 422
++
++
++def test_api_sets_a_note(client):
++    res = client.put("/api/curriculum/labs/4", json={"status": "attempted", "note": "halfway"})
++    assert res.status_code == 200 and res.json()["my_note"] == "halfway"
++    assert "Your note:</span> halfway" in client.get("/curriculum").text
++
++
+ def test_status_form_rejects_bad_input(client):
+     assert client.post("/curriculum/labs/1/status", data={"status": "x"}).status_code == 422
+     assert client.post("/curriculum/labs/99/status", data={"status": "done"}).status_code == 404

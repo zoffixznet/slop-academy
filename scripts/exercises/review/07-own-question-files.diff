@@ -1,0 +1,146 @@
+diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
+index 044d649..277ad27 100644
+--- a/src/slop_academy/config.py
++++ b/src/slop_academy/config.py
+@@ -171,7 +171,8 @@ class Settings(BaseSettings):
+ 
+     # Where screener questions come from: "generate" writes each one from retrieved docs,
+     # "bank" draws from the hand-written question bank (question_bank, or the shipped
+-    # evals/screener/question-bank.yaml when unset). `slop screener --bank/--generate`
++    # evals/screener/question-bank.yaml when unset). question_bank may also be a directory of
++    # your own question files, added to the shipped bank. `slop screener --bank/--generate`
+     # overrides it per session.
+     screener_questions: Literal["generate", "bank"] = "generate"
+     question_bank: Path | None = None
+diff --git a/src/slop_academy/screener/bank.py b/src/slop_academy/screener/bank.py
+index 87c64fd..9886c55 100644
+--- a/src/slop_academy/screener/bank.py
++++ b/src/slop_academy/screener/bank.py
+@@ -13,6 +13,11 @@ reference document. A document the index does not have (an older or partial inge
+ replaced by an ordinary search on the question, so the grader always has something to cite.
+ 
+ Sessions draw from the bank with `slop screener --bank` or `SLOP_SCREENER_QUESTIONS=bank`.
++
++`SLOP_QUESTION_BANK` names another bank file to use instead of the shipped one, or a directory:
++every `*.yaml` file in a directory is read and its questions are added to the shipped bank, so
++your own questions sit next to the ones that ship. Question files may use YAML anchors and
++`<<:` merge keys to share sources between questions.
+ """
+ 
+ from __future__ import annotations
+@@ -153,11 +158,19 @@ def bank_path(configured: Path | str | None = None) -> Path:
+ 
+ 
+ def load_bank(path: Path | str | None = None) -> QuestionBank:
+-    """Load and validate a question bank. Raises QuestionBankError with every problem found,
+-    each prefixed by the question id (or position) it belongs to."""
++    """Load and validate a question bank, or the shipped bank plus every question file in a
++    directory. Raises QuestionBankError with every problem found, each prefixed by the
++    question id (or position) it belongs to."""
+     p = bank_path(path)
++    if p.is_dir():
++        return _load_dir(p)
++    return _load_file(p)
++
++
++def _load_file(p: Path) -> QuestionBank:
+     try:
+-        raw = yaml.safe_load(p.read_text(encoding="utf-8"))
++        # The full loader: question files share sources through anchors and merge keys.
++        raw = yaml.load(p.read_text(encoding="utf-8"), Loader=yaml.Loader)
+     except FileNotFoundError as exc:
+         raise QuestionBankError(f"question bank not found: {p}") from exc
+     except yaml.YAMLError as exc:
+@@ -170,19 +183,32 @@ def load_bank(path: Path | str | None = None) -> QuestionBank:
+         raise QuestionBankError(f"question bank {p} is invalid: {_describe(exc, raw)}") from exc
+ 
+ 
++def _load_dir(p: Path) -> QuestionBank:
++    """The shipped bank plus the questions of every `*.yaml` file in `p`, in name order."""
++    questions = list(_load_file(BANK_PATH).questions)
++    try:
++        for f in sorted(p.glob("*.yaml")):
++            questions += _load_file(f).questions
++    except QuestionBankError as exc:
++        raise QuestionBankError(
++            f"no usable question bank in {p}",
++            hint="put one or more question files (*.yaml) with a `questions` list there",
++        ) from exc
++    try:
++        return QuestionBank(questions=questions)
++    except ValidationError as exc:
++        raise QuestionBankError(f"question bank {p} is invalid: {exc.errors()[0]['msg']}") from exc
++
++
+ @lru_cache(maxsize=4)
+-def _cached(path: str, mtime: float) -> QuestionBank:
++def _cached(path: str) -> QuestionBank:
+     return load_bank(path)
+ 
+ 
+ def cached_bank(path: Path | str | None = None) -> QuestionBank:
+-    """load_bank, re-read only when the file changes."""
+-    p = bank_path(path)
+-    try:
+-        mtime = p.stat().st_mtime
+-    except FileNotFoundError as exc:
+-        raise QuestionBankError(f"question bank not found: {p}") from exc
+-    return _cached(str(p), mtime)
++    """load_bank, read once per path. A directory has no single modification time to check,
++    and stat-ing every file in it for every question asked is wasted work."""
++    return _cached(str(bank_path(path)))
+ 
+ 
+ def _describe(exc: ValidationError, raw: dict) -> str:
+diff --git a/tests/test_question_bank.py b/tests/test_question_bank.py
+index e48d3cc..4313fca 100644
+--- a/tests/test_question_bank.py
++++ b/tests/test_question_bank.py
+@@ -177,6 +177,47 @@ def test_loader_reports_missing_and_malformed_files(tmp_path):
+         load_bank(bad)
+ 
+ 
++def test_a_directory_adds_its_questions_to_the_shipped_bank(tmp_path, shipped):
++    _write(tmp_path, [_question(id="my-rag-01")], "mine.yaml")
++    _write(tmp_path, [_question(id="my-rag-02", difficulty="advanced")], "more.yaml")
++    (tmp_path / "notes.txt").write_text("not a question file", encoding="utf-8")
++    bank = load_bank(tmp_path)
++    assert len(bank.questions) == len(shipped.questions) + 2
++    assert bank.get("my-rag-02").difficulty == "advanced"
++    assert bank.get(shipped.questions[0].id) == shipped.questions[0]
++
++
++def test_question_files_can_share_sources_with_anchors(tmp_path):
++    path = tmp_path / "bank.yaml"
++    path.write_text(
++        """\
++sources:
++  guide: &guide {source: guide, path: rag-evals-guardrails.md, heading: Retrieval}
++questions:
++  - id: rag-technical-01
++    topic: rag
++    style: technical
++    difficulty: basic
++    prompt: How does hybrid search combine dense and sparse results?
++    sources: [*guide]
++    rubric:
++      - {point: runs dense and sparse searches, source: 1}
++      - {point: fuses the rankings with RRF, source: 1}
++      - {point: no learned weights, source: 1}
++    model_answer: Both searches run and their rankings are fused with RRF.
++""",
++        encoding="utf-8",
++    )
++    bank = load_bank(path)
++    assert bank.questions[0].sources[0].path == "rag-evals-guardrails.md"
++
++
++def test_a_directory_with_a_broken_file_is_an_error(tmp_path):
++    _write(tmp_path, [_question(topic="cobol")], "mine.yaml")
++    with pytest.raises(QuestionBankError, match="no usable question bank"):
++        load_bank(tmp_path)
++
++
+ def test_a_method_source_matches_its_whole_class_chunk():
+     src = BankSource(source="code", path="ranking.py", heading="Reranker.rerank")
+     assert src.matches("code", "ranking.py", "Reranker.rerank")

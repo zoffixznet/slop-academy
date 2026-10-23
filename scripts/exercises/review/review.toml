@@ -49,3 +49,45 @@ slug = "serve-on-the-lan"
 title = "Make the web app reachable from other devices by default"
 ci = ["tests/test_web_security.py", "tests/test_web.py"]
 problems = 3
+
+[[review]]
+id = "07"
+slug = "own-question-files"
+title = "Add your own questions to the screener bank"
+ci = ["tests/test_question_bank.py", "tests/test_screener_graph.py"]
+problems = 3
+
+[[review]]
+id = "08"
+slug = "lab-notes"
+title = "Keep a note with each lab's status"
+ci = ["tests/test_curriculum.py", "tests/test_web_security.py"]
+problems = 3
+
+[[review]]
+id = "09"
+slug = "delete-eval-runs"
+title = "Delete eval runs from the Experiments screen"
+ci = ["tests/test_experiments.py", "tests/test_eval_cli.py"]
+problems = 3
+
+[[review]]
+id = "10"
+slug = "explain-wider-window"
+title = "Give `slop explain` room for whole modules"
+ci = ["tests/test_explain.py"]
+problems = 3
+
+[[review]]
+id = "11"
+slug = "question-on-spans"
+title = "Show the question and the answer on the engine span"
+ci = ["tests/test_tracing.py", "tests/test_tracing_idioms.py"]
+problems = 3
+
+[[review]]
+id = "12"
+slug = "image-size-check"
+title = "Post the image size on pull requests"
+ci = ["tests/test_containers.py", "tests/test_docs_pages.py"]
+problems = 3
