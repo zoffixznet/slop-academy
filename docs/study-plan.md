@@ -91,6 +91,10 @@ Exercises:
       debugging, hybrid retrieval. Take the retrieval-only reference run first.
 - [ ] [Exercise 05: scores went up and nothing changed](exercises/05-judge-rubric.md):
       debugging, the judge. Do it after lab 04, with your hand labels at hand.
+- [ ] [Exercise 11: marking a lab done does nothing](exercises/11-curriculum-status.md):
+      debugging, the curriculum's status store; works offline.
+- [ ] [Exercise 12: two models, one zig-zag line](exercises/12-experiment-history-groups.md):
+      debugging, experiment history. Do it once you have named runs of your own.
 
 Screener and check:
 
@@ -139,6 +143,8 @@ Exercises:
       code review, after lab 27, when caching is fresh in your head.
 - [ ] [Design 01: A RAG service for a 50-person team](exercises/design/01-rag-service-for-a-team.md):
       the whole retrieval stack you have measured for two weeks, now under real constraints.
+- [ ] [Exercise 16: search results from cli.py are filed under module](exercises/16-code-chunk-line-ranges.md):
+      debugging, code chunking; works offline.
 
 Screener and check:
 
@@ -188,6 +194,8 @@ Exercises:
       code review, configuration and output.
 - [ ] [Design 04: Multi-tenant vector storage](exercises/design/04-multi-tenant-vector-storage.md):
       the metadata filters from lab 24, now as an isolation guarantee.
+- [ ] [Exercise 13: slop explain says a file changed when it did not](exercises/13-explain-staleness.md):
+      debugging, `slop explain` and the index's file hashes.
 
 Screener and check:
 
@@ -312,6 +320,12 @@ Exercises:
       code review of a change to the harness you have been trusting all week.
 - [ ] [Design 02: Evals as a CI gate](exercises/design/02-evals-as-a-ci-gate.md): sample
       sizes, intervals and judge cost as a merge rule.
+- [ ] [Exercise 09: two bad advanced answers sent my topic back to basic](exercises/09-screener-difficulty.md):
+      debugging, screener difficulty levels. Use a copy of the data dir.
+- [ ] [Exercise 10: the web app keeps asking the question I fixed](exercises/10-question-bank-reload.md):
+      debugging, the question bank's cache in the web app.
+- [ ] [Exercise 15: the regression check failed a better run](exercises/15-regression-check.md):
+      debugging, `slop eval run --check`. Do it after the evals reading.
 
 Screener and check:
 
@@ -352,6 +366,8 @@ Exercises:
 - [ ] [Review 06: Make the web app reachable from other devices by default](exercises/review/06-serve-on-the-lan.md):
       code review of a serving change, with the Origin and Host checks from the serving page
       in mind.
+- [ ] [Exercise 14: Phoenix cannot find the spans where nothing happened](exercises/14-span-attributes.md):
+      debugging, span attributes. Do it after lab 08.
 
 Screener and check:
 

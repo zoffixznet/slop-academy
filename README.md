@@ -67,7 +67,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
   (`make phoenix-up`).
 - **Field guide, labs and exercises** (`docs/`): how each technology works and where this repo uses
-  it, hands-on exercises with an eval command to measure the result, eight bug hunts that start
+  it, hands-on exercises with an eval command to measure the result, sixteen bug hunts that start
   from a user's report of a realistic defect, six pull requests to review, each with planted
   problems, and six system-design exercises in the style of a design interview, each with a worked
   solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
@@ -738,15 +738,20 @@ has been revised, and `tests/test_solution_notes.py` checks that the paths, symb
 commands it cites exist, for the lab, exercise, review and design solution notes alike; what a
 solution adds is listed in that test.
 
-`docs/exercises/` has eight debugging exercises. Each one is a patch under `scripts/exercises/`
-that introduces one realistic defect (a hybrid search that silently loses its keyword half, a
-guard hook that never fires, a citation check that accepts the opposite claim, two screener
-sessions sharing a checkpoint, a judge rubric that rewards length, a VRAM estimate missing half
-the KV cache, a chunker that drops section headings, a tool schema no query can satisfy). You
-get the symptom as a user would report it, the commands that reproduce it, and an offline check
-that fails until it is fixed. A separate solution note for each gives the diagnosis path and the
-fix. Apply a patch on a throwaway branch (`git apply scripts/exercises/NN-<slug>.patch`) and
-work from the report, not the diff.
+`docs/exercises/` has sixteen debugging exercises. Each one is a patch under `scripts/exercises/`
+that introduces one realistic defect. The first eight break the answer path: a hybrid search that
+silently loses its keyword half, a guard hook that never fires, a citation check that accepts the
+opposite claim, two screener sessions sharing a checkpoint, a judge rubric that rewards length, a
+VRAM estimate missing half the KV cache, a chunker that drops section headings, a tool schema no
+query can satisfy. The other eight break the tools around it: difficulty levels compared as
+strings, a question-bank cache that misses same-size edits, lab statuses that never change once
+set, model configs merged into one history line, `slop explain` calling an unchanged file stale,
+span attributes that vanish when they are zero or false, a regression gate that fails better runs,
+and code chunks that lose their decorators. You get the symptom as a user would report it, the
+commands that reproduce it, and an offline check that fails until it is fixed. A separate solution
+note for each gives the diagnosis path and the fix. `tests/test_exercises.py` keeps every patch
+applying cleanly and breaking only its own check. Apply a patch on a throwaway branch
+(`git apply scripts/exercises/NN-<slug>.patch`) and work from the report, not the diff.
 
 `docs/exercises/review/` has six code-review exercises. Each is a pull request against the current
 code: the contributor's description, a diff under `scripts/exercises/review/` whose own tests
