@@ -128,11 +128,10 @@ def quoted_numbers() -> list[tuple[str, str]]:
     lookup_timeout = re.search(r'/v1/projects", timeout=(\d+)', tracing_src).group(1)
     flush_ms = re.search(r"force_flush\(timeout_millis=(\d+)\)", tracing_src).group(1)
     phoenix_image = re.search(r"^PHOENIX_IMAGE\s*\?=\s*(\S+)", src("Makefile"), re.M).group(1)
-    keepalive = float(
-        re.search(r"job\.events_after, seq, ([0-9.]+)\)", src("src/slop_academy/web/app.py")).group(
-            1
-        )
-    )
+    # The job stream is a FastAPI EventSourceResponse, so the keep-alive is FastAPI's own ping.
+    from fastapi import sse
+
+    keepalive = sse._PING_INTERVAL
     jobs_src = src("src/slop_academy/web/jobs.py")
     cut = re.search(r"len\(value\) > (\d+)", jobs_src).group(1)
     items = int(re.search(r"for v in value\[:(\d+)\]", jobs_src).group(1))
@@ -186,7 +185,10 @@ def quoted_numbers() -> list[tuple[str, str]]:
         ),
         ("serving-layer", f"keeps the last {keep} finished jobs"),
         ("serving-layer", f"cut at {cut} characters and lists at {words[items]} items"),
-        ("serving-layer", f"a comment line every {words[int(keepalive)]} seconds as a keep-alive"),
+        (
+            "serving-layer",
+            f"a `: ping` comment after {keepalive:g} seconds of silence as a keep-alive",
+        ),
         ("serving-layer", f"`http://{defaults['web_host']}:{defaults['web_port']}`"),
     ]
 
