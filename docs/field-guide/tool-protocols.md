@@ -1,0 +1,351 @@
+# Tool protocols
+
+## The concept
+
+A tool is a JSON schema the model sees and a handler the runtime calls. Every framework
+builds the schema the same way, from a typed Python function and its docstring: the function
+name, the parameter names and types, and the docstring become the tool's name, parameters
+schema and description. The call cycle is also the same everywhere: the model emits a
+structured call (a name and arguments), the runtime validates the arguments against the
+schema, runs the handler, and puts the result back into the conversation as a tool message
+for the next model turn. What differs is what happens to a bad call, how a loop is bounded,
+and whether the runtime can force a call at all.
+
+The protocols sit on top of that cycle. A **native** tool is bound in-process by the
+framework's own mechanism. **MCP** (Model Context Protocol) moves the tool behind a client
+and server boundary: a server lists tools, resources and prompts and executes calls over
+stdio or HTTP, and any MCP-aware client can mount them, whichever agent framework the client
+is built on. **A2A** (Agent-to-Agent) is one level up: a whole agent is reachable through an
+agent card and a task protocol, so another agent can delegate to it across processes or
+organisations. Under all of it is the question that decides whether any of this works with a
+local model: how reliably the model calls the tool at all, with usable arguments, without
+looping.
+
+## Where this repo uses it
+
+**Three native `search_docs` tools.** The same retrieval behind three frameworks' tool
+mechanisms, so the differences are the frameworks':
+
+- PydanticAI: `@agent.tool` with `RunContext[Deps]`
+  (`src/slop_academy/engines/pydantic_ai.py:_build_agent.search_docs`). Arguments are
+  validated by pydantic from the schema `pydantic_ai/_function_schema.py:function_schema`
+  builds; the guard checks inside the tool raise `ModelRetry`
+  (`pydantic_ai/exceptions.py:ModelRetry`), which reaches the model as a retry prompt and
+  counts against the tool's retry budget; `UsageLimits(request_limit=12, tool_calls_limit=6)`
+  (`pydantic_ai/usage.py:UsageLimits`) stops a looping model with a structured error.
+- LangChain: a closure over the run (`src/slop_academy/engines/lc_agent.py:LCAgentEngine._search_docs_tool`)
+  becomes a `StructuredTool` (`langchain_core/tools/structured.py:StructuredTool`) whose
+  schema `langchain_core/utils/function_calling.py:convert_to_openai_tool` renders; bad
+  arguments go back to the model as an error tool message from the `ToolNode`
+  (`langgraph/prebuilt/tool_node.py:ToolNode`); `ToolCallLimitMiddleware` and
+  `ModelCallLimitMiddleware` bound the loop
+  (`langchain/agents/middleware/tool_call_limit.py:ToolCallLimitMiddleware`). `ChatOllama`'s
+  `bind_tools` accepts `tool_choice` and ignores it
+  (`langchain_ollama/chat_models.py:ChatOllama`), so the usual "force a tool call" is a no-op
+  on Ollama and the system prompt spells the final step out instead.
+- ADK: a plain function in `Agent(tools=[...])` becomes a `FunctionTool`
+  (`google/adk/tools/function_tool.py:FunctionTool`) whose declaration
+  `google/adk/tools/_automatic_function_calling_util.py:build_function_declaration` builds;
+  `before_tool_callback` (`src/slop_academy/engines/adk/agent.py:build_agent.before_tool_callback`)
+  checks the query and, by returning a dict, replaces the call without running the tool;
+  `RunConfig(max_llm_calls=12)` (`src/slop_academy/engines/adk/engine.py:ADKEngine._drive`)
+  caps the run, against ADK's default of 500.
+
+**One log for all of them.** `src/slop_academy/engines/common.py:RunState.record_tool_call`
+appends a `ToolCall` (`src/slop_academy/schemas.py:ToolCall`: `tool`, `args`, `status` of
+`ok` or `rejected`, `hits`, `reason`, and `by`, which is `engine` for a search the engine ran
+on the model's behalf) to the result's `tool_log`; `usage.tool_calls` counts attempts,
+rejected ones included. `tests/test_lab_hooks.py:test_pydantic_ai_logs_accepted_and_rejected_tool_calls`,
+`tests/test_lab_hooks.py:test_lc_agent_marks_its_fallback_search_as_the_engines` and
+`tests/test_lab_hooks.py:test_adk_logs_a_tool_call_its_callback_rejected` pin the log per
+engine. A call that fails the framework's own argument validation never reaches the tool and
+is not in the log: PydanticAI answers it with a retry prompt in the message history, LangChain
+with an error tool message.
+
+**What the engines do when the model does not call.** With a local model the request cannot
+force a tool call, so skipping the search is the model's choice every time
+([failure mode 5](failure-modes.md#5-tool-not-called): `pydantic-ai` skipped it on 15% of
+recorded cases, `lc-agent` on 30%). The `pydantic-ai` validator nags once
+(`src/slop_academy/engines/pydantic_ai.py:_build_agent.validate_output`), then the engine
+searches on the model's behalf (`fallback_search` in the trace) and structures an answer with
+a tool-free agent; `lc-agent` does the same with `by: engine` in the log; the `adk` Workflow
+retrieves before the agent's first turn and keeps `search_docs` for follow-ups
+(`src/slop_academy/engines/adk/agent.py:build_workflow.retrieve`), which is why its log holds
+only follow-up searches.
+
+**Trajectories.** `evals/datasets/trajectories.yaml` is a golden set whose cases also say
+which searches a sensible run makes, in which order, how many are reasonable and whether the
+run should answer, refuse or be blocked before any call;
+`src/slop_academy/evals/trajectories.py:ExpectedTrajectory` holds the match modes (`exact`,
+`in_order`, `any_order`, named after ADK's `ToolTrajectoryCriterion`,
+`google/adk/evaluation/eval_metrics.py:ToolTrajectoryCriterion`) and
+`src/slop_academy/evals/trajectories.py:run_tool_calls` reads a run's calls from a result or a
+stored row, dropping the engine's own searches by default. [Lab 36](../labs/36-trajectory-evals.md)
+writes the scorer.
+
+**What lab 10 builds.** [Lab 10](../labs/10-mcp-search-docs.md) moves the body of the three
+native tools behind MCP. The solution notes build one server (the query guards,
+`Retriever.search()`, the context guard, `format_context()`) whose tool result carries two
+views of the same hits: the text content is the `<documents>` block the native tools hand
+their model, the structured content is the list of `RetrievedChunk` records plus how many
+chunks the guard dropped and its verdict. A rejected query is a tool error, which the client's
+framework turns back into model feedback the way the native tool raised `ModelRetry`. The
+consumer is the `pydantic-ai` engine with `@agent.tool` replaced by `MCPToolset`
+(`pydantic_ai/mcp.py:MCPToolset`) mounted in-process, with a `process_tool_call` hook that
+does what the native tool did inline (count the attempt, record the call, merge the hits
+through `set_retrieved`, carry the server's verdict) and returns the text view to the model;
+a new CLI command (`mcp`) serves the same server over stdio or HTTP for any other client. The
+measurements: the server returned the native tool's ranking on 258 of 258 golden questions
+(and the raw retriever's on 257, the one difference being the context guard dropping a chunk
+that describes injection), the protocol added about 1 ms per call in-process and about 4 ms
+at the median over stdio against a 108 ms search, and the end-to-end diff between the native
+engine and the MCP engine read "no detectable difference" on every row with 0.83 tool calls
+per case on both sides. ADK's client side is `McpToolset`
+(`google/adk/tools/mcp_tool/mcp_toolset.py:McpToolset`, with connection parameters, a tool
+filter and its own `require_confirmation`), and `to_mcp_server`
+(`google/adk/tools/mcp_tool/_agent_to_mcp.py:to_mcp_server`) exposes a whole ADK agent as one
+MCP tool. The MCP packages themselves are not pinned in this repository; the lab adds them.
+
+**What lab 26 builds.** [Lab 26](../labs/26-tool-calling-reliability.md) turns "did the model
+use the tool well" into a deterministic evaluator next to `StructureChecks`
+(`src/slop_academy/evals/evaluators.py:StructureChecks`): searched before answering (a
+model-made call before the final answer), no rejected calls, no duplicate queries, the answer
+delivered through the output tool rather than `structure_answer` or `fallback_search`, and no
+run stopped by a limit; plus query quality without a judge, by re-running each logged query
+through the retriever and scoring its hits against the case's expected sources
+(`src/slop_academy/evals/evaluators.py:recall_at_k`). Run per engine and per model
+(`slop eval run --model ollama:<tag>` swaps the chat model, `ollama show <tag>` says whether a
+model can call tools at all), the rates get bootstrap intervals and `slop eval diff` pairs
+them by case.
+
+**A2A, as installed.** ADK ships the consumer side: `RemoteA2aAgent`
+(`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent`) takes an agent card (an object, a
+URL or a file) and behaves like a local sub-agent, and `google/adk/a2a/` holds the executor
+that exposes an ADK agent as an A2A server; the ADK corpus's A2A introduction
+(`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. PydanticAI moved
+its A2A support out of the package (the migration notes point at `fasta2a`), so nothing in
+this repository speaks A2A today; it is a protocol to know, not a lab.
+
+## Design trade-offs and alternatives
+
+**Native tool vs. MCP.** In-process binding is the simplest thing that works and ties the tool
+to one framework; MCP makes one server serve any client at the price of a process boundary,
+a transport, authentication and a second place for the guardrails to run. The lab's diff says
+the boundary itself costs nothing measurable; what it buys is the client's freedom.
+
+**Two views of a result.** The model needs text; a program needs structure (ids, ranks,
+scores). A result that carries both lets the client's framework choose, and the lab's
+ranking-fidelity check only exists because the structured view does. PydanticAI prefers the
+structured view whenever every content part is text, which is why the hook that hands the
+model the text view is not optional.
+
+**Retrieve first vs. let the model decide vs. fall back.** The `adk` engine always retrieves
+before the first turn (cheapest, the model rarely needs to search again, the "agent" is
+nearly a pipeline); `pydantic-ai` leaves the first search to the model and nags once;
+`lc-agent` lets the model skip and searches on its behalf. The trace tells them apart
+(`retrieve`, `search_docs`, `fallback_search`), and lab 26 measures what each costs in
+calls and in skipped searches.
+
+**Where a bad argument is caught.** PydanticAI validates against the schema and lets the tool
+raise `ModelRetry`; LangChain returns schema errors as a tool message and lets a tool
+exception propagate; ADK reports missing arguments as an error result and lets a callback
+replace the call. The `lc-agent` engine has no argument check on `search_docs` at all;
+`wrap_tool_call` on the middleware is where one would go
+(`langchain/agents/middleware/types.py:AgentMiddleware`).
+
+**Forcing a call.** A cloud provider's `tool_choice` makes the first turn a search; Ollama
+ignores it, so the prompt carries the instruction and the validator carries the enforcement.
+This is also why `ToolOutput` plus a prose path is the `pydantic-ai` engine's output mode
+([structured-output.md](structured-output.md)).
+
+**Schema design.** One required string parameter with a plain description is what a small
+model calls reliably; constraints are promises the model has to keep. Exercise 08's
+`pattern="^\S+$"` on the query is a schema no real query satisfies
+(`docs/exercises/08-tool-schema.md`).
+
+**stdio vs. HTTP, and who owns the index.** A stdio server is spawned by its client and is
+the simplest MCP deployment; an HTTP server is shared. The embedded Qdrant store is
+single-occupancy, so a stdio server spawned from inside `slop ask` cannot open the index its
+parent already holds; in-process mounting, an HTTP server from another shell, or a Qdrant
+server (`make qdrant-up`, `SLOP_QDRANT_URL`) are the three ways round it.
+
+**A2A vs. a local sub-agent.** A remote agent earns its protocol when it belongs to another
+team, runs on other hardware or needs discovery; inside one process and one trust boundary,
+an agent-as-tool is the same delegation without the network
+([multi-agent-orchestration.md](multi-agent-orchestration.md)).
+
+## Common mistakes
+
+Each of these was made here first or shows up in the recorded runs; the pointers show the
+fix.
+
+- **Counting the fallback as the model's search.** In `lc-agent`, `usage.tool_calls` also
+  counts the search the engine made on the model's behalf; the log entry says `by: engine`
+  and the trace says `fallback_search`. Lab 26's "searched before answering" assertion needs
+  `by == "model"`.
+- **Reading PydanticAI's own tool counter.** `result.usage.tool_calls` counts only calls that
+  did not end in `ModelRetry`, which undercounts rejected queries; the engine counts every
+  attempt inside the tool before it can raise.
+- **A schema no query can satisfy.** Exercise 08: `query: Annotated[str, Field(pattern=r"^\S+$")]`
+  rejects every query with a space, every call ends in a retry prompt, the agent run ends in
+  `UnexpectedModelBehavior`, and the engine's fallback search makes the symptom "the agent
+  stopped searching" rather than an error (`docs/exercises/solutions/08-tool-schema.md`).
+- **Handing the model the structured view.** Without the `process_tool_call` hook the
+  `mcp-agent` model would see the JSON of the hits instead of the `<documents>` block, and the
+  two engines' prompts would no longer be identical, which is the one thing the lab's diff
+  depends on (`docs/labs/solutions/10-mcp-search-docs.md`).
+- **Losing the server's verdict.** The context guard runs on the server and drops the
+  injected chunk; the client's `set_retrieved()` then sees clean chunks and records a `pass`.
+  Without carrying the server's verdict across, nothing shows that an injected chunk was ever
+  retrieved.
+- **Printing on the wire.** Over stdio, stdout is the protocol channel; a banner or a stray
+  print from the tool handler corrupts it. Logs go to the file and to stderr.
+- **Spawning a server that opens the embedded index.** "The vector store is in use by another
+  slop process": the parent already holds it. Mount in-process, or run the server from a
+  separate shell, or use a Qdrant server.
+- **A fallback that bypasses the protocol.** If the engine's fallback search goes through the
+  native retriever, the claim "every chunk this engine sees crossed the protocol" is false on
+  exactly the cases where the model misbehaved. Route it through the server too.
+- **Comparing the server with the raw retriever.** `slop search` prints the unguarded ranking;
+  the engines never see it. Compare the server with what the native tool returns (the guarded
+  ranking), or the one question the guard changes looks like a protocol bug.
+- **Leaving the call caps at their defaults.** ADK allows 500 model calls per run and
+  `create_agent` compiles with a recursion limit of 9,999; a small model stuck calling
+  `search_docs` ran until the timeout. Both engines cap at twelve model calls and six tool
+  calls (`tests/test_engine_adk.py:test_looping_model_is_stopped_by_the_call_limit`,
+  `tests/test_engine_lc_agent.py:test_looping_model_is_stopped_by_the_call_limits`).
+- **The wrong LiteLLM prefix.** `ollama/` and `ollama_chat/` hit different Ollama endpoints;
+  only `ollama_chat/` carries tool calls and the chat context correctly, and LiteLLM still
+  repairs malformed tool-call JSON on the way back
+  (`google/adk/models/lite_llm.py:_parse_tool_call_arguments`).
+- **Reading a tool description change as noise.** The description and the schema are the
+  prompt the model reads about the tool; lab 10's diff is designed so a real drop in
+  `mean_tool_calls` between the native and the MCP engine means the description changed what
+  the model does, which is a finding, not noise.
+- **Injection in the model's own query.** The model can be talked into putting instructions
+  into its search query; the length and injection checks run inside every native tool and on
+  the server, and the rejection lands in `tool_log` with its reason, which lab 26's red-team
+  stretch checks.
+
+## How to debug it
+
+- **The log and the counters.** `slop ask -e pydantic-ai --json "<question>" | jq '.tool_log,
+  .usage.tool_calls, .trace'`: one entry per call the tool saw with its status, hits and
+  reason; `tool_calls` at zero with `fallback_search` in the trace means the model never
+  searched (or every call failed validation before the tool ran, which the log cannot show).
+  On an eval report, `.cases[] | select(.trace | index("fallback_search")) | .id`.
+- **What the model was told.** A `FunctionModel` test (`tests/test_engine_pydantic_ai.py`)
+  sees the real request: `AgentInfo.function_tools[0].parameters_json_schema` is the schema
+  the model got, and a retry prompt in the messages after a call is a validation failure the
+  log does not record. The [pydantic-ai walkthrough](walkthroughs/pydantic-ai.md) and the
+  [adk walkthrough](walkthroughs/adk.md) show a real tool call's place in a trace.
+- **The spans.** Under `SLOP_TRACING=phoenix` the ADK instrumentor emits an `execute_tool`
+  span per call, PydanticAI's instrumentation a tool span under the agent run, and the
+  LangChain instrumentor a tool run under the agent graph; the `retrieval` and
+  `guard.context` spans this project adds sit beside them, once per search. A server over
+  MCP is a separate process and a separate trace unless context is propagated.
+- **Can the model call tools at all.** `ollama show <tag>` lists capabilities; a model
+  without `tools` fails in a different and less interesting way than one that skips the
+  search, and a tag made from a Modelfile with a different `num_ctx` is a hidden variable.
+- **The protocol itself.** A minimal client script against the server (list tools, call
+  `search_docs`, read both views) isolates "the server" from "the other framework's client";
+  the ranking-fidelity check (same chunk ids in order, native against in-process against
+  stdio) says whether the transport changed anything, and a warm-up call before timing keeps
+  the embedding model's load out of the numbers.
+- **The eval columns.** `mean_tool_calls`, `mean_retries`, `schema_valid` and `mean_latency_s`
+  per engine and model, each assertion of a `ToolUse` evaluator as a rate with its interval,
+  and a paired `slop eval diff` behind every "this model is worse at calling tools" claim;
+  `usage limit exceeded` in a row's `error` is a run a cap stopped.
+- **Tests with fakes.** `tests/test_lab_hooks.py` scripts an accepted and a rejected call per
+  engine; `tests/test_engine_adk.py:test_before_tool_callback_rejects_bad_tool_argument` and
+  `tests/test_engine_pydantic_ai.py:test_answer_without_searching_is_pushed_to_search_first`
+  pin the two rejection paths; an MCP test mounts the server in-process and asserts the tool
+  is listed with a `query` string schema and that the planted injected chunk never reaches
+  the text view.
+
+## In production
+
+- **A server is a service.** An MCP server needs authentication, a process boundary that is
+  not the model's, rate limits per client, a health check and its own traces; the lab's stdio
+  server has none of these because its client is the process that spawned it. HTTP transport
+  with a token is the usual first step.
+- **Schemas are an interface.** A tool's name, parameters and description are a contract
+  with every model and client that uses it; version them, keep a registry of what each
+  version promises, and run the trajectory set against a schema change the way you would run
+  tests against an API change.
+- **Cloud models change the reliability question.** A provider that honours `tool_choice`
+  and strict schemas makes "did it search" a configuration rather than a measurement, and
+  the fallbacks become dead code worth keeping for the next model swap
+  ([lab 17](../labs/17-provider-swap.md)). Re-run lab 26's table before removing them.
+- **Every tool call has a price.** Each call is a model turn plus the tool's own cost
+  (an embedding call and a search here); a per-run token budget and the call caps belong
+  together, and a cost model ([lab 32](../labs/32-cost-model.md)) prices the extra turns a
+  nagging validator causes.
+- **Tool results are untrusted input.** Whatever a tool returns goes into the next prompt;
+  the context guard runs on retrieved chunks (`src/slop_academy/engines/common.py:RunState.set_retrieved`)
+  and has to run on a remote server's results and a remote agent's output just the same
+  ([lab 06](../labs/06-indirect-injection-defense.md)).
+- **Side-effecting tools need approval.** A search is harmless to repeat; a tool that writes,
+  pays or sends is where [human-in-the-loop.md](human-in-the-loop.md)'s approval mechanisms
+  earn their cost, and where a retry policy must be idempotent.
+- **Evaluate the path, not just the answer.** The trajectory set and ADK's
+  `TrajectoryEvaluator` (`google/adk/evaluation/trajectory_evaluator.py:TrajectoryEvaluator`)
+  score which tools were called in which order; a model or schema change that keeps answer
+  quality and doubles the calls shows up there first.
+- **Agents as tools across a boundary.** `to_mcp_server` makes an agent one MCP tool, A2A
+  makes it a peer with an agent card; both move orchestration out of the process and need
+  the same budgets, traces and guards as a tool, plus discovery and trust.
+
+## Questions you should be able to answer
+
+- **How does a Python function become a tool the model can call?** The framework reads the
+  signature and the docstring and renders a JSON schema (name, parameter types, description),
+  sends it with the request, validates the model's arguments against it, runs the function
+  and returns the result as a tool message; `function_schema` in PydanticAI,
+  `convert_to_openai_tool` in LangChain and `build_function_declaration` in ADK do the
+  rendering.
+- **What happens to a bad tool call in each framework?** PydanticAI validates with pydantic
+  and lets the tool raise `ModelRetry`, which the model sees as a retry prompt against a
+  budget; LangChain returns schema errors as a tool message and lets a tool exception
+  propagate; ADK reports missing arguments as an error result and a `before_tool_callback`
+  returning a dict replaces the call without running it.
+- **Why can the engines not force the model to search?** Ollama ignores `tool_choice`, so
+  the first search is the model's choice every time; the engines compensate with a prompt
+  instruction, a validator that nags once, a fallback search on the model's behalf, or
+  retrieving before the first turn, each visible in the trace.
+- **What does `tool_log` record, and what does it miss?** One entry per call the tool saw:
+  the tool, its arguments, `ok` or `rejected`, the hits returned, the rejection reason and
+  whether the model or the engine made it. It misses calls that failed the framework's own
+  argument validation, which never reach the tool.
+- **How often do the tool-using engines skip the search, and what does the fallback cost?**
+  On recorded runs `pydantic-ai` skipped it on 15% of cases and `lc-agent` on 30%; the
+  fallback search keeps quality close to the other engines' and makes the "agent" a fixed
+  pipeline on those cases, which the trace shows and the counters alone do not.
+- **What does an MCP tool result carry, and why two views?** Text content the model reads
+  and structured content a program reads; the lab's server returns the `<documents>` block
+  and the list of `RetrievedChunk` records with the guard's verdict, so the client's model
+  sees exactly what the native tool shows and a script can check the ranking.
+- **What did moving `search_docs` behind MCP change, measured?** Nothing detectable: the
+  same ranking on every golden question, about 1 ms per call in-process and 4 ms over stdio
+  against a 108 ms search, and an end-to-end diff with "no detectable difference" on every
+  row and the same tool-call rate on both sides.
+- **Where does the context guard run when the tool is behind MCP, and what can go wrong?** On
+  the server, before the result is built, because a server has no `RunState`; the client's
+  `set_retrieved()` then sees clean chunks, so the server's verdict must be carried across or
+  the client never learns a chunk was dropped.
+- **Why can a stdio MCP server spawned by `slop ask` not open the index?** The embedded
+  Qdrant store is single-occupancy and the parent process already holds it. Mount the server
+  in-process, run it over HTTP from another shell, or share the index through a Qdrant server.
+- **How would you measure tool-calling reliability across models?** Separate assertions
+  (searched before answering, no rejected calls, no duplicate queries, answer through the
+  output tool, not stopped by a limit) as rates with bootstrap intervals, query quality by
+  re-running logged queries through the retriever against the expected sources, one model at
+  a time with the same `num_ctx`, and paired diffs behind every claim.
+- **What is the difference between MCP and A2A?** MCP exposes tools, resources and prompts a
+  model can call through a client; A2A exposes a whole agent through an agent card and a task
+  protocol so another agent can delegate to it. ADK consumes both (`McpToolset`,
+  `RemoteA2aAgent`) and can expose an agent as either.
+- **What does a trajectory eval add to an answer eval?** Whether the run took a sensible path:
+  the expected tool calls matched by name and query terms in exact, in-order or any-order
+  mode, a cap past which calls are waste, and the expected outcome; a change that keeps the
+  answer and doubles the calls fails there first.
