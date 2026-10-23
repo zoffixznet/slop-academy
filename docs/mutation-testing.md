@@ -16,7 +16,7 @@ uv run python scripts/mutation_score.py --survivors                     # scores
 ```
 
 Results stay in `mutants/` (gitignored) and the full log in `build/mutmut.log`. Expect the
-default scope to take around a quarter of an hour with two workers.
+default scope to take around ten minutes with two workers.
 
 ## Scope
 
