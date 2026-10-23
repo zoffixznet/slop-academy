@@ -220,9 +220,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
   `tests/test_engine_pydantic_ai.py:tool_return_text` are the helpers.
 - **A trace.** With `SLOP_TRACING=phoenix`, PydanticAI's own spans appear under
   `engine.answer`: an agent span (`invoke_agent search_agent`; the agents are named so the
-  structuring run shows as `invoke_agent structurer`), one `chat <model>` per request, `execute_tool search_docs`
-  wrapping `retrieval` and `guard.context`, then `guard.output`. A validator retry is another
-  `chat` span after a retry prompt. The
+  structuring run shows as `invoke_agent structurer`), one `chat <model>` per request,
+  `execute_tool search_docs` wrapping `retrieval` and `guard.context`, then `guard.output`. A
+  validator retry is another `chat` span after a retry prompt. The
   [walkthrough](walkthroughs/pydantic-ai.md) reads one such trace end to end, with the time per
   part.
 - **In an eval report.** `mean_tool_calls` and `mean_retries` sit next to the cost columns.

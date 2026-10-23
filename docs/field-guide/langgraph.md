@@ -357,11 +357,11 @@ question at a time.
   version needs one, keep `RunState` and the collaborators in the run context, where they
   are now, so the checkpoint stays small and serialisable.
 - **Budgets.** `MAX_REWRITES` (2) and `output_retries` (2) bound the loops, `recursion_limit()`
-  (25 at the default retry budget) catches a bug, and `llm_timeout_s` bounds each call. A rewrite round costs a rewrite
-  call, a retrieval and a grade call; grading all retrieved chunks in one structured call is
-  what keeps the grading cost flat as `top_k` grows. The `langgraph` engine is the slowest of
-  the pipeline engines for exactly these reasons, and the eval's `mean_latency_s` and
-  `llm_calls` show it.
+  (25 at the default retry budget) catches a bug, and `llm_timeout_s` bounds each call. A
+  rewrite round costs a rewrite call, a retrieval and a grade call; grading all retrieved
+  chunks in one structured call is what keeps the grading cost flat as `top_k` grows. The
+  `langgraph` engine is the slowest of the pipeline engines for exactly these reasons, and the
+  eval's `mean_latency_s` and `llm_calls` show it.
 - **Long-term memory is a store, not a longer thread.** A thread grows with every
   checkpoint; a `BaseStore` keyed by user or topic is shared across threads and read at the
   nodes that need it. Lab 14 adds one to the screener and lists the traps (autocommit

@@ -67,23 +67,24 @@ bracket against the closed form and `tests/test_stats.py:test_interval_narrows_w
 the square-root law.
 
 **Paired differences.** `src/slop_academy/evals/stats.py:paired_bootstrap` resamples the
-per-case differences over the shared case ids; `src/slop_academy/evals/stats.py:Interval.contains_zero`
-decides the reading and `src/slop_academy/evals/stats.py:verdict` turns it into prose
-("B better by 0.08 [+0.02, +0.14]", direction-aware so a drop in latency reads as better).
-`src/slop_academy/evals/stats.py:unpaired_bootstrap` exists for runs that share no case ids
-and is wider on the same data
+per-case differences over the shared case ids;
+`src/slop_academy/evals/stats.py:Interval.contains_zero` decides the reading and
+`src/slop_academy/evals/stats.py:verdict` turns it into prose ("B better by 0.08 [+0.02,
++0.14]", direction-aware so a drop in latency reads as better).
+`src/slop_academy/evals/stats.py:unpaired_bootstrap` exists for runs that share no case ids and
+is wider on the same data
 (`tests/test_stats.py:test_paired_bootstrap_detects_a_consistent_shift_the_unpaired_one_misses`).
 `slop eval diff RUN_A RUN_B` (`src/slop_academy/evals/report.py:diff_results`) applies it to
 every quality metric plus latency and calls, then lists the checks that flipped, the status
 changes, the per-case score moves of `src/slop_academy/evals/report.py:PER_CASE_SCORE_DELTA`
-(0.25, one step of the judge's 1-5 scale) or more, and the path changes. The regression
-check (`src/slop_academy/evals/report.py:compare_to_baseline`) marks a metric regressed only
-when the whole paired interval on the change sits below zero, falling back to the fixed
+(0.25, one step of the judge's 1-5 scale) or more, and the path changes. The regression check
+(`src/slop_academy/evals/report.py:compare_to_baseline`) marks a metric regressed only when the
+whole paired interval on the change sits below zero, falling back to the fixed
 `src/slop_academy/evals/report.py:REGRESSION_TOLERANCE` for an old baseline without per-case
-values; `src/slop_academy/evals/report.py:JUDGE_METRICS` are never compared across judges,
-and `src/slop_academy/evals/report.py:baseline_key` keys the entry by case count (and a
-non-default `top_k`) so a `--limit` run only pairs with the same subset. The [evals page](evals.md) walks through the
-report and the experiment discipline around it.
+values; `src/slop_academy/evals/report.py:JUDGE_METRICS` are never compared across judges, and
+`src/slop_academy/evals/report.py:baseline_key` keys the entry by case count (and a non-default
+`top_k`) so a `--limit` run only pairs with the same subset. The [evals page](evals.md) walks
+through the report and the experiment discipline around it.
 
 **The judge.** `src/slop_academy/evals/judge.py:JudgeEvaluator` is a PydanticAI agent with
 `output_type=JudgeVerdict` (`src/slop_academy/evals/judge.py:JudgeVerdict`: faithfulness 1-5

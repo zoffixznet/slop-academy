@@ -48,10 +48,10 @@ details section is where you do.
 LCEL has no notion of a run: the `chain` engine pushes a dict through
 `RunnablePassthrough.assign` and keeps its own bookkeeping on `RunState`, which travels in the
 runnable config (`configurable["run"]`) rather than the input, so tracers record the question
-and not the whole run. `create_agent` compiles a small LangGraph graph whose state is `AgentState` (messages
-plus the structured response). The `lc-agent` engine rebuilds that graph on every question
-(`src/slop_academy/engines/lc_agent.py:LCAgentEngine._build_agent`), because its tool and
-middleware close over the run.
+and not the whole run. `create_agent` compiles a small LangGraph graph whose state is
+`AgentState` (messages plus the structured response). The `lc-agent` engine rebuilds that graph
+on every question (`src/slop_academy/engines/lc_agent.py:LCAgentEngine._build_agent`), because
+its tool and middleware close over the run.
 
 LangGraph makes state explicit and typed (`GraphState`), merges each node's returned dict
 into it, and keeps run-scoped dependencies out of it with `context_schema`, so state stays

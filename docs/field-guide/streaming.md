@@ -231,8 +231,9 @@ hints were written against.
 - **Disconnects should cancel.** Ollama stops generating when the HTTP connection closes;
   behind a job queue the generation continues after the tab is gone unless something cancels
   the job, and here a cancel is honoured between steps (`Job.check_cancelled`), so the model
-  call already running still finishes. With a hosted model every token generated for nobody is billed. Decide who cancels
-  what: the SSE generator ending (as now), the job, or the model call.
+  call already running still finishes. With a hosted model every token generated for nobody is
+  billed. Decide who cancels what: the SSE generator ending (as now), the job, or the model
+  call.
 - **Proxies and timeouts.** A reverse proxy needs streaming responses passed through
   unbuffered, an idle timeout longer than the longest generation gap, and no response
   compression on `text/event-stream`. Load balancers that pin a connection to a backend make

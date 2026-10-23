@@ -124,8 +124,8 @@ run and compare `expires_at` and `context_length`.
   num_ctx=..., keep_alive=..., client_kwargs={"timeout": ...})`; `OllamaProvider` with
   `max_retries = 0` and `openai_reasoning_effort="none"`, logging the settings `/v1` cannot
   carry, and an `OllamaModel` given the base model's profile when the tag is a derived one
-  (`DERIVED_TAG_BASES`); `LiteLlm(model="ollama_chat/...", think=False, keep_alive=..., num_ctx=...)`;
-  `classify_error`, which maps the three clients' errors onto the app's.
+  (`DERIVED_TAG_BASES`); `LiteLlm(model="ollama_chat/...", think=False, keep_alive=...,
+  num_ctx=...)`; `classify_error`, which maps the three clients' errors onto the app's.
 - `src/slop_academy/ollama_api.py`: `/api/version`, `/api/tags`, `/api/ps`, `/api/show`,
   `/api/embed`, and `unload`, a `/api/generate` request with no prompt and `keep_alive: 0`.
 - `src/slop_academy/guardrails/policy.py`, `SafetyClassifier`: a non-streaming `/api/chat`

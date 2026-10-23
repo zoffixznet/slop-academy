@@ -67,10 +67,10 @@ node attaches to the nearest real parent, `engine.answer`. Line them up by start
    chunks as the chain engine, since the query is the same.
 3. **`grade_documents`** is the first model call: `GRADE_SYSTEM_PROMPT` plus all five chunks,
    structured to `DocGrade` (a list of relevant ids). One call grades the whole pool, so the
-   cost stays flat as `top_k` grows. The model kept four and dropped the field guide's
-   screener section (`bb0ad206d350`), a reasonable call: it describes this repository's
-   screener, not how LangGraph pauses. Ids the model invents are filtered against the pool. This node is
-   also where `run.retrieved` is set to the whole merged pool, until `generate` narrows it.
+   cost stays flat as `top_k` grows. The model kept four and dropped the field guide's screener
+   section (`bb0ad206d350`), a reasonable call: it describes this repository's screener, not
+   how LangGraph pauses. Ids the model invents are filtered against the pool. This node is also
+   where `run.retrieved` is set to the whole merged pool, until `generate` narrows it.
 4. **`_route_grade`** saw four relevant chunks (two or more), so it went straight to
    `generate`. With fewer than two, the trace would show `rewrite_query` (a third, small model
    call producing a new search query), then `retrieve` and `grade_documents` again, and

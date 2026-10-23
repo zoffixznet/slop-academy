@@ -499,9 +499,9 @@ agent loop: PydanticAI's `UsageLimits` in `src/slop_academy/engines/pydantic_ai.
 `ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` in
 `src/slop_academy/engines/lc_agent.py`, and ADK's `RunConfig(max_llm_calls=12)` in
 `src/slop_academy/engines/adk/engine.py` (12 model calls and, where the framework counts them,
-6 searches per question). The 80 to 93 s `lc-agent` cases predate the last two. Each row records `llm_calls`,
-`retries` and `output_tokens`, and traces (`SLOP_TRACING`) show where the time went inside a
-case.
+6 searches per question). The 80 to 93 s `lc-agent` cases predate the last two. Each row
+records `llm_calls`, `retries` and `output_tokens`, and traces (`SLOP_TRACING`) show where the
+time went inside a case.
 
 **Work on it.** [Lab 08](../labs/08-opentelemetry-tracing.md) (find a real inefficiency in a
 trace and prove the fix with an eval diff), [lab 18](../labs/18-production-concerns.md)

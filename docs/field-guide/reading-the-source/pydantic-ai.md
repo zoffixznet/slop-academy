@@ -127,10 +127,10 @@ then valid output, and watch the `RetryPromptPart` appear in `run.ctx.state.mess
 ## Where this repo meets it
 
 - `src/slop_academy/engines/pydantic_ai.py`: `deps_type`, an `@agent.tool` that raises
-  `ModelRetry` on a rejected query, an `@agent.output_validator` that raises `ModelRetry`
-  until the citations check out, `output_type=[ToolOutput(Answer), str]`,
-  `retries={"tools": ..., "output": ...}`, `UsageLimits`, a `RunUsage` and
-  `capture_run_messages()` passed in so a failed run still reports what it used, and a second tool-free agent with
+  `ModelRetry` on a rejected query, an `@agent.output_validator` that raises `ModelRetry` until
+  the citations check out, `output_type=[ToolOutput(Answer), str]`, `retries={"tools": ...,
+  "output": ...}`, `UsageLimits`, a `RunUsage` and `capture_run_messages()` passed in so a
+  failed run still reports what it used, and a second tool-free agent with
   `NativeOutput(Answer)` that structures prose answers.
 - `src/slop_academy/evals/judge.py`: the LLM judge as an agent with a typed verdict.
 - `tests/test_engine_pydantic_ai.py`: `FunctionModel`-driven tests of those paths.

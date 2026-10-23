@@ -289,13 +289,13 @@ Each of these was made, planted or measured in this repository; the pointer is w
   `--full` prints whole chunks, `--json | jq '.[0].chunk.path'` scripts it.
 - **The log record.** Every search writes a `retrieval` event (`query`, `k`, `source`, `hits`,
   `top` ids, `top_dense`, `ms`) through
-  `src/slop_academy/store/retriever.py:Retriever._search`;
-  `slop ingest` writes `ingest` (added, updated, unchanged, removed, `chunks_written` and the
-  `seconds` spent comparing, embedding and writing) and one `embed.documents` (`count`, the chunks embedded) for the run's new
-  and changed chunks. They go to `logs/slop.log` under the data dir and to the terminal with
-  `slop --debug`. `slop ingest --json` prints the whole report, including `timings`: seconds
-  per phase (`load`, `compare`, `embed`, `write`), which says whether a slow ingest is the
-  embedder or the store.
+  `src/slop_academy/store/retriever.py:Retriever._search`; `slop ingest` writes `ingest`
+  (added, updated, unchanged, removed, `chunks_written` and the `seconds` spent comparing,
+  embedding and writing) and one `embed.documents` (`count`, the chunks embedded) for the run's
+  new and changed chunks. They go to `logs/slop.log` under the data dir and to the terminal
+  with `slop --debug`. `slop ingest --json` prints the whole report, including `timings`:
+  seconds per phase (`load`, `compare`, `embed`, `write`), which says whether a slow ingest is
+  the embedder or the store.
 - **The span.** `Retriever.search` opens a `retrieval` span with `k`, `source`, `queries`,
   `expanded`, `hits`, `chunk_ids` and `top_dense`; it sits under `engine.answer` next to
   `guard.context`, not under the engine's own retrieve node (the walkthroughs explain why).

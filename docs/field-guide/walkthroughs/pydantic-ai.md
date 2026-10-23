@@ -50,10 +50,10 @@ the [LangGraph walkthrough](langgraph.md#the-trace), where they cannot.
 4. **Second `chat` span (1929 ms):** the history now holds the tool call and the tool result
    (1876 prompt tokens). The model was supposed to call `final_result`. Instead it wrote the
    `Answer` JSON as plain text. The output type is `[ToolOutput(Answer), str]`, so plain text
-   is a valid `str` output; `validate_output` let it through because a search had actually run (a query
-   the tool rejected would not count, `src/slop_academy/engines/pydantic_ai.py:_searched`).
-   Ollama cannot force a tool call, which is why `str` is in the union at all (see
-   `PydanticAIEngine.output_type`).
+   is a valid `str` output; `validate_output` let it through because a search had actually run
+   (a query the tool rejected would not count,
+   `src/slop_academy/engines/pydantic_ai.py:_searched`). Ollama cannot force a tool call, which
+   is why `str` is in the union at all (see `PydanticAIEngine.output_type`).
 5. **Second `invoke_agent` (2101 ms):** because the result was a `str`,
    `PydanticAIEngine._structure` ran the structuring agent: no tools, output type
    `NativeOutput(Answer)`, so Ollama constrains decoding to the schema. Its prompt is the

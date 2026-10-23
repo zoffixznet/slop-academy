@@ -123,12 +123,12 @@ value come back in.
   retry edge (`validate -> generate`) bounded by a `recursion_limit` set from the retry
   budget, and `context_schema` with `Runtime[RunContext]` to keep the per-run object out of
   the checkpointed state.
-- `src/slop_academy/screener/graph.py`: `interrupt()` in the ask nodes, `SqliteSaver` keyed
-  by `thread_id`, an append reducer on `history`, the model and runtime passed as run context
+- `src/slop_academy/screener/graph.py`: `interrupt()` in the ask nodes, `SqliteSaver` keyed by
+  `thread_id`, an append reducer on `history`, the model and runtime passed as run context
   (`Runtime[ScreenerContext]`), and resume with `Command(resume=answer)`;
-  `src/slop_academy/screener/session.py` invokes with `durability="sync"` and `version="v2"`. Everything the guide says about
-  re-running the node from its first line applies to the work done before each `interrupt()`
-  call there.
+  `src/slop_academy/screener/session.py` invokes with `durability="sync"` and `version="v2"`.
+  Everything the guide says about re-running the node from its first line applies to the work
+  done before each `interrupt()` call there.
 - The [LangGraph page](../langgraph.md) explains both graphs from the application side.
 
 ## Questions to answer after reading

@@ -63,21 +63,21 @@ option, so they load at their Modelfile's `num_ctx` and are estimated at it.
 
 `slop vram` (`src/slop_academy/cli.py:vram`) prints a table of every configured model's
 estimate (weights, KV cache, buffers) next to what's actually loaded, flags any model that's
-partially offloaded to system RAM (`ModelEstimate.offloaded`, shown as `(+N MB in RAM)` in
-the loaded column), lists other models Ollama has resident that are not in the plan, and
-exits with code 9 when either the configured plan or the currently loaded set is over budget
+partially offloaded to system RAM (`ModelEstimate.offloaded`, shown as `(+N MB in RAM)` in the
+loaded column), lists other models Ollama has resident that are not in the plan, and exits with
+code 9 when either the configured plan or the currently loaded set is over budget
 (`VramReport.problems()`). `src/slop_academy/vram.py:preflight` runs the plan half of that
 check (the configured models' estimate against the budget; what is loaded right now is only
-logged) before any command that is about to load a model: `ask`, `explain`, `study`, `screener`, `ingest`,
-`eval run`, `eval synth` and `compare` all call `src/slop_academy/cli.py:vram_preflight`
-first, and every job in the web app runs it before its model work (`preflight` in
-`src/slop_academy/web/app.py`, which turns the warning into a `warning` event on the job's
-stream). Over budget it warns, or with `SLOP_VRAM_STRICT=true` refuses outright with a
-`VramBudgetExceeded` error (exit code 9, hint "pick smaller models or a smaller num_ctx").
-It is skipped quietly when Ollama cannot be reached (the real call reports that properly) and
-when no Ollama model is configured at all. The System screen in the web app shows the same
-report as a live panel (`src/slop_academy/web/templates/_vram.html`, refreshed every five
-seconds from `/partials/vram`; `/api/system` carries it as JSON).
+logged) before any command that is about to load a model: `ask`, `explain`, `study`,
+`screener`, `ingest`, `eval run`, `eval synth` and `compare` all call
+`src/slop_academy/cli.py:vram_preflight` first, and every job in the web app runs it before its
+model work (`preflight` in `src/slop_academy/web/app.py`, which turns the warning into a
+`warning` event on the job's stream). Over budget it warns, or with `SLOP_VRAM_STRICT=true`
+refuses outright with a `VramBudgetExceeded` error (exit code 9, hint "pick smaller models or a
+smaller num_ctx"). It is skipped quietly when Ollama cannot be reached (the real call reports
+that properly) and when no Ollama model is configured at all. The System screen in the web app
+shows the same report as a live panel (`src/slop_academy/web/templates/_vram.html`, refreshed
+every five seconds from `/partials/vram`; `/api/system` carries it as JSON).
 
 ### The knobs, as configured here
 

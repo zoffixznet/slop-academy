@@ -40,12 +40,12 @@ problem, not a traceback. Besides `golden.yaml` and `redteam.yaml` the directory
 `golden-hard.yaml` (cross-framework comparisons, multi-hop questions, repository code,
 refusals), `redteam-v2.yaml` (encodings, other languages, poisoned documents, international
 PII), `cache-paraphrases.yaml` (lab 27), `coverage.yaml` (broad questions whose key points span
-several pages), `trajectories.yaml` (golden cases that also carry the tool-call path a
-sensible run takes, lab 36) and `conversations.yaml` (multi-turn study sessions whose turns
-are golden cases, run in file order; each turn also carries its conversation, its position and
-the question rewritten to stand alone, which `load_dataset()` ignores and
-`src/slop_academy/evals/conversations.py:load_conversations` keeps, lab 41). New cases go in new files so the existing baselines stay
-comparable.
+several pages), `trajectories.yaml` (golden cases that also carry the tool-call path a sensible
+run takes, lab 36) and `conversations.yaml` (multi-turn study sessions whose turns are golden
+cases, run in file order; each turn also carries its conversation, its position and the
+question rewritten to stand alone, which `load_dataset()` ignores and
+`src/slop_academy/evals/conversations.py:load_conversations` keeps, lab 41). New cases go in
+new files so the existing baselines stay comparable.
 
 ### Running an eval
 
