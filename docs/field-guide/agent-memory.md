@@ -200,8 +200,9 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
   documents in `_question_system_prompt`; a `FunctionModel`-style fake that prints the prompt
   it receives, or the `screener.step` spans under `SLOP_TRACING=phoenix`, shows whether the
   remembered prompts and points reached the model and how many tokens they cost.
-- **Why a draft was sent back.** The `screener.generate_question` log event carries a
-  `repeated` flag for the final draft; the problem list on each retry inside
+- **Why a draft was sent back.** Once lab 14's duplicate check is in, the
+  `screener.generate_question` log event carries a `repeated` flag for the final draft; the
+  problem list on each retry inside
   `_structured_call` is the two-line addition the solution recommends, because two drafts
   sent back could be the rubric-grounding check or the duplicate check and the log alone
   cannot say.
