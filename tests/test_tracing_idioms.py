@@ -87,3 +87,20 @@ def test_marking_an_error_is_a_no_op_when_tracing_is_off():
     with tracing.span("off") as s:
         tracing.set_error(s, "ignored")
     assert tracing.current_trace_id() is None
+
+
+def test_shutdown_detaches_every_framework_instrumentor():
+    from pydantic_ai import Agent
+
+    tracing.configure_tracing(Settings(), exporter=InMemorySpanExporter())
+    attached = list(tracing._instrumentors)
+    assert {type(i).__name__ for i in attached} == {
+        "LangChainInstrumentor",
+        "GoogleADKInstrumentor",
+        "LiteLLMInstrumentor",
+    }
+    assert all(i.is_instrumented_by_opentelemetry for i in attached)
+    assert Agent._instrument_default not in (None, False)
+    tracing.shutdown_tracing()
+    assert not any(i.is_instrumented_by_opentelemetry for i in attached)
+    assert Agent._instrument_default is False
