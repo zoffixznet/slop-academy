@@ -249,7 +249,7 @@ transaction each) are a few seconds of the run.
 
 End to end, `chain` on the first 40 golden cases against the pgvector store, paired against the
 chain run behind the committed baseline on the same 40 case ids (`20261021-161835-chain-golden`,
-recorded as `chain/golden/258` in `evals/baseline.json`; A and B are means over the shared
+then recorded as `chain/golden/258` in `evals/baseline.json`; A and B are means over the shared
 cases):
 
 | metric | baseline | pgvector | difference |
@@ -332,3 +332,5 @@ the lab's question, and it says the swap preserved retrieval.
   lab.
 - 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
   `evals/` is the datasets directory at the top of the repository.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

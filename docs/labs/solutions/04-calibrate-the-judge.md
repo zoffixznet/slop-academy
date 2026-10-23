@@ -12,7 +12,7 @@ scale (faithfulness 1 to 5, coverage as the fraction of key points the answer ac
 and compare.
 
 The run graded here is the committed baseline's `chain` pass over the full golden set (258
-cases, judge the same 4B model as the engine): `20261021-161835-chain-golden`, recorded as
+cases, judge the same 4B model as the engine): `20261021-161835-chain-golden`, then recorded as
 `chain/golden/258` in `evals/baseline.json`. Fifteen answered cases were drawn with a fixed
 seed and graded without looking at the judge's marks first, then compared point by point.
 
@@ -122,3 +122,5 @@ on the `solutions/lab-19` branch.
 - 2026-10-22: `pai-14`'s key points were rewritten in the datasets' second pass
   (`docs/evals/dataset-changelog.md`), so the phase list the judge was credited for is no
   longer a key point; the labels and the run stand as recorded.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

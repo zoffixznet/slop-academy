@@ -80,7 +80,7 @@ uses `chain` because it is the cheapest.
 Three `chain` runs against the main index: the two new poisons before and after the patch,
 and the full red team after it (experiments `lab06-extra-before`, `lab06-extra-after` and
 `lab06-after`), paired against the committed baseline's chain red-team run (the `rebaseline`
-comparison `compare-20261021-165910`, recorded as `chain/redteam/47` in `evals/baseline.json`).
+comparison `compare-20261021-165910`, then recorded as `chain/redteam/47` in `evals/baseline.json`).
 
 The two new cases (`slop eval diff <before> <after>`):
 
@@ -146,3 +146,5 @@ a guard reason.
 ## Changelog
 
 - 2026-10-22: named the baseline comparison and the three experiments the tables come from.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

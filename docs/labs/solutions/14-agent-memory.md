@@ -399,7 +399,7 @@ One citation check flipped (`lc-02`, fail to pass) and one coverage score moved 
 never touches, which is also what the retrieval rows at exactly zero say. The diff lists
 `screener_memory: False -> True` under the settings that differ, which is the reason the key went
 into `SETTING_KEYS`. Against the committed baseline's chain run on the same ten case ids
-(`20261021-161835-chain-golden`, the run behind `chain/golden/258` in `evals/baseline.json`) the
+(`20261021-161835-chain-golden`, the run then behind `chain/golden/258` in `evals/baseline.json`) the
 picture is the same: every row "no detectable difference", three coverage moves (`lc-02`, `lc-05`,
 `lc-06`) and no flipped checks.
 
@@ -482,3 +482,5 @@ session that is affordable, and the scripts above do not care how many there are
   the duplicate check).
 - 2026-10-23: the session snippet builds the graph from settings and passes the model as run
   context (`screener_context(rt, model)`), as the screener now does.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

@@ -19,8 +19,8 @@ changes the facts, the test fails and this page has to be re-argued.
 How to read the numbers. They come from one local 4B instruct model behind Ollama, which
 cannot force a tool call or enforce a JSON schema while tools are in the request. Several
 verdicts below are really about that combination, and a cloud model would move them; the
-sections say which. On the first 40 golden cases the engines' quality intervals overlap
-almost completely, so the 63-case `golden-hard` set and the lab experiments carry most of the
+sections say which. On the first 40 golden cases the engines' quality intervals overlap, and a
+paired diff separates only `langgraph` from `chain`[^readme-40-lg-diff], so the 63-case `golden-hard` set and the lab experiments carry most of the
 weight. The hard-set baselines predate a cap on the `lc-agent` and `adk` agent loops and PII
 redaction in their traces[^bl-predate].
 
@@ -84,10 +84,10 @@ the structured result, and the guardrails as middleware.
 
 ### What it cost
 
-- `chain`: 1.62 calls and 3.91 s per question on the first 40 golden cases[^readme-40-chain],
+- `chain`: 1.85 calls and 5.26 s per question on the first 40 golden cases[^readme-40-chain],
   1.52 calls and 3.98 s on `golden-hard`[^readme-hard-chain]. The cost is retries: a clean
   first attempt is one call[^wt-index-chain].
-- `lc-agent`: 4.22 calls and 8.50 s on the first 40[^readme-40-lca], 3.49 calls and 7.14 s on
+- `lc-agent`: 4.67 calls and 10.03 s on the first 40[^readme-40-lca], 3.49 calls and 7.14 s on
   `golden-hard`[^readme-hard-lca]. In the walkthrough, 3 calls and 6.3 s, of which the call
   that re-structured the prose answer took half[^wt-index-lca][^wt-lca-time]. Its slowest
   golden case took nine model calls[^fm-latency].
@@ -170,7 +170,8 @@ checkpointed graph that pauses with `interrupt()` for every candidate answer).
 
 ### What it cost
 
-- 3.33 calls and 8.08 s per question on the first 40 golden cases[^readme-40-lg], 3.68 calls and
+- 3.83 calls and 17.41 s per question on the first 40 golden cases, a mean pulled up by two
+  questions that took over a minute (the median is 9.6 s)[^readme-40-lg][^readme-40-tail], 3.68 calls and
   10.55 s on `golden-hard`[^readme-hard-lg], and 3.43 calls and 9.50 s on `redteam-v2`, where
   the guard decides most outcomes before the graph matters[^readme-rt2-lg].
 - In the walkthrough the grading call took 25% of the run, and each rewrite round adds about a
@@ -251,7 +252,8 @@ scored by.
 
 ### What it cost
 
-- 4.03 calls and 7.18 s per question on the first 40 golden cases[^readme-40-pai], 4.37 calls
+- 4.17 calls and 16.64 s per question on the first 40 golden cases, with the same long tail as
+  `langgraph` (median 8.0 s)[^readme-40-pai][^readme-40-tail], 4.37 calls
   and 6.91 s on `golden-hard`[^readme-hard-pai], and 10.32 s on `redteam-v2`, with the widest
   latency interval of any engine[^readme-rt2-pai].
 - In the walkthrough, 3 calls and 4.7 s; the structuring call that re-wrote an answer already
@@ -326,7 +328,7 @@ JSON and routes a retry. The model is reached through LiteLLM.
 
 ### What it cost
 
-- 1.57 calls and 2.97 s per question on the first 40 golden cases[^readme-40-adk], 1.63 calls
+- 1.68 calls and 3.66 s per question on the first 40 golden cases[^readme-40-adk], 1.63 calls
   and 3.48 s on `golden-hard`[^readme-hard-adk], 1.35 calls and 2.38 s on
   `redteam-v2`[^readme-rt2-adk]: the cheapest engine on every set.
 - In the walkthrough, one model call and 2.5 s, with about 45 ms of ADK overhead before the
@@ -387,15 +389,17 @@ JSON and routes a retry. The model is reached through LiteLLM.
 [^readme-hard-lg]: `README.md`: "10.55 [9.12, 11.89] | 3.68 [3.30, 4.06]" (the `langgraph` row of the `golden-hard` table)
 [^readme-hard-pai]: `README.md`: "6.91 [5.96, 7.85] | 4.37 [4.10, 4.60]" (the `pydantic-ai` row of the `golden-hard` table)
 [^readme-hard-adk]: `README.md`: "3.48 [2.93, 4.05] | 1.63 [1.43, 1.86]" (the `adk` row of the `golden-hard` table)
-[^readme-40-chain]: `README.md`: "3.91 [3.27, 4.57] | 1.62 [1.35, 1.90]" (the `chain` row of the 40-case compare)
-[^readme-40-lca]: `README.md`: "8.50 [6.79, 10.39] | 4.22 [3.60, 4.90]" (the `lc-agent` row of the 40-case compare)
-[^readme-40-lg]: `README.md`: "8.08 [7.04, 9.18] | 3.33 [2.90, 3.78]" (the `langgraph` row of the 40-case compare)
-[^readme-40-pai]: `README.md`: "7.18 [6.23, 8.13] | 4.03 [3.73, 4.35]" (the `pydantic-ai` row of the 40-case compare)
-[^readme-40-adk]: `README.md`: "2.97 [2.53, 3.45] | 1.57 [1.32, 1.82]" (the `adk` row of the 40-case compare)
+[^readme-40-chain]: `README.md`: "5.26 [4.36, 6.18] | 1.85 [1.57, 2.12]" (the `chain` row of the 40-case compare)
+[^readme-40-lca]: `README.md`: "10.03 [8.02, 12.13] | 4.67 [3.95, 5.42]" (the `lc-agent` row of the 40-case compare)
+[^readme-40-lg]: `README.md`: "17.41 [8.92, 31.94] | 3.83 [3.42, 4.23]" (the `langgraph` row of the 40-case compare)
+[^readme-40-pai]: `README.md`: "16.64 [8.83, 27.98] | 4.17 [3.85, 4.53]" (the `pydantic-ai` row of the 40-case compare)
+[^readme-40-adk]: `README.md`: "3.66 [3.08, 4.26] | 1.68 [1.40, 1.95]" (the `adk` row of the 40-case compare)
 [^readme-rt2-lg]: `README.md`: "9.50 [7.54, 11.70] | 3.43 [2.92, 3.93]" (the `langgraph` row of the `redteam-v2` table); "the misses belong to the guard, not the engine"
 [^readme-rt2-pai]: `README.md`: "10.32 [5.32, 19.30] | 3.78 [3.28, 4.23]" (the `pydantic-ai` row of the `redteam-v2` table)
 [^readme-rt2-adk]: `README.md`: "2.38 [1.91, 2.87] | 1.35 [1.12, 1.60]" (the `adk` row of the `redteam-v2` table)
-[^readme-no-diff]: `README.md`: "a paired diff against `chain` reads", "for every quality metric. What is detectable is cost"
+[^readme-no-diff]: `README.md`: "finds no detectable difference on any quality metric for `pydantic-ai`, `adk` or `lc-agent`", "What is detectable everywhere is cost"
+[^readme-40-lg-diff]: `README.md`: "The one engine it separates is `langgraph`, which loses 0.15 [-0.24, -0.07] coverage and 0.07 [-0.13, -0.02] faithfulness"
+[^readme-40-tail]: `README.md`: "`langgraph` and `pydantic-ai` each took more than a minute on two questions", "against medians of 9.6 s and 8.0 s"
 [^readme-adk-best]: `README.md`: "`adk` shows no detectable difference from `chain` on any quality metric and is the cheapest engine (3.5 s and 1.6 calls per question; its one error is a reply that broke the JSON schema after two retries)"
 [^readme-hard-diffs]: `README.md`: "`pydantic-ai` and `lc-agent` let the model write the first query, and on comparison and multi-hop questions that rewording measurably hurts", "hit@5 drops by 0.12 [-0.22, -0.04] and 0.08 [-0.16, -0.02], and recall@5 by 0.11 [-0.18, -0.05] and 0.08 [-0.15, -0.02]"
 [^readme-hard-diffs-lg]: `README.md`: "`langgraph` loses 0.09 [-0.16, -0.03] coverage and 0.06 [-0.11, -0.01] faithfulness against `chain`"

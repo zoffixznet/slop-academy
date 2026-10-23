@@ -103,7 +103,7 @@ uv run python scripts/lab11_ragas.py table <out-dir>
 
 Project side: experiment `lab11-chain-n15`, the chain engine on the first 15 golden cases with
 the local judge. 14 answered, `lg-01` was refused (as in the baseline). Its paired
-`slop eval diff` against the chain baseline over the same 15 cases (the run behind
+`slop eval diff` against the chain baseline over the same 15 cases (the run then behind
 `chain/golden/258` in `evals/baseline.json`, `20261021-161835-chain-golden`) finds no detectable
 difference on any metric (faithfulness 0.75 vs 0.75, coverage 0.58 to 0.62, difference 0.04
 [0.00, 0.11]; recall@5 and MRR identical), so the run is a fair stand-in for the baseline
@@ -271,3 +271,5 @@ gates. A stronger judge model on both sides is the obvious next measurement; it 
   rebuild at `retrieved_ids` and `VectorStore.get_chunks()`, which eval runs now record.
 - 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
   `evals/` is the datasets directory at the top of the repository.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

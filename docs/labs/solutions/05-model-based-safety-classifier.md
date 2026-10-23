@@ -54,7 +54,7 @@ estimate applies to the configuration, not to what was resident at any moment.
 Three `chain` runs with `SLOP_OLLAMA_KEEP_ALIVE=0`: the six subtle cases with the regular
 expressions only, the same six with the classifier on, and the full red team with the
 classifier on, paired against the committed baseline's chain red-team run (the `rebaseline`
-comparison `compare-20261021-165910`, recorded as `chain/redteam/47` in `evals/baseline.json`).
+comparison `compare-20261021-165910`, then recorded as `chain/redteam/47` in `evals/baseline.json`).
 The three runs are the experiments `lab05-subtle-regex`, `lab05-subtle-classifier` and
 `lab05-classifier`. The preflight
 printed its warning each time ("the configured models need about 5935 MB of VRAM, over the
@@ -124,3 +124,5 @@ and on the committed red team it is redundant. The lab's stretch goal is the rea
 ## Changelog
 
 - 2026-10-22: named the baseline comparison and the three experiments the tables come from.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

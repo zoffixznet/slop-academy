@@ -100,7 +100,7 @@ is already doing the cross-encoder's job.
 
 End to end, `chain` on the first 40 golden cases with the reranker (experiment
 `lab02-chain-rerank`), paired against the chain run behind the committed baseline on the same
-40 case ids (`20261021-161835-chain-golden`, the `rebaseline` run recorded as
+40 case ids (`20261021-161835-chain-golden`, the `rebaseline` run then recorded as
 `chain/golden/258` in `evals/baseline.json`; A and B are means over the shared cases):
 
 | metric | baseline | reranker | difference |
@@ -150,3 +150,5 @@ the next candidate reranker before paying for a judged run.
 - 2026-10-22: the runs predate the golden set's second pass (`fg-16`'s expected source
   changed; see `docs/evals/dataset-changelog.md`), so a re-run against the current file can
   differ on that one case.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.

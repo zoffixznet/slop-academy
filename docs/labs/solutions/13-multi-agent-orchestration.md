@@ -351,7 +351,7 @@ the twelve cases, and each one is a full synthesis call over the pool.
 ### The golden set (first 40 cases)
 
 Baselines: the full-golden `chain` rebaseline run for `lg-multi` (`20261021-161835-chain-golden`,
-the run behind `chain/golden/258` in `evals/baseline.json`; the diff pairs the 40 shared ids)
+the run then behind `chain/golden/258` in `evals/baseline.json`; the diff pairs the 40 shared ids)
 and a 40-case `adk` run for `adk-multi` (`20261021-232351-adk-golden`, experiment
 `lab20-adk-before`), so each orchestration is measured against a
 single-search engine built on the same stack.
@@ -447,3 +447,5 @@ as generator would likely paraphrase less and keep `citations ok` level; that ne
 
 - 2026-10-22: the ADK helper is `_strip_code_fence` in `engines/adk/agent.py`; the note now
   says it is renamed when it moves. Named the two baseline runs of the golden table.
+- 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
+  run; the comparison still stands against the run it names.
