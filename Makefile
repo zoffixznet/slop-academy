@@ -19,10 +19,10 @@ CPU_THREADS ?= $(shell echo $$(( $$(nproc 2>/dev/null || echo 4) / 2 )))
 
 .DEFAULT_GOAL := help
 BASELINE_SAMPLE ?= 40
-TEST_WORKERS    ?= auto
-# Every worker imports the whole suite first (a few seconds), so the short fast subset gains
-# little past eight workers.
-FAST_WORKERS    ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$(( n < 8 ? n : 8 )))
+# Parallel test processes: one per core, at most eight. Each worker imports the whole suite
+# (several seconds, about half a gigabyte), and past eight the run stops getting shorter while
+# the memory keeps growing. TEST_WORKERS=0 runs everything in one process.
+TEST_WORKERS    ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$(( n < 8 ? n : 8 )))
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 DOCKER_IMAGE    ?= slop-academy:local
@@ -99,7 +99,7 @@ test: ## Run unit and API tests in parallel (no network, no Ollama; TEST_WORKERS
 	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal
 
 test-fast: ## The unit tests minus the slow ones (git worktrees, subprocesses, property tests), in parallel
-	$(UV) run pytest -q -n $(FAST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e'
+	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e'
 
 coverage: ## Unit-test line coverage per module: terminal table plus HTML under build/coverage/html
 	@mkdir -p build/coverage

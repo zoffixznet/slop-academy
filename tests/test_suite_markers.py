@@ -3,6 +3,8 @@ tests that build a git worktree of the checkout carry it, and most of the suite 
 
 from __future__ import annotations
 
+import pytest
+
 
 def _slow(item) -> bool:
     return item.get_closest_marker("slow") is not None
@@ -23,5 +25,7 @@ def test_worktree_tests_are_marked_slow(request):
 
 def test_most_of_the_suite_is_fast(request):
     items = request.session.items
+    if len({item.path for item in items}) < 20:
+        pytest.skip("only meaningful when the whole suite is collected")
     fast = [item for item in items if not _slow(item)]
     assert len(fast) > len(items) / 2
