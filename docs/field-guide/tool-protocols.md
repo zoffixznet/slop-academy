@@ -47,7 +47,10 @@ mechanisms, so the differences are the frameworks':
   (`google/adk/tools/function_tool.py:FunctionTool`) whose declaration
   `google/adk/tools/_automatic_function_calling_util.py:build_function_declaration` builds;
   `before_tool_callback` (`src/slop_academy/engines/adk/agent.py:build_agent.before_tool_callback`)
-  checks the query and, by returning a dict, replaces the call without running the tool;
+  checks the query (a string at all, then length and the injection scan) and, by returning a
+  dict, replaces the call without running the tool; a call to a tool name the model invented
+  is passed through untouched, because ADK runs the callback before it looks the tool up and
+  its own error names the tools that exist;
   `RunConfig(max_llm_calls=12)` (`src/slop_academy/engines/adk/engine.py:ADKEngine._drive`)
   caps the run, against ADK's default of 500.
 
@@ -65,8 +68,10 @@ with an error tool message.
 **What the engines do when the model does not call.** With a local model the request cannot
 force a tool call, so skipping the search is the model's choice every time
 ([failure mode 5](failure-modes.md#5-tool-not-called): `pydantic-ai` skipped it on 15% of
-recorded cases, `lc-agent` on 30%). The `pydantic-ai` validator nags once
-(`src/slop_academy/engines/pydantic_ai.py:_build_agent.validate_output`), then the engine
+recorded cases, `lc-agent` on 30%). The `pydantic-ai` validator sends the model back
+to search, within the output retry budget, whenever no search has actually run (a query the
+tool rejected does not count, `src/slop_academy/engines/pydantic_ai.py:_searched`;
+`src/slop_academy/engines/pydantic_ai.py:_build_agent.validate_output`), then the engine
 searches on the model's behalf (`fallback_search` in the trace) and structures an answer with
 a tool-free agent; `lc-agent` does the same with `by: engine` in the log; the `adk` Workflow
 retrieves before the agent's first turn and keeps `search_docs` for follow-ups

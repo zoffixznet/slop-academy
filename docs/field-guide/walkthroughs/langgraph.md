@@ -59,15 +59,18 @@ node attaches to the nearest real parent, `engine.answer`. Line them up by start
    the redacted question into the graph state as `query`. **`_route_input_guard`** shows up as
    its own child span: every conditional edge is a traced runnable, which makes routing
    decisions visible in a waterfall. Here it returned `ok`.
-2. **`retrieve`** searches with `state["query"]`, applies the context guard, and merges the
-   kept chunks into `pool` (deduped by id across rounds,
-   `src/slop_academy/engines/langgraph_rag.py:_merge_chunks`). Same five chunks as the chain
-   engine, since the query is the same.
+2. **`retrieve`** searches with `state["query"]`, applies the context guard, and returns only
+   this round's kept chunks and best dense score. `pool` and `top_dense` are declared with
+   reducers in `GraphState` (`src/slop_academy/engines/langgraph_rag.py:_merge_chunks`, deduped
+   by id with earlier rounds first, and `src/slop_academy/engines/langgraph_rag.py:_higher`), so
+   LangGraph folds each round into the state; the node never reads the old pool. Same five
+   chunks as the chain engine, since the query is the same.
 3. **`grade_documents`** is the first model call: `GRADE_SYSTEM_PROMPT` plus all five chunks,
    structured to `DocGrade` (a list of relevant ids). One call grades the whole pool, so the
    cost stays flat as `top_k` grows. The model kept four and dropped the field guide's
    screener section (`bb0ad206d350`), a reasonable call: it describes this repository's
-   screener, not how LangGraph pauses. Ids the model invents are filtered against the pool.
+   screener, not how LangGraph pauses. Ids the model invents are filtered against the pool. This node is
+   also where `run.retrieved` is set to the whole merged pool, until `generate` narrows it.
 4. **`_route_grade`** saw four relevant chunks (two or more), so it went straight to
    `generate`. With fewer than two, the trace would show `rewrite_query` (a third, small model
    call producing a new search query), then `retrieve` and `grade_documents` again, and
@@ -129,7 +132,9 @@ another grading call, roughly 1.5 s each at these sizes, before generation start
 - **How picky grading is:** `src/slop_academy/engines/langgraph_rag.py:GRADE_SYSTEM_PROMPT`
   and the `>= 2` threshold in `LangGraphEngine._route_grade`.
 - **How many rewrite rounds:** `src/slop_academy/engines/langgraph_rag.py:MAX_REWRITES`.
-  `RECURSION_LIMIT` must stay above the deepest real path if you raise it.
+  `src/slop_academy/engines/langgraph_rag.py:recursion_limit` derives the step budget from it
+  and from `SLOP_OUTPUT_RETRIES`, so raising either raises the limit; `RECURSION_LIMIT` (25) is
+  only the floor.
 - **What a rewrite looks like:** `src/slop_academy/engines/langgraph_rag.py:REWRITE_SYSTEM_PROMPT`.
 - **What happens when nothing is relevant:** `LangGraphEngine._refuse_node` and
   `src/slop_academy/engines/langgraph_rag.py:REFUSAL_WEAK_RETRIEVAL`.

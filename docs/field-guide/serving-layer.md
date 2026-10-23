@@ -31,6 +31,11 @@ screener grade is computed by the same code whichever front end asked.
   run an engine; on shutdown it cancels the queue, gives the running job a moment to stop,
   and flushes the trace exporter. Settings and the job manager hang off `app.state`, so tests
   build an app around their own.
+- **Usable without a mouse.** Every page has a skip link and visible focus rings, the
+  inspector's tabs are ARIA tabs driven by the arrow keys, Escape closes a citation source or
+  a chart tooltip, the queue badge is a status region a screen reader announces, and marks
+  that were colour only (best, regressed, a repeated step) carry words. `make a11y` audits
+  every screen with axe-core and keyboard checks in headless Chromium, without a model.
 - **Blocking work off the event loop.** Routes that read files or the progress database are
   plain `def`, which FastAPI runs in its thread pool; `async def` is kept for routes that only
   touch memory. A slow eval diff therefore never stalls the event streams.
@@ -249,7 +254,8 @@ Each of these happened here or is the subject of a review exercise built from a 
   error handlers; `tests/test_web_serving.py` runs uvicorn on a unix socket for disconnects
   and shutdown with a stream open; `tests/test_web_security.py` the host, origin and redirect
   checks;
-  `tests/e2e/` the same screens in a headless browser against a real server (`make e2e`).
+  `tests/e2e/` the same screens in a headless browser against a real server (`make e2e`),
+  and `tests/e2e/test_a11y_e2e.py` their accessibility (`make a11y`).
 
 ## Questions you should be able to answer
 

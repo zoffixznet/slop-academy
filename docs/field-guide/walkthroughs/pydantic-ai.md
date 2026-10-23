@@ -50,7 +50,8 @@ the [LangGraph walkthrough](langgraph.md#the-trace), where they cannot.
 4. **Second `chat` span (1929 ms):** the history now holds the tool call and the tool result
    (1876 prompt tokens). The model was supposed to call `final_result`. Instead it wrote the
    `Answer` JSON as plain text. The output type is `[ToolOutput(Answer), str]`, so plain text
-   is a valid `str` output; `validate_output` let it through because a search had happened.
+   is a valid `str` output; `validate_output` let it through because a search had actually run (a query
+   the tool rejected would not count, `src/slop_academy/engines/pydantic_ai.py:_searched`).
    Ollama cannot force a tool call, which is why `str` is in the union at all (see
    `PydanticAIEngine.output_type`).
 5. **Second `invoke_agent` (2101 ms):** because the result was a `str`,
@@ -122,7 +123,9 @@ prose fallback when the model writes JSON as text rather than calling `final_res
   `ModelRetry` in the output validator inside `_build_agent`.
 - **Loop limits:** `src/slop_academy/engines/pydantic_ai.py:_REQUEST_LIMIT` and
   `src/slop_academy/engines/pydantic_ai.py:_TOOL_CALLS_LIMIT`.
-- **Retry budget:** `SLOP_OUTPUT_RETRIES`, passed to the agent as `retries={"output": ...}`
-  and used by `_structure`'s own loop.
+- **Retry budget:** `SLOP_OUTPUT_RETRIES`, passed to the agent as `retries={"tools":
+  _SEARCH_RETRIES, "output": ...}` and used by `_structure`'s own loop;
+  `src/slop_academy/engines/pydantic_ai.py:_SEARCH_RETRIES` (1) is how many rejected queries
+  the model may correct before the run falls back to searching the question itself.
 - **What a tool query may contain:** the length and injection checks at the top of
   `search_docs` inside `_build_agent`; a rejected query becomes a `ModelRetry` the model sees.

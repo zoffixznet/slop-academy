@@ -102,7 +102,8 @@ engines feed it differently: the LangChain-based engines count per call
 (`src/slop_academy/engines/lc_agent.py:GuardrailMiddleware.wrap_model_call`, the `chain` and
 `langgraph` nodes through `src/slop_academy/llm.py:usage_from_langchain`); the PydanticAI
 engine's run usage only has totals, so `src/slop_academy/engines/pydantic_ai.py:_note_prompts`
-reads each `ModelResponse` in `all_messages()`; the ADK engine reads
+reads each `ModelResponse` in the message list `capture_run_messages()` filled, which also
+holds a run that ended in an exception; the ADK engine reads
 `usage_metadata.prompt_token_count` in its after-model callback. The counts are the server's
 own (`prompt_eval_count` on the Ollama path), not an estimate. Eval rows carry both numbers
 (`src/slop_academy/evals/runner.py:_summary_row`), and

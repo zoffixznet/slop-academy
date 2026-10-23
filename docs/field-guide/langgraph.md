@@ -287,8 +287,12 @@ question at a time.
 - **A node that is not safe to replay.** `pick_topic` reads `topic_stats()` and the seed from
   `topic_seed(session_id, questions_asked)`, both unchanged until `record` runs, so a replay
   after a crash inside it picks the same topic. Anything time-based in the weight (decay by
-  age, say) would break that, and so would any node that writes to the progress database
-  before its checkpoint is committed.
+  age, say) would break that. `record` is the node that does write outside the graph: it
+  inserts the graded answer into the progress database and only then returns its update, so a
+  crash between the two re-ran it on resume and counted the answer twice. It now skips the
+  write when the session already holds that many answers (`progress.answers_recorded`), which
+  makes the replay harmless; a node with a side effect needs that check, because the
+  checkpoint cannot cover what happens outside the state.
 
 ## How to debug it
 

@@ -160,6 +160,11 @@ Each of these was made here first and then fixed or measured; the pointers show 
   calls. `src/slop_academy/engines/pydantic_ai.py:_build_agent.search_docs` increments
   `run.usage.tool_calls` on every attempt and records rejected ones in `tool_log` with the
   reason; the evaluator that lab 26 asks for should score from that log, not from the framework's count.
+- **Counting only the runs that finished.** The engine read `result.usage` after a successful
+  run, so a run that ended in `UsageLimitExceeded` or `UnexpectedModelBehavior` reported zero
+  model calls and tokens, exactly the runs that cost the most. It now passes its own
+  `RunUsage` into `run_sync` and reads the messages through `capture_run_messages()`, both of
+  which keep what a failed run used (`src/slop_academy/engines/pydantic_ai.py:_record_usage`).
 - **Letting the SDK retry underneath.** The provider's OpenAI client retried timeouts,
   connection errors and 5xx twice by default, so one hung call took three times
   `SLOP_LLM_TIMEOUT_S` while the docs said nothing retried at the transport level.
@@ -200,7 +205,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
   `agent_run`, one `search_docs` per tool call, `fallback_search` when the model never searched,
   one `structure_answer` per structuring attempt, `output_guard`. `usage.tool_calls` counts
   every attempt, `usage.retries` every validator rejection that led to another request and every structuring retry,
-  `usage.llm_calls` comes from `result.usage.requests`, and `tool_log` lists each call with its
+  `usage.llm_calls` comes from the `RunUsage` the engine hands the run (`requests`, counted
+  for a run that ended in a usage-limit or retry exception too,
+  `src/slop_academy/engines/pydantic_ai.py:_record_usage`), and `tool_log` lists each call with its
   `query`, `hits` and, for a rejected one, `status: rejected` and the `reason`. A run that hit
   the cap has `status: error` and an `error` starting with `usage limit exceeded`.
 - **Which output path ran.** `structure_answer` in the trace means the model answered in prose

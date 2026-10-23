@@ -29,8 +29,9 @@ problem with the budget in gigabytes instead of dollars.
 `retries`, `latency_s`, `input_tokens`, `output_tokens` and `peak_input_tokens` for every
 run; each engine's `src/slop_academy/engines/common.py:RunState` owns one. The counts come
 from each framework's own report: `src/slop_academy/llm.py:usage_from_langchain` reads a
-message's `usage_metadata` for the LangChain-based engines, the PydanticAI engine reads its
-run's `usage` (`requests`, `input_tokens`, `output_tokens`), and the ADK engine reads the
+message's `usage_metadata` for the LangChain-based engines, the PydanticAI engine reads the
+`RunUsage` it passes into the run (`requests`, `input_tokens`, `output_tokens`), which keeps
+what a run used before an exception ended it, and the ADK engine reads the
 response's `usage_metadata` in its after-model callback. A path that reports no counts leaves
 them `None`. Every eval row copies the fields (`src/slop_academy/evals/runner.py:_summary_row`)
 together with `model`, the chat model that answered;

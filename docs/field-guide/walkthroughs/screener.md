@@ -122,7 +122,12 @@ are however long the candidate takes to type.)
    is cheap by design, and does not change the score.
 9. **`record`** writes the score, topic, style and difficulty to the progress database
    (`src/slop_academy/screener/progress.py:record_answer`), which is what moves the topic's
-   level and its weight next time. **`route_after_record`** saw the target of one question
+   level and its weight next time. It is the one node with a side effect outside the graph, so
+   it first checks how many answers the session already holds
+   (`src/slop_academy/screener/progress.py:answers_recorded`): a crash after the write but
+   before the checkpoint re-runs the node on resume, and the check keeps the answer from being
+   counted twice. Its state update is a single new `history` entry, which the `history` key's
+   append reducer adds to the list. **`route_after_record`** saw the target of one question
    reached and went to **`summarize`**.
 
 ## The grade, read critically

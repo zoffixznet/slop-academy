@@ -52,9 +52,11 @@ model call (`call_llm`, which holds the token counts); LiteLLM's instrumentor ad
 1. **`invocation`** is `Runner.run_async`, driven from `ADKEngine._drive` with a fresh
    in-memory session per question. `ADKEngine.answer` wraps it in `asyncio.run`, since the
    engine interface is synchronous.
-2. **`guard.input`** comes from the `guard_input` node, which also calls `ADKEngine.begin` to
-   reset the per-run state and sets `input_guard_ran` so the agent's `before_model_callback`
-   does not check the same question a second time. It routed `ok`.
+2. **`guard.input`** comes from the `guard_input` node, which checks the original question
+   (`ADKEngine.answer` already called `ADKEngine.begin` with it and handed the runner the
+   redacted text; when nothing else began the run, as under `adk web`, the node calls `begin`
+   itself) and sets `input_guard_ran` so the agent's `before_model_callback` does not check the
+   same question a second time. It routed `ok`.
 3. **`retrieval` and `guard.context`** come from the `retrieve` node. It always searches
    before the agent runs: small local models often skip a search tool and refuse from an empty
    context, so the agent starts with excerpts and keeps `search_docs` for follow-ups. The node's
