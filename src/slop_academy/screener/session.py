@@ -12,8 +12,9 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Literal
+
+from langgraph.types import Command, GraphOutput
 
 from .. import tracing
 from ..errors import SessionNotFound, SlopError
@@ -22,7 +23,7 @@ from ..schemas import Grade, Question, RetrievedChunk
 from ..text import chunk_ids_in, first_sentences, scrub_chunk_ids, split_notes, tidy_fences
 from . import progress
 from .bank import QuestionBankError, load_bank
-from .graph import build_graph, session_config
+from .graph import build_graph, screener_context, session_config
 from .progress import ProgressStore, SessionInfo, SessionOptions, TopicStats
 from .styles import LEVELS, STYLE_NAMES
 from .topics import TOPIC_NAMES, get_topic
@@ -199,11 +200,13 @@ def session_options(
 
 
 class ScreenerSession:
-    """One screener graph bound to a runtime; owns the checkpointer connection."""
+    """One screener graph and the run context it is driven with; owns the checkpointer
+    connection."""
 
     def __init__(self, rt: Runtime, model: Any = None, store: Any = None) -> None:
         self.rt = rt
-        self.graph, self._conn = build_graph(rt, model=model, store=store)
+        self.context = screener_context(rt, model)
+        self.graph, self._conn = build_graph(rt.settings, store=store)
         self.progress = ProgressStore(rt.settings.progress_db)
 
     def close(self) -> None:
@@ -236,6 +239,22 @@ class ScreenerSession:
 
     # -- driving the graph --------------------------------------------------------------------
 
+    def _run(self, graph_input: Any, session_id: str) -> GraphOutput:
+        """One graph run for a session: the input is the initial state, `None` (continue from
+        the last checkpoint) or a `Command(resume=...)`.
+
+        durability="sync" writes each step's checkpoint before the next step starts, so a
+        process that dies mid-step loses at most that step, never the one before it (a step
+        such as `record` has already written to the progress database). version="v2" returns
+        a `GraphOutput` with the state and any interrupts as separate fields."""
+        return self.graph.invoke(
+            graph_input,
+            session_config(session_id),
+            context=self.context,
+            durability="sync",
+            version="v2",
+        )
+
     def pending(self, session_id: str) -> PendingPrompt | SessionSummary:
         """What to show right now: advances a brand-new session to its first interrupt, and
         otherwise just reports the current state without running anything (so peeking at an
@@ -245,7 +264,7 @@ class ScreenerSession:
         if not state.values:
             info = self.resume(session_id)
             with tracing.span("screener.step", session_id=session_id, step="start"):
-                result = self.graph.invoke(
+                result = self._run(
                     {
                         "session_id": session_id,
                         "questions_target": info.questions_target,
@@ -253,7 +272,7 @@ class ScreenerSession:
                         "history": [],
                         "options": info.options.to_dict(),
                     },
-                    config,
+                    session_id,
                 )
             return self._from_result(result)
         if state.interrupts:
@@ -262,27 +281,23 @@ class ScreenerSession:
             # The last run stopped inside a node (Ctrl-C or an error during a model call),
             # not at an interrupt: continue from the last checkpoint, re-running that node.
             with tracing.span("screener.step", session_id=session_id, step="continue"):
-                result = self.graph.invoke(None, config)
+                result = self._run(None, session_id)
             return self._from_result(result)
         return self._from_values(state.values)
 
     def answer(self, session_id: str, text: str) -> PendingPrompt | SessionSummary:
         """Feed the candidate's answer for whatever is currently pending and advance."""
-        from langgraph.types import Command
-
-        config = session_config(session_id)
-        state = self.graph.get_state(config)
+        state = self.graph.get_state(session_config(session_id))
         if not state.interrupts:
             raise ScreenerError(f"session {session_id!r} has no pending question to answer")
         with tracing.span("screener.step", session_id=session_id, step="answer", chars=len(text)):
-            result = self.graph.invoke(Command(resume=text), config)
+            result = self._run(Command(resume=text), session_id)
         return self._from_result(result)
 
-    def _from_result(self, result: dict) -> PendingPrompt | SessionSummary:
-        interrupts = result.get("__interrupt__")
-        if interrupts:
-            return self._prompt_from_payload(interrupts[0].value)
-        return self._from_values(result)
+    def _from_result(self, result: GraphOutput) -> PendingPrompt | SessionSummary:
+        if result.interrupts:
+            return self._prompt_from_payload(result.interrupts[0].value)
+        return self._from_values(result.value)
 
     @staticmethod
     def _from_values(values: dict) -> SessionSummary:
@@ -309,11 +324,8 @@ class ScreenerSession:
 
 
 # -- CLI-facing convenience functions ---------------------------------------------------------
-# These avoid building a full ScreenerSession (which loads a chat model) for read-only queries.
-
-
-class _NoModel:
-    """Stands in for the chat model when a graph is only built to read its checkpoint."""
+# These avoid building a full ScreenerSession (which loads a chat model) for read-only queries:
+# reading a checkpoint needs the compiled graph, never its run context.
 
 
 @dataclass(frozen=True)
@@ -332,8 +344,6 @@ class SessionView:
 
 def session_view(settings: Any, session_id: str) -> SessionView:
     """Read a session from its checkpoint alone: no model, no vector store, no graph step."""
-    from ..guardrails.policy import Guardrails
-
     store = ProgressStore(settings.progress_db)
     try:
         info = store.get_session(session_id)
@@ -341,10 +351,7 @@ def session_view(settings: Any, session_id: str) -> SessionView:
         store.close()
     if info is None:
         raise SessionNotFound(f"no screener session {session_id!r}")
-    stub = SimpleNamespace(
-        settings=settings, guardrails=Guardrails.from_settings(settings), retriever=None
-    )
-    graph, conn = build_graph(stub, model=_NoModel())  # type: ignore[arg-type]
+    graph, conn = build_graph(settings)
     try:
         state = graph.get_state(session_config(session_id))
     finally:
@@ -380,12 +387,7 @@ def graded_turns(settings: Any, session_id: str) -> list[GradedTurn]:
     The session state only keeps the latest question's documents; the history keeps the
     state after every step, so the question, documents, answer and grade of each turn can be
     recovered as they were when it was graded."""
-    from ..guardrails.policy import Guardrails
-
-    stub = SimpleNamespace(
-        settings=settings, guardrails=Guardrails.from_settings(settings), retriever=None
-    )
-    graph, conn = build_graph(stub, model=_NoModel())  # type: ignore[arg-type]
+    graph, conn = build_graph(settings)
     try:
         snapshots = list(graph.get_state_history(session_config(session_id)))
     finally:

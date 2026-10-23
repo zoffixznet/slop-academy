@@ -15,7 +15,7 @@ from qdrant_client import QdrantClient
 from slop_academy.runtime import build_runtime
 from slop_academy.schemas import Question
 from slop_academy.screener import progress
-from slop_academy.screener.graph import build_graph, session_config
+from slop_academy.screener.graph import build_graph, screener_context, session_config
 from slop_academy.screener.progress import (
     ProgressStore,
     SessionOptions,
@@ -318,8 +318,7 @@ def test_a_checkpoint_from_before_styles_existed_still_runs(runtime):
         store.start_session("pre-styles", 1)
     finally:
         store.close()
-    model = DocGroundedChat()
-    graph, conn = build_graph(runtime, model=model)
+    graph, conn = build_graph(runtime.settings)
     try:
         config = session_config("pre-styles")
         result = graph.invoke(
@@ -330,8 +329,10 @@ def test_a_checkpoint_from_before_styles_existed_still_runs(runtime):
                 "history": [],
             },
             config,
+            context=screener_context(runtime, DocGroundedChat()),
+            version="v2",
         )
-        assert result["__interrupt__"][0].value["difficulty"] in LEVELS
+        assert result.interrupts[0].value["difficulty"] in LEVELS
     finally:
         conn.close()
 

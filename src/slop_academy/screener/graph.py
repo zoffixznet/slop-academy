@@ -8,20 +8,27 @@ draws from the hand-written question bank, the bank question picked in pick_topi
 the documents it names) -> ask (interrupts for the candidate's typed answer) -> grade
 (structured, grounded in the rubric and chunks) -> an optional single follow-up round -> record
 progress -> loop back to pick_topic or finish with a summary.
+
+The compiled graph is structure only. What the nodes need besides the state (the runtime with
+its settings, guardrails and retriever, and the chat model) arrives per run as the LangGraph
+run context, `invoke(..., context=ScreenerContext(...))`, so reading a session's checkpoint
+needs no model and no vector store.
 """
 
 from __future__ import annotations
 
+import operator
 import random
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime as GraphRuntime
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
@@ -83,7 +90,9 @@ class ScreenerState(TypedDict, total=False):
     grade: dict
     pending_follow_up: bool
     follow_up_answer: str
-    history: list[dict]
+    # Append-only: record returns the new entry and the reducer adds it. A checkpoint written
+    # before the reducer holds the full list, which loads as the starting value unchanged.
+    history: Annotated[list[dict], operator.add]
     last_feedback: dict
     done: bool
     summary: dict
@@ -100,6 +109,22 @@ def topic_seed(session_id: str, questions_asked: int) -> str:
     always picks the same topic, so replaying a session's remaining questions after a resume
     (or in a test) reproduces the same choice rather than drawing a new random one."""
     return f"{session_id}:{questions_asked}"
+
+
+@dataclass(frozen=True)
+class ScreenerContext:
+    """Run-scoped dependencies, passed with `invoke(..., context=...)` on every run (resumes
+    included) and never checkpointed: the runtime (settings, guardrails, retriever) and the
+    chat model that writes and grades questions."""
+
+    rt: Runtime
+    chat: Any
+
+
+def screener_context(rt: Runtime, model: Any = None) -> ScreenerContext:
+    """The run context for `rt`. `model` lets tests inject a fake chat model; by default it is
+    built from settings."""
+    return ScreenerContext(rt=rt, chat=model or langchain_chat_model(rt.settings.chat, rt.settings))
 
 
 # -- prompts ------------------------------------------------------------------------------------
@@ -446,12 +471,12 @@ def _feedback_entry(state: ScreenerState) -> dict:
     }
 
 
-def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
-    settings = rt.settings
-    guardrails = rt.guardrails
-    progress_path = settings.progress_db
+def _build_graph_def() -> StateGraph:
+    """The node/edge structure. Nodes that need the runtime or the model take a
+    `runtime: GraphRuntime[ScreenerContext]` parameter, which LangGraph injects."""
 
-    def pick_from_bank(state: ScreenerState, options: SessionOptions) -> dict:
+    def pick_from_bank(state: ScreenerState, options: SessionOptions, settings: Any) -> dict:
+        progress_path = settings.progress_db
         topics, styles = _eligible(options)
         pool = cached_bank(settings.question_bank).matching(topics, styles)
         if not pool:
@@ -495,10 +520,12 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             "bank_question": question.model_dump(),
         }
 
-    def pick_topic(state: ScreenerState) -> dict:
+    def pick_topic(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
+        settings = runtime.context.rt.settings
+        progress_path = settings.progress_db
         options = SessionOptions.from_dict(state.get("options"))
         if options.questions == "bank":
-            return pick_from_bank(state, options)
+            return pick_from_bank(state, options, settings)
         topics, styles = _eligible(options)
         stats = progress.topic_stats(progress_path)
         asked = state.get("questions_asked", 0)
@@ -528,7 +555,8 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             "fallback_style": fallback,
         }
 
-    def retrieve(state: ScreenerState) -> dict:
+    def retrieve(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
+        rt = runtime.context.rt
         if state.get("bank_question"):
             bank_q = BankQuestion.model_validate(state["bank_question"])
             grounded, missing = ground(rt, bank_q)
@@ -552,13 +580,13 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             ][: rt.retriever.top_k]
         else:
             hits = rt.retriever.search(t.hint, source=t.source)
-        kept, verdict = guardrails.check_context(hits)
+        kept, verdict = rt.guardrails.check_context(hits)
         update: dict = {}
         if style == "code-reading" and not kept:
             # No code indexed for this topic (or the guard dropped it): ask a question from the
             # documentation instead of failing the session, technical unless the last one was.
             hits = rt.retriever.search(t.hint, source=t.source)
-            kept, verdict = guardrails.check_context(hits)
+            kept, verdict = rt.guardrails.check_context(hits)
             update["style"] = state.get("fallback_style") or "technical"
         log_event(
             log,
@@ -570,7 +598,8 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         )
         return {**update, "retrieved": [r.model_dump() for r in kept]}
 
-    def generate_question(state: ScreenerState) -> dict:
+    def generate_question(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
+        settings, chat = runtime.context.rt.settings, runtime.context.chat
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
         if state.get("bank_question"):
             # A bank question is already written: ground its rubric, no model call.
@@ -627,7 +656,8 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         answer_text = interrupt(payload)
         return {"raw_answer": answer_text}
 
-    def grade(state: ScreenerState) -> dict:
+    def grade(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
+        settings, chat = runtime.context.rt.settings, runtime.context.chat
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
         with translate_errors(settings):
             graded = grade_answer(
@@ -684,12 +714,12 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         log_event(log, "screener.follow_up", topic=state["topic"])
         return {"grade": grade_d}
 
-    def record(state: ScreenerState) -> dict:
+    def record(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
         grade_d = state["grade"]
         question = state["question"]
         questions_asked = state.get("questions_asked", 0) + 1
         progress.record_answer(
-            progress_path,
+            runtime.context.rt.settings.progress_db,
             state["session_id"],
             state["topic"],
             state["style"],
@@ -700,7 +730,6 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             difficulty=state.get("difficulty"),
         )
         entry = _feedback_entry(state)
-        history = [*state.get("history", []), entry]
         log_event(
             log,
             "screener.record",
@@ -708,7 +737,8 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
             score=grade_d["score"],
             asked=questions_asked,
         )
-        return {"history": history, "questions_asked": questions_asked, "last_feedback": entry}
+        # One new entry: the reducer on `history` appends it.
+        return {"history": [entry], "questions_asked": questions_asked, "last_feedback": entry}
 
     def summarize(state: ScreenerState) -> dict:
         history = state.get("history", [])
@@ -722,13 +752,14 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         log_event(log, "screener.summary", session_id=state["session_id"], questions=len(history))
         return {"done": True, "summary": summary}
 
-    def route_after_grade(state: ScreenerState) -> str:
+    # The Literal return types name the possible next nodes; LangGraph reads them as the edges.
+    def route_after_grade(state: ScreenerState) -> Literal["follow_up_ask", "record"]:
         return "follow_up_ask" if state.get("pending_follow_up") else "record"
 
-    def route_after_record(state: ScreenerState) -> str:
+    def route_after_record(state: ScreenerState) -> Literal["pick_topic", "summarize"]:
         return "pick_topic" if state["questions_asked"] < state["questions_target"] else "summarize"
 
-    graph = StateGraph(ScreenerState)
+    graph = StateGraph(ScreenerState, context_schema=ScreenerContext)
     graph.add_node("pick_topic", pick_topic)
     graph.add_node("retrieve", retrieve)
     graph.add_node("generate_question", generate_question)
@@ -744,37 +775,33 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
     graph.add_edge("retrieve", "generate_question")
     graph.add_edge("generate_question", "ask")
     graph.add_edge("ask", "grade")
-    graph.add_conditional_edges(
-        "grade", route_after_grade, {"follow_up_ask": "follow_up_ask", "record": "record"}
-    )
+    graph.add_conditional_edges("grade", route_after_grade)
     graph.add_edge("follow_up_ask", "fold_follow_up")
     graph.add_edge("fold_follow_up", "record")
-    graph.add_conditional_edges(
-        "record", route_after_record, {"pick_topic": "pick_topic", "summarize": "summarize"}
-    )
+    graph.add_conditional_edges("record", route_after_record)
     graph.add_edge("summarize", END)
     return graph
 
 
-def build_graph(
-    rt: Runtime, model: Any = None, store: Any = None
-) -> tuple[CompiledStateGraph, sqlite3.Connection]:
+def build_graph(settings: Any, store: Any = None) -> tuple[CompiledStateGraph, sqlite3.Connection]:
     """Compile the screener graph with a SQLite checkpointer keyed by thread_id = session id.
 
     Returns the compiled graph and the open connection, so the caller controls its lifetime
-    (closing it does not touch the checkpointed data, it just releases the file handle).
-    `model` lets tests inject a fake chat model; by default it is built from settings.
+    (closing it does not touch the checkpointed data, it just releases the file handle). The
+    graph needs only `settings` (for the checkpoint path): running it takes a
+    `ScreenerContext` per call (`screener_context()`), while `get_state` and
+    `get_state_history` need none.
 
     `store` is an optional LangGraph `BaseStore` for long-term memory across sessions. The
     checkpointer only remembers one session (one thread); a store is shared by every thread,
-    and a node receives it as its `store` argument (`def node(state, store: BaseStore)`). None
-    of the shipped nodes use it yet: it is the hook for a screener that remembers past sessions.
+    and a node reaches it as `runtime.store` (or a `store: BaseStore` parameter). None of the
+    shipped nodes use it yet: it is the hook for a screener that remembers past sessions.
     """
-    settings = rt.settings
     settings.checkpoints_db.parent.mkdir(parents=True, exist_ok=True)
+    # check_same_thread=False: LangGraph writes checkpoints from a background thread, and
+    # SqliteSaver serialises access to the connection with its own lock.
     conn = sqlite3.connect(str(settings.checkpoints_db), check_same_thread=False)
     saver = SqliteSaver(conn)
     saver.setup()
-    chat = model or langchain_chat_model(settings.chat, settings)
-    compiled = _build_graph_def(rt, chat).compile(checkpointer=saver, store=store)
+    compiled = _build_graph_def().compile(checkpointer=saver, store=store)
     return compiled, conn

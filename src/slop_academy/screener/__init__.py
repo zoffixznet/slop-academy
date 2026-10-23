@@ -1,6 +1,12 @@
 """Mock screener: topic bank, progress store, the LangGraph session, and CLI-facing helpers."""
 
-from .graph import ScreenerGenerationError, build_graph, topic_seed
+from .graph import (
+    ScreenerContext,
+    ScreenerGenerationError,
+    build_graph,
+    screener_context,
+    topic_seed,
+)
 from .progress import (
     ProgressStore,
     SessionOptions,
@@ -36,6 +42,7 @@ __all__ = [
     "PendingPrompt",
     "ProgressStore",
     "QuestionStyle",
+    "ScreenerContext",
     "ScreenerError",
     "ScreenerGenerationError",
     "ScreenerSession",
@@ -50,6 +57,7 @@ __all__ = [
     "next_level",
     "run_interactive",
     "run_scripted",
+    "screener_context",
     "session_options",
     "topic_progress",
     "topic_seed",
