@@ -146,3 +146,7 @@ pages ten times larger, and see whether the ranking flips.
    rather than guess, and which field on the row is the ground truth for "did it fit"?
 3. Why call `run.set_retrieved()` first with the plain retrieval hits, and what would
    `recall@5` measure if you only called it with the page chunks?
+
+---
+
+Solution notes: [solutions/25-long-context-versus-rag.md](solutions/25-long-context-versus-rag.md). Open them only after attempting the lab.
