@@ -140,7 +140,9 @@ the event list the web UI shows with what you printed: they are the same events.
   plus a `Workflow` whose function nodes return `Event(route=..., output=...)` to drive the
   routing (`ok`/`blocked`, `retry`/`done`). The comment on `output_schema` there is item 8 and
   item 11 seen from the application side.
-- `src/slop_academy/engines/adk/engine.py`: the `Runner` and `InMemorySessionService`.
+- `src/slop_academy/engines/adk/engine.py`: the `Runner`, built around an `App` whose root is
+  the `Workflow`, an `InMemorySessionService` with one session per question deleted once the
+  run ends, and `RunConfig(max_llm_calls=12)`.
 - `src/slop_academy/llm.py`: `LiteLlm(model="ollama_chat/...", think=False)`.
 - The [Google ADK page](../google-adk.md) covers the application side.
 

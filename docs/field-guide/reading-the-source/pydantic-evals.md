@@ -90,9 +90,11 @@ from items 2 and 4.
 
 ## Where this repo meets it
 
-- `src/slop_academy/evals/runner.py`: builds a `Dataset` of `Case(name=..., inputs=question,
-  metadata=case)` per run and calls `evaluate_sync(task, max_concurrency=1, ...)`; the
-  concurrency of one keeps model work inside the VRAM budget.
+- `src/slop_academy/evals/runner.py`: builds a `Dataset` of `Case(name=..., inputs=CaseInput(...),
+  metadata=case)` per run (the inputs carry the case id, the question and any planted
+  document, so two cases with the same question stay apart) and calls
+  `evaluate_sync(task, max_concurrency=1, ...)`; the concurrency of one keeps model work inside
+  the VRAM budget. The retrieval-only run passes the bare question as `inputs`.
 - `src/slop_academy/evals/evaluators.py`: retrieval metrics and deterministic checks as
   `Evaluator` subclasses returning dicts of `EvaluationReason`s.
 - `src/slop_academy/evals/judge.py`: the repo's own LLM judge as an `Evaluator`, built on a

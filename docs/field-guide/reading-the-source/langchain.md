@@ -124,8 +124,8 @@ reading gap.
 - `src/slop_academy/engines/chain.py`: `RunnablePassthrough.assign` chains and
   `with_structured_output(Answer, method="json_schema", include_raw=True)`.
 - `src/slop_academy/engines/lc_agent.py`: `create_agent` with two `PIIMiddleware`s, a custom
-  middleware using `before_model`, `after_model` and `wrap_model_call` with
-  `hook_config(can_jump_to=["end"])`, and `response_format=ToolStrategy(Answer)`. Its
+  middleware using `before_agent`, `after_model`, `wrap_model_call` and its async twin
+  `awrap_model_call`, with `hook_config(can_jump_to=["end"])`, and `response_format=ToolStrategy(Answer)`. Its
   comment about `tool_choice` is what reading item 7 confirms.
 - `src/slop_academy/corpus/chunk.py`: `MarkdownHeaderTextSplitter` followed by
   `RecursiveCharacterTextSplitter.from_language`.
