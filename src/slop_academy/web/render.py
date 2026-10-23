@@ -8,7 +8,8 @@ from typing import Any
 
 from markupsafe import Markup, escape
 
-from ..schemas import EngineResult
+from ..schemas import Chunk, EngineResult
+from ..spans import parse_span_id, split_spans
 from ..text import tidy_fences
 
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -30,6 +31,68 @@ def highlight(text: str, quote: str) -> Markup:
     return Markup("{}<mark>{}</mark>{}").format(
         text[: m.start()], text[m.start() : m.end()], text[m.end() :]
     )
+
+
+def highlight_spans(chunk: Chunk, numbers: list[int]) -> Markup:
+    """The chunk text, escaped, with each of the numbered spans wrapped in <mark>."""
+    text = chunk.text
+    wanted = set(numbers)
+    out, pos = [], 0
+    for span in split_spans(chunk):
+        if span.n in wanted:
+            out.append(escape(text[pos : span.start]))
+            out.append(Markup("<mark>{}</mark>").format(text[span.start : span.end]))
+            pos = span.end
+    out.append(escape(text[pos:]))
+    return Markup("").join(out)
+
+
+def span_markers(result: EngineResult) -> list[dict[str, Any]]:
+    """A span-cited answer as its sentences in order, each with the markers that follow it:
+    one marker per cited chunk, numbered through the whole answer, with the span numbers to
+    highlight and where they are ("lines L20-L27" for code from a file, "sentences 2, 3"
+    otherwise). Empty for a quote-cited answer."""
+    answer = result.answer
+    if answer is None or answer.sentences is None:
+        return []
+    chunks = {r.chunk.id: r.chunk for r in result.retrieved}
+    rows: list[dict[str, Any]] = [{"text": t, "markers": []} for t in answer.sentences]
+    n = 0
+    for i, row in enumerate(rows):
+        by_chunk: dict[str, list[int]] = {}
+        for c in answer.citations:
+            if c.sentence != i:
+                continue
+            numbers = [s for _, s in parse_span_id(c.span)] if c.span else []
+            by_chunk.setdefault(c.chunk_id, [])
+            by_chunk[c.chunk_id].extend(x for x in numbers if x not in by_chunk[c.chunk_id])
+        for chunk_id, numbers in by_chunk.items():
+            n += 1
+            chunk = chunks.get(chunk_id)
+            row["markers"].append(
+                {
+                    "n": n,
+                    "chunk_id": chunk_id,
+                    "chunk": chunk,
+                    "spans": sorted(numbers),
+                    "where": _where(chunk, sorted(numbers)),
+                    "marked": highlight_spans(chunk, numbers) if chunk else None,
+                }
+            )
+    return rows
+
+
+def _where(chunk: Chunk | None, numbers: list[int]) -> str:
+    if chunk is None or not numbers:
+        return ""
+    spans = {s.n: s for s in split_spans(chunk)}
+    lines = [spans[x] for x in numbers if x in spans and spans[x].line_start is not None]
+    if lines and len(lines) == len(numbers):
+        return "lines " + ", ".join(
+            f"L{s.line_start}" if s.line_start == s.line_end else f"L{s.line_start}-L{s.line_end}"
+            for s in lines
+        )
+    return ("sentence " if len(numbers) == 1 else "sentences ") + ", ".join(map(str, numbers))
 
 
 _FENCED = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n`]*\n(.*?)\n {0,3}\1[`~]*[ \t]*$", re.M | re.S)

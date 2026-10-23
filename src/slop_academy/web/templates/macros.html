@@ -34,9 +34,11 @@
 {# A citation chip and the source card it opens (wired up by wireCitations in app.js). #}
 {% macro cite_chip(n, card_id, title) %}<button class="cite" type="button" data-cite="{{ n }}" aria-expanded="false" aria-controls="{{ card_id }}" aria-label="Source {{ n }}" title="{{ title }}">{{ n }}</button>{% endmacro %}
 
-{% macro source_card(card_id, n, ch, quote, chunk_id) %}
+{# `marked` is the chunk text already highlighted (span citations); `where` names the cited
+   sentences or lines. #}
+{% macro source_card(card_id, n, ch, quote, chunk_id, marked=none, where="") %}
 <section class="source-card" id="{{ card_id }}" aria-label="Source {{ n }}" hidden>
-  <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.locator if ch.locator is defined else ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
-  {% if ch and ch.text %}<pre class="chunk-text">{{ highlight(ch.text, quote) }}</pre>{% elif quote %}<p class="quote">"{{ quote }}"</p>{% endif %}
+  <header><span class="cite" aria-hidden="true">{{ n }}</span>{% if ch and ch.source %}<strong>{{ ch.source }}</strong><span class="mono small">{{ ch.locator if ch.locator is defined else ch.path }}</span>{% if ch.heading %}<span class="small">{{ ch.heading }}</span>{% endif %}{% if where %}<span class="small">cites {{ where }}</span>{% endif %}{% if ch.url %}<a class="small" href="{{ ch.url }}" target="_blank" rel="noopener">Open the source page</a>{% endif %}{% else %}<span class="mono small">{{ chunk_id }}</span>{% endif %}</header>
+  {% if ch and ch.text %}<pre class="chunk-text">{{ marked if marked is not none else highlight(ch.text, quote) }}</pre>{% elif quote %}<p class="quote">"{{ quote }}"</p>{% endif %}
 </section>
 {% endmacro %}

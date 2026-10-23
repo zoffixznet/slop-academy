@@ -41,7 +41,7 @@ from ..errors import SessionNotFound, SlopError
 from ..logs import get_logger, setup_logging
 from ..schemas import EngineResult
 from .jobs import FINAL, Job, JobManager, fix_command
-from .render import compare_analysis, highlight, inline_code, verdict_counts
+from .render import compare_analysis, highlight, inline_code, span_markers, verdict_counts
 from .security import OriginCheck, allowed_hosts, safe_next
 
 log = get_logger("web")
@@ -150,6 +150,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         engine_notes=ENGINE_NOTES,
         nav=NAV,
         highlight=highlight,
+        span_markers=span_markers,
         verdict_counts=verdict_counts,
         status_labels=curriculum.STATUS_LABELS,
     )

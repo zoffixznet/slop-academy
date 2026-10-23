@@ -10,6 +10,16 @@
   {{ failure(r.error, None) }}
   {% else %}
   {% if r.status == "refused" %}<div class="callout" style="margin-bottom:.8rem"><strong>Refused:</strong> the retrieved documentation does not support an answer.</div>{% endif %}
+  {% set rows = span_markers(r) %}
+  {% if rows %}
+  {# Span citations: each sentence is followed by its own markers. #}
+  <div class="answer-text">{% for row in rows %}{{ row.text|code }}{% for m in row.markers %} {{ cite_chip(m.n, "src-" ~ m.n, m.where or m.chunk_id) }}{% endfor %}{{ " " if not loop.last }}{% endfor %}</div>
+  <div class="sources">
+    {% for row in rows %}{% for m in row.markers %}
+    {{ source_card("src-" ~ m.n, m.n, m.chunk, "", m.chunk_id, m.marked, m.where) }}
+    {% endfor %}{% endfor %}
+  </div>
+  {% else %}
   {% if r.answer %}<div class="answer-text">{{ r.answer.answer|code }}{% for c in r.answer.citations %} {{ cite_chip(loop.index, "src-" ~ loop.index, c.chunk_id) }}{% endfor %}</div>{% endif %}
   {% if r.answer and r.answer.citations %}
   <div class="sources">
@@ -17,6 +27,7 @@
     {{ source_card("src-" ~ loop.index, loop.index, ch, c.quote, c.chunk_id) }}
     {% endfor %}
   </div>
+  {% endif %}
   {% endif %}
   {% endif %}
 </article>
