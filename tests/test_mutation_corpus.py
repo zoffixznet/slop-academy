@@ -464,3 +464,23 @@ def test_load_document_only_returns_included_existing_files(tmp_path):
     assert load_document(m, "docs", "zz.md", tmp_path) is None  # missing
     gone = Manifest(sources=[Source(name="docs", kind="local", path="nowhere")], base_dir=tmp_path)
     assert load_document(gone, "docs", "a.md", tmp_path) is None
+
+
+def test_a_fetched_source_loads_from_the_corpus_dir_in_its_own_format(tmp_path):
+    corpus = tmp_path / "corpus"
+    page = (
+        "# Guide\n\n!!! note\n    Checkpoints keep the state of every thread.\n\nMore words here.\n"
+    )
+    _tree(corpus / "g", {"guide.md": page})
+    # a byte that is not UTF-8 is replaced, not fatal
+    (corpus / "g" / "latin.md").write_bytes(
+        b"# Latin\n\ncaf\xe9 au lait, with enough words to keep.\n"
+    )
+    src = Source(name="g", kind="git", repo="r", ref="x", format="mkdocs", include=["*.md"])
+    m = Manifest(sources=[src], base_dir=tmp_path)
+    docs = {d.path: d for d in load_source(m, src, corpus)}
+    assert set(docs) == {"guide.md", "latin.md"}
+    assert "!!!" not in docs["guide.md"].text
+    assert "Checkpoints keep the state of every thread." in docs["guide.md"].text
+    assert "caf� au lait" in docs["latin.md"].text
+    assert load_document(m, "g", "guide.md", corpus) == docs["guide.md"]
