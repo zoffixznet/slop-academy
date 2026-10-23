@@ -81,9 +81,11 @@ the pieces a token stream has to live with.
   `src/slop_academy/engines/pydantic_ai.py:PydanticAIEngine._structure` and
   `src/slop_academy/engines/lc_agent.py:LCAgentEngine._structure_prose`. The LangGraph
   engine generates in `src/slop_academy/engines/langgraph_rag.py:LangGraphEngine._generate_node`.
-  The ADK engine's after-model callback already skips partial responses
-  (`src/slop_academy/engines/adk/agent.py:_response_text`), which is the hook that matters
-  once ADK's streaming mode turns one response into many partial events.
+  The ADK engine's `after_model_callback` (`src/slop_academy/engines/adk/agent.py`) routes
+  `partial` responses to `_guard_partial()`, which accumulates the streamed text and blanks a
+  chunk that completes a leaked canary; only the aggregated final response is counted and
+  validated. That is the hook that matters once ADK's streaming mode turns one response into
+  many partial events.
 - **Timeouts.** `SLOP_LLM_TIMEOUT_S` (120 s) is handed to each client library as its HTTP
   timeout (`src/slop_academy/llm.py:langchain_chat_model`,
   `src/slop_academy/llm.py:pydantic_ai_model`). On a streamed call an HTTP read timeout

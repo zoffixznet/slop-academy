@@ -76,8 +76,10 @@ events) in `data/corpus/langchain/src/oss/langgraph/streaming.mdx`. PydanticAI:
 that `run_stream` treats the first matching output as final and does not run dangling tool
 calls. ADK: `Runner.run_async(..., run_config=RunConfig(streaming_mode=StreamingMode.SSE))`
 yields partial events (`data/corpus/adk/docs/runtime/runconfig.md`, "Text response
-options"); `_response_text()` in `src/slop_academy/engines/adk/agent.py` already skips
-`partial` responses in the after-model callback. The
+options"); `after_model_callback` in `src/slop_academy/engines/adk/agent.py` routes
+`partial` responses to `_guard_partial()`, which accumulates the streamed text and blanks a
+chunk that completes a leaked canary, and only the aggregated final response is counted and
+validated. The
 [serving layer](../field-guide/serving-layer.md) page explains the SSE and job-queue design.
 
 ## Where to work
