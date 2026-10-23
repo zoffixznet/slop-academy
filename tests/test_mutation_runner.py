@@ -481,3 +481,25 @@ def test_slugs_keep_names_readable_and_inside_one_path_component():
     assert _slug("..hidden.") == "hidden."
     assert _slug("...") == "run" and _slug("") == "run"
     assert re.fullmatch(r"[A-Za-z0-9._@-]+", _slug("a b/c\\d"))
+
+
+def test_errored_counts_crashed_and_error_rows_only():
+    rows = [_row(scores={"s": 1 / 3}), _row("error", scores={"s": 0.0}), _row("crashed")]
+    out = aggregate(rows, resamples=50, seed=1)
+    assert out["errored"] == 2
+    # interval bounds are rounded to four places, like the means
+    assert all(v == round(v, 4) for v in out["intervals"]["s"])
+
+
+def test_runs_use_the_configured_bootstrap(runtime, tmp_path):
+    runtime.settings.bootstrap_resamples = 77
+    runtime.settings.bootstrap_seed = 5
+    full = run_eval(runtime, "chain", golden(tmp_path), engine_model=_answers(runtime))
+    retrieval = run_eval(runtime, "chain", golden(tmp_path), retrieval_only=True)
+    for result in (full, retrieval):
+        assert (result["summary"]["resamples"], result["summary"]["seed"]) == (77, 5)
+
+
+def test_slugs_strip_only_leading_dots():
+    assert _slug("XRun.x") == "XRun.x"
+    assert _slug("..hidden") == "hidden"
