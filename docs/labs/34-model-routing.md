@@ -163,3 +163,7 @@ single-model runs), fit a tiny classifier on the pre-answer signals, and check i
    judge runs, and why is accuracy against the kinds not the same as quality kept?
 3. What proves, in the run itself rather than once by hand, that the two chat models were
    never resident together, and which server setting would have let them be?
+
+---
+
+Solution notes: [solutions/34-model-routing.md](solutions/34-model-routing.md). Open them only after attempting the lab.
