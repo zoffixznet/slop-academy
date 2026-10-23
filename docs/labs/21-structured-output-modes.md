@@ -171,3 +171,7 @@ and see whether a simpler format beats JSON on a 4B model.
    read it off the rows of a `report.json`?
 3. Why is `json_mode` not a fair comparison without `ANSWER_FORMAT_HINT`, and when you add
    the hint, is that part of the mode or a confound? What would settle it?
+
+---
+
+Solution notes: [solutions/21-structured-output-modes.md](solutions/21-structured-output-modes.md). Open them only after attempting the lab.
