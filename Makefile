@@ -164,7 +164,7 @@ mutate: ## Mutation testing of the core, one module at a time under a memory cap
 	$(UV) run python scripts/mutation_score.py --survivors $$(echo "$(MUTATE)" | tr , ' '); \
 	exit $$failed
 
-a11y: ## Accessibility audit of every screen: axe-core and keyboard checks in headless Chromium (no Ollama)
+a11y: browser ## Accessibility audit of every screen: axe-core and keyboard checks in headless Chromium (no Ollama)
 	$(UV) run pytest -q -m e2e tests/e2e/test_a11y_e2e.py
 
 lint: ## Lint with ruff
