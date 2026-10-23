@@ -146,11 +146,21 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
     return wrapper
 
 
+def _module_missing(module: str, exc: ModuleNotFoundError) -> bool:
+    """Whether `exc` says the engine's own module (or a package it lives in) is absent, as
+    opposed to a dependency that module imports."""
+    return exc.name is not None and (module == exc.name or module.startswith(exc.name + "."))
+
+
 def available_engines() -> list[str]:
     out = []
     for name, target in REGISTRY.items():
         module = target.split(":")[0]
-        if importlib.util.find_spec(module) is not None:
+        try:
+            found = importlib.util.find_spec(module) is not None
+        except ModuleNotFoundError:  # a package the module would live in is missing
+            found = False
+        if found:
             out.append(name)
     return out
 
@@ -162,7 +172,7 @@ def engine_class(name: str) -> type[Engine]:
     try:
         mod = importlib.import_module(module)
     except ModuleNotFoundError as exc:
-        if exc.name == module:
+        if _module_missing(module, exc):
             raise ConfigError(f"engine {name!r} is not implemented yet") from exc
         raise
     return getattr(mod, cls)
