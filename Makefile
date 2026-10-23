@@ -27,7 +27,7 @@ COMPOSE         := docker compose -f docker-compose.yml \
                    $(if $(filter host,$(DOCKER_NETWORK)),-f docker-compose.host-network.yml)
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test coverage smoke browser e2e \
-        lint fmt clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
+        lint fmt docs-check release-check clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
         phoenix-up phoenix-down docker-build docker-up docker-down docker-ingest docker-logs
 
 help: ## List every target
@@ -115,6 +115,24 @@ lint: ## Lint with ruff
 fmt: ## Format with ruff
 	$(UV) run ruff format src tests scripts
 	$(UV) run ruff check --fix src tests scripts
+
+# The tests that hold the docs to the code: cited paths and symbols, commands, links, page
+# structure, solution notes, reading guides. They are part of `make test` as well.
+DOCS_TESTS := $(sort $(wildcard tests/test_docs*.py tests/test_field_guide_*.py \
+              tests/test_lab_pages_*.py)) tests/test_design_exercises.py \
+              tests/test_design_rationale.py tests/test_failure_modes.py tests/test_first_hour.py \
+              tests/test_framework_comparison.py tests/test_reading_guides.py \
+              tests/test_release_check.py tests/test_solution_notes.py tests/test_study_plan.py \
+              tests/test_walkthroughs.py
+
+docs-check: ## Docs only: wording, em-dash, link and anchor scan, then the docs tests
+	$(UV) run python scripts/release_check.py
+	$(UV) run pytest -q $(DOCS_TESTS)
+
+release-check: lint ## Lint, the docs and commit-message scan, the docs tests, then the rest of the unit suite
+	$(UV) run python scripts/release_check.py --commits
+	$(UV) run pytest -q $(DOCS_TESTS)
+	$(UV) run pytest -q $(addprefix --ignore=,$(DOCS_TESTS))
 
 clean: ## Remove caches and build artifacts (never the data dir)
 	rm -rf build dist .pytest_cache .ruff_cache src/*.egg-info
