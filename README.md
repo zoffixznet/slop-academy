@@ -784,7 +784,8 @@ every target:
 | `make install-cli` / `make uninstall-cli` | Links (or unlinks) `$PREFIX/bin/slop` to `./slop`; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
 | `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |
 | `make setup` | First-time bootstrap: install, models, `slop corpus fetch`, `slop ingest`, `slop doctor` |
-| `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
+| `make test` | The full unit and API suite, in parallel (one worker per core, at most eight; `TEST_WORKERS=0` for one process): no network and no Ollama (a guard fails any socket connect) |
+| `make test-fast` | The same suite minus the tests marked `slow` (git worktrees of the checkout, subprocesses, and the Hypothesis property tests), for a quick check while editing; `make test` stays the gate |
 | `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
 | `make browser` | Installs the headless Chromium that `make e2e` and `make screenshots` drive (both run it first; it is a quick no-op once the browser is there) |
@@ -835,7 +836,8 @@ the same treatment, driven by langchain-core fake chat models that replay genera
 answer passes through unchanged, the validation retry never asks again past its budget, the last
 schema-valid answer survives malformed retries, a citation outside the retrieved chunks always ends
 in a refusal, usage matches the fake's own call and token counts, streaming ends with the same
-result as `answer()`, and the Engine contract holds for any question.
+result as `answer()`, and the Engine contract holds for any question. All the property tests
+are marked `slow` automatically, so `make test-fast` leaves them out.
 
 The engine and the screener get the same treatment. Generated grading patterns drive the
 `langgraph` engine's corrective-RAG graph, and the result is checked against the routing rule
