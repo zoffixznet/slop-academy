@@ -106,3 +106,7 @@ lab works on each failure.
 36. [Trajectory evals: score the path, not just the answer](36-trajectory-evals.md)
 37. [Simulated users: regression-test the screener with a model playing the candidate](37-simulated-users.md)
 38. [Reflection and self-critique, measured for quality versus cost](38-reflection-and-self-critique.md)
+39. [Embedding models compared, one index per model](39-embedding-model-comparison.md)
+40. [Incremental and git-aware indexing](40-incremental-git-aware-indexing.md)
+41. [Conversational study with history, condensation and retrieval reuse](41-conversational-study.md)
+42. [Span-level citations a reader can check](42-span-level-citations.md)

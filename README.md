@@ -182,7 +182,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 |---|---|
 | `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys |
 | `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
-| `slop ingest [-s SOURCE]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs |
+| `slop ingest [-s SOURCE] [--json]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs. Prints the time per phase (load, compare, embed, write); `--json` prints the whole report |
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
@@ -361,6 +361,13 @@ Datasets are committed YAML in `evals/datasets/`:
   sections of the documentation, so one top-k retrieval rarely sees them all (labs 13 and 25).
   Run it with `slop eval run -d coverage` and compare an orchestrating engine against the
   baseline engines on `coverage` and `recall@5` with `slop eval diff`.
+- `conversations.yaml`: 26 turns in ten short study conversations (lab 41): follow-ups that refer
+  to an earlier turn ("and in LangChain?", "which of those two"), three that the earlier turn's
+  sources already answer, a topic switch, and two follow-ups that must be refused. Every turn
+  reuses a golden case's sources and key points and adds its standalone rewrite.
+  `slop eval run -d conversations` runs the turns in file order, so a single-shot engine sees each
+  follow-up alone; `load_conversations()` in `src/slop_academy/evals/conversations.py` reads the
+  turn structure.
 - [Dataset changelog](docs/evals/dataset-changelog.md): every fix to an existing eval case, with
   its reason, so you can tell which case ids to leave out when comparing runs recorded across a
   change.
@@ -727,6 +734,10 @@ with your status on each lab and the eval runs you named after it
 36. [Trajectory evals: score the path, not just the answer](docs/labs/36-trajectory-evals.md)
 37. [Simulated users: regression-test the screener with a model playing the candidate](docs/labs/37-simulated-users.md)
 38. [Reflection and self-critique, measured for quality versus cost](docs/labs/38-reflection-and-self-critique.md)
+39. [Embedding models compared, one index per model](docs/labs/39-embedding-model-comparison.md)
+40. [Incremental and git-aware indexing](docs/labs/40-incremental-git-aware-indexing.md)
+41. [Conversational study with history, condensation and retrieval reuse](docs/labs/41-conversational-study.md)
+42. [Span-level citations a reader can check](docs/labs/42-span-level-citations.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
