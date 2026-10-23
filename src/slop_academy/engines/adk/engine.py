@@ -50,6 +50,11 @@ class ADKEngine(Engine):
         self.run: RunState | None = None
         self.final: EngineResult | None = None
         self.input_guard_ran = False
+        # The ADK invocation (one user turn) whose question was checked, and whether the bare
+        # Agent began that run itself (no Workflow): before_model_callback begins a new run
+        # for every invocation it has not seen, so each user turn is guarded.
+        self.guard_invocation: str | None = None
+        self.bare_agent = False
         self.canary_leak = False
         self.stream_text = ""  # text of the model call being streamed so far (SSE only)
         self.model_error: str | None = None  # error_code of the last model response, if any
@@ -72,6 +77,8 @@ class ADKEngine(Engine):
         self.run = RunState(self.name, question, self.rt.guardrails)
         self.final = None
         self.input_guard_ran = False
+        self.guard_invocation = None
+        self.bare_agent = False
         self.canary_leak = False
         self.stream_text = ""
         self.model_error = None

@@ -36,7 +36,8 @@ context. The three callbacks are where the guardrail layer plugs into ADK's own 
 rather than wrapping the agent from outside:
 
 - `before_model_callback` is a fallback input guard for when the bare `Agent` runs without
-  the Workflow: it begins the run from the request's latest user turn, and returning a
+  the Workflow: it begins a fresh run for each user turn (each ADK invocation) from the
+  request's latest user turn, PII-redacts the user turns the model is sent, and returning a
   non-`None` `LlmResponse` short-circuits the model call. Inside the
   Workflow, the `guard_input` node is the operative input guard (a blocked question routes to
   `refuse` and costs zero model calls), and it marks the question as checked so the callback
@@ -182,10 +183,12 @@ the real trade-offs. See the other engine pages for the direct comparison.
   when the model reports `output_schema_and_tools=True` (as `LiteLlm` does), but Ollama
   ignores a JSON schema while tools are in the request. Prompted JSON plus explicit validation
   in the `validate` node is what actually holds the model to the shape.
-- **Check the input once per run.** The `guard_input` node sets `engine.input_guard_ran`, and
-  `before_model_callback` only checks when it's unset (the bare `Agent` without the
-  Workflow), and then only on the first model call: later calls in the same run (after a tool
-  call, or a validation retry) are not fresh user input. Without the node setting that flag,
+- **Check the input once per run.** The `guard_input` node sets `engine.input_guard_ran` and
+  records its invocation in `engine.guard_invocation`. `before_model_callback` begins a new
+  run whenever a model call belongs to an invocation nothing has checked (the bare `Agent`
+  without the Workflow, one invocation per user turn), and checks only on that invocation's
+  first model call: later calls in the same run (after a tool call, or a validation retry)
+  are not fresh user input. Without the node setting that flag,
   every question would run the input checks, and the optional Llama Guard classifier, twice.
 - **A response part can be a thinking trace, not the real answer.** `_response_text()` skips
   any part with `.thought` set when assembling the visible text of a model response, so a
@@ -206,7 +209,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   Workflow's `guard_input` node set `input_guard_ran`, every question ran the input checks, and
   the optional classifier, at least twice. The rule in
   `src/slop_academy/engines/adk/agent.py:build_agent.before_model_callback` is: check only when
-  nothing has checked yet, and only once per run.
+  nothing has checked this invocation yet, and only once per run.
 - **Leaving ADK's call cap at its default.** 500 model calls per run, and a small model stuck
   calling `search_docs` ran until the timeout. `RunConfig(max_llm_calls=12)` in
   `src/slop_academy/engines/adk/engine.py:ADKEngine._drive` ends it with

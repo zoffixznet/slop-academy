@@ -67,6 +67,16 @@ def _last_user_text(request: LlmRequest) -> str:
     return ""
 
 
+def _redact_user_turns(request: LlmRequest) -> None:
+    """PII-redacts the text of every user turn in a model request, in place."""
+    for content in request.contents or []:
+        if content.role != "user" or not content.parts:
+            continue
+        for part in content.parts:
+            if part.text:
+                part.text = checks.redact_pii(part.text)[0]
+
+
 def _guard_partial(engine: ADKEngine, chunk: LlmResponse) -> LlmResponse | None:
     """Blanks a streamed chunk once the text streamed so far contains the canary."""
     if chunk.content is None or not chunk.content.parts:
@@ -102,20 +112,27 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         """Input guard, run through ADK's native pre-model hook.
 
         This is a fallback for when the bare Agent runs without the Workflow: the Workflow's
-        guard_input node already checked the question (and marks input_guard_ran), and a
-        blocked question never reaches the agent. Without the Workflow nothing has begun the
-        run either, so the first model call begins it from the request's latest user turn
-        before checking it. Only the run's first model call checks: later calls are further
-        rounds of the same turn or a validation retry, not fresh user input.
+        guard_input node already checked the question (it marks input_guard_ran and records
+        its ADK invocation), and a blocked question never reaches the agent. Without the
+        Workflow nothing has begun the run either, so the first model call of each new
+        invocation (one user turn) begins a fresh run from the request's latest user turn
+        before checking it. Later calls in the same invocation are further rounds of the same
+        turn or a validation retry, not fresh user input. On this bare path the session
+        holds the raw user text, so every request has its user turns PII-redacted before the
+        model, and the spans around it, see them.
         """
+        invocation = callback_context.invocation_id
+        if engine.guard_invocation != invocation and not engine.answering:
+            engine.begin(_last_user_text(llm_request))
+            engine.guard_invocation = invocation
+            engine.bare_agent = True
+        run = engine.run
+        if engine.bare_agent:
+            _redact_user_turns(llm_request)
         if engine.input_guard_ran:
             return None
-        if engine.run is None:
-            engine.begin(_last_user_text(llm_request))
         engine.input_guard_ran = True
-        run = engine.run
-        decision = run.guardrails.check_input(run.question)
-        run.verdicts.extend(decision.verdicts)
+        decision = run.guard_input()
         if not decision.blocked:
             return None
         run.step("model_guard_blocked")
@@ -250,7 +267,9 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
             engine.begin(node_input)
         run = engine.run
         decision = run.guard_input()
-        engine.input_guard_ran = True  # before_model_callback must not check it a second time
+        # before_model_callback must not check this invocation's question a second time.
+        engine.input_guard_ran = True
+        engine.guard_invocation = ctx.invocation_id
         if decision.blocked:
             return Event(route="blocked", output=decision.message)
         return Event(route="ok", output=run.clean_question)
