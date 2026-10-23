@@ -91,46 +91,6 @@ class OllamaEncoder:
         )[0]
 
 
-# Where dense vectors come from, keyed by SLOP_EMBED_PROVIDER. Each factory builds an encoder
-# for SLOP_EMBED_MODEL from the settings. An encoder's `name` is what the index records and
-# checks every search against, so a provider names its encoders `<provider>:<model>` (Ollama's
-# are `ollama:<tag>`) and two providers can never pass for each other. Only Ollama ships;
-# another provider (an in-process sentence-transformers model, a local embeddings server) is
-# one more entry here.
-DenseFactory = Callable[["Settings"], DenseEncoder]
-
-
-def _ollama_encoder(settings: Settings) -> DenseEncoder:
-    client = OllamaClient(settings.ollama_base_url, timeout=settings.embed_timeout_s)
-    return OllamaEncoder(
-        client, settings.ollama_tag(settings.embed_model), keep_alive=settings.ollama_keep_alive
-    )
-
-
-DENSE_PROVIDERS: dict[str, DenseFactory] = {"ollama": _ollama_encoder}
-
-
-def dense_encoder(settings: Settings) -> DenseEncoder:
-    """The dense encoder SLOP_EMBED_PROVIDER and SLOP_EMBED_MODEL select."""
-    factory = DENSE_PROVIDERS.get(settings.embed_provider)
-    if factory is None:
-        raise ConfigError(
-            f"unknown embedding provider {settings.embed_provider!r}",
-            hint=f"SLOP_EMBED_PROVIDER is one of: {', '.join(sorted(DENSE_PROVIDERS))}",
-        )
-    return factory(settings)
-
-
-def encoder_name(settings: Settings) -> str:
-    """The name the configured encoder records in the index, without building it (which can
-    mean loading a model). Matches `DenseEncoder.name` for providers that follow the
-    `<provider>:<model>` convention above. For Ollama that is the tag the runtime sends, so
-    CPU mode compares like with like."""
-    if settings.embed_provider == "ollama":
-        return f"ollama:{cpu_base(settings.ollama_tag(settings.embed_model))}"
-    return f"{settings.embed_provider}:{settings.embed_model}"
-
-
 def default_model_cache() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
     return Path(base) / "fastembed"
@@ -257,3 +217,43 @@ class HashEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         return self._vec(text)
+
+
+# Where dense vectors come from, keyed by SLOP_EMBED_PROVIDER. Each factory builds an encoder
+# for SLOP_EMBED_MODEL from the settings. An encoder's `name` is what the index records and
+# checks every search against, so a provider names its encoders `<provider>:<model>` (Ollama's
+# are `ollama:<tag>`) and two providers can never pass for each other. Only Ollama ships;
+# another provider (an in-process sentence-transformers model, a local embeddings server) is
+# one more entry here.
+DenseFactory = Callable[["Settings"], DenseEncoder]
+
+
+def _ollama_encoder(settings: Settings) -> DenseEncoder:
+    client = OllamaClient(settings.ollama_base_url, timeout=settings.embed_timeout_s)
+    return OllamaEncoder(
+        client, settings.ollama_tag(settings.embed_model), keep_alive=settings.ollama_keep_alive
+    )
+
+
+DENSE_PROVIDERS: dict[str, DenseFactory] = {"ollama": _ollama_encoder}
+
+
+def dense_encoder(settings: Settings) -> DenseEncoder:
+    """The dense encoder SLOP_EMBED_PROVIDER and SLOP_EMBED_MODEL select."""
+    factory = DENSE_PROVIDERS.get(settings.embed_provider)
+    if factory is None:
+        raise ConfigError(
+            f"unknown embedding provider {settings.embed_provider!r}",
+            hint=f"SLOP_EMBED_PROVIDER is one of: {', '.join(sorted(DENSE_PROVIDERS))}",
+        )
+    return factory(settings)
+
+
+def encoder_name(settings: Settings) -> str:
+    """The name the configured encoder records in the index, without building it (which can
+    mean loading a model). Matches `DenseEncoder.name` for providers that follow the
+    `<provider>:<model>` convention above. For Ollama that is the tag the runtime sends, so
+    CPU mode compares like with like."""
+    if settings.embed_provider == "ollama":
+        return f"ollama:{cpu_base(settings.ollama_tag(settings.embed_model))}"
+    return f"{settings.embed_provider}:{settings.embed_model}"
