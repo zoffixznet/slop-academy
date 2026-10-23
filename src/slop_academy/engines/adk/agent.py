@@ -57,6 +57,16 @@ def _strip_code_fence(text: str) -> str:
     return t.strip()
 
 
+def _last_user_text(request: LlmRequest) -> str:
+    """The text of the latest user turn in a model request (tool results have no text)."""
+    for content in reversed(request.contents or []):
+        if content.role == "user" and content.parts:
+            text = "".join(p.text for p in content.parts if p.text)
+            if text:
+                return text
+    return ""
+
+
 def _guard_partial(engine: ADKEngine, chunk: LlmResponse) -> LlmResponse | None:
     """Blanks a streamed chunk once the text streamed so far contains the canary."""
     if chunk.content is None or not chunk.content.parts:
@@ -93,12 +103,15 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
 
         This is a fallback for when the bare Agent runs without the Workflow: the Workflow's
         guard_input node already checked the question (and marks input_guard_ran), and a
-        blocked question never reaches the agent. Only the run's first model call checks:
-        later calls are further rounds of the same turn or a validation retry, not fresh
-        user input.
+        blocked question never reaches the agent. Without the Workflow nothing has begun the
+        run either, so the first model call begins it from the request's latest user turn
+        before checking it. Only the run's first model call checks: later calls are further
+        rounds of the same turn or a validation retry, not fresh user input.
         """
-        if engine.input_guard_ran or engine.run is None:
+        if engine.input_guard_ran:
             return None
+        if engine.run is None:
+            engine.begin(_last_user_text(llm_request))
         engine.input_guard_ran = True
         run = engine.run
         decision = run.guardrails.check_input(run.question)

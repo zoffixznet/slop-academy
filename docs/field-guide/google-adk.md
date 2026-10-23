@@ -36,7 +36,8 @@ context. The three callbacks are where the guardrail layer plugs into ADK's own 
 rather than wrapping the agent from outside:
 
 - `before_model_callback` is a fallback input guard for when the bare `Agent` runs without
-  the Workflow: returning a non-`None` `LlmResponse` short-circuits the model call. Inside the
+  the Workflow: it begins the run from the request's latest user turn, and returning a
+  non-`None` `LlmResponse` short-circuits the model call. Inside the
   Workflow, the `guard_input` node is the operative input guard (a blocked question routes to
   `refuse` and costs zero model calls), and it marks the question as checked so the callback
   doesn't run the same checks again.

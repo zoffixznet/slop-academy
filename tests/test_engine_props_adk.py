@@ -29,7 +29,6 @@ from pydantic import Field
 
 from slop_academy.engines.adk.engine import _REQUEST_LIMIT, APP_NAME, ADKEngine
 from slop_academy.engines.base import build_engine
-from slop_academy.engines.common import RunState
 from slop_academy.guardrails.policy import REFUSAL_BLOCKED, REFUSAL_OFF_TOPIC
 
 Q = "How does interrupt and Command resume work in LangGraph?"
@@ -141,8 +140,9 @@ def top_chunk(runtime, q: str = Q):
 
 
 def drive_agent_alone(eng: ADKEngine, question: str) -> str | None:
-    """Run the bare Agent (no Workflow, so no guard node) the way a plain ADK app would."""
-    eng.run = RunState(eng.name, question, eng.rt.guardrails)
+    """Run the bare Agent (no Workflow, so no guard node) the way a plain ADK app would:
+    nothing begins the run before the first model call."""
+    eng.run = None
 
     async def go() -> str | None:
         service = InMemorySessionService()

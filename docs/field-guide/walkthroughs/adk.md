@@ -24,7 +24,7 @@ Built by `src/slop_academy/engines/adk/agent.py:build_workflow`; the function no
 `build_workflow.refuse` and `build_workflow.finalize`. The agent node is the `Agent` from
 `src/slop_academy/engines/adk/agent.py:build_agent`, with three callbacks:
 `build_agent.before_model_callback` (an input-guard fallback for when the agent runs without
-the workflow, as under `adk web`), `build_agent.before_tool_callback` (length and injection
+the workflow; `adk web` runs the workflow), `build_agent.before_tool_callback` (length and injection
 checks on a model-written search query) and `build_agent.after_model_callback` (counts the
 call and its tokens, and scans the reply for the system-prompt canary).
 

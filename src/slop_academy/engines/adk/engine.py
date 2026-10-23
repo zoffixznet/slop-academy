@@ -66,8 +66,9 @@ class ADKEngine(Engine):
         self.runner = Runner(app=self.app, session_service=self.session_service)
 
     def begin(self, question: str) -> None:
-        """Reset per-run state. Called by answer(), and by the workflow's first node when the
-        graph is driven directly (for example by `adk web`)."""
+        """Reset per-run state. Called by answer(), by the workflow's first node when the
+        graph is driven directly (for example by `adk web`), and by the agent's
+        before_model_callback when the bare Agent runs without the workflow."""
         self.run = RunState(self.name, question, self.rt.guardrails)
         self.final = None
         self.input_guard_ran = False
