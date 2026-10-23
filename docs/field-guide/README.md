@@ -32,6 +32,7 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
   the verdicts and eval columns that show it.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
   to read a report, how to calibrate one, the mistakes made here, and evals as a CI gate.
+  - [How eval cases are reviewed](evals.md#how-eval-cases-are-reviewed)
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
   quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
   injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a

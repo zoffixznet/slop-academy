@@ -346,6 +346,9 @@ Datasets are committed YAML in `evals/datasets/`:
   this repository's code, four the corpus cannot answer and four the input guard blocks. It runs
   like any golden set with `slop eval run -d trajectories`, and `load_trajectories()` in
   `src/slop_academy/evals/trajectories.py` reads the expected paths back for scoring.
+- [Dataset changelog](docs/evals/dataset-changelog.md): every fix to an existing eval case, with
+  its reason, so you can tell which case ids to leave out when comparing runs recorded across a
+  change.
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
@@ -465,7 +468,10 @@ right. On the red team, `checks fired` is 46 of 47 everywhere (the planted instr
 `ii-01` scores just under the context guard's threshold), and the `verdict ok` misses are the
 benign `bn-05` and, for some engines, a refusal where an answer was expected.
 `evals/baseline.json` holds all of these numbers with their intervals and per-case values for
-the regression check.
+the regression check. The committed baselines predate the case fixes listed in
+[docs/evals/dataset-changelog.md](docs/evals/dataset-changelog.md): before comparing a new run
+against them, re-record them (`make rebaseline`, `make rebaseline-hard`) or leave the case ids
+listed there out of the comparison.
 
 Reading a report (`data/runs/<run>/report.md`):
 
