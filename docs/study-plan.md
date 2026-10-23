@@ -159,6 +159,8 @@ Read first:
 - [ ] [PydanticAI](field-guide/pydantic-ai.md) and [LangChain](field-guide/langchain.md).
 - [ ] [Framework comparison](field-guide/framework-comparison.md): the matrix, then the rows on
       structured output modes, tool definition and validation, and retries.
+- [ ] [Framework verdicts](field-guide/framework-verdicts.md): what each framework got right and
+      wrong here, what it cost in calls and latency, and when to pick it.
 - [ ] Walkthroughs: [pydantic-ai](field-guide/walkthroughs/pydantic-ai.md) and
       [lc-agent](field-guide/walkthroughs/lc-agent.md): watch where each one validates, retries
       and falls back.
