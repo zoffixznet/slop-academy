@@ -15,8 +15,7 @@ from .config import Settings
 from .corpus.load import load_source
 from .corpus.manifest import load_manifest
 from .guardrails.policy import Guardrails
-from .ollama_api import OllamaClient
-from .store.embeddings import DenseEncoder, FastEmbedBM25, OllamaEncoder, SparseEncoder
+from .store.embeddings import DenseEncoder, FastEmbedBM25, SparseEncoder, dense_encoder
 from .store.ingest import IngestReport, ingest_documents
 from .store.qdrant import VectorStore, open_client
 from .store.retriever import Retriever
@@ -56,12 +55,9 @@ def build_runtime(
     dense: DenseEncoder | None = None,
     sparse: SparseEncoder | None = None,
 ) -> Runtime:
-    ollama = OllamaClient(settings.ollama_base_url, timeout=settings.embed_timeout_s)
+    dense = dense or dense_encoder(settings)
     client = client or open_client(settings, create=create_store)
     store = VectorStore(client, settings.collection_name())
-    dense = dense or OllamaEncoder(
-        ollama, settings.ollama_tag(settings.embed_model), keep_alive=settings.ollama_keep_alive
-    )
     sparse = sparse or FastEmbedBM25()
     retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
     guardrails = Guardrails.from_settings(settings)

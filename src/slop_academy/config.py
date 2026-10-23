@@ -122,6 +122,9 @@ class Settings(BaseSettings):
     chat_model: str = "ollama:slop-qwen3-4b-instruct"
     judge_model: str = ""  # empty means "same as chat_model"
     embed_model: str = "slop-nomic-embed-text"
+    # Which entry of DENSE_PROVIDERS (store/embeddings.py) serves embed_model. Anything other
+    # than "ollama" leaves the embedder out of the Ollama model and VRAM checks.
+    embed_provider: str = "ollama"
     guard_model: str = "slop-llama-guard3"
     guard_classifier: bool = False
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by

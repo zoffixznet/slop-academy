@@ -144,6 +144,9 @@ class EngineResult(BaseModel):
     # when the engine leaves it empty; an engine that picks a model per question (a router)
     # sets it itself.
     model: str | None = None
+    # Set when the answer was kept in the answer log (answer_log.py: `slop ask` and the web
+    # Study screen), so feedback can refer to it later.
+    answer_id: str | None = None
 
     @property
     def blocked(self) -> bool:

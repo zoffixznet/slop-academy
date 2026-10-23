@@ -448,8 +448,11 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         question = body.question.strip()
 
         def run(job: Job) -> EngineResult:
+            from ..answer_log import record_answer
+
             preflight(job, settings)
-            return services.answer_question(settings, body.engine, question, body.top_k)
+            result = services.answer_question(settings, body.engine, question, body.top_k)
+            return record_answer(settings, result, "web")
 
         job = jobs.submit("ask", f"{body.engine}: {question[:60]}", run)
         return job_json(job)

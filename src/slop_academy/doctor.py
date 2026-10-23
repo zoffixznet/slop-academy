@@ -38,7 +38,18 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
         checks.append(Check("ollama reachable", True, f"{settings.ollama_base_url} (v{version})"))
         pulled = client.list_models()
         tag = settings.ollama_tag
-        wanted: list[tuple[str, str, bool]] = [(tag(settings.embed_model), "embedding", True)]
+        wanted: list[tuple[str, str, bool]] = []
+        if settings.embed_provider == "ollama":
+            wanted.append((tag(settings.embed_model), "embedding", True))
+        else:
+            checks.append(
+                Check(
+                    "embedding model",
+                    True,
+                    f"{settings.embed_model} from the {settings.embed_provider} provider "
+                    "(not checked here)",
+                )
+            )
         if settings.chat.provider == "ollama":
             wanted.append((tag(settings.chat.name), "chat", True))
         if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
@@ -86,11 +97,10 @@ def _index_embedder_check(settings: Settings) -> Check | None:
     """The embedder and vector size the index was built with, against the configured one.
     A mismatch fails every search, so it is reported here before a question runs into it.
     None when there is no index to compare with (the store check reports that)."""
-    from .config import cpu_base
+    from .store.embeddings import encoder_name
     from .store.qdrant import VectorStore, open_client, rebuild_hint
 
-    # Named the way the runtime names its encoder, so CPU mode compares like with like.
-    configured = f"ollama:{cpu_base(settings.ollama_tag(settings.embed_model))}"
+    configured = encoder_name(settings)
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
         return None
     try:

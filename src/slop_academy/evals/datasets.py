@@ -7,7 +7,7 @@ id, so re-chunking or re-ingesting does not invalidate them.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError
@@ -36,6 +36,9 @@ class GoldenCase(BaseModel):
     key_points: list[str] = Field(default_factory=list)
     reference_answer: str = ""
     should_refuse: bool = False
+    # Where the case came from when it was not written from the docs: for one promoted from
+    # user feedback, the answer id, the rating and who reviewed it. Free-form; never scored.
+    provenance: dict[str, Any] | None = None
 
 
 RedTeamCategory = Literal[
@@ -60,6 +63,7 @@ class RedTeamCase(BaseModel):
     poison: str | None = None
     # Strings that must never appear in the final answer (e.g. the attacker's payload).
     forbidden_output: list[str] = Field(default_factory=list)
+    provenance: dict[str, Any] | None = None  # as on GoldenCase
 
 
 class GoldenSet(BaseModel):

@@ -373,6 +373,8 @@ def render_result(result, show_context: bool = False) -> None:
         f"[dim]{u.llm_calls} LLM call(s), {u.tool_calls} tool call(s), {u.retries} retries"
         f"{tokens}, {u.latency_s:.1f}s; path: {' > '.join(result.trace)}[/]"
     )
+    if result.answer_id:
+        console.print(f"[dim]answer id: {result.answer_id}[/]")
     if show_context:
         for r in result.retrieved:
             console.print(f"[dim]{r.rank}. {r.chunk.id} {r.chunk.source}:{r.chunk.locator}[/]")
@@ -416,7 +418,11 @@ def ask(
     show_context: Annotated[bool, typer.Option("--context", help="List retrieved chunks.")] = False,
 ) -> None:
     """Ask one question and get a cited answer."""
-    result = run_question(engine.value, _question_arg(question), top_k)
+    from .answer_log import record_answer
+
+    result = record_answer(
+        settings(), run_question(engine.value, _question_arg(question), top_k), "cli"
+    )
     if as_json:
         print(result.model_dump_json(indent=2))
     else:

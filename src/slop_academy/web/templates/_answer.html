@@ -1,7 +1,7 @@
 {% from "macros.html" import state, verdict_list, trace, usage, failure, cite_chip, source_card %}
 {% set by_id = {} %}{% for h in r.retrieved %}{% set _ = by_id.update({h.chunk.id: h.chunk}) %}{% endfor %}
 <template data-slot="result">
-<article class="sheet" data-status="{{ r.status }}">
+<article class="sheet" data-status="{{ r.status }}"{% if r.answer_id %} data-answer-id="{{ r.answer_id }}"{% endif %}>
   <div class="answer-head">{{ state(r.status) }}<span class="muted small">via {{ r.engine }}, {{ "%.1f"|format(r.usage.latency_s) }} s, {{ r.usage.llm_calls }} LLM call{{ "" if r.usage.llm_calls == 1 else "s" }}</span></div>
   {% if r.status == "blocked" %}
   <div class="callout block"><strong>The input guard stopped this question before any model saw it.</strong>

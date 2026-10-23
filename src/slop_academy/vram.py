@@ -123,7 +123,9 @@ def estimate_model(
 
 def configured_models(settings: Settings) -> list[tuple[str, str]]:
     """(ollama tag, role) for every Ollama model the configuration can load."""
-    models = [(settings.ollama_tag(settings.embed_model), "embedding")]
+    models: list[tuple[str, str]] = []
+    if settings.embed_provider == "ollama":
+        models.append((settings.ollama_tag(settings.embed_model), "embedding"))
     if settings.chat.provider == "ollama":
         models.append((settings.ollama_tag(settings.chat.name), "chat"))
     if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
@@ -186,6 +188,8 @@ def preflight(settings: Settings, warn=None) -> VramReport | None:
     Skipped quietly when Ollama cannot be reached; the real call reports that properly.
     """
     if settings.chat.provider != "ollama" and not settings.embed_model:
+        return None
+    if not configured_models(settings):
         return None
     try:
         report = collect(settings)
