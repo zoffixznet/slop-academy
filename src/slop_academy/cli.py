@@ -16,7 +16,6 @@ from .config import Settings, get_settings
 from .engines.base import REGISTRY
 from .errors import SlopError
 from .logs import setup_logging
-from .text import strip_controls
 
 
 def examples(*lines: str) -> str:
@@ -81,6 +80,8 @@ err = Console(stderr=True)
 def _plain(text: object) -> str:
     """Text from documents or a model, made safe to put inside a markup string."""
     from rich.markup import escape
+
+    from .text import strip_controls
 
     return escape(strip_controls(str(text)))
 
@@ -251,6 +252,7 @@ def search(
 ) -> None:
     """Show the ranked chunks hybrid retrieval returns for a query."""
     from .runtime import build_runtime
+    from .text import strip_controls
 
     with build_runtime(settings()) as rt:
         rt.store.require()
@@ -352,7 +354,7 @@ def render_result(result, show_context: bool = False) -> None:
     from rich.panel import Panel
     from rich.text import Text
 
-    from .text import tidy_fences
+    from .text import strip_controls, tidy_fences
 
     by_id = {r.chunk.id: r.chunk for r in result.retrieved}
     color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
@@ -464,7 +466,7 @@ def render_explanation(exp, show_context: bool = False) -> None:
     from rich.panel import Panel
     from rich.text import Text
 
-    from .text import tidy_fences
+    from .text import strip_controls, tidy_fences
 
     result = exp.result
     color = {"answered": "green", "refused": "yellow", "blocked": "red", "error": "red"}[
@@ -698,6 +700,7 @@ def screener(
         run_interactive,
         session_options,
     )
+    from .text import strip_controls
 
     def plain(text: str) -> None:
         console.print(strip_controls(text), markup=False, highlight=False)
