@@ -16,13 +16,18 @@ uv run python scripts/mutation_score.py --survivors                     # scores
 ```
 
 Results stay in `mutants/` (gitignored) and the full log in `build/mutmut.log`. Expect the
-default scope to take around ten minutes with two workers.
+default scope to take around an hour with two workers, most of it in the screener graph, the
+screener session and `explain`; narrow it with `MUTATE` while working on one module.
 
 ## Scope
 
-Only the framework-neutral core: the code whose behaviour is the course's subject and that has
-no model, network or vector store in it. Engines, the web app and the CLI are covered by
-behaviour tests against fakes and are not worth mutating.
+The framework-neutral core (the code whose behaviour is the course's subject and that has no
+model, network or vector store in it), plus the code around it whose logic is this project's
+own rather than a framework's: the engine base class, the screener graph and session, the eval
+runner, corpus loading and ingest, `slop explain` and the web app's job queue. Those run
+against fakes, an in-memory Qdrant and small trees on disk, so their mutants are as cheap to
+check as the core's. The engine subclasses, the web routes and the CLI are thin wiring over a
+framework, covered by behaviour tests, and are not mutated.
 
 | File | What is mutated |
 |---|---|
@@ -36,10 +41,21 @@ behaviour tests against fakes and are not worth mutating.
 | `src/slop_academy/vram.py` | the VRAM estimator, the Ollama collector and the preflight check |
 | `src/slop_academy/evals/experiments.py`, `src/slop_academy/evals/history.py` | experiment records, git state, dataset versions, the history view |
 | `src/slop_academy/screener/bank.py` | the question-bank loader, question choice and grounding |
+| `src/slop_academy/engines/base.py` | the engine registry and the `answer()` wrapping every engine gets (span, cache, model name) |
+| `src/slop_academy/screener/graph.py` | the nodes, their log events and interrupts, grading, the structured-output retry loop, the feedback entry |
+| `src/slop_academy/screener/session.py` | session options, the grade and prompt objects read back from checkpoints, the text the CLI prints |
+| `src/slop_academy/evals/runner.py` | case rows, aggregates, case selection, the poisoned retriever, the files a run writes |
+| `src/slop_academy/corpus/manifest.py`, `fetch.py`, `load.py` | source URLs, fetching with git, file listing, globbing and docs-toolchain clean-up |
+| `src/slop_academy/store/ingest.py` | what changed, what is embedded, the report, timings and the rebuild refusal |
+| `src/slop_academy/explain.py` | target parsing, symbol lookup, related code, the prompt, citations narrowed to lines |
+| `src/slop_academy/web/jobs.py` | the job queue: positions, cancellation, timeouts, progress events, the worker thread |
 
 A mutant only counts as killed by the core's own unit and property tests (the list is
 `pytest_add_cli_args_test_selection` in `pyproject.toml`): a gap that some engine or web test
-happens to cover is still a gap in the module's tests.
+happens to cover is still a gap in the module's tests. One test is left out of mutant runs:
+the check that every source the shipped question bank names exists reads the whole checkout
+through the corpus loader, which made every loader mutant take a minute; the loader's own tests
+cover the same code on small trees.
 
 ## Memory and time limits
 
@@ -62,7 +78,7 @@ that is enough to exhaust the memory of a desktop. `make mutate` therefore:
 
 Raise `MUTATE_WORKERS` on a machine with memory to spare; keep the caps.
 
-## Results
+## Results: the core
 
 Score = caught / (caught + survived). "Before" is the unit suite as it was before the
 mutation-targeted tests were written; "after" adds `tests/test_mutation_*.py`.
@@ -105,7 +121,7 @@ What the surviving mutants had in common, and what the new tests pin:
 No defect in the product code turned up: every killed survivor was a missing assertion, not
 wrong behaviour.
 
-## Mutants left alive
+## Mutants left alive in the core
 
 Each one with the reason it stays:
 
@@ -139,3 +155,74 @@ Each one with the reason it stays:
 | `vram.x_estimate_model__mutmut_60`, `_62` | the `if heads` guard | equivalent: `heads` defaults to 1, never 0 |
 | `vram.x_kv_bytes_per_element__mutmut_12`, `_13` | another default KV cache type | equivalent: an unknown type falls back to 2 bytes, the same as `f16` |
 | `vram.x_parse_num_ctx__mutmut_11` | searches `"XXXX"` instead of `""` | equivalent: neither contains `num_ctx` |
+
+## Results: the code around the core
+
+Measured the same way. "Before" is the suite before the tests in `tests/test_mutation_engines.py`,
+`_graph.py`, `_session.py`, `_runner.py`, `_corpus.py`, `_ingest.py`, `_explain.py` and
+`_jobs.py` were written.
+
+| Module | Mutants | Before | After |
+|---|---:|---:|---:|
+| `engines.base` | 41 | 51.2% | 100.0% |
+| `screener.graph` | 1552 | 71.7% | 94.1% |
+| `screener.session` | 772 | 77.2% | 98.1% |
+| `evals.runner` | 777 | 63.2% | 96.3% |
+| `corpus.manifest` | 82 | 76.8% | 93.9% |
+| `corpus.fetch` | 229 | 73.8% | 97.8% |
+| `corpus.load` | 443 | 70.2% | 95.5% |
+| `store.ingest` | 158 | 66.5% | 100.0% |
+| `explain` | 1199 | 72.1% | 91.6% |
+| `web.jobs` | 301 | 69.8% | 97.3% |
+| **total** | **5554** | **71.0%** | **95.1%** |
+
+What the surviving mutants had in common here:
+
+- **Log events and spans, again.** Every screener node writes an event (`screener.pick_topic`,
+  `screener.retrieve`, `screener.grade`, ...) that the web app forwards to the page as progress,
+  and `ingest`, `explain` and the engine wrapper each write one more. Tests checked that a session
+  or a run finished, not what it reported on the way. The new tests compare whole events.
+- **Paths only an older or rarer input takes.** Grades stored before rubric points were
+  numbered, a follow-up on the second question rather than the first, a fetched (git) source
+  read from the corpus directory rather than a local one, a file with bytes that are not UTF-8,
+  a Makefile target found by its line rather than a heading, a job cancelled while it waits
+  behind another.
+- **Counters that only differ from 1 when something happens twice.** `report.updated += 1` and
+  `report.removed += 1` in ingest, the number of errored rows in an eval summary, the queue
+  position of the third job: every existing fixture changed, removed or queued exactly one
+  thing.
+- **Retry loops.** The screener's and `explain`'s structured-output retries were tested for the
+  happy path; what the model is told after a schema failure (the raw output it gave, the error
+  cut to 300 characters) and which grade citations are dropped afterwards were not.
+- **Configured values that matched the defaults.** The eval runner ignored nothing, but a test
+  could not have told: the fixture settings used the default bootstrap resamples and seed.
+
+No defect in the product code turned up in this round either: every killed survivor was a
+missing assertion.
+
+## Mutants left alive around the core
+
+Grouped by reason; `mutmut show <name>` prints any one of them.
+
+| Mutants | Why they stay |
+|---|---|
+| `screener.graph.x__question_system_prompt__*` (14), `x__grade_system_prompt__*` (13) | prompt wording: whether a reworded prompt grades as well is a question for the grader-consistency lab and a smoke run, and a test that copies the text only freezes it |
+| `screener.graph.x__build_graph_def__mutmut_18`, `_494`, `_499`, `_618`, `_621`, `_745`, `x__feedback_entry__mutmut_12`, `_14`, `screener.session.x_graded_turns__mutmut_27`, `_29`, `_32`, `_69`, `_71`, `xǁScreenerSessionǁpending__mutmut_27`, `_28`, `_30`, `_31` | equivalent: a session's state always holds `questions_asked`, `history` and `retrieved`, and every reader also falls back to the same empty value, so either side of the pair can change alone |
+| `screener.graph.x__build_graph_def__mutmut_6`, `_8`, `_29` to `_40`, `_56`, `_60`, `_70`, `_73`, `_82`, `_87`, `_88`, `_248`, `_255` | not pinned for bank sessions: the seeded draw, the no-repeat style rule, the wanted difficulty, the usage counts and the hit count in the log are pinned for generated questions and in the question bank's own tests, but not through a bank session in the graph |
+| `screener.graph.x__build_graph_def__mutmut_179`, `_182`, `_194`, `_310`, `_332`, `_333` | the code-reading fallback: equivalent where `fallback_style` is always set by the pick before it, otherwise which other style the fallback draws and the style the log line reports after it; low risk |
+| `screener.graph.x__build_graph_def__mutmut_279`, `_281`, `_285`, `_298`, `_300` | retrieval arguments (`k`, the topic's source filter) that the fixture index, with a handful of chunks per source, answers the same way |
+| `screener.graph.x__build_graph_def__mutmut_438` to `_450` | how a code-reading question that already names its file is recognised; equivalent for paths without a second `:` |
+| `screener.graph.x__build_graph_def__mutmut_815` to `_857` | `add_node(fn)` without a name: LangGraph names the node after the function, which has the same name |
+| `screener.graph.x__build_graph_def__mutmut_13`, `_536`, `_753` | unreachable or equivalent: a bank with nothing for the session (the options are checked against the bank before a session starts), a retry count equal to the setting's default, a mean over an empty history |
+| `screener.graph.x__build_graph_def__mutmut_366` | the topic name in the question-writing prompt; prompt wording, as above |
+| `screener.graph.x__feedback_entry__mutmut_118` to `_173`, `x__tidy_grade__mutmut_19`, `_21`, `x_grade_answer__mutmut_10`, `_61` | the arguments passed on to the note-cleaning helpers (`scrub_chunk_ids`, `split_notes`), which only change the result for grader notes that name chunk ids or repeat the follow-up question; low risk |
+| `screener.session.x__grade_feedback__mutmut_109`, `_111`, `x_render_prompt__mutmut_11`, `x_render_summary__mutmut_6`, `x_session_options__mutmut_49`, `_80` | equivalent: `None` where `False` is passed, a list that is still empty when it is replaced, and the separators of messages no valid option combination can produce |
+| `evals.runner.x__run_retrieval_only__mutmut_*` (8), `x_run_eval__mutmut_106`, `_108`, `_110` | the name, concurrency and progress arguments of the pydantic-evals run: rows are sorted back into case order and the name is not reported |
+| `evals.runner.x_run_eval__mutmut_131`, `_174`, `_176`, `_179`, `x_aggregate__mutmut_78` | equivalent: every evaluator result has a `reason`, every row's id is in the case order, and the test data's lower bound is 0, which rounds the same at any precision |
+| `evals.runner.x_write_run__mutmut_*` (7), `x_write_compare__mutmut_*` (6), `corpus.manifest.x_load_manifest__mutmut_5`, `_7`, `corpus.load.x__read_document__mutmut_2`, `_4`, `_7`, `x_git_listed_files__mutmut_33`, `_36` | `encoding="utf-8"` becoming the locale default or `"UTF-8"`, as in the core; `write_run`'s refusal to write outside the runs directory is unreachable because the name is slugged first |
+| `corpus.load.x_git_listed_files__mutmut_9` to `_28`, `corpus.fetch.x__git__mutmut_7`, `_13`, `x_fetch_source__mutmut_102` to `_105` | equivalent: `check=True` raises an error the same handler catches, timeouts no test run comes near, and `rmtree` of a directory that is always there |
+| `corpus.load.x__glob_re__mutmut_24`, `x_clean_mintlify__mutmut_2`, `_4`, `_24`, `x_clean_mkdocs__mutmut_28`, `_55`, `_64`, `x_iter_source_files__mutmut_21`, `x_split_frontmatter__mutmut_9`, `corpus.manifest.xǁSourceǁurl_for__mutmut_8`, `_25`, `_34` | equivalent: `None` for `False`, a skipped character after `**/` that is always `/`, separators of lines that are split again, a dedup set git never needs, an index page whose path is empty either way |
+| `explain.x_explain__mutmut_*` (57) | the context budget arithmetic (`used`, `TARGET_CHARS`, `CONTEXT_CHARS`), the search for related chunks (`k`, the source filter, the class `self` refers to) and the ranks and scores handed to the output guard: the test project is a few hundred lines in one source, so it never fills the budget and every search finds the same chunks; trimming itself is covered |
+| `explain.x_find_callers__mutmut_*` (7), `x_find_definitions__mutmut_*` (13), `x_quote_lines__mutmut_*` (7), `x_referenced_names__mutmut_41`, `_43`, `_45` | equivalent: a sort key that only repeats the natural order, the replacement text for a removed definition line, a limit the slice after the loop enforces again, a loop range that only widens the search past the line it already found |
+| `explain.x__citations__mutmut_*` (4), `x__file_lines__mutmut_6`, `_13`, `x__last_part__mutmut_4`, `_7`, `x__receiver_fits__mutmut_3`, `x_find_symbol__mutmut_56`, `x_format_excerpts__mutmut_*` (4), `x_parse_target__mutmut_8`, `x_python_definitions__mutmut_15`, `x_select_target__mutmut_23`, `x_user_prompt__mutmut_9` | equivalent or low risk: local sources ignore the corpus directory, headings with one dot, receivers without an `X`, attribute escaping of text with no quote in it, a placeholder that is overwritten, and two citations of different spans with the same quote |
+| `web.jobs.xǁJobManagerǁ_run_one__mutmut_11`, `xǁJobManagerǁposition__mutmut_11`, `_15`, `xǁJobManagerǁshutdown__mutmut_1`, `_14`, `_16`, `xǁJobManagerǁ_run__mutmut_6`, `x_fix_command__mutmut_8` | equivalent: the progress handler on the root logger still sees the app's events, a waiting job is always in the order list, `join()` on a worker that stops within its wait, and a hint with no backticks either way |
