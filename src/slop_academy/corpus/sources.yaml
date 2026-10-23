@@ -83,12 +83,14 @@ sources:
     url_base: https://adk.dev/
     url_trailing_slash: true
 
+  # Every page under docs/field-guide, the walkthroughs and the reading-the-source guides
+  # included: the repo source below leaves the whole directory to this one.
   - name: field-guide
     kind: local
     path: docs/field-guide
     license: MIT
     format: markdown
-    include: ["*.md"]
+    include: ["**/*.md"]
 
   # The repository itself: the engines, guardrails, evals and screener code, the README,
   # the Makefile, the labs and the judge rubric. Python files are chunked per definition

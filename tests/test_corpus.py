@@ -286,3 +286,21 @@ def test_repo_source_never_indexes_solution_notes():
     paths = [rel for _, rel in iter_source_files(local_source_dir(manifest, repo), repo)]
     assert any(p.startswith("docs/labs/") for p in paths)
     assert not [p for p in paths if "/solutions/" in p]
+
+
+def test_field_guide_source_covers_its_subdirectories_and_the_repo_source_leaves_them():
+    """The walkthroughs and reading-the-source guides are field-guide pages: one source
+    indexes them, and the repo source (which excludes the whole directory) does not."""
+    import slop_academy.corpus.manifest as m
+    from slop_academy.config import checkout_root
+    from slop_academy.corpus.load import iter_source_files
+    from slop_academy.corpus.manifest import local_source_dir
+
+    manifest = load_manifest(m.DEFAULT_MANIFEST)
+    guide, repo = manifest.get("field-guide"), manifest.get("repo")
+    guide_paths = {rel for _, rel in iter_source_files(checkout_root() / guide.path, guide)}
+    assert "walkthroughs/adk.md" in guide_paths
+    assert "reading-the-source/langgraph.md" in guide_paths
+    assert "README.md" in guide_paths
+    repo_paths = {rel for _, rel in iter_source_files(local_source_dir(manifest, repo), repo)}
+    assert not {p for p in repo_paths if p.startswith("docs/field-guide/")}
