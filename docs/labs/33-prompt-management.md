@@ -40,9 +40,9 @@ noise.
 
 Every engine builds its answer instructions with `system_prompt(guardrails)` in
 `src/slop_academy/engines/common.py`: the `SYSTEM_PROMPT` template with the guardrails'
-canary filled in, plus `ANSWER_FORMAT_HINT` where the framework needs the JSON shape spelled
-out. The engines add their own suffixes (`SEARCH_FIRST` in `engines/pydantic_ai.py`,
-`FINAL_STEP_HINT` in `engines/lc_agent.py`, `TOOL_INSTRUCTION` in `engines/adk/agent.py`), the
+canary filled in. The engines add their own suffixes (`SEARCH_FIRST` in
+`engines/pydantic_ai.py`, `FINAL_STEP_HINT` in `engines/lc_agent.py`, `TOOL_INSTRUCTION` and
+then `ANSWER_FORMAT_HINT`, the JSON shape spelled out, in `engines/adk/agent.py`), the
 `langgraph` engine has `GRADE_SYSTEM_PROMPT` and `REWRITE_SYSTEM_PROMPT`, the judge reads
 `evals/judge_rubric.md` through `load_rubric()` in `src/slop_academy/evals/judge.py`, and the
 screener builds its prompts in `_question_system_prompt()` and `_grade_system_prompt()` in

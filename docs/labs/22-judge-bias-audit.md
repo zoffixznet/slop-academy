@@ -12,9 +12,11 @@ repository should use for numbers you intend to compare across models.
 ## Before you start
 
 - [Judge statistics](../field-guide/judge-statistics.md): "The concept" on bias and
-  robustness, "Where this repo uses it" (what the judge reads, why position bias cannot show
-  in its scores but verbosity and self-preference can, re-judging through `get_chunks` and
-  `write_run`, what was measured here) and "Trade-offs and alternatives" on one judge or two.
+  robustness, "Where this repo uses it" (what the judge reads, why the classic pairwise
+  position bias cannot show in its scores while verbosity and self-preference can, which
+  leaves the order of excerpts and key points inside one prompt as the position this lab
+  tests; re-judging through `get_chunks` and `write_run`; what was measured here) and
+  "Trade-offs and alternatives" on one judge or two.
 - [LLM evals](../field-guide/evals.md): "The LLM judge", "The self-preference caveat",
   "Position and verbosity bias", "Calibrating against hand labels", "Judge failures" (a
   failed verdict is not a zero; what the row records instead) and "Common mistakes".

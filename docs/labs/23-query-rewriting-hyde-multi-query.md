@@ -5,9 +5,9 @@
 Implement three query transforms behind the retriever's `QueryTransform` hook (an LLM
 rewrite, HyDE, and multi-query decomposition), and measure each on the questions single-pass
 retrieval is worst at: the `golden-hard` set's multi-hop (`hm-`) and cross-framework (`hx-`)
-cases, whose answers need two chunks. Show which transform raises `recall@5` (both sources
-found), what each costs in LLM calls and latency, and whether the gain survives into answer
-`coverage`.
+cases, whose answers need two chunks. Show which transform raises `recall@5` (how many of
+the two sources are found), what each costs in LLM calls and latency, and whether the gain
+survives into answer `coverage`.
 
 ## Before you start
 
@@ -17,7 +17,8 @@ found), what each costs in LLM calls and latency, and whether the gain survives 
   mistakes" and "How to debug it" (`slop search`, the retrieval span, the retrieval-only
   eval).
 - [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" under
-  "Where this repo uses it", the rewrite loop that is the "rewrite when needed" baseline.
+  "Where this repo uses it", the rewrite loop that is the baseline for rewriting only when
+  needed.
 - [LLM evals](../field-guide/evals.md): "Datasets" (what `golden-hard` holds and how the
   `hm-` and `hx-` cases are built), "Evaluators" (`hit@5`, `recall@5`, `mrr` and what each
   counts with two expected sources) and "Paired differences".
@@ -58,7 +59,8 @@ The hook runs for every search, including the queries agentic engines send throu
 
 The `golden-hard` dataset (`slop eval run -d golden-hard`) lists two expected sources on
 every `hm-` and `hx-` case. `hit@5` counts a case when either source is in the top five;
-`recall@5` only counts both, which is the number a multi-hop transform has to move.
+`recall@5` is the fraction of the two that are, so a case scores 1 only when both hops were
+found, which is the number a multi-hop transform has to move.
 `--retrieval-only` scores retrieval with no answer generation in seconds, and `--case`
 takes patterns, so `--case 'hm-*' --case 'hx-*'` selects exactly those 35 cases. The
 `langgraph` engine already does one kind of rewriting: it rewrites the query when grading

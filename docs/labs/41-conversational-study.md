@@ -42,7 +42,9 @@ The usual shapes for a conversational RAG flow:
   question; the answer step never sees the history.
 - History in the prompt: the earlier turns go into the generation prompt as messages. The
   `chain` engine's prompt (`ChainEngine.__init__` in `src/slop_academy/engines/chain.py`)
-  already ends in a `MessagesPlaceholder`; LangGraph, PydanticAI (`message_history`) and ADK
+  already ends in a `MessagesPlaceholder`, but that one (`feedback`) carries the citation
+  retry after the question, so earlier turns need a placeholder of their own before it;
+  LangGraph, PydanticAI (`message_history`) and ADK
   (sessions) each have their own way to carry turns.
 - Both, with the older turns summarized: the last turn or two verbatim, anything older
   condensed, so the prompt stays inside the window as the session grows.
@@ -138,11 +140,13 @@ the best flow closes the gap to the ceiling.
 
 ## Stretch goal
 
-Make the screener's follow-up question a real follow-up: the grader already writes one
-(`Grade.follow_up` in `src/slop_academy/schemas.py`), but the next card is a new question.
-Ask the follow-up as the next turn, grade it with the earlier answer in view, and use the
-simulated-user driver from lab 37 (`run_driven()` in `src/slop_academy/screener/drive.py`)
-to check that a ten-question session with follow-ups stays inside the window.
+Make the screener's follow-up question a graded turn: the grader already writes one
+(`Grade.follow_up` in `src/slop_academy/schemas.py`) and the screener asks it, but the reply
+is only kept next to the grade the question already earned (the `fold_follow_up` node in
+`src/slop_academy/screener/graph.py` makes no model call). Grade the reply with the earlier
+answer in view, and use the simulated-user driver from lab 37 (`run_driven()` in
+`src/slop_academy/screener/drive.py`) to check that a ten-question session with graded
+follow-ups stays inside the window.
 
 ## Checkpoint questions
 

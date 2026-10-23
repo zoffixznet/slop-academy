@@ -97,8 +97,8 @@ SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop doctor
   function or class) are the longest in the index; a model whose context is shorter than a
   chunk embeds a truncated chunk without any error.
 - `golden` has 258 cases, so its intervals are narrow; `golden-hard` has 63 and its
-  multi-hop `hm-` cases are the ones where `recall@5` (both chunks found) and `hit@5` (one
-  found) part ways. Read both before calling a winner, and look at `mrr` for whether the
+  multi-hop `hm-` cases are the ones where `recall@5` (the share of the two chunks found)
+  and `hit@5` (at least one found) part ways. Read both before calling a winner, and look at `mrr` for whether the
   right chunk moved up rather than just into the top five.
 - The fused ranking hides some of the difference. For a few cases where two models disagree,
   compare `dense_rank` in `slop search --json` under each model to see whether the dense

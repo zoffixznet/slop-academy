@@ -100,7 +100,9 @@ the original names its nodes, that table is a behavioural diff of the two graphs
   `Event`; a `pydantic_graph` node returns the next node. Where does the rewrite counter live
   when there is no shared state dict?
 - Keep the budgets identical, including the corner cases: the last grading round after the
-  final rewrite, a grade that names ids that were never retrieved (the original drops them),
+  final rewrite, a grading round that sees every chunk retrieved so far (the `pool` reducer
+  merges the rounds) rather than only the latest search, a grade that names ids that were
+  never retrieved (the original drops them),
   a rewrite that comes back empty (the original keeps the old query). These are where ports
   quietly differ.
 - Keep the call shape identical too: one grading call per round over all chunks, not one per

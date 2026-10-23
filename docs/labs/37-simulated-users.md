@@ -71,8 +71,9 @@ matters (see the hints).
 ADK ships a user simulator for its own evals: `LlmBackedUserSimulator` in
 `google.adk.evaluation.simulation.llm_backed_user_simulator`, driven by a
 `ConversationScenario` from `google.adk.evaluation.conversation_scenarios` (`starting_prompt`,
-`conversation_plan`, an optional `user_persona` such as the pre-built `NOVICE` or `EXPERT` in
-`google.adk.evaluation.simulation.pre_built_personas`), with `per_turn_user_simulator_quality_v1` to
+`conversation_plan`, an optional `user_persona` such as the pre-built `NOVICE` or `EXPERT`,
+which `get_default_persona_registry` in `google.adk.evaluation.simulation.pre_built_personas`
+registers by id, so a scenario can name one by its id string), with `per_turn_user_simulator_quality_v1` to
 check that the simulator stayed in character. The ADK corpus documents it on the user
 simulation page; trajectory case `ts-07` asks about it. Read it for the vocabulary
 (scenario, plan, persona, stop signal, turn limit) even though this screener is a LangGraph

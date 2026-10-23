@@ -59,7 +59,8 @@ Chunk ids are stable across re-ingests while the text is unchanged, and `doc_has
 when a document changed and its extractions are stale.
 
 The multi-hop and cross-framework cases in `golden-hard` list two expected sources each, and
-`recall@5` counts a case only when both are in the top five. `--retrieval-only` scores
+`recall@5` is the fraction of the two in the top five, so a case scores 1 only when both
+are. `--retrieval-only` scores
 retrieval with no answer generation, and `--case 'hm-*' --case 'hx-*'` selects those 35
 cases. Lab 23 attacks the same cases by rewriting the query; this lab attacks them by
 following links in the data. The [RAG](../field-guide/rag-and-vector-databases.md) page
@@ -125,7 +126,9 @@ slop eval run --retrieval-only -x lab28-hybrid-main
 SLOP_EXPANDER=graph slop eval run --retrieval-only -x lab28-graph-main
 slop eval diff <lab28-hybrid-main run> <lab28-graph-main run>
 # end to end on the hard cases, to see whether recall turns into coverage:
+slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-hybrid
 SLOP_EXPANDER=graph slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
+slop eval diff <lab28-chain-hybrid run> <lab28-chain-graph run>
 slop eval history -p lab28-
 ```
 

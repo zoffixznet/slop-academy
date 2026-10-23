@@ -24,8 +24,8 @@ models by tool-use reliability with intervals, next to the answer quality each o
   validation" and "When the model misbehaves": what each framework does with a malformed
   call, which decides where it leaves a trace.
 - [Structured output validation](../field-guide/structured-output.md), "Where this repo uses
-  it": the final answer is itself a tool call in two of the three engines, so "delivered
-  through the tool or fell back to prose" is a structured-output question too.
+  it": the final answer is itself a tool call in two of the three engines, so whether it
+  came through the tool or fell back to prose is a structured-output question too.
 - [Running local models on a VRAM budget](../field-guide/vram-budget.md): "The knobs, as
   configured here" (derived tags with a pinned `num_ctx`, so the models you compare share
   a context size) and in "Common mistakes" the entry "Two chat models resident at once".
@@ -61,7 +61,10 @@ Three engines let the model call `search_docs`:
   model. The output validator sends a retry when it answers without searching, the tool
   rejects queries that fail the length or injection check with `ModelRetry`, and
   `_REQUEST_LIMIT` / `_TOOL_CALLS_LIMIT` stop a looping model. A prose answer instead of a
-  `final_result` tool call is structured afterwards (`structure_answer` in `trace`).
+  `final_result` tool call is structured afterwards (`structure_answer` in `trace`). When the
+  model keeps answering without searching until its retries run out, the engine searches on
+  its behalf (`fallback_search` in `trace`) straight through the retriever, so that search
+  leaves no `tool_log` entry.
 - `lc-agent` (`src/slop_academy/engines/lc_agent.py`): `create_agent` with the tool and an
   Answer tool (`ToolStrategy`). When the model never searches, the engine searches on its
   behalf (`fallback_search` in `trace`). `ToolCallLimitMiddleware` and
@@ -86,9 +89,10 @@ with an error `ToolMessage`. Lab 12 covers how to fit other models in the budget
   that reads `ctx.output.tool_log` and `trace` and returns assertions (bools) and scores
   (floats); register it in `run_eval()` in `src/slop_academy/evals/runner.py` for golden
   datasets.
-- `src/slop_academy/engines/pydantic_ai.py`: `answer()` has the run's messages
-  (`result.all_messages()`) when you want to count calls that failed validation; record them
-  on the run so the evaluator can see them.
+- `src/slop_academy/engines/pydantic_ai.py`: `answer()` has the run's messages (the
+  `messages` list from PydanticAI's `capture_run_messages`, filled in even when the run ends
+  in an exception) when you want to count calls that failed validation; record them on the
+  run so the evaluator can see them.
 - `ollama/`: one Modelfile per extra model, so each one's context and placement are pinned.
 - `tests/test_lab_hooks.py` shows the tool log for accepted, rejected and fallback calls with
   fake models; extend it with your evaluator's cases.

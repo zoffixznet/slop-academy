@@ -143,7 +143,7 @@ against the baseline, plus one sentence per strategy on when you would use it.
 
 Do the same for history instead of retrieval. The screener keeps a session's graded turns in
 its state (`history` in `src/slop_academy/screener/graph.py`) but writes and grades each
-question without them. Give the question writer the earlier turns, so it can avoid repeats
+question without them (a bank session reads it only to avoid asking a question twice). Give the question writer the earlier turns, so it can avoid repeats
 and probe weak answers, and keep that history inside the window as a ten-question session
 grows: the last turns verbatim, older ones summarized. Then compare with ADK's own context
 compaction (the `hx-13` sources) on the `adk` engine, and decide whether compaction belongs

@@ -51,10 +51,12 @@ documentation sources are shallow clones of one pinned commit (`fetch_source()` 
 fetched first.
 
 A changed path is only a document if the source would have loaded it: it must pass the
-source's `include` and `exclude` globs, git must track it (`git_listed_files()`), and
-`load_document()` (`src/slop_academy/corpus/load.py`) returns `None` for a file that is
-excluded, missing, or has less than 40 characters of text. That function returns the
-document exactly as a full ingest would, so its chunks get the same ids.
+source's `include` and `exclude` globs, and in a git checkout git must list it
+(`git_listed_files()`: tracked, or untracked but not ignored). `load_document()`
+(`src/slop_academy/corpus/load.py`) checks the globs but not the git listing, and returns
+`None` for a file that is excluded, missing, or has less than 40 characters of text.
+Otherwise it returns the document exactly as a full ingest would, so its chunks get the same
+ids.
 
 Chunk ids (`chunk_id()` in `src/slop_academy/corpus/chunk.py`) hash the source, path,
 heading and text. A renamed file therefore gets new chunk ids even when not a byte changed.

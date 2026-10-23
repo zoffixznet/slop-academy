@@ -35,8 +35,8 @@ An `Answer` (`src/slop_academy/schemas.py`) carries `citations`, each a `Citatio
 in its chunk after `normalise_text()` (case, whitespace, typographic quotes and dashes,
 markdown links and emphasis flattened). Every engine retries with that feedback
 (`retry_feedback()` in `src/slop_academy/engines/common.py`), and the output guard's
-`check_citations()` (`src/slop_academy/guardrails/checks.py`) blocks unknown ids, removes
-quotes it cannot find with a warning, and lets the answer through. `citations_valid` in the
+`check_citations()` (`src/slop_academy/guardrails/checks.py`) blocks unknown ids and answers
+with no citations, removes quotes it cannot find with a warning, and lets the answer through. `citations_valid` in the
 eval report (`StructureChecks` in `src/slop_academy/evals/evaluators.py`) is the share of
 answers whose citations all passed.
 

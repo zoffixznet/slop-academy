@@ -100,9 +100,11 @@ intervals for `mean_llm_calls` and `mean_latency_s` next to the quality metrics.
   `AIMessage`, the problems as a `HumanMessage`), the same shape the citation retry uses,
   so the revision sees the same excerpts and the same rules as the draft.
 - Run `citation_problems()` on the revision yourself and keep the draft when the revision
-  fails it. A revision that rewrites quotes in its own words turns a cited answer into a
-  refused one at the output guard, and a loop that makes answers worse that way looks like a
-  quality drop in `refusal_correct`, not in `citations_valid`.
+  fails it. A revision that rewrites quotes in its own words loses them at the output guard
+  (removed with a warning), and one that drops its citations or names an id it was not shown
+  is refused outright. Both count against `citations_valid`, and the refusals also cost
+  `refusal_correct` on the cases that should have been answered, so a loop that makes
+  answers worse this way can look like a refusal problem rather than a quoting one.
 - Count everything: the critique call, the revision call, and their tokens. The cost of
   reflection is easy to understate when only `llm_calls` is reported: the critique and the
   revision both resend the excerpts, so expect input tokens per question to grow by a
@@ -153,7 +155,7 @@ once at the end.
 
 1. Where does a revision's citation check happen if `revise()` does not run one, and which
    eval column moves when a revision rewrites a quote in its own words?
-2. Reflection on every draft costs 2.6 more calls per question and gains 0.03 on `coverage`
+2. Reflection on every draft costs 1.6 more calls per question and gains 0.03 on `coverage`
    with an interval that spans zero. What do you report, and what does conditional reflection
    have to show to be worth building?
 3. The gain shrinks under a second judge. What was the critique optimising, and which of the

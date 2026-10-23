@@ -55,7 +55,8 @@ Engines already count tokens: every model call adds to `Usage.input_tokens` and
 `src/slop_academy/engines/pydantic_ai.py` and the response's `usage_metadata` in
 `src/slop_academy/engines/adk/agent.py`. Eval rows carry `input_tokens` and `output_tokens`,
 and `aggregate()` in `src/slop_academy/evals/runner.py` sums them into `total_tokens`. Paths
-that report no counts leave them `None`, and the report never shows cost. Each row and the
+that report no counts leave them `None`. The report's cost columns are latency and call
+counts; nothing turns tokens into money. Each row and the
 summary also say which chat model answered (`model` per row, `models` in the summary), so a
 run that mixes models can be priced per row.
 

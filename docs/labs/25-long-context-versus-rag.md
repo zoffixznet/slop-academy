@@ -24,8 +24,10 @@ what happens at the edge of the window.
 - [The chain walkthrough](../field-guide/walkthroughs/chain.md): one retrieval, one
   schema-constrained generation, the citation check. That is the RAG side of the
   comparison, and the prompt it shows is the one you are about to make several times longer.
-- [Reading the Ollama source](../field-guide/reading-the-source/ollama.md): `num_ctx`, what
-  the server does with a prompt longer than the window, and the token counts it reports.
+- [Reading the Ollama source](../field-guide/reading-the-source/ollama.md): `num_ctx` as a
+  Modelfile parameter and a request option, and the token counts the server reports
+  (`prompt_eval_count`, `eval_count`), which is how you find out what it did with a prompt
+  longer than the window.
 - [Exercise 06](../exercises/06-vram-kv-estimate.md): the estimate says it fits, the GPU
   disagrees. The KV cache cost of the window you are filling is the same arithmetic.
 - Failure modes: [4, answering when it should refuse](../field-guide/failure-modes.md#4-answering-when-it-should-refuse)
