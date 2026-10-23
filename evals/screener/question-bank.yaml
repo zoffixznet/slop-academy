@@ -1067,11 +1067,15 @@ questions:
   style: code-reading
   difficulty: intermediate
   prompt: >-
-    Read `_note_prompts` in src/slop_academy/engines/pydantic_ai.py together with
-    `Usage.add_tokens` and `Usage.note_prompt` in src/slop_academy/schemas.py. Why does the
-    PydanticAI engine walk the messages instead of calling `add_tokens` once, and what happens
-    to `peak_input_tokens` for a call that reports zero or no input tokens?
+    Read `_record_usage` and `_note_prompts` in src/slop_academy/engines/pydantic_ai.py
+    together with `Usage.add_tokens` and `Usage.note_prompt` in src/slop_academy/schemas.py.
+    For an agent run that made three model requests, what do the run's totals and its
+    `peak_input_tokens` end up as, where do the per-call sizes come from, and why does a run
+    that ended in an exception still count?
   sources:
+  - source: repo
+    path: src/slop_academy/engines/pydantic_ai.py
+    heading: _record_usage
   - source: repo
     path: src/slop_academy/engines/pydantic_ai.py
     heading: _note_prompts
@@ -1082,24 +1086,28 @@ questions:
     path: src/slop_academy/schemas.py
     heading: Usage.note_prompt
   rubric:
-  - point: "Run usage only has totals; each ModelResponse carries one call's count"
+  - point: "llm_calls grows by the run's requests; tokens added to the sums"
     source: 1
-  - point: "note_prompt raises the peak without adding to the totals"
+  - point: "add_tokens updates the peak only when calls == 1, so not for three"
     source: 3
-  - point: "add_tokens updates the peak only when calls == 1"
+  - point: "_note_prompts reads each ModelResponse's own input token count"
     source: 2
-  - point: "Zero or None input leaves the peak unchanged"
-    source: 3
+  - point: "note_prompt raises the peak without touching the sums; ignores 0 or None"
+    source: 4
+  - point: "RunUsage and capture_run_messages keep what a failed run used"
+    source: 1
   model_answer: >-
-    PydanticAI's run usage reports totals across every request, and a total over several
-    calls says nothing about how big any one prompt was. `add_tokens` adds input and output
-    counts to the run's sums, and only when `calls == 1` does it also update the peak,
-    because only a single call's count is a prompt size. So the engine adds the totals once
-    and then `_note_prompts` walks `all_messages()`, and for each `ModelResponse` calls
-    `run.usage.note_prompt(m.usage.input_tokens)`. `note_prompt` sets `peak_input_tokens` to
-    the maximum of the current peak and that count without touching the sums. A falsy count
-    (`None` or 0) is ignored, so a response that reported nothing leaves the peak as it was,
-    and a run where no call reported its own count keeps `peak_input_tokens` at `None`.
+    `_record_usage` adds the run's `requests` to `llm_calls` and calls `add_tokens` with the
+    run's input and output totals and `calls=usage.requests`. The sums grow by the totals,
+    but `add_tokens` only updates the peak when `calls` is 1, because a total over three
+    requests says nothing about how big any one prompt was. The per-call sizes come from
+    `_note_prompts`, which walks the run's messages and, for every `ModelResponse`, calls
+    `note_prompt` with that response's own input token count; `note_prompt` sets
+    `peak_input_tokens` to the larger of the current peak and that count, ignores a falsy
+    count, and never touches the sums. The caller hands the run a `RunUsage` it created and
+    collects the messages with `capture_run_messages()`, and both are filled in as the run
+    goes, so a run that ends in `UsageLimitExceeded` or `UnexpectedModelBehavior` still
+    reports the calls and prompt sizes it used up.
 
 - id: pydantic-ai-debugging-02
   topic: pydantic-ai
