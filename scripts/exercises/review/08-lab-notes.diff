@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index 637bf13..ddc1d6d 100644
+index f63f510..dd72ae4 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@ -762,6 +762,7 @@ class LabStatus(StrEnum):
@@ -206,11 +206,11 @@ index 4a92071..b3ce62c 100644
 +{% endif %}
  {% endblock %}
 diff --git a/tests/test_curriculum.py b/tests/test_curriculum.py
-index d93baa7..24af1d3 100644
+index 64af025..483d805 100644
 --- a/tests/test_curriculum.py
 +++ b/tests/test_curriculum.py
-@@ -132,6 +132,33 @@ def test_status_round_trip_and_next_lab(settings):
-         cur.set_status(path, 4, "finished")
+@@ -142,6 +142,33 @@ def test_a_status_moves_forward_and_back(settings):
+     assert cur.load(settings, DOCS).lab(5).status == "attempted"
  
  
 +def test_a_note_is_kept_with_the_status(settings):
@@ -243,7 +243,7 @@ index d93baa7..24af1d3 100644
  def test_status_shares_the_screener_progress_database(settings):
      from slop_academy.screener.progress import ProgressStore, topic_stats
  
-@@ -260,6 +287,23 @@ def test_status_form_with_htmx_returns_the_fragment(client):
+@@ -280,6 +307,23 @@ def test_status_form_with_htmx_returns_the_fragment(client):
      assert 'id="lab-02-done" class="done" aria-pressed="true"' in res.text
  
  

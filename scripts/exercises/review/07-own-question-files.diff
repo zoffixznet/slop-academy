@@ -93,11 +93,11 @@ index 87c64fd..9886c55 100644
  
  def _describe(exc: ValidationError, raw: dict) -> str:
 diff --git a/tests/test_question_bank.py b/tests/test_question_bank.py
-index e48d3cc..4313fca 100644
+index 45b7e06..1dfa1af 100644
 --- a/tests/test_question_bank.py
 +++ b/tests/test_question_bank.py
-@@ -177,6 +177,47 @@ def test_loader_reports_missing_and_malformed_files(tmp_path):
-         load_bank(bad)
+@@ -223,6 +223,47 @@ def test_an_edited_bank_is_reread_by_a_long_running_process(tmp_path):
+     assert cached_bank(path) is cached_bank(path)  # unchanged file: parsed once
  
  
 +def test_a_directory_adds_its_questions_to_the_shipped_bank(tmp_path, shipped):
