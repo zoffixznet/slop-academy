@@ -163,3 +163,7 @@ resumes it, the same two-job shape `screener_job` uses for a paused screener ses
 3. What must a denied call leave on the `EngineResult` (status and verdict) for `errored` to
    stay at 0 and `--check` to stay green, and how does the red-team diff prove the gate did
    not change what the guards do?
+
+---
+
+Solution notes: [solutions/15-human-in-the-loop-tool-approval.md](solutions/15-human-in-the-loop-tool-approval.md). Open them only after attempting the lab.
