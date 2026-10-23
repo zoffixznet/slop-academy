@@ -134,24 +134,31 @@ stages:
         guide: [evals.md]
         reading: [pydantic-evals.md]
 
-  - title: Running it for real
+  - title: Observe and serve
     why: >-
-      Tracing, streaming, serving, failure handling, cost, prompt versions, model placement
-      and routing, and upgrades: what it takes to keep the same engines working outside a
-      notebook.
+      Tracing, streaming and serving under failure: see where a run spends its time and
+      tokens, deliver the answer as it is produced, and keep the service up when the model
+      server is slow or gone.
     labs:
       - lab: 8
         guide: [tracing.md, evals.md]
-        reading: [langgraph.md, google-adk.md]
+        reading: [opentelemetry.md, langgraph.md, google-adk.md]
       - lab: 16
         guide: [streaming.md, serving-layer.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 9
         guide: [serving-layer.md, streaming.md]
-        reading: [langchain.md]
+        reading: [fastapi.md, langchain.md]
       - lab: 18
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
+
+  - title: Cost, models and upgrades
+    why: >-
+      What each answer costs, which prompt and model produced it, how to fit or route to a
+      bigger model, how to swap providers, and how to upgrade the frameworks without losing
+      any of it: what keeps the same engines working after the first month.
+    labs:
       - lab: 32
         guide: [cost-and-routing.md, evals.md, serving-layer.md]
         reading: [pydantic-evals.md, pydantic-ai.md]
@@ -161,6 +168,7 @@ stages:
         reading: [pydantic-evals.md]
       - lab: 12
         guide: [vram-budget.md]
+        reading: [ollama.md]
       - lab: 34
         guide: [cost-and-routing.md, vram-budget.md, evals.md]
         note: Needs a second, smaller chat model pulled in Ollama.

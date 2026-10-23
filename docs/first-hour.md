@@ -353,9 +353,12 @@ you have tried it.
 
 ## Where to go next
 
-- [study-plan.md](study-plan.md): a four-week plan through every lab, the field guide, the
-  reading guides and the screener, in the Curriculum screen's order, with a checklist per
-  week. Its "Before week 1" list is what this page just did.
+- [study-plan.md](study-plan.md): an eight-week plan through every lab and exercise, the field
+  guide, the walkthroughs, the reading guides and the screener, in the Curriculum screen's
+  order, with a checklist per week and a lighter four-week track. Its "Before week 1" list
+  starts with this page.
+- [glossary.md](glossary.md): the terms used across the docs and the code, each defined in a
+  sentence or two with a pointer to the page or symbol that shows it.
 - `slop curriculum` or the Curriculum screen: the labs in order with your status, and
   [labs/curriculum.yaml](labs/curriculum.yaml) behind them.
 - [field-guide/README.md](field-guide/README.md): how each technology works and where this

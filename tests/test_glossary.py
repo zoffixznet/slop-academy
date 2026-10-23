@@ -112,3 +112,7 @@ def test_links_and_anchors_resolve():
                 if anchor not in anchors:
                     broken.append(f"{term}: {target}#{anchor}")
     assert not broken, "\n".join(broken)
+
+
+def test_the_study_plan_links_the_glossary():
+    assert "](glossary.md)" in (ROOT / "docs" / "study-plan.md").read_text(encoding="utf-8")
