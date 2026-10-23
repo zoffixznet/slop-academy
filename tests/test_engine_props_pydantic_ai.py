@@ -694,3 +694,19 @@ def test_only_rejected_searches_then_prose_ends_in_the_fallback_search(runtime):
     assert "fallback_search" in result.trace
     assert rt.retriever.queries == [Q]
     assert result.status == "answered", result.error
+
+
+# --- usage accounting on failed structuring --------------------------------------------------
+
+
+@pytest.mark.parametrize("output_retries", [0, 2])
+def test_failed_structuring_attempts_still_count_their_model_calls(runtime, output_retries):
+    rt = runtime_with(runtime, output_retries=output_retries)
+    script = Script(
+        lambda messages, n: search() if n == 1 else text("A prose draft."),
+        lambda messages, n: text("not json at all"),
+    )
+    result = engine(rt, script).answer(Q)
+
+    assert result.status == "error"
+    assert result.usage.llm_calls == script.main_calls + script.structurer_calls
