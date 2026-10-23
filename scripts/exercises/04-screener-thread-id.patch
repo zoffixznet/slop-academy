@@ -1,9 +1,9 @@
 diff --git a/src/slop_academy/screener/graph.py b/src/slop_academy/screener/graph.py
-index e95ebbf..084ec5c 100644
+index cf283ae..633b7c4 100644
 --- a/src/slop_academy/screener/graph.py
 +++ b/src/slop_academy/screener/graph.py
-@@ -76,8 +76,13 @@ class ScreenerState(TypedDict, total=False):
-     summary: dict
+@@ -91,8 +91,13 @@ class ScreenerState(TypedDict, total=False):
+     bank_question: dict
  
  
 +SCREENER_THREAD = "screener"

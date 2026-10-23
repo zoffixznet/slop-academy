@@ -445,6 +445,18 @@ def test_a_definition_too_short_to_index_is_still_explained(code_rt, project):
     assert exp.citations[0].locator == "pkg/tiny.py:L5"
 
 
+def test_a_file_with_nothing_long_enough_to_index_is_never_stale(code_rt, project):
+    root, manifest = project
+    (root / "pkg" / "short.py").write_text(
+        '"""Short helpers."""\n\n\ndef one():\n    return 1\n\n\ndef two():\n    return 2\n'
+    )
+    doc = load_document(manifest, "repo", "pkg/short.py", Path("/nonexistent"))
+    assert not ex.chunk_document(doc, *ex._chunking(code_rt))  # every piece is under the minimum
+    short = ex._tiny_chunk(doc, "one", 4, 5)
+    exp = run(code_rt, manifest, "pkg/short.py:one", reply(short, "return 1"))
+    assert exp.result.status == "answered" and not exp.stale
+
+
 def test_a_short_definition_in_an_unchanged_file_is_not_stale(code_rt, project, monkeypatch):
     _, manifest = project
     doc = load_document(manifest, "repo", "pkg/ranker.py", Path("/nonexistent"))

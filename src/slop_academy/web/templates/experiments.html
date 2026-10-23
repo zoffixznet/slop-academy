@@ -32,7 +32,7 @@
   <a href="/experiments{% if dataset or engine %}{{ qs('') }}{% endif %}"{% if not h.prefix %} aria-current="true"{% endif %}>All</a>
   {% for p in h.prefixes %}<a href="/experiments{{ qs(p) }}"{% if h.prefix|lower == p %} aria-current="true"{% endif %}>{{ p }}</a>{% endfor %}
 </nav>{% endif %}
-{% if dataset or engine %}<p class="small">Showing {% if engine %}engine <strong>{{ engine }}</strong>{% endif %}{% if dataset and engine %} on {% endif %}{% if dataset %}dataset <strong>{{ dataset }}</strong>{% endif %}. <a href="/experiments{{ qs(h.prefix) if h.prefix else '' }}">Show every engine and dataset</a></p>{% endif %}
+{% if dataset or engine %}<p class="small">Showing {% if engine %}engine <strong>{{ engine }}</strong>{% endif %}{% if dataset and engine %} on {% endif %}{% if dataset %}dataset <strong>{{ dataset }}</strong>{% endif %}. <a href="/experiments{% if h.prefix %}?prefix={{ h.prefix|urlencode }}{% endif %}">Show every engine and dataset</a></p>{% endif %}
 
 {% if h.groups %}
 <p class="xkey small">
@@ -81,12 +81,13 @@
   <article class="sheet xsingles">
     <h3>Engines with one named run on {{ ds }}</h3>
     <p class="small">Nothing to chart yet: a second run under the same engine and dataset starts a history.</p>
-    <div class="scroll-x"><table class="xtable">
-      <thead><tr><th>Engine</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in ns.singles[0].metrics %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for g in ns.singles %}{% set p = g.points[0] %}
+    {# Groups at different top-k have different columns (hit@5, hit@8): one table per column set. #}
+    {% for same in ns.singles|groupby('metrics') %}<div class="scroll-x"><table class="xtable">
+      <thead><tr><th>Engine</th><th>Experiment</th><th>Date</th><th class="num">Cases</th>{% for m in same.grouper %}<th class="num">{{ metric_label(m) }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for g in same.list %}{% set p = g.points[0] %}
         <tr><td><strong>{{ g.engine }}</strong></td><td><a href="{{ run_href(p) }}">{{ p.experiment }}</a>{% if p.note %}<div class="small">{{ p.note }}</div>{% endif %}</td><td class="small nowrap">{{ short_time(p.created) }}</td><td class="num">{{ p.cases }}</td>{% for m in g.metrics %}<td class="num">{{ reading(p.metrics[m]) }}</td>{% endfor %}</tr>
       {% endfor %}</tbody>
-    </table></div>
+    </table></div>{% endfor %}
   </article>
   {% endif %}
   </div>

@@ -306,6 +306,19 @@ def test_pydantic_ai_ollama_path_makes_no_transport_retries():
     assert model.client.max_retries == 0
 
 
+def test_pydantic_ai_ollama_path_keeps_the_cloud_guard_for_plain_tags():
+    from slop_academy.llm import pydantic_ai_model
+
+    local = pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+    assert local.profile["supports_json_schema_output"] is True
+    cloud_tag = pydantic_ai_model(ModelSpec("ollama:gpt-oss:120b-cloud"), Settings())
+    assert cloud_tag.profile["supports_json_schema_output"] is False
+    cloud_host = pydantic_ai_model(
+        ModelSpec("ollama:m"), Settings(ollama_base_url="https://ollama.com")
+    )
+    assert cloud_host.profile["supports_json_schema_output"] is False
+
+
 @pytest.mark.parametrize("device", ["auto", "cpu"])
 def test_pydantic_ai_ollama_path_profiles_a_derived_tag_as_its_base_model(device):
     from pydantic_ai.models.ollama import OllamaModel

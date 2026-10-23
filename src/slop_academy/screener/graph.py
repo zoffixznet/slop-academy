@@ -3,7 +3,9 @@ a restart. One thread_id (the config key LangGraph checkpoints against) is one s
 
 Flow: pick_topic (topic and question style weighted toward weak spots, difficulty from the
 topic's level) -> retrieve (documentation, or the repo's own code for code-reading questions)
--> generate_question (structured, grounded in the retrieved chunks) -> ask (interrupts for the candidate's typed answer) -> grade
+-> generate_question (structured, grounded in the retrieved chunks; or, for a session that
+draws from the hand-written question bank, the bank question picked in pick_topic, grounded in
+the documents it names) -> ask (interrupts for the candidate's typed answer) -> grade
 (structured, grounded in the rubric and chunks) -> an optional single follow-up round -> record
 progress -> loop back to pick_topic or finish with a summary.
 """
@@ -40,6 +42,14 @@ from ..text import (
     tidy_fences,
 )
 from . import progress
+from .bank import (
+    BankQuestion,
+    QuestionBankError,
+    asked_counts,
+    cached_bank,
+    choose_question,
+    ground,
+)
 from .progress import SessionOptions
 from .styles import STYLE_NAMES, get_style, level_ask_rule, level_grade_rule
 from .topics import TOPIC_NAMES, Topic, get_topic
@@ -78,6 +88,8 @@ class ScreenerState(TypedDict, total=False):
     last_feedback: dict
     done: bool
     summary: dict
+    # The hand-written question being asked, in a session that draws from the question bank.
+    bank_question: dict
 
 
 def session_config(session_id: str) -> dict:
@@ -441,8 +453,54 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
     guardrails = rt.guardrails
     progress_path = settings.progress_db
 
+    def pick_from_bank(state: ScreenerState, options: SessionOptions) -> dict:
+        topics, styles = _eligible(options)
+        pool = cached_bank(settings.question_bank).matching(topics, styles)
+        if not pool:
+            raise QuestionBankError(
+                "no question in the bank matches this session's topics and styles"
+            )
+        stats = progress.topic_stats(progress_path)
+        rng = random.Random(topic_seed(state["session_id"], state.get("questions_asked", 0)))
+        topic = progress.weighted_topic_choice(
+            stats, rng, [t for t in TOPIC_NAMES if any(q.topic == t for q in pool)]
+        )
+        style = progress.weighted_style_choice(
+            progress.style_stats(progress_path),
+            rng,
+            [s for s in STYLE_NAMES if any(q.topic == topic and q.style == s for q in pool)],
+            previous=state.get("style"),
+        )
+        if options.difficulty in ("auto", ""):
+            wanted = stats[topic].level if topic in stats else progress.DEFAULT_LEVEL
+        else:
+            wanted = options.difficulty
+        question = choose_question(
+            [q for q in pool if q.topic == topic and q.style == style],
+            wanted,
+            rng,
+            asked_counts(progress_path),
+            avoid={h["prompt"] for h in state.get("history", [])},
+        )
+        log_event(
+            log,
+            "screener.pick_topic",
+            topic=topic,
+            style=style,
+            difficulty=question.difficulty,
+            bank_id=question.id,
+        )
+        return {
+            "topic": topic,
+            "style": style,
+            "difficulty": question.difficulty,
+            "bank_question": question.model_dump(),
+        }
+
     def pick_topic(state: ScreenerState) -> dict:
         options = SessionOptions.from_dict(state.get("options"))
+        if options.questions == "bank":
+            return pick_from_bank(state, options)
         topics, styles = _eligible(options)
         stats = progress.topic_stats(progress_path)
         asked = state.get("questions_asked", 0)
@@ -473,6 +531,19 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
         }
 
     def retrieve(state: ScreenerState) -> dict:
+        if state.get("bank_question"):
+            bank_q = BankQuestion.model_validate(state["bank_question"])
+            grounded, missing = ground(rt, bank_q)
+            log_event(
+                log,
+                "screener.retrieve",
+                topic=state["topic"],
+                style=state["style"],
+                hits=len(grounded),
+                bank_id=bank_q.id,
+                missing_sources=missing,
+            )
+            return {"retrieved": [r.model_dump() for r in grounded]}
         t = get_topic(state["topic"])
         style = state["style"]
         if style == "code-reading" and t.code_hint:
@@ -503,6 +574,11 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
 
     def generate_question(state: ScreenerState) -> dict:
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
+        if state.get("bank_question"):
+            # A bank question is already written: ground its rubric, no model call.
+            bank_q = BankQuestion.model_validate(state["bank_question"])
+            log_event(log, "screener.generate_question", topic=state["topic"], llm_calls=0)
+            return {"question": bank_q.to_question(retrieved).model_dump()}
         valid_ids = {r.chunk.id for r in retrieved}
         system = _question_system_prompt(
             state["topic"],
@@ -567,6 +643,10 @@ def _build_graph_def(rt: Runtime, chat: Any) -> StateGraph:
                 max_retries=settings.output_retries,
             )
         grade_obj = graded.grade
+        if state.get("bank_question"):
+            # Show the hand-written model answer rather than the grader's improvised one.
+            bank_answer = BankQuestion.model_validate(state["bank_question"]).model_answer
+            grade_obj = grade_obj.model_copy(update={"model_answer": bank_answer.strip()})
         log_event(
             log,
             "screener.grade",

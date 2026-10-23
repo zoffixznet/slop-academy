@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -245,7 +246,10 @@ def main() -> None:
             except httpx.HTTPError:
                 time.sleep(0.3)
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            try:
+                browser = p.chromium.launch(headless=True)
+            except PlaywrightError as exc:
+                sys.exit(f"headless Chromium is not installed (`make browser` installs it): {exc}")
             page = browser.new_page(viewport={"width": 1280, "height": 800}, color_scheme="dark")
 
             def shot(name: str) -> None:

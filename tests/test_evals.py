@@ -429,6 +429,20 @@ def test_experiment_record_and_run_directory(tmp_path, settings):
     assert (cmp_dir / "compare.md").exists() and read_record(cmp_dir) == other
 
 
+def test_write_run_keeps_any_label_and_dataset_name_inside_the_runs_dir(tmp_path):
+    from slop_academy.evals.runner import write_run
+
+    runs = tmp_path / "runs"
+    result = fake_result("chain@qwen3:4b", [1.0])
+    assert write_run(result, runs).name.endswith("-chain@qwen3_4b-golden")
+    result = {**fake_result("m/../x", [1.0]), "dataset": "a/../../../escaped/y"}
+    out = write_run(result, runs)
+    assert out.parent == runs and out.name.endswith("-m_.._x-a_.._.._.._escaped_y")
+    assert (out / "report.json").exists() and not (tmp_path / "escaped").exists()
+    nested = {**fake_result("chain", [1.0]), "dataset": "sub/z"}
+    assert write_run(nested, runs).parent == runs
+
+
 def test_experiment_record_stores_dataset_paths_relative_to_the_checkout(
     tmp_path, settings, monkeypatch
 ):

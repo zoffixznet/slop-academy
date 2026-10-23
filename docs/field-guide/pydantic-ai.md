@@ -57,8 +57,10 @@ async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer
 
 which both forces the model to actually retrieve before answering and rejects a citation that
 doesn't check out against `citations.py`, up to `retries={"output": settings.output_retries}`
-configured on the `Agent`. That validator only has an `Answer` to check when the model used
-the `final_result` tool. The main agent's `output_type` is `[ToolOutput(Answer), str]`:
+configured on the `Agent` (`retries` takes one int for both budgets or a dict with `tools`
+and `output`; only `output` is set here, so a rejected tool argument keeps PydanticAI's default
+of one retry). That validator only has an `Answer` to check when the model used the
+`final_result` tool. The main agent's `output_type` is `[ToolOutput(Answer), str]`:
 Ollama can neither force a tool call nor enforce a JSON schema while tools are in the
 request, and a small local model often answers in prose after a tool result. Prose passes
 the validator once a search has happened, and `_structure()` hands it to a second, tool-free
@@ -68,17 +70,29 @@ local model that prose path is the one that usually runs.
 
 `UsageLimits(request_limit=12, tool_calls_limit=6)` caps how far one run can go, so a model
 stuck looping on tool calls fails with a structured `UsageLimitExceeded` instead of hanging.
+PydanticAI's own default is `request_limit=50` with no tool-call limit, which at local-model
+speeds looks like a hang; the `adk` and `lc-agent` engines were later given this same budget.
+
 When the run exhausts its retries without ever producing a valid answer, `deps.last_valid`
 (the last schema-valid `Answer` the output validator saw, even if it was rejected for a bad
 citation) is a fallback so the engine still has something to hand the output guard rather
 than nothing.
 
-`src/slop_academy/llm.py`'s `pydantic_ai_model()` builds the Ollama model:
-`OllamaModel(tag, provider=OllamaProvider(base_url=.../v1), settings=...)`, with
-`openai_reasoning_effort="none"` to disable Qwen3's thinking mode over the OpenAI-compatible
-endpoint (see Gotchas). The eval judge (`src/slop_academy/evals/judge.py`) is also a plain PydanticAI `Agent`
-with `output_type=JudgeVerdict`, reusing the exact same framework for a different job:
-scoring, not answering.
+`src/slop_academy/llm.py`'s `pydantic_ai_model()` builds the Ollama model (PydanticAI 2.31.1,
+installed as `pydantic-ai-slim`): `OllamaModel(tag, provider=OllamaProvider(base_url=.../v1),
+profile=..., settings=...)`, with `openai_reasoning_effort="none"` to disable Qwen3's thinking
+mode over the OpenAI-compatible endpoint (see Gotchas). Three details of that factory each
+came from a bug. The provider's OpenAI client gets `max_retries = 0`, because the SDK's default
+of two transport retries made one hung call take three times `SLOP_LLM_TIMEOUT_S`. The
+`profile` is looked up for the derived tag's base model (`profile_model_name()`,
+`DERIVED_TAG_BASES`), because the provider picks a model profile from the name's prefix and
+`slop-qwen3-4b-instruct` matched none. And `SLOP_NUM_CTX` or a non-default keep-alive is
+logged as `llm.settings_ignored`, because the `/v1` endpoint takes neither; the Modelfile's
+context and the server's `OLLAMA_KEEP_ALIVE` apply on this path. A cloud model goes through
+`infer_model(f"{provider}:{name}")` instead, with the same temperature and timeout written
+into the model's default settings. The eval judge (`src/slop_academy/evals/judge.py`) is also a
+plain PydanticAI `Agent` with `output_type=JudgeVerdict` and `retries=2`, reusing the exact
+same framework for a different job: scoring, not answering.
 
 ## Design trade-offs and alternatives
 
@@ -121,6 +135,118 @@ delegate it to the framework once it's configured correctly.
   `ModelRetry`, so the engine keeps its own `run.usage.tool_calls` counter, incremented on
   every attempt including ones the tool itself rejects.
 
+## Common mistakes
+
+Each of these was made here first and then fixed or measured; the pointers show the fix.
+
+- **Budgeting output retries and forgetting tool retries.** `retries` takes one int for both
+  budgets or a dict with `tools` and `output`; the engine sets only `output`, so a rejected
+  `search_docs` argument gets PydanticAI's default of one retry. Exercise 08 plants a `query`
+  schema no real query satisfies (`pattern=r"^\S+$"`, one word): every call comes back as a
+  validation error, the second attempt ends the run with `UnexpectedModelBehavior` ("Tool
+  'search_docs' exceeded max retries count of 1"), and from the outside it looks as if the model
+  stopped searching (`tool_calls` 0, `fallback_search` in every trace). Read
+  `AgentInfo.function_tools[0].parameters_json_schema` before blaming the model.
+- **Reading PydanticAI's tool counter for reliability numbers.** `RunUsage.tool_calls` excludes
+  calls that ended in `ModelRetry`, so a run whose every search was rejected reports zero tool
+  calls. `src/slop_academy/engines/pydantic_ai.py:_build_agent.search_docs` increments
+  `run.usage.tool_calls` on every attempt and records rejected ones in `tool_log` with the
+  reason; the evaluator lab 26 asks for should score from that log, not from the framework's count.
+- **Letting the SDK retry underneath.** The provider's OpenAI client retried timeouts,
+  connection errors and 5xx twice by default, so one hung call took three times
+  `SLOP_LLM_TIMEOUT_S` while the docs said nothing retried at the transport level.
+  `src/slop_academy/llm.py:pydantic_ai_model` sets `provider.client.max_retries = 0`; lab 18's
+  lesson is that retry layers multiply (a transport with three retries under an SDK with two
+  means twelve attempts).
+- **Assuming the Ollama settings reach the model.** `SLOP_NUM_CTX` and `SLOP_OLLAMA_KEEP_ALIVE`
+  were dropped silently on this path for a while, because the OpenAI-compatible endpoint has no
+  such fields; the factory now logs `llm.settings_ignored` with the values. The same goes for
+  `thinking=False`, which the Ollama profile drops; `openai_reasoning_effort="none"` is what
+  Ollama honours.
+- **A derived tag with no model profile.** The Ollama provider picks the profile from the model
+  name's prefix (`qwen`, `llama`, ...). `slop-qwen3-4b-instruct` got the generic profile, without
+  the Qwen one's inlined schema `$defs` and leading-whitespace handling, until
+  `src/slop_academy/llm.py:profile_model_name` mapped each derived tag to its Modelfile's base
+  model; a test keeps `DERIVED_TAG_BASES` in step with `ollama/*.Modelfile`.
+- **Wrapping the tool-using agent's output in `NativeOutput` or `PromptedOutput`.** With the
+  local model, both skipped `search_docs` and answered from memory. Lab 21 measures the modes
+  against each other; the rule here is that constrained output goes on the agent that has no
+  tool to skip.
+- **Treating the prose path as the exception.** On the default model it is the common path:
+  the walkthrough's run spent 45% of its time on the structuring call, re-writing an answer the
+  model had already produced as JSON text. Budget two model calls per answer, not one.
+- **Expecting the agent to search.** Across every recorded run, 36 of 236 `pydantic-ai` cases
+  (15%) ended without a `search_docs` call and went through the fallback search, which makes the
+  "agent" a fixed pipeline on those cases. `SEARCH_FIRST` in the instructions is the prompt-side
+  push and the fallback the code-side one; neither is a guarantee, and Ollama cannot force a
+  tool call.
+- **Mutating `ctx.prompt` in `before_run`.** It is observe-only; nothing changes what is sent.
+  `before_model_request` rewrites messages, and a capability's `wrap_run` can skip the run.
+- **A test that reaches a real model.** `tests/conftest.py` sets
+  `pydantic_ai.models.ALLOW_MODEL_REQUESTS = False` and blocks sockets; an engine built without
+  `model=FunctionModel(...)` fails there rather than quietly calling Ollama.
+
+## How to debug it
+
+- **`slop ask -e pydantic-ai "..." --json`.** `trace` is the step list: `input_guard`,
+  `agent_run`, one `search_docs` per tool call, `fallback_search` when the model never searched,
+  one `structure_answer` per structuring attempt, `output_guard`. `usage.tool_calls` counts
+  every attempt, `usage.retries` every validator rejection and structuring retry,
+  `usage.llm_calls` comes from `result.usage.requests`, and `tool_log` lists each call with its
+  `query`, `hits` and, for a rejected one, `status: rejected` and the `reason`. A run that hit
+  the cap has `status: error` and an `error` starting with `usage limit exceeded`.
+- **Which output path ran.** `structure_answer` in the trace means the model answered in prose
+  (or the run fell back); its absence means the `final_result` tool carried the answer.
+  `peak_input_tokens` shows how large the biggest prompt got; the structuring prompt carries
+  every retrieved chunk again.
+- **The messages the model saw.** In a `FunctionModel` test the function receives the full
+  message list: a `ToolReturnPart` is a search result, a `RetryPromptPart` is the validator's or
+  the tool's rejection with its text. `tests/test_engine_pydantic_ai.py:has_retry` and
+  `tests/test_engine_pydantic_ai.py:tool_return_text` are the helpers.
+- **A trace.** With `SLOP_TRACING=phoenix`, PydanticAI's own spans appear under
+  `engine.answer`: an agent span, one `chat <model>` per request, `execute_tool search_docs`
+  wrapping `retrieval` and `guard.context`, then `guard.output`. A validator retry is another
+  `chat` span after a retry prompt; the structuring agent's run is a second agent span. The
+  [walkthrough](walkthroughs/pydantic-ai.md) reads one such trace end to end, with the time per
+  part.
+- **In an eval report.** `mean_tool_calls` and `mean_retries` sit next to the cost columns.
+  `.cases[] | select(.trace | index("fallback_search")) | .id` lists the cases where the model
+  skipped the tool; `.cases[] | select(.status=="error") | .error` shows usage-limit and schema
+  failures. The [failure-modes catalogue](failure-modes.md) has one such filter per mode.
+- **Settings that did not apply.** `--verbose` prints the `llm.settings_ignored` warning with
+  the dropped values when `SLOP_NUM_CTX` or a non-default keep-alive is set.
+
+## In production
+
+- **Budgets.** `UsageLimits` also takes `total_tokens_limit`, which is the cap that matters
+  against a metered provider; the 12-request, 6-search budget here is tuned for a local server
+  that serves one request at a time. PydanticAI's default is 50 requests and no tool-call limit.
+- **Transport retries come back with a cloud SDK.** `max_retries = 0` is set only on the Ollama
+  provider; the Anthropic, OpenAI and Google clients keep their own defaults, so a retry policy
+  of your own (lab 18) has to account for the layer underneath. `ModelHTTPError` carries the
+  status code; `src/slop_academy/evals/judge.py:judge_error` shows 401, 403 and 429 turned into
+  one-line reasons with a hint.
+- **Thinking settings are per provider.** `openai_reasoning_effort` is the OpenAI-compatible
+  name; the Anthropic and Google model settings have `anthropic_thinking` and
+  `google_thinking_config`. A model that thinks by default spends output tokens on every call
+  and can break JSON parsing, so switch it off or budget for it explicitly.
+- **Output modes change with the model.** A provider that enforces a JSON schema while tools are
+  in the request makes `NativeOutput(Answer)` on the main agent viable, which removes the
+  structuring call (almost half the run time on the local model). Measure it with lab 21 before
+  changing `output_type()`, and keep `str` reachable until the numbers say prose no longer
+  happens.
+- **Sharing the agent.** The `Agent` is built once per engine and is safe to share; everything
+  per run travels in `Deps` through `RunContext`. One engine instance serving concurrent
+  requests needs nothing more from PydanticAI, though the rest of this harness runs one question
+  at a time (the web app's job queue, the eval runner's `max_concurrency=1`).
+- **Observability.** `Agent.instrument_all(...)` covers every agent in the process, including the
+  eval judge; `result.usage` has the token counts a cost model (lab 32) needs, and
+  `_note_prompts` records per-call prompt sizes so context growth across tool calls shows up as
+  `peak_input_tokens`.
+- **Streaming and caching.** `run_stream` (lab 16) gets tokens to a user before the validator
+  has run on the final output; an `AnswerCache` on the runtime (lab 27) sits in front of every
+  engine and skips generation for repeated questions.
+
 ## Questions you should be able to answer
 
 - **Tell me about a PydanticAI agent you built.** A typed agent (`Agent[Deps, Answer | str]`)
@@ -148,3 +274,32 @@ delegate it to the framework once it's configured correctly.
   dependency injection through `RunContext` keeps a run's state scoped to that run, makes
   tools and validators testable without constructing a whole engine instance, and avoids
   hidden coupling between concurrent runs.
+- **How do you stop an agent retrying forever on a bad tool argument, and what is the
+  default?** A tool raises `ModelRetry` (or its arguments fail validation) and PydanticAI
+  re-prompts the model with the error, at most `retries` times: one by default, set per budget
+  with `retries={"tools": N, "output": M}`. Past the budget the run raises
+  `UnexpectedModelBehavior`, which the engine turns into a fallback search or a structured
+  error.
+- **`usage.tool_calls` says zero but the trace shows `search_docs`. What happened?** Every call
+  was rejected: PydanticAI's counter excludes calls that ended in `ModelRetry`. The engine's own
+  counter and `tool_log` count attempts, with the rejection reason.
+- **What does `UsageLimits` catch that `retries` does not?** A loop of valid calls: a model that
+  keeps searching with acceptable queries never trips a retry budget. `request_limit` and
+  `tool_calls_limit` bound the whole run; `total_tokens_limit` bounds spend.
+- **Why a second agent for structuring, and what does it cost?** Ollama enforces a JSON schema
+  only when no tools are in the request, so a tool-free agent with `NativeOutput(Answer)` can be
+  held to the shape. It is one more model call with every retrieved chunk in the prompt, about
+  45% of a run on the local model.
+- **How do you test a PydanticAI agent offline?** Inject a `FunctionModel` whose function
+  scripts each response from the message history, with `ALLOW_MODEL_REQUESTS = False` so a stray
+  real call fails. Assert on the messages: a `ToolReturnPart` proves the tool ran, a
+  `RetryPromptPart` carries the validator's feedback.
+- **Which settings do not reach Ollama through PydanticAI, and why?** `num_ctx` and
+  `keep_alive`: the OpenAI-compatible `/v1` endpoint has no such fields, so the Modelfile's
+  context and the server's `OLLAMA_KEEP_ALIVE` apply, and the factory logs what it dropped.
+  `thinking=False` is dropped by the Ollama profile; `openai_reasoning_effort="none"` works.
+- **What changes when you point the engine at a cloud model?** `infer_model` builds the
+  provider's model with the same temperature and timeout; the provider SDK's transport retries
+  are back; a JSON schema alongside tools may be enforced, which makes `NativeOutput` on the
+  main agent worth measuring; and the judge, configured separately, should be a different model
+  from the one under test.

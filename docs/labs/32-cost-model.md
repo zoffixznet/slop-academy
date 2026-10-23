@@ -22,7 +22,7 @@ summary also say which chat model answered (`model` per row, `models` in the sum
 run that mixes models can be priced per row.
 
 What is not counted: the judge (`JudgeEvaluator` in `src/slop_academy/evals/judge.py` runs a
-PydanticAI agent per case and drops its `usage()`), the optional guard classifier
+PydanticAI agent per case and drops its `usage`), the optional guard classifier
 (`src/slop_academy/guardrails/policy.py` calls Ollama directly), the query embeddings, and
 `slop eval synth`. With a cloud judge the judge is most of the bill.
 

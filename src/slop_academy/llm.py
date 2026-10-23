@@ -131,12 +131,12 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
             openai_reasoning_effort="none",
         )
         tag = settings.ollama_tag(spec.name)
-        return OllamaModel(
-            tag,
-            provider=provider,
-            profile=provider.model_profile(profile_model_name(tag)),
-            settings=model_settings,
-        )
+        base = profile_model_name(tag)
+        # A derived tag needs its base model's profile. Any other tag is left to OllamaModel,
+        # which picks the profile itself and, for Ollama Cloud, turns off JSON-schema output
+        # (Cloud accepts the schema without enforcing it).
+        profile = provider.model_profile(base) if base != tag else None
+        return OllamaModel(tag, provider=provider, profile=profile, settings=model_settings)
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.models import infer_model

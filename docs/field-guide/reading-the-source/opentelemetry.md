@@ -130,8 +130,12 @@ proxy and nothing else in the process is traced by accident.
     every `yield` and take the output from the final-response event. ADK's own
     `trace_call_llm` and `trace_tool_call` are replaced (`_TraceCallLlm` writes LLM attributes
     onto the span ADK already opened, once per streamed chunk, with the bookkeeping its
-    docstring explains), and ADK's native runner and agent tracers are replaced with a
-    `_PassthroughTracer` so the same work is not reported twice.
+    docstring explains), and `_disable_existing_tracers` swaps ADK's own tracers: the runner
+    module's `tracer` becomes a `_PassthroughTracer`, and on ADK 1.32+ (the pinned 2.9.1 has
+    no `base_agent.tracer` to patch) the shared `google.adk.telemetry.tracing.tracer` and the
+    merged-tool-span module binding become a `_SelectiveExecuteToolTracer`, which emits
+    OpenInference spans for `execute_tool *` and `compact_events *` and passes everything
+    else through, so the agent and LLM work is not reported twice.
 13. `openinference/instrumentation/litellm/__init__.py`, `LiteLLMInstrumentor._instrument` and
     `_acompletion_wrapper`.
     `setattr(litellm, "acompletion", wrapper)`: the module attribute is replaced, so code that

@@ -2,44 +2,56 @@
 
 Each page covers one technology this codebase exercises: the concept in plain terms, exactly
 where and how it's used here (file paths and real calls), the trade-offs against the usual
-alternatives, gotchas actually hit while building it, and a set of questions you should be
-able to answer about it after reading the page and the code it points at.
+alternatives, gotchas actually hit while building it, the mistakes made in this repository's
+own history, how to debug it (which command, log record, span or eval column shows the
+problem), what changes in production, and a set of questions you should be able to answer,
+with short answers, after reading the page and the code it points at.
 
 If you have not used the tools yet, start with [../first-hour.md](../first-hour.md): a one-hour
 walkthrough of the CLI and the web app that ends with your first measured lab result.
 
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
-  retrieval, Qdrant embedded vs. server, reciprocal rank fusion.
-- [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware.
+  retrieval, Qdrant embedded vs. server, reciprocal rank fusion, the retrieval mistakes made
+  here, and how to read `slop search`, the retrieval span and the retrieval-only eval.
+- [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware, the agent-loop and
+  output-mode mistakes made here, and what a cloud provider changes.
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
-  `interrupt()`-based, checkpointed session graph.
-- [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators.
+  `interrupt()`-based, checkpointed session graph; replay, thread-id and checkpointer mistakes,
+  and the checkpointer as the scaling decision.
+- [PydanticAI](pydantic-ai.md): typed agents, dependency injection, output validators; the
+  mistakes made here, how to debug a run, and what changes with a cloud provider.
 - [Google ADK](google-adk.md): the `Agent`, native callbacks, and the 2.x graph Workflow
-  runtime.
+  runtime; the mistakes made here, how to read a run, and what changes in production.
 - [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
   Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
   deployment and what each does when the model misbehaves, every cell pointing at the code.
 - [Design rationale](../design-rationale.md): why each major part of the project is built the
   way it is, with the alternatives, the trade-off and the code that shows it.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
-  a model, and why that alone is never enough.
+  a model, why that alone is never enough, the output modes that failed on a local model, and
+  the verdicts and eval columns that show it.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
-  to read a report, and how to calibrate one.
+  to read a report, how to calibrate one, the mistakes made here, and evals as a CI gate.
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
   quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
   injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a
   real case from the recorded runs, how often it showed up, what pushes back and the lab that
   works on it.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
-  across every engine's native hook points, plus a real supply-chain lesson.
+  across every engine's native hook points, a real supply-chain lesson, the mistakes made
+  here, and what a production guard layer adds.
 - [Running local models on a VRAM budget](vram-budget.md): where VRAM goes, how to measure
-  it, and the knobs for fitting a model inside a fixed budget instead of spilling to CPU.
+  it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
+  settings reach which API path, the estimator mistakes made here and how to spot them, and
+  what replaces the budget with a cloud provider.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
   the job queue that keeps model work inside the VRAM budget, why Compare runs
-  sequentially, and how the app keeps other web pages out (Origin and Host checks).
+  sequentially, how the app keeps other web pages out (Origin and Host checks), the two
+  timeouts and shutdown, and what a login, a second worker or a shared queue would change.
 - [Tracing with OpenTelemetry](tracing.md): spans from every engine, the retriever and the
   guardrails through one provider, Phoenix or any OTLP collector, trace ids on eval rows,
-  and how to read a trace to see where time and tokens go.
+  how to read a trace to see where time and tokens go, how to debug the tracing itself, and
+  sampling and content capture once real users are involved.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
@@ -58,7 +70,9 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
 
 See [`../labs/`](../labs/README.md) for hands-on exercises that build on the extension points
 these pages describe, [`../exercises/`](../exercises/README.md) for debugging exercises that
-break them in realistic ways, and [`../exercises/review/`](../exercises/review/README.md) for
-pull requests to review before they break anything.
+break them in realistic ways, [`../exercises/review/`](../exercises/review/README.md) for
+pull requests to review before they break anything, and
+[`../exercises/design/`](../exercises/design/README.md) for system-design exercises that start
+from a blank page and a set of constraints.
 
 For an order to read all of this in, see the [four-week study plan](../study-plan.md).

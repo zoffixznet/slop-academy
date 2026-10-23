@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import json
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -372,6 +373,11 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
     }
 
 
+def _slug(text: str) -> str:
+    """A label or dataset name as one path component: no separators, no leading dots."""
+    return re.sub(r"[^A-Za-z0-9._@-]+", "_", text).lstrip(".") or "run"
+
+
 def write_run(
     result: dict[str, Any], runs_dir: Path, experiment: dict[str, Any] | None = None
 ) -> Path:
@@ -380,10 +386,10 @@ def write_run(
     from .report import render_run
 
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    out = (
-        runs_dir
-        / f"{stamp}-{result['label'].replace(':', '_').replace('/', '_')}-{result['dataset']}"
-    )
+    # The dataset name comes from the YAML's own `name:` field, so it is slugged like the label.
+    out = runs_dir / f"{stamp}-{_slug(result['label'])}-{_slug(result['dataset'])}"
+    if out.resolve().parent != runs_dir.resolve():
+        raise EvalError(f"refusing to write an eval run outside {runs_dir}")
     out.mkdir(parents=True, exist_ok=True)
     if experiment is not None:
         result["experiment"] = experiment

@@ -186,6 +186,13 @@ class Settings(BaseSettings):
     phoenix_url: str = "http://localhost:6006"
     trace_project: str = "slop-academy"
 
+    # Where screener questions come from: "generate" writes each one from retrieved docs,
+    # "bank" draws from the hand-written question bank (question_bank, or the shipped
+    # evals/screener/question-bank.yaml when unset). `slop screener --bank/--generate`
+    # overrides it per session.
+    screener_questions: Literal["generate", "bank"] = "generate"
+    question_bank: Path | None = None
+
     max_question_chars: int = 2000
     # Answers are refused when the best dense hit scores below this cosine similarity. It is a
     # floor for clearly empty retrieval, not a relevance classifier: nomic-embed-text gives

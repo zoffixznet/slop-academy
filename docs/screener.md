@@ -133,11 +133,55 @@ Within a session, the style changes from one question to the next (styles you ha
 less often, or less well, come up more). A session's restrictions are saved with it, so
 `slop screener --resume ID` keeps them. The web API takes the same options when starting a
 session: `POST /api/screener/sessions` with `{"questions": 3, "topics": [...], "styles":
-[...], "difficulty": "auto"}`.
+[...], "difficulty": "auto"}`, plus `"questions_from": "bank"` (or `"generate"`) to choose
+where questions come from; without it the `SLOP_SCREENER_QUESTIONS` setting decides.
+
+## The question bank
+
+By default every question is written by the model from freshly retrieved material, so no two
+sessions ask quite the same thing, but a question is only as good as the model that wrote it.
+`evals/screener/question-bank.yaml` is the alternative: over 80 hand-written questions covering all
+16 topics and all five styles, each with 3 to 5 rubric points, a difficulty and a model
+answer.
+
+```bash
+slop screener --bank                                 # draw every question from the bank
+slop screener --bank --topic mcp --topic multi-agent # bank questions on these topics only
+SLOP_SCREENER_QUESTIONS=bank slop screener           # make the bank the default
+slop screener --generate                             # generated questions, whatever the setting
+```
+
+`--bank` keeps everything else the same: topic and style weighting toward weak spots, the
+session restrictions, difficulty, grading, follow-ups, progress and `--resume`. What changes:
+
+- **No question-writing call.** The question and its rubric come from the file, so a bank
+  question costs one model call (the grade) instead of two.
+- **Difficulty is the question's own.** With `--difficulty auto` the screener asks for the
+  topic's current level and takes the closest bank question; the level recorded in your
+  progress is the one the question was written for.
+- **No repeats until the bank runs out.** Within a topic and style the screener prefers the
+  question you have answered least often (it counts your past answers to the same text in the
+  progress database) and never repeats a question inside one session while another is left.
+- **Grounding comes from the index.** Each question names its documents the way eval cases do
+  (a corpus source, a path and a heading prefix, or a qualified name for code). Those chunks
+  are looked up in your index and shown to the grader, plus the model answer as one more
+  reference document. A document missing from your index (an older or partial ingest) is
+  replaced by an ordinary search on the question, so re-run `slop ingest` after updating the
+  checkout to get the exact grounding.
+- **The model answer in the feedback is the hand-written one**, not the grader's.
+
+The bank is a plain YAML file, and `SLOP_QUESTION_BANK=/path/to/bank.yaml` points the screener
+at your own. The format is documented at the top of the shipped file. The loader validates
+every question when a bank session starts and names the question with the problem: unknown
+topic, style or difficulty, fewer than 3 or more than 5 rubric points, a rubric point citing a
+source that does not exist, duplicate ids, or a code-reading question without a Python source
+named in its prompt. Fixed questions are also what lab 29 needs: the same question asked again
+is a direct test of how consistently the grader scores it.
 
 ## Older sessions and progress data
 
 Progress databases and saved sessions from before question styles and difficulty existed keep
 working. The progress database gains its new columns the first time it is opened. Answers with
 no recorded difficulty count as `intermediate` when the topic levels are worked out, and
-sessions saved without restrictions draw from every topic and style when resumed.
+sessions saved without restrictions draw from every topic and style when resumed. Sessions
+saved before the question bank existed keep generating their questions.

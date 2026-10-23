@@ -83,12 +83,13 @@ Two sentences in `evals/judge_rubric.md`, under "Key point coverage":
 > general topic. Judge the meaning, not the wording: an answer that names the same API or
 > setting under its real name covers the point even when the key point words it differently.
 
-Re-judging the same 15 answers is the right test of that change, and it needs a command the
+Re-judging the same 15 answers is the right test of that change, and it needs a tool the
 repo does not have: `slop eval run` always regenerates the answers, so a re-run compares two
-sets of answers as well as two rubrics. A `slop eval judge <run>` that re-scores an existing
-report with the current rubric and judge, writing a new run that `slop eval diff` can pair
-with the old one, is the first thing to build before iterating on the rubric; it is also what
-lab 19's pairwise and position-bias experiments need.
+sets of answers as well as two rubrics. A re-judge script that re-scores an existing report
+with the current rubric and judge, writing a new run that `slop eval diff` can pair with the
+old one, is the first thing to build before iterating on the rubric. Labs 19 and 22 ask for
+the same script; lab 19's reference solution builds it as a `slop eval judge <run>` command,
+on the `solutions/lab-19` branch.
 
 ## Gotchas
 
@@ -105,7 +106,8 @@ lab 19's pairwise and position-bias experiments need.
 
 ## What to try next
 
-- The `slop eval judge <run>` command above, then the rubric change, then the same 15 cases.
+- The re-judge script above (labs 19 and 22 ask for it), then the rubric change, then the same
+  15 cases.
 - The same labels against a different judge (`SLOP_JUDGE_MODEL=google:gemini-2.5-flash` or a
   bigger local model) to separate self-preference from rubric wording.
 - Grow to 40 labels before trusting any bias estimate under 0.1.
@@ -114,3 +116,5 @@ lab 19's pairwise and position-bias experiments need.
 
 - 2026-10-22: named the run the labels were graded against, and pointed the excerpt gotcha at
   `retrieved_ids` and `VectorStore.get_chunks()`, which newer runs carry.
+- 2026-10-22: the next step points at the re-judge script labs 19 and 22 ask for rather than a
+  `slop eval judge` command, which only lab 19's reference solution adds.

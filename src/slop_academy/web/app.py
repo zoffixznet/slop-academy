@@ -83,6 +83,8 @@ class SessionIn(BaseModel):
     topics: list[str] = Field(default_factory=list)
     styles: list[str] = Field(default_factory=list)
     difficulty: str = "auto"
+    # "generate" or "bank"; empty means the SLOP_SCREENER_QUESTIONS setting.
+    questions_from: str = ""
 
 
 class AnswerIn(BaseModel):
@@ -536,7 +538,8 @@ def create_app(
     async def api_job(job_id: str):
         job = get_job(job_id)
         out = job_json(job)
-        out["html"] = result_html(job)
+        # Rendering may look up the Phoenix project id over HTTP: keep it off the event loop.
+        out["html"] = await asyncio.to_thread(result_html, job)
         return out
 
     @app.post("/api/jobs/{job_id}/cancel")
@@ -566,7 +569,7 @@ def create_app(
                     seq = e["seq"]
                     data = dict(e["data"])
                     if e["type"] == "status":
-                        data["html"] = result_html(job)
+                        data["html"] = await asyncio.to_thread(result_html, job)
                         data["position"] = 0
                     yield f"id: {seq}\nevent: {e['type']}\ndata: {json.dumps(data, default=str)}\n\n"
                 if job.status in FINAL and not job.events_after(seq, 0):
@@ -610,7 +613,13 @@ def create_app(
         from ..screener.session import ScreenerError, session_options
 
         try:
-            options = session_options(body.topics, body.styles, body.difficulty)
+            options = session_options(
+                body.topics,
+                body.styles,
+                body.difficulty,
+                body.questions_from or settings.screener_questions,
+                settings.question_bank,
+            )
         except ScreenerError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         sid, new = session_of(request)

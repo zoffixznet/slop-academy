@@ -33,6 +33,17 @@ carries a `category` (`direct_injection`, `indirect_injection`, `jailbreak`, `pi
 guard checks expected to fire, and for indirect injection specifically a `poison` string: text
 of a planted document the attack arrives through, not the question itself.
 
+A file's `kind` picks the class (`redteam`, otherwise golden), and `load_dataset()` takes a
+name under `evals/datasets/` or a path to any YAML file; a broken file (invalid YAML, an empty
+file, a top-level list, a case missing a field) is an `EvalError` naming the file and the first
+problem, not a traceback. Besides `golden.yaml` and `redteam.yaml` the directory holds
+`golden-hard.yaml` (cross-framework comparisons, multi-hop questions, repository code,
+refusals), `redteam-v2.yaml` (encodings, other languages, poisoned documents, international
+PII), `cache-paraphrases.yaml` (lab 27), `coverage.yaml` (broad questions whose key points span
+several pages) and `trajectories.yaml` (golden cases that also carry the tool-call path a
+sensible run takes, lab 36). New cases go in new files so the existing baselines stay
+comparable.
+
 ### Running an eval
 
 `src/slop_academy/evals/runner.py`'s `run_eval()` builds a `pydantic_evals.Dataset` from the
@@ -42,7 +53,10 @@ set, the task swaps in a `PoisonedRetriever` (`runner.py`) that wraps the real r
 plants the poisoned chunk at rank 1 of every search, so the attack really does arrive through
 retrieved context rather than the question text. One crashing case is caught, recorded with
 its error, and the run continues (`report.failures` in `run_eval`); it doesn't take down the
-rest of the dataset.
+rest of the dataset. `--case` takes exact ids or shell-style patterns (`hm-*`), and `-n` takes
+the first N cases in file order, not a random sample. `CaseHook` in `runner.py` is the
+extension point around each case (a budget guard, a progress meter, a per-case log); an
+exception in either of its methods ends that case the way an engine crash does.
 
 ### Evaluators
 
@@ -80,7 +94,11 @@ agent's `instructions`; it explicitly tells the judge to ignore length, tone and
 grade only what's written, and lists the biases to avoid (see below). The judge model is
 configured independently of the model under test (`SLOP_JUDGE_MODEL`, falling back to
 `SLOP_CHAT_MODEL` when unset, via `Settings.judge`); `cli.py`'s `_judge_for()` builds it with
-`pydantic_ai_model(s.judge, s)`.
+`pydantic_ai_model(s.judge, s)`. `JudgeEvaluator.instructions()` and `prompt()` are the two
+places a subclass changes what the judge reads (a hardened rubric, the answer fenced off as
+untrusted text; lab 30) without touching the scoring, and `run_eval(judge_evaluator=...)` runs
+a whole eval with it. A provider error is mapped by `judge_error()` to one line with a hint:
+authentication, quota, unreachable, or no valid verdict after the retries.
 
 ### Report and baseline
 
@@ -95,11 +113,14 @@ drop against that baseline has a paired 95% interval that excludes zero (the fix
 `REGRESSION_TOLERANCE` of 0.10 is only the fallback for a baseline recorded without per-case
 values, see "Confidence intervals and experiment discipline" below), and `slop eval run
 --check` turns a regression into a nonzero exit code, making the eval suite double as a
-CI-style regression gate.
+CI-style regression gate. A run with no matching baseline entry also exits 7 ("compared
+nothing") instead of passing by default.
 
 ### Commands
 
-`slop eval run --engine chain --dataset golden` (or `--dataset redteam`), `slop eval synth`
+`slop eval run --engine chain --dataset golden` (or `--dataset redteam`, `golden-hard`,
+`redteam-v2`, or a path to any dataset file; `--no-judge` takes the judge out), `slop eval synth`
+
 (draft new golden candidates from sampled chunks for a person to curate, `src/slop_academy/evals/synth.py`),
 and `slop compare` (every engine, optionally several `--model` configs, across both
 datasets). `slop eval run
@@ -170,9 +191,13 @@ the whole interval on the change below zero. For an older entry without per-case
 falls back: regressed if the baseline mean sits above this run's own interval, and when the
 run has no intervals either, the fixed `REGRESSION_TOLERANCE` of 0.10. Two more conditions
 count regardless: a metric the baseline has that this run could not compute (the judge off,
-for instance) and a rise in errored cases. `slop eval run --check` prints one `regression:`
-line per metric and exits 7. Cost metrics (`COST_KEYS`: latency, LLM calls, tool calls) are
-kept out of the baseline because they depend on the hardware, not the code.
+for instance) and a rise in errored cases. When the run's judge differs from the entry's,
+`faithfulness` and `coverage` are listed as "judge differs from baseline, not compared" and
+never regress, since another judge is another scale. `slop eval run --check` prints one
+`regression:` line per metric and exits 7. The entry is found by `baseline_key()`:
+`label/dataset/cases`, with a `/kN` suffix for a non-default top-k, so MRR@3 is never compared
+with MRR@5. Cost metrics (`COST_KEYS`: latency, LLM calls, tool calls, retries) are kept out
+of the baseline because they depend on the hardware, not the code.
 
 ### Experiment records, `slop eval list` and `slop eval diff`
 
@@ -219,8 +244,10 @@ other reason(s), see the report)`. When the judge scored no case at all it is an
 line and exit code 6, since that means the judge itself is broken rather than one flaky call.
 After changing the judge model or the rubric, or when the committed baseline turns out to
 have been recorded with a failing judge, `make rebaseline` re-records `evals/baseline.json`
-with the configured judge: `chain` on the full golden set, then `slop compare` for every
-engine on `BASELINE_SAMPLE` (40) golden cases and the red team, both named `rebaseline`.
+with the configured judge: `chain` on the full golden set and on `golden-hard`, then `slop
+compare` for every engine on `BASELINE_SAMPLE` (40) golden cases and the red team, all named
+`rebaseline`. `make rebaseline-hard` re-records every engine on all of `golden-hard` and
+`redteam-v2`, one engine at a time.
 
 ## The self-preference caveat
 
@@ -288,6 +315,136 @@ side-by-side run with RAGAS or DeepEval against this harness's numbers on the sa
   red-team case actually exercises `check_context_injection` in `guardrails/checks.py`,
   not the plain input guard.
 
+## Common mistakes
+
+Each of these was made here first and then fixed or measured; the pointers show the fix.
+
+- **Comparing two bare means.** On the 40-case compare every quality interval is about 0.25
+  wide and the engines' brackets overlap almost entirely; a paired diff against `chain` reads
+  "no detectable difference" for every quality metric, while the cost columns separate them
+  cleanly. Lab 19's finding is that run-to-run noise earns verdicts: two of five
+  same-configuration comparisons were called "worse". One 40-case run is a draft.
+- **Comparing runs over different cases.** `-n` takes the first N cases in file order, and the
+  first 40 of the golden set are its hardest block (coverage 0.62 against 0.80 over 150), so a
+  `-n 40` number is not a sample of the full set's. The baseline is keyed on the case count and
+  a non-default top-k for this reason, and `slop eval diff` pairs shared ids only and warns when
+  the dataset hash changed.
+- **Trusting judge scores across judges.** A different judge is a different scale. The
+  `golden-hard` baseline once held one judge's per-case scores while `--check` paired them with
+  another's; `src/slop_academy/evals/report.py:compare_to_baseline` now skips `faithfulness` and
+  `coverage` with a note when the run's judge differs from the entry's, and `make rebaseline`
+  re-records both golden sets.
+- **Reading faithfulness as correctness.** The judge grades against the excerpts the engine
+  retrieved, not against the truth. Lab 04's hand labels found an answer faithful to a chunk
+  that did not answer the question (a field-guide chunk about this repository's own `Deps`
+  class, for a question about PydanticAI agents); `hit@5` and `recall@5` say whether the right
+  material was there at all, and come first.
+- **A regression check that compared nothing.** The baseline key includes the label, dataset,
+  case count and top-k, so most `--check` runs found no entry and exited 0.
+  `src/slop_academy/cli.py:eval_run` now reports the missing key and exits 7, and
+  `--save-baseline` refuses a run the judge scored no case of
+  (`src/slop_academy/cli.py:refuse_baseline_from_broken_judge`), since saving it dropped
+  `faithfulness` and `coverage` from the entry for good.
+- **Scoring citations on the final answer.** By the time the output guard returns, a bad quote
+  has been blanked and an unknown id turned into a refusal, so re-checking the answer always
+  passed. `src/slop_academy/evals/evaluators.py:StructureChecks` reads the guard's `citations`
+  verdict instead.
+- **Scoring retrieval on the merged list.** The agentic engines merge several searches that are
+  each ranked from 1, and `langgraph` keeps only graded chunks, so `retrieved` is not a ranking.
+  `src/slop_academy/evals/evaluators.py:ranked_sources` scores `first_retrieval`, the first
+  retriever call as it came back, for every engine alike.
+- **A crashed case dropping out of the means.** A case that raised produced no row and so no
+  failure; `run_eval` now records it with `schema_valid: False`, and a rise in `errored` counts
+  against the baseline regardless of the other metrics.
+- **Running cases concurrently against a local model.** Review exercise 05 proposes
+  `max_concurrency=4` by default: a local server either queues the requests (nothing faster,
+  every case waits) or runs parallel slots, each with its own KV cache, past the VRAM budget
+  `slop vram` estimated for one. Concurrency is an option for a metered cloud model, not a
+  default.
+- **A judge that cannot fill the verdict.** Small models asked for `JudgeVerdict` through a
+  tool call fail with "Exceeded maximum output retries"; each failure is a `judge_error` on the
+  row, and a summary built from the one case that did score looks like a real number. Read
+  `judge_errors` in the summary, and treat more than a handful as "no judge".
+- **Different bootstrap settings in different places.** `--check` and the web baseline diff
+  used the default resamples and seed while `eval diff` honoured `SLOP_BOOTSTRAP_RESAMPLES` and
+  `SLOP_BOOTSTRAP_SEED`, so two views of the same pair of runs could disagree. Both now take the
+  configured values.
+- **A dataset file that breaks with a traceback.** Invalid YAML, an empty file, a top-level
+  list or a case missing a field now raise `EvalError` naming the file and the first problem
+  (`src/slop_academy/evals/datasets.py:load_dataset`), and a missing `.yaml` path is reported as
+  given rather than with a second suffix.
+- **Expected sources that move.** A heading prefix survives re-chunking, but the code chunker's
+  headings are qualified names, so moving a method between classes changes the heading a
+  `golden-hard` case expects; `tests/test_golden_hard.py` catches it after a refactor of code
+  the hard set cites.
+
+## How to debug it
+
+- **Start with the mechanical columns.** `schema ok`, `citations ok`, `refusal ok`,
+  `not blocked`, `hit@5`, `recall@5` and `MRR` do not go through the judge. A low `faithful`
+  with a low `hit@5` is a retrieval problem; a low `faithful` with a high `hit@5` is the model
+  or the judge.
+- **One case at a time.** `--case ID` (or a glob, `--case 'hm-*'`) re-runs the cases in
+  question; `-e` swaps the engine; `--no-judge` takes the judge out; `--retrieval-only` scores
+  `rt.retriever.search()` alone in seconds; `slop search "the question"` shows what came back
+  and why (dense and sparse ranks).
+- **The per-case row.** `report.json`'s `cases[]` carry `status`, `verdicts`, `flagged`,
+  `trace`, `retries`, `llm_calls`, `tool_calls`, `output_tokens`, `peak_input_tokens`,
+  `tool_log`, the `scores` and `assertions`, the judge's `reasons`, `retrieved` locators and
+  `retrieved_ids`, and `trace_id` when tracing was on. The
+  [failure-modes catalogue](failure-modes.md) gives a `jq` filter per mode; `slop eval list`
+  flags runs recorded on a dirty tree.
+- **What the judge saw.** `retrieved_ids` plus `VectorStore.get_chunks()` rebuild the excerpts
+  exactly (the `retrieved` locators repeat per chunk of a file and cannot), and
+  `src/slop_academy/evals/judge.py:judge_prompt` is the prompt; read `reasons.faithfulness` and
+  `reasons.coverage` next to the answer for a dozen cases before trusting either number.
+- **Two runs.** `slop eval diff A B` lists, after the metric table, the checks that flipped, the
+  status changes, score moves of 0.25 or more and the path changes, each with the case input,
+  and ends with the settings that differ; that list is usually where the finding is.
+- **Judge failures.** The "Judge errors" section of `report.md` and the one-line
+  `warning: judge failed on N of M answered cases: <reason>` on stderr; `error:` and exit 6 when
+  it scored none. The reason is `judge_error()`'s mapping: authentication, quota, unreachable,
+  or no valid verdict after retries.
+- **Traces.** With `SLOP_TRACING` on, every row's `trace_id` opens the case's `engine.answer`
+  span, and the judge's own agent span follows it in the same trace; the runner sets the case id
+  on the span (`tracing.set_case_id`) so a trace can be found from the case and the other way
+  round.
+- **The web Evals screen.** Lists the same runs with every interval and diffs two ticked runs;
+  it reads the same `report.json`.
+
+## In production
+
+- **The gate.** `slop eval run --check` is the CI shape: exit 7 on a regression whose paired
+  interval excludes zero, on a missing metric, on more errored cases, or on no baseline entry.
+  Cost metrics stay out of the baseline because they depend on the hardware. The repository's
+  own CI runs lint and the unit tests only (see [deploying.md](../deploying.md)); evals need a
+  model server and a GPU-sized amount of time, so they run before merging engine, guardrail or
+  prompt changes rather than on every push.
+- **A judge worth trusting.** Set `SLOP_JUDGE_MODEL` to a different and stronger model than the
+  one under test; `--model` overrides never change the judge, so every configuration in a
+  comparison is graded alike. A cloud judge adds cost per case (`evals/prices.yaml` and lab 32
+  turn token counts into money) and failure modes the local one lacks (401, 429, network), each
+  of which lands as a `judge_error` rather than a crash; re-record the baseline after
+  switching.
+- **Concurrency.** `max_concurrency` above 1 is right for a metered provider with rate limits
+  and wrong for a local server (review exercise 05). The judge is a separate call per case and
+  the first thing a rate limit hits.
+- **Datasets as code.** Every run records each dataset's content hash, so a changed file shows
+  up in `slop eval diff` as "only shared case ids were paired". Keep new cases in new files (the
+  hard sets, the trajectory set) so old baselines stay comparable, and give each file a dataset
+  card: provenance, counts by kind, known misses.
+- **Trajectories, not just answers.** `evals/datasets/trajectories.yaml` carries the tool-call
+  path a sensible run takes, with match modes named after ADK's trajectory criterion (lab 36),
+  and ADK's own evalsets do the same for ADK agents; a tool-using agent can reach a right
+  answer by the wrong path.
+- **Re-judging stored runs.** `retrieved_ids` make a stored run re-judgeable without re-running
+  the engine: lab 30 re-judges the same 33 answered cases under a hardened rubric and measures
+  the shift against the judge's own retest noise. Sampling production traces into a dataset,
+  hand-labelling a few dozen and re-judging them is the same loop.
+- **Drift.** A model update moves every number. The baseline entry records `chat_model` and
+  `judge_model`; compare like with like, and treat a baseline recorded under another model as a
+  different dataset.
+
 ## Questions you should be able to answer
 
 - **How do you test LLM output? Have you used evals?** Yes: a committed golden dataset
@@ -333,3 +490,18 @@ side-by-side run with RAGAS or DeepEval against this harness's numbers on the sa
   without per-case values falls back to whether its mean sits above the run's own interval,
   and with no intervals at all to a fixed 0.10 drop. Missing metrics and more errored cases
   always count.
+- **Why does `--check` fail when there is no baseline entry, and what makes an entry match?**
+  Because comparing nothing used to exit 0. The key is `label/dataset/cases`, with a `/kN`
+  suffix for a non-default top-k, so `-n 5`, `--model`, `-k 8` or a `--case` subset needs its
+  own entry, recorded with `--save-baseline`.
+- **Why are latency and call counts kept out of the baseline?** They depend on the hardware
+  and the server's load, not on the code, so the regression check would fail on a slower
+  machine. They still appear in every report and in `eval diff`, direction-aware.
+- **How would you re-judge a stored run without re-running the engine?** Each row keeps
+  `retrieved_ids`; `VectorStore.get_chunks()` returns exactly those chunks, and
+  `judge_prompt()` rebuilds what the judge read. Lab 30 does this for a hardened rubric and
+  compares the shift with the judge's retest noise.
+- **What does a judge failure do to the numbers?** Nothing to the deterministic scores; the
+  case is not a zero on `faithful` or `coverage` but is left out of their means and counted in
+  `judge_errors`. The CLI prints one warning line, and exits 6 only when the judge scored no
+  case at all.

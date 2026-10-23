@@ -9,6 +9,7 @@ naming (`slop eval run -x NAME`).
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -102,19 +103,35 @@ def _value(summary: dict[str, Any], key: str) -> dict[str, float | None] | None:
     return {"mean": float(mean), "lo": lo, "hi": hi}
 
 
+_LAB = re.compile(r"(?i)^lab0*(\d+)(?:-|$)")
+
+
+def lab_number(name: str | None) -> int | None:
+    """The lab an experiment name files under: `lab07-rerank`, `lab7-x` and `lab07` are lab 7."""
+    m = _LAB.match(name or "")
+    return int(m.group(1)) if m else None
+
+
 def matches(name: str | None, prefix: str | None) -> bool:
-    """Case-insensitive name prefix: `lab01-` keeps lab01-chunk-800 and drops lab10-mcp."""
+    """Case-insensitive name prefix: `lab01-` keeps lab01-chunk-800 and drops lab10-mcp. A
+    `labNN-` prefix also keeps the other spellings of that lab (`lab1-x`, `lab01`), the ones
+    the Curriculum files under it."""
     if not prefix:
         return True
-    return bool(name) and name.lower().startswith(prefix.strip().lower())
+    if not name:
+        return False
+    p = prefix.strip().lower()
+    if name.lower().startswith(p):
+        return True
+    lab = re.fullmatch(r"lab0*(\d+)-", p)
+    return lab is not None and lab_number(name) == int(lab.group(1))
 
 
 def lab_prefixes(names: list[str]) -> list[str]:
-    """The distinct `labNN-` prefixes among experiment names, in lab order."""
-    import re
-
-    found = {m.group(1).lower() for n in names if (m := re.match(r"(?i)^(lab\d+-)", n or ""))}
-    return sorted(found, key=lambda p: (int(re.sub(r"\D", "", p)), p))
+    """One `labNN-` chip per lab among the experiment names, in lab order: `lab2-y`, `lab02-z`
+    and `lab02` all fall under `lab02-`."""
+    found = {n for name in names if (n := lab_number(name)) is not None}
+    return [f"lab{n:02d}-" for n in sorted(found)]
 
 
 def build_history(

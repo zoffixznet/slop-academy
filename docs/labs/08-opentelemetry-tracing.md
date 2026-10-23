@@ -8,23 +8,48 @@ and prove the gain with two named experiment runs and `slop eval diff`: a lower 
 or `mean_latency_s` whose paired interval excludes zero, with every quality metric reading
 "no detectable difference".
 
+## Before you start
+
+- [Tracing with OpenTelemetry](../field-guide/tracing.md): "Where this repo uses it" for the
+  app spans and their attributes, then "How to read a trace" (where the time goes, repeats,
+  tokens) and "Debugging a bad answer". In "Common mistakes", read "Counting a nested LLM call
+  twice" and "Trusting the engine's counters over the trace" before you believe any `llm_calls`
+  number.
+- [Engine walkthroughs](../field-guide/walkthroughs/README.md): the table of the same question
+  through all five engines (model calls, tool calls, tokens, time) says where each engine
+  spends its budget; then the walkthrough of the engine you pick, span by span.
+- [LLM evals](../field-guide/evals.md), "Confidence intervals and experiment discipline", and
+  the README's [Experiments and intervals](../../README.md#experiments-and-intervals): what a
+  paired diff can and cannot show on 10 cases.
+- [Reading the source](../field-guide/reading-the-source/opentelemetry.md): the span lifecycle,
+  processors and exporters, and how each OpenInference instrumentor wraps its framework; then
+  the reading guide of the engine's framework.
+- Failure modes: [12, latency outliers](../field-guide/failure-modes.md#12-latency-outliers)
+  is the row this lab works on (the slowest 10% of cases take 18% to 34% of a run's time);
+  [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called) is where the agentic
+  engines' second search comes from.
+- [Design rationale](../design-rationale.md#tracing): why one provider carries every
+  framework's spans, and [named experiments](../design-rationale.md#named-experiments): why a
+  run without `-x` cannot be diffed with confidence.
+
 ## Background
 
 Tracing is wired in (`src/slop_academy/tracing.py`, the
 [tracing field guide](../field-guide/tracing.md)): `SLOP_TRACING=phoenix` sends every engine's
 spans to a local Phoenix, each framework through its OpenInference instrumentor, and the app
 adds `engine.answer`, `retrieval`, `guard.input`, `guard.context` and `guard.output` spans with
-the attributes that matter for this lab: `chunk_ids` and `k` on every retrieval, `kept` and
-`dropped` on every context guard, `llm_calls`, `retries` and `steps` on the engine span. Every
-case row in an eval's `report.json` carries its `trace_id`, so a slow or expensive case in the
-report leads straight to its trace.
+the attributes that matter for this lab: `chunk_ids`, `k`, `queries` and `hits` on every
+retrieval, `kept` and `dropped` on every context guard, `llm_calls`, `tool_calls`, `retries`
+and `steps` on the engine span. Every case row in an eval's `report.json` carries its
+`trace_id`, so a slow or expensive case in the report leads straight to its trace.
 
-The eval harness measures cost as well as quality: `mean_latency_s` and `mean_llm_calls` carry
-95% bootstrap intervals like every other metric, and `slop eval diff` runs a paired bootstrap
-on the per-case differences between two runs, so a change in cost can be shown to be real with
-the same rigour as a change in recall. Each run named with `-x` gets an experiment record (git
-commit, dirty flag, effective settings, dataset hash) that the diff checks before pairing. See
-"Confidence intervals and experiment discipline" on the [evals page](../field-guide/evals.md).
+The eval harness measures cost as well as quality: `mean_latency_s`, `mean_llm_calls`,
+`mean_tool_calls` and `mean_retries` carry 95% bootstrap intervals like every other metric,
+and `slop eval diff` runs a paired bootstrap on the per-case differences between two runs, so
+a change in cost can be shown to be real with the same rigour as a change in recall. Each run
+named with `-x` gets an experiment record (git commit, dirty flag, effective settings, dataset
+hash) that the diff checks before pairing. See "Confidence intervals and experiment
+discipline" on the [evals page](../field-guide/evals.md).
 
 ## Where to work
 
@@ -42,9 +67,35 @@ commit, dirty flag, effective settings, dataset hash) that the diff checks befor
   and model calls, so a fix that changes how many calls an engine makes has to change those
   expectations too.
 
+## Extension points that exist
+
+- The span helpers in `src/slop_academy/tracing.py`: `span(name, **attributes)` and
+  `set_attributes(span, **attributes)`. The `engine.answer` span is added by the `_traced`
+  wrapper in `src/slop_academy/engines/base.py` around every engine's `answer()`, so a new
+  attribute (a token budget hit, a skipped guard) goes there or on the `RunState`, not in
+  each engine.
+- `RunState` in `src/slop_academy/engines/common.py`: `step()` appends to the `trace` that
+  becomes `steps` on the span and the "Path changes" table in a diff; `record_tool_call()`
+  fills `tool_log`; `set_retrieved()` runs the context guard on everything it is given.
+  `Usage.add_tokens()` and `Usage.note_prompt()` in `src/slop_academy/schemas.py` keep
+  `input_tokens`, `output_tokens` and `peak_input_tokens` (the largest single prompt).
+- Eval rows (`_summary_row()` in `src/slop_academy/evals/runner.py`): `latency_s`,
+  `llm_calls`, `tool_calls`, `retries`, `input_tokens`, `output_tokens`,
+  `peak_input_tokens`, `retrieved_ids`, `trace` and `trace_id`, all of them in `report.json`
+  and most in the `report.md` case table (`calls`, `latency s`). `slop eval diff` pairs the
+  cost metrics as lower-is-better and lists the cases whose `trace` changed.
+- Call budgets already in place: `Settings.output_retries` (the citation and schema retries
+  in every engine), `UsageLimits(request_limit=12, tool_calls_limit=6)` in
+  `src/slop_academy/engines/pydantic_ai.py`, the rewrite cap in `langgraph_rag.py`
+  (`rewrites` in `GraphState`), and ADK's own call cap on the agent.
+- `scripts/capture_trace.py` prints the span tree for one question without a collector, for
+  a quick look between Phoenix sessions.
+- `slop eval history -p lab08-` charts every run you name after this lab against the
+  committed baseline for the engine and dataset.
+
 ## Hints
 
-- Find the candidates in the data, not by reading code first. Open the `before-fix` run's
+- Find the candidates in the data, not by reading code first. Open the `lab08-before` run's
   `report.md`, sort the case table by `calls` and `latency s`, and open the traces of the
   worst three. In Phoenix, count spans per trace by name: two or more `retrieval` spans whose
   `chunk_ids` overlap, more `guard.context` spans than searches, prompt token counts that step
@@ -92,20 +143,28 @@ commit, dirty flag, effective settings, dataset hash) that the diff checks befor
 
 ```sh
 make phoenix-up
-SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x before-fix --note "lab 08 baseline"
+SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x lab08-before --note "lab 08 baseline"
 # open http://localhost:6006, read the traces, change the engine, then:
-SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x after-fix --note "<what you changed>"
+SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x lab08-after --note "<what you changed>"
 slop eval list
 slop eval diff <run-a> <run-b>
+slop eval history -p lab08-
 ```
 
 `slop eval list` prints the run directory names (`<timestamp>-<engine>-golden`) next to their
-experiment names; `<run-a>` is the `before-fix` run and `<run-b>` the `after-fix` run. Success
-is a diff whose `mean_llm_calls` or `mean_latency_s` row reads "B better by ..." with both ends
-of the bracket on the same side of zero, every quality row reading "no detectable difference",
-and the `after-fix` traces in Phoenix no longer showing the repeated span you targeted. Run
-the unit tests for the engine you changed; the scripted fakes count calls and will tell you
-if the change did something other than what you intended.
+experiment names; `<run-a>` is the `lab08-before` run and `<run-b>` the `lab08-after` run.
+Success is a diff whose `mean_llm_calls` or `mean_latency_s` row reads "B better by ..." with
+both ends of the bracket on the same side of zero, every quality row reading "no detectable
+difference", and the `lab08-after` traces in Phoenix no longer showing the repeated span you
+targeted. Run the unit tests for the engine you changed; the scripted fakes count calls and
+will tell you if the change did something other than what you intended.
+
+Pick the dataset for the inefficiency. The golden set is where the baseline lives; for a
+rewrite loop or a second search, `-d golden-hard` runs the multi-hop and cross-framework
+questions that trigger them most, and `--case 'hm-*'` restricts a run to the multi-hop cases
+once you know which pattern you are chasing. A `--check` against the baseline needs its own
+entry for any `-n`, `-d` or `--case` subset; the paired diff between your two named runs does
+not.
 
 ## Stretch goal
 
@@ -113,8 +172,19 @@ Put a budget on tokens per answer, derived from the traces. Use Phoenix (or the
 `input_tokens`/`output_tokens` fields on each eval row) to get the distribution of total tokens
 per `engine.answer` across the golden set, pick a budget from it (the 90th percentile is a
 reasonable first cut), and enforce it in one engine: a setting, a check where the engine
-accumulates usage (`RunState.usage.add_tokens()` in `common.py`), or the framework's own
-limit (`pydantic_ai.py` already caps requests and tool calls with `UsageLimits`). An answer
-that hits the budget should say so on the `engine.answer` span and in the eval row's status
-or flagged list, not fail silently. Then diff a budgeted run against an unbudgeted one and
-report which cases hit the budget and what it cost in `coverage`.
+accumulates usage (`Usage.add_tokens()` in `schemas.py`, called from each engine's
+`answer()`), or the framework's own limit (`pydantic_ai.py` already caps requests and tool
+calls with `UsageLimits`). An answer that hits the budget should say so on the `engine.answer`
+span and in the eval row's status or flagged list, not fail silently. Then diff a budgeted run
+against an unbudgeted one and report which cases hit the budget and what it cost in `coverage`.
+
+## Checkpoint questions
+
+1. Why does `slop eval diff` pair cases instead of comparing two means, and what would two
+   overlapping intervals on 10 cases have hidden about a change that cuts one call from every
+   case?
+2. Given one trace with two `retrieval` spans, how do you tell a second search that added
+   information from one that re-fetched the same chunks, and which attribute on the following
+   LLM span shows what the repeat cost?
+3. Which number on the `engine.answer` span can be wrong, which spans are the ground truth for
+   it, and why can ADK traces show more LLM spans than model calls?

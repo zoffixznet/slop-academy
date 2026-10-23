@@ -46,7 +46,11 @@ def fake_eval(monkeypatch, tmp_path):
 
     def run_eval(rt, engine, dataset, **kw):
         calls["run_eval"].append({"engine": engine, "dataset": dataset, **kw})
-        return {**calls["result"], "dataset": dataset}
+        result = {**calls["result"], "dataset": dataset}
+        if dataset.startswith("redteam"):  # never judged, as in the real runner
+            rows = [{k: v for k, v in r.items() if k != "judge_error"} for r in result["cases"]]
+            result.update(kind="redteam", cases=rows)
+        return result
 
     monkeypatch.setattr("slop_academy.runtime.build_runtime", build_runtime)
     monkeypatch.setattr("slop_academy.evals.runner.run_eval", run_eval)
@@ -76,6 +80,15 @@ def test_check_without_a_matching_baseline_entry_fails(fake_eval):
     assert CliRunner().invoke(app, ["eval", "run", "--check", "--no-judge"]).exit_code == 0
 
 
+def test_check_with_save_baseline_records_a_new_key_instead_of_failing(fake_eval):
+    flags = ["--check", "--save-baseline", "--no-judge"]
+    res = CliRunner().invoke(app, ["eval", "run", *flags])
+    assert res.exit_code == 0, res.output
+    assert "compared nothing" not in res.stderr
+    assert "chain/golden/2" in json.loads(report.BASELINE_PATH.read_text())
+    assert CliRunner().invoke(app, ["eval", "run", *flags]).exit_code == 0
+
+
 def test_save_baseline_refuses_a_run_the_judge_never_scored(fake_eval):
     fake_eval["result"] = _result(judge_error=True)
     res = CliRunner().invoke(app, ["eval", "run", "--save-baseline"])
@@ -85,6 +98,11 @@ def test_save_baseline_refuses_a_run_the_judge_never_scored(fake_eval):
 
     res = CliRunner().invoke(app, ["compare", "-e", "chain", "-d", "golden", "--save-baseline"])
     assert res.exit_code == 6 and not report.BASELINE_PATH.exists()
+
+    # The default datasets add red-team rows, which the judge never sees: still fatal.
+    res = CliRunner().invoke(app, ["compare", "-e", "chain", "--save-baseline"])
+    assert res.exit_code == 6 and not report.BASELINE_PATH.exists()
+    assert "judge failed on 2 of 2 answered cases" in res.stderr
 
     fake_eval["result"] = _result()
     res = CliRunner().invoke(app, ["eval", "run", "--save-baseline"])

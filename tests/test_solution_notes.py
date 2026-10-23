@@ -61,7 +61,8 @@ ADDED: dict[str, set[str]] = {
         "setting:test_pg_dsn",
         "make pgvector-up",
     },
-    # Built in lab 19; lab 04 names it as the tool its next step needs.
+    # The re-judge script labs 19 and 22 ask for; lab 19's solution (on its branch) builds it as
+    # this command, and lab 04 names it as the tool its next step needs.
     "labs/04-calibrate-the-judge": {"slop eval judge"},
     "labs/06-indirect-injection-defense": {"tests/test_guardrails_lab06.py"},
     "labs/07-adk-workflow-screener": {

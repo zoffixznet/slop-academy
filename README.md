@@ -40,8 +40,9 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
   difficulty that follows each topic's level. It grades your typed answer against a rubric
   grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
-  and `--resume` pick up where you left off. `slop progress` shows per-topic scores and levels.
-  Details in [docs/screener.md](docs/screener.md).
+  and `--resume` pick up where you left off. `--bank` draws from over 80 hand-written questions
+  in `evals/screener/question-bank.yaml` instead of having the model write them. `slop progress`
+  shows per-topic scores and levels. Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):
   - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
   - `langgraph`: a LangGraph StateGraph doing corrective RAG (grade documents, rewrite the query,
@@ -65,12 +66,13 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - **Tracing** (`src/slop_academy/tracing.py`): OpenTelemetry spans for every engine run, retrieval,
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
   (`make phoenix-up`).
-- **Field guide, labs and debugging exercises** (`docs/`): how each technology works and where
-  this repo uses it, hands-on exercises with an eval command to measure the result, eight bug
-  hunts that start from a user's report of a realistic defect, and six pull requests to review,
-  each with planted problems. The [failure-modes catalogue](docs/field-guide/failure-modes.md)
-  lists what actually went wrong in the recorded eval and red-team runs, how often, and which
-  lab works on each.
+- **Field guide, labs and exercises** (`docs/`): how each technology works and where this repo uses
+  it, hands-on exercises with an eval command to measure the result, eight bug hunts that start
+  from a user's report of a realistic defect, six pull requests to review, each with planted
+  problems, and six system-design exercises in the style of a design interview, each with a worked
+  solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
+  actually went wrong in the recorded eval and red-team runs, how often, and which lab works on
+  each.
 
 ## Quick start
 
@@ -159,7 +161,8 @@ and eval runs. Both call the same services, so answers, grades and reports are i
 
 More captures: [Progress](docs/assets/progress.png), [Curriculum](docs/assets/curriculum.png),
 [Evals](docs/assets/evals.png), [Experiments](docs/assets/experiments.png),
-[System](docs/assets/system.png). `make screenshots` regenerates them all.
+[System](docs/assets/system.png). `make screenshots` regenerates them all (it installs
+headless Chromium on first use).
 
 Model work from every tab goes through one queue with a single worker, so the models stay
 inside the VRAM budget however many tabs are open; the rail shows what holds the model. The
@@ -205,7 +208,7 @@ print(done.model_extra["slop"]["citations"])
 | `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped |
 | `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
 | `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
-| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics and levels: [docs/screener.md](docs/screener.md) |
+| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d golden\|redteam\|PATH] [-n N] [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
@@ -280,6 +283,7 @@ to the home.
 | `SLOP_WEB_TOKEN_BUDGET` / `SLOP_WEB_RATE_LIMIT` | `100000` / `20` | Per browser session (or API key): output tokens over the session, and jobs per minute. `0` switches a limit off |
 | `SLOP_WEB_TOKEN_RESERVE` | `1000` | Output tokens held against the budget per engine run from the moment a job is admitted until it settles with what it actually used |
 | `SLOP_WEB_API_STREAMING` | `false` | Let `POST /v1/chat/completions` with `stream: true` send the draft text token by token; off, the checked answer arrives in one chunk |
+| `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |
@@ -630,9 +634,13 @@ engine step by step, and lab 08 uses traces to find and fix an inefficiency.
 ## Labs
 
 The field guide (`docs/field-guide/`) explains each technology and where this repository uses
-it. The labs (`docs/labs/`) are the hands-on part: each names a goal, the background, the
-extension point in the code, hints rather than a solution, the eval command that measures the
-result, and a stretch goal. None of them is solved in the codebase.
+it, the mistakes made here and how to debug them, what changes in production, and the
+questions to be able to answer about each. The labs (`docs/labs/`) are the hands-on part: each
+names a goal, the background, the extension point in the code, hints rather than a solution,
+the eval command that measures the result, and a stretch goal. None of them is solved in the
+codebase. Labs 01 to 12 also open with a "Before you start" reading list (the field-guide page,
+walkthrough, reading guide, failure mode and design-rationale section behind the lab) and end
+with checkpoint questions to answer before opening the solution notes.
 
 For going one level deeper, `docs/field-guide/reading-the-source/` has a guided reading list
 into each framework's own code as installed in `.venv` (LangGraph, LangChain, PydanticAI,
@@ -740,6 +748,16 @@ off by default. Apply one on a throwaway branch
 (`git apply --index scripts/exercises/review/NN-<slug>.diff`), fill in the reviewer worksheet,
 then compare your review with the solution note.
 
+`docs/exercises/design/` has six system-design exercises in the style of a design interview, each
+grounded in this repository: a RAG service for a 50-person team, evals as a CI gate, a guardrail
+layer for a customer-facing agent, multi-tenant vector storage, an agent platform choice across the
+four frameworks, and cost-bounded serving on a fixed GPU. Each gives a prompt with explicit
+constraints (traffic, a latency budget, a VRAM or cost ceiling, a compliance need), what a good
+answer must cover, the trade-offs a strong candidate names, and how this repository's own design
+relates, with pointers into the code; a separate solution note has one worked design with the
+arithmetic, its alternatives, and the questions an interviewer pushes on. Write your design first,
+then compare.
+
 ## Repository operations
 
 `make` is for operating the repository; the product is the `slop` command. `make help` lists
@@ -755,6 +773,7 @@ every target:
 | `make test` | Unit and API tests: no network and no Ollama (a guard fails any socket connect) |
 | `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
+| `make browser` | Installs the headless Chromium that `make e2e` and `make screenshots` drive (both run it first; it is a quick no-op once the browser is there) |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
 | `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden set, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
