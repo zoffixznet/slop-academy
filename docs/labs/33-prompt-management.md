@@ -138,3 +138,7 @@ prompt version used by a stored baseline is edited.
 3. Which prompts in this repo are built from more than one piece, and why is "the version"
    of the `lc-agent` prompt not the same thing as the version of the `chain` prompt even when
    both say `v2`?
+
+---
+
+Solution notes: [solutions/33-prompt-management.md](solutions/33-prompt-management.md). Open them only after attempting the lab.
