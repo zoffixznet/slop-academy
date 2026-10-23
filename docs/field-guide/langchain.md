@@ -63,8 +63,8 @@ with the same id, which the `add_messages` reducer treats as a replacement), `af
 (a canary scan of the model's own last `AIMessage`, content and tool-call arguments together,
 with the same jump to `end` on a leak) and `wrap_model_call` (one call counted per model
 round trip, tokens read from `usage_metadata`) and its async twin `awrap_model_call`, without
-which `ainvoke`/`astream` on the agent raise `NotImplementedError`. It is stacked between LangChain's built-in
-`PIIMiddleware("email", strategy="redact", apply_to_input=True)` plus a second `PIIMiddleware`
+which `ainvoke`/`astream` on the agent raise `NotImplementedError`. It is stacked between
+LangChain's built-in `PIIMiddleware("email", strategy="redact", apply_to_input=True)` plus a second `PIIMiddleware`
 for credit cards in front (in list order only: `before_agent` runs before any `before_model`,
 so the two built-in middlewares see the already-redacted question and find nothing), and
 `ToolCallLimitMiddleware(tool_name="search_docs", run_limit=6)` plus
@@ -72,7 +72,8 @@ so the two built-in middlewares see the already-redacted question and find nothi
 compiles its graph with a recursion limit of 9,999, so without those two a small model stuck
 calling `search_docs` would run for thousands of rounds. Past the tool limit the tool answers
 with an error message; past the model limit the run raises
-`ModelCallLimitExceededError`, which the engine turns into a structured `error` result. Two
+`ModelCallLimitExceededError`, which the engine turns into a structured `error` result (or,
+when a citation retry ran out of calls, into the earlier attempt's schema-valid answer). Two
 overridable methods are the lab hooks: `extra_middleware(run)` (lab 35 adds
 `SummarizationMiddleware` or a tool-result trimmer there) and `response_format()` (lab 21
 swaps `ToolStrategy` for `ProviderStrategy`). See the guardrails field guide page for how
@@ -185,6 +186,8 @@ concrete comparison for the same task.
   earlier attempt had produced a schema-valid answer with a bad quote; it now keeps
   `last_valid` and hands it to the output guard, which blanks the quote
   (`tests/test_engine_chain.py:test_a_malformed_last_retry_keeps_the_earlier_schema_valid_answer`).
+  `lc-agent` had the same hole twice over (a retry whose prose the structuring call could not
+  parse, and a retry that ran into the model-call limit) and keeps `last_valid` the same way.
 - **A runaway generation read as a schema problem.** A golden question about `ToolStrategy`
   versus `ProviderStrategy` sent `chain` to the 2,048-token cap on each of three attempts
   (6,144 output tokens, 55 to 57 s) before the JSON closed, twice in separate runs. When a

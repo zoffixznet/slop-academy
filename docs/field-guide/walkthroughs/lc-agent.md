@@ -126,7 +126,14 @@ answer was written twice. The structuring call wrote more than the draft (323 to
   switch `LCAgentEngine.response_format` to `ProviderStrategy(Answer)` (native structured
   output; Ollama does not enforce it while tools are in the request). Lab 21 compares them.
 - **Middleware:** the list in `LCAgentEngine._build_agent`. Order matters: `before_*` hooks
-  run first to last, `after_*` hooks last to first.
+  run first to last, `after_*` hooks last to first. `LCAgentEngine.extra_middleware` is the
+  hook for adding your own (it sits after the guardrail middleware and before the limits), so
+  a subclass does not have to copy the list.
+- **Call limits:** `ToolCallLimitMiddleware` (six `search_docs` calls per invocation) and
+  `ModelCallLimitMiddleware` (twelve model calls, `exit_behavior="error"`) close the list.
+  Past the tool limit the tool answers with an error message; past the model limit the run
+  fails with `usage limit exceeded`, unless an earlier attempt already produced a
+  schema-valid answer, which is then finished instead. This run stayed well inside both.
 - **Input and output guards:** `GuardrailMiddleware.before_agent` and
   `GuardrailMiddleware.after_model`; both can end the run with `jump_to: "end"`, which is
   declared with `hook_config(can_jump_to=["end"])`.

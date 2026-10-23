@@ -79,10 +79,14 @@ Step by step:
    failure comes back as data (`parsing_error`) rather than an exception.
 7. Between the parse and `guard.output`, untraced, `src/slop_academy/citations.py:citation_problems`
    checks every citation: the chunk id must be one of the five retrieved, and the quote must
-   appear in that chunk after whitespace and markdown normalisation. All three quotes were
+   appear in that chunk after whitespace and markdown normalisation (an empty quote never
+   passes). All three quotes were
    verbatim, so there was no retry, and the answer went through `ChainEngine.revise` (a no-op
-   by default, the hook lab 38 fills with a self-critique pass) on its way to the guard. Had there been a problem, the trace would show a second
-   `RunnableSequence (generate)` and the step `generate_retry`.
+   by default, the hook lab 38 fills with a self-critique pass) on its way to the guard. Had
+   there been a problem, the trace would show a second `RunnableSequence (generate)` and the
+   step `generate_retry`; had every retry still been badly cited, the last schema-valid answer
+   would go to the output guard anyway, which strips quotes it cannot find and refuses when a
+   citation names a chunk that was not retrieved.
 8. **`guard.output`** is `src/slop_academy/guardrails/policy.py:Guardrails.check_output`,
    called from `src/slop_academy/engines/common.py:RunState.finish`: the canary check (did the
    system prompt leak?), the citation check again (this one strips bad quotes instead of

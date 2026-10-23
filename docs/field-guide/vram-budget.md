@@ -66,8 +66,9 @@ estimate (weights, KV cache, buffers) next to what's actually loaded, flags any 
 partially offloaded to system RAM (`ModelEstimate.offloaded`, shown as `(+N MB in RAM)` in
 the loaded column), lists other models Ollama has resident that are not in the plan, and
 exits with code 9 when either the configured plan or the currently loaded set is over budget
-(`VramReport.problems()`). `src/slop_academy/vram.py:preflight` runs the same check before
-any command that is about to load a model: `ask`, `explain`, `study`, `screener`, `ingest`,
+(`VramReport.problems()`). `src/slop_academy/vram.py:preflight` runs the plan half of that
+check (the configured models' estimate against the budget; what is loaded right now is only
+logged) before any command that is about to load a model: `ask`, `explain`, `study`, `screener`, `ingest`,
 `eval run`, `eval synth` and `compare` all call `src/slop_academy/cli.py:vram_preflight`
 first, and every job in the web app runs it before its model work (`preflight` in
 `src/slop_academy/web/app.py`, which turns the warning into a `warning` event on the job's
@@ -284,7 +285,8 @@ Each of these happened here, in the code or in a review exercise built from a re
   many layers it placed on the GPU when a model loads, which is the other way to catch a
   partial placement.
 - **`slop --verbose`** prints the preflight line on every model-loading command:
-  `event=vram.preflight estimate_mb=... loaded_mb=... budget_mb=... over=...`, and
+  `event=vram.preflight estimate_mb=... loaded_mb=... budget_mb=... over=...` (`over` compares
+  the estimate, not `loaded_mb`, with the budget), and
   `event=llm.settings_ignored path="pydantic-ai /v1" ...` when a context or keep-alive setting
   will not reach that path. `SLOP_VRAM_STRICT=true` turns the warning into the error, which is
   the setting to use in a script that must not start a run over budget.
@@ -299,8 +301,9 @@ Each of these happened here, in the code or in a review exercise built from a re
   settings are all in the experiment record), so a context or model change shows up next to
   the latency row.
 - **Offline**, `tests/test_vram_checker.py` drives `collect()` and the CLI with canned
-  `/api/show`, `/api/tags` and `/api/ps` payloads from `tests/fixtures/ollama/`, so a change
-  to the estimator or the report can be tested without a server;
+  `/api/tags`, `/api/show` and `/api/ps` answers (the `/api/show` payloads are real ones,
+  saved under `tests/fixtures/ollama/`), so a change to the estimator or the report can be
+  tested without a server;
   `tests/test_property_vram.py` pins that the estimate is monotone in context length and
   layer count and linear in the KV-cache bytes. The smoke suite (`make smoke`) asserts the
   loaded models are fully on the GPU and inside the budget against a real server.

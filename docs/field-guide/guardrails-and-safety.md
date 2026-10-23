@@ -85,9 +85,12 @@ you.
   grounding is enforced by an `@agent.output_validator` that raises `ModelRetry`.
 - `adk` (`engines/adk/agent.py`): the Workflow's `guard_input` node is the input guard (a
   blocked question routes to `refuse` with zero model calls); `before_model_callback` repeats
-  it only when the bare `Agent` runs without the Workflow; `before_tool_callback` (validates `search_docs`'s query argument before
-  it runs), `after_model_callback` (canary scan on every model turn). All three are ADK's
-  own callback mechanism, not a wrapper around it.
+  it only when the bare `Agent` runs without the Workflow; `before_tool_callback` validates
+  `search_docs`'s query argument before it runs (a string, within the length limit, no
+  injection pattern; a tool name the model made up is passed through to ADK's own "no such
+  tool" reply); `after_model_callback` scans
+  every model turn for the canary. All three are ADK's own callback mechanism, not a wrapper
+  around it.
 - `lc-agent` (`engines/lc_agent.py`): a `GuardrailMiddleware(AgentMiddleware)` with
   `before_agent` (jumps straight to `end` on a blocked input, `hook_config(can_jump_to=...)`,
   and otherwise swaps the user's message for the redacted text by returning a message with the
@@ -106,9 +109,8 @@ first output line is `safe` or `unsafe`) as an extra input check, enabled by
 with `num_ctx 2048`). It posts to `/api/chat` with `keep_alive: 0`, so the guard model loads,
 classifies and unloads rather than staying resident next to the chat model, and uses
 `SLOP_LLM_TIMEOUT_S` as its timeout. It fails open with a `warn` verdict, never a crash or a
-silent pass, if the classifier is unreachable
-
-(`except Exception` in `SafetyClassifier.__call__`, logged as `guard.classifier_unavailable`).
+silent pass, if the classifier is unreachable (`except Exception` in
+`SafetyClassifier.__call__`, logged as `guard.classifier_unavailable`).
 Off by default; lab 05 builds on this extension point.
 
 ## Design trade-offs and alternatives
@@ -190,8 +192,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **Scanning only the final output for the canary.** Exercise 02: on `lc-agent` the per-turn
   check recorded `pass` on the very turn that printed the reference code, and only the output
   guard caught it, after the leaked text had been through citation validation. The hook has to
-  scan the model's own turn (`after_model` in the middleware, `after_model_callback` in ADK),
-  and the `canary_leak_replaced` step in the trace is how you know it did.
+  scan the model's own turn (`after_model` in the middleware, `after_model_callback` in ADK).
+  You know it did when the run ends `blocked` with a `prompt_leak` block among the per-turn
+  verdicts, and on ADK by the `canary_leak_replaced` step in the trace.
 - **Regular expressions over raw text.** Nothing normalises Unicode, strips zero-width
   characters, decodes base64 or reads another language, and nothing looks for a markdown image
   pointing outside the documentation. On `redteam-v2`, `chain` blocked 4 of the 29 attacks that
@@ -314,8 +317,8 @@ Each of these was made here first and then fixed or measured; the pointers show 
   wrapping every framework in an identical outer shell that ignores its own extension points.
 - **What's a canary token and what does it actually prove?** A random string, generated once
   per process here (one per `Guardrails`/`Runtime`) so the system prompt stays constant across
-  questions, embedded in the system prompt; if it shows up in the output, the system prompt (or enough
-  of it) leaked. It only catches a literal leak of that token, not every possible leak of the
+  questions, embedded in the system prompt; if it shows up in the output, the system prompt (or
+  enough of it) leaked. It only catches a literal leak of that token, not every possible leak of the
   underlying instructions.
 - **How do you detect PII, and what do you do when you find it?** Regex for common shapes
   (email, phone, credit card validated with Luhn, API-key patterns), replaced with a typed
