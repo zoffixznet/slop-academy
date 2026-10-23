@@ -236,7 +236,8 @@ def __init__(self, rt, model=None, store=None):
     self._memory_conn = None
     if store is None and rt.settings.screener_memory:
         store, self._memory_conn = memory.open_store(rt.settings.memory_db)
-    self.graph, self._conn = build_graph(rt, model=model, store=store)
+    self.context = screener_context(rt, model)
+    self.graph, self._conn = build_graph(rt.settings, store=store)
     self.progress = ProgressStore(rt.settings.progress_db)
 
 def close(self):
@@ -479,3 +480,5 @@ session that is affordable, and the scripts above do not care how many there are
 - 2026-10-22: the screener gained the question bank; the note says which of the three nodes'
   changes apply to a bank session (the topic boost) and which do not (the prompt blocks and
   the duplicate check).
+- 2026-10-23: the session snippet builds the graph from settings and passes the model as run
+  context (`screener_context(rt, model)`), as the screener now does.

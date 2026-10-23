@@ -56,18 +56,19 @@ point under 5). The prompt text is written but never read back, so nothing stops
 three from asking session one's question again, and `generate_question` never hears what
 the candidate got wrong last time.
 
-The hook for long-term memory is already there: `build_graph(rt, model=None, store=None)`
-compiles with `store=store`, a LangGraph `BaseStore` shared by every thread, and a node
-receives it by declaring a `store: BaseStore` parameter. `ScreenerSession(rt, model, store)`
-passes it through, and `tests/test_extension_points.py` shows an `InMemoryStore` with a
-`("memory", user)` namespace going in. The store API (`put`, `get`, `search`, namespaces) is
-in `data/corpus/langchain/src/oss/langgraph/stores.mdx` ("Using in LangGraph" for the node
-signature) and `add-memory.mdx`; `langgraph.store.sqlite.SqliteStore` ships with the pinned
-`langgraph-checkpoint-sqlite`, so the memory can live next to `checkpoints.sqlite`. The ADK
-equivalent, for a lab 07 port, is a memory service on the `Runner`
-(`data/corpus/adk/docs/sessions/memory.md`: `InMemoryMemoryService`, the `preload_memory`
-and `load_memory` tools, `add_session_to_memory` from an `after_agent_callback`). Read the
-screener section of the [LangGraph page](../field-guide/langgraph.md) first.
+The hook for long-term memory is already there: `build_graph(settings, store=None)` compiles
+with `store=store`, a LangGraph `BaseStore` shared by every thread, and a node reaches it as
+`runtime.store` (or by declaring a `store: BaseStore` parameter).
+`ScreenerSession(rt, model, store)` passes it through, and `tests/test_extension_points.py`
+shows an `InMemoryStore` with a `("memory", user)` namespace going in. The store API (`put`,
+`get`, `search`, namespaces) is in `data/corpus/langchain/src/oss/langgraph/stores.mdx`
+("Using in LangGraph" for the node signature) and `add-memory.mdx`;
+`langgraph.store.sqlite.SqliteStore` ships with the pinned `langgraph-checkpoint-sqlite`, so
+the memory can live next to `checkpoints.sqlite`. The ADK equivalent, for a lab 07 port, is
+a memory service on the `Runner` (`data/corpus/adk/docs/sessions/memory.md`:
+`InMemoryMemoryService`, the `preload_memory` and `load_memory` tools,
+`add_session_to_memory` from an `after_agent_callback`). Read the screener section of the
+[LangGraph page](../field-guide/langgraph.md) first.
 
 ## Where to work
 

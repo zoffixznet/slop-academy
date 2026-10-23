@@ -71,9 +71,12 @@ doesn't need to survive a checkpoint stays out of it: `RunState` (guard verdicts
 counters, trace) and the retriever and the LCEL model chains (reached through the closure
 over `self`, the engine instance) are both kept outside `GraphState`. The module docstring
 explains why: none of it needs to be serialised for a single-shot, checkpointer-less run.
-The graph is built with `StateGraph(GraphState, context_schema=RunContext)`, `answer()` calls
-`graph.invoke(GraphState(), config={"recursion_limit": ...}, context=RunContext(run))`, and
-each node takes a `runtime: Runtime[RunContext]` parameter, which LangGraph injects:
+The graph is built with
+`StateGraph(GraphState, context_schema=RunContext, output_schema=RunOutput)`: `invoke`
+returns only the finished answer, and `pool` and `top_dense` are declared with merge
+functions (`_merge_chunks`, `_higher`), so each node returns only what it adds. `answer()`
+calls `graph.invoke(GraphState(), config={"recursion_limit": ...}, context=RunContext(run))`,
+and each node takes a `runtime: Runtime[RunContext]` parameter, which LangGraph injects:
 
 ```python
 @dataclass
@@ -126,16 +129,18 @@ Persistence is a `SqliteSaver` (`langgraph.checkpoint.sqlite`) over a plain
 `thread_id = session_id` (`session_config()`):
 
 ```python
-def build_graph(
-    rt: Runtime, model: Any = None, store: Any = None
-) -> tuple[CompiledStateGraph, sqlite3.Connection]:
+def build_graph(settings: Any, store: Any = None) -> tuple[CompiledStateGraph, sqlite3.Connection]:
     conn = sqlite3.connect(str(settings.checkpoints_db), check_same_thread=False)
     saver = SqliteSaver(conn)
     saver.setup()
-    ...
-    compiled = _build_graph_def(rt, chat).compile(checkpointer=saver, store=store)
+    compiled = _build_graph_def().compile(checkpointer=saver, store=store)
     return compiled, conn
 ```
+
+The graph is compiled from settings alone. The runtime and the chat model are run context, not
+graph construction: `screener_context(rt, model)` builds a `ScreenerContext` that every run and
+resume passes as `invoke(..., context=...)`, and the nodes read it as `runtime.context`, so
+nothing but plain data lands in a checkpoint.
 
 The `store` argument is the other half of LangGraph persistence: a checkpointer remembers one
 thread, a `BaseStore` is shared by every thread, and a node that declares a `store: BaseStore`
@@ -302,12 +307,14 @@ question at a time.
   route names; `tests/test_engine_langgraph.py:test_mermaid_contains_every_node` keeps the
   diagram on this page honest.
 - **A stuck or confused session.** `slop screener --list` shows every session and its
-  progress; `slop screener --resume <id>` picks one up. Below that, `graph.get_state(config)`
-  returns `.values`, `.next` and `.interrupts`, which is exactly what `pending()` branches on,
-  and `session_view()` (`src/slop_academy/screener/session.py:session_view`) reads all of it
-  without loading a model by compiling the graph around a `_NoModel` placeholder. The
-  checkpoint file is plain SQLite: `sqlite3 checkpoints.sqlite "select thread_id, count(*)
-  from checkpoints group by thread_id"` under the data dir shows one thread per session.
+  progress; `slop screener --resume <id>` picks one up. Below that,
+  `graph.get_state(config)` returns `.values`, `.next` and `.interrupts`, which is exactly
+  what `pending()` branches on, and `session_view()`
+  (`src/slop_academy/screener/session.py:session_view`) reads all of it without loading a
+  model: the graph compiles from settings alone, and reading a checkpoint needs no run
+  context. The checkpoint file is plain SQLite:
+  `sqlite3 checkpoints.sqlite "select thread_id, count(*) from checkpoints group by thread_id"`
+  under the data dir shows one thread per session.
 - **What was graded, and against what.** `graded_turns()` walks
   `graph.get_state_history(config)` oldest first and recovers each turn's question, retrieved
   chunks, typed answer and grade as they were at grading time; lab 29 regrades them to measure

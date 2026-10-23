@@ -90,10 +90,11 @@ are however long the candidate takes to type.)
    (`src/slop_academy/screener/graph.py:_invalid_rubric_points`). All five rubric points cited
    real ids, so one call. The model asked: "if a node calls `interrupt()` and later resumes, how
    does the node behave upon re-execution, and what must be true about its side effects?"
-4. **`ask`** calls `interrupt(payload)`. The graph saves a checkpoint and `invoke` returns with
-   `__interrupt__`; `ScreenerSession._from_result` turns the payload into the prompt the
-   candidate sees. Nothing is running now: the process could exit and `slop screener --resume`
-   would pick up from the checkpoint.
+4. **`ask`** calls `interrupt(payload)`. The graph saves a checkpoint and `invoke` returns;
+   `ScreenerSession` invokes with `version="v2"`, reads the payload from
+   `GraphOutput.interrupts`, and `_from_result` turns it into the prompt the candidate sees.
+   Nothing is running now: the process could exit and `slop screener --resume` would pick up
+   from the checkpoint.
 
 ### Trace 2: grading the answer
 

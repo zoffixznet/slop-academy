@@ -78,21 +78,23 @@ When the run exhausts its retries without ever producing a valid answer, `deps.l
 citation) is a fallback so the engine still has something to hand the output guard rather
 than nothing.
 
-`src/slop_academy/llm.py`'s `pydantic_ai_model()` builds the Ollama model (PydanticAI 2.31.1,
-installed as `pydantic-ai-slim`): `OllamaModel(tag, provider=OllamaProvider(base_url=.../v1),
-profile=..., settings=...)`, with `openai_reasoning_effort="none"` to disable Qwen3's thinking
-mode over the OpenAI-compatible endpoint (see Gotchas). Three details of that factory each
-came from a bug. The provider's OpenAI client gets `max_retries = 0`, because the SDK's default
-of two transport retries made one hung call take three times `SLOP_LLM_TIMEOUT_S`. The
-`profile` is looked up for the derived tag's base model (`profile_model_name()`,
-`DERIVED_TAG_BASES`), because the provider picks a model profile from the name's prefix and
+`src/slop_academy/llm.py`'s `pydantic_ai_model()` builds the Ollama model (PydanticAI
+2.31.1, installed as `pydantic-ai-slim`):
+`OllamaModel(tag, provider=OllamaProvider(base_url=.../v1), profile=..., settings=...)`,
+with `openai_reasoning_effort="none"` to disable Qwen3's thinking mode over the
+OpenAI-compatible endpoint (see Gotchas). Three details of that factory each came from a
+bug. The provider's OpenAI client gets `max_retries = 0`, because the SDK's default of two
+transport retries made one hung call take three times `SLOP_LLM_TIMEOUT_S`. The `profile` is
+looked up for the derived tag's base model (`profile_model_name()`, `DERIVED_TAG_BASES`),
+because the provider picks a model profile from the name's prefix and
 `slop-qwen3-4b-instruct` matched none. And `SLOP_NUM_CTX` or a non-default keep-alive is
 logged as `llm.settings_ignored`, because the `/v1` endpoint takes neither; the Modelfile's
-context and the server's `OLLAMA_KEEP_ALIVE` apply on this path. A cloud model goes through
-`infer_model(f"{provider}:{name}")` instead, with the same temperature and timeout written
-into the model's default settings. The eval judge (`src/slop_academy/evals/judge.py`) is also a
-plain PydanticAI `Agent` with `output_type=JudgeVerdict` and `retries=2`, reusing the exact
-same framework for a different job: scoring, not answering.
+context and the server's `OLLAMA_KEEP_ALIVE` apply on this path. A cloud model is built from
+the model class `infer_model()` would pick for it (`_cloud_model_class()` in
+`src/slop_academy/llm.py`), with the same temperature and timeout passed as the
+constructor's default `settings`. The eval judge (`src/slop_academy/evals/judge.py`) is also
+a plain PydanticAI `Agent` with `output_type=JudgeVerdict` and `retries=2`, reusing the
+exact same framework for a different job: scoring, not answering.
 
 ## Design trade-offs and alternatives
 
@@ -298,8 +300,8 @@ Each of these was made here first and then fixed or measured; the pointers show 
   `keep_alive`: the OpenAI-compatible `/v1` endpoint has no such fields, so the Modelfile's
   context and the server's `OLLAMA_KEEP_ALIVE` apply, and the factory logs what it dropped.
   `thinking=False` is dropped by the Ollama profile; `openai_reasoning_effort="none"` works.
-- **What changes when you point the engine at a cloud model?** `infer_model` builds the
-  provider's model with the same temperature and timeout; the provider SDK's transport retries
-  are back; a JSON schema alongside tools may be enforced, which makes `NativeOutput` on the
-  main agent worth measuring; and the judge, configured separately, should be a different model
-  from the one under test.
+- **What changes when you point the engine at a cloud model?** The provider's model class is
+  built with the same temperature and timeout as its default settings; the provider SDK's
+  transport retries are back; a JSON schema alongside tools may be enforced, which makes
+  `NativeOutput` on the main agent worth measuring; and the judge, configured separately,
+  should be a different model from the one under test.

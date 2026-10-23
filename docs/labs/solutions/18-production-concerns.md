@@ -257,22 +257,23 @@ def answer(self, question):
     steps = self._steps(question)
     with translate_errors(self.settings):
         try:
-            runnable, inputs = next(steps)
+            runnable, inputs, config = next(steps)
             while True:
-                runnable, inputs = steps.send(runnable.invoke(inputs))
+                runnable, inputs, config = steps.send(runnable.invoke(inputs, config))
         except StopIteration as done:
             return done.value
 
 async def aanswer(self, question):
-    ...  # identical, with `await runnable.ainvoke(inputs)`
+    ...  # identical, with `await runnable.ainvoke(inputs, config)`
 
 def _steps(self, question):
     run = RunState(self.name, question, self.rt.guardrails)
     ...
-    prepared = yield self.prepare, {"question": run.clean_question, "run": run}
+    # the run rides in the config, so tracers record the question, not the whole RunState
+    prepared = yield self.prepare, {"question": run.clean_question}, {"configurable": {"run": run}}
     ...
     for attempt in range(self.settings.output_retries + 1):
-        out = yield self.generate, {**inputs, "feedback": feedback}
+        out = yield self.generate, {**inputs, "feedback": feedback}, None
         ...  # the old loop body, unchanged
 ```
 
@@ -484,3 +485,5 @@ there is no caller yet for which the async path changes a measurement.
   to the lab.
 - 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare
   `evals/` is the datasets directory at the top of the repository.
+- 2026-10-23: the chain snippet passes the run through the runnable config, so tracers record
+  the question rather than the whole `RunState`.

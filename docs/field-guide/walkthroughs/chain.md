@@ -25,8 +25,8 @@ tree; `--json out.json` keeps every attribute, including the full prompts. With
 engine.answer                                   0ms  3001ms  status=answered llm_calls=1 retries=0
   guard.input                                   0ms     0ms  length, shape, prompt_injection, pii, topic_scope: pass
   RunnableSequence (prepare)                    2ms   138ms
-    RunnableAssign<retrieved> > RunnableLambda  3ms   129ms
-    RunnableAssign<context>   > RunnableLambda 135ms    0ms
+    RunnableAssign<retrieved> > retrieve        3ms   129ms
+    RunnableAssign<context>   > format_context 135ms    0ms
   retrieval                                     4ms   127ms  k=5 hits=5
   guard.context                               130ms     1ms  indirect_injection: pass
   RunnableSequence (generate)                 140ms  2860ms
@@ -56,9 +56,9 @@ Step by step:
    model load, since it runs with `keep_alive: 0`.
 3. **`RunnableSequence (prepare)`** is `self.prepare` from `ChainEngine.__init__`: two
    `RunnablePassthrough.assign` steps. The first calls the retriever and
-   `RunState.set_retrieved`; the second formats the context. The LangChain instrumentor sees
-   them as generic `RunnableLambda` spans, which is why the app opens its own `retrieval` and
-   `guard.context` spans: they say what happened, not just that a lambda ran.
+   `RunState.set_retrieved`; the second formats the context. The two lambdas are named
+   (`retrieve`, `format_context`) so the spans say which step ran; the app still opens its own
+   `retrieval` and `guard.context` spans for what happened inside.
 4. **`retrieval`** is `src/slop_academy/store/retriever.py:Retriever.search`: one dense
    embedding of the question (the Ollama embedding model), a dense and a BM25 sparse search
    for `fetch_k` candidates each, and reciprocal rank fusion

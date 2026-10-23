@@ -16,13 +16,13 @@ uv run python scripts/capture_trace.py pydantic-ai \
 ```text
 engine.answer                            0ms  4683ms  status=answered llm_calls=3 tool_calls=1 retries=0
   guard.input                            0ms     0ms  all pass
-  invoke_agent agent                    23ms  2557ms  (the main agent, with search_docs)
+  invoke_agent search_agent             23ms  2557ms  (the main agent, with search_docs)
     chat slop-qwen3-4b-instruct         24ms   521ms  prompt=650 completion=34 tokens -> tool call
     execute_tool search_docs           546ms   102ms
       retrieval                        546ms   100ms  k=5 hits=5
       guard.context                    646ms     1ms  indirect_injection: pass
     chat slop-qwen3-4b-instruct        649ms  1929ms  prompt=1876 completion=210 tokens -> text
-  invoke_agent agent                  2582ms  2101ms  (the structuring agent, no tools)
+  invoke_agent structurer             2582ms  2101ms  (the structuring agent, no tools)
     chat slop-qwen3-4b-instruct       2582ms  2099ms  prompt=1648 completion=209 tokens
   guard.output                        4683ms     0ms  all pass
 ```

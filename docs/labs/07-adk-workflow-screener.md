@@ -68,12 +68,13 @@ gets genuinely exercised.
 
 Named here so you know what to reuse; none of them is wired to ADK yet.
 
-- `build_graph(rt, model=None, store=None)` in `src/slop_academy/screener/graph.py` is the
-  LangGraph builder. The node bodies are closures inside `_build_graph_def()`, but everything
-  they call is module-level and orchestration-free: the prompts, `_structured_call()` with its
-  retry loop, `_tidy_grade()`, `_feedback_entry()`, `_format_context()`, `topic_seed()` (the
-  seed that makes topic draws reproducible per session and question index) and
-  `session_config()`. A port can import all of it.
+- `build_graph(settings, store=None)` in `src/slop_academy/screener/graph.py` is the
+  LangGraph builder, and `screener_context(rt, model)` the run context every call passes.
+  The node bodies are closures inside `_build_graph_def()` that read that context as
+  `runtime.context`, but everything they call is module-level and orchestration-free: the
+  prompts, `_structured_call()` with its retry loop, `_tidy_grade()`, `_feedback_entry()`,
+  `_format_context()`, `topic_seed()` (the seed that makes topic draws reproducible per
+  session and question index) and `session_config()`. A port can import all of it.
 - `src/slop_academy/screener/session.py`: `ScreenerSession` (`start`, `resume`, `pending`,
   `answer`, `list_sessions`) is the only surface the CLI and the web screener use, and its
   `PendingPrompt` and `SessionSummary` dataclasses are built from the interrupt payload by

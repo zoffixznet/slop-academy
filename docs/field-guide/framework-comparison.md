@@ -68,16 +68,17 @@ comparable.
 ### Human-in-the-loop
 
 Only LangGraph's version is wired in: the screener's `ask` node calls `interrupt(payload)`,
-the run stops with the payload in `__interrupt__`, and `Command(resume=text)` on the same
-thread continues it. On resume the interrupted node runs again from its top, which is why the
-`ask` node does nothing expensive before `interrupt()`
+the run stops with the payload in the result's interrupts (`GraphOutput.interrupts` with
+`version="v2"`, `__interrupt__` in a plain `invoke`), and `Command(resume=text)` on the same
+thread continues it. On resume the interrupted node runs again from its top, which is why
+the `ask` node does nothing expensive before `interrupt()`
 (`tests/test_screener.py:test_interrupt_then_resume_in_a_fresh_graph_object_continues_the_session`).
 LangChain's middleware is that same mechanism packaged for tool calls. PydanticAI ends the
 run with a `DeferredToolRequests` output and expects a new run with `deferred_tool_results`:
 no checkpointer, you persist the messages. ADK pauses on a confirmation request from a tool
 and resumes from the session. [Lab 15](../labs/15-human-in-the-loop-tool-approval.md) builds
-tool approval in all four; [lab 7](../labs/07-adk-workflow-screener.md) rebuilds the screener
-in ADK.
+tool approval in all four; [lab 7](../labs/07-adk-workflow-screener.md) rebuilds the
+screener in ADK.
 
 ### Streaming
 

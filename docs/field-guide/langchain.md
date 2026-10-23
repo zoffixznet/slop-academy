@@ -30,9 +30,9 @@ streamed like any other runnable"):
 
 ```python
 self.prepare: Runnable = RunnablePassthrough.assign(
-    retrieved=RunnableLambda(lambda x: x["run"].set_retrieved(self.rt.retriever.search(x["question"])))
+    retrieved=RunnableLambda(self._retrieve, name="retrieve")
 ) | RunnablePassthrough.assign(
-    context=RunnableLambda(lambda x: format_context(x["retrieved"]))
+    context=RunnableLambda(lambda x: format_context(x["retrieved"]), name="format_context")
 )
 ```
 
@@ -41,6 +41,10 @@ and the generation step is a `ChatPromptTemplate` piped into
 "retrieve then generate, no agent loop" version of the study agent; every other engine adds
 a loop (an agentic tool call, a graph with conditional edges) around the same underlying
 idea.
+
+The input is data only (`{"question": ...}`); the run's `RunState` is passed as
+`config={"configurable": {"run": run}}`, so tracers record the question instead of the whole
+run (plain runnables have no equivalent of LangGraph's `context=`).
 
 ### `create_agent`, in `lc-agent`
 
@@ -58,7 +62,8 @@ otherwise it replaces the user's message with the redacted text by returning a `
 with the same id, which the `add_messages` reducer treats as a replacement), `after_model`
 (a canary scan of the model's own last `AIMessage`, content and tool-call arguments together,
 with the same jump to `end` on a leak) and `wrap_model_call` (one call counted per model
-round trip, tokens read from `usage_metadata`). It is stacked between LangChain's built-in
+round trip, tokens read from `usage_metadata`) and its async twin `awrap_model_call`, without
+which `ainvoke`/`astream` on the agent raise `NotImplementedError`. It is stacked between LangChain's built-in
 `PIIMiddleware("email", strategy="redact", apply_to_input=True)` plus a second `PIIMiddleware`
 for credit cards in front, and `ToolCallLimitMiddleware(tool_name="search_docs", run_limit=6)`
 plus `ModelCallLimitMiddleware(run_limit=12, exit_behavior="error")` behind: `create_agent`

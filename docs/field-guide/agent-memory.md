@@ -47,11 +47,11 @@ one 1 plus 0.6 per point under 5). It is an aggregate, not a memory: the prompt 
 written and never read back, so nothing stops session three from asking session one's
 question again, and the question writer never hears what the candidate missed last time.
 
-**The hook for long-term memory.** `build_graph(rt, model=None, store=None)` compiles with
-`store=store`, a LangGraph `BaseStore` (`langgraph/store/base/__init__.py:BaseStore`) shared by
-every thread; a node receives it by declaring a `store: BaseStore` parameter and gets `None`
-when the graph was compiled without one. `ScreenerSession(rt, model, store)` passes it
-through, and
+**The hook for long-term memory.** `build_graph(settings, store=None)` compiles with
+`store=store`, a LangGraph `BaseStore` (`langgraph/store/base/__init__.py:BaseStore`) shared
+by every thread; a node reaches it as `runtime.store` (or by declaring a `store: BaseStore`
+parameter) and gets `None` when the graph was compiled without one.
+`ScreenerSession(rt, model, store)` passes it through, and
 `tests/test_extension_points.py:test_screener_graph_accepts_a_long_term_store` shows an
 `InMemoryStore` (`langgraph/store/memory/__init__.py:InMemoryStore`) with a
 `("memory", user)` namespace going in and outliving the session. No shipped node reads it.
