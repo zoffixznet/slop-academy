@@ -101,7 +101,7 @@ test: ## Run unit and API tests in parallel (no network, no Ollama; TEST_WORKERS
 test-fast: ## The unit tests minus the slow ones (git worktrees, subprocesses, property tests), in parallel
 	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e'
 
-coverage: ## Unit-test line coverage per module: terminal table plus HTML under build/coverage/html
+coverage: ## Unit-test line and branch coverage per module: terminal table plus HTML under build/coverage/html
 	@mkdir -p build/coverage
 	$(UV) run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=html
 	@echo "HTML report: build/coverage/html/index.html"

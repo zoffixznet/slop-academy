@@ -34,7 +34,7 @@ separate data dir: `SLOP_DATA_DIR=./data-scratch` (any `data-*` directory is git
 | `make test-fast` | The same suite minus the tests marked `slow` (worktrees, subprocesses, property tests) | nothing |
 | `make lint` | `ruff check` and `ruff format --check` over `src`, `tests` and `scripts` | nothing |
 | `make fmt` | Formats and applies the safe ruff fixes | nothing |
-| `make coverage` | The unit suite with line coverage per module | nothing |
+| `make coverage` | The unit suite with line and branch coverage per module | nothing |
 | `make mutate` | Mutation testing of the framework-neutral core, one module at a time ([mutation-testing.md](mutation-testing.md)) | nothing, but it takes a while |
 | `make docs-check` | The docs scan and the docs tests only, in about half a minute | nothing |
 | `make release-check` | Lint, the docs scan with commit messages, the docs tests, then the rest of the unit suite | nothing |
