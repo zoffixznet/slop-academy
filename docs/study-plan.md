@@ -95,6 +95,8 @@ Exercises:
       debugging, the curriculum's status store; works offline.
 - [ ] [Exercise 12: two models, one zig-zag line](exercises/12-experiment-history-groups.md):
       debugging, experiment history. Do it once you have named runs of your own.
+- [ ] [Review 08: Keep a note with each lab's status](exercises/review/08-lab-notes.md):
+      code review, the curriculum's progress database and its upgrade.
 
 Screener and check:
 
@@ -278,6 +280,8 @@ Exercises:
 - [ ] [Review 03: Stop blocking questions that quote an attack](exercises/review/03-quoted-attack-strings.md):
       code review of a guard change, the over-blocking problem from the other side.
 - [ ] [Design 03: A guardrail layer for a customer-facing agent](exercises/design/03-guardrails-for-a-customer-agent.md).
+- [ ] [Review 12: Post the image size on pull requests](exercises/review/12-image-size-check.md):
+      code review, a CI workflow and the supply chain.
 
 Screener and check:
 
@@ -326,6 +330,8 @@ Exercises:
       debugging, the question bank's cache in the web app.
 - [ ] [Exercise 15: the regression check failed a better run](exercises/15-regression-check.md):
       debugging, `slop eval run --check`. Do it after the evals reading.
+- [ ] [Review 07: Add your own questions to the screener bank](exercises/review/07-own-question-files.md):
+      code review, the question-bank loader and its cache.
 
 Screener and check:
 
@@ -368,6 +374,10 @@ Exercises:
       in mind.
 - [ ] [Exercise 14: Phoenix cannot find the spans where nothing happened](exercises/14-span-attributes.md):
       debugging, span attributes. Do it after lab 08.
+- [ ] [Review 09: Delete eval runs from the Experiments screen](exercises/review/09-delete-eval-runs.md):
+      code review, a state-changing web route and its paths.
+- [ ] [Review 11: Show the question and the answer on the engine span](exercises/review/11-question-on-spans.md):
+      code review, what a trace may carry.
 
 Screener and check:
 
@@ -411,6 +421,8 @@ Exercises:
       code review, alongside lab 17.
 - [ ] [Design 06: Cost-bounded serving on a fixed GPU](exercises/design/06-serving-on-a-fixed-gpu.md):
       everything from weeks 7 and 8 as one design.
+- [ ] [Review 10: Give `slop explain` room for whole modules](exercises/review/10-explain-wider-window.md):
+      code review, a context window against the VRAM budget.
 
 Screener and check:
 

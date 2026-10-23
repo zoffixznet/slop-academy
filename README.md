@@ -68,7 +68,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   (`make phoenix-up`).
 - **Field guide, labs and exercises** (`docs/`): how each technology works and where this repo uses
   it, hands-on exercises with an eval command to measure the result, sixteen bug hunts that start
-  from a user's report of a realistic defect, six pull requests to review, each with planted
+  from a user's report of a realistic defect, twelve pull requests to review, each with planted
   problems, and six system-design exercises in the style of a design interview, each with a worked
   solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
   actually went wrong in the recorded eval and red-team runs, how often, and which lab works on
@@ -758,14 +758,17 @@ note for each gives the diagnosis path and the fix. `tests/test_exercises.py` ke
 applying cleanly and breaking only its own check. Apply a patch on a throwaway branch
 (`git apply scripts/exercises/NN-<slug>.patch`) and work from the report, not the diff.
 
-`docs/exercises/review/` has six code-review exercises. Each is a pull request against the current
-code: the contributor's description, a diff under `scripts/exercises/review/` whose own tests
-pass, and two or three planted problems. Between them: a secret in the doctor output and the log,
-an embedding cache keyed without the model, a guard bypass through quoting, provider errors mapped
-to the wrong advice, concurrent eval cases that break the VRAM budget, and a host check switched
-off by default. Apply one on a throwaway branch
-(`git apply --index scripts/exercises/review/NN-<slug>.diff`), fill in the reviewer worksheet,
-then compare your review with the solution note.
+`docs/exercises/review/` has twelve code-review exercises. Each is a pull request against the
+current code: the contributor's description, a diff under `scripts/exercises/review/` whose own
+tests pass, and two or three planted problems. Between them: a secret in the doctor output and the
+log, an embedding cache keyed without the model, a guard bypass through quoting, provider errors
+mapped to the wrong advice, concurrent eval cases that break the VRAM budget, a host check switched
+off by default, a question-bank loader that runs code from YAML tags, a progress-database "upgrade"
+that deletes every lab status, a run delete that follows `..` out of the runs directory, a
+per-request context window that breaks the VRAM budget, raw PII put back on the trace root, and a
+`pull_request_target` workflow that builds a fork's code with a write token. Apply one on a
+throwaway branch (`git apply --index scripts/exercises/review/NN-<slug>.diff`), fill in the
+reviewer worksheet, then compare your review with the solution note.
 
 `docs/exercises/design/` has six system-design exercises in the style of a design interview, each
 grounded in this repository: a RAG service for a 50-person team, evals as a CI gate, a guardrail
