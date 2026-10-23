@@ -64,6 +64,8 @@ LEADING_KEYWORDS = {"do", "then", "else", "{", "time", "exec", "sudo"}
 
 # What a page asks the reader to add, so its commands cannot parse yet.
 ADDS: dict[str, set[str]] = {
+    # The cookbook's recipes add an engine and a command, and show them in use.
+    "docs/cookbook.md": {"engine:chain-brief", "slop eval datasets"},
     "docs/exercises/review/01-doctor-settings.md": {"slop doctor --settings"},
     "docs/exercises/review/solutions/01-doctor-settings.md": {"slop doctor --settings"},
     "docs/exercises/review/05-concurrent-eval-cases.md": {"slop eval run --jobs"},
