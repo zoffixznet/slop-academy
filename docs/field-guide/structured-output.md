@@ -45,7 +45,8 @@ its method for a reason documented in code:
   "parsing_error": ...}`) instead of an exception, so it can be fed back to the model on a
   retry rather than crashing the run.
 - `pydantic-ai` (`engines/pydantic_ai.py`) gives the main agent
-  `output_type=[ToolOutput(Answer), str]` and `retries={"output": output_retries}`: the model
+  `output_type=[ToolOutput(Answer), str]` and `retries={"tools": 1, "output": output_retries}`:
+  the model
   either calls a `final_result` tool or answers in prose, because Ollama can neither force a
   tool call nor enforce a schema while tools are in the request. An `@agent.output_validator`
   raises `ModelRetry` with the citation problems on an `Answer`, and also when no

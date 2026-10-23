@@ -58,10 +58,12 @@ async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer
 `retry()` builds the `ModelRetry` and counts it in `usage.retries` unless `ctx.last_attempt` is
 set: the rejection that ends the run is not followed by another request, so it is not a retry.
 The validator both forces the model to actually retrieve before answering and rejects a
-citation that doesn't check out against `citations.py`, up to `retries={"output": settings.output_retries}`
-configured on the `Agent` (`retries` takes one int for both budgets or a dict with `tools`
-and `output`; only `output` is set here, so a rejected tool argument keeps PydanticAI's default
-of one retry). That validator only has an `Answer` to check when the model used the
+citation that doesn't check out against `citations.py`, up to
+`retries={"tools": _SEARCH_RETRIES, "output": settings.output_retries}` configured on the
+`Agent` (`retries` takes one int for both budgets or a dict with `tools` and `output`:
+`tools` (1) bounds how many rejected `search_docs` queries the model may correct before the
+run gives up on the tool and falls back to searching the question itself, and `output`
+bounds the validator retries). That validator only has an `Answer` to check when the model used the
 `final_result` tool. The main agent's `output_type` is `[ToolOutput(Answer), str]`:
 Ollama can neither force a tool call nor enforce a JSON schema while tools are in the
 request, and a small local model often answers in prose after a tool result. Prose passes
