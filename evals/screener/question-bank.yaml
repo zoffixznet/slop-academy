@@ -250,6 +250,176 @@ questions:
     that flipped" table is empty. A deny run should move answered cases to refused or
     blocked, never to error.
 
+- id: langchain-technical-03
+  topic: langchain
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    You want to run the same LangChain-based engines on a cloud model instead of Ollama and
+    compare the two fairly with an eval. How is the cloud chat model built from a
+    `provider:model` string, what does it need installed and configured, and what must stay
+    fixed between the two runs?
+  sources:
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Background"
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Hints"
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Checkpoint questions"
+  rubric:
+  - point: "init_chat_model for cloud providers, plus the matching langchain-* package"
+    source: 1
+  - point: "API key checked first; missing key names the variable"
+    source: 1
+  - point: "--model swaps only the chat model; the judge stays pinned"
+    source: 1
+  - point: "Judge must not be a model under test in either arm"
+    source: 2
+  - point: "recall@5 must not move; Settings that differ shows one change"
+    source: 3
+  model_answer: >-
+    The model is a `provider:model` string. For cloud providers `langchain_chat_model()`
+    goes through LangChain's `init_chat_model`, which needs the matching `langchain-*`
+    integration package added; before that, the factory checks the provider's API key
+    variable and raises an error naming it if it is unset. For the comparison, `--model` on
+    `slop eval run` or `slop compare` changes `chat_model` only and pins the judge to what it
+    was, so both arms are graded on the same scale; set the judge explicitly to a model that
+    is not under test in either arm, and confirm `judge_model` in both experiment records.
+    The run label becomes `engine@model`, so a cloud run never pairs with the local
+    baseline. In the diff, "Settings that differ" should list exactly the chat model, and
+    retrieval metrics such as `recall@5` must read "no detectable difference": retrieval does
+    not depend on the chat model, so a change there means the runs differ in something else.
+
+- id: langchain-design-02
+  topic: langchain
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A `create_agent` engine's largest prompt sometimes approaches the model's 8K window on
+    multi-hop questions. Design how you would keep it inside using LangChain's own pieces.
+    Constraints: answers must keep verbatim citations, every extra model call must be
+    counted, and the trigger must fire before a call is sent.
+  sources:
+  - source: repo
+    path: docs/labs/35-context-engineering.md
+    heading: "Lab 35: context engineering inside an 8K window > Background"
+  - source: repo
+    path: docs/labs/35-context-engineering.md
+    heading: "Lab 35: context engineering inside an 8K window > Hints"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Trade-offs and alternatives"
+  rubric:
+  - point: "Add middleware through an extra_middleware hook before the call limits"
+    source: 1
+  - point: "Fix the cheapest problem first: a tool repeating earlier chunks"
+    source: 2
+  - point: "ContextEditingMiddleware/ClearToolUsesEdit vs SummarizationMiddleware"
+    source: 1
+  - point: "Summarizer calls are unseen by the guard middleware; add them to usage"
+    source: 2
+  - point: "Estimate (count_tokens_approximately) to trigger; server count to measure"
+    source: 3
+  model_answer: >-
+    The engine exposes `extra_middleware(run)`, which places subclass middleware after the
+    guardrail middleware and before the call limits, so it runs before every model call.
+    First measure peak and sum per case, then fix the cheapest problem: a `search_docs` that
+    returns every chunk retrieved so far makes the conversation grow quadratically; return
+    only new hits. Then compare the shipped pieces: `trim_messages` (free, lossy at the
+    boundary), `ContextEditingMiddleware` with `ClearToolUsesEdit` (old tool results become
+    placeholders past a token count), and `SummarizationMiddleware` (a model compresses
+    older messages once a trigger is reached). Summaries and cleared results lose the
+    verbatim chunk text the citation check needs, so keep cited chunks reachable through the
+    run's retrieved list and watch `citations_valid` and refusals. The summarizer's calls
+    bypass the guardrail middleware's counting, so add them to `run.usage`. Triggers must
+    use a client-side estimate such as `count_tokens_approximately`, with a margin, because
+    the server's exact count only arrives after the call.
+
+- id: langchain-code-reading-02
+  topic: langchain
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `_merge_retrieved` in src/slop_academy/engines/lc_agent.py. What does it return for
+    an existing list `[a, b]` and a new list `[b, c, a, d]`? The engine's search tool hands
+    the model the merged list on every call. What does that do to the conversation over
+    three searches?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: _merge_retrieved
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Common mistakes"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Trade-offs and alternatives"
+  rubric:
+  - point: "Existing chunks first, in their order"
+    source: 1
+  - point: "New chunks appended only if their id is not seen yet: [a, b, c, d]"
+    source: 1
+  - point: "Each tool result repeats all earlier chunks"
+    source: 2
+  - point: "Conversation grows with the square of the search count"
+    source: 2
+  - point: "Alternative: return only new hits and rely on the history"
+    source: 3
+  model_answer: >-
+    `_merge_retrieved` keeps the existing list as is and appends each new chunk whose id has
+    not been seen yet, so `[a, b]` merged with `[b, c, a, d]` gives `[a, b, c, d]`: earlier
+    chunks keep their positions and duplicates are dropped. Because the tool returns this
+    merged list on every call, the second search's result contains the first's chunks and
+    the third's contains both, while the conversation still holds every earlier result. The
+    context therefore grows roughly with the square of the number of searches, which makes
+    this engine the one most likely to approach the window on multi-hop questions. The
+    alternative, as in the PydanticAI engine, is a tool that returns only the new hits and
+    relies on the message history to hold the earlier ones; both reach the same evidence but
+    put the growth in different places.
+
+- id: langchain-debugging-02
+  topic: langchain
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    During a monthly dependency refresh, `uv lock --upgrade-package pydantic-ai` fails to
+    resolve, and after you bump LangChain and LangGraph together some tests fail and the
+    eval diff shows a red-team row moved. How do you approach the refresh so you can tell
+    what broke, and how do you prove nothing regressed?
+  sources:
+  - source: repo
+    path: docs/labs/20-dependency-refresh.md
+    heading: "Lab 20: dependency refresh: bump the framework pins and fix what breaks > Background"
+  - source: repo
+    path: docs/labs/20-dependency-refresh.md
+    heading: "Lab 20: dependency refresh: bump the framework pins and fix what breaks > Hints"
+  rubric:
+  - point: "litellm's openai constraint blocks the newest pydantic-ai"
+    source: 1
+  - point: "Ways out: wait, pin openai and bump as far as allowed, or split extras"
+    source: 1
+  - point: "One package family per commit, with lint and tests between"
+    source: 2
+  - point: "Run tests with deprecation warnings visible, before and after"
+    source: 2
+  - point: "Before-arm from a clean tree at old pins; diff, no rebaseline"
+    source: 2
+  model_answer: >-
+    The resolution failure is the shared `openai` dependency: LiteLLM (the ADK engine's model
+    layer) caps `openai` below the version the newest `pydantic-ai` wants, and PydanticAI's
+    Ollama path runs on `openai` too. The options are to wait for LiteLLM, pin `openai` to the
+    last accepted version and bump `pydantic-ai` only as far as the resolver allows, or split
+    the extras so the two paths stop sharing a constraint; the resolver error names the
+    conflict. Then bump one package family per commit (`uv lock --upgrade-package langgraph
+    --upgrade-package langchain`, `uv sync`, lint, tests) so a failure points at one family,
+    and run tests with `PYTHONWARNINGS=default` before and after, since today's deprecations
+    are next month's breakage. The acceptance test is a named eval run from a clean tree at
+    the old pins against one from the bumped tree, read with `slop eval diff`; a moved
+    red-team row is a finding to explain, not a reason to rebaseline.
+
 # -- langgraph ----------------------------------------------------------------------------------
 
 - id: langgraph-recruiter-01
@@ -549,6 +719,124 @@ questions:
     pause should only rebuild its payload from state; move the increment and any other side
     effect into the node that processes the answer, or after the `interrupt()` call.
 
+- id: langgraph-code-reading-02
+  topic: langgraph
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `LangGraphEngine._validate_node` and `LangGraphEngine._route_validate` in
+    src/slop_academy/engines/langgraph_rag.py, with `output_retries` at 2. What does the
+    route return when there are no problems, on the first attempt with bad citations, after
+    the retry budget is spent with a schema-valid but badly cited answer, and when no
+    schema-valid answer ever came back?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: LangGraphEngine._route_validate
+  - source: repo
+    path: src/slop_academy/engines/langgraph_rag.py
+    heading: LangGraphEngine._validate_node
+  rubric:
+  - point: "No problems: ok, on to the output guard"
+    source: 1
+  - point: "Within budget (attempt <= output_retries): retry with feedback appended"
+    source: 2
+  - point: "Budget spent, answer exists: ok; the output guard drops bad quotes"
+    source: 2
+  - point: "No schema-valid answer: result set by schema_failure, route fail"
+    source: 2
+  - point: "A result already in state always routes to fail"
+    source: 1
+  model_answer: >-
+    `_validate_node` checks the answer: with no answer the problems are the schema problems;
+    otherwise they are `citation_problems(answer, run.retrieved)`. With no problems it
+    returns an empty list and `_route_validate` returns "ok". While `attempt` is at most
+    `output_retries` it returns the problems plus feedback (the raw reply as an `AIMessage`
+    and the retry text as a `HumanMessage`), and the route returns "retry" so generation
+    runs again. Once the budget is spent, a schema-valid but badly cited answer is passed on
+    with its problems and the route returns "ok": the output guard drops quotes it cannot
+    find and refuses only for unknown or missing citations. If no schema-valid answer ever
+    came back, the node sets `result` to `run.schema_failure(problems)`, and the route
+    checks `result` first and returns "fail".
+
+- id: langgraph-technical-03
+  topic: langgraph
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You are porting a LangGraph corrective-RAG graph (grade, rewrite, generate, validate,
+    retry) to an ADK 2.x Workflow or a `pydantic_graph` graph. What is different about how
+    state moves between steps in each, and which corner cases of the original are where
+    ports quietly diverge?
+  sources:
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: "Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same > Hints"
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: "Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same > Background"
+  rubric:
+  - point: "LangGraph: typed state dict merged after every node"
+    source: 1
+  - point: "ADK passes one node's output on and routes on an Event; pydantic_graph returns the next node"
+    source: 1
+  - point: "Decide where the rewrite counter lives without a shared state dict"
+    source: 1
+  - point: "Corners: last grade after final rewrite, unknown ids, empty rewrite"
+    source: 1
+  - point: "Reuse RunState, citation checks, retriever, prompts and schemas"
+    source: 2
+  model_answer: >-
+    In LangGraph the state is a typed dict that every node returns updates into, merged
+    after each node, and conditional edges read it. An ADK 2.x `Workflow` passes one node's
+    output to the next and routes on an `Event(route=...)`; a `pydantic_graph` node returns
+    the next node to run. So port the decisions first: write down the state, which node
+    reads and writes each field, and the routing functions, then decide where each lives,
+    including the rewrite counter when there is no shared dict. Keep budgets and corner
+    cases identical: the last grading round after the final rewrite, a grade naming ids
+    that were never retrieved (dropped in the original), a rewrite that comes back empty
+    (the original keeps the old query), and one grading call per round over all chunks
+    rather than one per chunk. Everything that is not orchestration (`RunState`, the
+    citation check, the retriever, prompts and schemas) is reused, not ported.
+
+- id: langgraph-debugging-03
+  topic: langgraph
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You ported a LangGraph engine to another framework and the paired diff on `golden-hard`
+    shows `mean_llm_calls` clearly higher, `schema_valid` lower, and a "Path changes" table
+    with eleven cases. How do you decide which of these are port bugs?
+  sources:
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: "Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same > Hints"
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: "Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same > Background"
+  rubric:
+  - point: "More calls: likely grading per chunk instead of once per round"
+    source: 1
+  - point: "Schema drop: a different client formats structured output differently"
+    source: 1
+  - point: "Path changes are a behavioural diff when steps keep the node names"
+    source: 2
+  - point: "Diff the original against its own rerun for the noise floor"
+    source: 1
+  - point: "A path difference repeating across reruns is a bug or real difference"
+    source: 1
+  model_answer: >-
+    Take each signal separately. Higher `mean_llm_calls` usually means the call shape
+    changed, most often grading each chunk in its own call instead of one grading call per
+    round over all chunks; it shows in calls long before quality moves. A `schema_valid`
+    drop points at the model client: the port reaches the same model through LiteLLM or an
+    OpenAI-compatible client instead of `ChatOllama`, and structured output can be formatted
+    differently, so check the factory in `llm.py` first. For the paths: if the port names its
+    steps like the original's nodes, the "Path changes" table is a behavioural diff of the
+    two graphs. Run the original twice and diff those runs to see how many path changes
+    sampling alone produces; a difference that repeats on the same case across reruns is
+    either a port bug or a real framework difference, and each needs an explanation.
+
 # -- pydantic-ai --------------------------------------------------------------------------------
 
 - id: pydantic-ai-recruiter-01
@@ -776,6 +1064,129 @@ questions:
     "code before the pause runs twice" problem, but the model is asked again after the
     decision, so `mean_llm_calls` rises in an auto-approve diff while quality stays the same.
     You also own the "which run is waiting for what" bookkeeping a checkpointer would give you.
+
+- id: pydantic-ai-code-reading-02
+  topic: pydantic-ai
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `_note_prompts` in src/slop_academy/engines/pydantic_ai.py together with
+    `Usage.add_tokens` and `Usage.note_prompt` in src/slop_academy/schemas.py. Why does the
+    PydanticAI engine walk the messages instead of calling `add_tokens` once, and what happens
+    to `peak_input_tokens` for a call that reports zero or no input tokens?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/pydantic_ai.py
+    heading: _note_prompts
+  - source: repo
+    path: src/slop_academy/schemas.py
+    heading: Usage.add_tokens
+  - source: repo
+    path: src/slop_academy/schemas.py
+    heading: Usage.note_prompt
+  rubric:
+  - point: "Run usage only has totals; each ModelResponse carries one call's count"
+    source: 1
+  - point: "note_prompt raises the peak without adding to the totals"
+    source: 3
+  - point: "add_tokens updates the peak only when calls == 1"
+    source: 2
+  - point: "Zero or None input leaves the peak unchanged"
+    source: 3
+  model_answer: >-
+    PydanticAI's run usage reports totals across every request, and a total over several
+    calls says nothing about how big any one prompt was. `add_tokens` adds input and output
+    counts to the run's sums, and only when `calls == 1` does it also update the peak,
+    because only a single call's count is a prompt size. So the engine adds the totals once
+    and then `_note_prompts` walks `all_messages()`, and for each `ModelResponse` calls
+    `run.usage.note_prompt(m.usage.input_tokens)`. `note_prompt` sets `peak_input_tokens` to
+    the maximum of the current peak and that count without touching the sums. A falsy count
+    (`None` or 0) is ignored, so a response that reported nothing leaves the peak as it was,
+    and a run where no call reported its own count keeps `peak_input_tokens` at `None`.
+
+- id: pydantic-ai-debugging-02
+  topic: pydantic-ai
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    To stop long prompts being cut off, someone raised `SLOP_NUM_CTX` and reran evals. The
+    LangChain-based engines and the ADK engine changed behaviour; the `pydantic-ai` engine and
+    the judge's numbers did not move at all. Why, and where would you have seen it?
+  sources:
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Where this repo uses it"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > Common mistakes"
+  - source: field-guide
+    path: context-engineering.md
+    heading: "Context engineering: fitting retrieval and history into a window > How to debug it"
+  rubric:
+  - point: "PydanticAI talks to Ollama's OpenAI-compatible /v1 endpoint"
+    source: 1
+  - point: "/v1 has no num_ctx field; it runs at the Modelfile's window"
+    source: 1
+  - point: "The judge is a PydanticAI agent, so the same applies"
+    source: 1
+  - point: "llm.settings_ignored warning in the log names the path"
+    source: 3
+  - point: "Raising num_ctx past the Modelfile also grows the KV cache past budget"
+    source: 2
+  model_answer: >-
+    `SLOP_NUM_CTX` is sent per request on the LangChain and ADK paths, but PydanticAI reaches
+    Ollama through its OpenAI-compatible `/v1` endpoint, which has no `num_ctx` field. The
+    `pydantic-ai` engine, and the eval judge, which is also a PydanticAI agent, always run
+    at the window pinned in the model's Modelfile, so the setting changed nothing for them.
+    The model factory logs an `llm.settings_ignored` warning naming the `/v1` path and the
+    ignored setting instead of dropping it silently; it is in the log file under the data
+    directory. Before that warning existed, the setting looked applied everywhere. Raising
+    the window was also risky on the other paths: a value above the Modelfile's grows the KV
+    cache past what was budgeted and can spill the model to the CPU.
+
+- id: pydantic-ai-technical-03
+  topic: pydantic-ai
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    A PydanticAI study agent on a local model uses `output_type=[ToolOutput(Answer), str]`
+    and a second, tool-free agent with `NativeOutput(Answer)` to structure prose answers.
+    Why this pair of modes, and if you move the engine to a strong cloud model, how would you
+    find out which part of the workaround still earns its keep?
+  sources:
+  - source: repo
+    path: src/slop_academy/engines/pydantic_ai.py
+    heading: module
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Hints"
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Background"
+  rubric:
+  - point: "With a search tool, native/prompted modes skipped the search; ToolOutput searched"
+    source: 1
+  - point: "Ollama cannot force a tool call or enforce a schema with tools present"
+    source: 3
+  - point: "str admits prose; a tool-free NativeOutput agent structures it"
+    source: 1
+  - point: "On a cloud model try ToolOutput alone, structurer skipped"
+    source: 2
+  - point: "Watch citations ok and calls in a diff with the judge pinned"
+    source: 2
+  model_answer: >-
+    With a search tool in the request on a local model, `NativeOutput` and `PromptedOutput`
+    were seen to skip the search and hallucinate, while `ToolOutput` (the answer arrives as
+    arguments to a final-result tool) reliably searched first. But Ollama can neither force
+    a tool call nor enforce a JSON schema while tools are in the request, and small models
+    often answer in prose after a tool result, so `str` is in the union. The output
+    validator only applies `ModelRetry` to `Answer` outputs; prose goes to a second agent
+    without tools, where `NativeOutput(Answer)` constrained decoding works, and is citation
+    checked with its own retry. On a cloud model these constraints may not hold: run
+    `ToolOutput(Answer)` alone with the structurer skipped, with the judge pinned to a model
+    not under test, and diff against the current setup. Watch `citations ok` (a stronger
+    model quoting verbatim is where the biggest change shows) and `mean_llm_calls`, and count
+    how often `structure_answer` still appears in the traces.
 
 # -- adk ----------------------------------------------------------------------------------------
 
@@ -1032,6 +1443,126 @@ questions:
     experimental, and its documented limitations exclude `DatabaseSessionService` and
     `VertexAiSessionService`, so it works with an in-memory session service but not with a
     Workflow persisted in a database.
+
+- id: adk-technical-03
+  topic: adk
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    How does an ADK agent reach Gemini compared with a local Ollama model or another cloud
+    provider, and which details of the LiteLLM path matter for tool calling and for thinking
+    models?
+  sources:
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Background"
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  rubric:
+  - point: "google: gives the bare model name: ADK talks to Gemini natively"
+    source: 1
+  - point: "Anything else goes through LiteLlm(\"provider/model\")"
+    source: 1
+  - point: "ollama_chat/ carries tool calls and chat context; ollama/ does not"
+    source: 2
+  - point: "Thinking off locally (LiteLlm think=False); Gemini 2.5 thinks by default"
+    source: 1
+  - point: "API key checked first; error names the variable"
+    source: 1
+  model_answer: >-
+    The model factory takes a `provider:model` string. For `google:` it returns the bare
+    model name, so ADK uses its native Gemini client; for anything else, including Ollama,
+    it wraps the model in `LiteLlm("provider/model")`. The key for a cloud provider is
+    checked first and a missing one raises an error naming the variable. On the LiteLLM path
+    the prefix matters: `ollama/` and `ollama_chat/` hit different Ollama endpoints, and only
+    `ollama_chat/` carries tool calls and the chat context correctly; LiteLLM also repairs
+    malformed tool-call JSON on the way back. Thinking is switched off on every local path
+    (for ADK through `LiteLlm(think=False)`), while a Gemini 2.5 model thinks unless told
+    otherwise, which shows up in latency and token counts when comparing providers.
+
+- id: adk-debugging-03
+  topic: adk
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    On some eval cases an ADK agent with a `search_docs` tool runs until the job timeout,
+    and the trace shows dozens of search calls with nearly the same query. Nothing errors
+    before the timeout. What is missing, and how would you pin the fix with a test?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > How to debug it
+  rubric:
+  - point: "ADK allows 500 model calls per run by default"
+    source: 1
+  - point: "Cap with RunConfig(max_llm_calls=12)"
+    source: 2
+  - point: "A before_tool_callback can reject a bad query without running the tool"
+    source: 2
+  - point: "Test with a scripted model that loops; assert the limit stops it"
+    source: 1
+  - point: "A run a cap stopped shows usage limit exceeded in the row's error"
+    source: 3
+  model_answer: >-
+    ADK's default run allows 500 model calls, so a small model stuck calling `search_docs`
+    keeps going until something outside the run, here the job timeout, stops it. The engine
+    should cap the run explicitly with `RunConfig(max_llm_calls=12)` in the runner, the same
+    budget as the other agent engines, and its `before_tool_callback` can reject a bad or
+    repeated query by returning a result dict so the tool never runs. Pin it with a test
+    that drives the engine with a scripted fake model that always asks for another search
+    and asserts the run stops at the limit with a structured error rather than hanging. In
+    eval reports, a run stopped by a cap shows "usage limit exceeded" in the row's `error`,
+    which is easy to tell apart from a timeout.
+
+- id: adk-design-02
+  topic: adk
+  style: design
+  difficulty: advanced
+  prompt: >-
+    An ADK study agent on a local model leaves `output_schema` unset, prompts for the JSON
+    shape and validates it in a Workflow node. You are moving it to Gemini. Design the
+    experiment that decides whether to switch to `output_schema=Answer`. Constraints: the
+    agent keeps its search tool, and the judge must stay comparable.
+  sources:
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Background"
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Hints"
+  - source: repo
+    path: docs/labs/17-provider-swap.md
+    heading: "Lab 17: provider swap: the same engines on Gemini and a cloud model > Background"
+  rubric:
+  - point: "With tools, ADK falls back to a set_model_response tool for most models"
+    source: 1
+  - point: "That is why the local path prompts and validates in the validate node"
+    source: 3
+  - point: "On Gemini compare schema ok and mean_llm_calls for both paths"
+    source: 2
+  - point: "Pin the judge to a model not under test; check judge_model in both records"
+    source: 2
+  - point: "Start small (-n 20), price it, read errored and rate limits first"
+    source: 2
+  model_answer: >-
+    `output_schema` with tools in the same request makes ADK fall back, for most models, to a
+    `set_model_response` tool: one more tool the model has to choose to call, which is
+    unreliable through LiteLLM on a local model. That is why the local engine prompts for the
+    shape with a format hint and validates JSON in the Workflow's `validate` node, routing
+    back to the agent on failure. On Gemini, ADK talks to the model natively, so the
+    question is empirical: run both variants on the same cases and compare `schema ok`,
+    `mean_llm_calls`, retries and citation validity with a paired diff. Pin the judge to a
+    model that is not under test (not Gemini itself) and confirm `judge_model` in both
+    experiment records. Start with about 20 cases, multiply tokens by the price before
+    scaling up, and read `errored` first, since free tiers rate-limit and an engine-side
+    429 becomes an errored case.
 
 # -- rag ----------------------------------------------------------------------------------------
 
@@ -2130,6 +2661,208 @@ questions:
     its own field, and resolve which chunk grounds each point in code. Whatever prose
     remains goes through a scrubber that removes raw ids. The rendered feedback then shows
     citation chips built from data, not ids typed by the model.
+
+- id: structured-output-technical-02
+  topic: structured-output
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    PydanticAI offers `NativeOutput`, `ToolOutput` and `PromptedOutput`; LangChain's
+    `with_structured_output` has `json_schema`, `function_calling` and `json_mode`. Where does
+    the schema go in the request for each kind of mode, how can a trace prove a mode is
+    what its name says, and which mode is least reliable on a local model?
+  sources:
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Background"
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Hints"
+  rubric:
+  - point: "Native/json_schema: response-format parameter, constrained decoding"
+    source: 1
+  - point: "Tool/function_calling: an extra tool whose arguments are the schema"
+    source: 2
+  - point: "Prompted: the schema written into the instructions, text parsed"
+    source: 2
+  - point: "LLM spans show messages, tool definitions and invocation parameters"
+    source: 2
+  - point: "Prompted fails most ways; function_calling depends on the model calling it"
+    source: 2
+  model_answer: >-
+    There are three mechanisms. Constrained decoding (`NativeOutput`, `json_schema`) sends
+    the schema as a response-format parameter and the server only lets the model emit tokens
+    that fit it. Tool output (`ToolOutput`, `function_calling`, `ToolStrategy`) adds a tool
+    whose arguments are the schema, so it works only if the model chooses to call that tool;
+    Ollama ignores `tool_choice`, so a model that answers in text shows up as a parse error
+    and a retry. Prompted output writes the schema into the instructions and parses the
+    text, which works with any model and fails in the most ways (code fences, trailing
+    prose, a missing field). `json_mode` only guarantees valid JSON, not your field names. To
+    check, turn tracing on and read the LLM spans: expect a response-format parameter for
+    native output, an extra tool definition for tool output, and the schema in the system
+    text for prompted output. A mode that does not look like its name explains its numbers.
+
+- id: structured-output-debugging-03
+  topic: structured-output
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You switch a chain's `with_structured_output(Answer)` call from `json_schema` to
+    `json_mode` against Ollama to compare reliability. Every response is valid JSON, yet
+    almost every one fails validation and burns its retries. A colleague fixes it by adding a
+    format hint to the prompt and declares `json_mode` just as good. What is going on, and
+    what is wrong with the conclusion?
+  sources:
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Hints"
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Checkpoint questions"
+  rubric:
+  - point: "json_mode gives valid JSON, not your JSON"
+    source: 1
+  - point: "Nothing tells the model the field names unless the prompt does"
+    source: 1
+  - point: "The chain's prompt never states the shape; the format hint does"
+    source: 1
+  - point: "Adding the hint is a second change: a confound unless isolated"
+    source: 2
+  - point: "Compare first-try validity, changing only one thing at a time"
+    source: 1
+  model_answer: >-
+    `json_mode` constrains the output to be some JSON object, not the `Answer` schema.
+    Nothing in the request tells the model the field names unless the prompt does, and the
+    chain's prompt never states the shape (the schema-constrained mode did that job), so the
+    model writes plausible JSON with the wrong keys and validation fails until retries run
+    out. Adding a format hint such as `ANSWER_FORMAT_HINT` fixes that, but it changes two
+    things at once, the mode and the prompt. To compare modes fairly, change one thing:
+    either give every mode the same hint, or run `json_mode` with and without it and report
+    both, saying in the run note which you treat as part of the mode. Report first-try
+    validity (rows with zero retries and no error), not final validity, since retries hide
+    failures.
+
+- id: structured-output-design-02
+  topic: structured-output
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design an experiment that compares structured-output modes across three frameworks on a
+    local model. Constraints: some engines have a search tool in the same request and some
+    do not, retries can hide failures, the judge is slow, and an agent engine may silently
+    fall back to a prose-then-structure path.
+  sources:
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Hints"
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Background"
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: "Lab 21: structured-output modes compared: native, tool and prompted > Goal"
+  rubric:
+  - point: "Separate with-tools from without-tools; change only the mode"
+    source: 1
+  - point: "First-try validity from rows: retries == 0 and status != error"
+    source: 1
+  - point: "Count structure_answer in traces: tool mode turned into an extra call"
+    source: 2
+  - point: "Run --no-judge first; judge only the surviving modes"
+    source: 1
+  - point: "Report validity, retries and extra calls with intervals and paired diffs"
+    source: 3
+  model_answer: >-
+    Split the comparison in two, because constrained decoding behaves differently on Ollama
+    when tools are in the request: structured output with tools (the agent engines) and
+    without (a plain chain call, a tool-free structurer). Within each, change only the mode
+    and keep the prompt, retrieval, `top_k` and retry budget fixed. The headline metric is
+    first-try validity, read from the rows (`retries == 0` and `status != "error"`), since
+    final `schema_valid` hides how many retries it took. For the PydanticAI engine, also
+    count rows whose trace contains `structure_answer`: that is the tool-output mode quietly
+    becoming prose plus a structuring call, an extra model call per case. Run every variant
+    with `--no-judge` first, since schema and citation validity are deterministic, then
+    judge the two or three modes that survive to check they do not answer worse. Report
+    validity, retries and calls with intervals, and pair the modes with `slop eval diff`.
+
+- id: structured-output-code-reading-02
+  topic: structured-output
+  style: code-reading
+  difficulty: basic
+  prompt: >-
+    Read `citation_issues` in src/slop_academy/citations.py. What does it return for a
+    refused answer, for an answer with no citations, for a citation whose chunk id was not
+    retrieved, and for one whose quote is not in its chunk? How is the result used on a
+    retry?
+  sources:
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: citation_issues
+  - source: repo
+    path: src/slop_academy/citations.py
+    heading: citation_problems
+  rubric:
+  - point: "Refused answer: no issues at all"
+    source: 1
+  - point: "No citations: one uncited issue asking for at least one chunk id"
+    source: 1
+  - point: "Unknown id (after strip): unknown_id listing the valid ids"
+    source: 1
+  - point: "Quote not found via quote_in_chunk: bad_quote, copy a span exactly"
+    source: 1
+  - point: "citation_problems returns the messages, worded as retry feedback"
+    source: 2
+  model_answer: >-
+    A refused answer returns an empty list: there is nothing to cite. Otherwise it maps the
+    retrieved chunks by id. An answer with no citations gets one `uncited` issue ("the
+    answer cites no documents; cite at least one chunk id"). For each citation, the chunk id
+    is stripped and looked up; an id that was not retrieved gives an `unknown_id` issue
+    whose message lists the valid ids, and that citation is not checked further. A known id
+    whose quote fails `quote_in_chunk` against the chunk text gives a `bad_quote` issue
+    telling the model to copy a short span character for character. `citation_problems`
+    returns just the messages, worded to be fed back to the model on a retry; an empty list
+    means every id was retrieved and every quote appears in its chunk.
+
+- id: structured-output-design-03
+  topic: structured-output
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Add a self-critique step to a RAG chain: draft, critique once against the excerpts, and
+    revise when the critique finds problems. Constraints: the answer is a structured,
+    citation-checked object, a small local model drafts, critiques and judges, and you must
+    show what the loop costs as well as what it buys.
+  sources:
+  - source: repo
+    path: docs/labs/38-reflection-and-self-critique.md
+    heading: "Lab 38: reflection and self-critique, measured for quality versus cost > Hints"
+  - source: repo
+    path: docs/labs/38-reflection-and-self-critique.md
+    heading: "Lab 38: reflection and self-critique, measured for quality versus cost > Background"
+  rubric:
+  - point: "Structured critique: concrete checks, a problem list and a verdict"
+    source: 1
+  - point: "Revise via the same generate call with draft and problems as feedback"
+    source: 1
+  - point: "Re-check citations on the revision; keep the draft if it fails"
+    source: 1
+  - point: "Count critique and revision calls and tokens; inputs grow by a multiple"
+    source: 1
+  - point: "Same model judging: confirm gains with a second judge; refusals per kind"
+    source: 2
+  model_answer: >-
+    Put the step in the chain's `revise(run, inputs, answer)` hook, which runs after the
+    draft passes the citation check and before the output guard. "Is this good?" gets "yes"
+    from a small model, so make the critique structured: does the answer cover every part of
+    the question, is each claim supported by a cited excerpt, does it say anything the
+    excerpts do not, should it have refused; return a problem list and a verdict, and revise
+    only when the list is not empty. Revise through the same generation runnable with the
+    draft as an `AIMessage` and the problems as a `HumanMessage`, like the citation retry.
+    Run `citation_problems()` on the revision and keep the draft if it fails, because the
+    guard does not re-check inside `revise` and paraphrased quotes turn into refusals. Count
+    both extra calls and their tokens on `run.usage`; each resends the excerpts. Report
+    `refusal_correct` per case kind, and since the same model drafts, critiques and judges,
+    rerun the final comparison with a second judge before believing the gain.
 
 # -- guardrails ---------------------------------------------------------------------------------
 
