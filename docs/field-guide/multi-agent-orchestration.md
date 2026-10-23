@@ -227,7 +227,7 @@ show where to look.
 - **Budget tokens, not just calls.** The pool is re-sent on every validation retry, so the
   synthesis step's input tokens multiply by the retries. [Lab 32](../labs/32-cost-model.md)'s
   cost model prices a run; a per-run token budget belongs next to the call caps
-  (`RECURSION_LIMIT`, `RunConfig(max_llm_calls=...)`).
+  (`recursion_limit()` in the `langgraph` engine, `RunConfig(max_llm_calls=...)` in ADK).
 - **Partial failure.** A worker that times out or errors must not hang the join: ADK's
   `RetryConfig` on a `FunctionNode` (`google/adk/workflow/_retry_config.py:RetryConfig`) and
   LangGraph's `RetryPolicy` (`langgraph/types.py:RetryPolicy`) retry a node; a worker that

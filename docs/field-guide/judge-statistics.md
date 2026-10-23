@@ -81,8 +81,8 @@ check (`src/slop_academy/evals/report.py:compare_to_baseline`) marks a metric re
 when the whole paired interval on the change sits below zero, falling back to the fixed
 `src/slop_academy/evals/report.py:REGRESSION_TOLERANCE` for an old baseline without per-case
 values; `src/slop_academy/evals/report.py:JUDGE_METRICS` are never compared across judges,
-and `src/slop_academy/evals/report.py:baseline_key` keys the entry by case count so a
-`--limit` run only pairs with the same subset. The [evals page](evals.md) walks through the
+and `src/slop_academy/evals/report.py:baseline_key` keys the entry by case count (and a
+non-default `top_k`) so a `--limit` run only pairs with the same subset. The [evals page](evals.md) walks through the
 report and the experiment discipline around it.
 
 **The judge.** `src/slop_academy/evals/judge.py:JudgeEvaluator` is a PydanticAI agent with

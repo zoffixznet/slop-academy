@@ -230,7 +230,8 @@ hints were written against.
   count from the chunks and reconcile.
 - **Disconnects should cancel.** Ollama stops generating when the HTTP connection closes;
   behind a job queue the generation continues after the tab is gone unless something cancels
-  the job. With a hosted model every token generated for nobody is billed. Decide who cancels
+  the job, and here a cancel is honoured between steps (`Job.check_cancelled`), so the model
+  call already running still finishes. With a hosted model every token generated for nobody is billed. Decide who cancels
   what: the SSE generator ending (as now), the job, or the model call.
 - **Proxies and timeouts.** A reverse proxy needs streaming responses passed through
   unbuffered, an idle timeout longer than the longest generation gap, and no response
@@ -287,7 +288,9 @@ hints were written against.
   usage chunk only when `stream_options` asks for it. Accounting waits for the end.
 - **What happens to generation when a user closes the tab?** The SSE generator ends; the job
   keeps running and its result is kept. Ollama itself stops only when the HTTP connection to
-  it closes, which the job owns, so cancelling the job is the way to stop paying for tokens.
+  it closes, which the job owns. Cancelling the job stops the steps after the current one; to
+  stop the tokens of the call in flight, the cancel has to reach that call and close its
+  connection.
 - **When would you choose WebSockets over SSE?** When the client also talks mid-stream: an
   interrupt, a follow-up while the model writes, audio. For a one-way progress feed SSE is
   simpler and reconnects on its own.

@@ -123,7 +123,8 @@ run and compare `expires_at` and `context_length`.
 - `src/slop_academy/llm.py`: one factory per framework. `ChatOllama(reasoning=False,
   num_ctx=..., keep_alive=..., client_kwargs={"timeout": ...})`; `OllamaProvider` with
   `max_retries = 0` and `openai_reasoning_effort="none"`, logging the settings `/v1` cannot
-  carry; `LiteLlm(model="ollama_chat/...", think=False, keep_alive=..., num_ctx=...)`;
+  carry, and an `OllamaModel` given the base model's profile when the tag is a derived one
+  (`DERIVED_TAG_BASES`); `LiteLlm(model="ollama_chat/...", think=False, keep_alive=..., num_ctx=...)`;
   `classify_error`, which maps the three clients' errors onto the app's.
 - `src/slop_academy/ollama_api.py`: `/api/version`, `/api/tags`, `/api/ps`, `/api/show`,
   `/api/embed`, and `unload`, a `/api/generate` request with no prompt and `keep_alive: 0`.
@@ -147,10 +148,12 @@ run and compare `expires_at` and `context_length`.
 3. `/api/ps` reports a model whose `size_vram` is smaller than its `size`. What does that mean
    for speed, which `/api/show` and Modelfile fields would you look at first, and how does
    `slop vram` tell this case apart from a model that fits?
-4. The chat tag configured here does not begin with `qwen`. Which profile does
-   `OllamaProvider.model_profile` give it, what does that change about tool schemas and
-   streamed output compared with a tag that does, and how would you check whether it matters
-   for the pydantic-ai engine's results?
+4. The chat tag configured here does not begin with `qwen`. Which profile would
+   `OllamaProvider.model_profile` give it on its own, and what does that change about tool
+   schemas and streamed output compared with a tag that does? `pydantic_ai_model` in
+   `src/slop_academy/llm.py` avoids it with `DERIVED_TAG_BASES` and `profile_model_name`:
+   why does it pass `profile=` only for a derived tag and leave every other tag to
+   `OllamaModel`?
 5. A screener session calls `ChatOllama` with `keep_alive="5m"`, then the guard classifier runs
    with `keep_alive: 0`, then an embedding request runs with the configured keep-alive. Which
    models are resident afterwards, for how long, and what would a client sending

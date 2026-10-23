@@ -43,9 +43,12 @@ prompt, score). `src/slop_academy/screener/progress.py:topic_stats` aggregates i
 `pick_topic` feeds that to `src/slop_academy/screener/progress.py:weighted_topic_choice`, so
 weak and unseen topics come up more often
 (`src/slop_academy/screener/progress.py:topic_weight`: an untried topic weighs 3.0, a tried
-one 1 plus 0.6 per point under 5). It is an aggregate, not a memory: the prompt text is
-written and never read back, so nothing stops session three from asking session one's
-question again, and the question writer never hears what the candidate missed last time.
+one 1 plus 0.6 per point under 5). It is an aggregate, not a memory. With generated
+questions (the default) the prompt text is written and never read back, so nothing stops
+session three from asking session one's question again; with the question bank
+(`SLOP_SCREENER_QUESTIONS=bank`) `src/slop_academy/screener/bank.py:asked_counts` counts the
+prompts so the least-answered bank question comes next, which is a counter, not a memory. In
+neither mode does the question writer hear what the candidate missed last time.
 
 **The hook for long-term memory.** `build_graph(settings, store=None)` compiles with
 `store=store`, a LangGraph `BaseStore` (`langgraph/store/base/__init__.py:BaseStore`) shared
@@ -258,7 +261,8 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
 - **What does the screener persist today, where, and keyed by what?** The graph state after
   every node in a SQLite checkpointer keyed by `thread_id = session_id`, and one row per
   graded answer (topic, style, difficulty, prompt, score) in the progress database. The
-  checkpointer is one session wide; the progress rows cross sessions but only as aggregates.
+  checkpointer is one session wide; the progress rows cross sessions but only as aggregates
+  (and, with the question bank, a count of how often each prompt was answered).
 - **Why are the answering engines memoryless?** So an eval measures the engine and not its
   history: every `answer()` builds a fresh `RunState`, `lc-agent` compiles a new graph per
   question, `pydantic-ai` passes no message history and `adk` creates a throwaway session,

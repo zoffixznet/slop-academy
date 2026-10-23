@@ -166,7 +166,9 @@ and label which package created each node.
 - `src/slop_academy/tracing.py`: `configure_tracing` (resource, provider, processor order,
   the in-memory path for tests, silencing the exporter's loggers), `_instrument_frameworks`
   (one call per instrumentor, `instrument_all` for PydanticAI, the cost-map environment
-  variable set before LiteLLM is imported), `_nested_token_count_stripper`, `span()`,
+  variable set before LiteLLM is imported), `_nested_token_count_stripper`, `span()` (which
+  gives every app span an `openinference.span.kind` from `_span_kind()`), `set_error()` (an
+  error status for a failure the code handled itself, so no exception ever reached the span),
   `current_trace_id()` and `shutdown_tracing()`.
 - `tests/test_tracing.py`: every engine emits app and framework spans, PydanticAI spans are
   converted before export, LiteLLM spans lose their duplicate token counts, and raw PII in a

@@ -66,8 +66,9 @@ for most providers, the sync code path run in a thread pool that returns a corou
    `function_setup`.
    Everything around the call: the `Logging` object, the cache lookup before the call and
    the cache write after, success and failure callbacks, `num_retries` (implemented by
-   re-entering `completion_with_retries` or `acompletion_with_retries`), and `context_window_fallback_dict` (retry on a
-   larger-context model when `ContextWindowExceededError` is raised).
+   re-entering `completion_with_retries` or `acompletion_with_retries`), and
+   `context_window_fallback_dict` (retry on a larger-context model when
+   `ContextWindowExceededError` is raised).
 9. `litellm/litellm_core_utils/exception_mapping_utils.py`, `exception_type`, and
    `litellm/exceptions.py`.
    Provider error text and status codes mapped onto OpenAI's classes (`RateLimitError`,
@@ -82,8 +83,11 @@ for most providers, the sync code path run in a thread pool that returns a corou
 11. `litellm/litellm_core_utils/litellm_logging.py`, `Logging.pre_call`, `success_handler`,
     `async_success_handler`, `failure_handler`, and `litellm/integrations/custom_logger.py`,
     `CustomLogger`.
-    The callback system that observability integrations (including the OpenInference
-    instrumentor used here) hook into, and where `response_cost` is computed.
+    The callback system most observability integrations hook into, and where
+    `response_cost` is computed. The OpenInference instrumentor used here is the exception:
+    it replaces `litellm.completion`, `acompletion` and their siblings with wrappers
+    (`openinference/instrumentation/litellm/__init__.py`, `LiteLLMInstrumentor._instrument`),
+    so its spans open around the call rather than from a callback.
 12. `litellm/cost_calculator.py`, `completion_cost` and `cost_per_token`, plus
     `litellm/litellm_core_utils/get_model_cost_map.py`, `get_model_cost_map`.
     Cost is a lookup in a price table keyed by model name. On import, `litellm/__init__.py`
