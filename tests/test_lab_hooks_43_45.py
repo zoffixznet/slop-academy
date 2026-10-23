@@ -46,8 +46,10 @@ def test_the_default_provider_is_ollama_with_the_derived_tag():
     assert isinstance(enc, OllamaEncoder) and enc.model == "slop-nomic-embed-text"
     assert enc.name == embeddings.encoder_name(s) == "ollama:slop-nomic-embed-text"
     cpu = Settings(ollama_device="cpu")
-    assert embeddings.dense_encoder(cpu).model == "slop-nomic-embed-text-cpu:latest"
-    assert embeddings.encoder_name(cpu) == "ollama:slop-nomic-embed-text"
+    cpu_encoder = embeddings.dense_encoder(cpu)
+    assert cpu_encoder.model == "slop-nomic-embed-text-cpu:latest"
+    # Named after the tag the runtime sends, as the doctor's index check compares it.
+    assert embeddings.encoder_name(cpu) == cpu_encoder.name == "ollama:slop-nomic-embed-text:latest"
 
 
 def test_an_unknown_provider_names_the_known_ones():
