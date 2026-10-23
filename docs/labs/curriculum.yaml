@@ -61,10 +61,10 @@ stages:
         guide: [structured-output.md, pydantic-ai.md]
         reading: [pydantic-ai.md, langchain.md, google-adk.md]
       - lab: 26
-        guide: [structured-output.md, pydantic-ai.md, langchain.md]
+        guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
         reading: [pydantic-ai.md, langchain.md]
       - lab: 10
-        guide: [pydantic-ai.md, google-adk.md]
+        guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
 
   - title: Agent architectures
@@ -74,23 +74,23 @@ stages:
       framework so the differences show.
     labs:
       - lab: 13
-        guide: [langgraph.md, google-adk.md]
+        guide: [multi-agent-orchestration.md, langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 14
-        guide: [langgraph.md, google-adk.md]
+        guide: [agent-memory.md, langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 35
         guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
         note: Builds on lab 25's measurements of the 8K window.
       - lab: 15
-        guide: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+        guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 7
-        guide: [google-adk.md, langgraph.md]
+        guide: [human-in-the-loop.md, google-adk.md, langgraph.md]
         reading: [google-adk.md, langgraph.md]
       - lab: 31
-        guide: [framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
+        guide: [multi-agent-orchestration.md, framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
         reading: [langgraph.md, google-adk.md, pydantic-ai.md]
       - lab: 38
         guide: [langchain.md, evals.md]

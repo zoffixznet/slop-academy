@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from slop_academy.config import Settings
 from test_walkthroughs import symbol_exists
@@ -43,8 +44,49 @@ SECTIONS = [
 ]
 
 
+# The labs each page was written for.
+SERVED = {
+    "streaming": ["09-", "16-"],
+    "context-engineering": ["35-"],
+    "cost-and-routing": ["27-", "32-", "34-"],
+    "judge-statistics": ["19-", "22-"],
+}
+
+
 def text(page: Path) -> str:
     return page.read_text(encoding="utf-8")
+
+
+def before_you_start(lab: Path) -> str | None:
+    """The lab's "Before you start" section, or None when the lab has none."""
+    body = lab.read_text(encoding="utf-8")
+    if "## Before you start" not in body:
+        return None
+    return body.split("## Before you start", 1)[1].split("\n## ", 1)[0]
+
+
+def curriculum_guides() -> dict[int, list[str]]:
+    plan = yaml.safe_load((LABS / "curriculum.yaml").read_text(encoding="utf-8"))
+    return {e["lab"]: e.get("guide", []) for s in plan["stages"] for e in s["labs"]}
+
+
+def assert_served_labs_point_back(page: Path, prefixes: list[str]) -> None:
+    guides = curriculum_guides()
+    for prefix in prefixes:
+        (lab,) = LABS.glob(f"{prefix}*.md")
+        assert page.name in guides[int(prefix.rstrip("-"))], (
+            f"curriculum lab {prefix} lacks {page.name}"
+        )
+        section = before_you_start(lab)
+        if section is not None:
+            assert f"../field-guide/{page.name}" in section, f"{lab.name} does not list {page.name}"
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.stem)
+def test_served_labs_point_back_at_the_page(page: Path):
+    """Each lab the page serves lists it in the curriculum and, when the lab has a reading
+    list, under "Before you start"."""
+    assert_served_labs_point_back(page, SERVED[page.stem])
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.stem)

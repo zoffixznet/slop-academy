@@ -18,6 +18,7 @@ import sysconfig
 from pathlib import Path
 
 import pytest
+import yaml
 
 from slop_academy.config import Settings
 from test_walkthroughs import symbol_exists
@@ -25,6 +26,7 @@ from test_walkthroughs import symbol_exists
 ROOT = Path(__file__).resolve().parents[1]
 SITE = Path(sysconfig.get_paths()["purelib"])
 GUIDE = ROOT / "docs" / "field-guide"
+LABS = ROOT / "docs" / "labs"
 PAGES = [
     GUIDE / f"{name}.md"
     for name in ("multi-agent-orchestration", "agent-memory", "human-in-the-loop", "tool-protocols")
@@ -165,15 +167,50 @@ def test_every_lab_and_exercise_mentioned_exists(page: Path):
     assert not missing, f"{page.name}: {missing}"
 
 
+# The labs each page was written for.
+SERVED = {
+    "multi-agent-orchestration": ["13-", "31-"],
+    "agent-memory": ["14-"],
+    "human-in-the-loop": ["07-", "15-"],
+    "tool-protocols": ["10-", "26-"],
+}
+
+
+def before_you_start(lab: Path) -> str | None:
+    """The lab's "Before you start" section, or None when the lab has none."""
+    body = lab.read_text(encoding="utf-8")
+    if "## Before you start" not in body:
+        return None
+    return body.split("## Before you start", 1)[1].split("\n## ", 1)[0]
+
+
+def curriculum_guides() -> dict[int, list[str]]:
+    plan = yaml.safe_load((LABS / "curriculum.yaml").read_text(encoding="utf-8"))
+    return {e["lab"]: e.get("guide", []) for s in plan["stages"] for e in s["labs"]}
+
+
+def assert_served_labs_point_back(page: Path, prefixes: list[str]) -> None:
+    guides = curriculum_guides()
+    for prefix in prefixes:
+        (lab,) = LABS.glob(f"{prefix}*.md")
+        assert page.name in guides[int(prefix.rstrip("-"))], (
+            f"curriculum lab {prefix} lacks {page.name}"
+        )
+        section = before_you_start(lab)
+        if section is not None:
+            assert f"../field-guide/{page.name}" in section, f"{lab.name} does not list {page.name}"
+
+
 def test_pages_link_each_other_and_the_labs_they_serve():
     """Each page sends the reader to the labs it was written for."""
-    served = {
-        "multi-agent-orchestration": ["13-", "31-"],
-        "agent-memory": ["14-"],
-        "human-in-the-loop": ["07-", "15-"],
-        "tool-protocols": ["10-", "26-"],
-    }
     for page in PAGES:
         body = text(page)
-        for prefix in served[page.stem]:
+        for prefix in SERVED[page.stem]:
             assert f"../labs/{prefix}" in body, f"{page.name} does not link lab {prefix}"
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda p: p.stem)
+def test_served_labs_point_back_at_the_page(page: Path):
+    """The other direction: each lab the page serves lists it in the curriculum and, when
+    the lab has a reading list, under "Before you start"."""
+    assert_served_labs_point_back(page, SERVED[page.stem])
