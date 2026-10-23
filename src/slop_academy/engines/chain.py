@@ -61,7 +61,8 @@ class ChainEngine(Engine):
         # inspected, batched and streamed like any other runnable. The input is data only
         # ({"question": ...}); this run's RunState travels in the config
         # (`configurable["run"]`), so tracers record the question rather than the repr of
-        # the whole run with every retrieved chunk in it.
+        # the whole run with every retrieved chunk in it. Plain runnables have no
+        # equivalent of LangGraph's `context=`, so the config is where a per-call object goes.
         self.prepare: Runnable = RunnablePassthrough.assign(
             retrieved=RunnableLambda(self._retrieve, name="retrieve")
         ) | RunnablePassthrough.assign(
