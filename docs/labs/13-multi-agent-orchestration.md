@@ -11,6 +11,10 @@ that costs in LLM calls and latency.
 
 ## Before you start
 
+- [Multi-agent orchestration](../field-guide/multi-agent-orchestration.md): supervisor,
+  fan-out and hand-off, `Send` and reducers in LangGraph, tuple fan-out and `JoinNode` in
+  ADK, why the first search stays the original question, what the fan-out cost on the
+  coverage set, and the worker and join mistakes made here.
 - [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" under
   "Where this repo uses it" (the graph your fan-out version extends: `_build_graph()`, the
   grading call, `_route_grade`) and "Common mistakes" (what a node may and may not do).

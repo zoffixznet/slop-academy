@@ -10,6 +10,10 @@ weak-topic pickup.
 
 ## Before you start
 
+- [Agent memory](../field-guide/agent-memory.md): checkpointer versus store, what the
+  screener persists today and where the store hook is, what a memory item should be and
+  which node writes it, the `SqliteStore` connection mistake, and how to measure memory
+  without changing the chat engines.
 - [LangGraph](../field-guide/langgraph.md): "The mock screener: `interrupt()`,
   `Command(resume=...)`, and a SQLite checkpointer" under "Where this repo uses it" (what a
   thread persists and for how long), and in "Common mistakes" the entries "Side effects

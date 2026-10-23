@@ -11,6 +11,10 @@ models by tool-use reliability with intervals, next to the answer quality each o
 
 ## Before you start
 
+- [Tool protocols](../field-guide/tool-protocols.md): why Ollama ignores `tool_choice`, what
+  `tool_log` records and what it misses (calls that failed argument validation), the engine's
+  fallback search versus the model's own, the call caps, and how to read a model's
+  tool-calling reliability off the eval columns.
 - [PydanticAI](../field-guide/pydantic-ai.md): "Where this repo uses it" (the tool, the
   output validator that nags, the usage limits) and "How to debug it";
   [LangChain](../field-guide/langchain.md), "`create_agent`, in `lc-agent`" (the Answer tool,

@@ -10,6 +10,10 @@ model, as a kappa.
 
 ## Before you start
 
+- [Judge statistics](../field-guide/judge-statistics.md): "The concept" (interval widths by
+  case count, paired versus separate brackets, absolute versus pairwise scoring, agreement and
+  test-retest), "Where this repo uses it" (`bootstrap_mean`, `paired_bootstrap`, the judge and
+  re-judging a stored run) and the last question, on how many cases a +0.05 shift needs.
 - [LLM evals](../field-guide/evals.md): "The LLM judge", all of "Confidence intervals and
   experiment discipline" (reading `mean [lo, hi]`, paired differences, the regression check,
   experiment records), "The self-preference caveat", "Position and verbosity bias",

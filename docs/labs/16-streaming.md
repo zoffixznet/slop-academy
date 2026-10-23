@@ -10,6 +10,12 @@ difference".
 
 ## Before you start
 
+- [Streaming](../field-guide/streaming.md): the whole page; in particular "Where this repo
+  uses it" (the hook, the event channel, where prose exists to stream per engine, the read
+  timeout on a streamed call), "Common mistakes" (partials counted as calls, `run_stream`
+  ending at the first final result, TTFT measured on a cold model, a draft the output guard
+  rejects) and "How to debug it" for proving with a paired diff that wiring `stream()` changed
+  nothing else.
 - [The serving layer](../field-guide/serving-layer.md): "Progress over server-sent events"
   (the channel the tokens will travel on), "The job lock and the VRAM budget" (why one
   worker thread, which streaming does not change), "Common mistakes" and "How to debug it".

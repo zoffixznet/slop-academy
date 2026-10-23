@@ -8,6 +8,11 @@ OpenAI-compatible `/v1/chat/completions` endpoint so any OpenAI client can talk 
 
 ## Before you start
 
+- [Streaming](../field-guide/streaming.md): "Where this repo uses it" (the `Engine.stream()`
+  contract, the job queue's event channel and the `api_events` endpoint, what the output guard
+  needs the whole answer for), "Trade-offs and alternatives" on SSE versus WebSockets and on a
+  streaming endpoint versus a job, and "In production" on the OpenAI-compatible shape, proxies
+  and disconnects.
 - [The serving layer](../field-guide/serving-layer.md): "Progress over server-sent events"
   (the event types, ids, `Last-Event-ID`, the keep-alive), "The job lock and the VRAM budget"
   (why one worker is the whole concurrency policy), "Keeping other web pages out" (a new POST

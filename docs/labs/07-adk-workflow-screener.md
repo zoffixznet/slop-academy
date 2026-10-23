@@ -8,6 +8,11 @@ Workflow with human-in-the-loop, and get it running under `adk web`.
 
 ## Before you start
 
+- [Human-in-the-loop](../field-guide/human-in-the-loop.md): what pauses, what persists and
+  what re-runs on resume in LangGraph and in an ADK `Workflow` (`RequestInput`,
+  `rerun_on_resume`, `resume_inputs`, `ResumabilityConfig`), the pause mistakes made in
+  this port (a pause id per node, indexing the resume value as a dict, a session lost with
+  the server), and what each version of the screener persists.
 - [Google ADK](../field-guide/google-adk.md): "Where this repo uses it" for the study-hall
   `Workflow` and its routing, "In production" for the session services that outlive a process,
   and in "Common mistakes" the entries on shared per-run state and on running the input guard

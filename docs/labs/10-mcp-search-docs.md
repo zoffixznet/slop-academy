@@ -8,6 +8,10 @@ mechanism.
 
 ## Before you start
 
+- [Tool protocols](../field-guide/tool-protocols.md): how each framework turns `search_docs`
+  into a schema and what it does with a bad call, the two views an MCP tool result carries,
+  where the context guard runs once the tool is behind a server, the stdio and embedded-index
+  trap, and what moving the tool behind MCP changed when measured.
 - [PydanticAI](../field-guide/pydantic-ai.md): "Where this repo uses it" for the native
   `@agent.tool` and the output validator, and in "Common mistakes" the entries "Expecting the
   agent to search" (the engine searches on the model's behalf when it never did) and "Reading

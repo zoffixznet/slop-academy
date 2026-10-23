@@ -10,6 +10,11 @@ refused or blocked result rather than an error.
 
 ## Before you start
 
+- [Human-in-the-loop](../field-guide/human-in-the-loop.md): the interrupt and deferred-result
+  shapes, each framework's approval mechanism (`HumanInTheLoopMiddleware`, `requires_approval`
+  and `DeferredToolRequests`, `require_confirmation` and its session-service limits,
+  `interrupt()` in a graph), why a denial must end as refused or blocked, and which frameworks
+  re-ask the model after the decision.
 - [Framework comparison](../field-guide/framework-comparison.md), "Human-in-the-loop" (the
   four pause-and-resume mechanisms side by side) and "Tool definition and validation" (where
   a tool call can be intercepted in each framework).
