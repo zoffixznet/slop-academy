@@ -9,6 +9,33 @@ prompt text a run used. Then run a real A/B test of two versions of the answer p
 named experiments and decide from the paired diff, with enough cases that the decision is not
 noise.
 
+## Before you start
+
+- [LangChain](../field-guide/langchain.md): "LCEL, in the `chain` engine" for where the
+  system message enters the prompt template, and "`create_agent`, in `lc-agent`" for the
+  suffix the agent adds to the same text.
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md): "Checks
+  (framework-agnostic)" for the canary, and in "Common mistakes" the entry "Scanning only
+  the final output for the canary"; a prompt version that loses the placeholder turns the
+  check off everywhere.
+- [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
+  `slop eval list` and `slop eval diff`", then in "Common mistakes" the entries "Comparing
+  two bare means" and "Comparing runs over different cases", the two ways an A/B lies.
+- The [chain walkthrough](../field-guide/walkthroughs/chain.md), "The prompt the model saw":
+  the text `v1` has to reproduce byte for byte.
+- Failure modes [2, paraphrased quotes](../field-guide/failure-modes.md#2-paraphrased-quotes)
+  and [3, refusal when an answer existed](../field-guide/failure-modes.md#3-refusal-when-an-answer-existed):
+  the two things a prompt change most often targets, and the columns each one moves.
+- [Exercise 02](../exercises/02-canary-hook-arguments.md): the canary check that never fires.
+- [Design exercise 02](../exercises/design/02-evals-as-a-ci-gate.md): a prompt change is
+  the commonest thing a gate has to judge.
+- Design rationale: [named experiments](../design-rationale.md#named-experiments) (why the
+  record carries a dirty flag and the settings, and what it cannot see) and
+  [mechanically checked citations](../design-rationale.md#mechanically-checked-citations).
+- Related labs: [19](19-judge-statistics.md) says how many cases a difference of a given
+  size needs, [04](04-calibrate-the-judge.md) whether the judge can see it, and
+  [21](21-structured-output-modes.md) changes the output mode rather than the words.
+
 ## Background
 
 Every engine builds its answer instructions with `system_prompt(guardrails)` in
@@ -84,6 +111,7 @@ slop eval diff <lab33-answer-v1 run> <lab33-answer-v2 run>
 slop eval run -e chain -d golden-hard -x lab33-hard-v1
 SLOP_PROMPT_ANSWER=v2 slop eval run -e chain -d golden-hard -x lab33-hard-v2
 slop eval diff <lab33-hard-v1 run> <lab33-hard-v2 run>
+slop eval history -p lab33-
 ```
 
 (`SLOP_PROMPT_ANSWER` is the setting you add.) Success is a pure-move diff with no detectable
@@ -99,3 +127,14 @@ versus `v2` A/B across all engines with `slop compare` and two named experiments
 prompt version win everywhere, or does the best prompt depend on the framework? Then add
 `slop prompts list` and `slop prompts show NAME[@VERSION]`, and a test that fails when a
 prompt version used by a stored baseline is edited.
+
+## Checkpoint questions
+
+1. Two runs differ only in an uncommitted edit to a prompt file. What does the experiment
+   record show for each today, what does your registry add, and which of the two makes the
+   diff trustworthy?
+2. A `v2` wins by 0.04 on `faithfulness` over 80 cases with an interval of [-0.01, +0.09].
+   What do you promote, and what is the next experiment?
+3. Which prompts in this repo are built from more than one piece, and why is "the version"
+   of the `lc-agent` prompt not the same thing as the version of the `chain` prompt even when
+   both say `v2`?

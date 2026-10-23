@@ -9,11 +9,47 @@ same comparison through ADK's own `TrajectoryEvaluator`, and show where the two 
 why. Then use the trajectory scores to find a run that got the answer right by a bad path,
 and one that took a good path to a wrong answer.
 
+## Before you start
+
+- [Judge statistics](../field-guide/judge-statistics.md): "Trajectories" in "The concept"
+  and in "Where this repo uses it" (the dataset, the matcher and each engine's trail), "What
+  labs 19, 22, 29, 30 and 36 add", "Trajectory matching strictness" in "Trade-offs and
+  alternatives", and the entry "Exact query matching in trajectories" in "Common mistakes".
+- [LLM evals](../field-guide/evals.md): "Evaluators" for how a score leaves an evaluator and
+  lands on a row, and in "Common mistakes" the entry "Scoring retrieval on the merged list"
+  (the same trap for tool calls: score each call, not the union).
+- [Google ADK](../field-guide/google-adk.md): "The Agent: a search tool and three native
+  callbacks" and "The Workflow: guard, retrieve, run the agent, validate, retry or finalize",
+  for why the `adk` engine's first retrieval is not in its `tool_log`.
+- [Framework comparison](../field-guide/framework-comparison.md): "Tool definition and
+  validation" and "Eval support".
+- The [lc-agent](../field-guide/walkthroughs/lc-agent.md), [pydantic-ai](../field-guide/walkthroughs/pydantic-ai.md)
+  and [adk](../field-guide/walkthroughs/adk.md) walkthroughs: each one's tool calls are a
+  real trajectory with the engine's own kind of trail.
+- Reading guides: [Google ADK](../field-guide/reading-the-source/google-adk.md), item 9
+  (how function calls become events, which is what an `Invocation` records), and
+  [pydantic-evals](../field-guide/reading-the-source/pydantic-evals.md), item 8 (`SpanTree`,
+  the library's own way to assert on a run's calls; question 4 is this lab's question).
+- Failure mode [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called): the
+  engines that answered without searching, and the fallback that hides it from the answer
+  scores.
+- [Exercise 08](../exercises/08-tool-schema.md): a tool schema no argument can satisfy,
+  which a trajectory score catches on every case.
+- [Design exercise 02](../exercises/design/02-evals-as-a-ci-gate.md): deterministic
+  trajectory checks are the cheap half of a gate.
+- Design rationale: [the shared Engine interface](../design-rationale.md#the-shared-engine-interface)
+  (`tool_log` and `trace` as the fields every engine fills the same way) and
+  [pydantic-evals with intervals and paired diffs](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs).
+- Related labs: [26](26-tool-calling-reliability.md) asks a narrower question about the
+  same logs; [13](13-multi-agent-orchestration.md) and
+  [15](15-human-in-the-loop-tool-approval.md) produce longer trajectories worth scoring.
+
 ## Background
 
 Every `EngineResult` carries `tool_log`, the tool calls the model made in order (`ToolCall` in
-`src/slop_academy/schemas.py`: tool, arguments, `ok` or `rejected`, how many chunks came back,
-and `by`, which is `engine` for a search an engine ran on the model's behalf), and `trace`, the
+`src/slop_academy/schemas.py`: `tool`, `args`, a `status` of `ok` or `rejected` with its `reason`,
+`hits` for how many chunks came back, and `by`, which is `engine` for a search an engine ran on
+the model's behalf), and `trace`, the
 steps the engine took (`input_guard`, `agent_turn`, `fallback_search`, `structure_answer`,
 `output_guard` and so on). Eval rows store both, so a finished run can be scored again
 without re-running it. `run_tool_calls()` in `src/slop_academy/evals/trajectories.py` reads a
@@ -93,6 +129,7 @@ slop eval run -e pydantic-ai -d trajectories -x lab36-pai
 slop eval run -e adk -d trajectories -x lab36-adk
 slop eval trajectory <lab36-lc run>
 slop eval trajectory <lab36-lc run> --adk --match in_order
+slop eval history -p lab36-
 ```
 
 (`slop eval trajectory` and its options are what you add, or the equivalent evaluator inside
@@ -109,3 +146,12 @@ that depends on the first answer) scored per turn, which is what ADK's `Invocati
 models. Then try an LLM-judged trajectory check (ADK's `rubric_based_tool_use_quality_v1`
 describes the idea) against your deterministic one on the same runs, and measure how often
 the judge agrees.
+
+## Checkpoint questions
+
+1. Which engine's first search never appears in `tool_log`, which engine's searches can carry
+   `by: engine`, and what does each choice about them do to a cross-engine comparison?
+2. With `ignore_args=True`, what does ADK's `IN_ORDER` match actually check for a `tc-` case,
+   and why does your scorer need `query_any` to say more?
+3. Give one way a run scores high on the answer and low on the trajectory, and one the other
+   way round. Which of the two would you block in CI, and why?

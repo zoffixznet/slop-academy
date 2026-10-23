@@ -9,6 +9,39 @@ multi-turn sessions with it, and turn the result into a check that fails when a 
 screener stops telling those candidates apart. Keep a scripted fallback, so the check still
 runs when the simulator cannot.
 
+## Before you start
+
+- [LangGraph](../field-guide/langgraph.md): "The mock screener: `interrupt()`,
+  `Command(resume=...)`, and a SQLite checkpointer" for the graph a simulator drives, and
+  "Side effects before `interrupt()`" in "Common mistakes" (a driver that resumes a session
+  re-runs the interrupted node).
+- The [screener walkthrough](../field-guide/walkthroughs/screener.md) ("The trace" and "The
+  grade, read critically") and the [mock screener](../screener.md) page for the topics,
+  styles, levels and question bank the personas are pinned to.
+- [LLM evals](../field-guide/evals.md): "The self-preference caveat" (one model plays the
+  candidate and grades it) and "Confidence intervals and experiment discipline" for the gap
+  between persona means.
+- [Judge statistics](../field-guide/judge-statistics.md): "The screener's grader" in "Where
+  this repo uses it", "What labs 19, 22, 29, 30 and 36 add" (where this lab's sessions sit
+  next to lab 29's measurements), and the entry "The same model as judge" in "Common
+  mistakes".
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md), "Checks
+  (framework-agnostic)": the PII redaction a simulated answer passes through before grading.
+- Reading guide: [LangGraph](../field-guide/reading-the-source/langgraph.md), item 7
+  (`interrupt()` and `Command`, what `run_driven()` feeds the graph on every turn).
+- Failure modes: the screener has no row in the [catalogue](../field-guide/failure-modes.md);
+  [7, judge optimism](../field-guide/failure-modes.md#7-judge-optimism) is what the
+  manipulative persona tests in the grader.
+- [Exercise 04](../exercises/04-screener-thread-id.md): sessions and thread ids, before you
+  run many sessions back to back.
+- Design rationale: [pydantic-evals with intervals and paired diffs](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs)
+  and [labs left unsolved](../design-rationale.md#labs-left-unsolved) (why `run_driven()`
+  and `ScriptedResponder` ship and the simulator does not).
+- Related labs: [29](29-screener-grader-consistency.md) gives the grader's noise floor the
+  score bands need, [22](22-judge-bias-audit.md) measures self-preference,
+  [07](07-adk-workflow-screener.md) is the ADK screener the same driver could run, and
+  [17](17-provider-swap.md) is where the stretch goal's second model comes from.
+
 ## Background
 
 The screener (`src/slop_academy/screener/graph.py`) is a LangGraph graph that picks a topic,
@@ -37,8 +70,9 @@ matters (see the hints).
 
 ADK ships a user simulator for its own evals: `LlmBackedUserSimulator` in
 `google.adk.evaluation.simulation.llm_backed_user_simulator`, driven by a
-`ConversationScenario` (`starting_prompt`, `conversation_plan`, an optional `user_persona`
-such as the pre-built `NOVICE` or `EXPERT`), with `per_turn_user_simulator_quality_v1` to
+`ConversationScenario` from `google.adk.evaluation.conversation_scenarios` (`starting_prompt`,
+`conversation_plan`, an optional `user_persona` such as the pre-built `NOVICE` or `EXPERT` in
+`google.adk.evaluation.simulation.pre_built_personas`), with `per_turn_user_simulator_quality_v1` to
 check that the simulator stayed in character. The ADK corpus documents it on the user
 simulation page; trajectory case `ts-07` asks about it. Read it for the vocabulary
 (scenario, plan, persona, stop signal, turn limit) even though this screener is a LangGraph
@@ -115,3 +149,12 @@ Point the simulator at a cloud model (lab 17) so candidate and grader are differ
 and measure how much of the score gap changes. Then add a persona that asks for
 clarification instead of answering ("do you mean the sync or the async API?") and decide
 what the screener should do with it: today the reply is graded as the answer.
+
+## Checkpoint questions
+
+1. Why must a persona be written as behaviour rather than as a target score, and what does
+   giving the strong persona the screener's own chunks do to the gap you are measuring?
+2. A regression run reports the strong mean at 4.1 and the vague mean at 2.8 over five
+   sessions each. What else do you need before calling that a pass, and which lab supplies it?
+3. What counts as a failed simulator turn, what does the fallback do on that turn only, and
+   why is a run that fell back on half its turns not evidence about the grader?

@@ -9,6 +9,39 @@ rate on repeats and paraphrases, false hits on near-miss questions, latency save
 whether answer quality changes when a cached answer stands in for a fresh one. Pick a
 similarity threshold from data, not from a blog post.
 
+## Before you start
+
+- [Cost and routing](../field-guide/cost-and-routing.md): "Where this repo uses it" for the
+  `AnswerCache` protocol and the row and summary fields a hit sets, "What labs 27, 32 and 34
+  add", and in "Common mistakes" the entries "A cache keyed on the question alone", "A
+  threshold from a blog post" and "Caching refusals and blocked results".
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Retrieval" for
+  the dense scores a semantic cache compares and the floor `min_dense_score` sets, and in
+  "Common mistakes" the entries "Caching only answers with every verdict `pass`" (a storage
+  rule that looked right and was not) and "Expecting the dense floor to refuse".
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md): "Checks
+  (framework-agnostic)" and "Policy" for what a hit skips when the cache answers before the
+  input guard runs, and "Blocking the question that quotes the attack" in "Common mistakes".
+- [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
+  `slop eval list` and `slop eval diff`", since every number here is a diff between a cached
+  and an uncached run over the same cases.
+- The [chain walkthrough](../field-guide/walkthroughs/chain.md), "Where the time went": what
+  a hit saves, step by step.
+- Reading guides: [Ollama](../field-guide/reading-the-source/ollama.md), items 1 and 2, for
+  the embedding call a semantic lookup pays (`OllamaClient.embed()` in
+  `src/slop_academy/ollama_api.py`), and [Qdrant client](../field-guide/reading-the-source/qdrant-client.md),
+  items 3 and 4, if the cache keeps its vectors in an in-memory collection.
+- Failure mode [12, latency outliers](../field-guide/failure-modes.md#12-latency-outliers):
+  the distribution a cache changes, and why one mean over hit and miss rows hides it.
+- [Review exercise 02](../exercises/review/02-query-embedding-cache.md): a cache keyed on
+  too little, the first bug a semantic cache gets.
+- Design rationale: [the shared Engine interface](../design-rationale.md#the-shared-engine-interface)
+  (the `answer()` wrapper every engine shares is where the lookup sits) and
+  [the guardrail layer and each framework's hook points](../design-rationale.md#the-guardrail-layer-and-each-frameworks-hook-points).
+- Related labs: [23](23-query-rewriting-hyde-multi-query.md) rewrites the questions a
+  paraphrase cache has to recognise; [18](18-production-concerns.md) and
+  [32](32-cost-model.md) put a price on what a hit saves.
+
 ## Background
 
 `Runtime.answer_cache` (`src/slop_academy/runtime.py`) holds an optional cache, and every
@@ -91,6 +124,7 @@ SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.92 slop eval run -e chain \
     -d cache-paraphrases -x lab27-semantic-092
 slop eval list
 slop eval diff <lab27-off run> <lab27-semantic-092 run>
+slop eval history -p lab27-
 ```
 
 (`SLOP_ANSWER_CACHE` and `SLOP_CACHE_THRESHOLD` are the settings you add; name them as you
@@ -109,6 +143,16 @@ question, or a one-call "same question?" judgement from the local model), and sh
 same runs that it removes the false hits while keeping most of the paraphrase hits. Then
 cache one level lower as well (retrieval results keyed by query) and compare what each layer
 saves.
+
+## Checkpoint questions
+
+1. What has to be part of the cache key besides the question text, and what does a hit serve
+   wrongly when each part is left out?
+2. A semantic cache at threshold 0.92 hits 14 of 16 `cp-` rows and 2 of 15 `cn-` rows. What
+   does each number measure, which one is a wrong answer in production, and how do you pick
+   a threshold from the logged similarities without running the eval again?
+3. Which checks does a hit skip, where would the input guard have to sit so an injection
+   wrapped around a cached question is still blocked, and what does that cost on every hit?
 
 ---
 

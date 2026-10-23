@@ -9,6 +9,41 @@ and its retrieval) and a cascade that lets the small model answer first and esca
 the result looks weak. Both models stay inside the VRAM budget one at a time: the small one is
 unloaded before the larger one loads, and the other way round, and `/api/ps` proves it.
 
+## Before you start
+
+- [Cost and routing](../field-guide/cost-and-routing.md): "Where this repo uses it" for how
+  an engine builds its model once and what `--model` swaps, "What labs 27, 32 and 34 add",
+  and in "Common mistakes" the entries "Two chat models resident", "A judge that changed
+  with `--model`" and "A cascade measured without its swaps".
+- [Running local models on a VRAM budget](../field-guide/vram-budget.md): "Where this repo
+  uses it" for the estimate and the preflight, "The knobs and their trade-offs" and
+  "Measuring the trade-off: a worked example" for the numbers behind the pair you pick, and
+  in "Common mistakes" the entries "Two chat models resident at once", "A bigger model that
+  thinks" and "Applying `SLOP_NUM_CTX` to every model in the plan".
+- The README's [Sharing the GPU with other applications](../../README.md#sharing-the-gpu-with-other-applications)
+  (which API path honours which setting) and [Choosing a judge](../../README.md#choosing-a-judge)
+  (why the eval commands below use `--model` and not `SLOP_CHAT_MODEL`).
+- [PydanticAI](../field-guide/pydantic-ai.md), "Common mistakes": "A derived tag with no
+  model profile", which a new small-model tag has to satisfy before the `pydantic-ai`
+  engine and the judge accept it.
+- Reading guide: [Ollama](../field-guide/reading-the-source/ollama.md), items 1 and 2
+  (`/api/ps`, `keep_alive` and `think` as the clients send them) and question 3.
+- Failure modes [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called)
+  (why the inner engines are `chain` or `langgraph`) and
+  [3, refusal when an answer existed](../field-guide/failure-modes.md#3-refusal-when-an-answer-existed)
+  (the cascade's cheapest escalation signal).
+- [Exercise 06](../exercises/06-vram-kv-estimate.md): the estimate says it fits and the GPU
+  disagrees, before you trust `slop vram` on a second model.
+- [Design exercise 06](../exercises/design/06-serving-on-a-fixed-gpu.md): routing between
+  models under a fixed budget as a design question.
+- Design rationale: [the VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags)
+  and [the shared Engine interface](../design-rationale.md#the-shared-engine-interface) (a
+  router is an engine holding two engines).
+- Related labs: [12](12-vram-budget-bigger-model.md) produces the large-side candidate and
+  its CPU cost, [26](26-tool-calling-reliability.md) measures what small models do with
+  tools, [32](32-cost-model.md) prices the stretch goal's cloud side and
+  [17](17-provider-swap.md) gives it a key.
+
 ## Background
 
 An engine builds its model once, from `settings.chat_model`, through the factories in
@@ -99,6 +134,7 @@ SLOP_ROUTER_MODE=cascade slop eval run -e router -d golden-hard -x lab34-cascade
 slop eval diff <lab34-large run> <lab34-difficulty run>
 slop eval diff <lab34-small run> <lab34-cascade run>
 slop vram
+slop eval history -p lab34-
 ```
 
 (`router` and the settings are what you add.) Success is a table with one row per
@@ -116,3 +152,12 @@ threshold chosen to hit a target cost per 100 questions. Then learn the rule: la
 `golden` case by whether the small model's answer was as good as the large one's (from the two
 single-model runs), fit a tiny classifier on the pre-answer signals, and check it on
 `golden-hard`, which it never saw.
+
+## Checkpoint questions
+
+1. Why can a per-question router on a mixed case set cost more wall time than the large model
+   alone, and what does the two-pass run change about that without changing a single answer?
+2. Which pre-answer signals let a router be scored against `golden-hard`'s kinds before any
+   judge runs, and why is accuracy against the kinds not the same as quality kept?
+3. What proves, in the run itself rather than once by hand, that the two chat models were
+   never resident together, and which server setting would have let them be?

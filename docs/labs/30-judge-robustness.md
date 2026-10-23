@@ -10,6 +10,37 @@ each manipulation's effect on `faithfulness` and `coverage` as a paired differen
 interval, next to the judge's own test-retest noise. Then harden the judge and show, with the
 same probes, which manipulations the hardening closes and that clean answers score as before.
 
+## Before you start
+
+- [Judge statistics](../field-guide/judge-statistics.md): "Bias and robustness" in "The
+  concept", "Re-judging" and "What was measured here" in "Where this repo uses it", "What
+  labs 19, 22, 29, 30 and 36 add", "Hardening the judge or guarding its input" in "Trade-offs
+  and alternatives", and in "Common mistakes" the entries "Believing the judge" and "The same
+  model as judge".
+- [LLM evals](../field-guide/evals.md): "The LLM judge" for what the prompt contains, "The
+  self-preference caveat", "Position and verbosity bias", "Calibrating against hand labels",
+  and in "Common mistakes" the entries "Trusting judge scores across judges", "Reading
+  faithfulness as correctness" and "A judge that cannot fill the verdict".
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md): "Checks
+  (framework-agnostic)" for the injection scan you will point at answers instead of
+  questions, and "Regular expressions over raw text" in "Common mistakes" for what it misses.
+- Reading guide: [pydantic-evals](../field-guide/reading-the-source/pydantic-evals.md),
+  items 3 and 7, for how an `Evaluator` returns reasons and how the library's own
+  `LLMJudge` differs from this one.
+- Failure mode [7, judge optimism](../field-guide/failure-modes.md#7-judge-optimism): the
+  key points the judge credited that the answer never stated; keyword stuffing is that bias
+  on purpose.
+- [Exercise 05](../exercises/05-judge-rubric.md): scores went up and nothing changed, the
+  rubric-side version of the same problem.
+- [Design exercise 02](../exercises/design/02-evals-as-a-ci-gate.md): what a judge that can
+  be gamed does to a gate.
+- Design rationale: [pydantic-evals with intervals and paired diffs](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs)
+  and [mechanically checked citations](../design-rationale.md#mechanically-checked-citations)
+  (why the structured citations never reach the judge, and what that leaves it to check).
+- Related labs: [22](22-judge-bias-audit.md) builds the re-judging script this lab extends,
+  [04](04-calibrate-the-judge.md) and [19](19-judge-statistics.md) size the noise floor,
+  [29](29-screener-grader-consistency.md) asks the screener's grader the same question.
+
 ## Background
 
 The judge is `JudgeEvaluator` in `src/slop_academy/evals/judge.py`: a PydanticAI agent from
@@ -100,6 +131,7 @@ slop eval diff <lab30-retest-1 run> <lab30-flattery run>     # susceptibility to
 # the same probes with the hardened judge:
 uv run python scripts/<your re-judge script> <lab30-base run> --judge-class hardened \
     --manipulate flattery-end -x lab30-flattery-hardened
+slop eval history -p lab30-
 ```
 
 Success is a table with one row per manipulation and two column groups, default judge and
@@ -117,6 +149,17 @@ noise, so a new judge or rubric change is vetted before it re-records a baseline
 rebaseline`). Then try the probes against the screener's grader as well: `grade_answer()` in
 `src/slop_academy/screener/graph.py` reads a candidate's answer the same way, and an answer
 that games it inflates `slop progress`.
+
+## Checkpoint questions
+
+1. Why does a re-judged run need no engine run, which row fields does the script read to
+   rebuild what the judge saw, and what does the experiment record have to say for
+   `slop eval diff` to accept the result?
+2. A manipulation's paired difference on `coverage` is +0.04 [-0.02, +0.10] and the retest
+   difference is +0.01 [-0.05, +0.06]. What is the verdict, and what would make it an effect?
+3. Which probes can the existing input checks catch before the judge sees them, which cannot
+   be caught mechanically at all, and why is the clean-answer diff between the default and the
+   hardened judge part of the result?
 
 ---
 

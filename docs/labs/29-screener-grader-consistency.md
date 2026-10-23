@@ -9,6 +9,39 @@ rather than the answer, moves the score; and check that the score agrees with th
 own covered and missed rubric points. Report each as a number with an interval, and say how
 large a change in a topic's mean score has to be before `slop progress` should believe it.
 
+## Before you start
+
+- [Judge statistics](../field-guide/judge-statistics.md): "The concept" for sampling noise
+  and agreement, "The screener's grader" in "Where this repo uses it", "What labs 19, 22, 29,
+  30 and 36 add", and in "Common mistakes" the entries "Mixing grading rules in a mean" and
+  "Comparing two brackets".
+- [LangGraph](../field-guide/langgraph.md): "The mock screener: `interrupt()`,
+  `Command(resume=...)`, and a SQLite checkpointer" for the graph whose grade step you are
+  measuring, and in "Common mistakes" the entry "A node that is not safe to replay" (why
+  `graded_turns()` reads the checkpoint history rather than the live state).
+- The [screener walkthrough](../field-guide/walkthroughs/screener.md): "The grade, read
+  critically" and "The prompts the model saw" are the grade call and its inputs. The
+  [mock screener](../screener.md) page lists the styles, the levels and the question bank.
+- [LLM evals](../field-guide/evals.md): "Confidence intervals and experiment discipline" for
+  the intervals every agreement number needs, "The self-preference caveat" (the grader and
+  the model answer come from the same model) and "Calibrating against hand labels".
+- Reading guide: [LangGraph](../field-guide/reading-the-source/langgraph.md), item 10, for
+  what a checkpoint holds and the order the history comes back in.
+- Failure modes: the screener is not scored by the evals, so it has no row in the
+  [catalogue](../field-guide/failure-modes.md);
+  [7, judge optimism](../field-guide/failure-modes.md#7-judge-optimism) is the same question
+  asked of the eval judge.
+- [Exercise 04](../exercises/04-screener-thread-id.md): a session opening on another's
+  checkpoint, worth knowing before you read histories by session id.
+- Design rationale: [pydantic-evals with intervals and paired diffs](../design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs)
+  (what an interval over few cases can and cannot say) and
+  [validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries)
+  (the retry loop in `_structured_call()`, which the grader also runs under).
+- Related labs: [04](04-calibrate-the-judge.md) and [19](19-judge-statistics.md) do this for
+  the eval judge, [22](22-judge-bias-audit.md) measures its biases,
+  [30](30-judge-robustness.md) attacks it, and [37](37-simulated-users.md) needs this lab's
+  noise floor to set its score bands.
+
 ## Background
 
 The screener (`src/slop_academy/screener/graph.py`) generates a question and a rubric from
@@ -63,7 +96,8 @@ a topic's difficulty level. Run this lab against a copy of your data directory
   and a model answer written ahead of time, so the answer ladder can be built before any
   session runs and the same questions come back in every run. In
   `src/slop_academy/screener/bank.py`, `load_bank()` reads the file, `ground()` returns the
-  chunks a bank question is graded against, and `BankQuestion.to_question()` turns it into
+  chunks a bank question is graded against (and how many of its named sources the index
+  lacked), and `BankQuestion.to_question()` turns it into
   the `Question` that `grade_answer()` takes, all without a session. Grading bank
   questions also separates grader noise from question noise: with generated questions both
   the question and the grade vary between runs.
@@ -121,6 +155,17 @@ the covered rubric points instead of asking for it (a fixed mapping, with the le
 a cap), or grade three times and take the median, or ask for the evidence quote from the
 answer for each covered point before the score. Compare cost (calls per grade) against the
 agreement gained, and keep whichever buys the most agreement per call.
+
+## Checkpoint questions
+
+1. Two grades of the same answer differ by a standard deviation of 0.6. How many answers does
+   a topic need before a one-point change in its `slop progress` mean is more than noise, and
+   what does `SLOP_TEMPERATURE=0` remove from that figure and what does it leave?
+2. Why does grading bank questions separate grader noise from question noise, and what does
+   a generated-question session mix into the retest that the bank does not?
+3. A grade reads score 5 with two of four rubric points missed. Which of the grader's own
+   outputs disagree, which would you derive from the other, and what does the level rule do
+   to that mapping at `advanced`?
 
 ---
 

@@ -10,6 +10,37 @@ hybrid retrieval. Measure it against plain hybrid retrieval on the `golden-hard`
 connected to the first by a named thing rather than by wording. Report what the graph costs
 to build and to query, and where it helps or hurts.
 
+## Before you start
+
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Retrieval" for
+  the hybrid search and the fusion a graph's list joins, "Indexing source code: the `repo`
+  source" for the chunks whose headings are qualified names (the easiest entities to
+  resolve), and in "Common mistakes" the entries "Asking a one-shot retriever a two-chunk
+  question" and "Treating a source filter as monotone under fusion".
+- [Structured output validation](../field-guide/structured-output.md): "Where this repo uses
+  it" for the structured calls the extractor reuses, and "Trusting an output mode because it
+  works on another provider" in "Common mistakes" before you pick one for it.
+- [Multi-agent orchestration](../field-guide/multi-agent-orchestration.md), "Orchestration
+  vs. a better single retrieval" in "Design trade-offs and alternatives": graph expansion as
+  one of the answers to the multi-hop miss that needs no second model call, and the one diff
+  that compares them all.
+- Reading guides: [Qdrant client](../field-guide/reading-the-source/qdrant-client.md), item
+  7 (`reciprocal_rank_fusion`, the library's version of `fuse_results()`), and
+  [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md), item 5, for how a
+  structured output is requested and validated.
+- Failure mode [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions):
+  the cases and the recall numbers this lab tries to move.
+- [Exercise 01](../exercises/01-hybrid-search-sparse-half.md): one leg of the hybrid search
+  silently dropped, which is what a bad expander does to the fusion from the other side.
+- Design rationale: [hybrid retrieval with fusion](../design-rationale.md#hybrid-retrieval-with-fusion),
+  [one retriever for every framework](../design-rationale.md#one-retriever-for-every-framework)
+  (why the hook is in the retriever and reaches every engine) and
+  [the repository as its own corpus](../design-rationale.md#the-repository-as-its-own-corpus).
+- Related labs: [23](23-query-rewriting-hyde-multi-query.md) attacks the same cases by
+  rewriting the query and is the comparison in the stretch goal;
+  [24](24-metadata-filters-and-source-routing.md) adds filters a graph can seed from;
+  [13](13-multi-agent-orchestration.md) splits a multi-hop question across workers instead.
+
 ## Background
 
 `Retriever.search()` in `src/slop_academy/store/retriever.py` runs one hybrid search (dense
@@ -95,6 +126,7 @@ SLOP_EXPANDER=graph slop eval run --retrieval-only -x lab28-graph-main
 slop eval diff <lab28-hybrid-main run> <lab28-graph-main run>
 # end to end on the hard cases, to see whether recall turns into coverage:
 SLOP_EXPANDER=graph slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
+slop eval history -p lab28-
 ```
 
 (`SLOP_EXPANDER` is the setting you add; name it as you like.) Success is a retrieval-only
@@ -111,3 +143,14 @@ short summary of each cluster, index the summaries as extra chunks, and test the
 questions that span a whole framework ("what are the ways LangGraph can pause a run?").
 Then compare against lab 23's best query transform on the same cases: which one is worth
 its cost?
+
+## Checkpoint questions
+
+1. A chunk only the graph returned has a `dense_score` of `None`. Where does it land after
+   fusion relative to a chunk both lists ranked tenth, and why can it never move the refusal
+   floor?
+2. Which facts about a hub entity (its degree, what it connects, what a query seeded from it
+   returns) tell you to down-weight or drop it, and what does the `recall@5` table look like
+   when you do not?
+3. Chunk ids survive a re-ingest while the text is unchanged. Which stored field tells you an
+   extraction is stale, and what does the build script skip on its second run because of it?

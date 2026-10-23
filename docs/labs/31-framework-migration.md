@@ -9,15 +9,55 @@ as its own engine and show with a paired diff on `golden-hard` and `golden` that
 migration and not a rewrite: the same scores within their intervals, the same step path on
 most cases, and an explanation for every case whose path differs.
 
+## Before you start
+
+- [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" is the
+  original, node by node; in "Common mistakes" read "Threading per-run objects through
+  `config["configurable"]`", "A refusal rule written for a bigger corpus" and "Reading
+  `retries` as citation retries", each a decision the port has to carry over exactly.
+- [Google ADK](../field-guide/google-adk.md): "The Workflow: guard, retrieve, run the agent,
+  validate, retry or finalize" for the 2.x graph the study-hall engine already is, and in
+  "Common mistakes" the entries "Two routes to one target", "Retrying without the documents"
+  and "Shared per-run state".
+- [PydanticAI](../field-guide/pydantic-ai.md), "Where this repo uses it", for how the models
+  and the fakes are built, if the target is `pydantic_graph`.
+- [Framework comparison](../field-guide/framework-comparison.md): "State and sessions",
+  "Retries" and "Testing with fakes", the rows the port has to satisfy.
+- [Multi-agent orchestration](../field-guide/multi-agent-orchestration.md): "What lab 31
+  builds" in "Where this repo uses it" (the "Path changes" table of `slop eval diff` read as
+  a behavioural diff of two graphs) and "The frameworks' own primitives, as installed", the
+  fan-out, routing and pausing primitives each target offers.
+- The [langgraph walkthrough](../field-guide/walkthroughs/langgraph.md) and the
+  [adk walkthrough](../field-guide/walkthroughs/adk.md): one real question through each
+  graph, which is what the path table of `slop eval diff` will compare.
+- Reading guides: [LangGraph](../field-guide/reading-the-source/langgraph.md), items 1, 3
+  and 5 (the state graph, branches, and the loop that merges state after every node);
+  [Google ADK](../field-guide/reading-the-source/google-adk.md), items 13 and 14 (the
+  Workflow loop and the function node); [PydanticAI](../field-guide/reading-the-source/pydantic-ai.md),
+  item 13 (the `pydantic_graph` run loop).
+- Failure modes [3, refusal when an answer existed](../field-guide/failure-modes.md#3-refusal-when-an-answer-existed)
+  and [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries):
+  the rewrite budget and the citation retries decide both, and a port that moves either
+  budget shows up there first.
+- [Design exercise 05](../exercises/design/05-agent-platform-choice.md): the framework
+  choice this port lets you argue from experience.
+- Design rationale: [the shared Engine interface](../design-rationale.md#the-shared-engine-interface),
+  [validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries)
+  and [tracing](../design-rationale.md#tracing).
+- Related labs: [13](13-multi-agent-orchestration.md) builds a graph in two frameworks from
+  scratch, [20](20-dependency-refresh.md) is the other kind of migration, and
+  [07](07-adk-workflow-screener.md) ports the screener the same way.
+
 ## Background
 
 The original is `LangGraphEngine` in `src/slop_academy/engines/langgraph_rag.py`. Read its
 module docstring and `_build_graph()` first: eight nodes, three conditional edges, two
 budgets (`MAX_REWRITES` rewrite rounds and `settings.output_retries` citation retries), and
 three structured outputs (`DocGrade`, `RewriteQuery`, `Answer`) from three prompts. The
-routing rules sit in `_route_grade()` and `_route_validate()`: two or more relevant chunks
-generate, fewer rewrite while the budget lasts, and after the budget one relevant chunk still
-answers while none refuses. The [langgraph walkthrough](../field-guide/walkthroughs/langgraph.md)
+three routing functions are `_route_input_guard()`, `_route_grade()` and `_route_validate()`;
+the rules worth porting sit in the last two: two or more relevant chunks generate, fewer
+rewrite while the budget lasts, and after the budget one relevant chunk still answers while
+none refuses. The [langgraph walkthrough](../field-guide/walkthroughs/langgraph.md)
 traces one real question through it.
 
 Everything that is not orchestration is already framework-neutral and should be reused, not
@@ -28,7 +68,8 @@ prompts and the schemas. The ADK engine (`build_workflow()` in
 routed edges (`Event(route=...)`), and `src/slop_academy/engines/pydantic_ai.py` shows how
 the project builds PydanticAI models from the settings. The corpus has the target frameworks'
 own docs: `data/corpus/adk/docs/graphs/` (routes, data handling, dynamic graphs) and
-`data/corpus/pydantic-ai/docs/graph/`. The
+`data/corpus/pydantic-ai/docs/graph/builder/` (steps, decisions, parallel branches and
+joins). The
 [framework comparison](../field-guide/framework-comparison.md) lines the three up row by row.
 
 Every eval row stores the steps the engine took (`trace`, the names passed to
@@ -87,6 +128,7 @@ slop eval diff <lab31-original run> <lab31-port run>
 slop eval run -e langgraph -n 60 -x lab31-original-main
 slop eval run -e crag-adk -n 60 -x lab31-port-main
 slop eval diff <lab31-original-main run> <lab31-port-main run>
+slop eval history -p lab31-
 ```
 
 (`crag-adk` is whatever name you register.) Success is two diffs whose quality rows all read
@@ -102,3 +144,13 @@ with the same scripted decisions (grade, rewrite, answer) through their own fake
 the same `trace`, `usage.llm_calls` and status, so a later change to one of them cannot drift
 silently. Finish with a short migration note: what took longest, what the target framework
 made easier, and what it could not express directly.
+
+## Checkpoint questions
+
+1. Where does the rewrite counter live in the original and in your port, and what happens in
+   each after the last rewrite when the final grade still finds exactly one relevant chunk?
+2. The port's `mean_llm_calls` row reads "B worse by 1.9" while every quality row says no
+   detectable difference. What did the port most likely change in the call shape, and how
+   does the "Path changes" table confirm it?
+3. Two reruns of the original differ on four cases' paths. What does that let you say about
+   a port whose diff against the original differs on five cases, and on twenty?
