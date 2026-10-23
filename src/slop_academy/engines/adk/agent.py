@@ -77,6 +77,40 @@ def _redact_user_turns(request: LlmRequest) -> None:
                 part.text = checks.redact_pii(part.text)[0]
 
 
+WITHHELD_TURN = "(an earlier message was withheld by the input guard)"
+
+
+def _withhold_unguarded_history(engine: ADKEngine, request: LlmRequest) -> None:
+    """Replaces every user turn in the request that the input guard would not pass.
+
+    A turn is withheld when this engine blocked it earlier, or when it fails the input
+    guard's deterministic length, shape or injection checks now. The re-check covers history
+    this engine never saw (a persistent session from an earlier process); the remembered
+    blocks cover the checks that are not re-run on every request (topic scope, the optional
+    classifier). Withheld turns are replaced, not dropped, so the turn order stays intact.
+    """
+    run = engine.run
+    withheld = 0
+    for i, content in enumerate(request.contents or []):
+        if content.role != "user" or not content.parts:
+            continue
+        text = "".join(p.text for p in content.parts if p.text)
+        if not text:
+            continue  # a tool result, not something the user typed
+        if text in engine.blocked_turns or any(
+            v.status == "block"
+            for v in (
+                checks.check_length(text, run.guardrails.max_chars),
+                checks.check_shape(text),
+                checks.check_injection(text),
+            )
+        ):
+            request.contents[i] = types.Content(role="user", parts=[types.Part(text=WITHHELD_TURN)])
+            withheld += 1
+    if withheld and "history_withheld" not in run.trace:  # once per turn, not per model call
+        run.step("history_withheld")
+
+
 def _guard_partial(engine: ADKEngine, chunk: LlmResponse) -> LlmResponse | None:
     """Blanks a streamed chunk once the text streamed so far contains the canary."""
     if chunk.content is None or not chunk.content.parts:
@@ -117,28 +151,36 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         Workflow nothing has begun the run either, so the first model call of each new
         invocation (one user turn) begins a fresh run from the request's latest user turn
         before checking it. Later calls in the same invocation are further rounds of the same
-        turn or a validation retry, not fresh user input. On this bare path the session
-        holds the raw user text, so every request has its user turns PII-redacted before the
-        model, and the spans around it, see them.
+        turn, not fresh user input.
+
+        On the bare path the request also replays the session's earlier user turns, including
+        ones this guard blocked (the session stores a turn whether or not it was answered).
+        Those never reach the model: see _withhold_unguarded_history. The session also holds
+        the raw user text, so every request has its user turns PII-redacted before the model,
+        and the spans around it, see them.
         """
         invocation = callback_context.invocation_id
-        if engine.guard_invocation != invocation and not engine.answering:
+        if not engine.answering and engine.guard_invocation != invocation:
             engine.begin(_last_user_text(llm_request))
             engine.guard_invocation = invocation
             engine.bare_agent = True
         run = engine.run
+        if not engine.input_guard_ran:
+            engine.input_guard_ran = True
+            decision = run.guardrails.check_input(run.question)
+            run.verdicts.extend(decision.verdicts)
+            if decision.blocked:
+                if engine.bare_agent:
+                    engine.blocked_turns.append(run.question)
+                run.step("model_guard_blocked")
+                return LlmResponse(
+                    content=types.Content(role="model", parts=[types.Part(text=decision.message)])
+                )
         if engine.bare_agent:
+            # Withhold first: blocked_turns holds the raw text, which redaction would change.
+            _withhold_unguarded_history(engine, llm_request)
             _redact_user_turns(llm_request)
-        if engine.input_guard_ran:
-            return None
-        engine.input_guard_ran = True
-        decision = run.guard_input()
-        if not decision.blocked:
-            return None
-        run.step("model_guard_blocked")
-        return LlmResponse(
-            content=types.Content(role="model", parts=[types.Part(text=decision.message)])
-        )
+        return None
 
     def before_tool_callback(
         tool: Any, args: dict[str, Any], tool_context: Context

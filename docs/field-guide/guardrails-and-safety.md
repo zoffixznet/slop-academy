@@ -85,12 +85,12 @@ you.
   grounding is enforced by an `@agent.output_validator` that raises `ModelRetry`.
 - `adk` (`engines/adk/agent.py`): the Workflow's `guard_input` node is the input guard (a
   blocked question routes to `refuse` with zero model calls); `before_model_callback` repeats
-  it only when the bare `Agent` runs without the Workflow; `before_tool_callback` validates
-  `search_docs`'s query argument before it runs (a string, within the length limit, no
-  injection pattern; a tool name the model made up is passed through to ADK's own "no such
-  tool" reply); `after_model_callback` scans
-  every model turn for the canary. All three are ADK's own callback mechanism, not a wrapper
-  around it.
+  it only when the bare `Agent` runs without the Workflow, once per user turn, and there also
+  withholds earlier user turns the guard would not pass and PII-redacts every user turn in the
+  request; `before_tool_callback` validates `search_docs`'s query argument before it runs (a
+  string, within the length limit, no injection pattern; a tool name the model made up is
+  passed through to ADK's own "no such tool" reply); `after_model_callback` scans every model
+  turn for the canary. All three are ADK's own callback mechanism, not a wrapper around it.
 - `lc-agent` (`engines/lc_agent.py`): a `GuardrailMiddleware(AgentMiddleware)` with
   `before_agent` (jumps straight to `end` on a blocked input, `hook_config(can_jump_to=...)`,
   and otherwise swaps the user's message for the redacted text by returning a message with the
@@ -225,6 +225,12 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **Checking the input once per model call.** ADK's `before_model_callback` ran the input
   checks, and the optional classifier, on every model request until the Workflow's guard node
   marked the question checked; see [google-adk.md](google-adk.md).
+- **Guarding one turn of a session.** The bare ADK `Agent` checked the first user turn it
+  saw and none after it, and the session stores every turn, blocked ones included, and
+  replays them as history on the next request. A blocked injection then reached the model one
+  turn later. Each turn is now checked, and earlier user turns are withheld when the guard
+  blocked them or when they fail the deterministic checks again
+  (`src/slop_academy/engines/adk/agent.py:_withhold_unguarded_history`).
 - **Raw PII in traces.** The `lc-agent` and `adk` engines handed the original question to
   their framework, whose instrumentation recorded it on the root span before the guard
   redacted it; both now pass the redacted text and check the original. Redaction has to happen

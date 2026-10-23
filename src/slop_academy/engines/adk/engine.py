@@ -8,6 +8,7 @@ the callback mechanism is genuinely exercised, not just the graph.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from typing import TYPE_CHECKING, Any
 
 from google.adk import Runner
@@ -34,6 +35,10 @@ _USER = "study"
 # model calls per run, which at local-model speeds looks like a hang, not a failure.
 _REQUEST_LIMIT = 12
 
+# How many user turns the bare Agent's input guard blocked are remembered, so they can be
+# withheld when a later turn in the same session replays them as history.
+_BLOCKED_TURNS_KEPT = 256
+
 
 class ADKEngine(Engine):
     name = "adk"
@@ -55,6 +60,9 @@ class ADKEngine(Engine):
         # for every invocation it has not seen, so each user turn is guarded.
         self.guard_invocation: str | None = None
         self.bare_agent = False
+        # User turns the bare Agent's input guard blocked. Not reset per run: the session
+        # keeps those turns and replays them as history on the next turn.
+        self.blocked_turns: deque[str] = deque(maxlen=_BLOCKED_TURNS_KEPT)
         self.canary_leak = False
         self.stream_text = ""  # text of the model call being streamed so far (SSE only)
         self.model_error: str | None = None  # error_code of the last model response, if any
