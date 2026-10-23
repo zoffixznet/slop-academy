@@ -51,6 +51,10 @@ stages:
       - lab: 28
         guide: [rag-and-vector-databases.md]
         reading: [langgraph.md]
+      - lab: 39
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        reading: [qdrant-client.md, ollama.md]
+        note: Needs each candidate embedding model pulled in Ollama.
 
   - title: Structured output and tools
     why: >-
@@ -60,6 +64,9 @@ stages:
       - lab: 21
         guide: [structured-output.md, pydantic-ai.md]
         reading: [pydantic-ai.md, langchain.md, google-adk.md]
+      - lab: 42
+        guide: [structured-output.md, rag-and-vector-databases.md, serving-layer.md]
+        reading: [fastapi.md]
       - lab: 26
         guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
         reading: [pydantic-ai.md, langchain.md]
@@ -83,6 +90,10 @@ stages:
         guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
         note: Builds on lab 25's measurements of the 8K window.
+      - lab: 41
+        guide: [context-engineering.md, langchain.md, serving-layer.md]
+        reading: [langchain.md, fastapi.md]
+        note: Builds on lab 35's peak-prompt measurements.
       - lab: 15
         guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
@@ -152,6 +163,9 @@ stages:
       - lab: 18
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
+      - lab: 40
+        guide: [rag-and-vector-databases.md, serving-layer.md]
+        reading: [qdrant-client.md]
 
   - title: Cost, models and upgrades
     why: >-

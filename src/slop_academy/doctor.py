@@ -82,25 +82,6 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     return checks
 
 
-def _store_check(settings: Settings) -> Check:
-    from .store.qdrant import open_client  # local import: qdrant-client is slow to import
-
-    if not settings.qdrant_url and not settings.qdrant_dir.exists():
-        return Check("vector store", False, "not built: run `slop corpus fetch` then `slop ingest`")
-    try:
-        client = open_client(settings)
-        try:
-            name = settings.collection_name()
-            if not client.collection_exists(name):
-                return Check("vector store", False, f"collection {name} missing: run `slop ingest`")
-            count = client.count(name).count
-            return Check("vector store", count > 0, f"{name}: {count} chunks")
-        finally:
-            client.close()
-    except SlopError as exc:
-        return Check("vector store", False, str(exc))
-
-
 def _index_embedder_check(settings: Settings) -> Check | None:
     """The embedder and vector size the index was built with, against the configured one.
     A mismatch fails every search, so it is reported here before a question runs into it.
@@ -132,6 +113,25 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"({rebuild_hint(meta.get('embed_model'))})",
         )
     return Check("index embedder", True, f"{built}{size}")
+
+
+def _store_check(settings: Settings) -> Check:
+    from .store.qdrant import open_client  # local import: qdrant-client is slow to import
+
+    if not settings.qdrant_url and not settings.qdrant_dir.exists():
+        return Check("vector store", False, "not built: run `slop corpus fetch` then `slop ingest`")
+    try:
+        client = open_client(settings)
+        try:
+            name = settings.collection_name()
+            if not client.collection_exists(name):
+                return Check("vector store", False, f"collection {name} missing: run `slop ingest`")
+            count = client.count(name).count
+            return Check("vector store", count > 0, f"{name}: {count} chunks")
+        finally:
+            client.close()
+    except SlopError as exc:
+        return Check("vector store", False, str(exc))
 
 
 def env_summary() -> dict[str, str]:

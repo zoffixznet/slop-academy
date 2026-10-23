@@ -136,6 +136,7 @@ Labs, in order:
       a Postgres server with pgvector)
 - [ ] [Lab 27: semantic caching in front of generation](labs/27-semantic-caching.md)
 - [ ] [Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](labs/28-graphrag-lite.md)
+- [ ] [Lab 39: embedding models compared, one index per model](labs/39-embedding-model-comparison.md)
 
 Exercises:
 
@@ -183,6 +184,7 @@ Read first:
 Labs, in order:
 
 - [ ] [Lab 21: structured-output modes compared: native, tool and prompted](labs/21-structured-output-modes.md)
+- [ ] [Lab 42: span-level citations a reader can check](labs/42-span-level-citations.md)
 - [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md)
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md)
 
@@ -234,6 +236,7 @@ Labs, in order:
 - [ ] [Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis](labs/13-multi-agent-orchestration.md)
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md)
 - [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md)
+- [ ] [Lab 41: conversational study with history, condensation and retrieval reuse](labs/41-conversational-study.md)
 - [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md)
 - [ ] [Lab 07: rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](labs/07-adk-workflow-screener.md)
 - [ ] [Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same](labs/31-framework-migration.md)
@@ -366,6 +369,7 @@ Labs, in order:
 - [ ] [Lab 16: streaming tokens and events from every framework](labs/16-streaming.md)
 - [ ] [Lab 09: token streaming, a token budget and an OpenAI-compatible endpoint](labs/09-fastapi-streaming.md)
 - [ ] [Lab 18: production concerns: async, rate limits, retries, timeouts and cost](labs/18-production-concerns.md)
+- [ ] [Lab 40: incremental and git-aware indexing](labs/40-incremental-git-aware-indexing.md)
 
 Exercises:
 
