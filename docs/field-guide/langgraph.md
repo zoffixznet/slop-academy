@@ -90,9 +90,10 @@ def _run(runtime: Runtime[RunContext]) -> RunState:
 Citation validation reuses the exact same retry shape as the `chain` engine (bounded by
 `settings.output_retries`, feedback fed back as extra messages), just expressed as a
 `validate` node with a conditional edge back to `generate` instead of a Python `for` loop.
-`RECURSION_LIMIT = 25` is deliberately generous "over the deepest real path (three
-retrieve/grade rounds plus a full generate/validate retry budget)", so a genuine bug in a
-conditional edge shows up as a `GraphRecursionError` rather than an infinite loop.
+`RECURSION_LIMIT = 25` is the floor of a budget `recursion_limit()` derives from the deepest
+real path (three retrieve/grade rounds plus a full generate/validate retry budget), so it
+grows with `SLOP_OUTPUT_RETRIES` and a genuine bug in a conditional edge shows up as a
+`GraphRecursionError` rather than an infinite loop.
 
 ### The mock screener: `interrupt()`, `Command(resume=...)`, and a SQLite checkpointer
 
@@ -302,7 +303,8 @@ question at a time.
   `docs/field-guide/walkthroughs/langgraph.md` and
   `docs/field-guide/walkthroughs/screener.md` read one real trace each.
 - **A `GraphRecursionError`.** It means a conditional edge never reaches `END`, not that the
-  question was hard: `RECURSION_LIMIT` (25) sits well above the deepest real path. Print
+  question was hard: `recursion_limit()` sits well above the deepest real path, whatever
+  `SLOP_OUTPUT_RETRIES` is. Print
   `mermaid()` (or `graph.get_graph().draw_mermaid()` on any compiled graph) and follow the
   route names; `tests/test_engine_langgraph.py:test_mermaid_contains_every_node` keeps the
   diagram on this page honest.

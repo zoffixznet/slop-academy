@@ -167,3 +167,25 @@ def test_invoke_returns_only_the_result_not_the_working_state(runtime):
     out = eng._graph.invoke(lg.GraphState(), context=lg.RunContext(run))
     assert set(out) == {"result"}
     assert out["result"].status == "answered"
+
+
+def test_recursion_limit_grows_with_the_retry_budget(runtime):
+    """A bounded citation-retry budget must end in the output guard, never in a
+    GraphRecursionError: the step budget follows SLOP_OUTPUT_RETRIES."""
+    import dataclasses
+
+    assert lg.recursion_limit(2) == lg.RECURSION_LIMIT
+    assert lg.recursion_limit(10) > 1 + 2 + 2 * 11 + 1
+    rt = dataclasses.replace(
+        runtime, settings=runtime.settings.model_copy(update={"output_retries": 10})
+    )
+    h = hits(rt)
+    c0, c1 = h[0].chunk, h[1].chunk
+    bad = {
+        "answer": "x",
+        "citations": [{"chunk_id": "doesnotexist", "quote": ""}],
+        "refused": False,
+    }
+    result = engine(rt, ai(grade_json([c0.id, c1.id])), *[ai(bad)] * 11).answer(Q)
+    assert result.status == "refused"
+    assert result.trace.count("validate") == 11 and result.usage.retries == 10

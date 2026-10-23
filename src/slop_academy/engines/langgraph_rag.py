@@ -45,10 +45,20 @@ REFUSE = "refuse"
 
 # Corrective RAG rewrites the query at most this many times before giving up.
 MAX_REWRITES = 2
-# Generous headroom over the deepest real path (three retrieve/grade rounds plus a full
-# generate/validate retry budget); catches a genuine bug as GraphRecursionError instead
-# of letting a broken conditional edge spin until the default limit.
+# The floor of the step budget: generous headroom over the deepest real path at the default
+# retry budget; catches a genuine bug as GraphRecursionError instead of letting a broken
+# conditional edge spin until the default limit. recursion_limit() raises it when
+# SLOP_OUTPUT_RETRIES makes the deepest path longer.
 RECURSION_LIMIT = 25
+
+
+def recursion_limit(output_retries: int) -> int:
+    """The step budget for one run: the deepest real path (input guard, every retrieve/grade
+    round with a rewrite between them, every generate/validate attempt, output guard) plus
+    headroom, never below RECURSION_LIMIT."""
+    deepest = 1 + 2 * (MAX_REWRITES + 1) + MAX_REWRITES + 2 * (output_retries + 1) + 1
+    return max(RECURSION_LIMIT, deepest + 5)
+
 
 REFUSAL_WEAK_RETRIEVAL = (
     "The documentation still doesn't look relevant enough after rewriting the search, "
@@ -349,7 +359,7 @@ class LangGraphEngine(Engine):
         with translate_errors(self.settings):
             output: RunOutput = self._graph.invoke(
                 GraphState(),
-                config={"recursion_limit": RECURSION_LIMIT},
+                config={"recursion_limit": recursion_limit(self.settings.output_retries)},
                 context=RunContext(run),
             )
         return output["result"]
