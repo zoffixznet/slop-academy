@@ -158,3 +158,7 @@ new judge can be vetted before it is trusted with a baseline.
    the per-case quantity, and say why the generators must run with `--no-judge`.
 3. Which diff rows must stay unchanged in every re-judge, and what would a change in
    `citations_valid` tell you about your script?
+
+---
+
+Solution notes: [solutions/22-judge-bias-audit.md](solutions/22-judge-bias-audit.md). Open them only after attempting the lab.
