@@ -37,8 +37,9 @@ rather than wrapping the agent from outside:
 
 - `before_model_callback` is a fallback input guard for when the bare `Agent` runs without
   the Workflow: it begins a fresh run for each user turn (each ADK invocation) from the
-  request's latest user turn, PII-redacts the user turns the model is sent, and returning a
-  non-`None` `LlmResponse` short-circuits the model call. Inside the
+  request's latest user turn, withholds earlier user turns the guard blocked or would block
+  now (`_withhold_unguarded_history`), PII-redacts the user turns the model is sent, and
+  returning a non-`None` `LlmResponse` short-circuits the model call. Inside the
   Workflow, the `guard_input` node is the operative input guard (a blocked question routes to
   `refuse` and costs zero model calls), and it marks the question as checked so the callback
   doesn't run the same checks again.
