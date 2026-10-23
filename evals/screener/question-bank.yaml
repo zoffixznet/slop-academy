@@ -7004,3 +7004,141 @@ questions:
     pin LiteLLM and test it with tool-carrying requests (a plain chat probe hid a failure),
     and set the limits yourself, capping model calls and deleting each in-memory session after
     its run.
+- id: rag-design-04
+  topic: rag
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    You want to know whether a different embedding model would retrieve better for this
+    documentation corpus. How do you compare candidates fairly, and what do you weigh besides
+    retrieval quality?
+  sources:
+  - source: repo
+    path: docs/labs/39-embedding-model-comparison.md
+    heading: "Lab 39: embedding models compared, one index per model > Background"
+  - source: repo
+    path: docs/labs/39-embedding-model-comparison.md
+    heading: "Lab 39: embedding models compared, one index per model > Goal"
+  rubric:
+  - point: "One index per model in its own data dir; vectors from two models are never mixed"
+    source: 1
+  - point: "Only the dense half of hybrid retrieval depends on the embedder"
+    source: 1
+  - point: "Task prefixes per model family, which fail silently when wrong"
+    source: 1
+  - point: "Retrieval-only evals on golden and golden-hard with paired differences"
+    source: 2
+  - point: "Weigh VRAM, ingest time, index size and query latency"
+    source: 2
+  model_answer: >-
+    Build one index per candidate, each in its own data dir, because vectors from two models
+    are not comparable and the store refuses a search with a different embedder. Run
+    retrieval-only evals (no chat model loaded) on `golden` and `golden-hard`, and compare
+    `hit@5`, `recall@5` and `mrr` as paired differences against the default on the same case
+    ids. Expect smaller moves than dense retrieval alone shows, since only the dense half of
+    the hybrid search depends on the embedder. Check each model's task prefixes, which fail
+    silently. Then weigh the cost: VRAM next to the chat model, ingest time, index size and
+    query latency, and keep the default if the intervals do not separate.
+- id: rag-design-05
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Re-indexing this repository after a one-line commit re-reads every file. How would you make
+    re-indexing cost what the change costs, and how would you prove the result is correct?
+  sources:
+  - source: repo
+    path: docs/labs/40-incremental-git-aware-indexing.md
+    heading: "Lab 40: incremental and git-aware indexing > Background"
+  - source: repo
+    path: docs/labs/40-incremental-git-aware-indexing.md
+    heading: "Lab 40: incremental and git-aware indexing > Goal"
+  rubric:
+  - point: "Ingest already skips unchanged documents by content hash, but still loads and compares everything"
+    source: 1
+  - point: "Ask git which paths changed between two commits: added, modified, deleted, renamed"
+    source: 1
+  - point: "A changed path is a document only if the source would load it (globs, tracked, enough text)"
+    source: 1
+  - point: "A rename gets new chunk ids, so it is a delete plus an add unless handled"
+    source: 1
+  - point: "Prove the incremental index equals a full rebuild, and measure freshness"
+    source: 2
+  model_answer: >-
+    Ingest is already idempotent: it compares each document's content hash with the indexed
+    one and re-embeds only changed documents, but it still reads every file and scrolls every
+    payload. Use `git diff --name-status -M` between two commits to touch only added,
+    modified, deleted and renamed paths, after checking that the source would have loaded
+    each path (its include and exclude globs, git tracking it, and enough text). Delete the
+    chunks of deleted files; a rename gets new chunk ids because ids hash the path, so handle
+    it as a delete plus an add or carry the vectors over. Prove it by comparing the
+    incremental index with a full rebuild, and measure how stale the index is after a commit.
+- id: rag-design-06
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Users ask follow-ups like "and in LangChain?" in the study chat, and each one is answered
+    alone today. How would you make follow-ups work inside an 8K window, and how would you
+    measure it?
+  sources:
+  - source: repo
+    path: docs/labs/41-conversational-study.md
+    heading: "Lab 41: conversational study with history, condensation and retrieval reuse > Background"
+  - source: repo
+    path: docs/labs/41-conversational-study.md
+    heading: "Lab 41: conversational study with history, condensation and retrieval reuse > Goal"
+  rubric:
+  - point: "Condense the follow-up into a standalone question, or put history in the prompt, or both"
+    source: 1
+  - point: "History competes with retrieval for the same 8K window; watch peak input tokens"
+    source: 1
+  - point: "Reused chunks must be in the run's retrieved set or the citation check fails"
+    source: 1
+  - point: "Measure turn by turn on the conversations set"
+    source: 2
+  - point: "Single-shot engine as the floor, hand-written standalone questions as the ceiling"
+    source: 2
+  model_answer: >-
+    Either condense the follow-up and recent turns into a standalone question that the
+    unchanged pipeline answers, or put the earlier turns into the generation prompt, or keep
+    the last turn verbatim and summarize older ones. History competes with five chunks and the
+    system prompt for the 8K window, so watch `peak_input_tokens`. To reuse earlier retrieval,
+    the previous chunks must join the run's retrieved set, because citations are checked
+    against it. Measure turn by turn on the `conversations` dataset, with the single-shot
+    engine as the floor and the same engine given the hand-written standalone questions as the
+    ceiling.
+- id: structured-output-design-04
+  topic: structured-output
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Answers cite a chunk and copy a quote, and a reader cannot tell which sentence a citation
+    supports. Design citations a reader can check claim by claim, and say what you would
+    measure once validity is no longer interesting.
+  sources:
+  - source: repo
+    path: docs/labs/42-span-level-citations.md
+    heading: "Lab 42: span-level citations a reader can check > Background"
+  - source: repo
+    path: docs/labs/42-span-level-citations.md
+    heading: "Lab 42: span-level citations a reader can check > Goal"
+  rubric:
+  - point: "Number the sentences of each excerpt and cite span ids instead of copying quotes"
+    source: 1
+  - point: "Validity becomes nearly free once the check is whether the span exists"
+    source: 1
+  - point: "Attribution: how many answer sentences cite anything"
+    source: 1
+  - point: "Support needs a judge that sees only the cited spans"
+    source: 1
+  - point: "Show each marker after its sentence, with the cited span highlighted"
+    source: 2
+  model_answer: >-
+    Number the sentences of every excerpt in the prompt (line ranges for code), have the
+    model answer sentence by sentence and cite span ids rather than copy text, and check that
+    each span exists in a retrieved chunk, which a paraphrase cannot fail. That makes
+    `citations_valid` close to free, so measure attribution (the share of answer sentences
+    that cite anything) and support (whether the cited span alone backs its sentence), which
+    needs a judge prompt that shows only the spans. In the web app, place each marker right
+    after its sentence and highlight the span when it is opened.

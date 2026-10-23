@@ -350,12 +350,14 @@ Chunk, embed and index the fetched docs. Re-running only re-embeds what changed.
 | Option | Value | Default | Help |
 |---|---|---|---|
 | `--source`, `-s` | text |  | Only these sources. Repeatable. |
+| `--json` | flag |  | Machine-readable JSON output. |
 
 Examples from `slop ingest --help`:
 
 ```sh
 slop ingest
 slop ingest -s field-guide
+slop ingest --json | jq .timings
 ```
 <!-- /cli-reference -->
 
