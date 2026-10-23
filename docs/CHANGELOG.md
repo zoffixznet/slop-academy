@@ -1,0 +1,135 @@
+# Changelog
+
+No version has been tagged yet, so everything below is unreleased. This page summarises how the
+project grew, grouped by area rather than by date. Once releases start, each one gets its own
+section here, newest first, and this summary becomes the history before the first release.
+
+## Unreleased
+
+### Foundations: settings, corpus, retrieval and the CLI
+
+- Settings from the environment, `.env` or `slop.toml`, structured logs, and `slop doctor`
+  checking Ollama, the models, the vector store and the data dir.
+- A corpus pipeline over the official LangChain and LangGraph, PydanticAI and Google ADK docs:
+  sparse, shallow, pinned git fetches (`slop corpus fetch`), heading-aware chunking with line
+  ranges, and hybrid retrieval in Qdrant (dense embeddings plus BM25, fused by reciprocal rank
+  fusion). `slop search` shows what retrieval returns.
+- Re-ingesting re-embeds only what changed, rebuilds the index when the chunking settings
+  change, and refuses a rebuild that would silently drop sources not being reloaded.
+- Default models sized to fit a VRAM budget: budgeted Ollama tags built from
+  `ollama/*.Modelfile`, `slop vram` to estimate each model's footprint and compare it with what
+  is loaded, and optional CPU-only variants.
+- A real command-line front door: `slop ask`, the `slop study` REPL, examples in the
+  commands' help, one-line errors with specific exit codes (tracebacks only with `--debug`),
+  and `make install-cli` to put `slop` on the PATH.
+
+### Five engines behind one interface
+
+- The same cited-answer agent built five times: `chain` (LangChain LCEL), `langgraph`
+  (corrective RAG with a grade-and-rewrite loop), `pydantic-ai`, `adk` (a Google ADK 2.x graph
+  Workflow) and `lc-agent` (LangChain `create_agent`).
+- Every engine returns validated structured output. Citations must point at retrieved chunks
+  and quotes must appear in them; invalid answers are retried within a budget, and the last
+  schema-valid answer survives a malformed retry.
+- Small local models are handled rather than assumed away: a structuring step when the model
+  answers in prose instead of calling the output tool, a fallback search when it skips the
+  search tool, and caps on agent loops and model calls.
+- Later rework brought the engines closer to each framework's idioms: run state passed as
+  LangGraph run context and through the runnable config, reducers for parallel writers, async
+  guard hooks, usage counted on failed runs, and cloud models built with their own settings.
+
+### Guardrails
+
+- Input, retrieved-context and output checks shared by every engine and wired into each
+  framework's own hooks: prompt-injection and topic heuristics, PII redaction (emails, phone
+  numbers, card numbers, API-key shapes), a canary for system-prompt leaks, and citation
+  grounding. An optional Llama Guard classifier sits behind a setting.
+- The heuristics were tuned against the red-team misses and against false positives on
+  ordinary study questions; redaction gained card numbers after other digit groups, overlapping
+  card windows and API keys ending in a dash or underscore.
+
+### Evals and experiments
+
+- An eval harness on pydantic-evals with an LLM judge and a written rubric, a retrieval-only
+  mode, a `--top-k` override, and `slop compare` to run engines and chat models side by side.
+- Datasets: a curated golden set; a hard set of multi-hop, cross-framework, repository-code and
+  must-refuse questions; two red-team sets (the second with encoding, multilingual and
+  context-borne attacks and benign look-alikes); paraphrases for measuring an answer cache; and
+  agent trajectories. `slop eval synth` drafts candidate cases from sampled chunks for curation.
+  Every change to a committed case is recorded in the [dataset changelog](evals/dataset-changelog.md).
+- Bootstrap intervals on every metric, baselines keyed by engine, dataset and case count, and a
+  `--check` regression gate that only fails on drops outside the interval.
+- Named experiments: `slop eval diff` pairs two runs case by case, `slop eval history` and the
+  Experiments screen follow a name prefix over time, and every engine has recorded baselines on the hard and second
+  red-team sets (`make rebaseline`, `make rebaseline-hard`).
+
+### Mock screener
+
+- A LangGraph interview loop that picks questions weighted toward weak topics, grades answers
+  against the retrieved docs, and records progress (`slop screener`, `slop progress`).
+- Sessions survive interruption: a crash inside any graph step resumes from the checkpoint
+  without asking or recording anything twice.
+- More topics, question styles with their own rubrics (debugging a trace, designing under
+  constraints, reading a real function in this repository), adaptive difficulty, and a
+  hand-written question bank alongside generated questions.
+
+### Web app
+
+- `slop serve`: Study, Compare, Screener, Progress, Curriculum, Evals, Experiments and System
+  screens over the same services as the CLI, headless-browser tested, with screenshots
+  regenerated by `make screenshots`.
+- One job queue with a single worker keeps model work inside the VRAM budget however many tabs
+  are open; progress streams over server-sent events.
+- Localhost binding, a Host check against DNS rebinding and an Origin check against cross-site
+  requests. See [SECURITY.md](SECURITY.md).
+
+### Tracing
+
+- OpenTelemetry tracing with Arize Phoenix and OTLP exporters across all four frameworks, app
+  spans with kinds and error status, and raw PII kept out of spans.
+- `scripts/capture_trace.py` prints one run's trace without a collector.
+
+### The repository as its own corpus
+
+- The project's code, README and docs indexed as a source, with Python chunked per definition
+  so answers cite `path:line`. Solution notes and eval datasets stay out of the index.
+- `slop explain` explains a file or symbol with `path:Lx-Ly` citations, optionally answering a
+  specific question about it.
+
+### Learning material
+
+- A field guide with a page per technology and per topic (RAG, evals, guardrails, structured
+  output, tracing, VRAM budgeting, serving, orchestration, memory, human-in-the-loop, tool
+  protocols, streaming, context engineering, cost and routing, judge statistics), later
+  deepened with common mistakes, debugging steps and production notes.
+- Source reading guides into the installed packages (LangGraph, LangChain, PydanticAI, Google
+  ADK, pydantic-evals, the Qdrant client, LiteLLM, Ollama, OpenTelemetry, FastAPI), traced
+  walkthroughs of each engine and the screener graph, a concepts map, a framework comparison,
+  the design rationale and a catalogue of observed failure modes.
+- 38 labs, each with a reading list, the extension point it builds on, an eval command and
+  checkpoint questions, ordered by a curriculum (`slop curriculum` and the Curriculum screen)
+  and a four-week study plan, with reference solution notes for many of them.
+- A first-hour walkthrough, eight debugging exercises (a patch, a bug report and a check),
+  six code-review exercises with planted problems, and six system-design exercises.
+
+### Testing and quality
+
+- Unit and API tests that fake every model and refuse network access, smoke tests against a
+  real Ollama, and browser end-to-end tests.
+- Property-based tests (Hypothesis) for chunking, quotes, redaction, retrieval metrics,
+  intervals, the VRAM estimate, experiment records, the engines and the screener graph,
+  including crash-and-resume at every node.
+- Docs tests that hold every page to the code: cited paths and symbols, documented commands and
+  make targets, links and anchors, solution notes. `make coverage`, `make docs-check` and
+  `make release-check`.
+
+### Containers and CI
+
+- A non-root container image and a compose stack with Qdrant and Phoenix, every port published
+  on 127.0.0.1, Ollama staying on the host ([deploying.md](deploying.md)).
+- GitHub Actions running lint and the unit suite on every push and pull request, and checking
+  that the image builds and `slop doctor` reports cleanly inside it.
+
+### Repository
+
+- [Contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
