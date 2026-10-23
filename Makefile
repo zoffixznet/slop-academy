@@ -115,7 +115,7 @@ browser: ## Install headless Chromium for make e2e and make screenshots (a quick
 e2e: browser ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
 	$(UV) run pytest -q -m e2e tests/e2e
 
-# Mutation testing over the framework-neutral core (docs/mutation-testing.md; mutmut config in
+# Mutation testing over the core and the code around it (docs/mutation-testing.md; mutmut config in
 # pyproject.toml). One mutmut run per module, MUTATE_WORKERS mutants at a time, each module
 # stopped after MUTATE_TIMEOUT seconds. Memory is capped twice: every process gets an
 # address-space limit of MUTATE_PROC_KB, so a mutant that turns a loop into an endless
@@ -135,7 +135,17 @@ MUTATE ?= slop_academy.guardrails.checks.* \
           slop_academy.vram.* \
           slop_academy.evals.experiments.* \
           slop_academy.evals.history.* \
-          slop_academy.screener.bank.*
+          slop_academy.screener.bank.* \
+          slop_academy.engines.base.* \
+          slop_academy.screener.graph.* \
+          slop_academy.screener.session.* \
+          slop_academy.evals.runner.* \
+          slop_academy.corpus.manifest.* \
+          slop_academy.corpus.fetch.* \
+          slop_academy.corpus.load.* \
+          slop_academy.store.ingest.* \
+          slop_academy.explain.* \
+          slop_academy.web.jobs.*
 MUTATE_WORKERS ?= 2
 MUTATE_MEMORY  ?= 6G
 MUTATE_PROC_KB ?= 3000000

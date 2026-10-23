@@ -94,8 +94,10 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003", "B008", "E501"]
 
-# Mutation testing (`make mutate`): the framework-neutral core only. Engines, web and CLI
-# code are covered by behaviour tests against fakes and are not worth mutating.
+# Mutation testing (`make mutate`): the framework-neutral core, plus the framework-facing code
+# whose logic is ours rather than a framework's (the engine base class, the screener graph and
+# session, the eval runner, corpus loading and ingest, explain, the web job queue). The engine
+# subclasses, web routes and CLI are thin wiring covered by behaviour tests against fakes.
 [tool.mutmut]
 source_paths = ["src"]
 only_mutate = [
@@ -110,6 +112,16 @@ only_mutate = [
     "src/slop_academy/evals/experiments.py",
     "src/slop_academy/evals/history.py",
     "src/slop_academy/screener/bank.py",
+    "src/slop_academy/engines/base.py",
+    "src/slop_academy/screener/graph.py",
+    "src/slop_academy/screener/session.py",
+    "src/slop_academy/evals/runner.py",
+    "src/slop_academy/corpus/manifest.py",
+    "src/slop_academy/corpus/fetch.py",
+    "src/slop_academy/corpus/load.py",
+    "src/slop_academy/store/ingest.py",
+    "src/slop_academy/explain.py",
+    "src/slop_academy/web/jobs.py",
 ]
 # The suite reads docs, datasets, scripts and container files from the repository root.
 also_copy = [
@@ -161,4 +173,21 @@ pytest_add_cli_args_test_selection = [
     "tests/test_question_bank.py",
     "tests/test_mutation_bank.py",
     "tests/test_mutation_policy.py",
+    "tests/test_runtime.py",
+    "tests/test_tracing.py",
+    "tests/test_engine_chain.py",
+    "tests/test_lab_hooks_27_30.py",
+    "tests/test_screener.py",
+    "tests/test_screener_graph.py",
+    "tests/test_screener_resume.py",
+    "tests/test_screener_structured.py",
+    "tests/test_screener_styles.py",
+    "tests/test_fetch_git.py",
+    "tests/test_explain.py",
+    "tests/test_web_jobs.py",
+    "tests/test_mutation_engines.py",
+    "tests/test_mutation_graph.py",
+    "tests/test_mutation_session.py",
+    "tests/test_mutation_runner.py",
+    "tests/test_mutation_corpus.py",
 ]
