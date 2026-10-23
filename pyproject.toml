@@ -126,7 +126,12 @@ also_copy = [
     "scripts",
     "slop",
 ]
-pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
+# Mutants run in one process each: never under pytest-xdist.
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-p", "no:xdist", "-q"]
+# Per-mutant limit in CPU seconds: (clean run time of the mutant's tests + constant) * multiplier * 2.
+# Low enough that a mutant stuck in a loop is stopped in seconds, not minutes.
+timeout_multiplier = 5.0
+timeout_constant = 2.0
 # A mutant counts as killed only by the core's own unit and property tests: a gap that only an
 # engine or web test happens to cover is still a gap in the module's tests.
 pytest_add_cli_args_test_selection = [
@@ -151,4 +156,6 @@ pytest_add_cli_args_test_selection = [
     "tests/test_mutation_guardrails.py",
     "tests/test_mutation_evals.py",
     "tests/test_mutation_core.py",
+    "tests/test_question_bank.py",
+    "tests/test_mutation_bank.py",
 ]

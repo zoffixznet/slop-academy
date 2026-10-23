@@ -66,7 +66,10 @@ def test_citation_issues_name_kind_and_chunk():
 
     [bad] = citation_issues(answer(("c1", "not in the chunk")), retrieved)
     assert (bad.kind, bad.chunk_id) == ("bad_quote", "c1")
-    assert bad.message.startswith("the quote for chunk c1 does not appear in that chunk")
+    assert bad.message == (
+        "the quote for chunk c1 does not appear in that chunk; copy a "
+        "short span character for character from it"
+    )
 
 
 def test_citation_issues_keep_checking_after_an_unknown_id():

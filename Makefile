@@ -116,27 +116,51 @@ e2e: browser ## Browser end to end (headless Chromium) against real Ollama (temp
 	$(UV) run pytest -q -m e2e tests/e2e
 
 # Mutation testing over the framework-neutral core (config in pyproject.toml, [tool.mutmut]).
-# MUTATE narrows the run to mutant-name globs, for example MUTATE='slop_academy.citations.*'.
-MUTATE ?= slop_academy.guardrails.* slop_academy.corpus.chunk.* slop_academy.citations.* \
-          slop_academy.evals.evaluators.* slop_academy.store.retriever.x_rrf_fuse* \
-          slop_academy.store.retriever.x_fuse_results* slop_academy.store.retriever.x_source_filter* \
-          slop_academy.evals.stats.* slop_academy.evals.report.x_per_case_values* \
-          slop_academy.evals.report.x_baseline_key* slop_academy.evals.report.x_compare_to_baseline* \
-          slop_academy.evals.report.x_regressions* slop_academy.vram.* \
-          slop_academy.evals.experiments.* slop_academy.evals.history.* slop_academy.screener.bank.*
-MUTATE_TIMEOUT ?= 3600
+# One mutmut run per module, MUTATE_WORKERS mutants at a time, each module stopped after
+# MUTATE_TIMEOUT seconds. Memory is capped twice: every process gets an address-space limit of
+# MUTATE_PROC_KB (a mutant that turns a loop into an endless allocation dies with MemoryError and
+# counts as killed), and the whole run sits in a systemd user scope with MemoryMax=MUTATE_MEMORY
+# and no swap where systemd-run is available. MUTATE narrows the run to mutant-name globs, one
+# entry per module, several globs for one module joined with commas:
+#   make mutate MUTATE='slop_academy.citations.*'
+MUTATE ?= slop_academy.guardrails.checks.* \
+          slop_academy.guardrails.policy.* \
+          slop_academy.corpus.chunk.* \
+          slop_academy.citations.* \
+          slop_academy.evals.evaluators.* \
+          slop_academy.store.retriever.x_rrf_fuse*,slop_academy.store.retriever.x_fuse_results*,slop_academy.store.retriever.x_source_filter* \
+          slop_academy.evals.stats.* \
+          slop_academy.evals.report.x_per_case_values*,slop_academy.evals.report.x_baseline_key*,slop_academy.evals.report.x_compare_to_baseline*,slop_academy.evals.report.x_regressions* \
+          slop_academy.vram.* \
+          slop_academy.evals.experiments.* \
+          slop_academy.evals.history.* \
+          slop_academy.screener.bank.*
+MUTATE_WORKERS ?= 2
+MUTATE_MEMORY  ?= 6G
+MUTATE_PROC_KB ?= 2500000
+MUTATE_TIMEOUT ?= 2400
+MUTATE_SCOPE   := systemd-run --user --scope --quiet -p MemoryMax=$(MUTATE_MEMORY) -p MemorySwapMax=0
 
-mutate: ## Mutation testing of the core (guards, chunkers, citations, metrics, stats, VRAM, records); MUTATE=globs, MUTATE_TIMEOUT=seconds
-	@mkdir -p build
-	@status=0; \
-	timeout --kill-after=30 $(MUTATE_TIMEOUT) $(UV) run mutmut run $(foreach g,$(MUTATE),'$(g)') \
-		> build/mutmut.log 2>&1 || status=$$?; \
-	if [ $$status -eq 124 ]; then \
-		echo "mutmut stopped after $(MUTATE_TIMEOUT)s; the scores cover the mutants it reached"; \
-	elif [ $$status -ne 0 ]; then \
-		tail -n 40 build/mutmut.log; exit $$status; \
-	fi
-	$(UV) run python scripts/mutation_score.py --survivors $(foreach g,$(MUTATE),'$(g)')
+mutate: ## Mutation testing of the core, one module at a time under a memory cap; MUTATE=globs, MUTATE_WORKERS, MUTATE_MEMORY, MUTATE_PROC_KB, MUTATE_TIMEOUT
+	@mkdir -p build; : > build/mutmut.log; set -f; \
+	ulimit -v $(MUTATE_PROC_KB) || exit 1; \
+	if $(MUTATE_SCOPE) true >/dev/null 2>&1; then cap="$(MUTATE_SCOPE)"; \
+	else cap=""; echo "systemd-run is unavailable: only the per-process limit of $(MUTATE_PROC_KB) KB applies"; fi; \
+	failed=0; \
+	for module in $(MUTATE); do \
+		globs=$$(echo "$$module" | tr , ' '); \
+		echo "mutating $$globs"; \
+		status=0; \
+		$$cap timeout --kill-after=30 $(MUTATE_TIMEOUT) \
+			$(UV) run mutmut run --max-children $(MUTATE_WORKERS) $$globs >> build/mutmut.log 2>&1 || status=$$?; \
+		if [ $$status -eq 124 ]; then \
+			echo "  stopped after $(MUTATE_TIMEOUT)s; the score covers the mutants it reached"; \
+		elif [ $$status -ne 0 ]; then \
+			echo "  mutmut exited with $$status (see build/mutmut.log)"; failed=1; \
+		fi; \
+	done; \
+	$(UV) run python scripts/mutation_score.py --survivors $$(echo "$(MUTATE)" | tr , ' '); \
+	exit $$failed
 
 lint: ## Lint with ruff
 	$(UV) run ruff check src tests scripts
