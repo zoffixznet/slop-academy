@@ -18,7 +18,7 @@ from langchain_core.messages import AIMessage
 from pydantic import Field
 
 from fakes import FakeStructuredChat
-from slop_academy.citations import citation_issues, quote_in_chunk
+from slop_academy.citations import citation_issues, normalise_quote, quote_in_chunk
 from slop_academy.guardrails.policy import REFUSAL_NO_CONTEXT
 from slop_academy.schemas import Answer, EngineResult, RetrievedChunk
 
@@ -123,8 +123,8 @@ def verbatim_quote(draw, chunk_text: str) -> str:
     """A run of whole words copied from the chunk, re-spaced with arbitrary whitespace."""
     words = chunk_text.split()
     start = draw(st.integers(0, len(words) - 1))
-    # Square brackets are left out: the normaliser reads them as markdown link syntax, so a
-    # quote that cuts through a bracketed span is not found (see the citation tests).
+    # Words with square brackets are left out: the normaliser reads them as markdown link
+    # syntax, and quotes cut through a link have their own test in the chain property tests.
     while start < len(words) and _bracketed(words[start]):
         start += 1
     if start == len(words):
@@ -149,7 +149,9 @@ def foreign_quote(draw, chunk_text: str) -> str:
 
 
 def _bracketed(word: str) -> bool:
-    return "[" in word or "]" in word
+    # Also skips words with nothing left after normalisation ("." or a lone quotation
+    # mark): a quote made of those verifies nothing and is rejected on purpose.
+    return "[" in word or "]" in word or not normalise_quote(word)
 
 
 @st.composite

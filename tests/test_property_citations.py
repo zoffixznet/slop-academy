@@ -65,7 +65,11 @@ def test_normalise_is_idempotent(text):
 @given(data=chunk_and_quote(), gaps=st.lists(spacing, min_size=1, max_size=3))
 def test_a_span_copied_from_the_chunk_is_found(data, gaps):
     text, span = data
-    assert quote_in_chunk(_join(span, gaps), text)
+    quote = _join(span, gaps)
+    # A span with nothing left after normalisation ("." or a lone quotation mark) verifies
+    # nothing and is rejected on purpose.
+    assume(normalise_quote(quote))
+    assert quote_in_chunk(quote, text)
 
 
 @SETTINGS
