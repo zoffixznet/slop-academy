@@ -70,7 +70,11 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
 
     # Vector store.
     if check_store:
-        checks.append(_store_check(settings))
+        store = _store_check(settings)
+        checks.append(store)
+        embedder = _index_embedder_check(settings) if store.ok else None
+        if embedder is not None:
+            checks.append(embedder)
 
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():
@@ -95,6 +99,39 @@ def _store_check(settings: Settings) -> Check:
             client.close()
     except SlopError as exc:
         return Check("vector store", False, str(exc))
+
+
+def _index_embedder_check(settings: Settings) -> Check | None:
+    """The embedder and vector size the index was built with, against the configured one.
+    A mismatch fails every search, so it is reported here before a question runs into it.
+    None when there is no index to compare with (the store check reports that)."""
+    from .config import cpu_base
+    from .store.qdrant import VectorStore, open_client, rebuild_hint
+
+    configured = f"ollama:{cpu_base(settings.embed_model)}"
+    if not settings.qdrant_url and not settings.qdrant_dir.exists():
+        return None
+    try:
+        client = open_client(settings)
+        try:
+            store = VectorStore(client, settings.collection_name())
+            if not store.exists():
+                return None
+            meta = store.meta()
+        finally:
+            client.close()
+    except SlopError as exc:
+        return Check("index embedder", False, str(exc))
+    built = meta.get("embed_model") or "an unknown embedder"
+    size = f", {meta['dim']}-d" if meta.get("dim") else ""
+    if built != configured:
+        return Check(
+            "index embedder",
+            False,
+            f"built with {built}{size}, but SLOP_EMBED_MODEL is {settings.embed_model} "
+            f"({rebuild_hint(meta.get('embed_model'))})",
+        )
+    return Check("index embedder", True, f"{built}{size}")
 
 
 def env_summary() -> dict[str, str]:

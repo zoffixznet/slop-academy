@@ -36,6 +36,19 @@ def open_client(settings: Settings, create: bool = False) -> QdrantClient:
         raise
 
 
+def rebuild_hint(built_with: str | None) -> str:
+    """What to do when the configured embedder does not match the index. Rebuilding in place
+    throws the old vectors away, so the first suggestion keeps both: one data dir per model."""
+    options = [
+        "to keep this index, build one per model in its own data dir "
+        "(`SLOP_DATA_DIR=<dir> slop ingest`, with <dir>/corpus linked to this data dir's corpus)",
+        "run `slop ingest` to rebuild this index with the configured model",
+    ]
+    if built_with and built_with.startswith("ollama:"):
+        options.append(f"set SLOP_EMBED_MODEL back to {built_with.removeprefix('ollama:')}")
+    return "; ".join([*options[:-1], f"or {options[-1]}"])
+
+
 def point_id(chunk_id: str) -> str:
     return str(uuid.uuid5(_NS, chunk_id))
 
@@ -74,22 +87,27 @@ class VectorStore:
 
     def check_dim(self, dim: int) -> None:
         """A tag re-pointed at another model can keep its name and change its vector size."""
-        built = self.meta().get("dim")
+        meta = self.meta()
+        built = meta.get("dim")
         if built is not None and built != dim:
             raise StoreMismatch(
-                f"the vector store holds {built}-dimensional vectors, but the configured "
-                f"embedder returns {dim} dimensions",
-                hint="run `slop ingest` to rebuild it",
+                f"the vector store holds {built}-dimensional vectors from "
+                f"{meta.get('embed_model') or 'an unknown embedder'}, but the configured "
+                f"embedder returns {dim} dimensions; vectors of different sizes cannot be "
+                "compared",
+                hint=rebuild_hint(meta.get("embed_model")),
             )
 
     def check_embedder(self, embedder: str) -> None:
         """Vectors from different embedding models are not comparable: refuse to mix them."""
-        built_with = self.meta().get("embed_model")
+        meta = self.meta()
+        built_with = meta.get("embed_model")
         if built_with != embedder:
+            size = f" ({meta['dim']}-dimensional vectors)" if meta.get("dim") else ""
             raise StoreMismatch(
-                f"the vector store was built with {built_with or 'an unknown embedder'}, "
+                f"the vector store was built with {built_with or 'an unknown embedder'}{size}, "
                 f"but the configured embedder is {embedder}",
-                hint="run `slop ingest` to rebuild it, or set SLOP_EMBED_MODEL back",
+                hint=rebuild_hint(built_with),
             )
 
     def drop(self) -> None:
@@ -158,6 +176,19 @@ class VectorStore:
                 yield p.payload or {}
             if offset is None:
                 break
+
+    def document_hashes(self) -> dict[tuple[str, str], tuple[str, list[str]]]:
+        """Every indexed document as `(source, path) -> (doc_hash, chunk ids)`: what ingest
+        compares each loaded document's hash with. Empty when the collection does not exist."""
+        out: dict[tuple[str, str], tuple[str, list[str]]] = {}
+        if not self.exists():
+            return out
+        for p in self.iter_payloads(["id", "source", "path", "doc_hash"]):
+            key = (p["source"], p["path"])
+            h, ids = out.get(key, (p["doc_hash"], []))
+            ids.append(p["id"])
+            out[key] = (h, ids)
+        return out
 
     def get_chunks(self, chunk_ids: list[str]) -> list[Chunk]:
         """The stored chunks with these ids, in the order given; ids not in the store are

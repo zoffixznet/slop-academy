@@ -1,0 +1,597 @@
+# Conversation set. See src/slop_academy/evals/conversations.py for the schema.
+#
+# Dataset card
+#
+# Purpose: every other golden set asks one self-contained question per case. A study
+# conversation does not: the second question says "and in LangChain?" or "which of those two",
+# and only makes sense next to the first. This set holds ten short conversations (26 turns)
+# for measuring a conversational study flow against the single-shot one. Each case is a normal
+# golden case (one turn) plus:
+#
+#   conversation      the conversation the turn belongs to (cv-01 ... cv-10)
+#   turn              its position, from 1; ids are always <conversation>-t<turn>
+#   standalone        the turn rewritten to stand on its own: what a condensed question
+#                     should come out as, and the upper bound for a single-shot engine
+#   depends_on        earlier turns the question refers to (empty: it stands alone)
+#   reuses_retrieval  an earlier turn whose expected sources already cover this one, so a
+#                     flow that keeps that turn's chunks can answer without searching again
+#   from              the golden.yaml case the sources and key points come from
+#
+# Cases run in file order (one at a time), so the turns of a conversation reach an engine in
+# order and one conversation ends before the next starts. `slop eval run -d conversations`
+# scores every turn like any golden case: a single-shot engine sees each follow-up alone,
+# which is the baseline. load_conversations() reads the same file with the turn structure
+# checked, and turn_of() splits a case id into conversation and turn.
+#
+# Kinds of turn (26):
+#   11  first turns or self-contained questions (turn 1 of every conversation, and cv-05-t3,
+#       a topic switch whose answer must not drag the earlier topic in)
+#   10  follow-ups that refer to an earlier turn and need a different document
+#    3  follow-ups that the earlier turn's sources already answer (reuses_retrieval):
+#       cv-03-t2, cv-04-t2 and cv-07-t3
+#    2  follow-ups the corpus cannot answer, which must end in a refusal: cv-02-t3 and
+#       cv-06-t3 ask about features that do not exist, in the words of the conversation
+#
+# Provenance: no new facts. Every turn reuses a golden.yaml case (the `from` field) with its
+# expected sources, key points and reference answer unchanged, except the three reuse turns,
+# which keep a subset of their source case's key points and sources and have a reference
+# answer cut down to match. The follow-up wording and the standalone rewrites were written
+# by hand; each standalone was checked to ask what the follow-up asks, no more.
+kind: golden
+name: conversations
+description: 'Short study conversations: follow-up questions that lean on earlier turns (pronouns, "and
+  in ADK?", "which of those two"), follow-ups the earlier retrieval already answers, a topic switch, and
+  follow-ups the docs cannot answer. Run with `slop eval run -d conversations`; cases run in file order,
+  one conversation after another. load_conversations() reads the turn structure.'
+cases:
+- id: cv-01-t1
+  conversation: cv-01
+  turn: 1
+  topic: langgraph
+  question: How does interrupt() pause a LangGraph node, and how do you resume execution afterward?
+  standalone: How does interrupt() pause a LangGraph node, and how do you resume execution afterward?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/interrupts.mdx
+    heading: Resuming interrupts
+  key_points:
+  - interrupt(payload) pauses graph execution at that point and the checkpointer saves state
+  - the payload surfaces under result['__interrupt__'] with invoke(), or via stream.interrupts with event
+    streaming
+  - resuming requires invoking again with Command(resume=value) using the same thread id
+  reference_answer: Calling interrupt(payload) inside a node suspends the graph at that exact point and
+    saves state through the checkpointer; the payload appears under result['__interrupt__'] with the default
+    invoke() API, or via stream.interrupts with event streaming. To continue, invoke the graph again with
+    Command(resume=value) using the same thread id, and the interrupt() call returns that value inside
+    the node.
+  from: lg-05
+- id: cv-01-t2
+  conversation: cv-01
+  turn: 2
+  topic: guardrails
+  question: And how does LangChain's HumanInTheLoopMiddleware do that for an agent? How do I resume it
+    once a human approves?
+  standalone: How does LangChain's HumanInTheLoopMiddleware pause an agent, and how do you resume it after
+    a human approves?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Built-in guardrails > Human-in-the-loop
+  key_points:
+  - HumanInTheLoopMiddleware pauses the agent before executing a sensitive tool call and waits for approval
+  - it requires a thread_id for persistence
+  - resuming uses agent.invoke(Command(resume=...), config) with the same thread id
+  reference_answer: 'HumanInTheLoopMiddleware pauses the agent right before it executes a sensitive tool
+    call and waits for approval; this needs a thread_id passed in the config for persistence. To resume,
+    invoke the agent again with Command(resume={''decisions'': [{''type'': ''approve''}]}) using that
+    same thread id.'
+  from: lc-08
+- id: cv-01-t3
+  conversation: cv-01
+  turn: 3
+  topic: guardrails
+  question: When I resume it, what do the approve and edit decisions each do, and how are they matched
+    to the pending actions?
+  standalone: When resuming a LangChain human-in-the-loop interrupt, what do the approve and edit decisions
+    each do, and how are decisions matched to the pending actions?
+  depends_on:
+  - 2
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/human-in-the-loop.mdx
+    heading: Responding to interrupts > Decision types
+  key_points:
+  - approve executes the tool call as-is, without changes
+  - edit modifies the tool call before execution via an edited_action holding the new tool name and args
+  - 'decisions are passed as a list in Command(resume={"decisions": [...]}), one per action under review'
+  - the order of decisions must match the order of actions in the interrupt request
+  reference_answer: 'Resume with agent.invoke(Command(resume={"decisions": [...]}), config=config) on
+    the same thread ID. A decision of type "approve" runs the tool call unchanged, while "edit" supplies
+    an edited_action with the tool name and arguments to run instead. Decisions are a list with one entry
+    per action under review, and their order must match the order of the actions in the interrupt request.'
+  from: lc-17
+- id: cv-02-t1
+  conversation: cv-02
+  turn: 1
+  topic: langgraph
+  question: Why would you compile a LangGraph graph with a checkpointer instead of running it without
+    one?
+  standalone: Why would you compile a LangGraph graph with a checkpointer instead of running it without
+    one?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Why use checkpointers
+  key_points:
+  - 'checkpointers are required for human-in-the-loop: a person needs to inspect and approve state before
+    resuming'
+  - checkpointers give conversation memory across a thread's turns
+  - checkpointers give fault tolerance, letting a failed run restart from the last successful super-step
+  reference_answer: A checkpointer saves graph state after every step, which is what makes human-in-the-loop
+    possible (a person inspects and approves state before the graph resumes), gives conversation memory
+    across a thread's turns, enables time travel to replay or fork prior runs, and gives fault tolerance
+    by restarting from the last successful super-step instead of the beginning.
+  from: lg-03
+- id: cv-02-t2
+  conversation: cv-02
+  turn: 2
+  topic: langgraph
+  question: OK, so how do I turn that on, and what do I have to pass every time I invoke the graph?
+  standalone: How do you turn on persistence for a LangGraph graph, and what has to be passed on every
+    invocation?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/persistence.mdx
+    heading: Quickstart
+  key_points:
+  - compile the graph with a checkpointer, a store, or both, e.g. builder.compile(checkpointer=..., store=...)
+  - 'every invoke call needs a thread_id inside the configurable config, e.g. {''configurable'': {''thread_id'':
+    ''thread-1''}}'
+  reference_answer: 'Persistence is turned on by compiling with a checkpointer, a store, or both, for
+    example builder.compile(checkpointer=InMemorySaver(), store=InMemoryStore()). Every invoke call then
+    needs a thread_id in the configurable config, such as {''configurable'': {''thread_id'': ''thread-1''}},
+    so the checkpointer knows which conversation to persist and resume.'
+  from: lg-04
+- id: cv-02-t3
+  conversation: cv-02
+  turn: 3
+  topic: langgraph
+  question: Can I also set a strict_grounding threshold when I compile it? What does that argument do?
+  standalone: What does the strict_grounding argument to StateGraph.compile() do, and how do I set its
+    threshold?
+  depends_on:
+  - 2
+  should_refuse: true
+  from: ref-02
+- id: cv-03-t1
+  conversation: cv-03
+  turn: 1
+  topic: langgraph
+  question: In LangGraph's functional API, what do the @entrypoint and @task decorators each do?
+  standalone: In LangGraph's functional API, what do the @entrypoint and @task decorators each do?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Entrypoint > Definition
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Task > Definition
+  key_points:
+  - '@entrypoint marks a function as the workflow''s entry point and it must accept a single positional
+    argument'
+  - '@entrypoint(checkpointer=...) produces a Pregel instance that handles streaming, resumption and checkpointing'
+  - '@task wraps an ordinary function so it runs as a discrete unit of work inside the entrypoint'
+  reference_answer: '@entrypoint decorates the workflow''s entry function; it takes a single positional
+    argument, and passing checkpointer=... produces a Pregel instance that manages streaming, resumption,
+    and checkpointing, enabling persistence and human-in-the-loop. @task wraps ordinary functions so they
+    run as discrete, trackable units of work inside that entrypoint.'
+  from: lg-07
+- id: cv-03-t2
+  conversation: cv-03
+  turn: 2
+  topic: langgraph
+  question: Of those two, which one takes the checkpointer, and what do you get back from it?
+  standalone: In LangGraph's functional API, which decorator takes a checkpointer, and what does it produce?
+  depends_on:
+  - 1
+  reuses_retrieval: 1
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Entrypoint > Definition
+  key_points:
+  - '@entrypoint(checkpointer=...) produces a Pregel instance that handles streaming, resumption and checkpointing'
+  reference_answer: '@entrypoint takes the checkpointer: @entrypoint(checkpointer=...) produces a Pregel
+    instance that handles streaming, resumption and checkpointing.'
+  from: lg-07
+- id: cv-04-t1
+  conversation: cv-04
+  turn: 1
+  topic: evals
+  question: How do you control which model LLMJudge uses, and what's the risk with LLM-based judges?
+  standalone: How do you control which model LLMJudge uses, and what's the risk with LLM-based judges?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Configuration Options > Model Selection
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Limitations > Model Biases
+  key_points:
+  - LLMJudge(rubric=...) defaults to an OpenAI model unless a model= override is given
+  - you can swap in a cheaper model for simple checks or a stronger one for nuanced grading
+  - LLM judges inherit biases from their training data, such as length bias and style preferences
+  - mitigate judge bias with multiple judge models, reading the reasons, and validating against human
+    labels
+  reference_answer: LLMJudge(rubric=...) defaults to an OpenAI judge model but accepts a model= override,
+    for example a lightweight model for simple checks or a stronger one for nuanced evaluation. Because
+    LLM judges inherit biases from their training data, such as length and style bias, mitigate that by
+    using multiple judge models, reviewing the reasons rather than just the score, and validating against
+    a human-labeled set.
+  from: pai-07
+- id: cv-04-t2
+  conversation: cv-04
+  turn: 2
+  topic: evals
+  question: You mentioned bias. How do I keep that from skewing my results?
+  standalone: How do you mitigate the biases of an LLM judge such as pydantic-evals' LLMJudge?
+  depends_on:
+  - 1
+  reuses_retrieval: 1
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/evaluators/llm-judge.md
+    heading: LLM Judge Deep Dive > Limitations > Model Biases
+  key_points:
+  - mitigate judge bias with multiple judge models, reading the reasons, and validating against human
+    labels
+  reference_answer: Use more than one judge model, read the judge's reasons instead of only its scores,
+    and validate the judge against human labels.
+  from: pai-07
+- id: cv-05-t1
+  conversation: cv-05
+  turn: 1
+  topic: adk
+  question: What's the difference between an ADK Session, its state, and Memory?
+  standalone: What's the difference between an ADK Session, its state, and Memory?
+  expected_sources:
+  - source: adk
+    path: docs/sessions/index.md
+    heading: 'Conversational Context: Session, State, and Memory > Core Concepts'
+  key_points:
+  - a Session is a single ongoing conversation thread holding its chronological Events
+  - session.state is data scoped to just that current, active conversation
+  - Memory is a searchable store spanning multiple past sessions that the agent can query
+  reference_answer: A Session is one ongoing conversation thread and holds the chronological sequence
+    of Events for that interaction. session.state is data scoped to just that active conversation, like
+    items in a shopping cart during the chat. Memory is a separate, searchable store that can span multiple
+    past sessions, acting as a knowledge base the agent can query beyond the current conversation.
+  from: adk-05
+- id: cv-05-t2
+  conversation: cv-05
+  turn: 2
+  topic: adk
+  question: 'And the prefixes on the state keys, user:, app: and temp:, what does each one mean?'
+  standalone: 'What do the user:, app: and temp: prefixes on ADK session state keys each mean?'
+  depends_on:
+  - 1
+  expected_sources:
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > Organizing State with Prefixes'
+  key_points:
+  - no prefix scopes a key to the current session only
+  - 'the user: prefix ties a key to the user_id, shared across all of that user''s sessions'
+  - 'the app: prefix shares a key across all users and sessions of the app'
+  - 'the temp: prefix scopes a key to just the current invocation and it is never persisted'
+  reference_answer: 'A key with no prefix is scoped to the current session only. The user: prefix ties
+    a key to the user_id and shares it across all of that user''s sessions. The app: prefix shares a key
+    across every user and session of the application. The temp: prefix scopes a key to just the current
+    invocation and it is discarded once that invocation finishes, never persisted.'
+  from: adk-06
+- id: cv-05-t3
+  conversation: cv-05
+  turn: 3
+  topic: pydantic-ai
+  question: 'Different topic: how do you unit test a PydanticAI agent without making a real model call?'
+  standalone: How do you unit test a PydanticAI agent without making a real model call?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/testing.md
+    heading: Unit testing > Unit testing with `TestModel`
+  key_points:
+  - TestModel calls every registered tool by default and generates data that satisfies each schema without
+    calling a real LLM
+  - agent.override(model=TestModel()) swaps the model inside a test
+  - setting models.ALLOW_MODEL_REQUESTS = False makes any real model request fail
+  reference_answer: 'TestModel exercises an agent without any network call: by default it calls every
+    registered tool and fabricates data satisfying each tool''s and the output type''s JSON schema. Wire
+    it in with agent.override(model=TestModel()), and set models.ALLOW_MODEL_REQUESTS = False so any test
+    that accidentally reaches a real model fails loudly instead of hanging.'
+  from: pai-05
+- id: cv-06-t1
+  conversation: cv-06
+  turn: 1
+  topic: adk
+  question: How do ADK 2.0 graph-based workflows differ from the prebuilt workflow agents such as SequentialAgent?
+  standalone: How do ADK 2.0 graph-based workflows differ from the prebuilt workflow agents such as SequentialAgent?
+  expected_sources:
+  - source: adk
+    path: docs/graphs/index.md
+    heading: Graph-based agent workflows
+  key_points:
+  - a graph workflow defines agent logic as execution nodes and edges, and nodes can be functions, tools,
+    human input or LLM agents
+  - prebuilt workflow agents only control the process flow across a set of agents
+  - graphs give explicit routing, branching and state management, and can run chains of functions without
+    calling a model
+  - prebuilt sequential, parallel and loop agents remain as higher-level building blocks for common patterns
+    without assembling a graph
+  reference_answer: Graph-based workflows let you define agent logic as a graph of execution nodes and
+    edges that combines LLM reasoning with deterministic tools and code; nodes can be functions, tools,
+    human input or agents. The prebuilt workflow agents such as SequentialAgent only provide flow control
+    across a set of agents. Graphs add explicit routing between nodes, branching and state management,
+    chains of functions that run without a generative model, and more predictable behaviour than prompts
+    alone. The prebuilt sequential, parallel and loop agents stay available as higher-level building blocks
+    for common patterns, alongside dynamic workflows written as code.
+  from: adk-03
+- id: cv-06-t2
+  conversation: cv-06
+  turn: 2
+  topic: adk
+  question: How would I build a conditional branch in one of those graphs?
+  standalone: How do you build a conditional branch in an ADK 2.0 graph workflow?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: adk
+    path: docs/graphs/routes.md
+    heading: Build graph routes for agent workflows > Workflow graphs syntax > Route branches and conditional
+      execution
+  key_points:
+  - a router function returns an Event(route=...) value to signal which branch to take
+  - 'the edges list maps the router to a dict from route value to the next node, e.g. {''RUN_TASK_B'':
+    task_B_node, ''RUN_TASK_C'': task_C_node}'
+  - Workflow(name=..., edges=[('START', task_A_node, router), (router, {...})]) wires the graph together
+  reference_answer: 'Branching in an ADK 2.0 graph uses a router function that returns Event(route=...);
+    the edges list then maps that router to a dict from route value to node, for example (router, {''RUN_TASK_B'':
+    task_B_node, ''RUN_TASK_C'': task_C_node}), and Workflow(name=..., edges=[...]) assembles the whole
+    graph starting from START.'
+  from: adk-04
+- id: cv-06-t3
+  conversation: cv-06
+  turn: 3
+  topic: adk
+  question: Can I turn on auto_reflect for one of its nodes so it critiques its own output first?
+  standalone: How do I turn on ADK's auto_reflect mode on a Workflow node so it self-critiques its output
+    before returning?
+  depends_on:
+  - 2
+  should_refuse: true
+  from: ref-03
+- id: cv-07-t1
+  conversation: cv-07
+  turn: 1
+  topic: structured-output
+  question: When you set response_format on create_agent, what's the difference between ToolStrategy and
+    ProviderStrategy?
+  standalone: When you set response_format on create_agent, what's the difference between ToolStrategy
+    and ProviderStrategy?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  key_points:
+  - ToolStrategy uses tool calling to produce the structured response
+  - ProviderStrategy uses the model provider's native structured output support
+  - passing a bare schema type lets LangChain auto-select the best strategy for the model
+  - the parsed result comes back under the structured_response key
+  reference_answer: ToolStrategy gets structured output by having the model call a synthetic tool whose
+    arguments are the response, while ProviderStrategy uses the provider's own native structured-output
+    support. Passing a bare schema type to response_format lets LangChain auto-select between them based
+    on the model's capabilities, and the result lands in result['structured_response'].
+  from: lc-04
+- id: cv-07-t2
+  conversation: cv-07
+  turn: 2
+  topic: pydantic-ai
+  question: What's the PydanticAI way of getting schema-valid output, if the model is a self-hosted Ollama
+    one?
+  standalone: How does PydanticAI get schema-valid structured output out of a self-hosted Ollama model?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/models/ollama.md
+    heading: Ollama > Structured output
+  key_points:
+  - self-hosted Ollama enforces response_format's json_schema through a grammar-constrained decoder
+  - NativeOutput(Schema) on an OllamaModel produces schema-valid output because of that enforcement
+  - Ollama Cloud accepts response_format but does not enforce it, so OllamaModel disables supports_json_schema_output
+    for cloud paths
+  reference_answer: Self-hosted Ollama enforces the response_format json_schema through a grammar-constrained
+    decoder, so pydantic_ai.output.NativeOutput(Schema) on an OllamaModel produces schema-valid output
+    at generation time. Ollama Cloud accepts the same request but does not enforce it, so OllamaModel
+    automatically disables supports_json_schema_output when it detects a cloud base_url or a '-cloud'
+    model name.
+  from: pai-08
+- id: cv-07-t3
+  conversation: cv-07
+  turn: 3
+  topic: structured-output
+  question: 'Back to LangChain for a second: which key does the parsed result come back under?'
+  standalone: When you set response_format on LangChain's create_agent, under which key does the parsed
+    result come back?
+  depends_on:
+  - 1
+  reuses_retrieval: 1
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  key_points:
+  - the parsed result comes back under the structured_response key
+  reference_answer: The parsed structured response comes back in the agent's result under the structured_response
+    key.
+  from: lc-04
+- id: cv-08-t1
+  conversation: cv-08
+  turn: 1
+  topic: langchain
+  question: How do you turn a plain Python function into a LangChain tool, and where does the tool's description
+    come from?
+  standalone: How do you turn a plain Python function into a LangChain tool, and where does the tool's
+    description come from?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Create tools > Basic tool definition
+  key_points:
+  - the @tool decorator turns a function into a tool
+  - the function's docstring becomes the tool's description by default
+  - type hints are required because they define the tool's input schema
+  reference_answer: Decorate the function with @tool from langchain.tools. By default its docstring becomes
+    the description the model sees, and type hints are required since they define the tool's input schema;
+    both the name and description can be overridden explicitly, for example @tool('web_search').
+  from: lc-06
+- id: cv-08-t2
+  conversation: cv-08
+  turn: 2
+  topic: adk
+  question: How does ADK work that out for a function tool, and which of its parameters does it treat
+    as required?
+  standalone: How does ADK figure out a function tool's schema, and which parameters does it treat as
+    required?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > How it works
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > Define function signatures
+  key_points:
+  - ADK inspects the function's name, docstring, parameters, type hints and default values to build the
+    schema
+  - a parameter with a type hint and no default value is required
+  - a parameter with a default value is optional
+  reference_answer: ADK builds a function tool's schema by inspecting the Python function's name, docstring,
+    parameters, type hints and default values. A parameter with a type hint but no default value is required
+    and the model must supply it; a parameter with a default value is optional.
+  from: adk-08
+- id: cv-08-t3
+  conversation: cv-08
+  turn: 3
+  topic: pydantic-ai
+  question: And in PydanticAI, what are the two main ways to register one?
+  standalone: What are the two main ways to register a function tool with a PydanticAI agent?
+  depends_on:
+  - 2
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/tools.md
+    heading: Function Tools
+  key_points:
+  - the @agent.tool decorator registers a tool that gets access to the run context
+  - passing plain functions or Tool instances via the tools= keyword argument to Agent also registers
+    them
+  - function tools are described as the retrieval half of RAG, letting the model request extra information
+  reference_answer: 'You can register a function tool with the @agent.tool decorator, which gives the
+    tool access to the run context, or by passing plain functions or Tool instances through the tools=
+    keyword argument to Agent. Conceptually they''re the retrieval half of RAG: they let the model request
+    extra information instead of having it all crammed into the instructions.'
+  from: pai-02
+- id: cv-09-t1
+  conversation: cv-09
+  turn: 1
+  topic: evals
+  question: What are the core building blocks of a pydantic-evals evaluation, from dataset to report?
+  standalone: What are the core building blocks of a pydantic-evals evaluation, from dataset to report?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Key Concepts
+  key_points:
+  - a Dataset is a collection of test cases and optional evaluators
+  - a Case is a single test scenario with inputs and optional expected outputs
+  - an Evaluator is a function that scores or validates task outputs, and results come back as an EvaluationReport
+  reference_answer: pydantic-evals runs a Dataset, a collection of Case objects each with inputs and optional
+    expected outputs, through one or more Evaluators, functions that score or validate the task's output,
+    and the run produces an EvaluationReport summarizing the results.
+  from: pai-06
+- id: cv-09-t2
+  conversation: cv-09
+  turn: 2
+  topic: evals
+  question: How does ADK's own agent evaluation compare? What does it measure, and what goes in an evalset
+    file?
+  standalone: What two things does ADK agent evaluation actually measure, and what does an evalset file
+    contain?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > What to evaluate?
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How evaluation works with ADK > Evaluate with an Evalset File
+  key_points:
+  - agent evaluation covers trajectory and tool use, the steps the agent took, compared against an expected
+    list
+  - it also covers the final response's quality, relevance and correctness
+  - an evalset file holds multiple evals (sessions), each with turns of a user query, expected tool use,
+    and a reference response
+  reference_answer: ADK evaluation covers the trajectory, the sequence of steps and tool calls the agent
+    took compared against an expected list, and the final response's quality and correctness. An evalset
+    file groups multiple such evals, each a full multi-turn session with per-turn expected tool use, intermediate
+    responses and a reference response, which suits it to integration-style tests of complex conversations.
+  from: adk-07
+- id: cv-10-t1
+  conversation: cv-10
+  turn: 1
+  topic: langgraph
+  question: What are the different stream modes you can pass to a LangGraph graph's stream() method?
+  standalone: What are the different stream modes you can pass to a LangGraph graph's stream() method?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes
+  key_points:
+  - values streams the full state after each step
+  - updates streams just the state updates from each step
+  - messages streams (LLM token, metadata) tuples from model calls
+  - checkpoints and tasks stream checkpoint events and task start/finish events, and require a checkpointer
+  reference_answer: 'graph.stream(..., stream_mode=[...]) accepts a list of modes: ''values'' for the
+    full state after each step, ''updates'' for just the changed keys, ''messages'' for (token, metadata)
+    tuples from LLM calls, ''custom'' for data emitted via get_stream_writer, and ''checkpoints''/''tasks''
+    for checkpoint and task start/finish events, the latter two requiring a checkpointer.'
+  from: lg-06
+- id: cv-10-t2
+  conversation: cv-10
+  turn: 2
+  topic: langchain
+  question: With a LangChain agent, how do I stream several of those at once and tell the chunks apart?
+  standalone: How do you stream several modes at once from a LangChain agent, and how do you tell the
+    chunks apart?
+  depends_on:
+  - 1
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: Stream multiple modes
+  key_points:
+  - pass a list, for example stream_mode=["updates", "custom"]
+  - each chunk is a StreamPart dict with type, ns and data keys
+  - chunk["type"] identifies the stream mode and chunk["data"] holds the payload
+  - custom chunks come from get_stream_writer() called inside a tool
+  reference_answer: 'Pass stream_mode as a list, such as stream_mode=["updates", "custom"]. Every streamed
+    chunk is then a StreamPart dict with type, ns and data keys: chunk["type"] tells you which mode it
+    belongs to and chunk["data"] is the payload. Custom chunks are emitted by calling the writer returned
+    from get_stream_writer() inside a tool, for example to report progress.'
+  from: lc-23

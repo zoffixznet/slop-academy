@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 from ..corpus.chunk import chunk_document
@@ -25,6 +26,15 @@ class IngestReport:
     chunks_deleted: int = 0
     rebuilt: bool = False  # dropped and rebuilt: the embedder or chunking settings changed
     per_source: dict[str, int] = field(default_factory=dict)
+    # Wall-clock seconds per phase: "compare" (check the build settings, read the indexed
+    # hashes, decide what changed and chunk it), "embed" (dense and sparse encoding) and
+    # "write" (deletes and upserts).
+    # `run_ingest` adds "load" (reading and normalising the files).
+    timings: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def seconds(self) -> float:
+        return round(sum(self.timings.values()), 3)
 
 
 def ingest_documents(
@@ -43,6 +53,7 @@ def ingest_documents(
     `sources` are removed. Sources that were not loaded at all are left alone.
     """
     report = IngestReport(documents=len(docs))
+    started = time.perf_counter()
     sources = sources if sources is not None else {d.source for d in docs}
 
     # Chunk ids depend on the chunking settings, and unchanged documents are skipped, so a
@@ -64,13 +75,7 @@ def ingest_documents(
             )
         store.drop()
         report.rebuilt = True
-    existing: dict[tuple[str, str], tuple[str, list[str]]] = {}
-    if store.exists():
-        for p in store.iter_payloads(["id", "source", "path", "doc_hash"]):
-            key = (p["source"], p["path"])
-            h, ids = existing.get(key, (p["doc_hash"], []))
-            ids.append(p["id"])
-            existing[key] = (h, ids)
+    existing = store.document_hashes()
 
     to_delete: list[str] = []
     todo: list[Document] = []
@@ -94,15 +99,22 @@ def ingest_documents(
             to_delete.extend(ids)
 
     chunks = [c for d in todo for c in chunk_document(d, chunk_size, chunk_overlap)]
+    report.timings["compare"] = _since(started)
     if chunks:
+        started = time.perf_counter()
         dense_vecs = dense.embed_documents([_embed_text(c) for c in chunks])
-        store.ensure(len(dense_vecs[0]), dense.name, chunking)
         sparse_vecs = sparse.encode_documents([_embed_text(c) for c in chunks])
+        report.timings["embed"] = _since(started)
+        started = time.perf_counter()
+        store.ensure(len(dense_vecs[0]), dense.name, chunking)
         if to_delete:
             store.delete_chunks(to_delete)
         store.upsert(chunks, dense_vecs, sparse_vecs)
+        report.timings["write"] = _since(started)
     elif to_delete and store.exists():
+        started = time.perf_counter()
         store.delete_chunks(to_delete)
+        report.timings["write"] = _since(started)
     report.chunks_written = len(chunks)
     report.chunks_deleted = len(to_delete)
     log_event(
@@ -114,8 +126,13 @@ def ingest_documents(
         unchanged=report.unchanged,
         removed=report.removed,
         chunks_written=report.chunks_written,
+        seconds=report.seconds,
     )
     return report
+
+
+def _since(started: float) -> float:
+    return round(time.perf_counter() - started, 3)
 
 
 def _embed_text(chunk) -> str:

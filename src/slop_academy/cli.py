@@ -174,19 +174,40 @@ def corpus_list() -> None:
 # --- ingest / search ------------------------------------------------------------------
 
 
-@app.command(epilog=examples("slop ingest", "slop ingest -s field-guide"))
+@app.command(
+    epilog=examples("slop ingest", "slop ingest -s field-guide", "slop ingest --json | jq .timings")
+)
 def ingest(
     source: Annotated[
         list[str] | None, typer.Option("--source", "-s", help="Only these sources.")
     ] = None,
+    as_json: JsonOpt = False,
 ) -> None:
     """Chunk, embed and index the fetched docs. Re-running only re-embeds what changed."""
+    import dataclasses
+
     from .runtime import build_runtime, run_ingest
 
     vram_preflight()
     with build_runtime(settings(), create_store=True) as rt:
         report, missing = run_ingest(rt, only=source)
         total = rt.store.count() if rt.store.exists() else 0
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    **dataclasses.asdict(report),
+                    "seconds": report.seconds,
+                    "missing": missing,
+                    "collection_chunks": total,
+                    "embed_model": settings().embed_model,
+                },
+                indent=2,
+            )
+        )
+        if report.documents == 0:
+            raise typer.Exit(4)
+        return
     for name in missing:
         err.print(
             f"[yellow]warning:[/] source {name!r} has no documents locally (run `slop corpus fetch`)"
@@ -199,6 +220,8 @@ def ingest(
         f"chunks written: {report.chunks_written}, deleted: {report.chunks_deleted}; "
         f"collection now holds {total} chunks"
     )
+    phases = ", ".join(f"{k} {v:.1f}" for k, v in report.timings.items())
+    console.print(f"took {report.seconds:.1f} s ({phases})")
     if report.documents == 0:
         err.print("error: nothing to ingest (run `slop corpus fetch` first)")
         raise typer.Exit(4)

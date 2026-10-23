@@ -5,6 +5,7 @@ Tests build a Runtime directly with in-memory Qdrant and fake encoders.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -69,6 +70,7 @@ def build_runtime(
 
 def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport, list[str]]:
     """Load every source in the manifest and sync the collection. Returns (report, missing)."""
+    started = time.perf_counter()
     manifest = load_manifest()
     docs = []
     loaded: set[str] = set()
@@ -82,6 +84,7 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
             docs.extend(found)
         else:
             missing.append(source.name)
+    load_s = round(time.perf_counter() - started, 3)
     report = ingest_documents(
         docs,
         rt.store,
@@ -91,4 +94,5 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
         chunk_overlap=rt.settings.chunk_overlap,
         sources=loaded,
     )
+    report.timings = {"load": load_s, **report.timings}
     return report, missing
