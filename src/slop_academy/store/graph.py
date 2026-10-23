@@ -392,6 +392,9 @@ class GraphExpander:
                 key[:-1] if len(key) > 4 and key.endswith("s") and not key.endswith("ss") else ""
             )
             for form in (raw.lower(), key, plural):
+                if len(form) < 3:
+                    # `re.S` normalises to "s", which the "s" of "what's" would match.
+                    continue
                 eid = g.keys.get(form)
                 if eid is not None and not self._hub(eid):
                     seeds[eid] = 1.0

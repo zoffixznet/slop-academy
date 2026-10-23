@@ -185,6 +185,19 @@ def test_hub_entities_link_nothing(runtime, graph):
     assert exp.expand("What is LangGraph?", [], 5) == []
 
 
+def test_one_and_two_letter_keys_link_nothing(runtime, graph, chunks):
+    graph.save(
+        chunks["edges"],
+        [("re.S", "setting"), ("add_conditional_edges", "function")],
+        [],
+        model="m",
+        seconds=1.0,
+    )
+    exp = GraphExpander(graph, runtime.store)
+    assert graph.load().keys["s"]
+    assert exp.link("What's the flag for a dotall match?") == {}
+
+
 def test_rank_seeds_from_the_top_hits(runtime, graph, chunks):
     hits = runtime.retriever.search("interrupt pauses the graph", k=5)
     hitl = next(h for h in hits if h.chunk.id == chunks["hitl"].id)
