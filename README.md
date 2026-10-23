@@ -614,7 +614,7 @@ it, the mistakes made here and how to debug them, what changes in production, an
 questions to be able to answer about each. The labs (`docs/labs/`) are the hands-on part: each
 names a goal, the background, the extension point in the code, hints rather than a solution,
 the eval command that measures the result, and a stretch goal. None of them is solved in the
-codebase. Labs 01 to 12 also open with a "Before you start" reading list (the field-guide page,
+codebase. Labs 01 to 26 also open with a "Before you start" reading list (the field-guide page,
 walkthrough, reading guide, failure mode and design-rationale section behind the lab) and end
 with checkpoint questions to answer before opening the solution notes.
 
