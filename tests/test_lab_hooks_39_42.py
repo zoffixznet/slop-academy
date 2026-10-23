@@ -93,6 +93,16 @@ def test_doctor_reports_the_embedder_the_index_was_built_with(tmp_path):
     assert check.ok and check.detail == "ollama:hash, 48-d"
 
 
+def test_doctor_names_the_embedder_like_the_runtime_in_cpu_mode(tmp_path):
+    s = Settings(data_dir=tmp_path, embed_model="slop-nomic-embed-text", ollama_device="cpu")
+    dense = HashEmbedder(dim=48)
+    # The runtime sends slop-nomic-embed-text-cpu:latest and names the encoder after its base.
+    dense.name = "ollama:slop-nomic-embed-text:latest"
+    _built(s, dense)
+    check = doctor._index_embedder_check(s)
+    assert check.ok, check.detail
+
+
 def test_doctor_flags_an_index_built_with_another_embedder(tmp_path):
     s = Settings(data_dir=tmp_path, embed_model="bge-m3")
     _built(s, HashEmbedder(dim=48))

@@ -89,7 +89,8 @@ def _index_embedder_check(settings: Settings) -> Check | None:
     from .config import cpu_base
     from .store.qdrant import VectorStore, open_client, rebuild_hint
 
-    configured = f"ollama:{cpu_base(settings.embed_model)}"
+    # Named the way the runtime names its encoder, so CPU mode compares like with like.
+    configured = f"ollama:{cpu_base(settings.ollama_tag(settings.embed_model))}"
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
         return None
     try:
