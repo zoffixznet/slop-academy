@@ -10,6 +10,20 @@ repository, prove that the incremental index ends up identical to a full rebuild
 measure freshness: how stale the index is after a commit, and how long it takes to be fresh
 again.
 
+## Before you start
+
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Corpus and
+  chunking", "Indexing source code: the `repo` source" and "Ingest" under "Where this repo
+  uses it", then "In production" on keeping an index fresh.
+- [The serving layer](../field-guide/serving-layer.md): "The job lock and the VRAM budget",
+  for why an ingest and a running server share one embedder.
+- Reading guide: [the Qdrant client](../field-guide/reading-the-source/qdrant-client.md), for
+  scrolling payloads and deleting points by filter.
+- Design rationale: [the repository as its own corpus](../design-rationale.md#the-repository-as-its-own-corpus)
+  and [Qdrant embedded versus server](../design-rationale.md#qdrant-embedded-versus-server).
+- Related labs: [01](01-tune-chunking-and-recall.md) (what a full re-ingest costs after a
+  chunking change) and [39](39-embedding-model-comparison.md) (one index per data dir).
+
 ## Background
 
 Ingest is already idempotent. `ingest_documents()` in `src/slop_academy/store/ingest.py`
@@ -119,3 +133,12 @@ watcher in `slop serve` that queues an incremental ingest through the same job l
 app uses for model work (`src/slop_academy/web/jobs.py`), so it never embeds while an
 answer is being generated. Then measure time to fresh from the commit to the first search
 that sees the change, and decide what the web app should show while the index is behind.
+
+## Checkpoint questions
+
+1. A file is renamed without a byte changing. What does today's ingest do with its chunks,
+   and why do their ids change?
+2. A changed path from `git diff` is not always a document. Which three things decide
+   whether the source would have loaded it?
+3. How do you prove the incremental index is identical to a full rebuild, and which phase in
+   `slop ingest --json` should a one-line change spend its time in?

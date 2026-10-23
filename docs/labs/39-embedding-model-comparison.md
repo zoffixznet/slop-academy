@@ -9,6 +9,25 @@ default, next to what each model costs (VRAM, ingest time, index size, query lat
 with a recommendation you can defend from the numbers, including "keep the default" if that
 is what they say.
 
+## Before you start
+
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Embedding and the
+  vector store" and "Retrieval" under "Where this repo uses it", then "Common mistakes" and
+  "How to debug it" for reading `slop search --json` and the retrieval-only eval.
+- [Running local models on a VRAM budget](../field-guide/vram-budget.md): "Where VRAM actually
+  goes" and "The knobs and their trade-offs", for what a larger embedder costs next to the
+  chat model.
+- [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
+  `slop eval list` and `slop eval diff`", for comparing indexes on the same case ids.
+- Reading guides: [the Qdrant client](../field-guide/reading-the-source/qdrant-client.md) and
+  [the Ollama HTTP API](../field-guide/reading-the-source/ollama.md) (the `/api/embed` call).
+- Failure mode [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions).
+- Design rationale: [hybrid retrieval with fusion](../design-rationale.md#hybrid-retrieval-with-fusion)
+  (why a better embedder moves the fused ranking less than the dense one) and
+  [the VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags).
+- Related labs: [01](01-tune-chunking-and-recall.md) for the retrieval-only workflow and
+  [12](12-vram-budget-bigger-model.md) for fitting a bigger model in the budget.
+
 ## Background
 
 Retrieval is hybrid: a dense search over embeddings and a BM25 search over terms, fused by
@@ -117,3 +136,14 @@ dimensions and re-normalizes it (in `OllamaEncoder` or a wrapper encoder), build
 512-dimensional indexes, and plot `recall@5` against index size. Then run the winning model
 through a full `chain` eval on `golden-hard`, with `min_dense_score` re-set for it, to see
 whether a retrieval gain survives into `coverage` and `faithfulness`.
+
+## Checkpoint questions
+
+1. Only the dense half of hybrid retrieval depends on the embedding model. Which numbers from
+   `slop search --json` show how much a new embedder moved the fused ranking, and why can
+   `recall@5` barely move when dense retrieval improved?
+2. Why does each candidate get its own data dir instead of a re-ingest in place, and what do
+   `VectorStore.check_embedder()` and the "index embedder" line of `slop doctor` protect you
+   from?
+3. A candidate gains 0.03 on `hit@5` with an interval that spans zero and needs 2 GB more
+   VRAM. What do you recommend, and what would change your answer?

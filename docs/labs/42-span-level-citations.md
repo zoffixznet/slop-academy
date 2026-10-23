@@ -9,6 +9,24 @@ the cited span highlighted when the marker is opened. Measure what the change do
 citation validity, to how much of each answer is attributed at all, and to whether the cited
 spans alone support their claims.
 
+## Before you start
+
+- [Structured output validation](../field-guide/structured-output.md): "Where this repo uses
+  it" and "Common mistakes", for the `Answer` schema a span citation changes.
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Corpus and
+  chunking", for what a chunk's text and line range are.
+- [The serving layer](../field-guide/serving-layer.md): "Shape of the app", for the Study
+  screen that has to show each marker after its sentence.
+- [LLM evals](../field-guide/evals.md): "Evaluators" and "The LLM judge", for
+  `citations_valid` and a judge that reads only the cited spans.
+- Reading guide: [FastAPI](../field-guide/reading-the-source/fastapi.md), for the templates
+  and the routes that render an answer.
+- Failure modes [1, unfounded citations](../field-guide/failure-modes.md#1-unfounded-citations)
+  and [2, paraphrased quotes](../field-guide/failure-modes.md#2-paraphrased-quotes).
+- Design rationale: [mechanically checked citations](../design-rationale.md#mechanically-checked-citations).
+- Related labs: [21](21-structured-output-modes.md) for how the answer object is produced and
+  [30](30-judge-robustness.md) for a judge that reads only what it is given.
+
 ## Background
 
 An `Answer` (`src/slop_academy/schemas.py`) carries `citations`, each a `Citation` with a
@@ -108,3 +126,13 @@ the support judge rejected, directly in the Study screen, and let the output gua
 it: drop an unsupported sentence, or refuse when too little of the answer is attributed. Then
 bring the same citations to the screener's feedback card, whose rubric points and model answer
 cite chunks the same way (`Grade.citations` in `src/slop_academy/schemas.py`).
+
+## Checkpoint questions
+
+1. Once the model cites span ids instead of copying quotes, `citations_valid` is close to
+   free. Which two numbers become the interesting ones, and why does one of them need a
+   judge?
+2. What does the judge have to be shown, and not shown, to say that a cited span alone
+   supports its sentence?
+3. A code chunk has no sentences. What does a span mean there, and how does the web app
+   highlight it?

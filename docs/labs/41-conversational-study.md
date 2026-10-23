@@ -9,6 +9,24 @@ when the chunks the last turn retrieved already hold the answer. Measure it turn
 the `conversations` dataset against the single-shot engine (the floor) and against the same
 engine given hand-written standalone questions (the ceiling).
 
+## Before you start
+
+- [Context engineering](../field-guide/context-engineering.md): "Where this repo uses it"
+  and "Trade-offs and alternatives" on trimming, editing and summarizing history inside the
+  8K window, and "Common mistakes" on summarizing the evidence away.
+- [LangChain](../field-guide/langchain.md): "LCEL, in the `chain` engine", for the prompt
+  that already ends in a `MessagesPlaceholder`.
+- [The serving layer](../field-guide/serving-layer.md): "Shape of the app", for where a
+  conversation would live between two requests.
+- [LLM evals](../field-guide/evals.md): "Datasets" and "Paired differences", for scoring the
+  `conversations` set turn by turn.
+- Reading guides: [LangChain](../field-guide/reading-the-source/langchain.md) and
+  [FastAPI](../field-guide/reading-the-source/fastapi.md).
+- Failure mode [3, refusal when an answer existed](../field-guide/failure-modes.md#3-refusal-when-an-answer-existed)
+  (what a follow-up read alone looks like).
+- Related labs: [35](35-context-engineering.md) for peak prompt size and
+  [23](23-query-rewriting-hyde-multi-query.md) for rewriting a question before retrieval.
+
 ## Background
 
 Every question is answered alone today. `slop study` (`study()` in `src/slop_academy/cli.py`)
@@ -125,3 +143,12 @@ Make the screener's follow-up question a real follow-up: the grader already writ
 Ask the follow-up as the next turn, grade it with the earlier answer in view, and use the
 simulated-user driver from lab 37 (`run_driven()` in `src/slop_academy/screener/drive.py`)
 to check that a ten-question session with follow-ups stays inside the window.
+
+## Checkpoint questions
+
+1. Condensing a follow-up into a standalone question and putting the history in the prompt
+   fail in different ways. Which `conversations` turns tell them apart?
+2. Why must reused chunks be part of the run's retrieved set and not only of the prompt, and
+   which check fails if they are not?
+3. History competes with retrieval for the 8K window. Which eval column shows the cost, and
+   at what point in a session do you start summarizing?
