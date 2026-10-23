@@ -6,8 +6,10 @@ Open this only after attempting [the lab](../14-agent-memory.md).
 
 The screener already had two kinds of state. `ScreenerState` is one session wide and
 checkpointed per thread; `progress.sqlite` crosses sessions but only as an aggregate (attempts
-and mean score per topic), so the question prompt was written and never read back, and the
-missed rubric points died with the session. The third kind, long-term memory, goes where the
+and mean score per topic), so in the default generate mode the question prompt was written and
+never read back (only bank mode, `slop screener --bank`, reads asked prompts back through
+`asked_counts()` in `src/slop_academy/screener/bank.py`), and the missed rubric points died with
+the session. The third kind, long-term memory, goes where the
 lab's hook already points: a LangGraph `BaseStore` compiled into the graph and handed to any
 node that declares a `store` parameter.
 
@@ -482,5 +484,7 @@ session that is affordable, and the scripts above do not care how many there are
   the duplicate check).
 - 2026-10-23: the session snippet builds the graph from settings and passes the model as run
   context (`screener_context(rt, model)`), as the screener now does.
+- 2026-10-23: said that only the default generate mode never reads the question prompt back;
+  bank mode reads it through `asked_counts()`.
 - 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
   run; the comparison still stands against the run it names.

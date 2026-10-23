@@ -266,7 +266,9 @@ identical output.
   two fixed answers about LangGraph and tool validation while the sessions drew `guardrails`
   and `pydantic-ai`, and the grader scored nearly everything 0, which makes identical score
   rows meaningless. Write one answer per topic and pick it by `pending.topic`; the generic
-  `run_scripted` driver cannot do that, so the measurement drives the sessions itself.
+  `run_scripted` driver cannot do that, so the measurement drives the sessions itself. A
+  responder for `run_driven()` in `src/slop_academy/screener/drive.py` sees the pending prompt
+  and can pick the answer per topic, once `run_driven()` accepts the port's session class.
 - The driver calls `asyncio.run` per step, the way the `adk` engine does; a server that
   already runs an event loop would drive `runner.run_async` directly.
 
@@ -294,3 +296,5 @@ identical output.
   (`pick_from_bank`, the `bank_question` state key, a model-free `generate_question` for a
   bank question); the port's three nodes need that branch too, and the measurement is marked
   as taken before it.
+- 2026-10-23: the gotcha on scripted answers names `run_driven()`, which can pick a reply per
+  topic, as lab 07 does.
