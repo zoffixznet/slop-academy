@@ -103,7 +103,7 @@ def _value(summary: dict[str, Any], key: str) -> dict[str, float | None] | None:
     return {"mean": float(mean), "lo": lo, "hi": hi}
 
 
-_LAB = re.compile(r"(?i)^lab0*(\d+)(?:-|$)")
+_LAB = re.compile(r"(?i)^lab0*(\d{1,3})(?:-|$)")
 
 
 def lab_number(name: str | None) -> int | None:
@@ -123,7 +123,7 @@ def matches(name: str | None, prefix: str | None) -> bool:
     p = prefix.strip().lower()
     if name.lower().startswith(p):
         return True
-    lab = re.fullmatch(r"lab0*(\d+)-", p)
+    lab = re.fullmatch(r"lab0*(\d{1,3})-", p)
     return lab is not None and lab_number(name) == int(lab.group(1))
 
 

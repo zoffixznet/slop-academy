@@ -398,3 +398,14 @@ def test_eval_history_command(web, monkeypatch):
     assert [p["experiment"] for p in chain["points"]] == ["lab13-compare"]
     empty = runner.invoke(cli_app, ["eval", "history", "-p", "nope"])
     assert empty.exit_code == 0 and "no named experiments starting with 'nope'" in empty.output
+
+
+def test_lab_prefix_digit_runs_are_bounded():
+    """A query-string prefix with thousands of digits used to reach int(), which refuses
+    conversions past 4300 digits and turned the request into a 500."""
+    from slop_academy.evals.history import lab_number
+
+    huge = "lab" + "1" * 5000
+    assert lab_number(huge + "-x") is None
+    assert not matches("lab01-x", huge + "-")
+    assert lab_number("lab007-x") == 7 and matches("lab7-x", "lab07-")
