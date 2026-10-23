@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index abc037c..7b7b13b 100644
+index 933a6cc..a612468 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1405,7 +1405,8 @@ def compare(
+@@ -1406,7 +1406,8 @@ def compare(
  )
  def serve(
      host: Annotated[
@@ -12,7 +12,7 @@ index abc037c..7b7b13b 100644
      ] = None,
      port: Annotated[int | None, typer.Option("--port", "-p", help="Port (default: 8420).")] = None,
  ) -> None:
-@@ -1419,7 +1420,8 @@ def serve(
+@@ -1420,7 +1421,8 @@ def serve(
      port = port or s.web_port
      if host != s.web_host:
          s = s.model_copy(update={"web_host": host})

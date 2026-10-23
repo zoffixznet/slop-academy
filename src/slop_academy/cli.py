@@ -986,7 +986,8 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
 def eval_run(
     engine: EngineOpt = DEFAULT_ENGINE,
     dataset: Annotated[
-        str, typer.Option("--dataset", "-d", help="golden, redteam, another dataset name or a path.")
+        str,
+        typer.Option("--dataset", "-d", help="golden, redteam, another dataset name or a path."),
     ] = "golden",
     limit: LimitOpt = None,
     case: Annotated[

@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index abc037c..bf4bfbe 100644
+index 933a6cc..0e44eea 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1266,6 +1266,25 @@ def eval_diff(
+@@ -1267,6 +1267,25 @@ def eval_diff(
          )
  
  
