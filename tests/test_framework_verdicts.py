@@ -256,6 +256,7 @@ def test_symbols_exist():
     assert not missing, missing
 
 
+@pytest.mark.slow  # one git subprocess per cited commit
 @pytest.mark.skipif(not git_history_available(), reason="needs the full git history")
 def test_commits_exist_with_their_subjects():
     wrong = []

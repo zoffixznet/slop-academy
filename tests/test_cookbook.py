@@ -440,6 +440,7 @@ def _named_tests(tree: Tree) -> list[str]:
     return sorted(nodes)
 
 
+@pytest.mark.slow  # copies the checkout and runs pytest in a subprocess
 def test_the_applied_recipes_pass_their_tests(tmp_path):
     if shutil.which("git") is None or not (ROOT / ".git").exists():
         pytest.skip("needs git and a git checkout")
