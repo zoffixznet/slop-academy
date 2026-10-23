@@ -26,6 +26,10 @@ to the reading, exercises and screener sessions that go with it, one curriculum 
 with a checklist per week and a lighter four-week track for less time. The
 [glossary](../glossary.md) defines the terms the labs use.
 
+Every command a lab uses (`slop eval run`, `slop eval diff`, `slop eval history`, `slop compare`
+and the rest), with its options, exit codes and the settings it reads, is in the
+[command-line reference](../cli.md).
+
 Most labs undo or extend one design choice. [Design rationale](../design-rationale.md) gives
 the reason for each choice, the alternatives and the trade-off, so you know what your change
 has to measure.

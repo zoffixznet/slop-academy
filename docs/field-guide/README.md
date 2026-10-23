@@ -10,6 +10,10 @@ with short answers, after reading the page and the code it points at.
 If you have not used the tools yet, start with [../first-hour.md](../first-hour.md): a one-hour
 walkthrough of the CLI and the web app that ends with your first measured lab result.
 
+Every `slop` command, with its options, exit codes and the settings it reads, is in the
+[command-line reference](../cli.md); the pages below link to the commands that show each concept
+at work.
+
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
   retrieval, Qdrant embedded vs. server, reciprocal rank fusion, the retrieval mistakes made
   here, and how to read `slop search`, the retrieval span and the retrieval-only eval.

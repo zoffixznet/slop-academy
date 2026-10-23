@@ -204,6 +204,9 @@ Global options: `--verbose` logs to stderr, `--debug` shows tracebacks. Predicta
 (Ollama down, model missing, index not built, index locked by another process, timeouts) print one
 line and exit non-zero.
 
+The full reference, with examples, exit codes, the settings each command reads and links into the
+field guide and labs, is [docs/cli.md](docs/cli.md).
+
 ## Coverage map
 
 | Technology | Where it lives | Command that exercises it |
