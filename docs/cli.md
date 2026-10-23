@@ -104,7 +104,7 @@ The sections below list the settings each command reads on top of these. "The mo
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
 `SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S` and
 `SLOP_OUTPUT_RETRIES`; "the retrieval settings" means `SLOP_EMBED_MODEL`,
-`SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
+`SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
 `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER` and `SLOP_GUARD_MODEL`; "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
@@ -480,6 +480,11 @@ generation miss. The second form reads the question from a file through stdin (a
 The third pulls the fields an engine comparison needs out of the full result; the JSON also
 carries `answer` (with `citations`), `retrieved`, `verdicts`,
 `tool_log`, `error` and `trace_id` when tracing is on.
+
+Every answer is also appended to `<data dir>/answers/answers.jsonl` under an id, which the
+output prints last (`answer id: ...`) and the JSON carries as `answer_id`; the web Study screen
+logs its answers the same way. The log is what feedback on an answer refers to
+([lab 45](labs/45-data-flywheel.md)).
 
 - **Exit codes:** 0 for `answered`, `refused` and `blocked` (check `status` in the JSON); 6
   for `error` (the model failed after its retries) or a model timeout; 2 for an empty question

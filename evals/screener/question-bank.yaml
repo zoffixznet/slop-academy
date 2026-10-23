@@ -7142,3 +7142,114 @@ questions:
     that cite anything) and support (whether the cited span alone backs its sentence), which
     needs a judge prompt that shows only the spans. In the web app, place each marker right
     after its sentence and highlight the span when it is opened.
+- id: rag-technical-05
+  topic: rag
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You want to fine-tune the embedding model on this documentation corpus. Where do the
+    training pairs come from, how do you keep the evaluation honest, and how does the app end
+    up querying the new model?
+  sources:
+  - source: repo
+    path: docs/labs/43-fine-tune-the-embedder.md
+    heading: "Lab 43: fine-tune the embedding model on this corpus > Background"
+  - source: repo
+    path: docs/labs/43-fine-tune-the-embedder.md
+    heading: "Lab 43: fine-tune the embedding model on this corpus > Hints"
+  rubric:
+  - point: "Pairs from golden cases' expected chunks, paraphrases and synthetic questions"
+    source: 1
+  - point: "Contrastive loss with in-batch negatives; hard negatives teach more"
+    source: 1
+  - point: "Split before training; golden-hard is never training data"
+    source: 1
+  - point: "Serve through a registered provider or a derived Ollama tag, own index"
+    source: 1
+  - point: "Train with the same task prefixes the app adds at query time"
+    source: 2
+  model_answer: >-
+    Build (question, chunk) pairs: golden cases resolved to the chunks their expected sources
+    match, the paraphrases in the cache test set, and questions the chat model drafts from
+    sampled chunks with `slop eval synth`. Train with a contrastive loss such as
+    MultipleNegativesRankingLoss, where the other passages in a batch are the negatives, and
+    add mined hard negatives. Split first: hold out part of golden (by document, not only by
+    case) and never train on golden-hard, or the eval measures memory. Use the same task
+    prefixes the app adds. Serve it either as an in-process provider registered in
+    DENSE_PROVIDERS and selected with SLOP_EMBED_PROVIDER, or converted to GGUF behind a
+    derived Ollama tag, and build its index in its own data dir: the index records the
+    embedder's name and size and refuses a different one. Compare retrieval-only runs with
+    paired differences on the held-out cases and golden-hard.
+- id: guardrails-design-04
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a feature that answers plain-English questions about your eval runs by having a
+    model write SQL. How do you stop a hostile question from doing damage, and how do you
+    measure whether the answers are right?
+  sources:
+  - source: repo
+    path: docs/labs/44-text-to-sql-analytics.md
+    heading: "Lab 44: text-to-SQL over your own experiments and progress > Background"
+  - source: repo
+    path: docs/labs/44-text-to-sql-analytics.md
+    heading: "Lab 44: text-to-SQL over your own experiments and progress > Hints"
+  rubric:
+  - point: "Read-only connection and query_only, not prompt instructions"
+    source: 1
+  - point: "An authorizer allow-lists tables and operations before the query runs"
+    source: 1
+  - point: "Validation of one SELECT gives clear refusals but is not the guard"
+    source: 1
+  - point: "Execution match on a question set with reference queries"
+    source: 1
+  - point: "The output can carry a refusal, and failed queries get one bounded retry"
+    source: 2
+  model_answer: >-
+    Treat the question as untrusted input to a tool. The connection is the guard: open the
+    database read-only with PRAGMA query_only, and install an authorizer that allows SELECT and
+    reads of the allow-listed tables only, denying ATTACH, PRAGMA, writes and reads of
+    sqlite_master. Add a progress handler for a time limit and fetch limit plus one row to
+    detect and report truncation. Validate that the output is one SELECT or WITH statement for
+    a clear refusal message, but do not rely on string checks. Let the structured output say
+    "refuse" so the model is not forced to write SQL for "delete everything", and send a
+    failed query's error back once. Measure on a question set with reference queries by
+    comparing result rows, plus questions that must be refused, and test the guard directly
+    with hand-written hostile SQL.
+- id: evals-design-04
+  topic: evals
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Users can rate answers with a thumbs up or down. How would you turn those ratings into eval
+    cases that improve the app, and what would you measure to know the loop is working?
+  sources:
+  - source: repo
+    path: docs/labs/45-data-flywheel.md
+    heading: "Lab 45: the data flywheel, from thumbs down to eval case > Background"
+  - source: repo
+    path: docs/labs/45-data-flywheel.md
+    heading: "Lab 45: the data flywheel, from thumbs down to eval case > Hints"
+  rubric:
+  - point: "Store each rating against a logged answer id with its question, citations and settings"
+    source: 1
+  - point: "Review disagreements: thumbs down on passing checks, thumbs up on refusals"
+    source: 1
+  - point: "Cases carry provenance and go into their own dataset files"
+    source: 1
+  - point: "Scrub PII from questions before they become committed cases"
+    source: 2
+  - point: "Count the funnel and diff the new cases before and after a fix, golden unchanged"
+    source: 2
+  model_answer: >-
+    Log every answer under an id with what a reviewer needs (question, engine, status, answer,
+    citations, retrieved chunks, verdicts, settings) and store each rating against that id,
+    with an optional comment. Review the disagreements: a thumbs down on an answer whose checks
+    passed, a thumbs down on a refusal, a complaint that something got through. For each, a
+    reviewer writes a golden or red-team case with expected sources and key points, or
+    discards it with a reason; the case records its provenance (answer id, rating, reviewer)
+    and lives in its own dataset file so existing baselines stay comparable. Run the PII check
+    on questions first. Measure the funnel (ratings, disagreements, cases, discards by reason)
+    and the paired difference on the new cases before and after a fix, with golden checked for
+    regressions.

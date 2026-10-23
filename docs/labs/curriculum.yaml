@@ -55,6 +55,10 @@ stages:
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [qdrant-client.md, ollama.md]
         note: Needs each candidate embedding model pulled in Ollama.
+      - lab: 43
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        reading: [qdrant-client.md, ollama.md]
+        note: Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
 
   - title: Structured output and tools
     why: >-
@@ -69,6 +73,9 @@ stages:
         reading: [fastapi.md]
       - lab: 26
         guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
+        reading: [pydantic-ai.md, langchain.md]
+      - lab: 44
+        guide: [structured-output.md, guardrails-and-safety.md, tool-protocols.md, evals.md]
         reading: [pydantic-ai.md, langchain.md]
       - lab: 10
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
@@ -144,6 +151,9 @@ stages:
       - lab: 11
         guide: [evals.md]
         reading: [pydantic-evals.md]
+      - lab: 45
+        guide: [evals.md, serving-layer.md, guardrails-and-safety.md, judge-statistics.md]
+        reading: [fastapi.md]
 
   - title: Observe and serve
     why: >-

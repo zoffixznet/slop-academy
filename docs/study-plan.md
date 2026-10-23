@@ -137,6 +137,7 @@ Labs, in order:
 - [ ] [Lab 27: semantic caching in front of generation](labs/27-semantic-caching.md)
 - [ ] [Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](labs/28-graphrag-lite.md)
 - [ ] [Lab 39: embedding models compared, one index per model](labs/39-embedding-model-comparison.md)
+- [ ] [Lab 43: fine-tune the embedding model on this corpus](labs/43-fine-tune-the-embedder.md)
 
 Exercises:
 
@@ -186,6 +187,7 @@ Labs, in order:
 - [ ] [Lab 21: structured-output modes compared: native, tool and prompted](labs/21-structured-output-modes.md)
 - [ ] [Lab 42: span-level citations a reader can check](labs/42-span-level-citations.md)
 - [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md)
+- [ ] [Lab 44: text-to-SQL over your own experiments and progress](labs/44-text-to-sql-analytics.md)
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md)
 
 Exercises:
@@ -320,6 +322,7 @@ Labs, in order:
 - [ ] [Lab 29: screener grader consistency: test-retest, difficulty and style](labs/29-screener-grader-consistency.md)
 - [ ] [Lab 37: simulated users: regression-test the screener with a model playing the candidate](labs/37-simulated-users.md)
 - [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md)
+- [ ] [Lab 45: the data flywheel, from thumbs down to eval case](labs/45-data-flywheel.md)
 
 Exercises:
 

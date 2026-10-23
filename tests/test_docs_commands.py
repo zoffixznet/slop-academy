@@ -94,6 +94,8 @@ ADDS: dict[str, set[str]] = {
     "docs/labs/38-reflection-and-self-critique.md": {"engine:reflect"},
     "docs/labs/40-incremental-git-aware-indexing.md": {"slop ingest --since"},
     "docs/labs/41-conversational-study.md": {"engine:chain-conv"},
+    "docs/labs/44-text-to-sql-analytics.md": {"slop analytics"},
+    "docs/labs/45-data-flywheel.md": {"slop feedback"},
 }
 
 
