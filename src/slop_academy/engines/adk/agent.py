@@ -113,7 +113,8 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
     def before_tool_callback(
         tool: Any, args: dict[str, Any], tool_context: Context
     ) -> dict[str, Any] | None:
-        """Validate tool arguments before search_docs runs: length, then an injection scan.
+        """Validate tool arguments before search_docs runs: a string query, then its length,
+        then an injection scan.
 
         ADK runs before-tool callbacks even for a tool name the model made up (the lookup
         error is deferred until the callbacks have had a chance to answer the call), so
@@ -123,7 +124,19 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         if getattr(tool, "name", None) != SEARCH_TOOL:
             return None
         run = engine.run
-        query = str(args.get("query", "")) if isinstance(args, dict) else ""
+        raw = args.get("query", "") if isinstance(args, dict) else ""
+        if not isinstance(raw, str):
+            # ADK passes the model's arguments to the tool as they came; anything but a string
+            # would reach the retriever and fail the whole run.
+            run.record_tool_call(
+                SEARCH_TOOL,
+                args if isinstance(args, dict) else {},
+                "rejected",
+                reason=f"query must be a string, got {type(raw).__name__}",
+            )
+            run.step("tool_guard_blocked")
+            return {"context": "(search rejected: the query must be a plain string)"}
+        query = raw
         length_verdict = checks.check_length(query, engine.settings.max_question_chars)
         run.verdicts.append(length_verdict)
         injection_verdict = None

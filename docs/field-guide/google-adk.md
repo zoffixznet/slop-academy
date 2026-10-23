@@ -40,9 +40,11 @@ rather than wrapping the agent from outside:
   Workflow, the `guard_input` node is the operative input guard (a blocked question routes to
   `refuse` and costs zero model calls), and it marks the question as checked so the callback
   doesn't run the same checks again.
-- `before_tool_callback` validates `search_docs`'s `query` argument (length, then an
-  injection scan) before the tool runs, and can substitute a rejection message for the tool's
-  real return value.
+- `before_tool_callback` validates `search_docs`'s `query` argument (a string at all, then
+  length, then an injection scan) before the tool runs, and can substitute a rejection message
+  for the tool's real return value. The type check matters: ADK hands a plain-function tool the
+  model's arguments without coercing them, so a number or a list would otherwise reach the
+  retriever and fail the run.
 - `after_model_callback` counts the model call, records token usage from
   `llm_response.usage_metadata`, and scans the response text for the system-prompt canary,
   substituting a safe refusal (as a fresh `LlmResponse`) if it leaked.

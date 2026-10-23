@@ -470,3 +470,27 @@ def test_a_blocked_run_after_an_answered_one_reports_nothing_from_it(runtime):
     assert blocked.status == "blocked"
     assert blocked.retrieved == [] and blocked.usage.llm_calls == 0
     assert len(model.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param({"query": 5}, id="int"),
+        pytest.param({"query": ["LangGraph", "interrupt"]}, id="list"),
+        pytest.param({"query": None}, id="null"),
+        pytest.param({"query": {"text": Q}}, id="object"),
+    ],
+)
+def test_before_tool_callback_rejects_a_query_that_is_not_a_string(runtime, args):
+    """ADK hands the tool the model's raw arguments. A query that is not a string must be
+    rejected like any other bad argument, not reach the retriever and crash the run."""
+    rt = runtime_with(runtime)
+    chunk = top_chunk(runtime)
+    model = fake(lambda req, n: call("search_docs", args) if n == 1 else as_json(cited(chunk)))
+    result = engine(rt, model).answer(Q)
+
+    assert result.status == "answered", result.error
+    assert rt.retriever.queries == [Q]
+    (logged,) = result.tool_log
+    assert logged.status == "rejected" and "string" in logged.reason
+    assert "search rejected" in tool_responses(model.requests[1])[0]["context"]
