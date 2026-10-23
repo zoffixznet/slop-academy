@@ -1108,7 +1108,7 @@ in `docs/screener.md`, the pinned list in `tests/test_screener.py`, and question
  | `judge-statistics` | sample sizes, bootstrap intervals, paired comparisons | `src/slop_academy/evals/stats.py` |
 +| `context-engineering` | context windows, trimming and summarizing history, peak prompt size | (none) |
 @@
- `evals/screener/question-bank.yaml` is the alternative: over 170 hand-written questions, at least
+ `evals/screener/question-bank.yaml` is the alternative: over 180 hand-written questions, at least
 -ten for each of the 16 topics, in all five styles and at all three difficulties, each with 3 to
 +ten for each of the 17 topics, in all five styles and at all three difficulties, each with 3 to
 --- a/tests/test_screener.py
@@ -1414,15 +1414,15 @@ something, a report, and an offline check that fails until it is fixed.
 **Example.** Make the defect by hand on a branch, keep it as a patch, and restore the code:
 
 ```sh
-git switch -c exercise-09
+git switch -c exercise-17
 # edit src/ only: break phone-number redaction the way a refactor might
-git diff > scripts/exercises/09-phone-redaction.patch
+git diff > scripts/exercises/17-phone-redaction.patch
 git checkout -- src
 ```
 
 ```toml
 [[exercise]]
-id = "09"
+id = "17"
 slug = "phone-redaction"
 title = "Phone numbers show up in the logs again"
 exposure = ["tests/test_guardrails.py::test_pii_redaction"]
@@ -1460,7 +1460,7 @@ note `docs/exercises/review/solutions/NN-<slug>.md`, and a row in
 
 ```toml
 [[review]]
-id = "07"
+id = "13"
 slug = "answer-length-check"
 title = "Flag answers that run past the length limit"
 ci = ["tests/test_evals.py"]

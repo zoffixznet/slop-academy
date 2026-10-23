@@ -40,7 +40,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
   difficulty that follows each topic's level. It grades your typed answer against a rubric
   grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
-  and `--resume` pick up where you left off. `--bank` draws from over 170 hand-written questions
+  and `--resume` pick up where you left off. `--bank` draws from over 180 hand-written questions
   in `evals/screener/question-bank.yaml` instead of having the model write them. `slop progress`
   shows per-topic scores and levels. Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):

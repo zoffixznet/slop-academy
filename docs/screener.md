@@ -140,7 +140,7 @@ where questions come from; without it the `SLOP_SCREENER_QUESTIONS` setting deci
 
 By default every question is written by the model from freshly retrieved material, so no two
 sessions ask quite the same thing, but a question is only as good as the model that wrote it.
-`evals/screener/question-bank.yaml` is the alternative: over 170 hand-written questions, at least
+`evals/screener/question-bank.yaml` is the alternative: over 180 hand-written questions, at least
 ten for each of the 16 topics, in all five styles and at all three difficulties, each with 3 to
 5 rubric points, a difficulty and a model answer. Every field-guide page and every lab from 13
 on grounds at least one of them, so a bank session also quizzes what those pages and labs
