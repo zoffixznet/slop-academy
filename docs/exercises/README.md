@@ -80,10 +80,10 @@ noise.
 
 ### Keep your real data out of it
 
-Exercises 04, 07, 15 and 16 write state: screener sessions, a rebuilt index, eval runs. Run
-them against a copy of the data dir (`data/` in the checkout unless you set `SLOP_DATA_DIR`),
-so your progress history and your index stay as they were (09 and 11 start from an empty data
-dir of their own):
+Exercises 04, 07, 10, 13, 15 and 16 write state when reproduced live: screener sessions, a
+rebuilt or re-indexed source, eval runs. Run them against a copy of the data dir (`data/` in the
+checkout unless you set `SLOP_DATA_DIR`), so your progress history and your index stay as they
+were (09 and 11 start from an empty data dir of their own):
 
 ```bash
 cp -r data ~/slop-hunt-data

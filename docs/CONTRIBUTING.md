@@ -30,14 +30,17 @@ separate data dir: `SLOP_DATA_DIR=./data-scratch` (any `data-*` directory is git
 
 | Command | What it runs | Needs |
 |---|---|---|
-| `make test` | The unit and API suite, property tests and docs tests included | nothing (a guard fails any network connection) |
+| `make test` | The unit and API suite, property tests and docs tests included, in parallel | nothing (a guard fails any network connection) |
+| `make test-fast` | The same suite minus the tests marked `slow` (worktrees, subprocesses, property tests) | nothing |
 | `make lint` | `ruff check` and `ruff format --check` over `src`, `tests` and `scripts` | nothing |
 | `make fmt` | Formats and applies the safe ruff fixes | nothing |
 | `make coverage` | The unit suite with line coverage per module | nothing |
+| `make mutate` | Mutation testing of the framework-neutral core, one module at a time ([mutation-testing.md](mutation-testing.md)) | nothing, but it takes a while |
 | `make docs-check` | The docs scan and the docs tests only, in about half a minute | nothing |
 | `make release-check` | Lint, the docs scan with commit messages, the docs tests, then the rest of the unit suite | nothing |
 | `make smoke` | The CLI end to end against a real Ollama on the fixture corpus | Ollama with the models from `make models` |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama | the same, plus `make browser` (run for you) |
+| `make a11y` | The accessibility audit of every web screen in headless Chromium, with fake engines | `make browser` (run for you) |
 | `make screenshots` | Recaptures `docs/assets/` | the same as `make e2e` |
 
 While working, run the test file you touched (`uv run pytest -q tests/test_explain.py`) and
@@ -87,6 +90,17 @@ change.
 | `tests/test_study_plan.py` | The study plan covers every lab once, in the curriculum's order |
 | `tests/test_solution_notes.py` | Solution notes cite code that exists; what a solution adds is listed in `ADDED` and must not exist yet |
 | `tests/test_design_rationale.py`, `tests/test_failure_modes.py`, `tests/test_framework_comparison.py`, `tests/test_design_exercises.py`, `tests/test_first_hour.py` | Those pages keep their structure and every code pointer resolves |
+
+Five more run in `make test` but not in `make docs-check`: `tests/test_cli_reference.py` (the
+generated blocks in [cli.md](cli.md) match the CLI's help; `uv run python
+scripts/cli_reference.py` rewrites them), `tests/test_cookbook.py` (every
+[cookbook](cookbook.md) recipe applies, in order, to a copy of the repository and its tests
+pass), `tests/test_glossary.py` (every [glossary](glossary.md) entry points at a page, heading
+or symbol that exists), `tests/test_framework_verdicts.py` (every footnote on the [framework
+verdicts](field-guide/framework-verdicts.md) page still matches its evidence: a quote, a
+baseline metric, a commit or a symbol) and `tests/test_question_bank.py` (the screener bank
+covers every topic, style and level, and every field-guide page and lab from 13 on grounds a
+question).
 
 The debugging and code-review exercises are held by `tests/test_exercises.py` and
 `tests/test_review_exercises.py`, which apply every patch in a temporary worktree; they are

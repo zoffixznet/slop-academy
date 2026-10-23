@@ -51,7 +51,7 @@ For debugging practice rather than building, the [debugging exercises](../exerci
 start from a user's bug report: each one puts a realistic defect into the code with a patch,
 and you find it with the same traces, evals and tests these labs use.
 
-For review practice, the [code-review exercises](../exercises/review/README.md) are six pull
+For review practice, the [code-review exercises](../exercises/review/README.md) are twelve pull
 requests against this code. Each has two or three planted problems that its own tests do not
 catch.
 
@@ -77,8 +77,8 @@ lab works on each failure.
 7. [Rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](07-adk-workflow-screener.md)
 8. [Use traces to find and fix a real inefficiency](08-opentelemetry-tracing.md)
 9. [Token streaming, a token budget and an OpenAI-compatible endpoint](09-fastapi-streaming.md)
-10. [Expose search_docs as an MCP server](10-mcp-search-docs.md)
-11. [Run the same eval with RAGAS or DeepEval](11-ragas-or-deepeval.md)
+10. [Expose search_docs as an MCP server and consume it from another framework](10-mcp-search-docs.md)
+11. [Run the same eval with RAGAS or DeepEval and compare the numbers](11-ragas-or-deepeval.md)
 12. [Fit a bigger model into the VRAM budget](12-vram-budget-bigger-model.md)
 13. [Multi-agent orchestration: a supervisor, fan-out workers and synthesis](13-multi-agent-orchestration.md)
 14. [Agent memory: session state versus long-term stores](14-agent-memory.md)

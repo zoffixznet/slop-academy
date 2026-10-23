@@ -92,13 +92,13 @@ suite not have it?
 ## Keeping the diffs honest
 
 `scripts/exercises/review/review.toml` lists each diff, the tests its author would point to as
-CI, and the number of planted problems. A diff may touch code, tests, the container and CI
-files and the docs, never the exercises themselves. `tests/test_review_exercises.py` applies every diff in a
-temporary git worktree, checks that it applies cleanly and is not already part of the code,
-runs those tests with the diff applied (they must pass: a review exercise whose CI is red gives
-the game away), and checks that reverting leaves the tree clean. It also checks that every
+CI, and the number of planted problems. A diff may touch code, tests, the container and CI files
+and the docs, never the exercises themselves. `tests/test_review_exercises.py` applies every
+diff in a temporary git worktree, checks that it applies cleanly and is not already part of the
+code, runs those tests with the diff applied (they must pass: a review exercise whose CI is red
+gives the game away), and checks that reverting leaves the tree clean. It also checks that every
 solution note covers the stated number of problems, that every "diff line" reference exists in
-its diff, and that each problem points at least one of them at a changed line. When a change
-to the code makes a diff stop applying, regenerate it: apply the old one by hand where it still
+its diff, and that each problem points at least one of them at a changed line. When a change to
+the code makes a diff stop applying, regenerate it: apply the old one by hand where it still
 fits, redo the rest, and save `git diff` over the `.diff` file, then recheck the line references
 in the solution note.
