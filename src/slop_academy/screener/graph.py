@@ -483,6 +483,10 @@ def _build_graph_def() -> StateGraph:
             raise QuestionBankError(
                 "no question in the bank matches this session's topics and styles"
             )
+        # Choose the topic and style among questions not yet asked this session, so a topic
+        # whose only question was already asked is not picked again while others remain.
+        asked = {h["prompt"] for h in state.get("history", [])}
+        pool = [q for q in pool if q.prompt not in asked] or pool
         stats = progress.topic_stats(progress_path)
         rng = random.Random(topic_seed(state["session_id"], state.get("questions_asked", 0)))
         topic = progress.weighted_topic_choice(
@@ -503,7 +507,7 @@ def _build_graph_def() -> StateGraph:
             wanted,
             rng,
             asked_counts(progress_path),
-            avoid={h["prompt"] for h in state.get("history", [])},
+            avoid=asked,
         )
         log_event(
             log,
