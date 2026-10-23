@@ -18,6 +18,7 @@ commit.
 | `slop serve` (web app and JSON API) | `127.0.0.1:8420` by default | none |
 | `make dev-server` | `127.0.0.1:8420` | none |
 | `make qdrant-up` | `127.0.0.1:6333` | none |
+| `make adk-web` (the ADK dev UI) | `127.0.0.1:8000` | none |
 | `make phoenix-up` | `127.0.0.1:6006` (UI) and `127.0.0.1:4317` (OTLP) | none |
 | `make docker-up` (app, Qdrant, Phoenix) | every published port on `127.0.0.1` | none |
 | Ollama | wherever you run it (its own default is `127.0.0.1:11434`) | none |
