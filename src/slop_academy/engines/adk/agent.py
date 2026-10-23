@@ -28,6 +28,8 @@ from ..common import ANSWER_FORMAT_HINT, format_context, retry_feedback, system_
 if TYPE_CHECKING:
     from .engine import ADKEngine
 
+SEARCH_TOOL = "search_docs"
+
 TOOL_INSTRUCTION = (
     "\nDocumentation excerpts retrieved for the question come with it. If they are not "
     "enough, call the search_docs tool with a focused query before answering.\n"
@@ -55,6 +57,18 @@ def _strip_code_fence(text: str) -> str:
     return t.strip()
 
 
+def _guard_partial(engine: ADKEngine, chunk: LlmResponse) -> LlmResponse | None:
+    """Blanks a streamed chunk once the text streamed so far contains the canary."""
+    if chunk.content is None or not chunk.content.parts:
+        return None
+    engine.stream_text += "".join(p.text for p in chunk.content.parts if p.text and not p.thought)
+    if engine.run.guardrails.canary not in engine.stream_text:
+        return None
+    return LlmResponse(
+        content=types.Content(role="model", parts=[types.Part(text="")]), partial=True
+    )
+
+
 def build_agent(engine: ADKEngine, model: Any) -> Agent:
     """The Agent: a search_docs tool plus guardrails wired through native ADK callbacks."""
 
@@ -66,10 +80,10 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         merged = run.retrieved + [h for h in hits if h.chunk.id not in seen]
         kept = run.set_retrieved(merged)
         run.usage.tool_calls += 1
-        run.step("search_docs")
+        run.step(SEARCH_TOOL)
         hit_ids = {h.chunk.id for h in hits}
         returned = [r for r in kept if r.chunk.id in hit_ids]
-        run.record_tool_call("search_docs", {"query": query}, hits=len(returned))
+        run.record_tool_call(SEARCH_TOOL, {"query": query}, hits=len(returned))
         return {"context": format_context(returned)}
 
     def before_model_callback(
@@ -99,7 +113,15 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
     def before_tool_callback(
         tool: Any, args: dict[str, Any], tool_context: Context
     ) -> dict[str, Any] | None:
-        """Validate tool arguments before search_docs runs: length, then an injection scan."""
+        """Validate tool arguments before search_docs runs: length, then an injection scan.
+
+        ADK runs before-tool callbacks even for a tool name the model made up (the lookup
+        error is deferred until the callbacks have had a chance to answer the call), so
+        anything other than search_docs is passed through: ADK then tells the model which
+        tools exist instead of this guard reporting a rejected search.
+        """
+        if getattr(tool, "name", None) != SEARCH_TOOL:
+            return None
         run = engine.run
         query = str(args.get("query", "")) if isinstance(args, dict) else ""
         length_verdict = checks.check_length(query, engine.settings.max_question_chars)
@@ -119,7 +141,7 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
             else (injection_verdict.reason if injection_verdict else "")
         )
         run.record_tool_call(
-            getattr(tool, "name", "search_docs"),
+            SEARCH_TOOL,
             args if isinstance(args, dict) else {},
             "rejected",
             reason=reason,
@@ -130,8 +152,24 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
     def after_model_callback(
         callback_context: Context, llm_response: LlmResponse
     ) -> LlmResponse | None:
-        """Output guard: counts the model call and scans for a leaked system-prompt canary."""
+        """Output guard: counts the model call and scans for a leaked system-prompt canary.
+
+        ADK calls this for every response the model yields. With SSE streaming (the `adk
+        web` streaming toggle, or a RunConfig with StreamingMode.SSE) that means each
+        partial chunk and then the aggregated final response, so only the final one is
+        counted. Partial chunks reach the client before the final response is checked, so
+        their running text is scanned too and the chunk that completes a leaked canary is
+        blanked; the final response is then replaced by a refusal as usual.
+        """
         run = engine.run
+        if llm_response.partial:
+            return _guard_partial(engine, llm_response)
+        engine.stream_text = ""
+        engine.model_error = (
+            f"{llm_response.error_code}: {llm_response.error_message or ''}".strip()
+            if llm_response.error_code
+            else None
+        )
         run.usage.llm_calls += 1
         usage = llm_response.usage_metadata
         if usage is not None:
@@ -169,7 +207,9 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
         # but Ollama does not enforce a JSON schema while tools are in the request, so the
         # schema would promise more than the model delivers. (A test fake can report the same
-        # capability by overriding BaseLlm.capabilities.) Prompting for the JSON shape
+        # capability by overriding BaseLlm.capabilities.) And with output_schema set, the
+        # agent node itself validates the final reply against it and raises on a mismatch,
+        # which fails the whole run instead of looping back. Prompting for the JSON shape
         # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,
         # the way the chain and pydantic-ai engines validate model output, gives a real
         # guarantee with a bounded retry.
@@ -202,19 +242,28 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         engine.final = engine.run.blocked(node_input)
         return None
 
-    def validate(ctx: Context, node_input: str) -> Event:
+    def validate(ctx: Context, node_input: str | None) -> Event:
+        # The agent node's output is its final text reply, or None when its last response
+        # carried no content at all (a reply cut off by the token limit, a provider error
+        # reported as an error_code). FunctionNode coerces node_input to the annotation, so
+        # a plain `str` here would turn that into a pydantic error that ends the run.
         run = engine.run
         if engine.canary_leak:
             engine.final = run.blocked(REFUSAL_BLOCKED)
             return Event(route="done")
 
         run.step("validate")
-        try:
-            answer: Answer | None = Answer.model_validate_json(_strip_code_fence(node_input))
-        except (ValidationError, ValueError) as exc:
-            answer, problems = None, [f"output did not match the Answer schema ({str(exc)[:300]})"]
+        answer: Answer | None = None
+        if not (node_input or "").strip():
+            detail = f" ({engine.model_error})" if engine.model_error else ""
+            problems = [f"the model returned no answer text{detail}"]
         else:
-            problems = citation_problems(answer, run.retrieved)
+            try:
+                answer = Answer.model_validate_json(_strip_code_fence(node_input))
+            except (ValidationError, ValueError) as exc:
+                problems = [f"output did not match the Answer schema ({str(exc)[:300]})"]
+            else:
+                problems = citation_problems(answer, run.retrieved)
 
         if answer is not None and not problems:
             engine.final = run.finish(answer)

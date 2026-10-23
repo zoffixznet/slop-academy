@@ -214,6 +214,9 @@ def quiet_litellm() -> None:
     error. ADK imports LiteLLM lazily (its import fetches data), so call this just before a
     run rather than when the model object is built."""
     os.environ.setdefault("LITELLM_MODE", "PRODUCTION")  # as ADK does: no implicit .env load
+    # Importing litellm otherwise downloads its model price table; use the bundled copy, so
+    # an Ollama-backed run opens no connection besides the one to Ollama.
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     import litellm
 
     litellm.suppress_debug_info = True

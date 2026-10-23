@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from google.adk import Runner
 from google.adk.agents.invocation_context import LlmCallsLimitExceededError
 from google.adk.agents.run_config import RunConfig
+from google.adk.apps import App
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from ...runtime import Runtime
 
 APP_NAME = "slop_academy"
+_USER = "study"
 
 # Same request budget as the pydantic-ai engine's UsageLimits. ADK's own default allows 500
 # model calls per run, which at local-model speeds looks like a hang, not a failure.
@@ -49,16 +51,19 @@ class ADKEngine(Engine):
         self.final: EngineResult | None = None
         self.input_guard_ran = False
         self.canary_leak = False
+        self.stream_text = ""  # text of the model call being streamed so far (SSE only)
+        self.model_error: str | None = None  # error_code of the last model response, if any
         # True while answer() drives the graph: answer() has already begun the run with the
         # original question, and the graph only ever sees the redacted one.
         self.answering = False
 
         self.agent = build_agent(self, llm)
         self.workflow = build_workflow(self, self.agent)
+        # An App is the container ADK's Runner is built around (passing node= wraps one
+        # internally); plugins, context caching and compaction would be configured on it.
+        self.app = App(name=APP_NAME, root_agent=self.workflow)
         self.session_service = InMemorySessionService()
-        self.runner = Runner(
-            app_name=APP_NAME, node=self.workflow, session_service=self.session_service
-        )
+        self.runner = Runner(app=self.app, session_service=self.session_service)
 
     def begin(self, question: str) -> None:
         """Reset per-run state. Called by answer(), and by the workflow's first node when the
@@ -67,6 +72,8 @@ class ADKEngine(Engine):
         self.final = None
         self.input_guard_ran = False
         self.canary_leak = False
+        self.stream_text = ""
+        self.model_error = None
 
     def answer(self, question: str) -> EngineResult:
         self.begin(question)
@@ -90,12 +97,20 @@ class ADKEngine(Engine):
         return self.final
 
     async def _drive(self, question: str) -> None:
-        session = await self.session_service.create_session(app_name=APP_NAME, user_id="study")
+        session = await self.session_service.create_session(app_name=APP_NAME, user_id=_USER)
         message = types.Content(role="user", parts=[types.Part(text=question)])
-        async for _event in self.runner.run_async(
-            user_id="study",
-            session_id=session.id,
-            new_message=message,
-            run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT),
-        ):
-            pass  # the run's outcome is collected on self.final by the workflow's own nodes
+        try:
+            async for _event in self.runner.run_async(
+                user_id=_USER,
+                session_id=session.id,
+                new_message=message,
+                run_config=RunConfig(max_llm_calls=_REQUEST_LIMIT),
+            ):
+                pass  # the run's outcome is collected on self.final by the workflow's nodes
+        finally:
+            # Every question is its own session, and InMemorySessionService keeps each one
+            # (with all its events) for the life of the process. An eval run answers every
+            # case through one engine, so drop the session once the run is over.
+            await self.session_service.delete_session(
+                app_name=APP_NAME, user_id=_USER, session_id=session.id
+            )
