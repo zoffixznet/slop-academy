@@ -90,6 +90,10 @@ change.
 | `tests/test_study_plan.py` | The study plan covers every lab once, in the curriculum's order |
 | `tests/test_solution_notes.py` | Solution notes cite code that exists; what a solution adds is listed in `ADDED` and must not exist yet |
 | `tests/test_design_rationale.py`, `tests/test_failure_modes.py`, `tests/test_framework_comparison.py`, `tests/test_design_exercises.py`, `tests/test_first_hour.py` | Those pages keep their structure and every code pointer resolves |
+| `tests/test_cli_reference.py` | `docs/cli.md` matches the live CLI: the generated blocks render byte for byte, every command has a section, and the exit codes and settings it names are real |
+| `tests/test_cookbook.py` | Every cookbook recipe has its five parts, names code that exists, and its example still applies and passes its tests |
+| `tests/test_framework_verdicts.py` | Every claim on the framework verdicts page has a footnote whose evidence still says what the page claims |
+| `tests/test_glossary.py` | Glossary entries are short, in order, and point at pages, anchors and symbols that exist |
 
 Five more run in `make test` but not in `make docs-check`: `tests/test_cli_reference.py` (the
 generated blocks in [cli.md](cli.md) match the CLI's help; `uv run python
