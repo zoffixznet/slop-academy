@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import fcntl
 import os
 import shutil
@@ -14,7 +15,7 @@ import pytest
 from qdrant_client import QdrantClient
 
 from slop_academy.config import Settings, reset_settings_cache
-from slop_academy.corpus.load import load_source
+from slop_academy.corpus.load import Document, load_source
 from slop_academy.corpus.manifest import load_manifest
 from slop_academy.runtime import Runtime, build_runtime
 from slop_academy.store.embeddings import HashEmbedder, HashingBM25
@@ -88,13 +89,21 @@ def settings(tmp_path) -> Settings:
     return Settings(data_dir=tmp_path / "data", min_dense_score=0.05)
 
 
-@pytest.fixture
-def fixture_docs():
+@pytest.fixture(scope="session")
+def _fixture_corpus() -> tuple[Document, ...]:
+    """The fixture corpus, read and parsed once per run (per worker under pytest-xdist)."""
     manifest = load_manifest(FIXTURE_MANIFEST)
     docs = []
     for source in manifest.sources:
         docs.extend(load_source(manifest, source, Path("/nonexistent")))
-    return docs
+    return tuple(docs)
+
+
+@pytest.fixture
+def fixture_docs(_fixture_corpus) -> list[Document]:
+    """A fresh list of fresh copies, so a test that edits a document or the list leaves the
+    next test's corpus alone."""
+    return [dataclasses.replace(doc) for doc in _fixture_corpus]
 
 
 @pytest.fixture

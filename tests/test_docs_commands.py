@@ -263,7 +263,7 @@ def test_the_docs_do_contain_commands():
 
 @pytest.mark.parametrize("inline", [False, True], ids=["shell blocks", "inline mentions"])
 def test_every_slop_command_parses(inline):
-    bad, _ = failures(inline)
+    bad, _ = failures(inline=inline)
     assert not bad, "\n".join(bad)
 
 
