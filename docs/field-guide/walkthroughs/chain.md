@@ -56,7 +56,9 @@ Step by step:
    model load, since it runs with `keep_alive: 0`.
 3. **`RunnableSequence (prepare)`** is `self.prepare` from `ChainEngine.__init__`: two
    `RunnablePassthrough.assign` steps. The first calls the retriever and
-   `RunState.set_retrieved`; the second formats the context. The two lambdas are named
+   `RunState.set_retrieved` on the run it finds in the config (`configurable["run"]`; the
+   input holds only the question, so the span's input is the question and not the whole run);
+   the second formats the context. The two lambdas are named
    (`retrieve`, `format_context`) so the spans say which step ran; the app still opens its own
    `retrieval` and `guard.context` spans for what happened inside.
 4. **`retrieval`** is `src/slop_academy/store/retriever.py:Retriever.search`: one dense
@@ -78,7 +80,8 @@ Step by step:
 7. Between the parse and `guard.output`, untraced, `src/slop_academy/citations.py:citation_problems`
    checks every citation: the chunk id must be one of the five retrieved, and the quote must
    appear in that chunk after whitespace and markdown normalisation. All three quotes were
-   verbatim, so there was no retry. Had there been a problem, the trace would show a second
+   verbatim, so there was no retry, and the answer went through `ChainEngine.revise` (a no-op
+   by default, the hook lab 38 fills with a self-critique pass) on its way to the guard. Had there been a problem, the trace would show a second
    `RunnableSequence (generate)` and the step `generate_retry`.
 8. **`guard.output`** is `src/slop_academy/guardrails/policy.py:Guardrails.check_output`,
    called from `src/slop_academy/engines/common.py:RunState.finish`: the canary check (did the
