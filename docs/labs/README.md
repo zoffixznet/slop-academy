@@ -3,10 +3,10 @@
 Hands-on exercises against the real codebase. Each lab names a goal, the background you need,
 the extension point in the code where the work happens, a few hints (not a solution), the eval
 command that measures whether it worked, and a stretch goal. None of these are solved in the
-codebase; the point is to do them yourself and watch the numbers move. Labs 01 to 26 also open
+codebase; the point is to do them yourself and watch the numbers move. Every lab also opens
 with a "Before you start" reading list (the field-guide page and its sections, the walkthrough,
 the source reading guide, the failure mode the lab works on and the design-rationale section),
-name the extension points they build on explicitly, and close with checkpoint questions to answer
+names the extension points it builds on explicitly, and closes with checkpoint questions to answer
 before opening the solution notes.
 
 New to the project? [../first-hour.md](../first-hour.md) runs lab 01's measure-change-diff loop
