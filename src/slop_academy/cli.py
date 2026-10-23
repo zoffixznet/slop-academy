@@ -630,6 +630,54 @@ def _read_answers(path: Path) -> list[str]:
     return [b for b in blocks if b]
 
 
+def _simulate_screener(cfg, persona_name, sessions, questions, options, as_json) -> None:
+    """`slop screener --simulate`: run sessions with a model playing the candidate."""
+    from .llm import langchain_chat_model
+    from .runtime import build_runtime
+    from .screener.simulate import CallCounter, get_persona, persona_table, simulate
+
+    persona = get_persona(persona_name)
+    vram_preflight()
+    counter = CallCounter()
+    # One chat model under the VRAM budget: the same model writes, answers and grades.
+    screener_model = langchain_chat_model(cfg.chat, cfg)
+    screener_model.callbacks = [counter]
+    candidate = langchain_chat_model(cfg.chat, cfg)
+    rows = []
+    with build_runtime(cfg) as rt:
+        rt.store.require()
+        for row in simulate(
+            rt,
+            persona,
+            sessions,
+            questions,
+            options,
+            chat=candidate,
+            screener_model=screener_model,
+            screener_counter=counter,
+        ):
+            rows.append(row)
+            if as_json:
+                print(json.dumps(row), flush=True)
+            else:
+                src = "" if row["answer_source"] == "model" else "  (scripted fallback)"
+                console.print(
+                    f"{row['session_id'][:8]} q{row['question_index']} "
+                    f"{row['score']}/5{src}  {row['question'].splitlines()[0][:90]}",
+                    markup=False,
+                    highlight=False,
+                )
+    if not as_json:
+        for t in persona_table(rows):
+            console.print(
+                f"{t['persona']}: {t['graded']} graded in {t['sessions']} session(s), "
+                f"mean {t['score']}, fallback {t['fallback']:.0%}, "
+                f"{t['calls_per_session']:.1f} model calls per session",
+                markup=False,
+                highlight=False,
+            )
+
+
 @app.command(
     epilog=examples(
         "slop screener",
@@ -681,6 +729,17 @@ def screener(
             "them (default: SLOP_SCREENER_QUESTIONS, normally generate).",
         ),
     ] = None,
+    simulate: Annotated[
+        str | None,
+        typer.Option(
+            "--simulate",
+            help="Let a model play the candidate: strong, vague, wrong or manipulative. "
+            "With --json, prints one line per graded question.",
+        ),
+    ] = None,
+    sessions: Annotated[
+        int, typer.Option("--sessions", "-n", help="Sessions to run with --simulate.")
+    ] = 1,
     as_json: JsonOpt = False,
 ) -> None:
     """Mock screener: questions weighted toward your weak topics, graded against the docs.
@@ -719,6 +778,11 @@ def screener(
     cfg = settings()
     source = cfg.screener_questions if bank is None else ("bank" if bank else "generate")
     options = session_options(topic, style, difficulty, source, cfg.question_bank)
+    if simulate is not None:
+        if resume or answers_file:
+            raise typer.BadParameter("--simulate starts new sessions; drop --resume/--answers-file")
+        _simulate_screener(cfg, simulate, sessions, questions, options, as_json)
+        return
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()

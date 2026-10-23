@@ -664,6 +664,8 @@ Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume
 | `--style`, `-s` | text |  | Only these question styles (repeatable): recruiter, technical, debugging, design, code-reading. Default: all. |
 | `--difficulty`, `-d` | text | `auto` | basic, intermediate or advanced; auto follows each topic's level. |
 | `--bank` / `--generate` | flag |  | Draw hand-written questions from the question bank, or have the model write them (default: SLOP_SCREENER_QUESTIONS, normally generate). |
+| `--simulate` | text |  | Let a model play the candidate: strong, vague, wrong or manipulative. With --json, prints one line per graded question. |
+| `--sessions`, `-n` | integer | `1` | Sessions to run with --simulate. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
 Examples from `slop screener --help`:
