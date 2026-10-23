@@ -516,3 +516,17 @@ def test_find_callers_counts_self_calls_only_inside_the_same_class():
     ]
     out = ex.find_callers("Ranker.rank", "pkg/r.py", pool)
     assert [e.chunk.id for e in out] == ["same"]
+
+
+def test_without_a_model_the_chat_model_comes_from_the_settings(code_rt, project, monkeypatch):
+    import slop_academy.llm as llm
+
+    _, manifest = project
+    target = chunk_named(manifest, "pkg/ranker.py", "fuse")
+    built, seen = _Scripted([_answer(target, FUSE_LINE)]), []
+    monkeypatch.setattr(
+        llm, "langchain_chat_model", lambda spec, settings: seen.append((spec, settings)) or built
+    )
+    exp = ex.explain(code_rt, "pkg/ranker.py:fuse", manifest=manifest)
+    assert exp.result.status == "answered"
+    assert seen == [(code_rt.settings.chat, code_rt.settings)]
