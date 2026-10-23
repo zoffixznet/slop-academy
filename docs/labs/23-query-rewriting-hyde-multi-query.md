@@ -159,3 +159,7 @@ the recall gain at a fraction of the calls.
    calls per question and added latency into the table anyway?
 3. How is a HyDE passage embedded by default, why is that the wrong prefix for it, and what
    would you change to embed it as a document?
+
+---
+
+Solution notes: [solutions/23-query-rewriting-hyde-multi-query.md](solutions/23-query-rewriting-hyde-multi-query.md). Open them only after attempting the lab.
