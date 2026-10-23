@@ -96,8 +96,7 @@ task. Once `http.response.start` is sent, nothing can turn the response into an 
     `response_class=EventSourceResponse`; a producer task feeds a one-item memory stream, a
     second task inserts a keep-alive comment after 15 seconds of silence, and the task group
     is torn down by the request's exit stack rather than by generator finalisation. The
-    headers this repository sets by hand (`Cache-Control: no-cache`, `X-Accel-Buffering: no`)
-    are set here too.
+    `Cache-Control: no-cache` and `X-Accel-Buffering: no` headers are set here too.
 13. `starlette/background.py`, `BackgroundTask`, `BackgroundTasks`, and
     `fastapi/background.py`.
     Background tasks run after the last body chunk, in the same request task, sequentially;
@@ -127,17 +126,21 @@ the app log to see how long the server takes to stop the stream.
 - `src/slop_academy/web/app.py`, `create_app`: the lifespan (logging and tracing set up on
   startup, the job worker and tracing shut down on exit), the two `add_middleware` calls and
   the comment on their order, the three exception handlers (`SlopError`, Starlette's
-  `HTTPException`, `Exception`), `StaticFiles` mounted at `/static`, and `api_events`, the
-  hand-written SSE endpoint: `Last-Event-ID` resume, a keep-alive comment every five seconds,
-  `request.is_disconnected()` between waits, and `asyncio.to_thread(job.events_after, ...)`.
+  `HTTPException`, `Exception`), `StaticFiles` mounted at `/static`, the `def` routes that
+  run in the thread pool next to the `async def` ones that only touch memory, and
+  `api_events`, an `EventSourceResponse` generator: the job from a dependency (`JobFromPath`),
+  `Last-Event-ID` read with `Header()`, `asyncio.to_thread(job.events_after, ...)` between
+  events, and `job.wake()` when the stream is cancelled.
 - `src/slop_academy/web/security.py`: `OriginCheck`, a pure ASGI middleware that answers 403
   itself, and `allowed_hosts` for `TrustedHostMiddleware`.
 - `src/slop_academy/web/jobs.py`: why model work goes to one worker thread with a
   `threading.Condition` per job instead of `BackgroundTasks`.
 - `tests/test_web.py` (`sse_events`), `tests/test_web_security.py` (custom `base_url` hosts)
   and `tests/conftest.py` (`SLOP_WEB_ALLOWED_HOSTS=testserver`).
-- `src/slop_academy/cli.py`, `serve`: `uvicorn.run(create_app(s), ...)`; `make dev-server`
-  runs uvicorn with `--factory --reload`.
+- `src/slop_academy/cli.py`, `serve`: `uvicorn.run(create_app(s), ...)` with
+  `timeout_graceful_shutdown`; `make dev-server` runs uvicorn with `--factory --reload`.
+- `tests/test_web_serving.py`: a real uvicorn server on a unix socket, for what `TestClient`
+  cannot show (a client hanging up, the server stopping with a stream open).
 - [Serving layer page](../serving-layer.md), [Lab 9](../../labs/09-fastapi-streaming.md) and
   [Lab 16](../../labs/16-streaming.md).
 
@@ -153,9 +156,12 @@ the app log to see how long the server takes to stop the stream.
    the stream learns about it and how long that can take. What happens to the thread blocked
    in `events_after`, and how many open event streams would it take to exhaust the pool that
    `asyncio.to_thread` uses on your machine?
-4. Rewrite `api_events` with `EventSourceResponse` and `ServerSentEvent`. What do you get for
-   free, what does the 15 second ping interval change for the page, and what must you still
-   do yourself to keep `Last-Event-ID` resume working?
+4. Rewrite `api_events` as a plain `StreamingResponse` that formats the frames itself. List
+   everything `EventSourceResponse` had been doing for you (headers, keep-alive, the
+   producer task, teardown on disconnect), what the 15 second ping interval means for a
+   proxy with a shorter idle timeout, and what `Last-Event-ID` resume needed from you in
+   both versions.
 5. Why does `sse_events` in `tests/test_web.py` only work for a job that finishes, and what
-   would `client.stream(...)` do on an event stream that never ends? How would you test the
-   keep-alive comment without waiting five seconds?
+   would `client.stream(...)` do on an event stream that never ends? How does
+   `test_sse_sends_keep_alives_while_nothing_happens` see the keep-alive without waiting 15
+   seconds, and why does it patch `fastapi.routing` rather than `fastapi.sse`?

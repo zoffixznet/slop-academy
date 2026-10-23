@@ -27,9 +27,13 @@ screener grade is computed by the same code whichever front end asked.
   session from its LangGraph checkpoint (`src/slop_academy/screener/session.py:session_view`)
   without running a graph step or loading a model, which is why reloading mid-session is safe.
 - **One lifespan.** `src/slop_academy/web/app.py:create_app` sets up logging and, when
-  `SLOP_TRACING` is on, tracing before the first job can run an engine; on shutdown it
-  cancels the queue and flushes the trace exporter. Settings and the job manager hang off
-  `app.state`, so tests build an app around their own.
+  `SLOP_TRACING` is on and the CLI has not already done it, tracing before the first job can
+  run an engine; on shutdown it cancels the queue, gives the running job a moment to stop,
+  and flushes the trace exporter. Settings and the job manager hang off `app.state`, so tests
+  build an app around their own.
+- **Blocking work off the event loop.** Routes that read files or the progress database are
+  plain `def`, which FastAPI runs in its thread pool; `async def` is kept for routes that only
+  touch memory. A slow eval diff therefore never stalls the event streams.
 
 ## Progress over server-sent events
 
@@ -55,9 +59,12 @@ step, retrieval and guard verdict as structured records (`log_event()` in
 `src/slop_academy/web/jobs.py`) copies the records whose event name is in `PROGRESS_EVENTS`
 into the job's event list, with long strings cut at 160 characters and lists at ten items.
 The engines do not know a browser is watching. Because events carry ids, a client that
-reconnects with `Last-Event-ID` gets only what it missed; while nothing happens the stream
-sends a comment line every five seconds as a keep-alive, and the response carries
-`Cache-Control: no-cache` and `X-Accel-Buffering: no` so a reverse proxy does not buffer it.
+reconnects with `Last-Event-ID` gets only what it missed. The endpoint is a generator of
+`ServerSentEvent` items declared with `response_class=EventSourceResponse`, so FastAPI
+supplies the rest: a `: ping` comment after 15 seconds of silence as a keep-alive, and the
+`Cache-Control: no-cache` and `X-Accel-Buffering: no` headers so a reverse proxy does not
+buffer the stream. The job is looked up in a dependency, so an unknown id is an ordinary
+404 before any stream starts.
 The browser side (`follow()` in `static/app.js`) closes the stream on the final `status`
 event and, if the connection dies for good, falls back to one `GET /api/jobs/{id}`.
 
@@ -158,8 +165,11 @@ What changes when the app serves more than one person on one machine:
   the page needs a way to retract or mark an answer the guard later rejects.
 - **Health and shutdown.** Readiness is `slop doctor`'s checks (Ollama reachable, models
   present, index built), liveness is the process answering at all; the System screen and
-  `/api/system` are the local versions. Graceful shutdown drains the running job and
-  cancels the queue; a deployment that kills the process mid-generation loses that job's
+  `/api/system` are the local versions. Graceful shutdown cancels the queue and the running
+  job; `slop serve` gives open requests three seconds (uvicorn's `timeout_graceful_shutdown`),
+  because an event stream on a running job only ends with the job and would otherwise keep
+  the server up until the model finished. A deployment that kills the process mid-generation
+  loses that job's
   result but nothing else, because every durable state (progress, checkpoints, reports) is
   written by the services, not held by the job.
 - **Observability.** Each answer already carries a trace id and each job a label; a request
@@ -205,9 +215,12 @@ Each of these happened here or is the subject of a review exercise built from a 
 - **A traceback on the page.** An unexpected exception in a job or a handler is logged with
   its traceback and shown as one line with the exception type; the body of a 500 never
   carries the stack (`tests/test_web_jobs.py:test_unexpected_errors_are_500_without_a_traceback`).
-- **An SSE stream that assumes the client is still there.** The stream checks
-  `request.is_disconnected()` on every wait and ends itself after the final event, so a closed
-  tab does not keep a generator alive for the job's lifetime.
+- **An SSE stream that assumes the client is still there.** Starlette cancels the stream when
+  the client disconnects, and the stream ends itself after the final event, so a closed tab
+  does not keep a generator alive for the job's lifetime. The wait for new events runs on a
+  worker thread, which a cancelled stream wakes on its way out; otherwise the thread would
+  sit out its five-second wait and hold up the server's shutdown
+  (`tests/test_web_serving.py`).
 
 ## How to debug it
 
@@ -233,7 +246,9 @@ Each of these happened here or is the subject of a review exercise built from a 
 - **Tests.** `tests/test_web.py` drives the pages and the API with a scripted engine over
   Starlette's `TestClient` (progress events, citations, cancel, timeout, resume from a
   checkpoint); `tests/test_web_jobs.py` covers the queue, SSE resume and keep-alives, and the
-  error handlers; `tests/test_web_security.py` the host, origin and redirect checks;
+  error handlers; `tests/test_web_serving.py` runs uvicorn on a unix socket for disconnects
+  and shutdown with a stream open; `tests/test_web_security.py` the host, origin and redirect
+  checks;
   `tests/e2e/` the same screens in a headless browser against a real server (`make e2e`).
 
 ## Questions you should be able to answer

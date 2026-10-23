@@ -75,7 +75,8 @@ Read [the serving layer](../field-guide/serving-layer.md) page first.
 - `src/slop_academy/web/app.py`: `/api/ask` validates the engine, wraps
   `services.answer_question()` (`src/slop_academy/services.py`) in a job behind the VRAM
   `preflight()`, and returns 202 with the job; `api_events()` is the SSE generator, with the
-  `hello` event, `Last-Event-ID` resume and the five-second keep-alive. An OpenAI-compatible
+  `hello` event and `Last-Event-ID` resume, built on FastAPI's `EventSourceResponse` (which
+  adds the keep-alive and the stream headers). An OpenAI-compatible
   endpoint is the same job in a different envelope.
 - `src/slop_academy/web/security.py`: `OriginCheck`, `same_origin()`, `allowed_hosts()` and
   `safe_next()`. A browser page calling the new endpoint needs an `Origin` that matches the
@@ -116,8 +117,8 @@ Read [the serving layer](../field-guide/serving-layer.md) page first.
 - Everything that calls a model must still go through the job queue, or two clients can load
   a second copy of the model and blow the VRAM budget.
 - A client that disconnects mid-stream must not leave the worker generating for nobody:
-  the SSE generator already checks `request.is_disconnected()`; the job needs the same
-  courtesy through `Job.check_cancelled()`.
+  Starlette already cancels the SSE generator when the client leaves; the job needs the
+  same courtesy through `Job.check_cancelled()`.
 
 ## How to measure it
 
