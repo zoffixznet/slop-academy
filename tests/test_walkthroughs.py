@@ -149,3 +149,33 @@ def test_capture_script_renders_the_span_tree():
     lines = mod.render_tree(records).splitlines()
     assert lines[0].startswith("engine.answer ") and "status=answered" in lines[0]
     assert lines[1].startswith("  retrieval ") and "k=5" in lines[1]
+
+
+INDEX_ROW_RE = re.compile(
+    r"^\| `([\w-]+)` \| (\d+) \| (\d+) \| (\d+) / (\d+) \| ([\d.]+) s \|", re.M
+)
+ANSWER_SPAN_RE = re.compile(r"^engine\.answer\s+\d+ms\s+(\d+)ms\s+(.*)$", re.M)
+TOKENS_RE = re.compile(r"prompt=(\d+) completion=(\d+) tokens")
+
+
+def trace_block(page: Path) -> str:
+    text = page.read_text(encoding="utf-8").partition("## The trace")[2]
+    return text.partition("```text")[2].partition("```")[0]
+
+
+def test_index_table_matches_the_pages():
+    """The summary table in README.md (calls, tool calls, tokens, total time) is what each
+    engine page's trace shows, so the two never drift apart."""
+    rows = INDEX_ROW_RE.findall((WALKS / "README.md").read_text(encoding="utf-8"))
+    assert {r[0] for r in rows} == EXPECTED - {"screener"}
+    for engine, calls, tools, prompt, completion, seconds in rows:
+        trace = trace_block(WALKS / f"{engine}.md")
+        total_ms, attrs = ANSWER_SPAN_RE.search(trace).groups()
+        attributes = dict(a.split("=") for a in attrs.split() if "=" in a)
+        assert attributes["llm_calls"] == calls, engine
+        assert attributes.get("tool_calls", "0") == tools, engine
+        tokens = TOKENS_RE.findall(trace)
+        assert len(tokens) == int(calls), f"{engine}: one token line per model call"
+        assert sum(int(p) for p, _ in tokens) == int(prompt), engine
+        assert sum(int(c) for _, c in tokens) == int(completion), engine
+        assert round(int(total_ms) / 1000, 1) == float(seconds), engine

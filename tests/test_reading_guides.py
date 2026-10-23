@@ -66,3 +66,63 @@ def test_guide_ends_with_questions(guide: Path):
     assert "## Reading order" in text
     _, _, questions = text.partition("## Questions to answer after reading")
     assert 3 <= len(re.findall(r"^\d+\. ", questions, re.MULTILINE)) <= 5
+
+
+INDEX = ROOT / "docs" / "field-guide" / "reading-the-source" / "README.md"
+ITEM_PATH_RE = re.compile(r"`([a-z_][\w]*/[\w./-]+\.py)`")
+IDENT_RE = re.compile(r"`([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*)`")
+# Backticked words in a reading-order item that are Python keywords or builtins, not symbols.
+NOT_SYMBOLS = {"yield", "pass", "async", "await", "return", "None", "True", "False"}
+
+
+def test_every_guide_is_in_the_index():
+    index = INDEX.read_text(encoding="utf-8")
+    missing = [g.name for g in GUIDES if f"({g.name})" not in index]
+    assert not missing, f"README.md does not link {missing}"
+
+
+def _resolve(path: str) -> Path | None:
+    for base in (SITE, ROOT):
+        if (base / path).is_file():
+            return base / path
+    return None
+
+
+def _text(paths: list[Path]) -> str:
+    return "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in paths)
+
+
+def _reading_order_items(guide: Path) -> list[str]:
+    order = guide.read_text(encoding="utf-8").partition("## Reading order")[2]
+    order = order.partition("\n## ")[0]
+    return re.split(r"^\d+\. ", order, flags=re.M)[1:]
+
+
+def test_named_symbols_exist_in_the_cited_files():
+    """Every backticked name in a reading-order item appears in the source of a file that
+    item cites (or, for a name from a neighbouring file, in some file a guide cites), so a
+    renamed framework function fails here instead of leaving a guide pointing at nothing."""
+    every_file = [
+        p
+        for g in GUIDES
+        for p in map(_resolve, ITEM_PATH_RE.findall(g.read_text(encoding="utf-8")))
+        if p
+    ]
+    everywhere = _text(every_file) + _text(list((ROOT / "src").rglob("*.py")))
+    stale = []
+    for guide in GUIDES:
+        for n, item in enumerate(_reading_order_items(guide), 1):
+            files = [p for p in map(_resolve, ITEM_PATH_RE.findall(item)) if p]
+            if not files:
+                continue
+            here = _text(files)
+            for ident in IDENT_RE.findall(item):
+                if ident in NOT_SYMBOLS or ident.endswith(".py"):
+                    continue
+                last = ident.rsplit(".", 1)[-1]
+                if last in here:
+                    continue
+                if last in everywhere:
+                    continue  # named next to the file it belongs to elsewhere in the guides
+                stale.append(f"{guide.name} item {n}: `{ident}`")
+    assert not stale, "named in a reading guide but found in no cited file:\n" + "\n".join(stale)

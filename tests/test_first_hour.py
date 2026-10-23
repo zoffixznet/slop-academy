@@ -143,3 +143,22 @@ def test_the_checker_rejects_what_it_should():
         ["make", "test"],
         ["make", "lint"],
     ]
+
+
+def test_quoted_defaults_match_the_code():
+    """The numbers the guide quotes (budget, refusal floor, chunking, top-k, the diff's score
+    threshold, the search preview length) are the code's current defaults."""
+    from slop_academy.config import Settings
+    from slop_academy.evals.report import PER_CASE_SCORE_DELTA
+
+    text = GUIDE.read_text(encoding="utf-8")
+    s = Settings(_env_file=None)
+    assert f"`SLOP_VRAM_BUDGET_MB`, {s.vram_budget_mb} by default" in text
+    assert f"`SLOP_MIN_DENSE_SCORE` ({s.min_dense_score})" in text
+    assert f"default chunking, {s.chunk_size}/{s.chunk_overlap}" in text
+    assert f"chunk_size: {s.chunk_size} -> 800" in text
+    assert s.top_k == 5 and re.search(r"retrieve five\s+chunks", text)
+    assert f"score changes of {PER_CASE_SCORE_DELTA} or more" in text
+    cli = (ROOT / "src" / "slop_academy" / "cli.py").read_text(encoding="utf-8")
+    preview = re.search(r"first (\d+) characters of the chunk", text).group(1)
+    assert f"[:{preview}]" in cli

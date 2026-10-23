@@ -66,3 +66,29 @@ def test_each_week_covers_whole_stages_and_names_them():
         line = STAGES_LINE_RE.search(week)
         assert line, f"week {n} does not say which curriculum stages it covers"
         assert re.findall(r'"([^"]+)"', line.group(1)) == covered
+
+
+LAB_LINK_RE = re.compile(r"\[(Lab \d+:[^\]]+)\]\(labs/(\d{2}-[\w-]+\.md)\)")
+OPTION_RE = re.compile(r"(?:-t|--topic|--style|-s|--difficulty|-d) ([\w-]+)")
+
+
+def test_lab_link_text_matches_the_lab_titles():
+    wrong = []
+    for title, name in LAB_LINK_RE.findall(PLAN.read_text(encoding="utf-8")):
+        heading = (ROOT / "docs" / "labs" / name).read_text(encoding="utf-8").splitlines()[0]
+        if heading != f"# {title}":
+            wrong.append(f"{name}: plan says {title!r}, lab says {heading!r}")
+    assert not wrong, "\n".join(wrong)
+
+
+def test_screener_options_name_real_topics_styles_and_levels():
+    from typing import get_args
+
+    from slop_academy.screener.styles import Level, StyleName
+    from slop_academy.screener.topics import TOPIC_NAMES
+
+    known = set(TOPIC_NAMES) | set(get_args(StyleName)) | set(get_args(Level))
+    commands = re.findall(r"`(slop screener[^`]*)`", PLAN.read_text(encoding="utf-8"))
+    assert len(commands) >= 4
+    unknown = [v for c in commands for v in OPTION_RE.findall(c) if v not in known]
+    assert not unknown, f"the plan names screener options that do not exist: {unknown}"
