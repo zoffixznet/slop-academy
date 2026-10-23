@@ -72,7 +72,7 @@ mutation-targeted tests were written; "after" adds `tests/test_mutation_*.py`.
 | `guardrails.checks` | 610 | 82.8% | 98.0% |
 | `guardrails.policy` | 331 | 57.1% | 99.7% |
 | `corpus.chunk` | 274 | 91.2% | 98.9% |
-| `citations` | 96 | 78.1% | 96.9% |
+| `citations` | 114 | 77.2% | 97.4% |
 | `evals.evaluators` | 230 | 54.8% | 99.1% |
 | `store.retriever` (fusion, filter) | 64 | 53.1% | 100.0% |
 | `evals.stats` | 235 | 86.0% | 95.3% |
@@ -81,7 +81,7 @@ mutation-targeted tests were written; "after" adds `tests/test_mutation_*.py`.
 | `evals.experiments` | 201 | 61.2% | 96.5% |
 | `evals.history` | 347 | 86.7% | 99.4% |
 | `screener.bank` | 317 | 82.0% | 97.5% |
-| **total** | **3370** | **75.0%** | **98.2%** |
+| **total** | **3388** | **75.0%** | **98.2%** |
 
 What the surviving mutants had in common, and what the new tests pin:
 

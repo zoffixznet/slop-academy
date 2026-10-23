@@ -48,6 +48,14 @@ def test_normalise_text_reduces_markdown_links_to_their_text():
     assert normalise_text("@[Agent][ref] runs") == "agent runs"
 
 
+def test_normalise_text_drops_what_is_left_of_a_link_a_quote_cut_through():
+    assert normalise_text("Read [the LCEL") == "read the lcel"
+    assert normalise_text("LCEL guide](https://x.dev/lcel) for more") == "lcel guide for more"
+    assert normalise_text("see guide](https://x.dev/lc") == "see guide"
+    assert normalise_text("a [b] c") == "a b c"
+    assert normalise_text("the LCEL] guide") == "the lcel guide"
+
+
 def test_normalise_quote_strips_wrapping_quotes_and_the_final_period():
     assert normalise_quote('"Checkpoints save state".') == "checkpoints save state"
     assert normalise_quote("'a quoted span.'") == "a quoted span"
