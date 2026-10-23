@@ -168,7 +168,7 @@ The rest of the wiring:
   `engines/base.py`.
 - `reflect: Literal["always", "conditional", "never"] = "always"` in `Settings`, read as
   `SLOP_REFLECT`.
-- `"reflect"` added to `SETTING_KEYS` in `evals/experiments.py`.
+- `"reflect"` added to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`.
 
 Tests (`tests/test_engine_reflect.py`, all with `FakeStructuredChat`):
 

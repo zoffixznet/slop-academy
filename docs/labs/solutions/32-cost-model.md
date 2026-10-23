@@ -7,7 +7,7 @@ Open this only after attempting [the lab](../32-cost-model.md).
 Count first, then price. The engines already put their tokens on each row; the judge was the
 hole, and with a cloud judge it is most of the bill. So the first change gets the judge's
 tokens onto the rows, retries and failed verdicts included, and only then does a new
-`evals/cost.py` multiply anything.
+`src/slop_academy/evals/cost.py` multiply anything.
 
 Three rules decide the arithmetic before any of it is written:
 
@@ -45,7 +45,7 @@ the PydanticAI judge, `/api/embed` the query embeddings.
 
 ## The code
 
-The change is about 1,100 lines with its tests (`evals/cost.py`, the judge ledger, the
+The change is about 1,100 lines with its tests (`src/slop_academy/evals/cost.py`, the judge ledger, the
 runner's skipped rows, `--budget`, `slop eval cost`, the report sections), more than the
 snippets below carry in full; it lives on the `solutions/lab-32` branch. The snippets are
 the parts that hold the method.

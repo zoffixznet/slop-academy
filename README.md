@@ -705,15 +705,15 @@ Measure every lab the same way: a named experiment before the change, one after,
 `slop eval history -p labNN-` and the Experiments screen show every run of a lab as a trend.
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
-snippets, the measured difference with its interval, the gotchas, and what to try next. Labs
-that have reference notes (currently 1-7, 10-14, 16, 18-20, 24, 27, 29 and 30) end with a
-pointer to them; open them only after attempting the lab, since reading the solution first defeats the
-purpose. Solutions never change the code or the baselines on the main
-branch; the few that are too large for snippets name a `solutions/lab-NN` branch instead.
-Each note names the runs its numbers come from (an experiment name, or the `evals/baseline.json`
-entry), ends with a changelog once it has been revised, and `tests/test_solution_notes.py` checks
-that the paths, symbols, settings and commands it cites exist, for the lab, exercise, review and
-design solution notes alike; what a solution adds is listed in that test.
+snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
+have reference notes (currently 1-7, 9-16, 18-21, 23, 24, 27, 29, 30, 32 and 38) end with a pointer
+to them; open them only after attempting the lab, since reading the solution first defeats the
+purpose. Solutions never change the code or the baselines on the main branch; the few that are too
+large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its numbers
+come from (an experiment name, or the `evals/baseline.json` entry), ends with a changelog once it
+has been revised, and `tests/test_solution_notes.py` checks that the paths, symbols, settings and
+commands it cites exist, for the lab, exercise, review and design solution notes alike; what a
+solution adds is listed in that test.
 
 `docs/exercises/` has eight debugging exercises. Each one is a patch under `scripts/exercises/`
 that introduces one realistic defect (a hybrid search that silently loses its keyword half, a

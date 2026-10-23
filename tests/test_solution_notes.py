@@ -75,6 +75,19 @@ ADDED: dict[str, set[str]] = {
         "setting:adk_sessions_db",
         "make adk-web-screener",
     },
+    "labs/09-fastapi-streaming": {
+        "src/slop_academy/metering.py",
+        "src/slop_academy/web/budget.py",
+        "src/slop_academy/web/openai_compat.py",
+        "scripts/streaming_latency.py",
+        "checks.check_denylist",
+        "Job.on_end",
+        "setting:guard_denylist",
+        "setting:web_api_streaming",
+        "setting:web_rate_limit",
+        "setting:web_token_budget",
+        "setting:web_token_reserve",
+    },
     "labs/10-mcp-search-docs": {
         "src/slop_academy/mcp_server.py",
         "src/slop_academy/engines/mcp_agent.py",
@@ -93,6 +106,12 @@ ADDED: dict[str, set[str]] = {
         "setting:screener_memory",
         "setting:memory_db",
         "progress.topic_weights",
+    },
+    "labs/15-human-in-the-loop-tool-approval": {
+        "src/slop_academy/approval.py",
+        "tests/test_approval.py",
+        "RunState.approve_tool",
+        "setting:tool_approval",
     },
     "labs/16-streaming": {
         "src/slop_academy/engines/streaming.py",
@@ -115,6 +134,17 @@ ADDED: dict[str, set[str]] = {
         "slop eval judge",
         "slop eval pairwise",
         "slop eval agreement",
+    },
+    "labs/21-structured-output-modes": {
+        "src/slop_academy/engines/output_modes.py",
+        "tests/test_output_modes.py",
+    },
+    "labs/23-query-rewriting-hyde-multi-query": {
+        "src/slop_academy/store/query_transforms.py",
+        "tests/test_query_transforms.py",
+        "setting:query_transform",
+        "setting:query_transform_gate",
+        "setting:query_fusion",
     },
     "labs/24-metadata-filters-and-source-routing": {
         "src/slop_academy/store/routing.py",
@@ -150,6 +180,19 @@ ADDED: dict[str, set[str]] = {
     "exercises/01-hybrid-search-sparse-half": {"Retriever._sparse_search"},
     # The review exercises' diffs add these; the solution notes name them to explain the
     # problems planted around them.
+    "labs/32-cost-model": {
+        "src/slop_academy/evals/cost.py",
+        "tests/test_cost.py",
+        "setting:eval_budget_usd",
+        "setting:prices_file",
+        "slop eval cost",
+        "slop eval run --budget",
+    },
+    "labs/38-reflection-and-self-critique": {
+        "src/slop_academy/engines/reflect.py",
+        "tests/test_engine_reflect.py",
+        "setting:reflect",
+    },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
 }
@@ -301,7 +344,8 @@ def references(note: Path) -> tuple[set[str], set[str]]:
     for cls, member in MEMBER_RE.findall(text):
         if cls == "Settings":
             check(f"setting:{member}", member in settings_names())
-        elif cls in classes and not member.startswith("model_"):
+        # Dunder attributes (`Answer.__name__`) come from Python, not from the class body.
+        elif cls in classes and not member.startswith(("model_", "__")):
             check(f"{cls}.{member}", any(_defined(c.body, member) for c in classes[cls]))
 
     for alias, name in ALIAS_RE.findall(text):
