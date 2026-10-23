@@ -6965,3 +6965,42 @@ questions:
     `(J1(G1) - J2(G1)) - (J1(G2) - J2(G2))`, where J1 is G1's model: an overall stricter
     judge cancels and what remains is how much J1 favours its own model. Bootstrap that
     per-case quantity, and keep the case set fixed, skipping refused and errored rows.
+- id: adk-design-03
+  topic: adk
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your team picks Google ADK for a document-answering service on a 4B local model because it
+    was the cheapest engine on the hard eval set. What made it cheap here, how did it fail under
+    the small model, and which three things do you settle before it goes to production?
+  sources:
+  - source: field-guide
+    path: framework-verdicts.md
+    heading: "Framework verdicts: what each framework got right and wrong here > Google ADK 2.x > Where it shone"
+  - source: field-guide
+    path: framework-verdicts.md
+    heading: "Framework verdicts: what each framework got right and wrong here > Google ADK 2.x > How it failed under a small model"
+  - source: field-guide
+    path: framework-verdicts.md
+    heading: "Framework verdicts: what each framework got right and wrong here > Google ADK 2.x > Three things to know before production"
+  rubric:
+  - point: "The Workflow retrieves before the agent runs, so answers do not depend on the model searching"
+    source: 1
+  - point: "Nothing enforces the JSON: a schema break after the retries ends the case as an error"
+    source: 2
+  - point: "The small model never called search_docs; retrieval in code is what kept it working"
+    source: 2
+  - point: "Keep per-run state per invocation, not on one shared object"
+    source: 3
+  - point: "Pin and test the LiteLLM layer with tool-carrying requests; set call caps and delete sessions"
+    source: 3
+  model_answer: >-
+    It was cheap because its Workflow does the deterministic work in code: a node retrieves
+    before the agent runs, so one model call usually answers from the excerpts, and a model
+    that never searches still answers grounded. Under the 4B model nothing enforced the JSON,
+    so a reply that broke the schema after the retries ended as an error, and the agent did
+    not call `search_docs` at all; free-text planning in a multi-agent port broke first.
+    Before production: keep per-run state per invocation rather than on one shared object,
+    pin LiteLLM and test it with tool-carrying requests (a plain chat probe hid a failure),
+    and set the limits yourself, capping model calls and deleting each in-memory session after
+    its run.
