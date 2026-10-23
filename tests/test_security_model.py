@@ -1,10 +1,10 @@
 """Every mitigation docs/security-model.md names, exercised end to end with fakes.
 
-One section per trust boundary, in the page's order. Each test drives the attack the page
+Grouped by trust boundary, as the page names them. Each test drives the attack the page
 describes through the real code path (the web app, an engine, a loader, `git apply`) and checks
 both that it is stopped and that nothing it aimed at changed. A test whose name starts with
 `test_residual_` pins a gap the page lists as residual risk, so the page cannot go on describing
-a gap that has been closed (or a defence that has quietly gone).
+a gap that has been closed (or a defense that has quietly gone).
 """
 
 from __future__ import annotations
@@ -223,6 +223,25 @@ def test_input_pii_is_redacted_before_the_model_sees_it(runtime):
     prompt = "\n".join(chat.seen)
     assert "[EMAIL]" in prompt and "[API_KEY]" in prompt
     assert EMAIL not in prompt and KEY not in prompt
+
+
+def test_residual_screener_answers_reach_traces_as_typed(runtime, exporter):
+    """The grading prompt gets the redacted answer (`grade_answer`), but the answer is the
+    resume value and sits in the graph state, and LangGraph's instrumentation records both. With
+    tracing on, a screener answer reaches the spans as typed."""
+    from slop_academy.screener.session import ScreenerSession
+    from test_screener import DocGroundedChat
+
+    with ScreenerSession(runtime, model=DocGroundedChat()) as session:
+        sid = session.start(1)
+        session.pending(sid)
+        session.answer(sid, f"Mail {EMAIL} about checkpointers")
+    spans = [
+        s.name
+        for s in exporter.get_finished_spans()
+        if any(EMAIL in str(v) for v in (s.attributes or {}).values())
+    ]
+    assert "grade" in spans
 
 
 # -- retrieved documents -------------------------------------------------------------------
