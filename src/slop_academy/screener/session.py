@@ -188,7 +188,9 @@ def session_options(
             load_bank(bank).matching(pool_topics, pool_styles) if questions == "bank" else None
         )
     except QuestionBankError as exc:
-        raise ScreenerError(str(exc)) from exc
+        err = ScreenerError(str(exc))
+        err.exit_code = exc.exit_code  # a bank that cannot be loaded is a configuration error
+        raise err from exc
     if bank_questions == []:
         raise ScreenerError(
             f"the question bank has no {', '.join(pool_styles)} question on "

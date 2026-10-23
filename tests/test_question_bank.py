@@ -393,6 +393,15 @@ def test_cli_bank_flag_and_setting(tmp_path, monkeypatch):
     result = runner.invoke(app, ["screener", "--bank", "--topic", "mcp"])
     assert isinstance(result.exception, ScreenerError)
     assert "question bank has no" in str(result.exception)
+    assert result.exception.exit_code == 8
+    # A bank that cannot be loaded exits with the question bank's own code, as it would
+    # if the same error surfaced inside the session.
+    monkeypatch.setenv("SLOP_QUESTION_BANK", str(tmp_path / "missing.yaml"))
+    reset_settings_cache()
+    result = runner.invoke(app, ["screener", "--bank", "--topic", "mcp"])
+    assert isinstance(result.exception, ScreenerError)
+    assert result.exception.exit_code == 2
+    monkeypatch.setenv("SLOP_QUESTION_BANK", str(bank))
     monkeypatch.setenv("SLOP_SCREENER_QUESTIONS", "bank")
     reset_settings_cache()
     result = runner.invoke(app, ["screener", "--topic", "mcp"])
