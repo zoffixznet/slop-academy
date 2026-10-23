@@ -669,6 +669,16 @@ VRAM budget, tracing, the web job queue, the repository as its own corpus and th
 labs. Each one gets the problem, the choice, the alternatives, the trade-off and the code that
 shows it.
 
+`docs/cookbook.md` is for changing the project itself. It has 31 short recipes: a new engine,
+tracing span, retrieval hook, documentation source, guardrail check, injection pattern, golden or
+red-team dataset, evaluator, case hook, question-bank entry, screener topic or style, lab,
+curriculum entry, bug-hunt or code-review exercise, field-guide page, setting, doctor check,
+command, error, web screen, make target, model tag or cloud provider, plus running a named
+experiment and re-recording a baseline. Each one gives the files to touch, a minimal example, the
+test that proves it worked and the pitfalls. `tests/test_cookbook.py` applies every recipe in order
+to a copy of the repository and runs the tests the recipes name, so the recipes keep up as the code
+moves.
+
 `docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
 read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
 with your status on each lab and the eval runs you named after it

@@ -35,6 +35,10 @@ at work.
   and three things to know before production, every claim footnoted to a quote, metric or commit.
 - [Design rationale](../design-rationale.md): why each major part of the project is built the
   way it is, with the alternatives, the trade-off and the code that shows it.
+- [Cookbook](../cookbook.md): short, tested recipes for extending the project (engines, datasets,
+  evaluators, guardrail checks, screener topics and styles, labs, exercises, web screens, commands,
+  settings, model tags and providers), each with the files to touch, an example, the test that
+  proves it and the pitfalls.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of
   a model, why that alone is never enough, the output modes that failed on a local model, and
   the verdicts and eval columns that show it.
