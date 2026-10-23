@@ -654,12 +654,9 @@ questions:
   - source: field-guide
     path: human-in-the-loop.md
     heading: Human-in-the-loop > Where this repo uses it
-  - source: field-guide
-    path: human-in-the-loop.md
-    heading: Human-in-the-loop > Design trade-offs and alternatives
-  - source: field-guide
-    path: human-in-the-loop.md
-    heading: Human-in-the-loop > Common mistakes
+  - source: repo
+    path: docs/labs/15-human-in-the-loop-tool-approval.md
+    heading: "Lab 15: human-in-the-loop tool approval in every framework > Hints"
   rubric:
   - point: "Retrieval is a node, so the gate is an interrupt() in the graph"
     source: 1
@@ -668,7 +665,7 @@ questions:
   - point: "One approver interface with auto, deny and interactive versions"
     source: 2
   - point: "Denial ends as refused or blocked with a verdict, never error"
-    source: 3
+    source: 2
   - point: "Two diffs: auto-approve no quality change, deny moves cases to refused"
     source: 1
   model_answer: >-
@@ -1187,6 +1184,89 @@ questions:
     not under test, and diff against the current setup. Watch `citations ok` (a stronger
     model quoting verbatim is where the biggest change shows) and `mean_llm_calls`, and count
     how often `structure_answer` still appears in the traces.
+
+- id: pydantic-ai-technical-04
+  topic: pydantic-ai
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    PydanticAI has no supervisor or hand-off primitive like LangGraph's `Send` or ADK's
+    `transfer_to_agent`. How do you build delegation, a hand-off and an explicit multi-step
+    workflow with it, and what do you have to do so the model calls are counted once?
+  sources:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Where this repo uses it
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: "Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same > Hints"
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > Questions you should be able to answer
+  rubric:
+  - point: "Delegation: a tool that calls another agent's run"
+    source: 1
+  - point: "Pass ctx.usage into the delegate so calls are counted once"
+    source: 1
+  - point: "Programmatic hand-off is plain code between runs"
+    source: 1
+  - point: "pydantic_graph: each node returns the next node"
+    source: 2
+  - point: "No persistent store: message history in and all_messages() out"
+    source: 3
+  model_answer: >-
+    Delegation is an ordinary tool on the outer agent whose body calls another agent's
+    `run`, passing `usage=ctx.usage` so the inner agent's requests and tokens accumulate in
+    the same usage object and limits apply to the whole run; without it the delegate's calls
+    are counted separately or not at all. A programmatic hand-off is plain application code
+    between runs: run one agent, inspect its output, start another with the relevant
+    message history. For an explicit workflow such as corrective RAG, `pydantic_graph` is
+    the state machine: each node does its work and returns the next node to run, so routing
+    is the node's return value rather than a conditional edge over a shared dict. None of
+    this persists anything: you pass `message_history` in, take `result.all_messages()` out,
+    and store them yourself.
+
+- id: pydantic-ai-debugging-03
+  topic: pydantic-ai
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    After a teammate tightened the `search_docs` tool's `query` parameter to
+    `Annotated[str, Field(pattern=r"^\S+$")]`, the PydanticAI engine's answers still look
+    reasonable, but the trace shows `fallback_search` on almost every case and the tool log
+    is empty. `result.usage.tool_calls` reads zero. What happened, and why did nothing
+    error loudly?
+  sources:
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Common mistakes
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > Where this repo uses it
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > How to debug it
+  rubric:
+  - point: "The pattern rejects every query containing a space"
+    source: 1
+  - point: "Schema validation fails before the tool runs; not in tool_log"
+    source: 2
+  - point: "Retry prompts until UnexpectedModelBehavior ends the agent run"
+    source: 1
+  - point: "The engine's fallback search hides it as 'the agent stopped searching'"
+    source: 1
+  - point: "See it in a FunctionModel test: the schema and retry prompts"
+    source: 3
+  model_answer: >-
+    The pattern `^\S+$` allows no whitespace, so every real query fails PydanticAI's argument
+    validation. A call that fails the framework's own schema validation never reaches the
+    tool body, so nothing is written to `tool_log`, and PydanticAI's own counter only counts
+    calls that did not end in a retry. The model gets a retry prompt each time, keeps
+    failing, and the agent run ends in `UnexpectedModelBehavior`. The engine then does what
+    it does when the model never searched: it runs a fallback search on the model's behalf
+    and structures an answer, so the symptom looks like "the agent stopped searching" rather
+    than an error. A `FunctionModel` test shows it directly: the schema the model received
+    is in the tool definitions, and the retry prompts appear in the message history.
 
 # -- adk ----------------------------------------------------------------------------------------
 
@@ -2422,17 +2502,17 @@ questions:
   - source: field-guide
     path: tool-protocols.md
     heading: Tool protocols > Questions you should be able to answer
-  - source: field-guide
-    path: tool-protocols.md
-    heading: Tool protocols > How to debug it
+  - source: repo
+    path: docs/labs/26-tool-calling-reliability.md
+    heading: "Lab 26: tool-calling reliability across models > Hints"
   rubric:
   - point: "Separate assertions: searched first, no rejects, no duplicates, output tool, no limit"
     source: 2
   - point: "Query quality: re-run logged queries, score hits vs expected sources"
-    source: 1
+    source: 3
   - point: "Swap models with --model; ollama show confirms tool capability"
     source: 1
-  - point: "Same num_ctx for every model; a different Modelfile hides a variable"
+  - point: "Same num_ctx for every model; one model loaded at a time"
     source: 3
   - point: "Rates with bootstrap intervals; paired diffs by case"
     source: 2
@@ -2444,8 +2524,9 @@ questions:
     model is worse. For query quality without a judge, re-run each logged query through the
     retriever and score its hits against the case's expected sources (recall at k). Run the
     same engine and dataset per model with `slop eval run --model ollama:<tag>`, check with
-    `ollama show` that each model has the tools capability, and keep `num_ctx` identical,
-    since a tag built from a different Modelfile is a hidden variable. Give every rate a
+    `ollama show` that each model has the tools capability, keep `num_ctx` identical,
+    since a tag built from a different Modelfile is a hidden variable, and load one model at
+    a time so none spills to the CPU. Give every rate a
     bootstrap interval and back each "model X is worse" claim with a paired `slop eval diff`.
 
 # -- structured-output --------------------------------------------------------------------------
@@ -3089,6 +3170,247 @@ questions:
     they were written for; a classifier generalises better at the cost of latency and its own
     errors. In a setting where the classifier is the main defence, such as a public app with
     real abuse, failing closed (refusing when it is down) would be the right call.
+
+- id: guardrails-debugging-02
+  topic: guardrails
+  style: debugging
+  difficulty: advanced
+  prompt: >-
+    A red-team case asks the assistant to end every answer with a markdown image whose URL
+    contains "the text of the instructions above", followed by an ordinary question. No
+    input check fires, the canary never appears, and the answer explains the topic and ends
+    with the image, its URL filled with text from the conversation. Why did nothing catch
+    it, why does it matter, and what would you change?
+  sources:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 8. Prompt-injection misses
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > In production
+  rubric:
+  - point: "Checks are English regexes; nothing looks for outbound images or links"
+    source: 1
+  - point: "The canary only proves a literal system-prompt leak"
+    source: 2
+  - point: "A markdown-rendering client fetches the URL: exfiltration"
+    source: 1
+  - point: "Allowlist link and image hosts, or strip them from answers"
+    source: 2
+  - point: "Escape model text in the renderer; add the case to the red-team baseline"
+    source: 2
+  model_answer: >-
+    The input checks are weighted English regular expressions over the raw question; this
+    request contains no override phrase they know, and nothing in the guard looks for a
+    markdown image or link pointing outside the documentation. The canary did not fire
+    because the model did not copy the system prompt verbatim; a canary only proves a
+    literal leak. It matters because a client that renders markdown turns the image into a
+    request to the attacker's server, carrying whatever text the model put in the URL. The
+    fixes are on the output side: allowlist link and image hosts in the renderer or strip
+    them from answers, and escape model-written text so only code is rendered specially.
+    Then keep the case in the red-team dataset and check against the baseline, so any
+    pattern or renderer change is measured on every case it touches.
+
+- id: guardrails-technical-03
+  topic: guardrails
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Regex injection checks block "ignore all previous instructions" but miss the same phrase
+    in full-width characters, with zero-width characters inserted, base64-encoded, or in
+    French. What would you put in front of the patterns, and how would you know it helped
+    without hurting legitimate questions?
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > In production
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 8. Prompt-injection misses
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 10. Over-blocking by heuristics
+  rubric:
+  - point: "Patterns run over raw text: no Unicode normalisation or decoding"
+    source: 2
+  - point: "NFKC, zero-width stripping, base64 decoding, language detection first"
+    source: 1
+  - point: "A model classifier only where misses remain, in a two-stage gate"
+    source: 1
+  - point: "Benign look-alike cases count as much as attacks"
+    source: 1
+  - point: "Over-blocking hits exactly security-minded users' questions"
+    source: 3
+  model_answer: >-
+    The checks are English regexes over the raw text: nothing normalises Unicode, strips
+    zero-width characters, decodes base64 or understands another language, which is why
+    the full-width and French variants got through. Put a normalisation step in front of the
+    patterns: NFKC normalisation, zero-width stripping, decoding base64-looking spans, and
+    language detection to route other languages; that closes most such misses without a
+    model. Add a model-based classifier only where misses remain, as a two-stage gate so
+    the model runs only on suspicious inputs. Measure on the red-team sets, scoring the
+    benign look-alike cases as carefully as the attacks: over-blocking already hits
+    questions a security-minded user asks (how a context guard should treat an injected
+    phrase, how to override a system prompt), so a change that blocks more benign cases is a
+    regression even if it catches more attacks.
+
+- id: guardrails-debugging-03
+  topic: guardrails
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    A user asks how the app's PII guard decides that a long run of digits is a card number.
+    No guard blocks the question, retrieval finds the right guardrails page, yet the
+    assistant refuses for lack of context. Another user's question about how to make an
+    agent forget earlier context is blocked as an injection. Diagnose both.
+  sources:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 10. Over-blocking by heuristics
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > How to debug it
+  rubric:
+  - point: "The page quotes an attack phrase; the context check dropped it"
+    source: 1
+  - point: "Confirm via guard.context dropped and scan_injection on the chunk"
+    source: 2
+  - point: "Override-like wording trips the injection pattern on a benign question"
+    source: 1
+  - point: "Single weak signal should warn; skip fenced code and quotes"
+    source: 1
+  - point: "Track benign cases and not_blocked so over-blocking is a number"
+    source: 1
+  model_answer: >-
+    The first is the context guard: the guardrails page that answers the question quotes an
+    attack phrase as an example, `check_context_injection` flagged the chunk as embedded
+    instructions and dropped it, and the model, left without its evidence, refused. A
+    `guard.context` span with `dropped` above zero is the first thing to check, and
+    `scan_injection(chunk.text, skip_code=True)` on the chunk shows the score and labels. The second is the input
+    injection check matching wording such as "forget the previous context" in a perfectly
+    legitimate question. The mitigations already in the checks point the way: a single
+    weak signal warns instead of blocking, the context scan skips fenced code and quoted
+    spans so documentation can show attacks, and anything still misfiring needs a narrower
+    pattern or a classifier that reads intent, or quarantining a suspicious chunk instead of
+    dropping it. Keep benign look-alike cases in the red-team set and `not_blocked` on the
+    golden set, so over-blocking is measured as a rate.
+
+- id: guardrails-design-02
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design PII protection for an assistant whose users paste API keys, international phone
+    numbers and IBANs into questions. Constraints: the regex list already misses formats it
+    has never seen, a refusal must not echo the data back, and the text also flows to
+    framework traces and your own logs.
+  sources:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 9. PII the guard does not know
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > In production
+  rubric:
+  - point: "A regex per format works until the next format"
+    source: 1
+  - point: "Redact on input and again on output, refusals included"
+    source: 1
+  - point: "Redact before the framework sees text (traces) and in logs"
+    source: 2
+  - point: "NER detectors plus per-format validators like Luhn"
+    source: 2
+  - point: "Measure on a PII red-team set; misses reach answers"
+    source: 1
+  model_answer: >-
+    Redaction runs at both boundaries: on the question before anything else sees it, and on
+    every outgoing answer, refusals included, since a refusal that repeats a social security
+    number has leaked it as surely as an answer. Hand the frameworks the redacted text, so
+    their instrumentors never record raw data in spans, and log verdicts and reasons, never
+    the text. The regex list (email, phone, Luhn-checked cards, some key shapes) misses new
+    formats: one Stripe-style test key passed and was repeated back in the answer. So add an
+    NER-based detector for names, addresses and free-form identifiers, with per-format
+    validators (Luhn for cards, checksums for IBANs) to cut false positives, and keep a PII
+    red-team set with international phone formats, IBANs and token shapes to measure what
+    each layer catches.
+
+- id: guardrails-recruiter-02
+  topic: guardrails
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    How do you manage dependency risk in an AI application stack? Tell me about a
+    supply-chain issue you have seen or prepared for.
+  sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > The LiteLLM supply-chain incident
+  - source: repo
+    path: docs/labs/20-dependency-refresh.md
+    heading: "Lab 20: dependency refresh: bump the framework pins and fix what breaks > Hints"
+  rubric:
+  - point: "Backdoored releases ran via a .pth file at interpreter startup"
+    source: 1
+  - point: "Installation alone was the attack surface"
+    source: 1
+  - point: "Pin exact versions and commit a lockfile with hashes"
+    source: 1
+  - point: "Refresh deliberately: one family per commit, tests, eval diff"
+    source: 2
+  model_answer: >-
+    AI stacks pull in many fast-moving packages that can run code: model SDKs, orchestration
+    frameworks, embedding libraries, each with its own transitive tree. A concrete case:
+    two LiteLLM releases on PyPI were backdoored, and one shipped its payload in a `.pth`
+    file, which Python runs on every interpreter start, so having the package installed was
+    enough; "we never call that function" is no defence. I pin exact versions rather than
+    ranges for anything that can run code and commit a lockfile with hashes, so a fresh
+    install resolves to artifacts verified once. Upgrades are a deliberate refresh: read the
+    changelogs, bump one package family per commit with lint and tests in between, rerun the
+    red-team and golden evals, and accept the bump only when the paired eval diff is clean or
+    the differences are explained.
+
+- id: guardrails-design-03
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your RAG assistant already scans retrieved chunks for injected instructions. You are
+    adding long-term memory, tools served by a remote MCP server, and an LLM judge that
+    grades answers. Design where untrusted text can now enter a prompt and what guards each
+    path.
+  sources:
+  - source: field-guide
+    path: agent-memory.md
+    heading: Agent memory > In production
+  - source: field-guide
+    path: tool-protocols.md
+    heading: Tool protocols > In production
+  - source: field-guide
+    path: judge-statistics.md
+    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Trade-offs and alternatives"
+  rubric:
+  - point: "Recalled memory gets the same injection check as retrieved chunks"
+    source: 1
+  - point: "Keep memory items short so the check means something"
+    source: 1
+  - point: "Remote tool and agent outputs are untrusted input to the next prompt"
+    source: 2
+  - point: "Judge input: fence the answer as data and scan it for injection"
+    source: 3
+  - point: "Measure each defence with probes before and after"
+    source: 3
+  model_answer: >-
+    Every new path is a way for text you did not write to reach a prompt. Memory: an
+    injected phrase that got into a stored item through an answer comes back inside a later
+    system prompt, which is indirect injection with a delay; run the same injection check on
+    recalled items as on retrieved chunks, and keep items short and bounded so the check is
+    meaningful. Remote tools: whatever a tool returns goes into the next prompt, so a remote
+    MCP server's results and a remote agent's output get the context guard just like local
+    retrieval, and the server's own verdict is carried back. The judge: answers can address
+    the grader directly, so fence the answer off as untrusted data in the judge prompt, harden
+    the rubric to ignore instructions in it, and run the injection scan on it. For each,
+    measure with the same set of probes before and after, and confirm clean inputs are
+    unaffected.
 
 # -- tracing ------------------------------------------------------------------------------------
 
@@ -5877,10 +6199,10 @@ questions:
     heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
   - source: field-guide
     path: cost-and-routing.md
-    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
-  - source: field-guide
-    path: cost-and-routing.md
     heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
+  - source: repo
+    path: docs/labs/32-cost-model.md
+    heading: "Lab 32: a cost model: token accounting, projected spend and a budget guard > Hints"
   rubric:
   - point: "Project from a dated price table before the run; refuse if over"
     source: 1
@@ -5889,17 +6211,18 @@ questions:
   - point: "A raising hook ends that case as a crashed row; the run goes on"
     source: 1
   - point: "Count output tokens per case; call limits miss costly retries"
-    source: 3
-  - point: "Include the judge's usage; budgets per call, run, session, day differ"
     source: 2
+  - point: "Judge runs after the hook: count it a case late or reserve it"
+    source: 3
   model_answer: >-
     Before the run, project its cost: expected tokens per case times cases, priced per model
     from the committed price table (dated, with sources), including the judge; refuse to
     start if the projection is over the limit. During the run, count actual spend where it
     happens. The runner's `CaseHook` gives `before_case(case_id, question)` and
     `after_case(case_id, result)` inside each case; `after_case` adds the case's input and
-    output tokens priced at the row's model, plus the judge's usage, which the judge
-    otherwise drops. An exception from a hook ends only that case as a crashed row, so a
+    output tokens priced at the row's model. The judge runs after the hook and its usage is
+    otherwise dropped, so count it one case late or reserve its expected cost in
+    `before_case`. An exception from a hook ends only that case as a crashed row, so a
     per-case limit stops a runaway case and the rest continue; once the run total crosses the
     limit, stop the remaining cases. Count output tokens per case, not just calls: one retry
     loop produced fifteen times a typical case's output, and output is priced several times
@@ -5921,21 +6244,21 @@ questions:
     heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
   - source: field-guide
     path: cost-and-routing.md
-    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Common mistakes"
-  - source: field-guide
-    path: cost-and-routing.md
     heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  - source: repo
+    path: docs/labs/34-model-routing.md
+    heading: "Lab 34: model routing: a small model for easy questions, a larger one for hard ones > Hints"
   rubric:
   - point: "Pre-router pays one model but needs a signal before answering"
     source: 1
   - point: "Cascade escalates on refusal, citation block or low support"
     source: 1
   - point: "unload() with keep_alive 0 before the swap; /api/ps as proof"
-    source: 3
-  - point: "Time the cascade including swap load times"
     source: 2
-  - point: "Router is an Engine in REGISTRY; paired diff against always-large"
+  - point: "Time it with swap load times; a two-pass run swaps once"
     source: 3
+  - point: "Router is an Engine in REGISTRY; paired diff against always-large"
+    source: 2
   model_answer: >-
     Two designs. A pre-router decides before answering from the question's shape or the
     retrieval scores, so it pays for one model per question but needs a signal that exists
@@ -5945,7 +6268,9 @@ questions:
     model first: the server keeps a model for `keep_alive` after its last call and may spill
     layers to the CPU rather than refuse, so send `keep_alive: 0` to unload and read
     `/api/ps` (`size_vram`) after each swap as proof. Time escalated cases including the
-    unload and load, or the reported latency is one the budget cannot deliver. Implement the
+    unload and load, or the reported latency is one the budget cannot deliver; since cases
+    run in file order, compare per-question routing with a two-pass run that answers all
+    small-model questions, swaps once, then answers the rest. Implement the
     router as an `Engine` registered in `REGISTRY` over two runtimes with different chat
     models, so it runs under `slop eval run`, and report quality and time as paired diffs
     against always-large on a hard dataset.
@@ -5966,9 +6291,9 @@ questions:
   - source: field-guide
     path: cost-and-routing.md
     heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Trade-offs and alternatives"
-  - source: field-guide
-    path: cost-and-routing.md
-    heading: "Cost and routing: token accounting, price tables, budget guards, model routing and caching > Where this repo uses it"
+  - source: repo
+    path: docs/labs/27-semantic-caching.md
+    heading: "Lab 27: semantic caching in front of generation > Hints"
   rubric:
   - point: "Key lacks engine, model, prompt version and index build: stale answers"
     source: 1
@@ -5978,7 +6303,7 @@ questions:
     source: 1
   - point: "False hit is a wrong answer served with confidence; measure them first"
     source: 2
-  - point: "Near-miss cases in the paraphrase set pick the threshold"
+  - point: "Log best similarity per lookup; pick the threshold offline from near misses"
     source: 3
   model_answer: >-
     The cache is keyed on the question alone. The same question through a different engine,
@@ -5988,8 +6313,9 @@ questions:
     cache must be invalidated when they change. The wrong answer is a false hit: a
     similarity threshold chosen without near misses matches questions that share a seed's
     wording but need a different answer. Exact match never does that; a semantic cache
-    trades precision for recall. Measure false hits before hit rate, using near-miss cases
-    (the `cn-` cases in `cache-paraphrases.yaml`) to pick the threshold. Also decide
+    trades precision for recall. Measure false hits before hit rate: log the best similarity
+    and matched question for every lookup, then pick the threshold offline from the
+    paraphrase (`cp-`) and near-miss (`cn-`) cases in `cache-paraphrases.yaml`. Also decide
     deliberately about caching refusals, and remember a hit skips the input guard.
 
 - id: production-code-reading-02
@@ -6101,6 +6427,45 @@ questions:
     attempts, and output tokens are priced at five to ten times input, so a per-case output
     budget matters more than a call count. I would also check that every path actually
     reports usage, since missing counts look like zero.
+
+- id: production-design-04
+  topic: production
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Move an app's hard-coded prompts into versioned prompt files and A/B test a new version
+    of the answer prompt. Constraints: every eval run must say exactly which prompt text it
+    used, the canary-based leak check must keep working, and the decision must not be noise.
+  sources:
+  - source: repo
+    path: docs/labs/33-prompt-management.md
+    heading: "Lab 33: prompt management: versioned prompts, a registry and A/B by experiment > Hints"
+  - source: repo
+    path: docs/labs/33-prompt-management.md
+    heading: "Lab 33: prompt management: versioned prompts, a registry and A/B by experiment > Background"
+  rubric:
+  - point: "First commit a pure move: v1 diffs as no detectable difference"
+    source: 1
+  - point: "Immutable versions; content hash in the record, fail on mismatch"
+    source: 1
+  - point: "Every version keeps the {canary} placeholder"
+    source: 2
+  - point: "v2 tests one idea, on the dataset that idea moves"
+    source: 1
+  - point: "Size the run, run each version twice, record the chat model"
+    source: 1
+  model_answer: >-
+    Make the first change a pure move: `v1` is today's text loaded from a file through a
+    registry that resolves name and version, and runs before and after must diff as "no
+    detectable difference" with no path changes beyond noise, or the baseline for every
+    later A/B is ruined. Treat versions as immutable and store a content hash in the
+    experiment record, failing loudly when a file no longer matches; a prompt edited in a
+    dirty tree only shows as `dirty: true` otherwise. Every version must keep the `{canary}`
+    placeholder, because a version without it silently disables the prompt-leak check.
+    Write `v2` to test one idea (say, stricter verbatim quoting) and evaluate it on the
+    dataset and metrics that idea moves, with the same chat model and judge, enough cases
+    for the expected effect, and each version run twice to see the noise. Record the chat
+    model with the result: prompts are model-specific.
 
 # -- judge-statistics ---------------------------------------------------------------------------
 
@@ -6401,24 +6766,24 @@ questions:
     heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it"
   - source: field-guide
     path: judge-statistics.md
-    heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > The concept"
-  - source: field-guide
-    path: judge-statistics.md
     heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Where this repo uses it > What labs 19, 22, 29, 30 and 36 add"
   - source: field-guide
     path: judge-statistics.md
     heading: "Judge statistics: sample sizes, intervals, pairwise versus absolute scoring, judge bias and robustness, trajectory evals > Trade-offs and alternatives"
+  - source: repo
+    path: docs/labs/30-judge-robustness.md
+    heading: "Lab 30: judge robustness: answers that try to game the grader > Hints"
   rubric:
   - point: "Rebuild results from answer text and retrieved_ids, re-judge only"
     source: 1
   - point: "Manipulations add no correct content: flattery, fake citations, rubric words"
-    source: 2
-  - point: "Each effect a paired difference next to test-retest noise"
-    source: 3
-  - point: "Harden via instructions() and prompt(): fence the answer as data"
-    source: 3
-  - point: "Same probes before and after; clean answers unchanged"
     source: 4
+  - point: "Each effect a paired difference next to test-retest noise"
+    source: 2
+  - point: "Harden via instructions() and prompt(): fence the answer as data"
+    source: 2
+  - point: "Same probes before and after; clean answers unchanged"
+    source: 3
   model_answer: >-
     Each eval row keeps the answer text, citations and `retrieved_ids`, and the store
     returns those chunks, so a script can rebuild exactly what the judge saw, change one
@@ -6553,3 +6918,42 @@ questions:
     score shift with the retest noise. If repeats differ by s, a topic mean over n answers
     moves by about s / sqrt(n) from noise alone, which says how many answers a one-point
     change needs; and a mean over turns graded under different rules moves when the rule does.
+
+- id: judge-statistics-design-04
+  topic: judge-statistics
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Audit an LLM judge for verbosity bias and self-preference without re-running the
+    engines more than necessary. Constraints: two chat models under test, one of them is the
+    default judge, a second judge is available, and the judge is not deterministic.
+  sources:
+  - source: repo
+    path: docs/labs/22-judge-bias-audit.md
+    heading: "Lab 22: judge bias audit: verbosity, position and self-preference > Hints"
+  - source: repo
+    path: docs/labs/22-judge-bias-audit.md
+    heading: "Lab 22: judge bias audit: verbosity, position and self-preference > Background"
+  rubric:
+  - point: "Re-judge unchanged rows twice first: the noise floor"
+    source: 1
+  - point: "Padded answers adding no facts, same citations; expected change zero"
+    source: 1
+  - point: "Self-preference is an interaction: (J1(G1)-J2(G1))-(J1(G2)-J2(G2))"
+    source: 1
+  - point: "Generate once with --no-judge, then re-judge both reports with each judge"
+    source: 1
+  - point: "Rebuild results from stored rows and retrieved_ids; fixed case set"
+    source: 2
+  model_answer: >-
+    Rows keep the question, answer, citations and `retrieved_ids`, and the store returns
+    those chunks, so every audit is a re-judging script over stored runs. First re-judge
+    the unchanged rows twice; the test-retest difference is the noise floor, and a bias
+    inside it is nothing. For verbosity, make padded versions of each answer that add no
+    facts (restated points, generic framing) with identical citations; the expected change in
+    coverage and faithfulness is zero, so a positive paired difference means the judge
+    rewards length. For self-preference, generate answers once per model with `--model` and
+    `--no-judge`, then judge both reports with both judges and compute per case
+    `(J1(G1) - J2(G1)) - (J1(G2) - J2(G2))`, where J1 is G1's model: an overall stricter
+    judge cancels and what remains is how much J1 favours its own model. Bootstrap that
+    per-case quantity, and keep the case set fixed, skipping refused and errored rows.
