@@ -154,3 +154,7 @@ its cost?
    when you do not?
 3. Chunk ids survive a re-ingest while the text is unchanged. Which stored field tells you an
    extraction is stale, and what does the build script skip on its second run because of it?
+
+---
+
+Solution notes: [solutions/28-graphrag-lite.md](solutions/28-graphrag-lite.md). Open them only after attempting the lab.
