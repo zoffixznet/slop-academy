@@ -652,6 +652,13 @@ checklist per week and a lighter four-week track. `docs/glossary.md` defines the
 across the docs and the code, each with a pointer to the page or symbol that shows it.
 [docs/first-hour.md](docs/first-hour.md) is the place to start before week 1.
 
+`docs/field-guide/framework-verdicts.md` is the opinionated companion to the comparison: what
+each of the four frameworks got right and wrong here, where it fought the engine, what it cost
+in model calls and latency, how it failed under a small local model, when to pick it, and three
+things to know before production. Every claim is footnoted to a quote from the eval tables,
+walkthroughs, failure-modes catalogue or solution notes, a baseline metric, or a commit, and a
+test keeps them true.
+
 `docs/design-rationale.md` explains why the project is built the way it is: the shared Engine
 interface, one retriever for every framework, embedded Qdrant, hybrid retrieval, bounded
 retries, checked citations, the guardrail hooks, the eval statistics, named experiments, the

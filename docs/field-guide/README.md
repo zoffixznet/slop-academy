@@ -25,6 +25,10 @@ walkthrough of the CLI and the web app that ends with your first measured lab re
 - [Framework comparison](framework-comparison.md): LangChain, LangGraph, PydanticAI and
   Google ADK side by side as used here, from state and human-in-the-loop to retries, fakes,
   deployment and what each does when the model misbehaves, every cell pointing at the code.
+- [Framework verdicts](framework-verdicts.md): what LangChain and `create_agent`, LangGraph,
+  PydanticAI and Google ADK each got right and wrong here: where each shone and where it fought
+  the engine, what it cost in calls and latency, how it failed on a small model, when to pick it
+  and three things to know before production, every claim footnoted to a quote, metric or commit.
 - [Design rationale](../design-rationale.md): why each major part of the project is built the
   way it is, with the alternatives, the trade-off and the code that shows it.
 - [Structured output validation](structured-output.md): getting a schema-valid object out of

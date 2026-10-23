@@ -451,7 +451,7 @@ JSON and routes a retry. The model is reached through LiteLLM.
 [^wt-index-unsupported]: `docs/field-guide/walkthroughs/README.md`: "none of the guards catches an answer that cites real quotes but says something the quotes do not"
 [^wt-chain-time]: `docs/field-guide/walkthroughs/chain.md`: "| The one generation call | 2850 ms | 95% |"
 [^wt-lca-jump]: `docs/field-guide/walkthroughs/lc-agent.md`: "with the refusal, so the model is never called"
-[^wt-lca-pii]: `docs/field-guide/walkthroughs/lc-agent.md`: "are LangChain's built-in middleware, redacting on input"
+[^wt-lca-pii]: `docs/field-guide/walkthroughs/lc-agent.md`: "are LangChain's built-in middleware, configured to redact on input"
 [^wt-lca-time]: `docs/field-guide/walkthroughs/lc-agent.md`: "| Model call 3: structuring the prose | 3083 ms | 49% |"
 [^wt-lg-edges]: `docs/field-guide/walkthroughs/langgraph.md`: "every conditional edge is a traced runnable, which makes routing decisions visible in a waterfall"
 [^wt-lg-spans]: `docs/field-guide/walkthroughs/langgraph.md`: "The LangChain instrumentor records LangGraph nodes from LangChain callbacks without making them the active OpenTelemetry span"
