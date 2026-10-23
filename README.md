@@ -154,6 +154,11 @@ and eval runs. Both call the same services, so answers, grades and reports are i
   (the `labNN-` chips) to see one lab's runs alone.
 - **System**: the `slop doctor` checks and a live VRAM panel against the budget.
 
+Every screen works with the keyboard alone and with a screen reader: a skip link, a visible focus
+ring on every control, labelled engine chips, citation chips and model-queue badge, and text
+alternatives for the charts. [docs/web-app.md](docs/web-app.md) has the keyboard map and describes
+the accessibility audit (`make a11y`, no Ollama needed).
+
 ![Study screen: a cited answer with the quoted span highlighted, and the engine's steps](docs/assets/study.png)
 
 ![Compare screen: three engines side by side](docs/assets/compare.png)
@@ -789,8 +794,9 @@ every target:
 | `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |
 | `make mutate` | Mutation testing (mutmut) of the framework-neutral core, one module at a time with two workers under a memory cap; `MUTATE='slop_academy.citations.*'` narrows it. See [docs/mutation-testing.md](docs/mutation-testing.md) |
 | `make smoke` | The CLI end to end against a real Ollama on the small fixture corpus, temporary data dir |
-| `make browser` | Installs the headless Chromium that `make e2e` and `make screenshots` drive (both run it first; it is a quick no-op once the browser is there) |
+| `make browser` | Installs the headless Chromium that `make e2e`, `make a11y` and `make screenshots` drive (they all run it first; it is a quick no-op once the browser is there) |
 | `make e2e` | The web app in headless Chromium against a real server and Ollama, fixture corpus, temporary data dir |
+| `make a11y` | Accessibility audit of every web screen: axe-core (WCAG 2.2 A and AA), heading order, focus rings and the keyboard flows in headless Chromium, with fake engines and no Ollama |
 | `make screenshots` | Recaptures the screenshots in `docs/assets/` the same way |
 | `make rebaseline` | Re-records `evals/baseline.json` with the configured judge: `chain` on the full golden and golden-hard sets, then every engine on `BASELINE_SAMPLE` (40) golden cases and the whole red team |
 | `make rebaseline-hard` | Re-records every engine's `golden-hard` and `redteam-v2` baselines (all 63 and all 60 cases, named experiment `hard-baselines`), one engine at a time; `HARD_ENGINES=...` to narrow it |
