@@ -494,8 +494,12 @@ cases that used both retries still ended with a [paraphrased quote](#2-paraphras
 removed. In lab runs, single `lc-agent` cases reached 80 to 93 s.
 
 **What pushes back.** Bounded retries (`output_retries`), the 2,048-token output cap, a
-per-call timeout (`llm_timeout_s` in `src/slop_academy/config.py`), and PydanticAI's
-`UsageLimits` in `src/slop_academy/engines/pydantic_ai.py`. Each row records `llm_calls`,
+per-call timeout (`llm_timeout_s` in `src/slop_academy/config.py`), and a ceiling on every
+agent loop: PydanticAI's `UsageLimits` in `src/slop_academy/engines/pydantic_ai.py`, the
+`ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` in
+`src/slop_academy/engines/lc_agent.py`, and ADK's `RunConfig(max_llm_calls=12)` in
+`src/slop_academy/engines/adk/engine.py` (12 model calls and, where the framework counts them,
+6 searches per question). The 80 to 93 s `lc-agent` cases predate the last two. Each row records `llm_calls`,
 `retries` and `output_tokens`, and traces (`SLOP_TRACING`) show where the time went inside a
 case.
 
