@@ -294,8 +294,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
   default?** A tool raises `ModelRetry` (or its arguments fail validation) and PydanticAI
   re-prompts the model with the error, at most `retries` times: one by default, set per budget
   with `retries={"tools": N, "output": M}`. Past the budget the run raises
-  `UnexpectedModelBehavior`, which the engine turns into a fallback search or a structured
-  error.
+  `UnexpectedModelBehavior`, which the engine turns into the last schema-valid answer
+  (handed to the output guard), a fallback search followed by the structuring agent, or a
+  structured error, in that order of preference.
 - **`usage.tool_calls` says zero but the trace shows `search_docs`. What happened?** Every call
   was rejected: PydanticAI's counter excludes calls that ended in `ModelRetry`. The engine's own
   counter and `tool_log` count attempts, with the rejection reason.
