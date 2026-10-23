@@ -115,13 +115,14 @@ browser: ## Install headless Chromium for make e2e and make screenshots (a quick
 e2e: browser ## Browser end to end (headless Chromium) against real Ollama (temporary data dir)
 	$(UV) run pytest -q -m e2e tests/e2e
 
-# Mutation testing over the framework-neutral core (config in pyproject.toml, [tool.mutmut]).
-# One mutmut run per module, MUTATE_WORKERS mutants at a time, each module stopped after
-# MUTATE_TIMEOUT seconds. Memory is capped twice: every process gets an address-space limit of
-# MUTATE_PROC_KB (a mutant that turns a loop into an endless allocation dies with MemoryError and
-# counts as killed), and the whole run sits in a systemd user scope with MemoryMax=MUTATE_MEMORY
-# and no swap where systemd-run is available. MUTATE narrows the run to mutant-name globs, one
-# entry per module, several globs for one module joined with commas:
+# Mutation testing over the framework-neutral core (docs/mutation-testing.md; mutmut config in
+# pyproject.toml). One mutmut run per module, MUTATE_WORKERS mutants at a time, each module
+# stopped after MUTATE_TIMEOUT seconds. Memory is capped twice: every process gets an
+# address-space limit of MUTATE_PROC_KB, so a mutant that turns a loop into an endless
+# allocation fails on its own (one BLAS thread and two malloc arenas per process keep what idle
+# threads reserve small), and each module run sits in a systemd user scope with
+# MemoryMax=MUTATE_MEMORY and no swap where systemd-run is available. MUTATE narrows the run to
+# mutant-name globs, one entry per module, several globs for one module joined with commas:
 #   make mutate MUTATE='slop_academy.citations.*'
 MUTATE ?= slop_academy.guardrails.checks.* \
           slop_academy.guardrails.policy.* \
@@ -137,12 +138,13 @@ MUTATE ?= slop_academy.guardrails.checks.* \
           slop_academy.screener.bank.*
 MUTATE_WORKERS ?= 2
 MUTATE_MEMORY  ?= 6G
-MUTATE_PROC_KB ?= 2500000
+MUTATE_PROC_KB ?= 3000000
 MUTATE_TIMEOUT ?= 2400
 MUTATE_SCOPE   := systemd-run --user --scope --quiet -p MemoryMax=$(MUTATE_MEMORY) -p MemorySwapMax=0
 
 mutate: ## Mutation testing of the core, one module at a time under a memory cap; MUTATE=globs, MUTATE_WORKERS, MUTATE_MEMORY, MUTATE_PROC_KB, MUTATE_TIMEOUT
 	@mkdir -p build; : > build/mutmut.log; set -f; \
+	export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MALLOC_ARENA_MAX=2; \
 	ulimit -v $(MUTATE_PROC_KB) || exit 1; \
 	if $(MUTATE_SCOPE) true >/dev/null 2>&1; then cap="$(MUTATE_SCOPE)"; \
 	else cap=""; echo "systemd-run is unavailable: only the per-process limit of $(MUTATE_PROC_KB) KB applies"; fi; \
