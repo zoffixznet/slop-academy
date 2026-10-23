@@ -51,10 +51,11 @@ documentation sources are shallow clones of one pinned commit (`fetch_source()` 
 fetched first.
 
 A changed path is only a document if the source would have loaded it: it must pass the
-source's `include` and `exclude` globs, and in a git checkout git must list it
-(`git_listed_files()`: tracked, or untracked but not ignored). `load_document()`
-(`src/slop_academy/corpus/load.py`) checks the globs but not the git listing, and returns
-`None` for a file that is excluded, missing, or has less than 40 characters of text.
+source's `include` and `exclude` globs, and git must not ignore it (`git_listed_files()` runs
+`git ls-files -co --exclude-standard`, so tracked and untracked files both count, and only when
+the source root is a git checkout: the `field-guide` source is globbed without git).
+`load_document()` (`src/slop_academy/corpus/load.py`) checks the globs but not the git listing,
+and returns `None` for a file that is excluded, missing, or has less than 40 characters of text.
 Otherwise it returns the document exactly as a full ingest would, so its chunks get the same
 ids.
 
