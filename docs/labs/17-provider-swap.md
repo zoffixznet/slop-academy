@@ -54,8 +54,10 @@ A model is a `provider:model` string (`ModelSpec` in `src/slop_academy/config.py
 providers `ollama`, `google`, `anthropic`, `openai`). `src/slop_academy/llm.py` builds each
 framework's model from it: `langchain_chat_model()` goes through `init_chat_model` for
 cloud providers and needs the matching `langchain-*` package (`uv add`),
-`pydantic_ai_model()` calls `infer_model("google:...")` and needs the provider extra of
-`pydantic-ai-slim`, and `adk_model()` returns the bare model name for `google:` so ADK
+`pydantic_ai_model()` builds the provider's model class directly (`_cloud_model_class()` plus
+`infer_provider()`, with the shared temperature and timeout as `ModelSettings`) and needs the
+provider extra of `pydantic-ai-slim`, and `adk_model()` returns the bare model name for
+`google:` so ADK
 talks to Gemini natively, and a `LiteLlm("provider/model")` for anything else. Every path
 checks the key first (`_require_key`, `KEY_ENV`: `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`) and raises `ProviderUnavailable` naming the variable; `slop doctor` lists
