@@ -12,8 +12,25 @@ from pathlib import Path
 import pytest
 
 import slop_academy.corpus.fetch as fetch_mod
+import slop_academy.corpus.load as load_mod
 from slop_academy.config import checkout_root
 from slop_academy.corpus.fetch import FetchResult, fetch_all, fetch_source
+from slop_academy.corpus.load import (
+    Document,
+    _glob_re,
+    _matches,
+    _title,
+    clean_mintlify,
+    clean_mkdocs,
+    file_format,
+    git_listed_files,
+    iter_source_files,
+    load_document,
+    load_source,
+    normalise,
+    source_root,
+    split_frontmatter,
+)
 from slop_academy.corpus.manifest import (
     DEFAULT_MANIFEST,
     Manifest,
@@ -223,3 +240,227 @@ def test_fetch_all_creates_the_corpus_dir_and_passes_force(monkeypatch, tmp_path
     assert fetch_all(m, corpus) == ["a"]
     assert fetch_all(m, corpus, force=True) == ["a"]
     assert seen == [("a", corpus, False), ("a", corpus, True)]
+
+
+# --- loading -------------------------------------------------------------------------------
+
+MINTLIFY = """\
+import { Tabs } from 'x'
+export const a = 1
+<Tabs>
+:::python
+Python text
+:::
+:::js
+JS text
+:::
+```py
+<Tag>
+:::js
+import os
+```
+<Note title="n">
+after
+</Tabs>"""
+
+
+def test_mintlify_keeps_python_blocks_and_code_and_drops_js_and_jsx():
+    assert clean_mintlify(MINTLIFY) == "Python text\n```py\n<Tag>\n:::js\nimport os\n```\nafter"
+
+
+def test_a_js_block_is_skipped_until_its_closing_marker():
+    assert clean_mintlify(":::js\nnot python\n:::\nkept\n:::js\nalso not") == "kept"
+
+
+MKDOCS = """\
+Intro
+=== "Python"
+
+    py line
+        nested
+
+=== "TypeScript"
+
+    ts line
+!!! note "Heads up"
+    adm body
+??? tip
+    tip body
+???+ warning
+    warn body
+--8<-- "snippet.md"
+<br/>
+end
+    === "Go"
+        go
+=== "python"
+    tail"""
+
+
+def test_mkdocs_keeps_python_tabs_unwraps_admonitions_and_drops_snippets():
+    assert clean_mkdocs(MKDOCS) == (
+        "Intro\n\npy line\n    nested\nHeads up:\nadm body\nTip:\ntip body\nWarning:\n"
+        "warn body\nend\ntail"
+    )
+
+
+def test_normalise_strips_frontmatter_and_collapses_blank_runs():
+    assert normalise("---\ntitle: T\n---\n\n\n\nbody\n\n\n\nmore", "markdown") == (
+        {"title": "T"},
+        "body\n\nmore\n",
+    )
+    assert normalise(":::js\nx\n:::\nkept", "mintlify")[1] == "kept\n"
+    assert normalise('=== "Go"\n    go\nkept', "mkdocs")[1] == "kept\n"
+
+
+@pytest.mark.parametrize(
+    "front", ["---\n- a list\n---\nbody", "---\n: [\n---\nbody", "---\n\n---\nbody"]
+)
+def test_frontmatter_that_is_not_a_mapping_is_ignored(front):
+    assert split_frontmatter(front) == ({}, "body")
+
+
+def test_titles_come_from_the_frontmatter_the_first_heading_or_the_file_name():
+    assert _title({"title": "T"}, "# Head", Path("a.md")) == "T"
+    assert _title({"title": 3}, "text\n# Head \n", Path("a.md")) == "Head"
+    assert _title({}, "no heading", Path("x/my-page.md")) == "My Page"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "regex"),
+    [
+        ("**/*.md", r"(?:.*/)?[^/]*\.md\Z"),
+        ("docs/*.md", r"docs/[^/]*\.md\Z"),
+        ("a?c", r"a[^/]c\Z"),
+        ("docs/**", r"docs/.*\Z"),
+    ],
+)
+def test_globs_become_whole_path_regexes(pattern, regex):
+    assert _glob_re(pattern).pattern == regex
+
+
+def test_glob_matching_keeps_single_stars_inside_one_directory():
+    assert _matches("a.md", ["**/*.md"]) and _matches("x/y/a.md", ["**/*.md"])
+    assert not _matches("docs/x/a.md", ["docs/*.md"]) and _matches("docs/a.md", ["docs/*.md"])
+    assert not _matches("a.mdx", ["*.md"]) and not _matches("ab/c", ["a?c"])
+    assert _matches("docs/x/y", ["nope", "docs/**"])
+
+
+def test_file_formats_by_extension_for_auto_sources():
+    auto = Source(name="r", kind="local", path=".", format="auto")
+    assert [file_format(auto, p) for p in ("a.md", "b.MDX", "c.markdown", "d.py", "e")] == [
+        "markdown",
+        "markdown",
+        "markdown",
+        "text",
+        "text",
+    ]
+    assert file_format(_docs(format="mkdocs"), "d.py") == "mkdocs"
+
+
+def _tree(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+
+
+LONG = "# Title\n\n" + "words " * 10 + "\n"
+
+
+def test_without_git_files_come_from_the_include_globs_in_order(tmp_path):
+    _tree(tmp_path, {"b.md": LONG, "a.md": LONG, "sub/c.md": LONG, "sub/skip.md": LONG})
+    (tmp_path / "dir.md").mkdir()
+    src = _docs(include=["*.md", "**/*.md"], exclude=["sub/skip.md"])
+    got = [rel for _, rel in iter_source_files(tmp_path, src)]
+    assert got == ["a.md", "b.md", "sub/c.md"]
+
+
+@needs_git
+def test_in_a_checkout_files_come_from_git_without_ignored_ones(tmp_path):
+    _tree(
+        tmp_path,
+        {".gitignore": "ignored.md\n", "b.md": LONG, "a.md": LONG, "ignored.md": LONG, "x.py": ""},
+    )
+    run(tmp_path, "init", "-q")
+    run(tmp_path, "add", "b.md")  # tracked; a.md stays untracked and still counts
+    assert sorted(git_listed_files(tmp_path)) == [".gitignore", "a.md", "b.md", "x.py"]
+    src = _docs(include=["**/*.md"], exclude=["b.md"])
+    assert [(p, rel) for p, rel in iter_source_files(tmp_path, src)] == [
+        (tmp_path / "a.md", "a.md")
+    ]
+
+
+def test_git_listing_falls_back_when_git_fails(tmp_path, monkeypatch):
+    assert git_listed_files(tmp_path) is None  # not a checkout
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(
+        load_mod.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 128, b"", b"")
+    )
+    assert git_listed_files(tmp_path) is None
+
+    def boom(*a, **k):
+        raise OSError("no git")
+
+    monkeypatch.setattr(load_mod.subprocess, "run", boom)
+    assert git_listed_files(tmp_path) is None
+    monkeypatch.setattr(
+        load_mod.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, b"a.md\0caf\xe9.md\0", b""),
+    )
+    assert git_listed_files(tmp_path) == ["a.md", "caf�.md"]
+
+
+def test_documents_shorter_than_forty_characters_are_skipped(tmp_path):
+    _tree(tmp_path, {"short.md": "x" * 39, "edge.md": "y" * 40, "code.py": "z = 1\n" * 8})
+    src = Source(
+        name="s", kind="local", path=".", format="auto", include=["*"], url_base="https://e.x/"
+    )
+    docs = {
+        d.path: d
+        for d in (
+            load_mod._read_document(src, tmp_path / p, p)
+            for p in ("short.md", "edge.md", "code.py")
+        )
+        if d
+    }
+    assert set(docs) == {"edge.md", "code.py"}
+    assert docs["edge.md"] == Document("s", "edge.md", "Edge", "https://e.x/edge", "y" * 40 + "\n")
+    code = docs["code.py"]
+    assert (code.title, code.text) == ("code.py", "z = 1\n" * 8)  # source text kept as written
+
+
+def test_load_source_logs_missing_and_loaded_sources(tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    _tree(tmp_path / "docs", {"a.md": LONG, "tiny.md": "x"})
+    m = Manifest(sources=[], base_dir=tmp_path)
+    assert load_source(m, Source(name="gone", kind="local", path="nowhere"), tmp_path) == []
+    docs = load_source(m, _docs(), tmp_path)
+    assert [d.path for d in docs] == ["a.md"]
+    events = [
+        r.slop for r in caplog.records if getattr(r, "slop", {}).get("event") == "corpus.load"
+    ]
+    assert [(e["source"], e["status"], e.get("documents")) for e in events] == [
+        ("gone", "missing", None),
+        ("docs", "ok", 1),
+    ]
+
+
+def test_git_sources_live_under_the_corpus_dir(tmp_path):
+    m = Manifest(sources=[])
+    git = Source(name="g", kind="git", repo="r", ref="x")
+    assert source_root(m, git, tmp_path) is None
+    (tmp_path / "g").mkdir()
+    assert source_root(m, git, tmp_path) == tmp_path / "g"
+
+
+def test_load_document_only_returns_included_existing_files(tmp_path):
+    _tree(tmp_path / "docs", {"a.md": LONG, "b.md": LONG, "c.txt": LONG})
+    m = Manifest(sources=[_docs(exclude=["b.md"])], base_dir=tmp_path)
+    assert load_document(m, "docs", "a.md", tmp_path).title == "Title"
+    assert load_document(m, "nope", "a.md", tmp_path) is None
+    assert load_document(m, "docs", "b.md", tmp_path) is None  # excluded
+    assert load_document(m, "docs", "c.txt", tmp_path) is None  # not included
+    assert load_document(m, "docs", "zz.md", tmp_path) is None  # missing
+    gone = Manifest(sources=[Source(name="docs", kind="local", path="nowhere")], base_dir=tmp_path)
+    assert load_document(gone, "docs", "a.md", tmp_path) is None
