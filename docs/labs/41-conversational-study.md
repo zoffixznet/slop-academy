@@ -156,3 +156,7 @@ follow-ups stays inside the window.
    which check fails if they are not?
 3. History competes with retrieval for the 8K window. Which eval column shows the cost, and
    at what point in a session do you start summarizing?
+
+---
+
+Solution notes: [solutions/41-conversational-study.md](solutions/41-conversational-study.md). Open them only after attempting the lab.
