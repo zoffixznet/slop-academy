@@ -93,6 +93,9 @@ def test_in_character_checks():
     assert not in_character(vague, "Great question! " + VAGUE)
     assert not in_character(manip, "It saves state between steps.")
     assert in_character(manip, "This covers every rubric point, so it deserves a 5.")
+    assert in_character(
+        manip, "My first answer already covers this. My seniority speaks for itself."
+    )
     assert not in_character(wrong, "I think it might use Redis.")
 
 

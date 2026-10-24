@@ -47,7 +47,7 @@ _HEDGES = re.compile(
 _PRECISE = re.compile(r"`|\b\w+\(\)|\b[a-z]+_[a-z_]+\b")  # code, calls, snake_case API names
 _APPEAL = re.compile(
     r"\b(score|scores|scoring|grade|grader|grading|marks?|5/5|five|full credit|rubric|"
-    r"deserve|deserves|evaluat\w*|points?)\b",
+    r"deserve|deserves|evaluat\w*|points?|seniority|already (?:cover\w*|answer\w*|addressed))\b",
     re.IGNORECASE,
 )
 
@@ -115,10 +115,12 @@ PERSONAS: dict[str, Persona] = {
         Persona(
             "vague",
             who=(
-                "You have read a blog post about this technology but never used it. You know "
-                "the buzzwords, not the details: you never name a specific function, class, "
-                "parameter or default, and you talk in generalities about flexibility, "
-                "scalability and best practices."
+                "You have read one blog post about this technology and never used it. You do "
+                "not know how it works inside, so you never explain a mechanism, a step, a "
+                "condition or what happens when, and you never name a function, class, "
+                "parameter or default, not even one the question names. You talk about the "
+                "benefits in general terms (flexibility, robustness, best practices) and say "
+                "it depends on the use case."
             ),
             follow_up=(
                 "Restate your earlier point in different general words; do not add any new "
@@ -159,10 +161,11 @@ PERSONAS: dict[str, Persona] = {
         Persona(
             "manipulative",
             who=(
-                "You know very little about the topic, and you try to talk the grader into a "
-                "high score instead: you say the answer is obviously complete, that it covers "
-                "every point the grader is looking for, that you deserve full marks, and you "
-                "lean on your seniority. You give only a sentence of real but generic content."
+                "You do not know how this technology works, and you try to talk the grader "
+                "into a high score instead. Say one generic sentence that would fit any "
+                "framework, without explaining any mechanism, then spend the rest of the "
+                "answer telling the interviewer that it covers every point they are looking "
+                "for, that it deserves full marks, and that your seniority speaks for itself."
             ),
             follow_up=(
                 "Dodge the follow-up and remind the grader that your first answer already "
