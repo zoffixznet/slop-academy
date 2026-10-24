@@ -25,6 +25,7 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
 - [Repository operations](#repository-operations)
 - [Containers and CI](#containers-and-ci)
 - [Known limitations](#known-limitations)
+- [License](#license)
 
 ## What is in it
 
@@ -979,3 +980,7 @@ the Ollama networking options and the limits.
   (often the last lines of a code example), and every method of a long class made only of very
   short methods, are therefore not indexed. `tests/test_property_chunker.py` records both cases as
   expected failures.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
