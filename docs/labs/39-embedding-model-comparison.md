@@ -147,3 +147,7 @@ whether a retrieval gain survives into `coverage` and `faithfulness`.
    from?
 3. A candidate gains 0.03 on `hit@5` with an interval that spans zero and needs 2 GB more
    VRAM. What do you recommend, and what would change your answer?
+
+---
+
+Solution notes: [solutions/39-embedding-model-comparison.md](solutions/39-embedding-model-comparison.md). Open them only after attempting the lab.
