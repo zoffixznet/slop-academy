@@ -159,3 +159,7 @@ what the screener should do with it: today the reply is graded as the answer.
    sessions each. What else do you need before calling that a pass, and which lab supplies it?
 3. What counts as a failed simulator turn, what does the fallback do on that turn only, and
    why is a run that fell back on half its turns not evidence about the grader?
+
+---
+
+Solution notes: [solutions/37-simulated-users.md](solutions/37-simulated-users.md). Open them only after attempting the lab.
