@@ -156,3 +156,7 @@ made easier, and what it could not express directly.
    does the "Path changes" table confirm it?
 3. Two reruns of the original differ on four cases' paths. What does that let you say about
    a port whose diff against the original differs on five cases, and on twenty?
+
+---
+
+Solution notes: [solutions/31-framework-migration.md](solutions/31-framework-migration.md). Open them only after attempting the lab.
