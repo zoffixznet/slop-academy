@@ -136,3 +136,7 @@ cite chunks the same way (`Grade.citations` in `src/slop_academy/schemas.py`).
    supports its sentence?
 3. A code chunk has no sentences. What does a span mean there, and how does the web app
    highlight it?
+
+---
+
+Solution notes: [solutions/42-span-level-citations.md](solutions/42-span-level-citations.md). Open them only after attempting the lab.
