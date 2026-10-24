@@ -11,6 +11,18 @@ below; either exclude them from the comparison or re-record the baseline (`make 
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
 
+## 2026-10-24: a retrieval scope for golden-hard
+
+No case changed; `golden-hard.yaml` gained a `retrieval:` scope. Its runs now search only the framework
+docs (`langchain`, `pydantic-ai`, `adk`), the repository's code (`repo`, paths under `src/`)
+and the three field-guide pages the multi-hop cases pair with code (`evals.md`,
+`vram-budget.md`, `tracing.md`). Once the repository's own explanatory pages were indexed
+(README, cookbook, lab pages, the rest of the field guide and its walkthroughs), they
+outranked the sources these cases cite: `chain`'s hit@5 fell from 0.67 to 0.43 and recall@5
+from 0.45 to 0.27 with no engine change, twelve cases losing their expected source, seven of
+them `hr-` cases answered by the code. Runs recorded before the scope searched the whole index,
+so re-record the golden-hard baselines (`make rebaseline-hard`) before comparing against them.
+
 ## 2026-10-23: the lc-agent guardrail case, and trajectories.yaml copies
 
 ### golden.yaml

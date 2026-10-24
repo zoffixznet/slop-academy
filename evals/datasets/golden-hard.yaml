@@ -38,6 +38,14 @@
 # Baseline: the chain engine's first run is recorded in evals/baseline.json under
 # chain/golden-hard/63.
 #
+# Retrieval scope: runs of this set search only the framework docs (langchain, pydantic-ai,
+# adk), the repository's code (`repo`, paths under src/) and the three field-guide pages the
+# hm- cases pair with code (evals.md, vram-budget.md, tracing.md). Once the repository's own
+# explanatory pages were indexed (README, cookbook, lab pages, the rest of the field guide and
+# its walkthroughs), they outranked the files and upstream pages these cases cite: chain's
+# hit@5 fell from 0.67 to 0.43 with no engine change. The scope keeps the set measuring what
+# it was written for; tests/test_retrieval_scope.py checks every expected source is inside it.
+#
 # Keep this file append-only once runs exist, as with golden.yaml: changing a case changes
 # what old reports measured. A case is only edited in place to fix it, keeping its id, and
 # every such fix is logged in docs/evals/dataset-changelog.md.
@@ -46,6 +54,11 @@ name: golden-hard
 description: 'Hand-written cases the synthetic golden set lacks: cross-framework comparisons and multi-hop questions
   that need two chunks (both listed as expected sources), questions only the repository''s own code answers, and questions
   the corpus cannot answer that must end in a refusal. Run with `slop eval run -d golden-hard`.'
+retrieval:
+  sources: [langchain, pydantic-ai, adk, repo, field-guide]
+  include_paths:
+    repo: ["src/**"]
+    field-guide: [evals.md, vram-budget.md, tracing.md]
 cases:
 - id: hx-01
   topic: langgraph

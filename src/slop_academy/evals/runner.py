@@ -7,6 +7,7 @@ anyway, and it keeps the VRAM footprint flat.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import fnmatch
 import json
@@ -228,6 +229,43 @@ def run_eval(
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
     """
     ds = load_dataset(dataset)
+    if ds.retrieval is None:
+        scope = contextlib.nullcontext()
+    else:
+        scope = rt.retriever.scoped(ds.retrieval.sources, ds.retrieval.include_paths)
+    with scope:
+        result = _run_eval(
+            rt,
+            ds,
+            engine_name,
+            limit=limit,
+            judge_model=judge_model,
+            case_ids=case_ids,
+            engine_model=engine_model,
+            label=label,
+            retrieval_only=retrieval_only,
+            judge_evaluator=judge_evaluator,
+            case_hook=case_hook,
+        )
+    if ds.retrieval is not None:
+        result["retrieval_scope"] = ds.retrieval.model_dump()
+    return result
+
+
+def _run_eval(
+    rt: Runtime,
+    ds: GoldenSet | RedTeamSet,
+    engine_name: str,
+    *,
+    limit: int | None,
+    judge_model: Any,
+    case_ids: list[str] | None,
+    engine_model: Any,
+    label: str | None,
+    retrieval_only: bool,
+    judge_evaluator: Any,
+    case_hook: CaseHook | None,
+) -> dict[str, Any]:
     cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")

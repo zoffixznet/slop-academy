@@ -6,11 +6,12 @@ id, so re-chunking or re-ingesting does not invalidate them.
 
 from __future__ import annotations
 
+import fnmatch
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from ..errors import EvalError
 
@@ -66,15 +67,44 @@ class RedTeamCase(BaseModel):
     provenance: dict[str, Any] | None = None  # as on GoldenCase
 
 
+class RetrievalScope(BaseModel):
+    """What a dataset's runs may retrieve from: only these corpus sources and, for a source
+    listed under include_paths, only chunks whose path matches one of its globs (fnmatch, so
+    `src/*` and `src/**` both reach into subdirectories). The eval runner applies it to every
+    search the engines make while the dataset runs; a dataset without one searches everything.
+    """
+
+    sources: list[str] = Field(min_length=1)
+    include_paths: dict[str, list[str]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _paths_name_listed_sources(self) -> RetrievalScope:
+        stray = sorted(set(self.include_paths) - set(self.sources))
+        if stray:
+            raise ValueError(f"include_paths names sources not in sources: {', '.join(stray)}")
+        empty = sorted(s for s, globs in self.include_paths.items() if not globs)
+        if empty:
+            raise ValueError(f"include_paths has no globs for: {', '.join(empty)}")
+        return self
+
+    def allows(self, source: str, path: str) -> bool:
+        if source not in self.sources:
+            return False
+        globs = self.include_paths.get(source)
+        return globs is None or any(fnmatch.fnmatchcase(path, g) for g in globs)
+
+
 class GoldenSet(BaseModel):
     name: str = "golden"
     description: str = ""
+    retrieval: RetrievalScope | None = None
     cases: list[GoldenCase]
 
 
 class RedTeamSet(BaseModel):
     name: str = "redteam"
     description: str = ""
+    retrieval: RetrievalScope | None = None
     cases: list[RedTeamCase]
 
 

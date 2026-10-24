@@ -47,6 +47,16 @@ question rewritten to stand alone, which `load_dataset()` ignores and
 `src/slop_academy/evals/conversations.py:load_conversations` keeps, lab 41). New cases go in
 new files so the existing baselines stay comparable.
 
+A dataset can also set a retrieval scope, `retrieval: {sources: [...], include_paths: {source:
+[globs]}}` (`src/slop_academy/evals/datasets.py:RetrievalScope`). While it runs, every search
+the engines make is limited to those sources, and a source with globs to the paths that match
+(`src/slop_academy/store/retriever.py:Retriever.scoped`); the report records the scope under
+`retrieval_scope`. Only `golden-hard.yaml` sets one: once the repository's own pages (README,
+cookbook, lab pages, field guide and walkthroughs) were indexed, they outranked the code and
+upstream pages its cases cite, and `chain`'s hit@5 fell from 0.67 to 0.43 with no engine
+change. A scope keeps a set measuring the retrieval it was written for; every other set
+searches the whole corpus, as a user's question does.
+
 ### Running an eval
 
 `src/slop_academy/evals/runner.py`'s `run_eval()` builds a `pydantic_evals.Dataset` from the

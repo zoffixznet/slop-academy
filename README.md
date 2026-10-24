@@ -346,7 +346,11 @@ Datasets are committed YAML in `evals/datasets/`:
   as expected sources, so `recall@5` is the number to watch), 16 questions that only this
   repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
   card at the top of the file covers provenance, counts and how the cases were checked. Run it
-  with `slop eval run -d golden-hard`; every engine's baseline is in `evals/baseline.json` (keys `<engine>/golden-hard/63`).
+  with `slop eval run -d golden-hard`; every engine's baseline is in `evals/baseline.json` (keys
+  `<engine>/golden-hard/63`). Its runs search a retrieval scope set in the file: the framework
+  docs, the repository's code under `src/` and three field-guide pages, so the project's own
+  explanatory pages do not outrank the sources its cases cite (see
+  [docs/evals/dataset-changelog.md](docs/evals/dataset-changelog.md)).
 - `cache-paraphrases.yaml`: 63 cases for measuring an answer cache (lab 27), built from the golden
   set with no new facts: 16 seed questions, a trivially reworded and a genuinely paraphrased
   repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in

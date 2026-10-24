@@ -11,13 +11,17 @@ default.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from qdrant_client import models
 
 from .. import tracing
+from ..errors import StoreNotBuilt
 from ..logs import get_logger, log_event
 from ..schemas import Chunk, RetrievedChunk
 from .embeddings import DenseEncoder, SparseEncoder
@@ -86,6 +90,48 @@ def source_filter(source: Sources) -> models.Filter | None:
     return models.Filter(must=[models.FieldCondition(key="source", match=match)])
 
 
+def scope_filter(store: VectorStore, sources: list[str], include_paths: dict[str, list[str]]):
+    """A payload filter for a retrieval scope: chunks from `sources`, and for a source with
+    path globs only the chunks whose path matches one. Qdrant has no glob match, so the globs
+    are expanded against the paths the store holds for that source."""
+    whole = [s for s in sources if s not in include_paths]
+    clauses: list[models.Condition] = []
+    if whole:
+        clauses.append(models.FieldCondition(key="source", match=models.MatchAny(any=whole)))
+    for src, globs in include_paths.items():
+        flt = models.Filter(
+            must=[models.FieldCondition(key="source", match=models.MatchValue(value=src))]
+        )
+        paths = sorted(
+            {
+                p["path"]
+                for p in store.iter_payloads(["path"], flt)
+                if any(fnmatch.fnmatchcase(p.get("path", ""), g) for g in globs)
+            }
+        )
+        if paths:
+            clauses.append(
+                models.Filter(
+                    must=[
+                        models.FieldCondition(key="source", match=models.MatchValue(value=src)),
+                        models.FieldCondition(key="path", match=models.MatchAny(any=paths)),
+                    ]
+                )
+            )
+    if not clauses:
+        raise StoreNotBuilt(
+            f"the retrieval scope ({', '.join(sources)}) matches no indexed chunk",
+            hint="run `slop ingest` for those sources",
+        )
+    return models.Filter(should=clauses)
+
+
+def _both(a: models.Filter | None, b: models.Filter | None) -> models.Filter | None:
+    if a is None or b is None:
+        return a or b
+    return models.Filter(must=[a, b])
+
+
 def fuse_results(rankings: list[list[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
     """RRF over several ranked hit lists (one per query), top k, re-ranked from 1. A chunk
     keeps its best dense score across the lists, since the refusal floor reads it."""
@@ -126,6 +172,21 @@ class Retriever:
         self.expander = expander
         self._checked = False
         self._dim_checked = False
+        self._scope: models.Filter | None = None
+
+    @contextmanager
+    def scoped(
+        self, sources: list[str], include_paths: dict[str, list[str]] | None = None
+    ) -> Iterator[None]:
+        """Restrict every search inside the block to a retrieval scope (see `scope_filter`),
+        on top of any `source` a caller or the router passes. The eval runner uses it for
+        datasets whose card sets `retrieval:`."""
+        previous = self._scope
+        self._scope = scope_filter(self.store, sources, include_paths or {})
+        try:
+            yield
+        finally:
+            self._scope = previous
 
     def search(
         self, query: str, k: int | None = None, source: Sources = None
@@ -166,7 +227,7 @@ class Retriever:
             self.store.check_embedder(self.dense.name)
             self._checked = True
         started = time.perf_counter()
-        flt = source_filter(source)
+        flt = _both(source_filter(source), self._scope)
         qvec = self.dense.embed_query(query)
         if not self._dim_checked:
             self.store.check_dim(len(qvec))
