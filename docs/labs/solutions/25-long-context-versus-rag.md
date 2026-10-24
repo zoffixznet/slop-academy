@@ -6,8 +6,8 @@ Open this only after attempting [the lab](../25-long-context-versus-rag.md).
 
 Measure first. Loading every corpus page with `load_source()` and re-chunking it the way
 ingest does gives 376 pages and 6551 chunks. At about four characters per token the median
-page is 1,900 tokens, the 75th percentile 3,900, the 90th 7,100 and the largest (PydanticAI's
-`docs/agent.md`) 25,500. A quarter of the pages are under 1,000 tokens. So inside an 8,192
+page is 1,900 tokens, the 75th percentile 3,900, the 90th 7,100 and the largest (the agent
+page of the PydanticAI docs) 25,500. A quarter of the pages are under 1,000 tokens. So inside an 8,192
 token window, after the system prompt (about 400 tokens with the format hint), the question
 and room for an answer and one retry, "whole document" means two or three typical pages, one
 long one, or a slice of a very long one. It never means "the whole source".
