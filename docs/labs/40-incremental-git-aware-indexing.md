@@ -145,3 +145,7 @@ that sees the change, and decide what the web app should show while the index is
    whether the source would have loaded it?
 3. How do you prove the incremental index is identical to a full rebuild, and which phase in
    `slop ingest --json` should a one-line change spend its time in?
+
+---
+
+Solution notes: [solutions/40-incremental-git-aware-indexing.md](solutions/40-incremental-git-aware-indexing.md). Open them only after attempting the lab.
