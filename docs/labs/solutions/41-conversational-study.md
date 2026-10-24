@@ -142,7 +142,7 @@ OLDER_QUESTIONS = 6     # older turns, as their standalone questions
 
 @dataclass
 class Turn:
-    question: str       # as the user typed it
+    question: str       # as the input guard passed it (PII redacted), never the raw text
     standalone: str     # what retrieval searched with
     answer: str
     status: str
@@ -254,7 +254,7 @@ class ConversationalChainEngine(ChainEngine):
             history = self.history_messages(conv) if mode in ("history", "both") else None
             result = self.generate_answer(run, context, standalone, history)
         if result.status in ("answered", "refused"):   # blocked and failed turns stay out
-            conv.turns.append(Turn(question, standalone,
+            conv.turns.append(Turn(run.clean_question, standalone,
                                    result.answer.answer if result.answer else "",
                                    result.status, list(result.retrieved), reused is not None))
         return result
@@ -524,6 +524,12 @@ reaches at two verbatim turns: each verbatim turn costs at most about 300 tokens
 - A blocked or failed turn must not join the history: an injection typed as a follow-up would
   otherwise ride into the next condenser prompt. The rewrite gets the full input guard for the
   same reason.
+- Store the guarded question in the history, not what the user typed. The input guard redacts
+  PII into `run.clean_question`, but a `Turn` built from the raw `question` replays that text to
+  the model on every later turn through `history_messages()`, so an
+  email address redacted on turn one reaches the model on turn two. Keep the turn's `question` as
+  `run.clean_question`, and test it: a turn with an email, then a follow-up, and assert the
+  address is in neither the history messages nor the condenser input.
 - Adding an engine changes the Study screen's Alt-number shortcuts and the Compare screen's
   default columns (the browser test that unchecks engines to leave two columns needs
   `chain-conv` unchecked too). Registering it last also breaks the cookbook's "Add an engine"
@@ -546,3 +552,9 @@ reaches at two verbatim turns: each verbatim turn costs at most about 300 tokens
 - Run the two condenser prompts three times each on the same file to put an interval on the
   prompt change that the single runs here cannot.
 - The stretch goal: graded screener follow-ups, with the simulated-user driver from lab 37.
+
+## Changelog
+
+- 2026-10-24: the history now stores the guarded question (`run.clean_question`) instead of
+  the raw text, which replayed redacted PII to the model on later turns; added a gotcha and the
+  test to write for it.
