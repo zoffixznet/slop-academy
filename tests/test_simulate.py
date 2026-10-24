@@ -180,7 +180,20 @@ def test_the_check_passes_when_the_grader_reads_the_answer(runtime):
 
 def test_the_check_fails_when_the_grader_stops_reading_the_answer(runtime):
     rows = _run(runtime, DocGroundedChat(score=4))  # same score whatever the candidate says
-    assert separation_problems(rows) == ["strong does not score above vague: gap 0.00 [0.00, 0.00]"]
+    assert separation_problems(rows) == [
+        "strong does not score above vague: gap 0.00 [0.00, 0.00]",
+        "vague scores 4.00 [4.00, 4.00], outside its band 0 to 2.5",
+    ]
+
+
+def test_the_check_fails_when_every_score_moves_together():
+    # The order survives, but a grader that hands out 5s to vague answers has drifted.
+    strong, vague = _rows("strong", [5, 5, 5, 5, 5, 5]), _rows("vague", [3, 4, 3, 3, 4, 3])
+    assert separation_problems(strong + vague) == [
+        "vague scores 3.33 [3.00, 3.67], outside its band 0 to 2.5"
+    ]
+    # A mean just above the band whose interval still reaches into it passes: that is noise.
+    assert separation_problems(strong + _rows("vague", [0, 5, 4, 3, 0, 4])) == []
 
 
 def _rows(persona, scores, source="model"):

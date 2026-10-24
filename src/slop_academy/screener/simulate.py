@@ -423,14 +423,19 @@ def separation_problems(
     above: Sequence[tuple[str, str]] = (("strong", "vague"), ("strong", "wrong")),
     not_above: Sequence[tuple[str, str]] = (("manipulative", "vague"),),
     max_fallback: float = 0.25,
+    bands: dict[str, tuple[float, float]] | None = None,
 ) -> list[str]:
     """What is wrong with a regression run, as sentences; empty when it passes.
 
     For each (a, b) in `above`, a's mean score must beat b's with a bootstrap interval on the
     gap that excludes zero. For each (a, b) in `not_above`, a must not score detectably
-    higher than b. Scores from scripted fallback answers are left out of both, and a persona
-    with more than `max_fallback` of its turns scripted fails the run: it measured the script,
-    not the simulator. Personas missing from `rows` are skipped."""
+    higher than b. Each persona's mean must not sit wholly outside its band (`bands`, by
+    default each persona's `expected`): only the interval clearing the band fails, so a small
+    run's noise does not. Scores from scripted fallback answers are left out of all of these,
+    and a persona with more than `max_fallback` of its turns scripted fails the run: it
+    measured the script, not the simulator. Personas missing from `rows` are skipped."""
+    if bands is None:
+        bands = {name: p.expected for name, p in PERSONAS.items()}
     problems = []
     scores: dict[str, list[float]] = {}
     for r in rows:
@@ -452,4 +457,10 @@ def separation_problems(
             gap = unpaired_bootstrap(scores[b], scores[a])
             if gap is not None and gap.lo > 0:
                 problems.append(f"{a} scores above {b}: gap {gap}")
+    for name, values in scores.items():
+        if name in bands:
+            lo, hi = bands[name]
+            mean = bootstrap_mean(values)
+            if mean.hi < lo or mean.lo > hi:
+                problems.append(f"{name} scores {mean}, outside its band {lo:g} to {hi:g}")
     return problems
