@@ -8,12 +8,12 @@ Span-cited runs store each citation's span id, its text and the sentence that ci
 Quote-cited runs store quotes only, so each quote is attached to the answer sentence it
 shares the most words with (`spans.sentence_citations`) and judged the same way.
 
-    uv run python scripts/span_support.py <run-a> <run-b>
+    uv run python scripts/span_support.py <run-a> <run-b> [<run-c> ...]
     uv run python scripts/span_support.py <run-a> <run-b> --verdicts verdicts.jsonl
     uv run python scripts/span_support.py <run> --no-judge
 
-With two runs over the same cases, it also prints the paired difference (B minus A) with a
-95% bootstrap interval. `--verdicts` writes every judged sentence with its cited text and the
+With more than one run over the same cases, it also prints each later run's paired difference
+from the first (B minus A) with a 95% bootstrap interval. `--verdicts` writes every judged sentence with its cited text and the
 verdict, for checking the judge by hand. Opening the index (for the strict quote check) and
 the judge both need the vector store and the model: run it under the same lock as an eval.
 """
@@ -90,7 +90,7 @@ def attributed(answer: Answer) -> float | None:
     return sum(1 for _, cites in pairs if any(c.quote for c in cites)) / len(pairs)
 
 
-async def judge_rows(judge, rows, sink) -> dict[str, float]:
+async def judge_rows(judge, rows, sink, run: str) -> dict[str, float]:
     out: dict[str, float] = {}
     for row in rows:
         result = EngineResult(
@@ -106,6 +106,7 @@ async def judge_rows(judge, rows, sink) -> dict[str, float]:
                 sink.write(
                     json.dumps(
                         {
+                            "run": run,
                             "case": row["id"],
                             "n": n,
                             "sentence": sentence,
@@ -120,13 +121,11 @@ async def judge_rows(judge, rows, sink) -> dict[str, float]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("runs", nargs="+", help="one or two run names from `slop eval list`")
+    ap.add_argument("runs", nargs="+", help="run names from `slop eval list`, control first")
     ap.add_argument("--engine", help="the engine's results, for a compare run")
     ap.add_argument("--no-judge", action="store_true", help="skip the support judge")
     ap.add_argument("--verdicts", type=Path, help="write each judged sentence here (JSONL)")
     args = ap.parse_args(argv)
-    if len(args.runs) > 2:
-        ap.error("give one or two runs")
 
     from slop_academy.runtime import build_runtime
 
@@ -139,6 +138,8 @@ def main(argv: list[str] | None = None) -> int:
 
         judge = SpanSupportJudge(model=pydantic_ai_model(settings.judge, settings))
     sink = args.verdicts.open("w") if args.verdicts else None
+    # One loop for every run: the judge's model client outlives a single asyncio.run().
+    loop = asyncio.new_event_loop()
 
     per_run: list[dict[str, dict[str, float]]] = []
     for name in args.runs:
@@ -158,7 +159,9 @@ def main(argv: list[str] | None = None) -> int:
             if a is not None:
                 metrics["attributed"][r["id"]] = a
         if judge is not None:
-            metrics["span_supported"] = asyncio.run(judge_rows(judge, answered, sink))
+            metrics["span_supported"] = loop.run_until_complete(
+                judge_rows(judge, answered, sink, name)
+            )
         print(f"\n{name}: {len(rows)} cases, {len(answered)} answered")
         print(
             f"  quotes kept by the guard: {kept}; verbatim {strict}; "
@@ -168,9 +171,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {metric}: {bootstrap_mean(list(values.values()))} (n={len(values)})")
         per_run.append(metrics)
 
-    if len(per_run) == 2:
-        a, b = per_run
-        print(f"\n{args.runs[1]} minus {args.runs[0]}, paired over shared cases:")
+    a = per_run[0]
+    for name, b in zip(args.runs[1:], per_run[1:], strict=True):
+        print(f"\n{name} minus {args.runs[0]}, paired over shared cases:")
         for metric in a:
             if metric not in b:
                 continue
@@ -179,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {metric}: {delta} (n={delta.n if delta else 0}), {verdict(delta, better)}")
     if sink is not None:
         sink.close()
+    loop.close()
     return 0
 
 
