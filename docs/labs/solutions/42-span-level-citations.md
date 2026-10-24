@@ -652,3 +652,9 @@ not the levels, and do not compare it with numbers from another judge.
   for the 146 oversized ones.
 - A second, stronger judge for `span_supported` (a cloud model with a key), with the same
   twenty sentences hand-labelled, before trusting the levels.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

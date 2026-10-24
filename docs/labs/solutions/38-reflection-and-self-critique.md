@@ -313,3 +313,9 @@ budget, and was not done.
   verdict might mean something.
 - Run `never` (or `chain`) twice and diff the two runs before trusting any single-run reflection
   result. Here the A/A difference was as large as the effect being measured.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

@@ -266,3 +266,9 @@ the window, and a trigger set from the estimate is not a guarantee about the pea
   tokens, drop the chunk that does not fit) against `top_k` 3, 5 and 8 on `golden-hard`.
 - The stretch goal: give the screener's question writer the earlier turns, keep the last
   ones verbatim and summarize older ones, and compare with ADK's context compaction.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

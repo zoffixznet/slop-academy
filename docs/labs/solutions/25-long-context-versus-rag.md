@@ -529,3 +529,9 @@ than any window, and as the selector in front of either.
   call, would let the budget grow by a page fragment without the crashes of the 9,000 run.
 - Run the pairs on the whole golden set instead of the first 40 before trusting any
   citation row: that row moves by a tenth between identical runs.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

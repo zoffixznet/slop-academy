@@ -441,3 +441,9 @@ Nothing here needs a cloud key: the chat model and the judge are the local budge
 - Rerun the port twice more on golden-hard to get a port-versus-port noise floor next to the
   original-versus-original one, and see whether any of the nine diverging cases per set (above)
   diverge every time.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

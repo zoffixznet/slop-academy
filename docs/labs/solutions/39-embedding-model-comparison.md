@@ -412,3 +412,9 @@ measuring is in `rrf_fuse`, not in the model (see below).
   code retrieval as well as `search result`; the repo's code cases might prefer the code one.
 - Re-run the comparison with `chunk_size` 2000: longer chunks are where context limits and
   the models' long-input quality start to differ.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

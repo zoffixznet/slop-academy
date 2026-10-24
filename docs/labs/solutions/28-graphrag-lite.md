@@ -461,3 +461,9 @@ questions. The
   have dropped most of the prompt-example concepts, and it costs nothing at query time.
 - The stretch goal (community summaries for "global" questions) and the comparison with lab
   23's best query transform on the same 35 cases were not attempted here.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

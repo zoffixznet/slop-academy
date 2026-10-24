@@ -317,3 +317,6 @@ one miss in 305 cases, no detectable harm. If you route with an LLM, route soft.
   changed, so re-running the retrieval-only commands against the current files can move the
   hard-set rows by a case or two. The cases named above (`fg-36`, `fg-41`, `hm-11`, `hm-15`,
   `hx-13`) only had key points edited, which routing and retrieval metrics never read.
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

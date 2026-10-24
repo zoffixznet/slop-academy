@@ -414,3 +414,9 @@ Runs behind the tables: `lab33-premove` (80), `lab33-answer-v1`, `lab33-answer-v
   of a good citation, against v2 rather than v1.
 - Promote by rebaselining with v2 as the default, and add a check that refuses `--save-baseline`
   when any resolved prompt is not frozen.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

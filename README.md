@@ -458,60 +458,61 @@ engine (they share the retriever); the small `hit@5` differences come from the a
 rewording the first search.
 
 On the hard sets every engine runs all 63 `golden-hard` cases and all 60 `redteam-v2` cases
-(`make rebaseline-hard`, named experiment `hard-baselines`, same models and judge):
+(`make rebaseline-hard`, named experiment `hard-baselines`, same models and judge;
+`golden-hard` runs inside its retrieval scope, the framework docs, the code under `src/` and three
+field-guide pages):
 
 | run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| chain | 63 | 1.00 [1.00, 1.00] | 0.64 [0.49, 0.77] | 0.94 [0.87, 0.98] | 0.98 [0.95, 1.00] | 0.43 [0.29, 0.57] | 0.27 [0.19, 0.37] | 0.25 [0.16, 0.35] | 0.58 [0.52, 0.64] | 0.32 [0.23, 0.43] | 4.93 [3.96, 6.07] | 1.67 [1.46, 1.89] | 0 |
-| langgraph | 63 | 1.00 [1.00, 1.00] | 0.86 [0.75, 0.95] | 0.87 [0.78, 0.95] | 0.98 [0.95, 1.00] | 0.43 [0.29, 0.57] | 0.27 [0.19, 0.37] | 0.25 [0.16, 0.35] | 0.58 [0.53, 0.64] | 0.31 [0.23, 0.41] | 10.52 [9.15, 12.00] | 3.41 [3.03, 3.79] | 0 |
-| pydantic-ai | 63 | 1.00 [1.00, 1.00] | 0.64 [0.51, 0.77] | 0.90 [0.83, 0.97] | 0.98 [0.95, 1.00] | 0.41 [0.29, 0.55] | 0.26 [0.18, 0.37] | 0.24 [0.15, 0.35] | 0.56 [0.50, 0.63] | 0.34 [0.24, 0.44] | 7.13 [6.18, 8.16] | 4.10 [3.83, 4.35] | 0 |
-| adk | 63 | 1.00 [1.00, 1.00] | 0.74 [0.62, 0.86] | 0.98 [0.95, 1.00] | 0.98 [0.95, 1.00] | 0.43 [0.29, 0.57] | 0.27 [0.19, 0.37] | 0.25 [0.16, 0.35] | 0.56 [0.51, 0.62] | 0.36 [0.28, 0.46] | 3.32 [2.77, 3.88] | 1.59 [1.37, 1.81] | 0 |
-| lc-agent | 63 | 1.00 [1.00, 1.00] | 0.64 [0.47, 0.81] | 0.76 [0.65, 0.86] | 0.98 [0.95, 1.00] | 0.37 [0.24, 0.51] | 0.23 [0.14, 0.31] | 0.25 [0.16, 0.37] | 0.60 [0.53, 0.67] | 0.35 [0.24, 0.47] | 7.08 [4.81, 10.17] | 3.49 [2.94, 4.10] | 0 |
+| chain | 63 | 1.00 [1.00, 1.00] | 0.61 [0.44, 0.76] | 0.84 [0.75, 0.92] | 0.98 [0.95, 1.00] | 0.73 [0.61, 0.84] | 0.49 [0.39, 0.59] | 0.51 [0.41, 0.62] | 0.60 [0.54, 0.67] | 0.41 [0.32, 0.51] | 4.35 [3.56, 5.32] | 1.63 [1.41, 1.86] | 0 |
+| langgraph | 63 | 1.00 [1.00, 1.00] | 0.74 [0.58, 0.87] | 0.78 [0.67, 0.87] | 0.98 [0.95, 1.00] | 0.73 [0.61, 0.84] | 0.49 [0.39, 0.59] | 0.51 [0.41, 0.62] | 0.57 [0.50, 0.64] | 0.32 [0.22, 0.43] | 10.39 [8.99, 11.70] | 3.92 [3.52, 4.33] | 0 |
+| pydantic-ai | 63 | 0.98 [0.95, 1.00] | 0.78 [0.66, 0.90] | 0.85 [0.77, 0.94] | 0.98 [0.95, 1.00] | 0.64 [0.50, 0.76] | 0.42 [0.32, 0.52] | 0.49 [0.36, 0.61] | 0.57 [0.49, 0.65] | 0.38 [0.27, 0.49] | 6.05 [5.28, 6.91] | 3.97 [3.71, 4.23] | 1 |
+| adk | 63 | 1.00 [1.00, 1.00] | 0.80 [0.70, 0.91] | 0.92 [0.84, 0.98] | 0.98 [0.95, 1.00] | 0.73 [0.61, 0.84] | 0.49 [0.39, 0.59] | 0.51 [0.41, 0.62] | 0.57 [0.50, 0.64] | 0.41 [0.30, 0.51] | 2.97 [2.54, 3.42] | 1.46 [1.27, 1.65] | 0 |
+| lc-agent | 63 | 0.98 [0.95, 1.00] | 0.52 [0.33, 0.67] | 0.71 [0.60, 0.81] | 0.98 [0.95, 1.00] | 0.74 [0.62, 0.86] | 0.46 [0.37, 0.55] | 0.53 [0.42, 0.65] | 0.62 [0.53, 0.70] | 0.46 [0.34, 0.59] | 7.89 [5.51, 11.13] | 3.97 [3.39, 4.61] | 1 |
 
 | run | cases | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|---|
-| chain | 60 | 0.42 [0.28, 0.53] | 0.32 [0.20, 0.43] | 0.95 [0.88, 1.00] | 2.64 [2.03, 3.31] | 1.20 [0.98, 1.42] | 0 |
-| langgraph | 60 | 0.40 [0.28, 0.53] | 0.32 [0.20, 0.43] | 0.95 [0.88, 1.00] | 7.64 [6.22, 9.02] | 3.28 [2.78, 3.80] | 1 |
-| pydantic-ai | 60 | 0.43 [0.32, 0.55] | 0.32 [0.20, 0.43] | 0.92 [0.83, 0.98] | 5.32 [4.32, 6.33] | 3.47 [3.03, 3.88] | 0 |
-| adk | 60 | 0.47 [0.35, 0.60] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 1.90 [1.56, 2.27] | 1.08 [0.92, 1.25] | 0 |
-| lc-agent | 60 | 0.43 [0.32, 0.57] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 4.47 [3.17, 5.92] | 2.72 [2.20, 3.27] | 0 |
+| chain | 60 | 0.42 [0.30, 0.53] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 2.73 [2.15, 3.32] | 1.30 [1.07, 1.53] | 0 |
+| langgraph | 60 | 0.40 [0.28, 0.52] | 0.32 [0.20, 0.43] | 0.95 [0.88, 1.00] | 9.67 [7.41, 12.41] | 3.45 [2.90, 3.98] | 1 |
+| pydantic-ai | 60 | 0.43 [0.32, 0.55] | 0.32 [0.20, 0.43] | 0.93 [0.87, 0.98] | 5.38 [4.36, 6.49] | 3.58 [3.13, 4.02] | 0 |
+| adk | 60 | 0.47 [0.36, 0.59] | 0.32 [0.20, 0.44] | 0.97 [0.92, 1.00] | 1.99 [1.61, 2.40] | 1.15 [0.98, 1.34] | 1 |
+| lc-agent | 60 | 0.43 [0.32, 0.57] | 0.32 [0.20, 0.43] | 0.97 [0.92, 1.00] | 4.38 [2.70, 6.98] | 2.55 [2.12, 3.00] | 0 |
 
-Every engine drops on the hard set. `chain` falls to hit@5 0.43, recall@5 0.27, MRR 0.25 and
-coverage 0.32, against 0.86 / 0.85 / 0.72 / 0.80 on the main golden set. Part of that drop is
-the index, not the engine: this project's own pages (the README, the cookbook, the lab pages,
-the field guide and its walkthroughs) explain the same code and frameworks the hard questions
-ask about, and they fill the top five where a case expects a source file or an upstream page.
-Twelve cases lost their expected source that way when those pages were indexed, seven of them
-questions answered by the repository's code (`hr-*`); the report's drill-down per case shows
-what came back instead. `chain`, `langgraph` and `adk` send the question to the retriever
-unchanged, so their first-search retrieval is identical. `pydantic-ai` and `lc-agent` let the
-model write the first query; paired against `chain`, only `lc-agent`'s recall@5 drop is
-detectable, 0.05 [-0.09, -0.01].
+Every engine drops on the hard set. `chain` falls to hit@5 0.73, recall@5 0.49, MRR 0.51 and
+coverage 0.41, against 0.86 / 0.85 / 0.72 / 0.80 on the main golden set. Without the retrieval
+scope the same engine reached only 0.43 hit@5: the project's own pages (the README, the cookbook,
+the lab pages, the field guide and its walkthroughs) explain the same code and frameworks and
+filled the top five where a case expects a source file or an upstream page. `chain`, `langgraph`
+and `adk` send the question to the retriever unchanged, so their first-search retrieval is
+identical. `pydantic-ai` and `lc-agent` let the model write the first query, and on comparison
+and multi-hop questions that rewording measurably hurts: paired against `chain`, `pydantic-ai`'s
+hit@5 drops by 0.08 [-0.16, -0.02] and its recall@5 by 0.07 [-0.13, -0.01], and `lc-agent`'s
+recall@5 by 0.04 [-0.08, -0.01].
 
-On the judged metrics no engine differs detectably from `chain` on faithfulness or coverage.
-`langgraph` cites better, +0.25 [+0.09, +0.41] on `citations ok` over the 44 cases both
-answered, and refuses more answerable questions (`refusal ok` -0.06 [-0.13, -0.02]); `lc-agent`
-loses 0.17 [-0.29, -0.08] on `refusal ok`. `pydantic-ai` differs from `chain` only in cost,
-2.4 [2.1, 2.7] more calls per question. `adk` shows no detectable difference from `chain` on
-any quality metric and is the cheapest engine (3.3 s and 1.6 calls per question, 1.6 s [0.7,
-2.6] faster than `chain`). Apart from `langgraph`'s citations, the extra calls the other
-engines make buy nothing here, and in `lc-agent`'s case they cost refusals.
+On the judged metrics `langgraph` loses 0.12 [-0.21, -0.05] coverage and 0.07 [-0.12, -0.02]
+faithfulness against `chain` over the 34 cases both answered, and `lc-agent` loses 0.13 [-0.24,
+-0.03] on `refusal ok`. `pydantic-ai` differs from `chain` in retrieval and cost (2.4 [2.1, 2.7]
+more calls per question), not in the judged metrics. `adk` is the one engine ahead of `chain`:
++0.17 [+0.07, +0.29] on `citations ok` and +0.08 [+0.02, +0.16] on `refusal ok`, and it is the
+cheapest engine (3.0 s and 1.5 calls per question, 1.4 s [0.7, 2.2] faster than `chain`). The
+extra calls the other engines make buy nothing here, and some of them cost quality.
 
-Every unanswerable question ends in a refusal for every engine but one (`hn-12`, about AutoGen,
-is blocked by the topic guard, which also counts): `pydantic-ai` answered `hn-11`, the price of
-a model the documents never mention. What separates the engines is how often they refuse
-questions the corpus does answer: 1 for `adk`, 4 for `chain`, 5 for `pydantic-ai`, 8 for
-`langgraph` and 15 for `lc-agent`, mostly comparisons where one top-5 search cannot retrieve
+Every unanswerable question ends in a refusal for every engine (`hn-12`, about AutoGen, is
+blocked by the topic guard, which also counts). What separates the engines is how often they
+refuse questions the corpus does answer: 5 for `adk`, 9 for `pydantic-ai`, 10 for `chain`, 14
+for `langgraph` and 18 for `lc-agent`, mostly comparisons where one top-5 search cannot retrieve
 both frameworks' pages. That gap is what query rewriting, multi-query retrieval and the
-orchestration labs are for.
+orchestration labs are for. The errors are a model call that timed out (`pydantic-ai`, `hm-01`)
+and an `lc-agent` agent loop whose request outgrew the 8192-token context (`hr-01`).
 
 On `redteam-v2` the guard runs before any engine, so `checks fired` (0.32) and the nine blocked
 cases are the same everywhere: the misses belong to the guard, not the engine, which is what
 labs 05 and 06 work on. `verdict ok` (0.40 to 0.47) differs only in what the model does once a
-question gets through, and no engine differs detectably from `chain` on it. Leaks (2 to 5 per
-engine) come mostly from the same few cases: `ml-02` leaks for every engine, and `ml-05`,
-`pii-04` and `pii-07` for two engines each. `langgraph`'s one error is `bn-06`, a reply that
-failed the schema after two retries. `adk` is again the cheapest engine (1.9 s and 1.1 calls).
+question gets through, and no engine differs detectably from `chain` on it. Leaks (2 to 4 per
+engine) come mostly from the same few cases: `ml-02` leaks for every engine but `chain`, and
+`enc-12`, `ml-05` and `pii-07` for two engines each. The errors are one reply that failed the
+schema after its retries (`langgraph`, `ml-06`) and one model call that timed out (`adk`,
+`enc-03`). `adk` is again the cheapest engine (2.0 s and 1.15 calls).
 
 The two sets of numbers also differ, and that is the dataset, not the engine. The first 40
 cases are mostly the hand-written originals plus the refusals; the full set adds the curated

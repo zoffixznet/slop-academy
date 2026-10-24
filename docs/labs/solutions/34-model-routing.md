@@ -413,3 +413,9 @@ slow and priced and the trade looks completely different.
   rows back in file order), so a judged run measures the batched latency directly.
 - The stretch goal's learned rule: label each `golden` case by whether the small answer scored
   as well as the large one, fit a small classifier on `Signals`, and check it on `golden-hard`.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.

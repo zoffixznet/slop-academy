@@ -471,3 +471,9 @@ finds.
 - **A stronger judge.** The coverage diff for multi at k 10 is +0.04 [-0.04, +0.12] with the
   4B model grading itself; a cloud judge (needs a key) and more multi-hop cases would tell
   whether that is a real gain or none.
+
+## Changelog
+
+- 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
+  `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
+  re-run gives different absolute numbers; the paired differences within each run pair stand.
