@@ -18,7 +18,15 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
-from .schemas import Answer, AnswerSentence, Chunk, Citation, RetrievedChunk, SpanAnswer
+from .schemas import (
+    Answer,
+    AnswerSentence,
+    Chunk,
+    Citation,
+    MarkedAnswer,
+    RetrievedChunk,
+    SpanAnswer,
+)
 
 MAX_CODE_LINES = 8
 
@@ -31,6 +39,9 @@ _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 # whitespace and something that can start a sentence.
 _BOUNDARY = re.compile(r"[.!?][\"')\]*_`]*(?=\s+[\"'(\[*_`A-Z0-9])")
 _ABBREVIATIONS = ("e.g", "i.e", "etc", "vs", "cf", "approx", "fig", "no", "dr", "mr", "ms")
+_ONE_ID = r"c\d+\.s\d+(?:\s*[-–]\s*(?:c\d+\.)?s?\d+)?"
+# An inline marker: one or more span ids in brackets, with the space before it.
+_MARKER = re.compile(rf"\s*\[\s*({_ONE_ID}(?:\s*[,;]\s*{_ONE_ID})*)\s*\]", re.IGNORECASE)
 _SPAN_ID = re.compile(r"^c(\d+)\.s(\d+)(?:\s*[-–]\s*(?:c\1\.)?s?(\d+))?$", re.IGNORECASE)
 
 
@@ -234,12 +245,41 @@ def parse_span_id(raw: str) -> list[tuple[int, int]]:
     return [(doc, n) for n in range(first, last + 1)]
 
 
-def to_answer(out: SpanAnswer, retrieved: list[RetrievedChunk]) -> Answer:
+def answer_type(style: str) -> type[Answer] | type[SpanAnswer] | type[MarkedAnswer]:
+    """The schema the model fills for a `citation_style`."""
+    return {"quotes": Answer, "spans": SpanAnswer, "inline": MarkedAnswer}[style]
+
+
+def from_marked(out: MarkedAnswer) -> SpanAnswer:
+    """Prose with inline markers as sentences with their span ids. The markers are taken out,
+    the clean text is split into sentences, and each marker goes to the last sentence that
+    starts before it: "A [c1.s2]. B." and "A. [c1.s2] B." both cite c1.s2 for A."""
+    clean, cuts = [], []  # cuts: (position in the clean text, ids)
+    pos = length = 0
+    for m in _MARKER.finditer(out.answer):
+        clean.append(out.answer[pos : m.start()])
+        length += m.start() - pos
+        cuts.append((length, [i.strip() for i in re.split(r"[,;]", m.group(1))]))
+        pos = m.end()
+    clean.append(out.answer[pos:])
+    text = "".join(clean)
+    bounds = sentence_bounds(text)
+    sentences = [AnswerSentence(text=text[a:b].strip(), spans=[]) for a, b in bounds]
+    for at, ids in cuts:
+        owner = max((i for i, (a, _) in enumerate(bounds) if a < at), default=0)
+        if sentences:
+            sentences[owner].spans.extend(ids)
+    return SpanAnswer(sentences=sentences, refused=out.refused)
+
+
+def to_answer(out: SpanAnswer | MarkedAnswer, retrieved: list[RetrievedChunk]) -> Answer:
     """The flat `Answer` every guard, evaluator and screen reads, built from a sentence-level
     answer. Each cited span becomes a `Citation` whose quote is the span's own text, so the
     quote check passes by construction; an id that names no excerpt keeps the raw id as its
     chunk id (an unknown id), and one that names an excerpt but no span in it gets an empty
     quote (a quote not found). Both then fail the usual checks with the usual consequences."""
+    if isinstance(out, MarkedAnswer):
+        out = from_marked(out)
     by_label = {f"c{i}": r.chunk for i, r in enumerate(retrieved, start=1)}
     sentences: list[str] = []
     citations: list[Citation] = []

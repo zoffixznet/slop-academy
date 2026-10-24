@@ -28,10 +28,12 @@ from slop_academy.schemas import (
     Chunk,
     Citation,
     EngineResult,
+    MarkedAnswer,
     RetrievedChunk,
     SpanAnswer,
 )
 from slop_academy.spans import (
+    from_marked,
     parse_span_id,
     sentence_bounds,
     sentence_citations,
@@ -89,9 +91,9 @@ def texts(c):
     return [s.text(c.text) for s in split_spans(c)]
 
 
-def spans_runtime(runtime):
+def spans_runtime(runtime, style="spans"):
     return dataclasses.replace(
-        runtime, settings=runtime.settings.model_copy(update={"citation_style": "spans"})
+        runtime, settings=runtime.settings.model_copy(update={"citation_style": style})
     )
 
 
@@ -192,7 +194,7 @@ def test_numbered_context_labels_excerpts_by_their_place_in_the_run():
 def test_quote_prompt_unchanged_and_span_prompt_asks_for_ids(runtime):
     quotes = system_prompt(runtime.guardrails)
     assert "copy a short span (under 25 words)" in quotes and "[c2.s4]" not in quotes
-    spans = system_prompt(runtime.guardrails, spans=True)
+    spans = system_prompt(runtime.guardrails, "spans")
     assert "[c2.s4]" in spans and "copy a short span" not in spans
     assert runtime.guardrails.canary in spans
 
@@ -276,6 +278,39 @@ def test_chain_answers_with_span_citations(runtime):
     assert (c.chunk_id, c.span, c.sentence) == (top.id, "c1.s1", 0)
     assert c.quote == split_spans(top)[0].text(top.text)
     assert result.answer.sentences == ["Resume with Command."]
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        (
+            "A [c2.s4]. B. [c1.s3, c2.s1] C.",
+            [("A.", ["c2.s4"]), ("B.", ["c1.s3", "c2.s1"]), ("C.", [])],
+        ),
+        (
+            "[c1.s1] Lead. Keeps [REDACTED_CARD].",
+            [("Lead.", ["c1.s1"]), ("Keeps [REDACTED_CARD].", [])],
+        ),
+        ("A [c1.s2-s4] [c3.s1].", [("A.", ["c1.s2-s4", "c3.s1"])]),
+        ("No markers at all.", [("No markers at all.", [])]),
+    ],
+)
+def test_inline_markers_go_to_the_sentence_before_them(text, want):
+    got = from_marked(MarkedAnswer(answer=text, refused=False))
+    assert [(s.text, s.spans) for s in got.sentences] == want
+
+
+def test_chain_answers_with_inline_span_ids(runtime):
+    rt = spans_runtime(runtime, "inline")
+    text = "Resume with Command [c1.s1]. It reruns the node."
+    model = SeeingChat(responses=[ai({"answer": text, "refused": False})])
+    result = build_engine("chain", rt, model=model).answer(Q)
+    assert result.status == "answered", result.error
+    assert "[c1.s1]" in "\n".join(m.content for m in model.seen[0])
+    assert result.answer.sentences == ["Resume with Command.", "It reruns the node."]
+    assert result.answer.answer == "Resume with Command. It reruns the node."
+    [c] = result.answer.citations
+    assert (c.span, c.sentence, c.chunk_id) == ("c1.s1", 0, result.retrieved[0].chunk.id)
 
 
 def test_chain_retries_an_unknown_span(runtime):

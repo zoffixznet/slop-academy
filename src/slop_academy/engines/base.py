@@ -57,7 +57,7 @@ class Engine(ABC):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         self.rt = rt
         self.settings = rt.settings
-        if self.settings.citation_style == "spans" and not self.span_citations:
+        if self.settings.citation_style != "quotes" and not self.span_citations:
             raise ConfigError(
                 f"engine {self.name!r} does not support span citations; "
                 "use SLOP_CITATION_STYLE=quotes with it"

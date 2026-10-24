@@ -143,10 +143,11 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
     embed_timeout_s: float = 60.0
     output_retries: int = 2
-    # How answers cite: "quotes" (a chunk id and a short quote copied from it) or "spans"
-    # (each answer sentence cites the numbered sentences or code lines of the excerpts that
-    # support it). The chain and pydantic-ai engines implement both.
-    citation_style: Literal["quotes", "spans"] = "quotes"
+    # How answers cite: "quotes" (a chunk id and a short quote copied from it), "spans" (the
+    # answer as a list of sentences, each with the ids of the numbered excerpt sentences or
+    # code lines that support it) or "inline" (the same ids in brackets after each sentence
+    # of a prose answer). The chain and pydantic-ai engines implement all three.
+    citation_style: Literal["quotes", "spans", "inline"] = "quotes"
 
     top_k: int = 5
     fetch_k: int = 20

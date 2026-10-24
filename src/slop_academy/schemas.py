@@ -80,6 +80,19 @@ class AnswerSentence(BaseModel):
     )
 
 
+class MarkedAnswer(BaseModel):
+    """What the model writes with inline span ids: prose with the ids in brackets after each
+    sentence. Turned into an `Answer` by `spans.to_answer`."""
+
+    answer: str = Field(
+        description="the answer in plain prose, each sentence ending with the ids of the "
+        "excerpt spans that support it in brackets, like [c2.s4] or [c1.s3, c2.s1]"
+    )
+    refused: bool = Field(
+        description="true when the provided documents do not contain enough to answer"
+    )
+
+
 class SpanAnswer(BaseModel):
     """What the model writes when citing spans: the answer one sentence at a time, each with
     the span ids that support it. Turned into an `Answer` by `spans.to_answer`."""

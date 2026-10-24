@@ -49,8 +49,8 @@ from pydantic_ai.messages import ModelMessage, ModelResponse
 from ..citations import citation_problems
 from ..guardrails import checks
 from ..llm import pydantic_ai_model, translate_errors
-from ..schemas import Answer, EngineResult, SpanAnswer
-from ..spans import to_answer
+from ..schemas import Answer, EngineResult, MarkedAnswer, SpanAnswer
+from ..spans import answer_type, to_answer
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
@@ -84,7 +84,7 @@ class Deps:
     run: RunState
     max_query_chars: int
     # Span citations: excerpts are numbered by their place in run.retrieved, and the model's
-    # SpanAnswer is turned into an Answer by the output validator.
+    # SpanAnswer or MarkedAnswer is turned into an Answer by the output validator.
     spans: bool = False
     # The last schema-valid Answer seen by the output validator, kept so a run that
     # exhausts its retry budget still has something to fall back to (see answer()).
@@ -118,7 +118,7 @@ def _build_agent(
     guardrails: Guardrails,
     output_retries: int,
     output_type: Any = None,
-    spans: bool = False,
+    style: str = "quotes",
 ) -> Agent[Deps, Answer | str]:
     agent: Agent[Deps, Answer | str] = Agent(
         model,
@@ -128,7 +128,7 @@ def _build_agent(
         # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
         output_type=output_type or [ToolOutput(Answer), str],
-        instructions=system_prompt(guardrails, spans=spans) + SEARCH_FIRST,
+        instructions=system_prompt(guardrails, style) + SEARCH_FIRST,
         retries={"tools": _SEARCH_RETRIES, "output": output_retries},
         # Named so its spans (`invoke_agent search_agent`) are told apart from the structurer's.
         name="search_agent",
@@ -188,8 +188,8 @@ def _build_agent(
             if not _searched(deps.run):
                 raise retry(ctx, "Call search_docs to retrieve documentation before answering.")
             return output  # structured and checked in _structure()
-        if isinstance(output, SpanAnswer):
-            # With span citations the output is a SpanAnswer. Returned in place of the SpanAnswer, so the run's output is always an Answer.
+        if isinstance(output, SpanAnswer | MarkedAnswer):
+            # With span citations the output is a SpanAnswer or a MarkedAnswer. Returned in place of the SpanAnswer, so the run's output is always an Answer.
             output = to_answer(output, deps.run.retrieved)
         deps.last_valid = output
         if not _searched(deps.run):
@@ -214,18 +214,19 @@ class PydanticAIEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
-        self.spans = self.settings.citation_style == "spans"
+        self.style = self.settings.citation_style
+        self.spans = self.style != "quotes"
         self.agent = _build_agent(
             self.model,
             self.rt.guardrails,
             self.settings.output_retries,
             self.output_type(),
-            spans=self.spans,
+            style=self.style,
         )
-        self.structurer: Agent[None, Answer | SpanAnswer] = Agent(
+        self.structurer: Agent[None, Answer | SpanAnswer | MarkedAnswer] = Agent(
             self.model,
             output_type=self.structurer_output_type(),
-            instructions=system_prompt(self.rt.guardrails, spans=self.spans),
+            instructions=system_prompt(self.rt.guardrails, self.style),
             retries={"output": 1},
             name="structurer",
         )
@@ -237,9 +238,10 @@ class PydanticAIEngine(Engine):
         Keep `str` in the mix to leave the prose path (`_structure()`) reachable."""
         return [ToolOutput(self.answer_type()), str]
 
-    def answer_type(self) -> type[Answer] | type[SpanAnswer]:
-        """What the model writes: an `Answer`, or a `SpanAnswer` with span citations."""
-        return SpanAnswer if self.spans else Answer
+    def answer_type(self) -> type[Answer] | type[SpanAnswer] | type[MarkedAnswer]:
+        """What the model writes: an `Answer`, or with span citations a `SpanAnswer` or a
+        `MarkedAnswer` (see `citation_style`)."""
+        return answer_type(self.style)
 
     def structurer_output_type(self) -> Any:
         """The tool-free structuring agent's output type. No tools are in its requests, so
@@ -282,7 +284,7 @@ class PydanticAIEngine(Engine):
                 finally:
                     _record_usage(run, usage, messages)
             answer = out.output
-            if isinstance(answer, SpanAnswer):
+            if isinstance(answer, SpanAnswer | MarkedAnswer):
                 answer = to_answer(answer, run.retrieved)
             problems = citation_problems(answer, run.retrieved)
             if not problems:

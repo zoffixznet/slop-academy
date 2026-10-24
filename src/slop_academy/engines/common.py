@@ -36,6 +36,7 @@ verbatim from that excerpt as the quote.
 - If the excerpts do not contain enough to answer, set refused to true, explain briefly in answer, \
 and leave citations empty."""
 
+# The two span styles share the numbered excerpts; they differ in how the answer carries the ids.
 SPAN_RULES = """\
 - Every excerpt sentence (or block of code lines) starts with its span id in brackets, like [c2.s4].
 - Write the answer as a list of sentences. For each sentence, list the span ids that state what \
@@ -44,24 +45,26 @@ sentence; do not copy the excerpt text.
 - If the excerpts do not contain enough to answer, set refused to true, write one short sentence \
 explaining why, and cite no spans."""
 
+INLINE_RULES = """\
+- Every excerpt sentence (or block of code lines) starts with its span id in brackets, like [c2.s4].
+- End each sentence of your answer with the ids of the excerpt spans that state what it says, in \
+brackets, like "LCEL composes runnables with the pipe operator [c2.s4]." or "... [c1.s3, c2.s1]." \
+Copy the ids exactly; do not copy the excerpt text.
+- If the excerpts do not contain enough to answer, set refused to true and explain briefly in \
+answer, with no span ids."""
+
+CITATION_RULES = {"quotes": QUOTE_RULES, "spans": SPAN_RULES, "inline": INLINE_RULES}
+
 ANSWER_FORMAT_HINT = (
     'Respond with JSON matching this shape: {"answer": str, "citations": '
     '[{"chunk_id": str, "quote": str}], "refused": bool}'
 )
 
 
-SPAN_FORMAT_HINT = (
-    'Respond with JSON matching this shape: {"sentences": [{"text": str, "spans": [str]}], '
-    '"refused": bool}'
-)
-
-
-def system_prompt(guardrails: Guardrails, spans: bool = False) -> str:
-    """The answering rules. `spans` swaps the quote rules for span-id citation (the
-    `citation_style = "spans"` setting); the rest of the prompt is the same."""
-    return SYSTEM_PROMPT.format(
-        canary=guardrails.canary, citation_rules=SPAN_RULES if spans else QUOTE_RULES
-    )
+def system_prompt(guardrails: Guardrails, style: str = "quotes") -> str:
+    """The answering rules for a `citation_style`: copied quotes, or span ids given per sentence
+    ("spans") or inline after each sentence ("inline"); the rest of the prompt is the same."""
+    return SYSTEM_PROMPT.format(canary=guardrails.canary, citation_rules=CITATION_RULES[style])
 
 
 def format_context(
