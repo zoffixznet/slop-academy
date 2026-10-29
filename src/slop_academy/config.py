@@ -121,12 +121,21 @@ class Settings(BaseSettings):
     # in vram_budget_mb fully on the GPU.
     chat_model: str = "ollama:slop-qwen3-4b-instruct"
     judge_model: str = ""  # empty means "same as chat_model"
+    # The model that grades screener answers; empty means "same as chat_model" (which also
+    # writes the questions). A fine-tuned grader behind its own derived tag goes here.
+    grader_model: str = ""
     embed_model: str = "slop-nomic-embed-text"
     # Which entry of DENSE_PROVIDERS (store/embeddings.py) serves embed_model. Anything other
     # than "ollama" leaves the embedder out of the Ollama model and VRAM checks.
     embed_provider: str = "ollama"
     guard_model: str = "slop-llama-guard3"
     guard_classifier: bool = False
+    # Which entry of GUARD_PROVIDERS (guardrails/policy.py) serves the classifier when
+    # guard_classifier is on: "ollama" asks guard_model through /api/chat and reads a Llama
+    # Guard style "safe"/"unsafe" first line; "http" posts the text to guard_url and reads a
+    # JSON label, for a classifier served from its own process.
+    guard_provider: str = "ollama"
+    guard_url: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -186,7 +195,7 @@ class Settings(BaseSettings):
     # the topic guard do the rest. Re-check with `slop search` when switching embedders.
     min_dense_score: float = 0.5
 
-    @field_validator("chat_model", "judge_model")
+    @field_validator("chat_model", "judge_model", "grader_model")
     @classmethod
     def _check_spec(cls, v: str) -> str:
         if v:
@@ -246,6 +255,10 @@ class Settings(BaseSettings):
     @property
     def judge(self) -> ModelSpec:
         return ModelSpec(self.judge_model or self.chat_model)
+
+    @property
+    def grader(self) -> ModelSpec:
+        return ModelSpec(self.grader_model or self.chat_model)
 
     def ollama_tag(self, model: str) -> str:
         """The tag to send to Ollama for a configured model name, honouring ollama_device."""

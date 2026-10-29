@@ -130,7 +130,10 @@ def configured_models(settings: Settings) -> list[tuple[str, str]]:
         models.append((settings.ollama_tag(settings.chat.name), "chat"))
     if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
         models.append((settings.ollama_tag(settings.judge.name), "judge"))
-    if settings.guard_classifier:
+    grader = settings.grader
+    if grader.provider == "ollama" and grader.name not in (settings.chat.name, settings.judge.name):
+        models.append((settings.ollama_tag(grader.name), "grader"))
+    if settings.guard_classifier and settings.guard_provider == "ollama":
         models.append((settings.ollama_tag(settings.guard_model), "guard"))
     return models
 

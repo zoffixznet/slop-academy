@@ -114,17 +114,30 @@ def topic_seed(session_id: str, questions_asked: int) -> str:
 @dataclass(frozen=True)
 class ScreenerContext:
     """Run-scoped dependencies, passed with `invoke(..., context=...)` on every run (resumes
-    included) and never checkpointed: the runtime (settings, guardrails, retriever) and the
-    chat model that writes and grades questions."""
+    included) and never checkpointed: the runtime (settings, guardrails, retriever), the chat
+    model that writes questions, and the model that grades answers (`grader`, the chat model
+    unless SLOP_GRADER_MODEL names another)."""
 
     rt: Runtime
     chat: Any
+    grader: Any = None
+
+    @property
+    def grading(self) -> Any:
+        return self.grader if self.grader is not None else self.chat
 
 
-def screener_context(rt: Runtime, model: Any = None) -> ScreenerContext:
-    """The run context for `rt`. `model` lets tests inject a fake chat model; by default it is
-    built from settings."""
-    return ScreenerContext(rt=rt, chat=model or langchain_chat_model(rt.settings.chat, rt.settings))
+def screener_context(rt: Runtime, model: Any = None, grader: Any = None) -> ScreenerContext:
+    """The run context for `rt`. `model` and `grader` let tests inject fake chat models; by
+    default both are built from settings, and the grader is the chat model itself unless
+    `settings.grader` names a different one."""
+    settings = rt.settings
+    chat = model or langchain_chat_model(settings.chat, settings)
+    if grader is None:
+        spec = getattr(settings, "grader", settings.chat)
+        if spec != settings.chat:
+            grader = langchain_chat_model(spec, settings)
+    return ScreenerContext(rt=rt, chat=chat, grader=grader)
 
 
 # -- prompts ------------------------------------------------------------------------------------
@@ -170,6 +183,23 @@ def _grade_system_prompt(
         "that question in follow_up and nowhere else; otherwise leave follow_up null.\n\n"
         f"{context}"
     )
+
+
+def grade_messages(
+    question: Question,
+    retrieved: list[RetrievedChunk],
+    answer: str,
+    *,
+    topic: str,
+    style: str,
+    difficulty: str | None = None,
+) -> list[BaseMessage]:
+    """The two messages the grader is sent for one answer, before any retry: the grading
+    instructions with the rubric and the numbered documents, then the candidate's answer.
+    `answer` goes in as given; `grade_answer()` passes it through PII redaction first. This
+    is the prompt a fine-tuned grader has to see in training to behave the same when served."""
+    system = _grade_system_prompt(topic, style, question, _format_context(retrieved), difficulty)
+    return [SystemMessage(system), HumanMessage(f"Candidate's answer:\n\n{answer}")]
 
 
 def _retry_feedback(problems: list[str]) -> str:
@@ -336,12 +366,12 @@ def grade_answer(
     # The candidate's typed answer goes through PII redaction before it ever reaches a
     # grading prompt, the same as any other untrusted input.
     redacted, pii_verdict = check_pii(answer, "input")
-    system = _grade_system_prompt(topic, style, question, _format_context(retrieved), difficulty)
-    human = f"Candidate's answer:\n\n{redacted}"
     grade_obj, calls = _structured_call(
         chat,
         Grade,
-        [SystemMessage(system), HumanMessage(human)],
+        grade_messages(
+            question, retrieved, redacted, topic=topic, style=style, difficulty=difficulty
+        ),
         lambda g: [
             *_invalid_grade_citations(g, retrieved),
             *_invalid_rubric_numbers(g, len(question.rubric)),
@@ -661,7 +691,7 @@ def _build_graph_def() -> StateGraph:
         return {"raw_answer": answer_text}
 
     def grade(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
-        settings, chat = runtime.context.rt.settings, runtime.context.chat
+        settings, chat = runtime.context.rt.settings, runtime.context.grading
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
         with translate_errors(settings):
             graded = grade_answer(

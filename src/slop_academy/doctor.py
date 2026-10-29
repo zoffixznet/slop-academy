@@ -54,7 +54,16 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
             wanted.append((tag(settings.chat.name), "chat", True))
         if settings.judge.provider == "ollama" and settings.judge.name != settings.chat.name:
             wanted.append((tag(settings.judge.name), "judge", True))
-        wanted.append((tag(settings.guard_model), "guard classifier", settings.guard_classifier))
+        grader = settings.grader
+        if grader.provider == "ollama" and grader.name not in (
+            settings.chat.name,
+            settings.judge.name,
+        ):
+            wanted.append((tag(grader.name), "grader", True))
+        if settings.guard_provider == "ollama":
+            wanted.append(
+                (tag(settings.guard_model), "guard classifier", settings.guard_classifier)
+            )
         fix = "`make models-cpu`" if settings.ollama_device == "cpu" else "`make models`"
         for model, role, required in wanted:
             if model in pulled:

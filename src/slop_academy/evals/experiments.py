@@ -28,6 +28,7 @@ SETTING_KEYS = (
     "embed_model",
     "guard_model",
     "guard_classifier",
+    "guard_provider",
     "temperature",
     "num_ctx",
     "output_retries",

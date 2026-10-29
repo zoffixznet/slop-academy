@@ -9,7 +9,9 @@ usage, the trace id, and the settings that shaped it.
 
 Nothing reads this log yet. It is the hook lab 45 builds the feedback loop on: thumbs up or
 down stored against an answer id, a review of the disagreements, and new eval cases that point
-back here through their provenance.
+back here through their provenance. Lab 48 turns rated answers into preference pairs:
+`chain_messages()` rebuilds the prompt a logged `chain` answer was generated from, and
+`logged_completion()` the structured reply, both in the chat format training libraries take.
 """
 
 from __future__ import annotations
@@ -21,8 +23,9 @@ from pathlib import Path
 from typing import Any
 
 from .config import Settings
+from .errors import StoreMismatch
 from .logs import get_logger, log_event
-from .schemas import EngineResult
+from .schemas import Answer, Citation, EngineResult, RetrievedChunk
 
 log = get_logger("answers")
 
@@ -105,3 +108,53 @@ def read_answers(settings: Settings) -> list[dict[str, Any]]:
 
 def find_answer(settings: Settings, answer_id: str) -> dict[str, Any] | None:
     return next((a for a in read_answers(settings) if a["id"] == answer_id), None)
+
+
+def chain_messages(entry: dict[str, Any], store: Any, canary: str = "") -> list[dict[str, str]]:
+    """The system and user messages the `chain` engine sent for a logged answer, as
+    `[{"role": "system", ...}, {"role": "user", ...}]`, with the retrieved chunks read back
+    from `store` (a `VectorStore`) in their logged rank order. Feedback messages from a
+    retry are not part of it.
+
+    The question is the logged one, which is the PII-redacted text the engine saw. The
+    system prompt carries a per-process canary in the live app; pass the one you want in
+    training data (an empty one by default). Raises `StoreMismatch` naming the missing ids
+    when the index no longer holds a chunk the answer was given: the corpus was re-ingested
+    since, and the prompt cannot be rebuilt faithfully."""
+    from .engines.common import SYSTEM_PROMPT, format_context
+
+    ranked = sorted(entry.get("retrieved") or [], key=lambda r: r["rank"])
+    ids = [r["chunk_id"] for r in ranked]
+    found = {c.id: c for c in store.get_chunks(ids)}
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise StoreMismatch(
+            f"answer {entry.get('id')}: {len(missing)} retrieved chunk(s) are no longer in the "
+            f"index ({', '.join(missing[:3])})",
+            hint="the corpus was re-ingested after this answer; skip it or rebuild from its run",
+        )
+    retrieved = [
+        RetrievedChunk(chunk=found[r["chunk_id"]], score=0.0, rank=r["rank"]) for r in ranked
+    ]
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT.format(canary=canary)},
+        {
+            "role": "user",
+            "content": f"{format_context(retrieved)}\n\nQuestion: {entry['question']}",
+        },
+    ]
+
+
+def logged_completion(entry: dict[str, Any]) -> str | None:
+    """The logged answer as the JSON object the engine asks the model for (`Answer`), for the
+    assistant turn of a training example. None for a result with no model answer behind it
+    (blocked by the input guard, or failed). The logged text is what the user saw: after the
+    output guard, so redacted and with any unverifiable quote dropped."""
+    if entry.get("status") not in ("answered", "refused") or entry.get("answer") is None:
+        return None
+    answer = Answer(
+        answer=entry["answer"],
+        citations=[Citation.model_validate(c) for c in entry.get("citations") or []],
+        refused=entry["status"] == "refused",
+    )
+    return answer.model_dump_json()

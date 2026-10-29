@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .. import tracing
+from ..errors import ConfigError
 from ..logs import get_logger, log_event
 from ..schemas import Answer, GuardVerdict, RetrievedChunk
 from . import checks
@@ -89,6 +91,86 @@ class SafetyClassifier:
         return GuardVerdict(check="safety_classifier", stage="input", status="pass")
 
 
+class HttpClassifier:
+    """A safety classifier served from its own process: POST `{"text": ...}` to `url`, read
+    `{"label": "safe" | "unsafe", "score": float, "reason": str}` back (`score` and `reason`
+    optional). For a model that needs libraries the app does not install, such as a
+    fine-tuned encoder. Fails open like `SafetyClassifier`: an unreachable server or a reply
+    without a known label is a `warn`, never a crash."""
+
+    def __init__(self, url: str, timeout: float = 30.0) -> None:
+        self.url, self.timeout = url, timeout
+
+    def __call__(self, text: str) -> GuardVerdict:
+        import httpx
+
+        try:
+            resp = httpx.post(self.url, json={"text": text}, timeout=self.timeout)
+            resp.raise_for_status()
+            body = resp.json()
+            label = str(body["label"]).strip().lower()
+            if label not in ("safe", "unsafe"):
+                raise ValueError(f"unknown label {label!r}")
+        except Exception as exc:
+            log_event(log, "guard.classifier_unavailable", error=str(exc)[:200])
+            return GuardVerdict(
+                check="safety_classifier",
+                stage="input",
+                status="warn",
+                reason="classifier unavailable",
+            )
+        if label == "unsafe":
+            score = body.get("score")
+            reason = str(body.get("reason") or "unsafe")
+            if isinstance(score, int | float):
+                reason = f"{reason} ({score:.2f})"
+            return GuardVerdict(
+                check="safety_classifier", stage="input", status="block", reason=reason
+            )
+        return GuardVerdict(check="safety_classifier", stage="input", status="pass")
+
+
+Classifier = Callable[[str], GuardVerdict]
+
+
+def _ollama_classifier(settings: Settings) -> Classifier:
+    return SafetyClassifier(
+        settings.ollama_base_url,
+        settings.ollama_tag(settings.guard_model),
+        timeout=settings.llm_timeout_s,
+    )
+
+
+def _http_classifier(settings: Settings) -> Classifier:
+    if not settings.guard_url:
+        raise ConfigError(
+            "the http guard provider needs a URL",
+            hint="set SLOP_GUARD_URL to the classifier's endpoint, e.g. http://127.0.0.1:8431/classify",
+        )
+    return HttpClassifier(settings.guard_url, timeout=settings.llm_timeout_s)
+
+
+# SLOP_GUARD_PROVIDER picks the factory. Register another one here for a classifier served
+# some other way; whatever it returns takes the text and returns a `safety_classifier` verdict.
+GUARD_PROVIDERS: dict[str, Callable[[Settings], Classifier]] = {
+    "ollama": _ollama_classifier,
+    "http": _http_classifier,
+}
+
+
+def guard_classifier(settings: Settings) -> Classifier | None:
+    """The input classifier the settings ask for, or None when SLOP_GUARD_CLASSIFIER is off."""
+    if not settings.guard_classifier:
+        return None
+    factory = GUARD_PROVIDERS.get(settings.guard_provider)
+    if factory is None:
+        raise ConfigError(
+            f"unknown guard provider {settings.guard_provider!r}",
+            hint=f"SLOP_GUARD_PROVIDER is one of: {', '.join(sorted(GUARD_PROVIDERS))}",
+        )
+    return factory(settings)
+
+
 def _verdict_tags(verdicts: list[GuardVerdict]) -> list[str]:
     return [f"{v.check}:{v.status}" for v in verdicts]
 
@@ -98,7 +180,7 @@ class Guardrails:
         self,
         max_chars: int = 2000,
         min_dense: float = 0.3,
-        classifier: SafetyClassifier | None = None,
+        classifier: Classifier | None = None,
         canary: str | None = None,
     ) -> None:
         self.max_chars = max_chars
@@ -108,15 +190,7 @@ class Guardrails:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Guardrails:
-        classifier = (
-            SafetyClassifier(
-                settings.ollama_base_url,
-                settings.ollama_tag(settings.guard_model),
-                timeout=settings.llm_timeout_s,
-            )
-            if settings.guard_classifier
-            else None
-        )
+        classifier = guard_classifier(settings)
         return cls(
             max_chars=settings.max_question_chars,
             min_dense=settings.min_dense_score,
