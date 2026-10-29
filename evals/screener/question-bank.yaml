@@ -7473,7 +7473,7 @@ questions:
     against it. Measure turn by turn on the `conversations` dataset, with the single-shot
     engine as the floor and the same engine given the hand-written standalone questions as the
     ceiling.
-- id: rag-design-07
+- id: rag-design-08
   topic: rag
   style: design
   difficulty: advanced
@@ -7618,7 +7618,7 @@ questions:
     failed query's error back once. Measure on a question set with reference queries by
     comparing result rows, plus questions that must be refused, and test the guard directly
     with hand-written hostile SQL.
-- id: guardrails-design-05
+- id: guardrails-design-08
   topic: guardrails
   style: design
   difficulty: advanced
