@@ -59,6 +59,10 @@ stages:
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [qdrant-client.md, ollama.md]
         note: Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
+      - lab: 49
+        guide: [rag-and-vector-databases.md, evals.md, guardrails-and-safety.md]
+        reading: [qdrant-client.md]
+        note: Needs pdfplumber and the Tesseract binary, installed as an optional extra.
 
   - title: Structured output and tools
     why: >-
@@ -154,6 +158,9 @@ stages:
       - lab: 45
         guide: [evals.md, serving-layer.md, guardrails-and-safety.md, judge-statistics.md]
         reading: [fastapi.md]
+      - lab: 51
+        guide: [evals.md, guardrails-and-safety.md]
+        reading: [ollama.md, langchain.md, pydantic-ai.md, litellm.md]
 
   - title: Observe and serve
     why: >-
@@ -176,6 +183,10 @@ stages:
       - lab: 40
         guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
+      - lab: 50
+        guide: [vram-budget.md, streaming.md, serving-layer.md, cost-and-routing.md]
+        reading: [ollama.md, pydantic-ai.md]
+        note: Needs vLLM or llama.cpp's llama-server; one server on the GPU at a time.
 
   - title: Cost, models and upgrades
     why: >-

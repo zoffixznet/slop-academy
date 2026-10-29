@@ -140,6 +140,7 @@ Labs, in order:
 - [ ] [Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](labs/28-graphrag-lite.md)
 - [ ] [Lab 39: embedding models compared, one index per model](labs/39-embedding-model-comparison.md)
 - [ ] [Lab 43: fine-tune the embedding model on this corpus](labs/43-fine-tune-the-embedder.md)
+- [ ] [Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates](labs/49-documents-beyond-markdown.md)
 
 Exercises:
 
@@ -327,6 +328,7 @@ Labs, in order:
 - [ ] [Lab 37: simulated users: regression-test the screener with a model playing the candidate](labs/37-simulated-users.md)
 - [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md)
 - [ ] [Lab 45: the data flywheel, from thumbs down to eval case](labs/45-data-flywheel.md)
+- [ ] [Lab 51: record and replay: cassettes for model calls](labs/51-record-and-replay.md)
 
 Exercises:
 
@@ -377,6 +379,7 @@ Labs, in order:
 - [ ] [Lab 09: token streaming, a token budget and an OpenAI-compatible endpoint](labs/09-fastapi-streaming.md)
 - [ ] [Lab 18: production concerns: async, rate limits, retries, timeouts and cost](labs/18-production-concerns.md)
 - [ ] [Lab 40: incremental and git-aware indexing](labs/40-incremental-git-aware-indexing.md)
+- [ ] [Lab 50: inference serving: vLLM or llama.cpp against Ollama under load](labs/50-inference-serving.md)
 
 Exercises:
 

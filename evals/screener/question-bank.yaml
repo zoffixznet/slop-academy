@@ -7654,6 +7654,80 @@ questions:
     PII cases should pass. Report blocked attacks and blocked benign questions per guard and
     per set with bootstrap intervals, which check fired versus the chat model refusing on its
     own, and the latency each guard adds.
+- id: rag-design-07
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A team wants its RAG assistant to answer from a document dump: PDF reports with tables, an
+    exported website, scanned memos, and several copies of the same pages. Their pipeline only
+    handles markdown. How would you ingest this, and how would you know each step helped?
+  sources:
+  - source: repo
+    path: docs/labs/49-documents-beyond-markdown.md
+    heading: "Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates > Background"
+  - source: repo
+    path: docs/labs/49-documents-beyond-markdown.md
+    heading: "Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates > Hints"
+  rubric:
+  - point: "Layout-aware PDF parsing: reading order by position, not content-stream order"
+    source: 1
+  - point: "Tables kept as tables, with spanned cells copied down and the header with the rows"
+    source: 2
+  - point: "OCR only for pages with no text layer, expecting recognition errors"
+    source: 1
+  - point: "Deduplicate exact and near duplicates and keep a canonical copy by a stated rule"
+    source: 1
+  - point: "Measure each step separately on a question set, retrieval first"
+    source: 2
+  model_answer: >-
+    Convert every format to markdown before chunking, so the chunker can split by heading. For
+    PDFs use a layout-aware parser that groups text by position, because the content stream's
+    order interleaves columns; drop running headers and footers; recover headings from font
+    size; turn ruled tables into markdown tables with the header above the rows. For HTML strip
+    navigation and banners and expand rowspan and colspan cells. OCR pages that have no text
+    layer, at a decent resolution, and expect errors in codes and numbers. Deduplicate on
+    normalised text, with shingles and a similarity threshold for near duplicates, keeping the
+    canonical copy (rel=canonical, the original over an export). Write a question set whose
+    answers sit in tables, columns, scans and duplicated pages, and run it retrieval-only after
+    each step as its own named experiment so each step's effect is visible.
+- id: vram-design-05
+  topic: vram
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You serve a 4B model through Ollama for one user and are asked whether vLLM or llama.cpp's
+    server would do better for a team of twenty on the same card, inside a fixed memory budget.
+    How would you find out?
+  sources:
+  - source: repo
+    path: docs/labs/50-inference-serving.md
+    heading: "Lab 50: inference serving: vLLM or llama.cpp against Ollama under load > Background"
+  - source: repo
+    path: docs/labs/50-inference-serving.md
+    heading: "Lab 50: inference serving: vLLM or llama.cpp against Ollama under load > Hints"
+  rubric:
+  - point: "Continuous batching and paged KV cache are what change under concurrent load"
+    source: 1
+  - point: "Measure TTFT, time per output token, p95 latency and aggregate throughput by concurrency"
+    source: 1
+  - point: "Same prompts and output length on every server, warm-up discarded"
+    source: 1
+  - point: "One server on the GPU at a time; size vLLM's memory fraction from the budget"
+    source: 2
+  - point: "Check quality too: a faster quantization that loses answers is not faster"
+    source: 2
+  model_answer: >-
+    Write a streaming load generator against the OpenAI-compatible endpoint all three servers
+    expose and run the same real prompts with a fixed output length at 1, 2, 4, 8 and 16
+    concurrent clients, discarding warm-up. Record time to first token, time per output token,
+    end-to-end p50 and p95 and aggregate output tokens per second, and find where each server
+    saturates. Ollama serves a few parallel slots and queues the rest; vLLM batches
+    continuously and pages the KV cache, and llama-server batches continuously over its slots,
+    so the difference shows at high concurrency, not at one user. Run one server at a time,
+    set vLLM's gpu-memory-utilization from the budget rather than the default, and confirm
+    with nvidia-smi. Try prefix caching with the real prompt shape and another quantization,
+    and run an eval through each server so speed is not bought with quality.
 - id: evals-design-05
   topic: evals
   style: design
@@ -7689,3 +7763,38 @@ questions:
     question, drop pairs with small margins, and check whether chosen answers are simply
     longer. Then serve base and tuned through the same export and compare with paired diffs:
     held-out feedback cases, golden for regressions, and red-team for refusals lost.
+- id: evals-design-06
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your unit tests replace the model with a fake, and a framework upgrade broke the way
+    responses were parsed without any test failing. How would you test the real client code
+    in CI without a model, and how would you notice when the model itself changes?
+  sources:
+  - source: repo
+    path: docs/labs/51-record-and-replay.md
+    heading: "Lab 51: record and replay: cassettes for model calls > Background"
+  - source: repo
+    path: docs/labs/51-record-and-replay.md
+    heading: "Lab 51: record and replay: cassettes for model calls > Hints"
+  rubric:
+  - point: "Record real HTTP exchanges once and replay them, so clients and parsing run for real"
+    source: 1
+  - point: "Matching rules: canonicalised bodies, and a decision on which fields identify a request"
+    source: 2
+  - point: "Redact recorded content, and apply the same redaction before matching"
+    source: 1
+  - point: "Code drift fails replay in CI; model drift needs a scheduled live re-record"
+    source: 1
+  model_answer: >-
+    Record the real HTTP traffic between the clients and the model server once, in cassettes
+    committed with the tests, and replay them in CI with the network blocked, so the framework
+    clients build real requests and parse real responses, streaming included. Match requests
+    on a canonical form of the body (parsed, sorted keys) and decide which fields are part of
+    the identity: messages and model yes, volatile headers no. Strip credentials and redact
+    PII before writing, and redact the live request the same way before matching. Replay in
+    strict mode, so a changed request is a test failure that says what changed: that is code
+    drift, fixed by re-recording on purpose. Model drift, the same request answered
+    differently, is invisible to replay, so a scheduled job re-records live and compares the
+    answers on status, citations and key points, ideally as a paired eval diff.

@@ -152,7 +152,7 @@ def test_golden_hard_is_scoped_and_every_expected_source_is_inside_the_scope():
 
 def test_every_other_committed_dataset_searches_the_whole_corpus():
     for path in sorted(DATASETS_DIR.glob("*.yaml")):
-        if path.stem == "golden-hard":
-            continue
+        if path.stem in ("golden-hard", "documents"):
+            continue  # documents: lab 49's sample set, a corpus of its own
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert "retrieval" not in raw, f"{path.name} sets a retrieval scope"
