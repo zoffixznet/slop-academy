@@ -162,3 +162,7 @@ the base model and measure what it costs in throughput.
 3. Prefix caching cut TTFT on the real prompts and did nothing on the scrambled ones. What
    does that tell you about how this app's prompts are built, and how would you order a
    prompt's parts to get more out of it?
+
+---
+
+Solution notes: [solutions/50-inference-serving.md](solutions/50-inference-serving.md). Open them only after attempting the lab.
