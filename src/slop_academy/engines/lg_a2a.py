@@ -64,15 +64,25 @@ class State(TypedDict, total=False):
     result: EngineResult
 
 
-async def ask(url: str, question: str, *, timeout_s: float, transport: Any = None) -> Reply:
-    """Send one question to the A2A agent at `url` and read the stream to the end."""
+async def ask(
+    url: str,
+    question: str,
+    *,
+    timeout_s: float,
+    transport: Any = None,
+    token: str | None = None,
+) -> Reply:
+    """Send one question to the A2A agent at `url` and read the stream to the end.
+
+    `token` goes out as `Authorization: Bearer` on every request, the card fetch included."""
     events: list[str] = []
     state = "TASK_STATE_UNSPECIFIED"
     status_texts: list[str] = []
     parts: list[dict] = []
     started = time.perf_counter()
     timeout = httpx.Timeout(timeout_s, connect=10.0)
-    async with httpx.AsyncClient(transport=transport, timeout=timeout) as http:
+    headers = {"Authorization": f"Bearer {token}"} if token else None
+    async with httpx.AsyncClient(transport=transport, timeout=timeout, headers=headers) as http:
         client = await create_client(url, ClientConfig(httpx_client=http))
         request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
         async for event in client.send_message(request):
@@ -205,6 +215,7 @@ class LGA2AEngine(Engine):
             state["question"],
             timeout_s=self.settings.a2a_timeout_s,
             transport=self.transport,
+            token=self.settings.a2a_token,
         )
         return {"reply": reply}
 

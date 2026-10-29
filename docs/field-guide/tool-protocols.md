@@ -127,9 +127,11 @@ them by case.
 (`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent`) takes an agent card (an object, a
 URL or a file) and behaves like a local sub-agent, and `google/adk/a2a/` holds the executor
 that exposes an ADK agent as an A2A server; the ADK corpus's A2A introduction
-(`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. Nothing in this
-repository speaks A2A today; [A2A: delegating to a remote agent](#a2a-delegating-to-a-remote-agent)
-below covers the protocol and what exposing the study workflow would change.
+(`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. In this
+repository `slop a2a` (`src/slop_academy/a2a_server.py:build_app`) serves the study Workflow
+over A2A and the `lg-a2a` engine (`src/slop_academy/engines/lg_a2a.py:LGA2AEngine`) calls it
+from LangGraph; [A2A: delegating to a remote agent](#a2a-delegating-to-a-remote-agent) below
+covers the protocol and what exposing the study workflow changes.
 
 ## A2A: delegating to a remote agent
 
@@ -153,8 +155,16 @@ a `Runner` with in-memory session, artifact, memory and credential services. Its
 The other route is `adk api_server --a2a` over a folder whose agents each carry a hand-written
 `agent.json`; the ADK corpus's `data/corpus/adk/docs/a2a/quickstart-exposing.md` shows both.
 All of it is marked experimental (`google/adk/a2a/experimental.py:a2a_experimental`) and
-imports the A2A SDK, which comes with ADK's `a2a` extra. This project does not install that
-extra, so `google.adk.a2a` does not import until you add it.
+imports the A2A SDK, which comes with ADK's `a2a` extra. This project installs the SDK as an
+optional extra of its own, `a2a` (`a2a-sdk[http-server]`), never as a main dependency:
+`uv sync --extra a2a` adds it, and a plain `uv sync` removes it again, after which
+`google.adk.a2a` no longer imports. `slop a2a` serves the Workflow on `127.0.0.1:8430`. It
+answers only Host headers it knows (`localhost`, `127.0.0.1`, the bound host,
+`SLOP_A2A_ALLOWED_HOSTS`) and refuses a request whose Origin header is not in
+`SLOP_A2A_ALLOWED_ORIGINS`, which is what a page on another site would send. A bind to any
+address but loopback refuses to start without a bearer token (`SLOP_A2A_TOKEN` or `--token`)
+and warns that the agent is reachable from the network; with a token, every route but the
+agent card needs `Authorization: Bearer`.
 
 **Consuming one.** `RemoteA2aAgent` takes a card object, a URL or a file, resolves it on first
 use and then behaves like a local sub-agent. Two checks are worth knowing before you rely on

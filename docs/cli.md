@@ -1157,6 +1157,14 @@ Serves the `adk` engine's guarded Workflow as an Agent2Agent (A2A) agent on
 engine is its client: point `SLOP_A2A_URL` at the server. It answers one question at a time.
 Needs the `a2a` extra (`uv sync --extra a2a`).
 
+It answers only requests addressed to `localhost`, `127.0.0.1`, the bound host or a name in
+`SLOP_A2A_ALLOWED_HOSTS`, and refuses any request that carries an `Origin` header not listed
+in `SLOP_A2A_ALLOWED_ORIGINS` (a script on a web page). With a token (`SLOP_A2A_TOKEN` or
+`--token`), every route but the agent card needs `Authorization: Bearer <token>`, and the card
+says so. Binding any address but loopback (`--host 0.0.0.0`, a LAN address) needs a token and
+prints a warning that the agent is reachable from the network. `lg-a2a` sends
+`SLOP_A2A_TOKEN` when it is set.
+
 ```sh
 slop a2a --port 8431 --text-only
 ```
@@ -1164,9 +1172,10 @@ slop a2a --port 8431 --text-only
 `--text-only` sends the answer text alone; by default the final message also carries the run's
 whole result (citations, retrieved chunks, guard verdicts, usage) as a JSON data part.
 
-- **Exit codes:** 0 when stopped with Ctrl-C; 1 when the index has not been built or the extra
-  is missing.
-- **Reads:** the model, retrieval and guardrail settings, like `slop ask -e adk`.
+- **Exit codes:** 0 when stopped with Ctrl-C; 1 when the index has not been built, the extra
+  is missing, or a non-loopback host has no token.
+- **Reads:** the model, retrieval and guardrail settings, like `slop ask -e adk`, and
+  `SLOP_A2A_HOST`, `SLOP_A2A_ALLOWED_HOSTS`, `SLOP_A2A_ALLOWED_ORIGINS`, `SLOP_A2A_TOKEN`.
 - **See also:** [tool protocols](field-guide/tool-protocols.md),
   [lab 55](labs/55-a2a-agent.md).
 
@@ -1179,9 +1188,10 @@ Serve the adk engine's guarded Workflow as an A2A agent (needs the a2a extra).
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--host` | text | `127.0.0.1` | Interface to bind. |
+| `--host` | text |  | Interface to bind (default: 127.0.0.1). |
 | `--port`, `-p` | integer | `8430` | Port. |
 | `--text-only` | flag |  | Send the answer text alone, without the result as a data part. |
+| `--token` | text |  | Bearer token callers must send (default: SLOP_A2A_TOKEN). Required for any host but loopback. |
 
 Examples from `slop a2a --help`:
 
@@ -1189,5 +1199,6 @@ Examples from `slop a2a --help`:
 slop a2a
 slop a2a --port 8431 --text-only
 SLOP_A2A_URL=http://127.0.0.1:8430 slop ask -e lg-a2a "what does interrupt() do?"
+SLOP_A2A_TOKEN=<secret> SLOP_A2A_ALLOWED_HOSTS=study.lan slop a2a --host 0.0.0.0
 ```
 <!-- /cli-reference -->

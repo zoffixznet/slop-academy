@@ -1524,10 +1524,13 @@ def serve(
         "slop a2a",
         "slop a2a --port 8431 --text-only",
         'SLOP_A2A_URL=http://127.0.0.1:8430 slop ask -e lg-a2a "what does interrupt() do?"',
+        "SLOP_A2A_TOKEN=<secret> SLOP_A2A_ALLOWED_HOSTS=study.lan slop a2a --host 0.0.0.0",
     )
 )
 def a2a(
-    host: Annotated[str, typer.Option("--host", help="Interface to bind.")] = "127.0.0.1",
+    host: Annotated[
+        str | None, typer.Option("--host", help="Interface to bind (default: 127.0.0.1).")
+    ] = None,
     port: Annotated[int, typer.Option("--port", "-p", help="Port.")] = 8430,
     text_only: Annotated[
         bool,
@@ -1535,10 +1538,18 @@ def a2a(
             "--text-only", help="Send the answer text alone, without the result as a data part."
         ),
     ] = False,
+    token: Annotated[
+        str | None,
+        typer.Option(
+            "--token",
+            help="Bearer token callers must send (default: SLOP_A2A_TOKEN). Required for any "
+            "host but loopback.",
+        ),
+    ] = None,
 ) -> None:
     """Serve the adk engine's guarded Workflow as an A2A agent (needs the a2a extra)."""
     try:
-        from .a2a_server import build_app
+        from .a2a_server import build_app, is_loopback
     except ModuleNotFoundError as exc:
         from .errors import ConfigError
 
@@ -1547,13 +1558,22 @@ def a2a(
 
     from .runtime import build_runtime
 
-    with build_runtime(settings()) as rt:
+    s = settings()
+    host = host or s.a2a_host
+    with build_runtime(s) as rt:
         rt.store.require()
-        app_ = build_app(rt, host=host, port=port, send_result=not text_only)
+        app_ = build_app(rt, host=host, port=port, send_result=not text_only, token=token)
         err.print(
             f"A2A agent at http://{host}:{port}/ (card: /.well-known/agent-card.json); "
             "Ctrl-C stops it"
         )
+        if not is_loopback(host):
+            err.print(
+                "[yellow]warning:[/] reachable from the network; requests need the bearer "
+                "token and are answered only for localhost, 127.0.0.1, the bound host and "
+                "SLOP_A2A_ALLOWED_HOSTS",
+                highlight=False,
+            )
         uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 

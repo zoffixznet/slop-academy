@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 
 import httpx
 import pytest
@@ -16,7 +17,7 @@ import pytest
 pytest.importorskip("a2a", reason="the a2a extra is not installed")
 
 from fakes import answer_json
-from slop_academy.a2a_server import build_app
+from slop_academy.a2a_server import build_app, is_loopback
 from slop_academy.engines.base import build_engine, engine_class
 from slop_academy.engines.lg_a2a import ask, build_result
 from slop_academy.errors import ConfigError
@@ -166,6 +167,146 @@ def test_without_the_lock_two_questions_share_one_run(runtime):
     # answer is then validated against the second question's chunks, and so on.
     outcomes, other = two_at_once(runtime, serialize=False)
     assert outcomes != [(Q, "answered"), (other, "answered")]
+
+
+# --- who may talk to the server ---------------------------------------------------------------
+
+CARD = "/.well-known/agent-card.json"
+TOKEN = "s3cret-token"
+
+
+def get(transport, path, base=URL, **headers):
+    async def go():
+        async with httpx.AsyncClient(transport=transport, base_url=base) as http:
+            return await http.get(path, headers=headers)
+
+    return asyncio.run(go())
+
+
+def test_the_server_answers_only_its_own_host_names(runtime):
+    _, transport = serve(runtime)
+    assert get(transport, CARD).status_code == 200
+    assert get(transport, CARD, base="http://localhost:8430").status_code == 200
+    # DNS rebinding: another site's name pointed at 127.0.0.1 still arrives as its Host.
+    assert get(transport, CARD, base="http://attacker.example:8430").status_code == 400
+
+    _, transport = serve(runtime, extra_hosts=["study.lan"])
+    assert get(transport, CARD, base="http://study.lan:8430").status_code == 200
+
+
+def test_a_request_from_a_web_page_is_refused_unless_its_origin_is_listed(runtime):
+    _, transport = serve(runtime)
+    assert get(transport, CARD, Origin="https://attacker.example").status_code == 403
+    assert get(transport, CARD, Origin="null").status_code == 403
+    # Even an origin naming the agent itself: the agent serves no pages.
+    assert get(transport, CARD, Origin=URL).status_code == 403
+
+    _, transport = serve(runtime, origins=["https://dash.example/"])
+    assert get(transport, CARD, Origin="https://dash.example").status_code == 200
+    assert get(transport, CARD, Origin="https://dash.example.evil").status_code == 403
+
+
+def test_a_browser_cannot_send_a_question_cross_site(runtime):
+    _, transport = serve(runtime)  # no script: the model must not be called
+
+    async def post():
+        async with httpx.AsyncClient(transport=transport, base_url=URL) as http:
+            return await http.post(
+                "/", json={"jsonrpc": "2.0"}, headers={"Origin": "https://attacker.example"}
+            )
+
+    assert asyncio.run(post()).status_code == 403
+
+
+def test_a_token_is_required_everywhere_but_the_card(runtime):
+    _, transport = serve(runtime, *good_answer(runtime), token=TOKEN)
+    card = get(transport, CARD)
+    assert card.status_code == 200
+    assert "bearer" in card.json()["securitySchemes"]
+    assert card.json()["securityRequirements"] == [{"schemes": {"bearer": {}}}]
+
+    rpc = get(transport, "/")
+    assert rpc.status_code == 401 and rpc.headers["www-authenticate"] == "Bearer"
+    assert get(transport, "/", Authorization="Bearer wrong").status_code == 401
+
+    async def ask_with(token):
+        return await ask(URL, Q, timeout_s=30, transport=transport, token=token)
+
+    with pytest.raises(Exception, match="401"):
+        asyncio.run(ask_with(None))
+    assert asyncio.run(ask_with(TOKEN))["state"] == "TASK_STATE_COMPLETED"
+
+
+def test_the_client_engine_sends_the_configured_token(runtime):
+    _, transport = serve(runtime, *good_answer(runtime), token=TOKEN)
+    rt = dataclasses.replace(
+        runtime, settings=runtime.settings.model_copy(update={"a2a_url": URL, "a2a_token": TOKEN})
+    )
+    assert build_engine("lg-a2a", rt, model=transport).answer(Q).status == "answered"
+    assert client_engine(runtime, transport).answer(Q).status == "error"
+
+
+def test_without_a_token_the_card_declares_no_security(runtime):
+    _, transport = serve(runtime)
+    card = get(transport, CARD).json()
+    assert "securitySchemes" not in card and "securityRequirements" not in card
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.20", "study.lan"])
+def test_a_network_bind_needs_a_token(runtime, host):
+    with pytest.raises(ConfigError, match="reachable from the network"):
+        build_app(runtime, host=host, model=ScriptedAdkModel(model="fake-adk", script=[]))
+
+
+def test_a_network_bind_with_a_token_starts_and_warns(runtime, caplog):
+    model = ScriptedAdkModel(model="fake-adk", script=[])
+    with caplog.at_level(logging.WARNING, logger="slop.a2a"):
+        app = build_app(
+            runtime, host="0.0.0.0", model=model, token=TOKEN, extra_hosts=["study.lan"]
+        )
+    assert "reachable from the network" in caplog.text
+
+    async def start():
+        async with app.router.lifespan_context(app):
+            pass
+
+    asyncio.run(start())
+    transport = httpx.ASGITransport(app=app)
+    card = get(transport, CARD, base="http://study.lan:8430")
+    # A wildcard is not an address a caller can use: the card names the extra host instead.
+    assert card.json()["supportedInterfaces"][0]["url"] == "http://study.lan:8430"
+
+
+def test_the_token_and_host_lists_come_from_the_settings(runtime):
+    settings = runtime.settings.model_copy(
+        update={
+            "a2a_token": TOKEN,
+            "a2a_allowed_hosts": "study.lan, other.lan",
+            "a2a_allowed_origins": "https://dash.example",
+        }
+    )
+    rt = dataclasses.replace(runtime, settings=settings)
+    _, transport = serve(rt, host="study.lan")  # not loopback: allowed because of the token
+    assert get(transport, CARD, base="http://other.lan:8430").status_code == 200
+    assert get(transport, CARD, Origin="https://dash.example").status_code == 200
+    assert get(transport, "/").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("host", "loopback"),
+    [
+        ("127.0.0.1", True),
+        ("localhost", True),
+        ("::1", True),
+        ("127.0.0.2", True),
+        ("0.0.0.0", False),
+        ("::", False),
+        ("10.0.0.5", False),
+        ("study.lan", False),
+    ],
+)
+def test_is_loopback(host, loopback):
+    assert is_loopback(host) is loopback
 
 
 # --- the client's checks, on canned replies -------------------------------------------------

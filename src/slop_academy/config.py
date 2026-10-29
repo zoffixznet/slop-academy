@@ -179,6 +179,15 @@ class Settings(BaseSettings):
     # long one question may take end to end: the server answers only after its whole run.
     a2a_url: str | None = None
     a2a_timeout_s: float = Field(600.0, gt=0)
+    # The server side (`slop a2a`): the interface to bind, extra host names it answers to
+    # (localhost, 127.0.0.1 and a2a_host always), and the browser origins it accepts, both comma
+    # separated. A request with any other Host, or with an Origin header not listed, is refused.
+    # The bearer token is read by both sides: the server requires it, `lg-a2a` sends it. A bind
+    # to anything but a loopback address needs one.
+    a2a_host: str = "127.0.0.1"
+    a2a_allowed_hosts: str = ""
+    a2a_allowed_origins: str = ""
+    a2a_token: str | None = None
 
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None

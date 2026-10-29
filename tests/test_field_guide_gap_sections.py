@@ -7,7 +7,7 @@ mistakes, carries its weight in pointers (path and symbol resolution is the whol
 job, tests/test_field_guide_whole.py), and comes with questions at the end of its page. The
 claims each section makes about installed code are checked against that code, so an upgrade
 that changes them sends the reader back to the page: the embedded Qdrant store ignoring index
-settings, the A2A request converter dropping the engine's call cap, the A2A SDK being absent,
+settings, the A2A request converter dropping the engine's call cap, the A2A SDK being optional,
 and the values the sections quote.
 """
 
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from slop_academy.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = Path(sysconfig.get_paths()["purelib"])
@@ -222,12 +224,24 @@ def test_the_a2a_request_converter_drops_the_call_cap():
     assert f"default timeout is {timeout:g} seconds" in body
 
 
-def test_the_a2a_sdk_is_not_installed_as_the_page_says():
+def test_the_a2a_sdk_is_an_optional_extra_as_the_page_says():
     body = flat(section("tool-protocols", "A2A: delegating to a remote agent"))
-    assert "This project does not install that extra" in body
-    # Lab 55 adds it as an optional extra: never a main dependency, so `uv sync` leaves it out.
+    assert "optional extra of its own, `a2a` (`a2a-sdk[http-server]`)" in body
+    assert "`uv sync --extra a2a`" in body
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert not any(d.startswith("a2a-sdk") for d in project["dependencies"])
+    assert any(
+        d.startswith("a2a-sdk[http-server]") for d in project["optional-dependencies"]["a2a"]
+    )
+
+
+def test_the_page_describes_how_the_a2a_server_is_run():
+    body = flat(section("tool-protocols", "A2A: delegating to a remote agent"))
+    assert "`slop a2a` serves the Workflow on `127.0.0.1:8430`" in body
+    for name in ("SLOP_A2A_ALLOWED_HOSTS", "SLOP_A2A_ALLOWED_ORIGINS", "SLOP_A2A_TOKEN"):
+        assert name in body
+        assert name.removeprefix("SLOP_").lower() in Settings.model_fields
+    assert Settings.model_fields["a2a_host"].default == "127.0.0.1"
 
 
 def test_litellm_sends_through_its_aiohttp_transport_by_default():
