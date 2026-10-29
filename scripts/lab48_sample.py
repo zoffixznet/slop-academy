@@ -290,11 +290,20 @@ def rate_all(
         chunks = [
             RetrievedChunk(chunk=found[i], score=0.0, rank=rank) for rank, i in enumerate(ids, 1)
         ]
-        row = rate(entry, case, sample.get("model_output"), chunks, judge)
+        try:
+            row = rate(entry, case, sample.get("model_output"), chunks, judge)
+        except Exception as exc:  # a judge timeout leaves the answer unrated for the next pass
+            log(f"skip {sample['answer_id']}: the judge failed ({type(exc).__name__}: {exc})")
+            continue
         _append(ratings_path, row)
         made += 1
         log(f"{case.id} {entry['id']}: {row['rating']} ({row['comment'][:60]})")
     return made
+
+
+def _unrated(samples_path: Path, ratings_path: Path) -> int:
+    rated = {r["answer_id"] for r in _read_jsonl(ratings_path)}
+    return sum(s["answer_id"] not in rated for s in _read_jsonl(samples_path))
 
 
 # --- main -------------------------------------------------------------------------------------
@@ -392,6 +401,8 @@ def main(
                 _unload(settings, settings.chat_model)
         scorer = judge if judge is not None else _default_judge(settings)
         made = rate_all(rt, cases_by_id, samples_path, ratings_path, scorer, log)
+        if _unrated(samples_path, ratings_path):  # one more pass for the judge's failures
+            made += rate_all(rt, cases_by_id, samples_path, ratings_path, scorer, log)
         log(f"rated {made} answers -> {ratings_path}")
         if judge is None:
             _unload(settings, str(settings.judge))
@@ -408,6 +419,7 @@ def main(
                 "ratings": len(ratings),
                 "up": sum(r["rating"] == "up" for r in ratings),
                 "down": sum(r["rating"] == "down" for r in ratings),
+                "unrated": _unrated(samples_path, ratings_path),
             }
         )
     )

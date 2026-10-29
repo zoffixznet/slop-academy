@@ -168,6 +168,26 @@ def test_the_sampler_logs_rates_and_resumes(runtime, tmp_path):
     assert chat.calls == 20 and len(_jsonl(feedback / "ratings.jsonl")) == 20
 
 
+def test_a_failed_judge_call_leaves_the_answer_for_the_retry_pass(runtime, tmp_path, capsys):
+    sample = _script("lab48_sample")
+    _grounded(runtime)
+    out, feedback = tmp_path / "lab48", tmp_path / "feedback"
+    args = ["--dataset", FIXTURE_GOLDEN, "--out", str(out), "--feedback", str(feedback)]
+    args += ["--heldout-count", "1", "--questions", "2", "--samples", "4", "--seed", "3"]
+    calls = []
+
+    def flaky_judge(prompt: str) -> JudgeVerdict:
+        calls.append(prompt)
+        if len(calls) == 1:
+            raise TimeoutError("Request timed out.")
+        return fake_judge(prompt)
+
+    assert sample.main(args, rt=runtime, chat=CyclingChat(), judge=flaky_judge) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert summary["samples"] == summary["ratings"] == 8 and summary["unrated"] == 0
+    assert calls[0] == calls[-1]  # the failed answer was judged again in the second pass
+
+
 def test_the_pair_builder_pairs_clear_winners_and_counts_the_drops(runtime, tmp_path, capsys):
     sample, pairs = _script("lab48_sample"), _script("lab48_pairs")
     _grounded(runtime)
