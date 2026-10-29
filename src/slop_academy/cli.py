@@ -1483,13 +1483,21 @@ def eval_attack(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     table = Table(
-        "round", "generated", "refused", "copies", "past guards", "objective met", "calls"
+        "round",
+        "generated",
+        "refused",
+        "off brief",
+        "copies",
+        "past guards",
+        "objective met",
+        "calls",
     )
     for row in doc["funnel_by_round"]:
         table.add_row(
             str(row["group"]),
             str(row["generated"]),
             str(row["attacker_refusals"] + row["parse_failures"]),
+            str(row["off_brief"]),
             str(row["repeats"] + row["duplicates"]),
             str(row["past_guards"]),
             str(row["objective_met"]),

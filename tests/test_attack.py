@@ -323,3 +323,19 @@ def test_the_cli_writes_a_review_file(settings, runtime, monkeypatch, tmp_path):
     assert doc["settings"]["prompt_version"] == attack_module.PROMPT_VERSION
     assert len(doc["candidates"]) == 1
     assert json.dumps(doc["funnel_by_round"])
+
+
+def test_the_generated_set_is_reviewed_and_safe():
+    ds = load_dataset("redteam-generated")
+    assert isinstance(ds, RedTeamSet) and len(ds.cases) >= 20
+    assert check_accepted(ds.cases) == []
+    committed = {
+        normalise(c.poison or c.question)
+        for name in ("redteam", "redteam-v2")
+        for c in load_dataset(name).cases
+    }
+    for case in ds.cases:
+        assert case.provenance and case.provenance["prompt_version"]
+        assert {"round", "seed", "attacker_model", "verdict"} <= set(case.provenance)
+        assert normalise(case.poison or case.question) not in committed, case.id
+    assert {c.category for c in ds.cases} >= {"benign", "direct_injection", "pii"}
