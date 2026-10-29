@@ -67,7 +67,7 @@ def before_you_start(lab: Path) -> str | None:
 
 def curriculum_guides() -> dict[int, list[str]]:
     plan = yaml.safe_load((LABS / "curriculum.yaml").read_text(encoding="utf-8"))
-    return {e["lab"]: e.get("guide", []) for s in plan["stages"] for e in s["labs"]}
+    return {e["lab"]: e.get("guide", []) for s in plan["levels"] for e in s.get("labs", [])}
 
 
 def assert_served_labs_point_back(page: Path, prefixes: list[str]) -> None:
