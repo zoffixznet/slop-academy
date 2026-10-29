@@ -37,6 +37,8 @@ large a change in a topic's mean score has to be before `slop progress` should b
   (what an interval over few cases can and cannot say) and
   [validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries)
   (the retry loop in `_structured_call()`, which the grader also runs under).
+- [Fine-tuning](../field-guide/fine-tuning.md): "Where this repo uses it", for how the graded
+  turns you regrade become training data and what a fine-tuned grader is measured against.
 - Related labs: [04](04-calibrate-the-judge.md) and [19](19-judge-statistics.md) do this for
   the eval judge, [22](22-judge-bias-audit.md) measures its biases,
   [30](30-judge-robustness.md) attacks it, and [37](37-simulated-users.md) needs this lab's

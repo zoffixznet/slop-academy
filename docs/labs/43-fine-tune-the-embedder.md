@@ -28,6 +28,8 @@ retrieval alone over held-out `golden` cases and all of `golden-hard`.
 - Failure mode [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions).
 - Design rationale: [hybrid retrieval with fusion](../design-rationale.md#hybrid-retrieval-with-fusion)
   and [the VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags).
+- [Fine-tuning](../field-guide/fine-tuning.md): "What training memory is made of" and "The
+  pipeline, end to end" (the GGUF and Modelfile route works for an embedder too).
 - Related labs: [01](01-tune-chunking-and-recall.md) for the retrieval-only loop and
   [27](27-semantic-caching.md) for the paraphrase set.
 

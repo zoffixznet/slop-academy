@@ -102,6 +102,14 @@ at work.
   cases a verdict needs, absolute versus pairwise judging, judge bias, robustness and
   re-judging stored runs, the screener's grader, and trajectory evals that score the path an
   agent took.
+- [Fine-tuning small models](fine-tuning.md): SFT with LoRA and QLoRA, what training memory
+  holds and which model sizes fit a 5 GB budget, training data from the screener's graded
+  turns, eval rows and the answer log, DPO and KTO from feedback, merging and exporting to GGUF
+  for an Ollama tag, and measuring the result with the eval harness.
+- [Inference serving](inference-serving.md): prefill and decode, continuous batching, the KV
+  cache and PagedAttention, prefix caching, quantization formats and KV-cache options,
+  throughput against latency, Ollama, llama.cpp's server and vLLM side by side, and when
+  Ollama is enough.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.

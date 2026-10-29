@@ -108,6 +108,13 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 | Rate limits, retries, timeouts, backoff | Survive a flaky or overloaded provider without hammering it | `llm_timeout_s` in `src/slop_academy/llm.py`, `classify_error` | [Lab 18](../labs/18-production-concerns.md), [LiteLLM source guide](reading-the-source/litellm.md) item 13 |
 | Streaming | Send tokens and progress events as they are produced | Server-sent progress events in `src/slop_academy/web/app.py` | [Streaming page](streaming.md), [Lab 9](../labs/09-fastapi-streaming.md), [Lab 16](../labs/16-streaming.md), [FastAPI source guide](reading-the-source/fastapi.md) items 11 and 12 |
 | Serving, APIs, concurrency control | Put model work behind an HTTP API without exceeding the hardware | `src/slop_academy/web/app.py`, `src/slop_academy/web/jobs.py` (one worker queue) | [Serving layer page](serving-layer.md), [Lab 9](../labs/09-fastapi-streaming.md), [FastAPI source guide](reading-the-source/fastapi.md) |
+| Fine-tuning, SFT, LoRA, QLoRA, PEFT | Train low-rank adapters on a frozen base (4-bit for QLoRA) for one repeated task, measured on held-out cases | `graded_turns()` in `src/slop_academy/screener/session.py` and `_grade_system_prompt()` in `src/slop_academy/screener/graph.py` for grading examples, `retrieved_ids` on eval rows in `src/slop_academy/evals/runner.py` with `VectorStore.get_chunks()` for answering examples (no training code ships) | [Fine-tuning page](fine-tuning.md), [Lab 43](../labs/43-fine-tune-the-embedder.md), [Lab 29](../labs/29-screener-grader-consistency.md) |
+| Preference optimisation, DPO, KTO, RLHF | Train on chosen and rejected answers to the same prompt (or unpaired thumbs), against a frozen reference model | `read_answers()` in `src/slop_academy/answer_log.py` (the answers feedback attaches to), paired rows from two engines or models on the same eval case (no training code ships) | [Fine-tuning page](fine-tuning.md), [Lab 45](../labs/45-data-flywheel.md) |
+| Model distillation | Train a small model on a stronger model's outputs for one task, so it does that task at lower cost | `grade_answer()` in `src/slop_academy/screener/graph.py` run with the stronger model as the teacher on recorded turns | [Fine-tuning page](fine-tuning.md), [Lab 29](../labs/29-screener-grader-consistency.md) |
+| GGUF, model export, custom model tags | Merge, convert and quantize a trained model into one file and serve it under a tag with pinned context and placement | `ollama/*.Modelfile`, `DERIVED_TAG_BASES` and `profile_model_name()` in `src/slop_academy/llm.py` | [Fine-tuning page](fine-tuning.md), [VRAM budget page](vram-budget.md) |
+| Inference servers, vLLM, llama.cpp, continuous batching, PagedAttention | Schedule many requests into one batch per decode step and manage the KV cache that bounds concurrency | Ollama only, one request at a time: `JobManager` in `src/slop_academy/web/jobs.py`, `run_eval()` in `src/slop_academy/evals/runner.py`, one slot of KV cache in `estimate_model()` in `src/slop_academy/vram.py` | [Inference serving page](inference-serving.md), [Lab 12](../labs/12-vram-budget-bigger-model.md), [Lab 13](../labs/13-multi-agent-orchestration.md) |
+| Prefix caching, KV-cache quantization | Reuse the KV entries of a shared prompt prefix; store the cache in fewer bits to fit more tokens | The stable system prompt first: `system_prompt()` and `user_prompt()` in `src/slop_academy/engines/common.py`; `KV_BYTES` and `OLLAMA_KV_CACHE_TYPE` in `src/slop_academy/vram.py` | [Inference serving page](inference-serving.md), [Context engineering page](context-engineering.md) |
+| Throughput, latency, TTFT, load testing | Measure time to first token, inter-token latency and tokens per second at stated concurrency, with percentiles | `latency_s` on every run in `src/slop_academy/schemas.py`, `COST_COLUMNS` in `src/slop_academy/evals/report.py` | [Inference serving page](inference-serving.md), [Streaming page](streaming.md), [Lab 18](../labs/18-production-concerns.md) |
 
 ## Operating it
 
@@ -121,7 +128,8 @@ Labs are in [`../labs/`](../labs/README.md); source reading guides are in
 
 ## Terms this repository does not cover
 
-Fine-tuning generative models (LoRA, QLoRA, instruction tuning), RLHF and preference
-optimisation, model distillation, and multimodal inputs show up in postings but have no
-implementation or lab here; fine-tuning an embedding model is lab 43. Each would be a project of its own; the eval harness and the experiment records are the
-parts that carry over unchanged.
+Multimodal inputs show up in postings but have no implementation here. Fine-tuning generative
+models (LoRA, QLoRA, instruction tuning), preference optimisation and distillation are covered
+by the [fine-tuning page](fine-tuning.md), with no training code shipped; fine-tuning an
+embedding model is lab 43. The eval harness and the experiment records are the parts that carry
+over unchanged.

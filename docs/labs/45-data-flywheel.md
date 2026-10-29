@@ -30,6 +30,8 @@ fix.
   complaints users make most.
 - Design rationale: [named experiments](../design-rationale.md#named-experiments) and
   [the job queue in the web app](../design-rationale.md#the-job-queue-in-the-web-app).
+- [Fine-tuning](../field-guide/fine-tuning.md): "Preference pairs" under "Where this repo uses
+  it", and the SFT, DPO or both trade-off: what feedback can become besides eval cases.
 - Related labs: [04](04-calibrate-the-judge.md) for hand labels against the judge and
   [37](37-simulated-users.md) for users you can script.
 

@@ -45,6 +45,8 @@ intervals.
   timeouts and cancellation, and
   [Validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries):
   the retries that exist are validation retries, not transport retries.
+- [Inference serving](../field-guide/inference-serving.md): "How to debug it" and "In
+  production".
 - Related: [lab 17](17-provider-swap.md) is where 429s are the failure,
   [lab 32](32-cost-model.md) builds the full cost model this lab's price table anticipates,
   and [lab 08](08-opentelemetry-tracing.md) finds an inefficiency in a trace.

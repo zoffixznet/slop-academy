@@ -315,7 +315,11 @@ Knobs, roughly in order of preference:
   `SLOP_OLLAMA_DEVICE=cpu` makes the app use them. No VRAM, but slow and CPU-heavy.
 
 `docs/field-guide/vram-budget.md` explains where the memory goes and how to estimate it, and
-lab 12 is about fitting a bigger model into the same budget.
+lab 12 is about fitting a bigger model into the same budget. `docs/field-guide/inference-serving.md`
+compares Ollama with llama.cpp's server and vLLM (continuous batching, prefix caching,
+quantization formats, KV-cache options, throughput against latency) and says when Ollama is
+enough; `docs/field-guide/fine-tuning.md` covers LoRA and DPO on small models inside the same
+budget, from this repository's own grades and runs to a GGUF served under a derived tag.
 
 ## Evals
 

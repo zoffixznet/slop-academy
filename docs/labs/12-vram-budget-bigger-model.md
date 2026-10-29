@@ -32,6 +32,8 @@ quality, and write down which trade you'd actually make.
   (what a thinking model's reasoning does to a JSON answer when thinking is not switched off).
 - [Design rationale](../design-rationale.md#the-vram-budget-and-derived-model-tags): why the
   app uses derived tags with pinned `num_ctx` and `num_gpu` instead of per-request options.
+- [Inference serving](../field-guide/inference-serving.md): "The concept" (why one stream is
+  memory-bound, and the KV-cache arithmetic) and "The three servers".
 - Related labs: [34](34-model-routing.md) routes easy questions to the small model and hard
   ones to a larger one, and [32](32-cost-model.md) turns tokens and time into money. Both
   start from the numbers this lab produces.

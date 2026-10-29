@@ -38,6 +38,8 @@ that costs in LLM calls and latency.
   must keep so the diff is fair, and [One retriever for every framework](../design-rationale.md#one-retriever-for-every-framework):
   workers that retrieve through the shared retriever make a coverage gain an orchestration
   result, not a data one.
+- [Inference serving](../field-guide/inference-serving.md): "Where this repo uses it", the
+  part on what would use concurrency: one Ollama slot serializes fan-out workers.
 - Related: [lab 23](23-query-rewriting-hyde-multi-query.md) tests the same hypothesis
   (decompose, then retrieve) inside the retriever instead of in a graph;
   [lab 31](31-framework-migration.md) ports a graph between the two frameworks; the
