@@ -193,7 +193,7 @@ DOCS_TESTS := $(sort $(wildcard tests/test_docs*.py tests/test_field_guide_*.py 
               tests/test_failure_modes.py tests/test_first_hour.py \
               tests/test_framework_comparison.py tests/test_framework_verdicts.py \
               tests/test_glossary.py tests/test_reading_guides.py tests/test_release_check.py \
-              tests/test_solution_notes.py tests/test_study_plan.py tests/test_walkthroughs.py
+              tests/test_solution_notes.py tests/test_learning_path.py tests/test_walkthroughs.py
 
 docs-check: ## Docs only: wording, em-dash, link and anchor scan, then the docs tests
 	$(UV) run python scripts/release_check.py
