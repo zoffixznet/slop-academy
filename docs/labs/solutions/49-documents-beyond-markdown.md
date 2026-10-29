@@ -81,8 +81,37 @@ return Document(..., extracted=True,
 
 The tree builder closes the nearest open element on an end tag and ignores stray ones, which
 is all the forgiveness real pages need. It also stops opening elements past 200 levels
-(`MAX_DEPTH`): deeper start tags add nothing to the tree and their text goes to the deepest
-open element, so the recursive walks over the tree stay well inside Python's stack. Furniture is skipped by tag, role and class:
+(`MAX_DEPTH`): a deeper start tag opens a skipped subtree, and everything inside it (text,
+nested tags, end tags) is dropped until that subtree closes, so the recursive walks over the
+tree stay well inside Python's stack (see Gotchas). The skipped names follow the same rules
+as the real stack:
+
+```python
+def handle_starttag(self, tag, attrs):
+    if self.skipping or len(self.stack) > MAX_DEPTH:
+        if tag not in VOID:
+            self.skipping.append(tag)           # open elements past the cap
+        return
+    ...
+
+def handle_endtag(self, tag):
+    for i in range(len(self.skipping) - 1, -1, -1):
+        if self.skipping[i] == tag:             # closes a skipped element (and its children)
+            del self.skipping[i:]
+            return
+    for i in range(len(self.stack) - 1, 0, -1):
+        if self.stack[i].tag == tag:            # closes a real element, and any skipped
+            del self.stack[i:]                  # subtree below it with it
+            self.skipping.clear()
+            return
+
+def handle_data(self, data):
+    if not self.skipping:
+        self.stack[-1].children.append(data)
+```
+
+`handle_startendtag` returns early while `skipping` is non-empty too. Furniture is skipped
+by tag, role and class:
 
 ```python
 SKIP_TAGS = frozenset({"script", "style", "nav", "header", "footer", "aside", "noscript",
@@ -93,7 +122,7 @@ SKIP_CLASSES = ("cookie", "consent", "breadcrumb", "skip-link")
 
 The table renderer keeps a `pending` map of column to (rows left, text) for row spans, and
 writes a `colspan` cell once per spanned column. Both spans are clamped to HTML's own limits,
-and a table that would expand past 100,000 cells is dropped (see Gotchas):
+and a table that would expand past 100,000 cells, copies included, is dropped (see Gotchas):
 
 ```python
 for r in table.find_all("tr"):
@@ -101,6 +130,9 @@ for r in table.find_all("tr"):
     row, col, queue = [], 0, list(cells)
     while queue or col in pending:
         if col in pending:                      # a cell spanned down from a row above
+            cells_built += 1                    # copies count toward the cap too
+            if cells_built > MAX_TABLE_CELLS:
+                return _skip_table(cells_built)
             left, text = pending[col]
             row.append(text)
             if left <= 1:
@@ -470,10 +502,24 @@ intervals are so wide.
   thousand thin lines whose equal gaps peel one line per cut, raised `RecursionError` and
   stopped the whole ingest. The fix: spans clamped to HTML's limits (1000 and 65534), a
   100,000-cell cap per table that leaves the table out with a `corpus.table_skip` record,
-  nesting past 200 levels flattened in the tree builder, and the XY-cut on an explicit stack.
+  nesting past 200 levels skipped in the tree builder, and the XY-cut on an explicit stack.
   The loader on master also catches an extractor's exception and skips that one file with a
   `corpus.skip` record, so a failure nobody anticipated costs a document, not the ingest.
   Tests in `tests/test_documents_extract.py` cover each case and fail on the first version.
+- **The cell cap first counted only the cells a row contains.** Copies made by `rowspan`
+  were not counted, so one `<td rowspan="65534" colspan="1000">` followed by 65,533 empty
+  `<tr></tr>` (about half a megabyte of HTML) counted 1,000 cells while the loop built 65
+  million. The padding check after the loop would have rejected the result, but only once it
+  was in memory. Each copy now counts as it is made, so that table stops at 100,001 cells
+  (`test_rowspan_copies_alone_push_a_table_past_the_cap`).
+- **Past the depth cap, the text still got through.** The first depth cap only stopped
+  opening elements: their end tags were dropped, but `handle_data` kept appending their
+  text to the deepest open element, so whatever was nested 10,000 deep still reached the
+  chunks, run together with the text at level 200. The builder now keeps a stack of the
+  skipped tag names and drops data, nested tags and end tags until the subtree closes; an
+  end tag that matches an element above the subtree closes the subtree with it, and a stray
+  one inside it is ignored, as on the real stack
+  (`test_text_past_the_depth_cap_is_dropped_until_the_subtree_closes`).
 - **Review exercises apply diffs against `config.py` with context.** Adding settings in the
   middle of the file broke `git apply --check` for one of them; new settings went next to
   `chunk_size` instead, outside every exercise's hunk.
@@ -498,3 +544,6 @@ intervals are so wide.
 - 2026-10-29: bounded the extractors against hostile input (span clamps, a per-table cell
   cap, a nesting-depth cap, an iterative XY-cut) and described the hazard under Gotchas;
   the code and snippets above show the bounded versions.
+- 2026-10-29: row-span copies now count toward the table cell cap, and elements past the
+  depth cap are dropped with their text instead of flattened into their ancestor; both are
+  described under Gotchas.
