@@ -17,10 +17,12 @@ from slop_academy.corpus import load as corpus_load
 from slop_academy.corpus.chunk import chunk_document
 from slop_academy.corpus.describe import (
     PROMPT,
+    PROMPTS,
     ImageText,
     VisionDescriber,
     alt_text,
     image_extraction,
+    squeeze,
     tile_png,
 )
 from slop_academy.corpus.load import EXTRACTORS, load_source
@@ -145,7 +147,7 @@ def test_the_describer_sends_the_image_and_caches_the_answer(ollama, repo, tmp_p
     assert [p.text for p in parts] == ["Screen: Demo\nThe Ask button. 1"]
     assert parts[0].prompt_tokens == 1234
     [sent] = chats(log)
-    assert sent["options"] == {"num_ctx": 4096, "temperature": 0}
+    assert sent["options"] == {"num_ctx": 4096, "num_predict": 1024, "temperature": 0}
     assert sent["messages"][0]["content"] == PROMPT
     assert base64.b64decode(sent["messages"][0]["images"][0]) == image.read_bytes()
     assert d.vram_mb == 1900  # read from /api/ps after the first load
@@ -167,6 +169,7 @@ def test_the_cache_key_follows_image_model_prompt_and_tiling(ollama, tmp_path):
     assert key != VisionDescriber(client, "vlm:2b", tmp_path, prompt="v2").cache_key(png())
     assert key != VisionDescriber(client, "vlm:2b", tmp_path, tile_px=900).cache_key(png())
     assert key != VisionDescriber(client, "vlm:2b", tmp_path, num_ctx=8192).cache_key(png())
+    assert key != VisionDescriber(client, "vlm:2b", tmp_path, max_tokens=256).cache_key(png())
 
 
 def test_close_unloads_the_model_it_loaded(ollama, repo, tmp_path):
@@ -255,3 +258,24 @@ def test_both_joins_alt_text_and_the_tiled_description(ollama, repo, tmp_path):
         {"model": "vlm:2b", "keep_alive": 0}
     ]
     assert corpus_load.EXTRACTORS == {}
+
+
+def test_squeeze_drops_repeated_lines_and_blank_runs():
+    looping = (
+        "Screen: Flow\n\nstart\n  \u2193\nretrieve\n  \u2193\n\n\n\nstart\n  \u2193\nretrieve\n"
+    )
+    assert squeeze(looping) == "Screen: Flow\n\nstart\n  \u2193\nretrieve"
+    assert squeeze("a\nb\n\nc") == "a\nb\n\nc"
+
+
+def test_the_setting_picks_the_prompt(ollama, repo, tmp_path):
+    client, log = ollama
+    manifest, source = images_source(repo)
+    settings = Settings(
+        _env_file=None, data_dir=tmp_path / "data", image_text="vision", vision_prompt="v1"
+    )
+    with image_extraction(settings, client=client):
+        load_source(manifest, source, Path("unused"))
+    assert {c["messages"][0]["content"] for c in chats(log)} == {PROMPTS["v1"]}
+    [cached] = list((tmp_path / "data" / "image-descriptions").glob("*.json"))[:1]
+    assert json.loads(cached.read_text())["prompt"] == "v1"

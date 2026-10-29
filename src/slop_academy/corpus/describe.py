@@ -34,17 +34,31 @@ if TYPE_CHECKING:
 log = get_logger("corpus")
 
 # Written for the index, not for a person: the name of the screen, its parts and the exact
-# words on it are what a question remembers. Bump PROMPT_VERSION with every edit; the prompt
-# text is part of the cache key either way.
-PROMPT_VERSION = "v1"
-PROMPT = """You are indexing a screenshot or diagram so that people can find it later by \
+# words on it are what a question remembers. Never edit a prompt in place: add a new version,
+# so runs stay comparable (the prompt text is part of the cache key either way).
+PROMPTS = {
+    # v1 asks for structure and text together; a 2B model mostly transcribes the text.
+    "v1": """You are indexing a screenshot or diagram so that people can find it later by \
 searching for what they remember seeing in it. Describe the image in plain text:
 1. First line: "Screen:" followed by the name of the screen, page or diagram.
 2. The panels, sections, tables, charts and controls (buttons, tabs, inputs, chips), top to \
 bottom.
 3. The visible headings, labels, button texts and column names, copied exactly as written.
 4. What a user can do or learn here.
-Describe only what is visible. Leave out text you cannot read. No preamble."""
+Describe only what is visible. Leave out text you cannot read. No preamble.""",
+    # v2 asks for the picture first, in sentences, before any transcription.
+    "v2": """You are indexing a screenshot or diagram so that people can find it later by \
+searching for what they remember seeing in it.
+First line: "Screen:" followed by the name of the screen, page or diagram.
+Then write a paragraph of four to six sentences about what the image shows visually: its \
+layout, every chart, bar, graph, arrow, highlight or colour that stands out, what is placed \
+next to what, and what a user can do or learn here. For a diagram, say which box leads to \
+which and what the labelled arrows mean.
+Then a line "Text:" and the headings, labels, buttons and column names as written, each once.
+Describe only what is visible. No preamble.""",
+}
+PROMPT_VERSION = "v2"
+PROMPT = PROMPTS[PROMPT_VERSION]
 TILE_NOTE = "This is part {i} of {n} of a tall screenshot, cut from top to bottom.\n\n"
 
 
@@ -85,6 +99,7 @@ class VisionDescriber:
         model: str,
         cache_dir: Path,
         num_ctx: int = 4096,
+        max_tokens: int = 1024,
         tile_px: int = 0,
         prompt: str = PROMPT,
         keep_alive: str = "2m",
@@ -93,8 +108,10 @@ class VisionDescriber:
         self.model = model
         self.cache_dir = cache_dir
         self.num_ctx = num_ctx
+        self.max_tokens = max_tokens
         self.tile_px = tile_px
         self.prompt = prompt
+        self.prompt_version = next((k for k, v in PROMPTS.items() if v == prompt), "custom")
         self.keep_alive = keep_alive
         self.calls = 0
         self.cached = 0
@@ -102,7 +119,7 @@ class VisionDescriber:
 
     def cache_key(self, data: bytes) -> str:
         image = hashlib.sha256(data).hexdigest()
-        raw = f"{image}|{self.model}|{self.num_ctx}|{self.tile_px}|{self.prompt}"
+        raw = f"{image}|{self.model}|{self.num_ctx}|{self.max_tokens}|{self.tile_px}|{self.prompt}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
     def describe(self, path: Path) -> list[Part]:
@@ -128,8 +145,9 @@ class VisionDescriber:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         record = {
             "model": self.model,
-            "prompt_version": PROMPT_VERSION,
+            "prompt": self.prompt_version,
             "num_ctx": self.num_ctx,
+            "max_tokens": self.max_tokens,
             "tile_px": self.tile_px,
             "parts": [p.__dict__ for p in parts],
         }
@@ -141,7 +159,9 @@ class VisionDescriber:
         reply = self.client.chat(
             self.model,
             [{"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}],
-            options={"num_ctx": self.num_ctx, "temperature": 0},
+            # A small model reading a diagram can fall into a loop that repeats the same lines
+            # until the context is full; num_predict bounds the time that costs.
+            options={"num_ctx": self.num_ctx, "num_predict": self.max_tokens, "temperature": 0},
             keep_alive=self.keep_alive,
         )
         seconds = round(time.perf_counter() - started, 2)
@@ -172,6 +192,23 @@ class VisionDescriber:
             vram_mb=self.vram_mb,
             resident_after=still,
         )
+
+
+def squeeze(text: str) -> str:
+    """Keep the first copy of every line. Repeated lines (a looping answer, an arrow per edge,
+    the same button on every row) add nothing a search can use and push the useful lines into
+    later chunks."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for line in text.splitlines():
+        key = line.strip()
+        if key and key in seen:
+            continue
+        if not key and (not out or not out[-1].strip()):
+            continue  # one blank line between blocks is enough
+        seen.add(key)
+        out.append(line.rstrip())
+    return "\n".join(out).strip()
 
 
 _LINK = re.compile(r"!?\[([^\]]+)\]\(([^)\s]+)\)")
@@ -235,10 +272,11 @@ class ImageText:
             assert self.describer is not None
             parts = self.describer.describe(path)
             if len(parts) == 1:
-                sections.append(parts[0].text)
+                sections.append(squeeze(parts[0].text))
             else:
                 sections += [
-                    f"## Part {i} of {len(parts)}\n\n{p.text}" for i, p in enumerate(parts, 1)
+                    f"## Part {i} of {len(parts)}\n\n{squeeze(p.text)}"
+                    for i, p in enumerate(parts, 1)
                 ]
         if len(sections) == 1:
             return ""  # nothing known about this image: leave it out of the index
@@ -257,6 +295,7 @@ def image_extraction(settings: Settings, client: OllamaClient | None = None) -> 
             settings.image_cache_dir,
             num_ctx=settings.vision_num_ctx,
             tile_px=settings.vision_tile_px,
+            prompt=PROMPTS[settings.vision_prompt],
             keep_alive=settings.ollama_keep_alive,
         )
     extractor = ImageText(settings.image_text, describer)

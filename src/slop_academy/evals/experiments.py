@@ -45,6 +45,7 @@ SETTING_KEYS = (
     "vision_model",
     "vision_num_ctx",
     "vision_tile_px",
+    "vision_prompt",
 )
 
 

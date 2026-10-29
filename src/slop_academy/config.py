@@ -212,6 +212,8 @@ class Settings(BaseSettings):
     # Tall captures are cut into overlapping pieces this many pixels high and each piece is
     # described on its own; 0 sends the whole image (the model then downsizes it).
     vision_tile_px: int = Field(0, ge=0)
+    # Which describer prompt (corpus/describe.py PROMPTS) the vision model gets.
+    vision_prompt: Literal["v1", "v2"] = "v2"
 
     max_question_chars: int = 2000
     # Answers are refused when the best dense hit scores below this cosine similarity. It is a
