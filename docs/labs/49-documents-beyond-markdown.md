@@ -180,3 +180,7 @@ file.
    knowing these files?
 3. OCR read `rack C7` as `rack C/`. Which cases fail, which metric shows it, and what would
    you change: the OCR settings, the chunk text, or the retrieval?
+
+---
+
+Solution notes: [solutions/49-documents-beyond-markdown.md](solutions/49-documents-beyond-markdown.md). Open them only after attempting the lab.
