@@ -39,6 +39,9 @@ server is started separately (`slop a2a`), and the client finds it through `SLOP
 
 ## The code
 
+The branch `solutions/lab-55` holds the full change (about 1,300 lines with the tests and the
+`a2a` extra in `pyproject.toml`); the snippets below are the parts that carry the design.
+
 Dependencies: an optional extra, so a plain `uv sync` leaves it out.
 
 ```toml

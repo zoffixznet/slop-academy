@@ -57,6 +57,9 @@ floor (which exists to refuse answers built on an empty search), and pages are k
 
 ## The code
 
+The branch `solutions/lab-53` holds the full change (about 1,450 lines with the task runner
+and the tests); the snippets below are the parts that carry the design.
+
 `src/slop_academy/browse.py`, the policy:
 
 ```python

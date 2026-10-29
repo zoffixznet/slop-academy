@@ -32,6 +32,9 @@ hit@5 against the alt text's 0.25, with no detectable change on `golden`. The de
 
 ## The code
 
+The branch `solutions/lab-56` holds the full change (about 860 lines with the rendered
+diagrams and the tests); the snippets below are the parts that carry the design.
+
 ### Settings
 
 `src/slop_academy/config.py`:
