@@ -4309,6 +4309,162 @@ questions:
     `OLLAMA_KV_CACHE_TYPE` (default `f16`) and maps it to 2 bytes for f16, 1 for q8_0 and 0.5
     for q4_0, so a quantised KV cache halves or quarters the estimate's KV term.
 
+- id: vram-technical-05
+  topic: vram
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    You want to fine-tune a small open model for one repeated task on a card where only 5 GB
+    of VRAM is yours. Which model sizes can you train, with which method, and what does
+    training memory hold that inference memory does not?
+  sources:
+  - source: field-guide
+    path: fine-tuning.md
+    heading: "Fine-tuning small models: LoRA, DPO, GGUF export and serving through Ollama > The concept"
+  rubric:
+  - point: "Training adds adapter gradients and optimizer state, activations and logits to weights"
+    source: 1
+  - point: "Gradient checkpointing trades recompute for activation memory"
+    source: 1
+  - point: "QLoRA keeps the base in 4-bit NF4; embeddings and output head stay 16-bit"
+    source: 1
+  - point: "0.6B either way, 1.7B with QLoRA, 4B only with QLoRA and short sequences"
+    source: 1
+  - point: "Full fine-tuning needs about 16 bytes per parameter: out of budget"
+    source: 1
+  model_answer: >-
+    Inference holds weights, KV cache and buffers. Training adds the trained parameters'
+    gradients and AdamW's two fp32 moments, the activations of the forward pass (cut by
+    gradient checkpointing, which recomputes them in the backward pass), the logits
+    (sequence length times vocabulary times 4 bytes unless the loss is computed in tiles)
+    and the CUDA context. Full fine-tuning costs about 16 bytes per parameter, close to
+    10 GB even for a 0.6B model, so it is out. LoRA freezes the base and trains low-rank
+    adapters, so the optimizer cost is a few hundred megabytes at most. QLoRA loads the
+    frozen base in 4-bit NF4 and computes in bf16, but bitsandbytes leaves the embedding and
+    output head in 16-bit, a large share of a small model with a big vocabulary. In 5 GB a
+    0.6B model trains either way, a 1.7B model comfortably with QLoRA and at the edge with
+    bf16 LoRA, and a 4B model only with QLoRA and short sequences. Training needs the card
+    to itself, so every Ollama model is unloaded first.
+
+- id: vram-design-03
+  topic: vram
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design how you would replace the screener's grader with a fine-tuned smaller model.
+    Constraints: the training data must come from this repository's own sessions, the model
+    must be served through Ollama like the shipped models, and you must be able to show it
+    grades at least as well as the current grader without breaking anything else.
+  sources:
+  - source: field-guide
+    path: fine-tuning.md
+    heading: "Fine-tuning small models: LoRA, DPO, GGUF export and serving through Ollama > Where this repo uses it"
+  - source: field-guide
+    path: fine-tuning.md
+    heading: "Fine-tuning small models: LoRA, DPO, GGUF export and serving through Ollama > Common mistakes"
+  rubric:
+  - point: "Examples from graded_turns rendered with _grade_system_prompt, the grade as JSON"
+    source: 1
+  - point: "Labels from a stronger judge or hand labels, not only the current grader"
+    source: 2
+  - point: "Merge, convert to GGUF, quantize, Modelfile with pinned num_ctx and num_gpu"
+    source: 1
+  - point: "Name the tag after its family or add it to DERIVED_TAG_BASES"
+    source: 1
+  - point: "Evaluate the served tag against a reference with grade_answer on held-out turns"
+    source: 1
+  model_answer: >-
+    Read graded answers from scripted and real sessions with `graded_turns()`, which gives
+    the question, rubric, retrieved chunks, answer and grade per turn, and render each as a
+    conversation: the system message from `_grade_system_prompt()`, the candidate's answer
+    as the user message, the `Grade` as JSON from the assistant. Grades from the current 4B
+    grader only teach imitation, so re-grade a share with a stronger judge or by hand and
+    train on those. Split by session before training and keep a held-out set. Train LoRA or
+    QLoRA with the loss on the assistant turn only, merge the adapter in 16-bit, convert
+    with llama.cpp's converter, quantize to Q4_K_M, and build a tag from a Modelfile that
+    pins `num_ctx` and `num_gpu` like the shipped ones, checking the template with
+    `ollama show --modelfile`. Name the tag after its family (or add it to
+    `DERIVED_TAG_BASES`) so PydanticAI profiles it. Then run `grade_answer()` with the base
+    and the fine-tuned model on the held-out turns against the reference grades: agreement,
+    score error, test-retest, retries and dropped citations, with intervals, on the
+    quantized tag that will be served.
+
+- id: vram-technical-06
+  topic: vram
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Someone sets `OLLAMA_NUM_PARALLEL=4` to make the app faster. What does it change in
+    memory, what does it change in speed for `slop eval run` as it is, and when would it
+    actually pay off?
+  sources:
+  - source: field-guide
+    path: inference-serving.md
+    heading: "Inference serving: vLLM, llama.cpp's server, and when Ollama is enough > Where this repo uses it"
+  - source: field-guide
+    path: inference-serving.md
+    heading: "Inference serving: vLLM, llama.cpp's server, and when Ollama is enough > Common mistakes"
+  rubric:
+  - point: "Each slot gets its own num_ctx of KV cache: about 4.5 GB instead of 1.1 GB at 8K"
+    source: 2
+  - point: "slop vram still estimates one slot, so the budget check misses it"
+    source: 2
+  - point: "The eval runner and the web worker send one request at a time: no speed-up"
+    source: 1
+  - point: "Pays off only with overlapping requests: concurrent cases, fan-out workers, users"
+    source: 1
+  model_answer: >-
+    Ollama gives every parallel slot its own `num_ctx` of KV cache, allocated when the model
+    loads, so for the 4B chat model at 8K the cache term goes from about 1.1 GB to about
+    4.5 GB and the model no longer fits a 5 GB budget, while `slop vram` and the preflight
+    still estimate one slot and do not notice. Speed does not change for `slop eval run`:
+    the runner sends one case at a time and the web app's job manager has one worker, so
+    nothing overlaps and continuous batching has nothing to batch. Parallel slots pay off
+    only when requests are in flight together: concurrent eval cases, the fan-out workers of
+    a multi-agent graph, or several users. If you want them, buy the memory back with a
+    smaller `num_ctx` or a `q8_0` KV cache.
+
+- id: vram-design-04
+  topic: vram
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You are asked whether to move the app's chat model from Ollama to vLLM or llama.cpp's
+    server. Constraints: the card is shared and 5 GB of it is yours, the app sends one
+    request at a time today, and you must decide with measurements rather than opinions.
+    What do you compare, how, and what would make you switch?
+  sources:
+  - source: field-guide
+    path: inference-serving.md
+    heading: "Inference serving: vLLM, llama.cpp's server, and when Ollama is enough > Trade-offs and alternatives"
+  - source: field-guide
+    path: inference-serving.md
+    heading: "Inference serving: vLLM, llama.cpp's server, and when Ollama is enough > How to debug it"
+  rubric:
+  - point: "Ollama runs llama-server underneath: same kernels for GGUF, fewer flags"
+    source: 1
+  - point: "vLLM needs Hugging Face weights and pinned memory: kv-cache-memory-bytes, max-model-len"
+    source: 1
+  - point: "Load test at several concurrency levels: TTFT, ITL, throughput, percentiles"
+    source: 2
+  - point: "Same weights format and context on both sides; one server at a time"
+    source: 2
+  - point: "Switch only for overlapping requests, prefix caching across them, or kernels"
+    source: 1
+  model_answer: >-
+    For GGUF, Ollama already runs llama.cpp's `llama-server`, so the kernels are the same and
+    one request at a time will not get faster by switching; `llama-server` directly only adds
+    the flags Ollama hides (slots, unified KV, host-RAM prompt cache, metrics). vLLM wants
+    Hugging Face weights (bf16, FP8, AWQ, GPTQ) and claims a share of the whole card, so on a
+    shared card pin `--kv-cache-memory-bytes`, `--max-model-len` and `--max-num-seqs`. Compare
+    with a load generator such as `vllm bench serve` against each server's OpenAI-compatible
+    endpoint at concurrency 1, 2, 4 and 8 with a fixed input and output length, reporting
+    TTFT, inter-token latency and throughput with percentiles, the same model format and
+    context on both sides, and only one server holding the GPU at a time; then confirm on
+    the app's own prompts with named eval runs and `slop eval diff`. Switch when the
+    workload has overlapping requests, shared prefixes across them, or needs kernels or
+    multi-LoRA that only vLLM offers; otherwise Ollama is enough.
+
 # -- mcp ----------------------------------------------------------------------------------------
 
 - id: mcp-recruiter-01

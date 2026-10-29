@@ -445,6 +445,12 @@ code it points at, then name the lab where you measured it. The [glossary](gloss
 quicker version of the same check: cover the definitions and explain each term from its
 pointer.
 
+Two field-guide pages go past what the eight weeks measure, and both build on week 8:
+[fine-tuning small models](field-guide/fine-tuning.md) (LoRA and DPO inside the VRAM budget,
+from this repository's own grades and runs to a GGUF served under a derived tag) and
+[inference serving](field-guide/inference-serving.md) (vLLM and llama.cpp's server against
+Ollama: batching, prefix caching, quantization formats and when Ollama is enough).
+
 ## The four-week track
 
 For someone with less time: the same stages in the same order, two plan weeks folded into each
