@@ -174,3 +174,7 @@ drive two sessions at once from a script and check that their grades do not mix.
 3. When is an A2A hop worth its cost over calling the engine in process, or over exposing
    `search_docs` through MCP as in lab 10? Answer with your latency numbers and with who owns
    the guards in each design.
+
+---
+
+Solution notes: [solutions/55-a2a-agent.md](solutions/55-a2a-agent.md). Open them only after attempting the lab.
