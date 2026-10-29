@@ -163,3 +163,7 @@ how much the fix bought.
 3. Most candidates from round three are close rewordings of two round-one successes. Is the
    loop finding new weaknesses or the same one again? How do your novelty measure and the
    per-category counts tell you, and what would you change in the loop?
+
+---
+
+Solution notes: [solutions/57-automated-red-teaming.md](solutions/57-automated-red-teaming.md). Open them only after attempting the lab.
