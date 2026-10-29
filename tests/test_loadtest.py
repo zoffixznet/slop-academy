@@ -212,3 +212,66 @@ def test_load_prompts_reads_jsonl(tmp_path):
     (tmp_path / "empty.jsonl").write_text("", encoding="utf-8")
     with pytest.raises(SystemExit):
         loadtest.load_prompts(tmp_path / "empty.jsonl")
+
+
+def test_compare_pairs_requests_by_prompt_and_level(tmp_path):
+    def records(label, ttft_shift, start=0.0):
+        out = []
+        for c in (1, 4):
+            for i in range(6):
+                ttft = 0.5 + i * 0.05 + ttft_shift
+                out.append(
+                    loadtest.Record(
+                        label=label,
+                        concurrency=c,
+                        prompt_id=f"p{i}",
+                        start=start,
+                        first_token=start + ttft,
+                        end=start + ttft + 1.0,
+                        prompt_tokens=10,
+                        completion_tokens=11,
+                        status="ok",
+                    )
+                )
+        out.append(  # an error on B only: that prompt drops out of the pairing
+            loadtest.Record(
+                label=label,
+                concurrency=1,
+                prompt_id="p9",
+                start=0,
+                first_token=None,
+                end=1,
+                prompt_tokens=None,
+                completion_tokens=0,
+                status="error",
+            )
+        )
+        return out
+
+    a, b = records("a", 0.0), records("b", -0.1)
+    rows = loadtest.compare(a, b)
+    assert [(r["concurrency"], r["metric"]) for r in rows] == [
+        (1, "TTFT s"),
+        (1, "TPOT ms"),
+        (1, "E2E s"),
+        (4, "TTFT s"),
+        (4, "TPOT ms"),
+        (4, "E2E s"),
+    ]
+    ttft = rows[0]
+    assert ttft["n"] == 6 and ttft["delta"] == pytest.approx(-0.1)
+    assert ttft["verdict"].startswith("B better by 0.10")
+    assert rows[1]["metric"] == "TPOT ms" and rows[1]["a"] == pytest.approx(100.0)
+    assert rows[1]["verdict"] == "no detectable difference"
+    assert loadtest.compare_row(ttft).startswith("| 1 | TTFT s | 6 | 0.62 | 0.53 | -0.10 [")
+
+    path_a, path_b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    for path, recs in ((path_a, a), (path_b, b)):
+        path.write_text("".join(json.dumps(loadtest.asdict(r)) + "\n" for r in recs))
+    assert loadtest.load_records(path_a)[0] == a[0]
+    assert loadtest.main(["--compare", str(path_a), str(path_b)]) == 0
+
+
+def test_main_requires_a_server_or_compare():
+    with pytest.raises(SystemExit):
+        loadtest.main(["--model", "m"])

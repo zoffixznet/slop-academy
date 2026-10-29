@@ -19,7 +19,10 @@ sends the same prompts in the same order, after `--warmup` discarded requests, s
 servers get the same work. `--extra-body` passes server-specific fields through unchanged
 (`'{"ignore_eos": true}'` on llama-server or vLLM fixes the output length;
 `'{"timings_per_token": true}'` makes llama-server report `cache_n`, the prompt tokens it
-reused from its cache).
+reused from its cache). `--compare A.jsonl B.jsonl` takes two record files from earlier runs
+and prints the paired difference (B minus A) per level and metric over the prompts both have,
+with a bootstrap interval, so two servers or two prompt sets are compared the way
+`slop eval diff` compares runs.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from slop_academy.evals.stats import bootstrap_mean
+from slop_academy.evals.stats import bootstrap_mean, paired_bootstrap, verdict
 
 DEFAULT_LEVELS = (1, 2, 4, 8, 16)
 
@@ -281,6 +284,72 @@ def markdown_row(label: str, s: dict[str, Any]) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
+COMPARE_METRICS = (("ttft", "TTFT s", 1.0), ("tpot", "TPOT ms", 1000.0), ("e2e", "E2E s", 1.0))
+
+
+def _by_prompt(records: list[Record], metric: str, scale: float) -> dict[str, float]:
+    """One value per request, keyed by prompt id (and its occurrence when prompts cycle)."""
+    seen: dict[str, int] = {}
+    out: dict[str, float] = {}
+    for r in records:
+        value = getattr(r, metric) if r.status == "ok" else None
+        if value is None:
+            continue
+        n = seen.get(r.prompt_id, 0)
+        seen[r.prompt_id] = n + 1
+        out[f"{r.prompt_id}#{n}"] = value * scale
+    return out
+
+
+def compare(a: list[Record], b: list[Record]) -> list[dict[str, Any]]:
+    """Paired differences (B minus A) over the prompts both files have, per concurrency
+    level and metric, with the verdict wording the eval diff uses (lower is better)."""
+    rows = []
+    for c in sorted({r.concurrency for r in a} & {r.concurrency for r in b}):
+        ra = [r for r in a if r.concurrency == c]
+        rb = [r for r in b if r.concurrency == c]
+        for metric, name, scale in COMPARE_METRICS:
+            va, vb = _by_prompt(ra, metric, scale), _by_prompt(rb, metric, scale)
+            delta = paired_bootstrap(va, vb)
+            if delta is None:
+                continue
+            common = sorted(set(va) & set(vb))
+            rows.append(
+                {
+                    "concurrency": c,
+                    "metric": name,
+                    "n": len(common),
+                    "a": float(np.mean([va[k] for k in common])),
+                    "b": float(np.mean([vb[k] for k in common])),
+                    "delta": delta.mean,
+                    "lo": delta.lo,
+                    "hi": delta.hi,
+                    "verdict": verdict(delta, higher_is_better=False),
+                }
+            )
+    return rows
+
+
+COMPARE_HEADER = (
+    "| c | metric | n | A | B | B - A [lo, hi] | verdict |\n|---|---|---|---|---|---|---|"
+)
+
+
+def compare_row(row: dict[str, Any]) -> str:
+    digits = 1 if row["metric"].endswith("ms") else 2
+    return (
+        f"| {row['concurrency']} | {row['metric']} | {row['n']} | {row['a']:.{digits}f} | "
+        f"{row['b']:.{digits}f} | {row['delta']:+.{digits}f} [{row['lo']:+.{digits}f}, "
+        f"{row['hi']:+.{digits}f}] | {row['verdict']} |"
+    )
+
+
+def load_records(path: Path) -> list[Record]:
+    return [
+        Record(**json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines() if line
+    ]
+
+
 def load_prompts(path: Path) -> list[dict[str, Any]]:
     prompts = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     if not prompts:
@@ -356,9 +425,9 @@ async def main_async(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--base-url", required=True, help="e.g. http://127.0.0.1:8080/v1")
-    parser.add_argument("--model", required=True, help="the model name the server answers to")
-    parser.add_argument("--prompts", type=Path, required=True, help="JSONL with `messages`")
+    parser.add_argument("--base-url", help="e.g. http://127.0.0.1:8080/v1")
+    parser.add_argument("--model", help="the model name the server answers to")
+    parser.add_argument("--prompts", type=Path, help="JSONL with `messages`")
     parser.add_argument("--label", default="server", help="name for the rows and records")
     parser.add_argument(
         "--concurrency", default=",".join(map(str, DEFAULT_LEVELS)), help="levels, comma-separated"
@@ -376,7 +445,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, help="write the per-level summary JSON here")
     parser.add_argument("--extra-body", help="JSON merged into every request body")
     parser.add_argument("--api-key", help="bearer token (default: OPENAI_API_KEY, or 'unused')")
+    parser.add_argument(
+        "--compare",
+        nargs=2,
+        type=Path,
+        metavar=("A", "B"),
+        help="no load: paired differences between two --out files, per level and metric",
+    )
     args = parser.parse_args(argv)
+    if args.compare:
+        print(COMPARE_HEADER)
+        for row in compare(load_records(args.compare[0]), load_records(args.compare[1])):
+            print(compare_row(row))
+        return 0
+    if not (args.base_url and args.model and args.prompts):
+        parser.error("--base-url, --model and --prompts are required (or --compare A B)")
     print(MARKDOWN_HEADER, flush=True)
     return asyncio.run(main_async(args))
 
