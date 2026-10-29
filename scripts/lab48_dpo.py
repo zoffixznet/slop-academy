@@ -77,6 +77,11 @@ def split_by_question(
     ]
 
 
+def warmup_steps(total_steps: int, ratio: float = 0.05) -> int:
+    """A 5% warmup in whole steps, at least one."""
+    return max(1, round(total_steps * ratio))
+
+
 def example(row: dict) -> dict:
     return {
         "prompt": row["prompt"],
@@ -189,6 +194,7 @@ def main(argv=None) -> int:
         task_type="CAUSAL_LM",
     )
     steps_per_epoch = math.ceil(len(train_rows) / args.grad_accum)
+    total_steps = math.ceil(steps_per_epoch * args.epochs)
     config = DPOConfig(
         output_dir=str(args.out / "trainer"),
         beta=args.beta,
@@ -198,7 +204,7 @@ def main(argv=None) -> int:
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
+        warmup_steps=warmup_steps(total_steps),  # transformers 5 has no warmup_ratio
         logging_steps=2,
         eval_strategy="steps" if eval_rows else "no",
         eval_steps=max(1, steps_per_epoch // 2),

@@ -393,3 +393,8 @@ def test_the_trainer_holds_out_whole_questions():
     assert not {r["question_id"] for r in train} & {r["question_id"] for r in held}
     assert dpo.split_by_question(rows, 0.0, seed=0) == (rows, [])
     assert len(dpo.split_by_question(rows, 0.01, seed=0)[1]) == 2  # at least one question
+
+
+def test_the_warmup_is_five_percent_of_the_steps_and_at_least_one():
+    dpo = _script("lab48_dpo")
+    assert [dpo.warmup_steps(n) for n in (1, 22, 100, 250)] == [1, 1, 5, 12]
