@@ -84,26 +84,33 @@ is all the forgiveness real pages need. It also stops opening elements past 200 
 (`MAX_DEPTH`): a deeper start tag opens a skipped subtree, and everything inside it (text,
 nested tags, end tags) is dropped until that subtree closes, so the recursive walks over the
 tree stay well inside Python's stack (see Gotchas). The skipped names follow the same rules
-as the real stack:
+as the real stack, and a count of the open names on each keeps every end tag cheap:
 
 ```python
 def handle_starttag(self, tag, attrs):
     if self.skipping or len(self.stack) > MAX_DEPTH:
         if tag not in VOID:
             self.skipping.append(tag)           # open elements past the cap
+            self.skipped_names[tag] += 1        # a Counter, like open_names
         return
-    ...
+    ...                                         # push onto self.stack, count in open_names
 
 def handle_endtag(self, tag):
-    for i in range(len(self.skipping) - 1, -1, -1):
-        if self.skipping[i] == tag:             # closes a skipped element (and its children)
-            del self.skipping[i:]
-            return
-    for i in range(len(self.stack) - 1, 0, -1):
-        if self.stack[i].tag == tag:            # closes a real element, and any skipped
-            del self.stack[i:]                  # subtree below it with it
-            self.skipping.clear()
-            return
+    if self.skipped_names[tag]:                 # closes a skipped element (and its children)
+        while True:
+            name = self.skipping.pop()
+            self.skipped_names[name] -= 1
+            if name == tag:
+                return
+    if self.open_names[tag]:                    # closes a real element, and any skipped
+        while True:                             # subtree below it with it
+            name = self.stack.pop().tag
+            self.open_names[name] -= 1
+            if name == tag:
+                break
+        self.skipping.clear()
+        self.skipped_names.clear()
+    # an end tag that matches no open element is dropped without a scan
 
 def handle_data(self, data):
     if not self.skipping:
@@ -520,6 +527,12 @@ intervals are so wide.
   end tag that matches an element above the subtree closes the subtree with it, and a stray
   one inside it is ignored, as on the real stack
   (`test_text_past_the_depth_cap_is_dropped_until_the_subtree_closes`).
+- **A cap can hide a quadratic loop.** The first version of that skip scanned the list of
+  skipped names backwards on every end tag. 50,000 unclosed `<i>` past the cap, then 50,000
+  `</b>` that match none of them, took over a minute to parse. Counting the open names per
+  list makes an unmatched end tag a dictionary lookup, and a matching one walks only the
+  elements it closes, each of which was pushed once: the same page parses in about 0.2
+  seconds (`test_many_unclosed_skipped_tags_and_stray_end_tags_parse_in_linear_time`).
 - **Review exercises apply diffs against `config.py` with context.** Adding settings in the
   middle of the file broke `git apply --check` for one of them; new settings went next to
   `chunk_size` instead, outside every exercise's hunk.
@@ -545,5 +558,6 @@ intervals are so wide.
   cap, a nesting-depth cap, an iterative XY-cut) and described the hazard under Gotchas;
   the code and snippets above show the bounded versions.
 - 2026-10-29: row-span copies now count toward the table cell cap, and elements past the
-  depth cap are dropped with their text instead of flattened into their ancestor; both are
-  described under Gotchas.
+  depth cap are dropped with their text instead of flattened into their ancestor, with end
+  tags matched through per-name counts so the skip stays linear; all three are described
+  under Gotchas.
