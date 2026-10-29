@@ -99,11 +99,12 @@ def run_case(
         with llm.model_transport(transport):
             engine = build_engine(case.engine, rt)
         try:
-            return engine.answer(case.question)
-        except CassetteMiss:
-            raise
+            result: EngineResult | Exception = engine.answer(case.question)
         except Exception as exc:
-            return exc
+            result = exc
+        if transport.misses:  # whatever the engine made of it, a miss fails the case
+            raise CassetteMiss("\n\n".join(transport.misses))
+        return result
     finally:
         rt.close()
 

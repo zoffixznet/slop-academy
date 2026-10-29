@@ -211,3 +211,19 @@ def test_adk_models_on_ollama_send_through_the_transport(settings):
         model = llm.adk_model(settings.chat, settings)
     handler = model._additional_args["client"]
     assert isinstance(handler.client._transport, httpx.MockTransport)
+
+
+@pytest.mark.parametrize("engine", ["pydantic-ai", "adk"])
+def test_a_miss_is_reported_even_when_the_client_wraps_it(
+    engine, settings, fixture_docs, replaying, tmp_path
+):
+    """The OpenAI SDK and LiteLLM turn a transport's exception into a connection error, which
+    the app reports as "cannot reach Ollama"; the case still fails with the miss."""
+    transport = CassetteTransport(Cassette(tmp_path / "empty.json"))
+    with pytest.raises(CassetteMiss, match="no recording for POST"):
+        run_case(
+            Case(engine, "x", "How does interrupt and Command resume work?"),
+            transport,
+            settings,
+            fixture_docs,
+        )

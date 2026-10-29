@@ -254,6 +254,9 @@ class CassetteTransport:
         # The interactions of this run, in order: replayed or recorded. What a re-recording
         # keeps, so a recording the run no longer asks for drops out.
         self._log: list[dict[str, Any]] = []
+        # Every miss, kept because the clients wrap what a transport raises: the OpenAI SDK
+        # turns it into a connection error, which the app reports as "cannot reach Ollama".
+        self.misses: list[str] = []
 
     # -- replay ------------------------------------------------------------------------
 
@@ -265,7 +268,8 @@ class CassetteTransport:
             self._log.append(interaction)
             return seen, response_from_json(interaction["response"], request)
         if self.mode == "none":
-            raise CassetteMiss(self.describe_miss(seen))
+            self.misses.append(self.describe_miss(seen))
+            raise CassetteMiss(self.misses[-1])
         return seen, None
 
     def describe_miss(self, seen: RecordedRequest) -> str:
