@@ -14,9 +14,13 @@
 #   LLAMA_SLOTS    parallel slots (default 1, as Ollama's OLLAMA_NUM_PARALLEL default)
 #   LLAMA_KV       KV cache type for K and V (default f16; q8_0 halves it, q4_0 quarters it)
 #   LLAMA_UNIFIED  1 to share one KV pool across slots (-kvu) instead of a fixed share per slot
+#   LLAMA_CACHE_RAM host-memory prompt cache in MiB (default 0: off, so a prompt is reused only
+#                  from the slot that last processed it, as under Ollama, and host memory stays
+#                  flat; the server's own default is 8192, which grows by one KV cache per
+#                  distinct prompt and makes repeated prompts skip prefill)
 #   LLAMA_PORT     port (default 8080)
 #
-# Extra flags are appended, so `--cache-reuse 256` or `--metrics` can be added per run.
+# Extra flags are appended, so `--cache-reuse 256` can be added per run.
 set -eu
 : "${LLAMA_SERVER:?set LLAMA_SERVER to the llama-server binary}"
 LLAMA_TAG=${LLAMA_TAG:-slop-qwen3-4b-instruct}
@@ -25,13 +29,14 @@ LLAMA_ALIAS=${LLAMA_ALIAS:-qwen3-4b-instruct}
 LLAMA_CTX=${LLAMA_CTX:-8192}
 LLAMA_SLOTS=${LLAMA_SLOTS:-1}
 LLAMA_KV=${LLAMA_KV:-f16}
+LLAMA_CACHE_RAM=${LLAMA_CACHE_RAM:-0}
 LLAMA_PORT=${LLAMA_PORT:-8080}
 [ -r "$LLAMA_MODEL" ] || { echo "cannot read $LLAMA_MODEL" >&2; exit 1; }
 
 set -- \
     -m "$LLAMA_MODEL" --alias "$LLAMA_ALIAS" --host 127.0.0.1 --port "$LLAMA_PORT" \
     -ngl 99 --fit off -c $((LLAMA_CTX * LLAMA_SLOTS)) -np "$LLAMA_SLOTS" \
-    -fa on -ctk "$LLAMA_KV" -ctv "$LLAMA_KV" --jinja --metrics "$@"
+    -fa on -ctk "$LLAMA_KV" -ctv "$LLAMA_KV" --cache-ram "$LLAMA_CACHE_RAM" --jinja --metrics "$@"
 if [ "${LLAMA_UNIFIED:-0}" = 1 ]; then set -- -kvu "$@"; fi
 echo "llama-server $*" >&2
 exec "$LLAMA_SERVER" "$@"
