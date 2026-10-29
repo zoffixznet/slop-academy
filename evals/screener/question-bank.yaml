@@ -7618,7 +7618,7 @@ questions:
     with bootstrap intervals, ladder-order violations, test-retest, retries, latency and VRAM,
     against the untuned base converted the same way, with the default grader's agreement with
     itself as the ceiling.
-- id: guardrails-technical-04
+- id: guardrails-technical-05
   topic: guardrails
   style: technical
   difficulty: advanced
