@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Literal
 
 from qdrant_client import QdrantClient, models
 
@@ -53,12 +55,58 @@ def point_id(chunk_id: str) -> str:
     return str(uuid.uuid5(_NS, chunk_id))
 
 
+@dataclass(frozen=True)
+class IndexParams:
+    """How a Qdrant server indexes and searches the dense vectors: the HNSW graph's `m` and
+    `ef_construct` and the vector quantization, fixed when the collection is created, and the
+    search-time `hnsw_ef` and `exact`. None and "none" leave Qdrant's defaults in place. The
+    embedded store accepts all of it and searches exhaustively regardless."""
+
+    hnsw_m: int | None = None
+    hnsw_ef_construct: int | None = None
+    quantization: Literal["none", "scalar", "binary"] = "none"
+    hnsw_ef: int | None = None
+    exact: bool = False
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> IndexParams:
+        return cls(
+            hnsw_m=settings.qdrant_hnsw_m,
+            hnsw_ef_construct=settings.qdrant_hnsw_ef_construct,
+            quantization=settings.qdrant_quantization,
+            hnsw_ef=settings.qdrant_hnsw_ef,
+            exact=settings.qdrant_exact,
+        )
+
+    def hnsw_config(self) -> models.HnswConfigDiff | None:
+        if self.hnsw_m is None and self.hnsw_ef_construct is None:
+            return None
+        return models.HnswConfigDiff(m=self.hnsw_m, ef_construct=self.hnsw_ef_construct)
+
+    def quantization_config(self) -> models.QuantizationConfig | None:
+        if self.quantization == "scalar":
+            return models.ScalarQuantization(
+                scalar=models.ScalarQuantizationConfig(type=models.ScalarType.INT8)
+            )
+        if self.quantization == "binary":
+            return models.BinaryQuantization(binary=models.BinaryQuantizationConfig())
+        return None
+
+    def search_params(self) -> models.SearchParams | None:
+        if self.hnsw_ef is None and not self.exact:
+            return None
+        return models.SearchParams(hnsw_ef=self.hnsw_ef, exact=self.exact)
+
+
 class VectorStore:
     """Collection management and raw dense/sparse queries. Knows nothing about embeddings."""
 
-    def __init__(self, client: QdrantClient, collection: str) -> None:
+    def __init__(
+        self, client: QdrantClient, collection: str, index: IndexParams | None = None
+    ) -> None:
         self.client = client
         self.collection = collection
+        self.index = index or IndexParams()
 
     def exists(self) -> bool:
         return self.client.collection_exists(self.collection)
@@ -121,10 +169,17 @@ class VectorStore:
             self.collection,
             vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+            hnsw_config=self.index.hnsw_config(),
+            quantization_config=self.index.quantization_config(),
             metadata={"embed_model": embedder, "dim": dim, **(chunking or {})},
         )
-        if type(self.client._client).__name__ != "QdrantLocal":
+        if not self.embedded:
             self._index_payload()
+
+    @property
+    def embedded(self) -> bool:
+        """The embedded (local, on-disk or in-memory) store rather than a Qdrant server."""
+        return type(self.client._client).__name__ == "QdrantLocal"
 
     def _index_payload(self) -> None:
         # Payload indexes only matter on a Qdrant server; embedded mode scans anyway.
@@ -215,6 +270,8 @@ class VectorStore:
             limit=limit,
             with_payload=True,
             query_filter=flt,
+            # The embedded store searches exhaustively and warns on every query given these.
+            search_params=None if self.embedded else self.index.search_params(),
         )
         return [(Chunk.model_validate(p.payload), p.score) for p in res.points]
 

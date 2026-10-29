@@ -17,7 +17,7 @@ from .corpus.manifest import load_manifest
 from .guardrails.policy import Guardrails
 from .store.embeddings import DenseEncoder, FastEmbedBM25, SparseEncoder, dense_encoder
 from .store.ingest import IngestReport, ingest_documents
-from .store.qdrant import VectorStore, open_client
+from .store.qdrant import IndexParams, VectorStore, open_client
 from .store.retriever import Retriever
 
 if TYPE_CHECKING:
@@ -57,7 +57,8 @@ def build_runtime(
 ) -> Runtime:
     dense = dense or dense_encoder(settings)
     client = client or open_client(settings, create=create_store)
-    store = VectorStore(client, settings.collection_name())
+    index = IndexParams.from_settings(settings)
+    store = VectorStore(client, settings.collection_name(), index)
     sparse = sparse or FastEmbedBM25()
     retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
     guardrails = Guardrails.from_settings(settings)

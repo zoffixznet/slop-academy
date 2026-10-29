@@ -177,6 +177,15 @@ class Settings(BaseSettings):
 
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
+    # How a Qdrant server indexes and searches the dense vectors. Unset means Qdrant's own
+    # defaults. The first three apply when the collection is created (`slop ingest` into an
+    # empty collection); hnsw_ef and exact apply to every dense search. The embedded store
+    # always searches exhaustively and ignores all five.
+    qdrant_hnsw_m: int | None = Field(None, ge=0)
+    qdrant_hnsw_ef_construct: int | None = Field(None, ge=4)
+    qdrant_quantization: Literal["none", "scalar", "binary"] = "none"
+    qdrant_hnsw_ef: int | None = Field(None, ge=1)
+    qdrant_exact: bool = False
 
     # Tracing: "phoenix" sends OpenTelemetry spans to a local Arize Phoenix (`make phoenix-up`),
     # "otlp" to any OTLP/HTTP collector at otel_endpoint. Off by default.
