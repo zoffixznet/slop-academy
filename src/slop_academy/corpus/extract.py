@@ -42,6 +42,14 @@ SKIP_TAGS = frozenset(
         "iframe",
     }
 )
+# Limits for hostile or broken markup. HTML caps colspan at 1000 and rowspan at 65534; a table
+# that would still expand past MAX_TABLE_CELLS is left out rather than built in memory; and
+# elements nested deeper than MAX_DEPTH are flattened into their ancestor (their text is
+# kept), so the recursive walks below never run out of stack.
+MAX_COLSPAN = 1000
+MAX_ROWSPAN = 65534
+MAX_TABLE_CELLS = 100_000
+MAX_DEPTH = 200
 SKIP_ROLES = frozenset({"dialog", "alertdialog", "banner", "navigation", "contentinfo", "search"})
 SKIP_CLASSES = ("cookie", "consent", "breadcrumb", "skip-link")
 BLOCKS = frozenset(
@@ -99,14 +107,20 @@ class Node:
 
 class _TreeBuilder(HTMLParser):
     """A forgiving DOM: an end tag closes the nearest open element of that name, stray end
-    tags are ignored, and void elements never open."""
+    tags are ignored, and void elements never open. Past MAX_DEPTH open elements, a start tag
+    opens nothing (its content goes to the deepest open element) and its end tag is dropped."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.root = Node("#root")
         self.stack = [self.root]
+        self.flattened = 0  # start tags past MAX_DEPTH still waiting for their end tag
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if len(self.stack) > MAX_DEPTH:
+            if tag not in VOID:
+                self.flattened += 1
+            return
         node = Node(tag, {k: v or "" for k, v in attrs})
         self.stack[-1].children.append(node)
         if tag not in VOID:
@@ -116,6 +130,9 @@ class _TreeBuilder(HTMLParser):
         self.stack[-1].children.append(Node(tag, {k: v or "" for k, v in attrs}))
 
     def handle_endtag(self, tag: str) -> None:
+        if self.flattened:
+            self.flattened -= 1
+            return
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
                 del self.stack[i:]
@@ -245,8 +262,11 @@ def _definition_list(node: Node, depth: int) -> list[str]:
 
 def html_table(table: Node) -> str:
     """A markdown table: rowspan cells copied down, colspan cells repeated, the header row (from
-    `<thead>` or a first row of `<th>`) above a separator, and the caption above the table."""
+    `<thead>` or a first row of `<th>`) above a separator, and the caption above the table.
+    Spans are clamped to HTML's own limits, and a table that would expand past
+    MAX_TABLE_CELLS comes back empty, with a `corpus.table_skip` log record."""
     grid: list[list[str]] = []
+    cells_built = 0
     header_rows = 0
     pending: dict[int, tuple[int, str]] = {}  # column -> (rows still to fill, text)
     rows = [r for r in table.find_all("tr")]
@@ -269,8 +289,11 @@ def html_table(table: Node) -> str:
                 continue
             cell = queue.pop(0)
             text = _clean(_inline(cell)).replace("\n", " ").replace("|", "\\|")
-            span = _int(cell.attrs.get("colspan"))
-            down = _int(cell.attrs.get("rowspan"))
+            span = min(_int(cell.attrs.get("colspan")), MAX_COLSPAN)
+            down = min(_int(cell.attrs.get("rowspan")), MAX_ROWSPAN)
+            cells_built += span
+            if cells_built > MAX_TABLE_CELLS:
+                return _skip_table(cells_built)
             for _ in range(span):
                 if down > 1:
                     pending[col] = (down - 1, text)
@@ -282,6 +305,8 @@ def html_table(table: Node) -> str:
     if not grid:
         return ""
     width = max(len(r) for r in grid)
+    if width * len(grid) > MAX_TABLE_CELLS:  # short rows are padded to the widest one
+        return _skip_table(width * len(grid))
     grid = [r + [""] * (width - len(r)) for r in grid]
     if header_rows:
         head = [" ".join(filter(None, col)) for col in zip(*grid[:header_rows], strict=True)]
@@ -294,6 +319,16 @@ def html_table(table: Node) -> str:
     lines.append(_md_row(["---"] * width))
     lines.extend(_md_row(r) for r in body)
     return "\n".join(lines)
+
+
+def _skip_table(cells: int) -> str:
+    log_event(
+        log,
+        "corpus.table_skip",
+        reason=f"table expands past {MAX_TABLE_CELLS} cells",
+        cells=cells,
+    )
+    return ""
 
 
 def _int(value: str | None) -> int:
@@ -397,22 +432,32 @@ def reading_order(boxes: list[Box]) -> list[list[Box]]:
     """Recursive XY-cut: split a region at an empty vertical band wide enough to be a gutter
     (left part first), otherwise at its widest empty horizontal band (top part first). What
     cannot be split is one line. Following positions rather than the content stream is what
-    keeps two columns apart."""
-    if len(boxes) <= 1:
-        return [boxes] if boxes else []
-    x_gaps = [g for g in _gaps([(b.x0, b.x1) for b in boxes]) if g[0] >= COLUMN_GAP]
-    y_gaps = [g for g in _gaps([(b.top, b.bottom) for b in boxes]) if g[0] > 0.5]
-    if x_gaps and y_gaps:  # a line with a wide gap in it is still one line
-        _, cut = max(x_gaps)
-        first = [b for b in boxes if b.x1 <= cut]
-        rest = [b for b in boxes if b.x1 > cut]
-    elif y_gaps:
-        _, cut = max(y_gaps)
-        first = [b for b in boxes if b.bottom <= cut]
-        rest = [b for b in boxes if b.bottom > cut]
-    else:
-        return [sorted(boxes, key=lambda b: b.x0)]
-    return reading_order(first) + reading_order(rest)
+    keeps two columns apart. The regions wait on an explicit stack rather than the call stack,
+    so a page of a few thousand thin lines cannot exhaust the recursion limit."""
+    out: list[list[Box]] = []
+    todo = [boxes]
+    while todo:
+        region = todo.pop()
+        if len(region) <= 1:
+            if region:
+                out.append(region)
+            continue
+        x_gaps = [g for g in _gaps([(b.x0, b.x1) for b in region]) if g[0] >= COLUMN_GAP]
+        y_gaps = [g for g in _gaps([(b.top, b.bottom) for b in region]) if g[0] > 0.5]
+        if x_gaps and y_gaps:  # a line with a wide gap in it is still one line
+            _, cut = max(x_gaps)
+            first = [b for b in region if b.x1 <= cut]
+            rest = [b for b in region if b.x1 > cut]
+        elif y_gaps:
+            _, cut = max(y_gaps)
+            first = [b for b in region if b.bottom <= cut]
+            rest = [b for b in region if b.bottom > cut]
+        else:
+            out.append(sorted(region, key=lambda b: b.x0))
+            continue
+        todo.append(rest)  # popped after everything that comes of `first`
+        todo.append(first)
+    return out
 
 
 def _cells(words: list[Box]) -> list[Box]:

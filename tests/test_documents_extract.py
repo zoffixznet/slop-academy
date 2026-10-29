@@ -73,6 +73,69 @@ def test_html_tables_copy_rowspans_down_and_repeat_colspans():
     assert "| small | Priority | Not offered | Not offered |" in md
 
 
+def _table_skips(caplog) -> list[dict]:
+    return [
+        r.slop for r in caplog.records if getattr(r, "slop", {}).get("event") == "corpus.table_skip"
+    ]
+
+
+def test_a_huge_colspan_is_clamped_to_html_s_limit():
+    # Unclamped, this one cell would make the row loop append a billion strings.
+    md = html_to_markdown(
+        '<table><tr><th colspan="1000000000">Wide</th></tr><tr><td>x</td></tr></table>'
+    )
+    head = md.splitlines()[0]
+    assert head.count("Wide") == extract.MAX_COLSPAN == 1000
+
+
+def test_a_huge_rowspan_is_clamped_and_its_copies_count_against_the_cap(caplog):
+    rows = "".join("<tr><td>r</td></tr>" for _ in range(150))
+    html = f'<table><tr><td rowspan="1000000000" colspan="1000">big</td></tr>{rows}</table>'
+    with caplog.at_level(logging.INFO, logger=extract.log.name):
+        md = html_to_markdown(html)
+    assert "big" not in md  # 151 rows of 1,000 copies each is past the cap: the table is out
+    assert [s["cells"] > extract.MAX_TABLE_CELLS for s in _table_skips(caplog)] == [True]
+    small = html_to_markdown(
+        '<table><tr><th>h</th><th>k</th></tr><tr><td rowspan="70000">a</td><td>1</td></tr>'
+        "<tr><td>2</td></tr></table>"
+    )
+    assert "| a | 1 |" in small and "| a | 2 |" in small  # copied into the rows that exist
+
+
+def test_an_over_wide_table_is_left_out_with_a_log_record(caplog):
+    # Every row is cheap on its own; padding 200 short rows to the one wide row is not.
+    rows = "".join("<tr><td>r</td></tr>" for _ in range(200))
+    html = (
+        '<main><p>Before the table.</p><table><tr><td colspan="1000">w</td></tr>'
+        f"{rows}</table><p>After the table.</p></main>"
+    )
+    with caplog.at_level(logging.INFO, logger=extract.log.name):
+        md = html_to_markdown(html)
+    assert "Before the table." in md and "After the table." in md
+    assert "| w |" not in md and "| r |" not in md
+    assert [s["cells"] for s in _table_skips(caplog)] == [1000 * 201]
+
+
+def test_ten_thousand_nested_elements_are_flattened_not_a_recursion_error():
+    depth = 10_000
+    html = (
+        "<html><body><main>"
+        + "<div><ul><li><span>" * (depth // 4)
+        + "deep <b>text</b> survives"
+        + "</span></li></ul></div>" * (depth // 4)
+        + "<p>Sibling after the nesting.</p></main></body></html>"
+    )
+    md = html_to_markdown(html)
+    assert "deep **text** survives" in md or "deep text survives" in md
+    assert "Sibling after the nesting." in md
+    root = extract.parse_html(html)
+    deepest, levels = root, 0
+    while any(isinstance(c, extract.Node) for c in deepest.children):
+        deepest = next(c for c in deepest.children if isinstance(c, extract.Node))
+        levels += 1
+    assert levels <= extract.MAX_DEPTH + 1
+
+
 def test_html_without_a_heading_takes_its_title_from_the_title_element():
     md = html_to_markdown("<html><head><title>Only a title</title></head><body><p>Text.</p></body>")
     assert md.startswith("---\ntitle: 'Only a title'\n---\nText.")
@@ -104,6 +167,14 @@ def test_reading_order_reads_one_column_before_the_next():
     ]
     lines = [" ".join(w.text for w in line) for line in reading_order(words)]
     assert lines == ["left-one", "left-two", "right-one", "right-two"]
+
+
+def test_reading_order_handles_thousands_of_lines_without_recursing():
+    # Equal gaps make every cut peel one line off the bottom: a recursive XY-cut goes one
+    # call deeper per line and fails long before 3,000.
+    words = [_word(50, 100 + 12 * i, f"line-{i}") for i in range(3000)]
+    lines = [" ".join(w.text for w in line) for line in reading_order(words)]
+    assert lines == [f"line-{i}" for i in range(3000)]
 
 
 def test_a_full_width_line_above_two_columns_comes_first():
