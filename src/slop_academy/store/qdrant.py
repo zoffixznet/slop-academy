@@ -58,15 +58,22 @@ def point_id(chunk_id: str) -> str:
 @dataclass(frozen=True)
 class IndexParams:
     """How a Qdrant server indexes and searches the dense vectors: the HNSW graph's `m` and
-    `ef_construct` and the vector quantization, fixed when the collection is created, and the
-    search-time `hnsw_ef` and `exact`. None and "none" leave Qdrant's defaults in place. The
-    embedded store accepts all of it and searches exhaustively regardless."""
+    `ef_construct`, the vector quantization, and the thresholds and segment count that decide
+    whether a graph is built and used at all, fixed when the collection is created; and the
+    search-time `hnsw_ef`, `exact`, `rescore` and `oversampling`. None and "none" leave
+    Qdrant's defaults in place. The embedded store accepts all of it and searches
+    exhaustively regardless."""
 
     hnsw_m: int | None = None
     hnsw_ef_construct: int | None = None
     quantization: Literal["none", "scalar", "binary"] = "none"
+    indexing_threshold: int | None = None
+    full_scan_threshold: int | None = None
+    segments: int | None = None
     hnsw_ef: int | None = None
     exact: bool = False
+    rescore: bool | None = None
+    oversampling: float | None = None
 
     @classmethod
     def from_settings(cls, settings: Settings) -> IndexParams:
@@ -74,14 +81,34 @@ class IndexParams:
             hnsw_m=settings.qdrant_hnsw_m,
             hnsw_ef_construct=settings.qdrant_hnsw_ef_construct,
             quantization=settings.qdrant_quantization,
+            indexing_threshold=settings.qdrant_indexing_threshold,
+            full_scan_threshold=settings.qdrant_full_scan_threshold,
+            segments=settings.qdrant_segments,
             hnsw_ef=settings.qdrant_hnsw_ef,
             exact=settings.qdrant_exact,
+            rescore=settings.qdrant_rescore,
+            oversampling=settings.qdrant_oversampling,
         )
 
     def hnsw_config(self) -> models.HnswConfigDiff | None:
-        if self.hnsw_m is None and self.hnsw_ef_construct is None:
+        if (
+            self.hnsw_m is None
+            and self.hnsw_ef_construct is None
+            and self.full_scan_threshold is None
+        ):
             return None
-        return models.HnswConfigDiff(m=self.hnsw_m, ef_construct=self.hnsw_ef_construct)
+        return models.HnswConfigDiff(
+            m=self.hnsw_m,
+            ef_construct=self.hnsw_ef_construct,
+            full_scan_threshold=self.full_scan_threshold,
+        )
+
+    def optimizers_config(self) -> models.OptimizersConfigDiff | None:
+        if self.indexing_threshold is None and self.segments is None:
+            return None
+        return models.OptimizersConfigDiff(
+            indexing_threshold=self.indexing_threshold, default_segment_number=self.segments
+        )
 
     def quantization_config(self) -> models.QuantizationConfig | None:
         if self.quantization == "scalar":
@@ -93,9 +120,16 @@ class IndexParams:
         return None
 
     def search_params(self) -> models.SearchParams | None:
-        if self.hnsw_ef is None and not self.exact:
+        quantization = None
+        if self.rescore is not None or self.oversampling is not None:
+            quantization = models.QuantizationSearchParams(
+                rescore=self.rescore, oversampling=self.oversampling
+            )
+        if self.hnsw_ef is None and not self.exact and quantization is None:
             return None
-        return models.SearchParams(hnsw_ef=self.hnsw_ef, exact=self.exact)
+        return models.SearchParams(
+            hnsw_ef=self.hnsw_ef, exact=self.exact, quantization=quantization
+        )
 
 
 class VectorStore:
@@ -170,6 +204,7 @@ class VectorStore:
             vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
             sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
             hnsw_config=self.index.hnsw_config(),
+            optimizers_config=self.index.optimizers_config(),
             quantization_config=self.index.quantization_config(),
             metadata={"embed_model": embedder, "dim": dim, **(chunking or {})},
         )

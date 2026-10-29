@@ -150,6 +150,53 @@ def test_search_params_carry_only_the_search_time_settings(params, expected):
     assert params.search_params() == expected
 
 
+def test_rescore_and_oversampling_reach_the_search_as_quantization_params(monkeypatch):
+    monkeypatch.setenv("SLOP_QDRANT_RESCORE", "true")
+    monkeypatch.setenv("SLOP_QDRANT_OVERSAMPLING", "4")
+    p = IndexParams.from_settings(Settings())
+    assert (p.rescore, p.oversampling) == (True, 4.0)
+    assert p.search_params() == models.SearchParams(
+        quantization=models.QuantizationSearchParams(rescore=True, oversampling=4.0)
+    )
+    # Turning rescoring off is a setting of its own, not the same as leaving it unset.
+    off = IndexParams(rescore=False, hnsw_ef=32).search_params()
+    assert off.quantization == models.QuantizationSearchParams(rescore=False)
+    assert off.hnsw_ef == 32
+
+
+def test_the_thresholds_and_segment_count_are_build_settings(monkeypatch):
+    for name, value in {
+        "SLOP_QDRANT_INDEXING_THRESHOLD": "10",
+        "SLOP_QDRANT_FULL_SCAN_THRESHOLD": "1",
+        "SLOP_QDRANT_SEGMENTS": "1",
+    }.items():
+        monkeypatch.setenv(name, value)
+    p = IndexParams.from_settings(Settings())
+    assert p.hnsw_config() == models.HnswConfigDiff(full_scan_threshold=1)
+    assert p.optimizers_config() == models.OptimizersConfigDiff(
+        indexing_threshold=10, default_segment_number=1
+    )
+    assert p.search_params() is None
+    assert IndexParams().optimizers_config() is None
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("qdrant_oversampling", 0.5), ("qdrant_segments", 0), ("qdrant_indexing_threshold", -1)],
+)
+def test_invalid_search_and_build_settings_are_refused(field, value):
+    with pytest.raises(ValidationError):
+        Settings(**{field: value})
+
+
+def test_experiments_record_the_index_settings():
+    from slop_academy.evals.experiments import SETTING_KEYS, effective_settings
+
+    snap = effective_settings(Settings(collection="docs-m4", qdrant_hnsw_ef=8))
+    assert snap["collection"] == "docs-m4" and snap["qdrant_hnsw_ef"] == 8
+    assert {"qdrant_rescore", "qdrant_oversampling", "qdrant_quantization"} <= set(SETTING_KEYS)
+
+
 class _ServerClient:
     """Stands in for a client talking to a Qdrant server and records what it is asked."""
 
@@ -173,13 +220,25 @@ class _ServerClient:
 
 def test_a_server_collection_is_created_with_the_index_settings():
     client = _ServerClient()
-    params = IndexParams(hnsw_m=4, hnsw_ef_construct=32, quantization="scalar")
+    params = IndexParams(
+        hnsw_m=4,
+        hnsw_ef_construct=32,
+        quantization="scalar",
+        indexing_threshold=0,
+        full_scan_threshold=0,
+        segments=1,
+    )
     store = VectorStore(client, "docs", params)
     assert not store.embedded
     store.ensure(64, "fake")
     kind, kwargs = client.calls[0]
     assert kind == "create_collection"
-    assert kwargs["hnsw_config"] == models.HnswConfigDiff(m=4, ef_construct=32)
+    assert kwargs["hnsw_config"] == models.HnswConfigDiff(
+        m=4, ef_construct=32, full_scan_threshold=0
+    )
+    assert kwargs["optimizers_config"] == models.OptimizersConfigDiff(
+        indexing_threshold=0, default_segment_number=1
+    )
     assert kwargs["quantization_config"] == params.quantization_config()
     assert kwargs["metadata"] == {"embed_model": "fake", "dim": 64}
     assert [c[1]["field"] for c in client.calls[1:]] == ["source", "path", "doc_hash"]
