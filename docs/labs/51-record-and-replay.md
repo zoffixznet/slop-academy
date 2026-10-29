@@ -151,3 +151,7 @@ answer diff for each before it is committed.
 3. A recorded question contains an email address that `redact_pii()` replaced with
    `[EMAIL]`. In replay, the live request still has the address. What has to happen for the
    two to match, and what could go wrong if the redaction pattern changes later?
+
+---
+
+Solution notes: [solutions/51-record-and-replay.md](solutions/51-record-and-replay.md). Open them only after attempting the lab.
