@@ -125,6 +125,49 @@ async def test_server_and_transport_errors_are_recorded_not_raised():
     assert rec.status == "error" and rec.error.startswith("ReadTimeout")
 
 
+async def test_a_connection_dropped_before_any_byte_is_resent_and_counted():
+    calls = 0
+
+    async def stale_then_ok(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        return httpx.Response(200, content=_sse(_delta("a"), _delta("b"), USAGE))
+
+    async with _client(stale_then_ok) as client:
+        rec = await loadtest.stream_request(client, prompt=PROMPTS[0], **_kw())
+    assert rec.status == "ok" and rec.retries == 1 and calls == 2
+    assert rec.completion_tokens == 7 and rec.ttft is not None
+
+    async def always_stale(request: httpx.Request) -> httpx.Response:
+        raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+    async with _client(always_stale) as client:
+        rec = await loadtest.stream_request(client, prompt=PROMPTS[0], **_kw(retries=2))
+    assert rec.status == "error" and rec.retries == 2
+    assert rec.error.startswith("RemoteProtocolError")
+
+
+async def test_a_drop_after_the_first_byte_is_not_resent():
+    calls = 0
+
+    class _Cut(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield _sse(_delta("a"), done=False)
+            raise httpx.RemoteProtocolError("peer closed connection")
+
+    async def cut_mid_stream(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, stream=_Cut())
+
+    async with _client(cut_mid_stream) as client:
+        rec = await loadtest.stream_request(client, prompt=PROMPTS[0], **_kw())
+    assert rec.status == "error" and rec.retries == 0 and calls == 1
+    assert rec.chunks == 1  # the server had started answering: never re-sent
+
+
 async def test_a_level_sends_the_prompts_in_order_cycling_over_workers():
     bodies = []
 

@@ -23,6 +23,12 @@ reused from its cache). `--compare A.jsonl B.jsonl` takes two record files from 
 and prints the paired difference (B minus A) per level and metric over the prompts both have,
 with a bootstrap interval, so two servers or two prompt sets are compared the way
 `slop eval diff` compares runs.
+
+A request whose connection drops before the server has sent a byte is re-sent on a fresh
+connection, up to `--retries` times, and the record counts the re-sends: a server that
+closes idle keep-alive connections races the client that reuses them (failure mode 13 in the
+field guide), and that is a property of the connection, not of the server's throughput. A
+drop after the first byte is never re-sent, because the server has already done the work.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from slop_academy.evals.stats import bootstrap_mean, paired_bootstrap, verdict
 
 DEFAULT_LEVELS = (1, 2, 4, 8, 16)
+DEFAULT_RETRIES = 2
 
 
 @dataclass
@@ -62,6 +69,8 @@ class Record:
     status: str  # "ok" or "error"
     error: str | None = None
     chunks: int = 0
+    # Re-sends after a connection dropped before any response byte (see the module docstring).
+    retries: int = 0
     # llama-server's `timings` (prompt_n, cache_n, predicted_n, ...) when the request asked
     # for them; other servers send none.
     timings: dict[str, Any] | None = None
@@ -122,6 +131,7 @@ async def stream_request(
     extra_body: dict[str, Any],
     timeout: float,
     t0: float,
+    retries: int = DEFAULT_RETRIES,
 ) -> Record:
     body = {
         "model": model,
@@ -133,32 +143,40 @@ async def stream_request(
         **extra_body,
     }
     start = time.perf_counter()
-    first: float | None = None
-    chunks = 0
-    prompt_tokens: int | None = None
-    completion: int | None = None
-    timings = None
-    status, error = "ok", None
-    try:
-        async with client.stream("POST", "/chat/completions", json=body, timeout=timeout) as r:
-            if r.status_code != 200:
-                text = (await r.aread()).decode(errors="replace")
-                status, error = "error", f"HTTP {r.status_code}: {text[:200]}"
-            else:
-                async for line in r.aiter_lines():
-                    for chunk in parse_sse([line]):
-                        if _delta_has_token(chunk):
-                            chunks += 1
-                            if first is None:
-                                first = time.perf_counter()
-                        usage = chunk.get("usage")
-                        if usage:
-                            prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
-                            completion = usage.get("completion_tokens", completion)
-                        if chunk.get("timings"):
-                            timings = chunk["timings"]
-    except (TimeoutError, httpx.HTTPError, json.JSONDecodeError) as exc:
-        status, error = "error", f"{type(exc).__name__}: {exc}"
+    attempts = 0
+    while True:
+        first: float | None = None
+        chunks = 0
+        prompt_tokens: int | None = None
+        completion: int | None = None
+        timings = None
+        status, error = "ok", None
+        responded = False
+        try:
+            async with client.stream("POST", "/chat/completions", json=body, timeout=timeout) as r:
+                responded = True
+                if r.status_code != 200:
+                    text = (await r.aread()).decode(errors="replace")
+                    status, error = "error", f"HTTP {r.status_code}: {text[:200]}"
+                else:
+                    async for line in r.aiter_lines():
+                        for chunk in parse_sse([line]):
+                            if _delta_has_token(chunk):
+                                chunks += 1
+                                if first is None:
+                                    first = time.perf_counter()
+                            usage = chunk.get("usage")
+                            if usage:
+                                prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
+                                completion = usage.get("completion_tokens", completion)
+                            if chunk.get("timings"):
+                                timings = chunk["timings"]
+        except (TimeoutError, httpx.HTTPError, json.JSONDecodeError) as exc:
+            status, error = "error", f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, httpx.RemoteProtocolError) and not responded and attempts < retries:
+                attempts += 1  # a stale keep-alive connection: the server never saw the request
+                continue
+        break
     end = time.perf_counter()
     return Record(
         label=label,
@@ -172,6 +190,7 @@ async def stream_request(
         status=status,
         error=error,
         chunks=chunks,
+        retries=attempts,
         timings=timings,
     )
 
@@ -237,6 +256,7 @@ def summarise(level: Level) -> dict[str, Any]:
         "n": len(level.records),
         "ok": len(ok),
         "errors": len(level.records) - len(ok),
+        "retried": sum(1 for r in level.records if r.retries),
         "wall_s": level.wall_s,
         "ttft_s": _stats(ttft),
         "tpot_s": _stats(tpot),
@@ -370,6 +390,7 @@ async def main_async(args: argparse.Namespace) -> int:
         temperature=args.temperature,
         extra_body=extra,
         timeout=args.timeout,
+        retries=args.retries,
     )
     summaries = []
     out = args.out.open("a", encoding="utf-8") if args.out else None
@@ -402,6 +423,8 @@ async def main_async(args: argparse.Namespace) -> int:
             for r in level.records:
                 if r.status != "ok":
                     print(f"  error at c={c} ({r.prompt_id}): {r.error}", file=sys.stderr)
+                elif r.retries:
+                    print(f"  re-sent at c={c} ({r.prompt_id}): {r.retries}x", file=sys.stderr)
     if out:
         out.close()
     if args.summary:
@@ -441,6 +464,12 @@ def main(argv: list[str] | None = None) -> int:
         "--warmup", type=int, default=2, help="discarded requests before each level"
     )
     parser.add_argument("--timeout", type=float, default=600.0, help="per request, seconds")
+    parser.add_argument(
+        "--retries",
+        type=int,
+        default=DEFAULT_RETRIES,
+        help="re-sends when the connection drops before any response byte",
+    )
     parser.add_argument("--out", type=Path, help="append one JSON line per request here")
     parser.add_argument("--summary", type=Path, help="write the per-level summary JSON here")
     parser.add_argument("--extra-body", help="JSON merged into every request body")
