@@ -858,6 +858,7 @@ paired 95% interval that excludes zero.
 | `--check` | flag |  | Fail if metrics regressed vs the baseline. |
 | `--save-baseline` | flag |  | Record this run as the baseline. |
 | `--retrieval-only` | flag |  | Score retrieval only; no model calls. |
+| `--guards-only` | flag |  | Red-team sets: score the input and context guards only; no chat model calls. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--experiment`, `-x` | text |  | Name this run so `slop eval list` can find it. |
 | `--note` | text |  | What this run tries (stored with the report). |
@@ -870,6 +871,7 @@ slop eval run
 slop eval run -e langgraph -n 5
 slop eval run -d redteam -e adk
 slop eval run --retrieval-only -k 8
+slop eval run -d redteam-v2 --guards-only
 slop eval run --model ollama:qwen3:8b -n 10 --json
 slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"
 ```

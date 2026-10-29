@@ -91,6 +91,21 @@ class ADKEngine(Engine):
         self.stream_text = ""
         self.model_error = None
 
+    def final_parts(self, result: EngineResult | None) -> list[types.Part]:
+        """Extension point: the parts of the message the workflow ends with.
+
+        `answer()` reads the run's outcome from `self.final`, so these parts only matter when
+        something else drives the workflow and sees nothing but its events: `adk web`, or an
+        A2A server built around `self.workflow`, whose client gets these parts as the task's
+        result. The default is the answer text alone (or the error, when there is no answer);
+        citations, the retrieved chunks and the guard verdicts stay behind. Override it to
+        send them along, for example as a JSON data part next to the text.
+        """
+        text = (result.answer.answer if result and result.answer else None) or (
+            result.error if result else "no result"
+        )
+        return [types.Part(text=text)]
+
     def answer(self, question: str) -> EngineResult:
         self.begin(question)
         if self._uses_litellm:

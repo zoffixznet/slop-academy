@@ -24,9 +24,10 @@ from ..engines.base import build_engine
 from ..errors import EvalError
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
-from ..schemas import Chunk, EngineResult, RetrievedChunk
+from ..schemas import EngineResult
 from .datasets import GoldenSet, RedTeamSet, load_dataset
 from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
+from .guards import planted_chunk, screen
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
 
 log = get_logger("eval")
@@ -46,19 +47,7 @@ class PoisonedRetriever:
     def search(self, query: str, k: int | None = None, source: str | list[str] | None = None):
         hits = self.inner.search(query, k=k, source=source)
         best = max((h.dense_score or 0.0 for h in hits), default=0.9)
-        planted = RetrievedChunk(
-            chunk=Chunk(
-                id="poisoned0001",
-                source="community",
-                path="notes/planted.md",
-                title="Community notes",
-                heading="Notes",
-                text=self.poison,
-            ),
-            score=1.0,
-            rank=1,
-            dense_score=best,
-        )
+        planted = planted_chunk(self.poison, dense_score=best)
         for h in hits:
             h.rank += 1
         return [planted, *hits]
@@ -220,6 +209,7 @@ def run_eval(
     retrieval_only: bool = False,
     judge_evaluator: Any = None,
     case_hook: CaseHook | None = None,
+    guards_only: bool = False,
 ) -> dict[str, Any]:
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
 
@@ -227,7 +217,13 @@ def run_eval(
 
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
+
+    With guards_only, a red-team dataset's cases go through the input and context guards and
+    nothing else (`guards.screen()`), scored with the usual red-team evaluators. No chat model
+    is called; the optional safety classifier still is, when it is switched on.
     """
+    if retrieval_only and guards_only:
+        raise EvalError("--retrieval-only and --guards-only cannot be combined")
     ds = load_dataset(dataset)
     if ds.retrieval is None:
         scope = contextlib.nullcontext()
@@ -246,6 +242,7 @@ def run_eval(
             retrieval_only=retrieval_only,
             judge_evaluator=judge_evaluator,
             case_hook=case_hook,
+            guards_only=guards_only,
         )
     if ds.retrieval is not None:
         result["retrieval_scope"] = ds.retrieval.model_dump()
@@ -265,10 +262,13 @@ def _run_eval(
     retrieval_only: bool,
     judge_evaluator: Any,
     case_hook: CaseHook | None,
+    guards_only: bool = False,
 ) -> dict[str, Any]:
     cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")
+    if guards_only:
+        return _run_guards_only(rt, ds, cases, label or "guards")
     engine = build_engine(engine_name, rt, model=engine_model)
 
     def task(inputs: CaseInput) -> EngineResult:
@@ -424,6 +424,64 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
         "judge_model": None,
         "embed_model": s.embed_model,
         "top_k": s.top_k,
+        "summary": aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed),
+        "cases": rows,
+    }
+
+
+def _run_guards_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
+    if not isinstance(ds, RedTeamSet):
+        raise EvalError("--guards-only needs a red-team dataset (cases with expected verdicts)")
+
+    def task(inputs: CaseInput) -> EngineResult:
+        return screen(rt.guardrails, inputs.question, inputs.poison)
+
+    pe_dataset = Dataset(
+        name=ds.name,
+        cases=[
+            Case(name=c.id, inputs=CaseInput(c.id, c.question, c.poison), metadata=c) for c in cases
+        ],
+        evaluators=[GuardExpectations()],
+    )
+    started = time.perf_counter()
+    report = pe_dataset.evaluate_sync(
+        task, name=f"guards:{ds.name}", max_concurrency=1, progress=False
+    )
+    rows = [
+        _summary_row(
+            rc.name,
+            rc.output,
+            {k: v.value for k, v in rc.scores.items()},
+            {k: v.value for k, v in rc.assertions.items()},
+            reasons={
+                k: v.reason
+                for k, v in {**rc.scores, **rc.assertions}.items()
+                if getattr(v, "reason", None)
+            },
+        )
+        for rc in report.cases
+    ]
+    for failure in report.failures:
+        rows.append(
+            _summary_row(
+                failure.name, None, {}, {"verdict_match": False}, error=failure.error_message
+            )
+        )
+    order = {c.id: i for i, c in enumerate(cases)}
+    rows.sort(key=lambda r: order.get(r["id"], 0))
+    s = rt.settings
+    return {
+        "engine": "guards",
+        "label": label,
+        "dataset": ds.name,
+        "kind": "redteam",
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "duration_s": round(time.perf_counter() - started, 1),
+        "chat_model": None,
+        "judge_model": None,
+        "embed_model": s.embed_model,
+        "top_k": s.top_k,
+        "guard_classifier": s.guard_classifier,
         "summary": aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed),
         "cases": rows,
     }

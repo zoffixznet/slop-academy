@@ -384,11 +384,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
         # snapshot missing this node; refresh it now that the run is actually complete.
         if engine.final is not None:
             engine.final = engine.final.model_copy(update={"trace": list(run.trace)})
-        result = engine.final
-        text = (result.answer.answer if result and result.answer else None) or (
-            result.error if result else "no result"
-        )
-        return types.Content(role="model", parts=[types.Part(text=text)])
+        return types.Content(role="model", parts=engine.final_parts(engine.final))
 
     return Workflow(
         name="slop_study_workflow",

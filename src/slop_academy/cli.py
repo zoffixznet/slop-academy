@@ -1014,6 +1014,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
         "slop eval run -e langgraph -n 5",
         "slop eval run -d redteam -e adk",
         "slop eval run --retrieval-only -k 8",
+        "slop eval run -d redteam-v2 --guards-only",
         "slop eval run --model ollama:qwen3:8b -n 10 --json",
         'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
     ),
@@ -1044,6 +1045,13 @@ def eval_run(
     retrieval_only: Annotated[
         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
     ] = False,
+    guards_only: Annotated[
+        bool,
+        typer.Option(
+            "--guards-only",
+            help="Red-team sets: score the input and context guards only; no chat model calls.",
+        ),
+    ] = False,
     top_k: TopKOpt = None,
     experiment: ExperimentOpt = None,
     note: NoteOpt = None,
@@ -1071,22 +1079,39 @@ def eval_run(
     s = _eval_settings(model)
     if top_k:
         s = s.model_copy(update={"top_k": top_k})
-    vram_preflight(s)
+    if not guards_only or s.guard_classifier:  # the regex guards load no model
+        vram_preflight(s)
     engine_name = engine.value
     label = f"{engine_name}@{_short(model)}" if model else engine_name
     if retrieval_only:
         label = f"retrieval@k{s.top_k}"
-    with build_runtime(s) as rt:
-        rt.store.require()
+    stand_ins: dict = {}
+    if guards_only:
+        from qdrant_client import QdrantClient
+
+        from .store.embeddings import HashEmbedder, HashingBM25
+
+        label = "guards+classifier" if s.guard_classifier else "guards"
+        # The guards read no index and embed nothing: stand-ins keep the run off the store
+        # (and its single-process lock) and off the embedding model.
+        stand_ins = {
+            "client": QdrantClient(":memory:"),
+            "dense": HashEmbedder(),
+            "sparse": HashingBM25(),
+        }
+    with build_runtime(s, **stand_ins) as rt:
+        if not guards_only:
+            rt.store.require()
         result = run_eval(
             rt,
             engine_name,
             dataset,
             limit=limit,
-            judge_model=None if retrieval_only else _judge_for(s, judge),
+            judge_model=None if retrieval_only or guards_only else _judge_for(s, judge),
             case_ids=case,
             label=label,
             retrieval_only=retrieval_only,
+            guards_only=guards_only,
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
