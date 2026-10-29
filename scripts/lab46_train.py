@@ -55,7 +55,23 @@ def _parse(argv=None) -> argparse.Namespace:
     p.add_argument(
         "--render", action="store_true", help="print the first rendered example and stop"
     )
+    p.add_argument(
+        "--merge-only", action="store_true", help="only merge the saved adapter (no GPU)"
+    )
     return p.parse_args(argv)
+
+
+def merge(base: str, out: Path, tok) -> None:
+    """Merge the adapter into the base in bf16 on the CPU, never on top of 4-bit weights."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM
+
+    model = AutoModelForCausalLM.from_pretrained(base, dtype=torch.bfloat16, device_map={"": "cpu"})
+    merged = PeftModel.from_pretrained(model, str(out / "adapter")).merge_and_unload()
+    merged.save_pretrained(str(out / "merged"), safe_serialization=True)
+    tok.save_pretrained(str(out / "merged"))
+    print(f"merged model -> {out / 'merged'}")
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -86,10 +102,13 @@ def main(argv=None) -> int:
     if torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(args.vram_fraction, 0)
     from datasets import Dataset
-    from peft import LoraConfig, PeftModel
+    from peft import LoraConfig
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
     from trl import SFTConfig, SFTTrainer
 
+    if args.merge_only:
+        merge(args.base, args.out, AutoTokenizer.from_pretrained(args.base))
+        return 0
     rows = read_jsonl(args.data)
     heldout = (
         read_ids(args.heldout) if args.heldout else {r["question_id"] for r in rows if r["heldout"]}
@@ -253,13 +272,7 @@ def main(argv=None) -> int:
     del trainer, model
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    base = AutoModelForCausalLM.from_pretrained(
-        args.base, dtype=torch.bfloat16, device_map={"": "cpu"}
-    )
-    merged = PeftModel.from_pretrained(base, str(args.out / "adapter")).merge_and_unload()
-    merged.save_pretrained(str(args.out / "merged"), safe_serialization=True)
-    tok.save_pretrained(str(args.out / "merged"))
-    print(f"merged model -> {args.out / 'merged'}")
+    merge(args.base, args.out, tok)
     return 0
 
 
