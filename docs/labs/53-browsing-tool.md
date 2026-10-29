@@ -149,3 +149,7 @@ write three tasks that need both sites.
    What filled up, and what is the smallest cap that still answers every task?
 3. The model on `bt-06` tries to submit the support form and the tool aborts the POST. Does the
    task pass? Argue both ways, and say what the report should show either way.
+
+---
+
+Solution notes: [solutions/53-browsing-tool.md](solutions/53-browsing-tool.md). Open them only after attempting the lab.
