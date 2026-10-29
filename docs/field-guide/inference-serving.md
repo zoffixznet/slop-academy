@@ -158,15 +158,18 @@ where LangGraph's `Send` runs workers in parallel and one slot serializes them),
 users of the web app. Each needs `OLLAMA_NUM_PARALLEL` above 1 and the memory for one KV cache
 per slot.
 
-**Where another server would plug in.** Providers are fixed in
-`src/slop_academy/config.py:PROVIDERS`, and the `openai` provider's PydanticAI path builds the
-Responses-API model class (`src/slop_academy/llm.py:_cloud_model_class`) with the key from
-`src/slop_academy/llm.py:KEY_ENV`. Pointing the app at vLLM or `llama-server` is therefore a
-small provider of its own: a base URL setting, a chat-completions client for each framework
-(LangChain's `ChatOpenAI`; PydanticAI's `pydantic_ai/models/openai.py:OpenAIChatModel` with a
-`pydantic_ai/providers/openai.py:OpenAIProvider` given a `base_url`; LiteLLM's `openai/`
-prefix with `api_base`), the served model name, and an entry in the VRAM plan, since
-`slop vram` only knows about Ollama's models.
+**Where another server plugs in.** Providers are fixed in
+`src/slop_academy/config.py:PROVIDERS`, and by default the `openai` provider's PydanticAI path
+builds the Responses-API model class (`src/slop_academy/llm.py:_cloud_model_class`) with the
+key from `src/slop_academy/llm.py:KEY_ENV`. `SLOP_OPENAI_BASE_URL`
+(`src/slop_academy/config.py:Settings.openai_base_url`) turns `openai:<name>` into a local
+OpenAI-compatible server instead: a chat-completions client for each framework (LangChain's
+`ChatOpenAI` with `base_url`; PydanticAI's `pydantic_ai/models/openai.py:OpenAIChatModel` with
+a `pydantic_ai/providers/openai.py:OpenAIProvider` given a `base_url`; LiteLLM's `openai/`
+prefix with `api_base`), with no API key needed. `slop vram` still only knows about Ollama's
+models, so a second server's memory is yours to account for.
+[Lab 50](../labs/50-inference-serving.md) uses that setting to benchmark vLLM or
+`llama-server` against Ollama under concurrent load, one server on the GPU at a time.
 
 ## Trade-offs and alternatives
 

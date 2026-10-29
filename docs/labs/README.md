@@ -116,3 +116,6 @@ lab works on each failure.
 46. [Fine-tune a small screener grader with LoRA](46-fine-tune-the-grader.md)
 47. [A fine-tuned guard classifier against the regexes and Llama Guard](47-fine-tuned-guard-classifier.md)
 48. [Preference tuning with DPO from your feedback](48-dpo-from-feedback.md)
+49. [Documents beyond markdown: PDFs, HTML tables, scans and duplicates](49-documents-beyond-markdown.md)
+50. [Inference serving: vLLM or llama.cpp against Ollama under load](50-inference-serving.md)
+51. [Record and replay: cassettes for model calls](51-record-and-replay.md)

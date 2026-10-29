@@ -31,6 +31,8 @@ few minutes. OCR with Tesseract runs on the CPU in seconds per page.
   what deleting and re-upserting a document's chunks costs when you change an extractor.
 - Design rationale: [the repository as its own corpus](../design-rationale.md#the-repository-as-its-own-corpus),
   for how local sources and per-file chunking already work.
+- [Document processing](../field-guide/document-processing.md): the whole page, especially
+  "Where this repo uses it" (what a new format needs) and "How to debug it".
 - Related labs: [01](01-tune-chunking-and-recall.md) for the retrieval-only loop,
   [06](06-indirect-injection-defense.md) for documents as an attack surface, and
   [40](40-incremental-git-aware-indexing.md) for content hashes and re-indexing only what

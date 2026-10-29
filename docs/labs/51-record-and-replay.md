@@ -33,6 +33,9 @@ per engine; replaying needs nothing and should add seconds, not minutes, to the 
   and [13, transient model-server errors](../field-guide/failure-modes.md#13-transient-model-server-errors):
   two paths worth a cassette each.
 - Design rationale: [validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries).
+- [LLM evals](../field-guide/evals.md#record-and-replay-tests-for-model-calls):
+  "Record-and-replay tests for model calls", for the layers to record at, matching, redaction
+  and the drift check.
 - Related labs: [20](20-dependency-refresh.md) (a framework bump is exactly what cassettes catch
   on the wire), [33](33-prompt-management.md) (a prompt change invalidates cassettes) and
   [36](36-trajectory-evals.md) (what a run did, rather than what it said).

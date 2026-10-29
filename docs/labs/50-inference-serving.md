@@ -33,6 +33,9 @@ build of PyTorch; llama.cpp ships release binaries or builds in minutes). Each l
   OpenAI-compatible path PydanticAI takes, which is the one the second server speaks too) and
   question 2.
 - Design rationale: [the VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags).
+- [Inference serving](../field-guide/inference-serving.md): "The concept" (prefill and decode,
+  continuous batching, the KV cache), "The three servers", "Where this repo uses it" and "How
+  to debug it".
 - Related labs: [12](12-vram-budget-bigger-model.md) for the budget measurements,
   [18](18-production-concerns.md) for client-side timeouts and retries under load, and
   [32](32-cost-model.md) for what a token costs.

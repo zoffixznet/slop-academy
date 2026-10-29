@@ -341,7 +341,10 @@ marked `smoke` so both guards stand aside. A fake is what the test's author thin
 says; a cassette is what the model said, including the malformed tool call, the stray code
 fence and the refusal worded in a way nobody planned for. The two are complementary: fakes
 for the paths a model rarely takes on demand (every retry branch), cassettes for the paths it
-takes every day.
+takes every day. `src/slop_academy/llm.py:model_transport` is the hook a recorder plugs into:
+it routes the Ollama clients and the PydanticAI providers through an httpx transport you
+supply, and [lab 51](../labs/51-record-and-replay.md) builds the recorder, the redaction and
+the drift check on it.
 
 **The layer.**
 

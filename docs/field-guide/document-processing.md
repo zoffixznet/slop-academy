@@ -99,8 +99,8 @@ runs of blank lines. The two cleaners are this repository's version of HTML boil
 the JavaScript half and strips JSX component lines and import lines, and
 `src/slop_academy/corpus/load.py:clean_mkdocs` keeps Python tabs, drops other language tabs,
 unwraps admonitions into a labelled paragraph and removes snippet includes.
-`src/slop_academy/corpus/load.py:_read_document` reads each file as UTF-8 with
-`errors="replace"` and drops any document whose body is under 40 characters. Python and other
+`src/slop_academy/corpus/load.py:_read_document` reads each file without a registered
+extractor as UTF-8 with `errors="replace"` and drops any document whose body is under 40 characters. Python and other
 `text` files skip normalisation entirely, so their line numbers stay those of the file.
 
 **Chunk.** `src/slop_academy/corpus/chunk.py:chunk_document` picks a chunker by file type:
@@ -188,12 +188,20 @@ than the chunk. [Lab 24](../labs/24-metadata-filters-and-source-routing.md) uses
 chunks carry, and [lab 06](../labs/06-indirect-injection-defense.md) treats ingested text as
 hostile. Exercise 07 (a chunker change that lost every heading) and exercise 16 (decorators cut
 off their functions) are bugs in this pipeline to find from the symptoms.
+[Lab 49](../labs/49-documents-beyond-markdown.md) is the one that adds formats: PDFs with
+columns and tables, HTML tables, a scanned page and duplicated pages, ingested from a bundled
+sample set and measured on its own question set (`evals/datasets/documents.yaml`).
 
 Adding a format means four small changes: a new value for the `format` field of
 `src/slop_academy/corpus/manifest.py:Source`, a branch in
 `src/slop_academy/corpus/load.py:file_format`, a reader that produces Markdown text from the
-file (PDF and images need a bytes path, since `_read_document` reads text), and nothing in the
-chunker if the reader emits headings and pipe tables, which `chunk_markdown` already handles.
+file, and nothing in the chunker if the reader emits headings and pipe tables, which
+`chunk_markdown` already handles. The reader goes in `src/slop_academy/corpus/load.py:EXTRACTORS`,
+a registry keyed by file suffix that ships empty: an extractor gets the file's path and returns
+Markdown text, so PDFs and images never go through the UTF-8 read, and a document it produced is
+chunked by heading like Markdown.
+Without one, files with a suffix in `src/slop_academy/corpus/load.py:BINARY_SUFFIXES` are
+skipped with a `corpus.skip` log record.
 Converting every format to Markdown first is what keeps one chunker and one set of tests.
 
 ## Trade-offs and alternatives
