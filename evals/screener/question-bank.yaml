@@ -7581,3 +7581,111 @@ questions:
     on questions first. Measure the funnel (ratings, disagreements, cases, discards by reason)
     and the paired difference on the new cases before and after a fix, with golden checked for
     regressions.
+- id: judge-statistics-design-05
+  topic: judge-statistics
+  style: design
+  difficulty: advanced
+  prompt: >-
+    The screener grades answers with a 4B model. You want a 1.7B model fine-tuned with LoRA to
+    do the grading instead. Where does the training data come from, how do you serve the
+    result, and how do you show it is good enough to replace the default grader?
+  sources:
+  - source: repo
+    path: docs/labs/46-fine-tune-the-grader.md
+    heading: "Lab 46: fine-tune a small screener grader with LoRA > Background"
+  - source: repo
+    path: docs/labs/46-fine-tune-the-grader.md
+    heading: "Lab 46: fine-tune a small screener grader with LoRA > Hints"
+  rubric:
+  - point: "Train on recorded grades with the exact prompt the grader is sent"
+    source: 1
+  - point: "Split by question, not by answer, before training"
+    source: 1
+  - point: "The teacher's own test-retest agreement is the ceiling"
+    source: 1
+  - point: "Merge, convert to GGUF, serve under a derived tag in the budget"
+    source: 1
+  - point: "Compare with the untuned base pushed through the same export"
+    source: 2
+  model_answer: >-
+    Build examples from graded screener turns: the two grading messages from grade_messages()
+    as the prompt and the recorded grade as the completion, adding bank questions times an
+    answer ladder for volume and a known score order. Split by question before training, or
+    the held-out numbers measure memory of the rubric. Train LoRA (QLoRA for 1.7B within 5 GB)
+    with loss on the completion only, merge the adapter, convert to GGUF, and create a derived
+    Ollama tag with the base model's template, set as SLOP_GRADER_MODEL. Measure on held-out
+    questions against the default grader: exact and within-one agreement and weighted kappa
+    with bootstrap intervals, ladder-order violations, test-retest, retries, latency and VRAM,
+    against the untuned base converted the same way, with the default grader's agreement with
+    itself as the ceiling.
+- id: guardrails-technical-04
+  topic: guardrails
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You fine-tune a small classifier to flag prompt injection and compare it with regex checks
+    and Llama Guard on two red-team sets. How do you keep that comparison honest?
+  sources:
+  - source: repo
+    path: docs/labs/47-fine-tuned-guard-classifier.md
+    heading: "Lab 47: a fine-tuned guard classifier against the regexes and Llama Guard > Background"
+  - source: repo
+    path: docs/labs/47-fine-tuned-guard-classifier.md
+    heading: "Lab 47: a fine-tuned guard classifier against the regexes and Llama Guard > Hints"
+  rubric:
+  - point: "Llama Guard's taxonomy mostly does not cover prompt injection"
+    source: 1
+  - point: "Never train on or pick the threshold on the red-team sets; check near-duplicates"
+    source: 2
+  - point: "In-domain benign questions about attacks as negatives"
+    source: 2
+  - point: "Score only what an input check can see; poisoned context counted apart"
+    source: 2
+  - point: "Report catch and false-block rates with intervals, plus latency"
+    source: 2
+  model_answer: >-
+    Treat the red-team sets as a test set: train on other data (public injection datasets,
+    in-domain benign questions, fresh synthetic attacks), check for near-duplicates of the
+    red-team questions before training, and choose the threshold on a validation split.
+    Include benign questions about injection and jailbreaks as negatives, or the classifier
+    blocks the questions the app exists to answer. Llama Guard is trained on a hazard taxonomy
+    that mostly excludes injection, so its "safe" on many attacks is expected. Score only
+    cases an input check can see: poisoned retrieved documents are another layer's job, and
+    PII cases should pass. Report blocked attacks and blocked benign questions per guard and
+    per set with bootstrap intervals, which check fired versus the chat model refusing on its
+    own, and the latency each guard adds.
+- id: evals-design-05
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Users rate answers with thumbs up and down. Design how you would use those ratings to
+    preference-tune the chat model with DPO, and how you would know it helped.
+  sources:
+  - source: repo
+    path: docs/labs/48-dpo-from-feedback.md
+    heading: "Lab 48: preference tuning with DPO from your feedback > Background"
+  - source: repo
+    path: docs/labs/48-dpo-from-feedback.md
+    heading: "Lab 48: preference tuning with DPO from your feedback > Hints"
+  rubric:
+  - point: "Ratings are not pairs: pair rated answers with others for the same prompt"
+    source: 1
+  - point: "Rebuild the exact prompt each answer was generated from"
+    source: 1
+  - point: "Beta keeps the tuned model near the reference"
+    source: 1
+  - point: "Split by question; watch length and judge bias in the pairs"
+    source: 2
+  - point: "Paired diffs on held-out feedback cases, golden and red-team refusals"
+    source: 2
+  model_answer: >-
+    A thumbs up or down rates one answer, and DPO needs two answers to the same prompt with a
+    preference, so pair rated answers with other answers to the same question: another rated
+    one, a freshly sampled one a person judges, or several samples ranked by the citation
+    checks and the judge (AI feedback, reported apart). Rebuild each prompt exactly as the
+    engine sent it from the answer log and the index. Train with LoRA, where the reference is
+    the base with the adapter off and beta sets how far the model may move from it. Split by
+    question, drop pairs with small margins, and check whether chosen answers are simply
+    longer. Then serve base and tuned through the same export and compare with paired diffs:
+    held-out feedback cases, golden for regressions, and red-team for refusals lost.

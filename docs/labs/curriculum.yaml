@@ -202,3 +202,22 @@ stages:
         note: Needs a cloud API key, for example a Gemini key.
       - lab: 20
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
+
+  - title: Train your own models
+    why: >-
+      Fine-tune small models for jobs the app already does with a larger or a general one: a
+      screener grader, an input guard, and a chat model tuned on what users preferred. Each is
+      served under a derived tag inside the VRAM budget and measured against the untuned model.
+    labs:
+      - lab: 46
+        guide: [judge-statistics.md, vram-budget.md, evals.md]
+        reading: [ollama.md]
+        note: Builds on lab 29's grader harness; trains in its own pinned environment.
+      - lab: 47
+        guide: [guardrails-and-safety.md, evals.md, vram-budget.md]
+        reading: [fastapi.md, ollama.md]
+        note: Builds on lab 05; trains and serves the classifier in its own environment.
+      - lab: 48
+        guide: [evals.md, judge-statistics.md, vram-budget.md]
+        reading: [ollama.md]
+        note: Needs lab 45's feedback and lab 46's training and export pipeline.

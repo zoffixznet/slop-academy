@@ -6,6 +6,8 @@ format training libraries take (lab 48). None of them changes an answer until a 
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -265,3 +267,25 @@ def test_logged_completion_is_the_answer_json(runtime):
     assert json.loads(answer_log.logged_completion(refused))["refused"] is True
     assert answer_log.logged_completion({**entry, "status": "blocked"}) is None
     assert answer_log.logged_completion({**entry, "status": "error", "answer": None}) is None
+
+
+# --- the labs' own environments -----------------------------------------------------------------
+
+LABS = Path(__file__).resolve().parents[1] / "docs" / "labs"
+
+
+@pytest.mark.parametrize(
+    "lab", ["46-fine-tune-the-grader", "47-guard-classifier", "48-dpo-from-feedback"]
+)
+def test_each_lab_names_a_fully_pinned_environment_of_its_own(lab):
+    req = LABS / "requirements" / f"{lab}.txt"
+    lines = [
+        line.strip()
+        for line in req.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert lines and all(re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][\w.]*", line) for line in lines)
+    page = next(LABS.glob(f"{lab[:2]}-*.md")).read_text(encoding="utf-8")
+    assert f"requirements/{lab}.txt" in page
+    # never into the app's environment
+    assert "uv add" not in page and "uv pip install --python ~/.venvs/" in page

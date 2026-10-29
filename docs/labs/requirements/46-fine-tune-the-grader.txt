@@ -1,0 +1,15 @@
+# Lab 46: the training environment, kept apart from the app's own (.venv).
+#   uv venv --python 3.12 ~/.venvs/slop-finetune
+#   uv pip install --python ~/.venvs/slop-finetune -r docs/labs/requirements/46-fine-tune-the-grader.txt
+# GGUF conversion uses llama.cpp's converter from a checkout pinned to tag b11982.
+torch==2.15.0
+transformers==5.21.1
+peft==0.21.2
+trl==1.16.0
+datasets==5.1.0
+accelerate==1.15.0
+bitsandbytes==0.50.2
+safetensors==0.8.0
+sentencepiece==0.2.2
+protobuf==7.36.2
+gguf==0.19.0

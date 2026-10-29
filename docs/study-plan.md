@@ -398,9 +398,10 @@ Screener and check:
 
 ## Week 8: cost, models and upgrades
 
-Curriculum stage: "Cost, models and upgrades". What each answer costs, which prompt and model
-produced it, how to fit or route to a bigger model, how to swap providers, and how to upgrade
-the frameworks without losing any of it.
+Curriculum stages: "Cost, models and upgrades", "Train your own models". What each answer costs,
+which prompt and model produced it, how to fit or route to a bigger model, how to swap providers,
+and how to upgrade the frameworks without losing any of it; then, optionally, fine-tuning small
+models of your own for the grader, the guard and the chat model.
 
 Read first:
 
@@ -423,6 +424,12 @@ Labs, in order:
 - [ ] [Lab 17: provider swap: the same engines on Gemini and a cloud model](labs/17-provider-swap.md)
       (optional: needs a cloud API key)
 - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md)
+- [ ] [Lab 46: fine-tune a small screener grader with LoRA](labs/46-fine-tune-the-grader.md)
+      (optional: several hours of GPU time)
+- [ ] [Lab 47: a fine-tuned guard classifier against the regexes and Llama Guard](labs/47-fine-tuned-guard-classifier.md)
+      (optional)
+- [ ] [Lab 48: preference tuning with DPO from your feedback](labs/48-dpo-from-feedback.md)
+      (optional: needs lab 45's feedback and lab 46's pipeline)
 
 Exercises:
 
