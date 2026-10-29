@@ -55,8 +55,9 @@ def _local_openai_key() -> str:
 # paths make and can answer it itself: an `httpx.MockTransport` in a test, or a recorder that
 # writes requests and responses to a file and replays them later. The object must handle
 # both sync and async requests (`handle_request` and `handle_async_request`), since ChatOllama
-# uses a sync client for `invoke` and an async one for `ainvoke`. ADK models go through
-# LiteLLM's own clients and do not use it; neither do cloud providers or the embedder.
+# uses a sync client for `invoke` and an async one for `ainvoke`. ADK models on Ollama get it
+# through the LiteLLM client they are handed (`_litellm_client`); cloud providers, ADK on an
+# OpenAI-compatible server and the embedder do not use it.
 _transport: Any = None
 
 
@@ -79,6 +80,22 @@ def _async_http_client(settings: Settings):
     import httpx
 
     return httpx.AsyncClient(transport=_transport, timeout=settings.llm_timeout_s)
+
+
+def _litellm_client(settings: Settings) -> dict[str, Any]:
+    """`client=` for an ADK LiteLlm model on the installed transport, or nothing. LiteLLM's
+    Ollama handler sends through the AsyncHTTPHandler it is given instead of building its
+    own (an aiohttp-based one), and ADK passes extra LiteLlm arguments on to `acompletion`."""
+    if _transport is None:
+        return {}
+    import httpx
+
+    quiet_litellm()  # before the import below, which would otherwise fetch the price table
+    from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
+
+    handler = AsyncHTTPHandler(timeout=settings.llm_timeout_s)
+    handler.client = httpx.AsyncClient(transport=_transport, timeout=settings.llm_timeout_s)
+    return {"client": handler}
 
 
 # --- LangChain ---------------------------------------------------------------------
@@ -279,6 +296,7 @@ def adk_model(spec: ModelSpec, settings: Settings):
             timeout=settings.llm_timeout_s,
             keep_alive=settings.ollama_keep_alive,
             **extra,
+            **_litellm_client(settings),
         )
     _require_key(spec, settings)
     local: dict[str, Any] = {}

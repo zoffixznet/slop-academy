@@ -32,7 +32,7 @@ COMPOSE         := docker compose -f docker-compose.yml \
 
 .PHONY: help deps install install-cli uninstall-cli models models-cpu setup test test-fast coverage smoke browser e2e a11y \
         lint fmt docs-check release-check clean screenshots rebaseline dev-server adk-web qdrant-up qdrant-down \
-        phoenix-up phoenix-down mutate docker-build docker-up docker-down docker-ingest docker-logs
+        phoenix-up phoenix-down mutate cassettes cassette-drift docker-build docker-up docker-down docker-ingest docker-logs
 
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -105,6 +105,12 @@ coverage: ## Unit-test line and branch coverage per module: terminal table plus 
 	@mkdir -p build/coverage
 	$(UV) run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=html
 	@echo "HTML report: build/coverage/html/index.html"
+
+cassettes: ## Re-record the model cassettes in tests/cassettes against Ollama (review the diff)
+	SLOP_CASSETTE_DIR=tests/cassettes $(UV) run pytest -q -s -m smoke tests/smoke/test_cassette_drift.py
+
+cassette-drift: ## Record the cassettes afresh and report code and answer drift (writes nothing)
+	$(UV) run pytest -q -s -m smoke tests/smoke/test_cassette_drift.py
 
 smoke: ## CLI end to end against real Ollama on the fixture corpus (temporary data dir)
 	$(UV) run pytest -q -m smoke tests/smoke

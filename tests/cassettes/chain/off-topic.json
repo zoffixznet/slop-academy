@@ -1,0 +1,10 @@
+{
+  "interactions": [],
+  "outcome": {
+    "cited": [],
+    "error": null,
+    "llm_calls": 0,
+    "refused": true,
+    "status": "blocked"
+  }
+}
