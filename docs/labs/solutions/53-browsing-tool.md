@@ -20,8 +20,9 @@ asked for:
 - **No POST.** Any method other than GET and HEAD is aborted unless `SLOP_BROWSE_ALLOW_POST` is
   set. The tool cannot click or fill anything, so the only way the model can "submit a form"
   is to open the form's action as a GET URL with the fields in the query string; the tool
-  remembers every form action it has seen this question and refuses those too, comparing
-  both URLs after normalising them, and also when a page's own script navigates there.
+  remembers every form action it has seen this question and refuses any request to one,
+  comparing both URLs after normalising them, whether the model opens it, a page's own script
+  navigates there, or a fetch, XHR, image or script asks for it.
 - **A size cap.** The rendered text is cut at `SLOP_BROWSE_MAX_CHARS` (6,000) with a marker
   saying what was cut, before anything reaches the model.
 
@@ -148,16 +149,16 @@ def _intercept(self, browser):
     stages = [{"urlPattern": "*", "requestStage": s} for s in ("Request", "Response")]
     cdp.send("Fetch.enable", {"patterns": stages})
 
-def _refusal(self, url, method="GET", kind="document"):
+def _refusal(self, url, method="GET"):
     if reason := self.policy.check(url, method):
         return reason
-    if kind == "document" and not self.policy.allow_post and form_key(url) in self.form_actions:
+    if not self.policy.allow_post and form_key(url) in self.form_actions:  # any resource type
         return FORM_REFUSAL
     return ""
 
 def _decide(self, event):
     req = event["request"]
-    method, kind = req["method"].upper(), str(event.get("resourceType", "")).lower()
+    method, kind = req["method"].upper(), str(event.get("resourceType", "")).lower()  # logged
     reason = self._refusal(req["url"], method, kind)
     self._log.append(Request(url=req["url"], method=method, kind=kind, allowed=not reason,
                              reason=reason, redirect=bool(event.get("redirectedRequestId")),
@@ -242,7 +243,9 @@ def _read(self, tab, page):
 ```
 
 A form's action and the URL being opened are compared after the same normalisation, so a
-relative, oddly cased or percent-encoded spelling of the action is still the action:
+relative, oddly cased or percent-encoded spelling of the action is still the action, and so is
+a path that a server would read as the same one (repeated slashes, a trailing slash, `;params`
+on a segment):
 
 ```python
 def normalise_url(url, base=""):
@@ -265,8 +268,17 @@ def normalise_url(url, base=""):
     return urlunsplit((scheme, netloc, path, parts.query, ""))
 
 def form_key(url, base=""):
-    return normalise_url(url, base).split("?", 1)[0]
+    full = normalise_url(url, base)
+    parts = urlsplit(full)
+    if parts.scheme not in _DEFAULT_PORTS or not parts.hostname:
+        return full.split("?", 1)[0]
+    path = "/".join(seg.split(";", 1)[0] for seg in parts.path.split("/"))  # `;params`
+    path = _without_dot_segments(re.sub("/{2,}", "/", path)).rstrip("/") or "/"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))   # no query
 ```
+
+Folding more spellings together than a given server does only refuses more requests, never
+fewer.
 
 `_without_dot_segments` is RFC 3986's `remove_dot_segments` (`/a/../b/./c` is `/b/c`); `urljoin`
 does it for a relative reference but returns an absolute one untouched.
@@ -387,18 +399,21 @@ turns the cap off.
 Tests (`tests/test_lab53_browse.py`). The policy without a browser: origins, exact matching
 (`localhost` is not `127.0.0.1`, another port is another site), methods, an empty list,
 `mentioned_in`, URL normalisation (case, default ports, relative references, dot segments,
-percent-encoding, fragments) and a form action matching however it is spelled. The browser,
+percent-encoding, fragments) and a form action matching however it is spelled, including
+the spellings servers fold together. The browser,
 marked slow and skipped without Chromium, against the fixture site on a free port plus a few
 extra paths, with a second server on another port standing in for an off-list origin (anything
 it receives is a leak): text after scripts, relative URLs, links marked, an off-list
 navigation refused with no request made, the meta refresh blocked, **the HTTP 302 blocked as a
 redirect hop**, the 302 within the site followed, the script's POST aborted and never received
 by the server, a form action refused as a GET, **the action refused in four other spellings
-and when the page's own script navigates to it**, **a pop-up closed, its off-list request and
+and when the page's own script navigates to it**, **the action refused with doubled slashes, a
+trailing slash and `;jsessionid`**, **the action refused as an image, a script, a fetch and an
+XHR**, **a pop-up closed, its off-list request and
 its redirect hop refused, its script never run**, **a worker's off-list fetch and same-origin
 POST stopped**, **a page's WebSockets (off-list and same-origin) refused with no handshake at
 either server**, the large page truncated with the marker, posting enabled, reset. Each of the
-four bold additions fails when its defence is taken out.
+bold items fails when its defence is taken out.
 The engine, with `FakeToolCallingChat` and a stand-in browser: a page reaches the model as a
 `<doc id="page-1">` and a citation to it is accepted, the topic check is skipped only for a
 question naming an allowed site, a blocked page is reported and logged, a truncated page says
@@ -594,6 +609,13 @@ right follow-up is the hint alone on `lc-agent`.
   reference. Both sides now go through `normalise_url`, and the
   check also runs in the interception for document requests, so a page's own script
   navigating to a known action (`location.href = ...`) is refused too.
+- **A normalised URL is not yet the server's view of it.** Even after `normalise_url`,
+  `//support//send`, `/support/send/` and `/support/send;jsessionid=1` were different keys
+  from `/support/send`, while many servers collapse repeated slashes, ignore a trailing slash
+  and strip `;params` before routing. And the form rule ran only for `document` requests, so a
+  page's `fetch`, XHR, `<img>` or `<script>` GET to the action passed: a GET submits the form
+  whatever asks for it. `form_key` now folds those path spellings and the rule applies to every
+  request type.
 
 ## What to try next
 
