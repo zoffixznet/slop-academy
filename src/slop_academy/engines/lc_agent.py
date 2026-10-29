@@ -166,7 +166,7 @@ class LCAgentEngine(Engine):
     def _build_agent(self, run: RunState, guard: GuardrailMiddleware):
         return create_agent(
             model=self.model,
-            tools=[self._search_docs_tool(run)],
+            tools=[self._search_docs_tool(run), *self.extra_tools(run)],
             system_prompt=self._system_prompt,
             middleware=[
                 # LangChain's own PII layer, kept alongside the shared guard. before_agent
@@ -180,6 +180,16 @@ class LCAgentEngine(Engine):
             ],
             response_format=self.response_format(),
         )
+
+    def extra_tools(self, run: RunState) -> list[Any]:
+        """Tools a subclass gives the agent next to `search_docs`: plain functions with type
+        hints and a docstring (the model sees the docstring as the tool's description), or
+        LangChain tools. Called once per question with that question's `RunState`, so a tool
+        can count itself in `run.usage.tool_calls` and log its calls with
+        `run.record_tool_call()`, the way `search_docs` does. The call limit below covers
+        `search_docs` only; a new tool needs its own `ToolCallLimitMiddleware` (from
+        `extra_middleware`) if a looping model must not run it unbounded. None by default."""
+        return []
 
     def extra_middleware(self, run: RunState) -> list[AgentMiddleware]:
         """Middleware a subclass adds to the agent, for example LangChain's
