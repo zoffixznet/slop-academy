@@ -284,12 +284,25 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/spans.py",
         "tests/test_span_citations.py",
     },
+    "labs/47-fine-tuned-guard-classifier": {
+        "scripts/lab47_data.py",
+        "scripts/lab47_guard_only.py",
+        "scripts/lab47_serve.py",
+        "scripts/lab47_train.py",
+        "tests/test_lab47_scripts.py",
+    },
     "labs/49-documents-beyond-markdown": {
         "setting:dedup_documents",
         "setting:dedup_threshold",
         "src/slop_academy/corpus/dedup.py",
         "src/slop_academy/corpus/extract.py",
         "tests/test_documents_extract.py",
+    },
+    "labs/50-inference-serving": {
+        "scripts/lab50-llama-server.sh",
+        "scripts/lab50_prompts.py",
+        "scripts/loadtest.py",
+        "tests/test_loadtest.py",
     },
     "labs/51-record-and-replay": {
         "make cassette-drift",
