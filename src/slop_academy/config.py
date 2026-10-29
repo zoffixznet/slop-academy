@@ -189,7 +189,7 @@ class Settings(BaseSettings):
     # scans a segment whole below full_scan_threshold (KB). Qdrant's defaults (10000 and 10000)
     # leave an index of a few thousand chunks without a graph; lower both to build one anyway.
     qdrant_indexing_threshold: int | None = Field(None, ge=0)
-    qdrant_full_scan_threshold: int | None = Field(None, ge=0)
+    qdrant_full_scan_threshold: int | None = Field(None, ge=10)
     qdrant_segments: int | None = Field(None, ge=1)
     qdrant_hnsw_ef: int | None = Field(None, ge=1)
     qdrant_exact: bool = False

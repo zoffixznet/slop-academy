@@ -166,15 +166,15 @@ def test_rescore_and_oversampling_reach_the_search_as_quantization_params(monkey
 
 def test_the_thresholds_and_segment_count_are_build_settings(monkeypatch):
     for name, value in {
-        "SLOP_QDRANT_INDEXING_THRESHOLD": "10",
-        "SLOP_QDRANT_FULL_SCAN_THRESHOLD": "1",
+        "SLOP_QDRANT_INDEXING_THRESHOLD": "1",
+        "SLOP_QDRANT_FULL_SCAN_THRESHOLD": "10",
         "SLOP_QDRANT_SEGMENTS": "1",
     }.items():
         monkeypatch.setenv(name, value)
     p = IndexParams.from_settings(Settings())
-    assert p.hnsw_config() == models.HnswConfigDiff(full_scan_threshold=1)
+    assert p.hnsw_config() == models.HnswConfigDiff(full_scan_threshold=10)
     assert p.optimizers_config() == models.OptimizersConfigDiff(
-        indexing_threshold=10, default_segment_number=1
+        indexing_threshold=1, default_segment_number=1
     )
     assert p.search_params() is None
     assert IndexParams().optimizers_config() is None
@@ -182,7 +182,12 @@ def test_the_thresholds_and_segment_count_are_build_settings(monkeypatch):
 
 @pytest.mark.parametrize(
     "field,value",
-    [("qdrant_oversampling", 0.5), ("qdrant_segments", 0), ("qdrant_indexing_threshold", -1)],
+    [
+        ("qdrant_oversampling", 0.5),
+        ("qdrant_segments", 0),
+        ("qdrant_indexing_threshold", -1),
+        ("qdrant_full_scan_threshold", 5),
+    ],
 )
 def test_invalid_search_and_build_settings_are_refused(field, value):
     with pytest.raises(ValidationError):
@@ -225,7 +230,7 @@ def test_a_server_collection_is_created_with_the_index_settings():
         hnsw_ef_construct=32,
         quantization="scalar",
         indexing_threshold=0,
-        full_scan_threshold=0,
+        full_scan_threshold=10,
         segments=1,
     )
     store = VectorStore(client, "docs", params)
@@ -234,7 +239,7 @@ def test_a_server_collection_is_created_with_the_index_settings():
     kind, kwargs = client.calls[0]
     assert kind == "create_collection"
     assert kwargs["hnsw_config"] == models.HnswConfigDiff(
-        m=4, ef_construct=32, full_scan_threshold=0
+        m=4, ef_construct=32, full_scan_threshold=10
     )
     assert kwargs["optimizers_config"] == models.OptimizersConfigDiff(
         indexing_threshold=0, default_segment_number=1
