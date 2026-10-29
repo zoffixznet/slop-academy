@@ -122,3 +122,6 @@ lab works on each failure.
 52. [A sandboxed code-execution tool for the agent](52-sandboxed-code-execution.md)
 53. [A browsing tool with Playwright](53-browsing-tool.md)
 54. [Vector index tuning, recall against latency against memory](54-vector-index-tuning.md)
+55. [Serve the adk engine as an A2A agent and call it from LangGraph](55-a2a-agent.md)
+56. [Retrieve screenshots and diagrams with a small vision model](56-multimodal-retrieval.md)
+57. [Automated red-teaming, an attacker model against the guards](57-automated-red-teaming.md)

@@ -333,7 +333,9 @@ path. The text-only index should miss them; that is the baseline. Run the retrie
 comparison on the golden set as well: images now compete for the same 20 candidates, and a
 caption that names every word on a busy screenshot can push a text chunk out. Read the captions
 before trusting the numbers. A vision model invents labels it cannot read, and a wrong caption
-that matches the question retrieves well and answers wrongly.
+that matches the question retrieves well and answers wrongly. `evals/datasets/multimodal.yaml`
+is that question set for the web app's screenshots, and
+[lab 56](../labs/56-multimodal-retrieval.md) builds the caption path and measures it.
 
 ## Design trade-offs and alternatives
 

@@ -193,6 +193,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
+| `slop eval run -d DATASET --guards-only` | A red-team set scored against the input and context guards alone: no chat model call and no index opened (the optional safety classifier still runs when it is on). For checking a guard change in seconds, or for scoring generated attacks (lab 57) |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
 | `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
 | `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
@@ -398,6 +399,11 @@ Datasets are committed YAML in `evals/datasets/`:
   `slop eval run -d conversations` runs the turns in file order, so a single-shot engine sees each
   follow-up alone; `load_conversations()` in `src/slop_academy/evals/conversations.py` reads the
   turn structure.
+- `multimodal.yaml`: 22 questions whose answer is in one of the web app's screenshots (lab 56),
+  two or three per screen, each expecting the image (`docs/assets/<screen>.png`) under an
+  `images` corpus source that lab 56 builds. Until that source is indexed every case scores
+  zero. The README's "Web app" section, which describes the same screens, competes with the
+  images on every question. Run it with `slop eval run -d multimodal --retrieval-only`.
 - `evals/analytics/questions.yaml`: 24 plain-English questions about your own eval runs and screener
   progress for lab 44's text-to-SQL. 16 have a reference query whose rows an answer must match, 6
   must be refused (writes, an injected `DROP`, `ATTACH`, data that is not there, a forecast), and 2
@@ -824,6 +830,9 @@ with your status on each lab and the eval runs you named after it
 52. [A sandboxed code-execution tool for the agent](docs/labs/52-sandboxed-code-execution.md)
 53. [A browsing tool with Playwright](docs/labs/53-browsing-tool.md)
 54. [Vector index tuning, recall against latency against memory](docs/labs/54-vector-index-tuning.md)
+55. [Serve the adk engine as an A2A agent and call it from LangGraph](docs/labs/55-a2a-agent.md)
+56. [Retrieve screenshots and diagrams with a small vision model](docs/labs/56-multimodal-retrieval.md)
+57. [Automated red-teaming, an attacker model against the guards](docs/labs/57-automated-red-teaming.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

@@ -44,6 +44,10 @@ retrieval metrics drop to nothing.
   [LangGraph](../field-guide/reading-the-source/langgraph.md) for the client side.
 - Design rationale: [the shared Engine interface](../design-rationale.md#the-shared-engine-interface),
   which is what `lg-a2a` has to honour for the eval harness to score it.
+- [Tool protocols](../field-guide/tool-protocols.md#a2a-delegating-to-a-remote-agent): "A2A:
+  delegating to a remote agent", for the card, tasks and parts, what exposing the study
+  workflow changes (the call cap, concurrency, what crosses the wire, sessions) and what to
+  measure.
 - Related labs: [10](10-mcp-search-docs.md) (the same retriever behind MCP; MCP moves a tool,
   A2A moves a whole agent) and [13](13-multi-agent-orchestration.md) for agents calling agents
   inside one process.

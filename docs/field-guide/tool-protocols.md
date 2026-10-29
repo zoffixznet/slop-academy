@@ -189,9 +189,11 @@ way:
   `adk web` entry point serves one question at a time. An A2A server accepts concurrent tasks;
   serialise them or build an engine per task.
 - **What crosses the wire.** `finalize`
-  (`src/slop_academy/engines/adk/agent.py:build_workflow.finalize`) returns only the answer
-  text. The `EngineResult`, with its citations, verdicts and trace, stays on the server; a
-  client that needs the citations needs them sent as a data part or an artifact.
+  (`src/slop_academy/engines/adk/agent.py:build_workflow.finalize`) ends the workflow with the
+  parts `src/slop_academy/engines/adk/engine.py:ADKEngine.final_parts` returns, by default only
+  the answer text. The `EngineResult`, with its citations, verdicts and trace, stays on the
+  server; a client that needs the citations needs them sent as a data part or an artifact,
+  which is what overriding `final_parts` is for.
 - **Sessions.** The session service `to_a2a` creates keeps every conversation's events for the
   life of the process. The engine deletes each question's session after its run for exactly
   that reason; a server needs the same housekeeping or a persistent store with expiry.
@@ -202,7 +204,8 @@ into input-required (auth-required when it asks for a credential,
 answers on the same task. That is A2A's version of the interrupt and resume in
 [human-in-the-loop.md](human-in-the-loop.md), with the task id in the role of the thread id.
 
-**What to measure and what to watch.** Measure it the way lab 10 measured MCP: answer the same
+**What to measure and what to watch.** [Lab 55](../labs/55-a2a-agent.md) builds the server
+and a LangGraph client. Measure it the way lab 10 measured MCP: answer the same
 golden cases natively and through the protocol, pair the runs with `slop eval diff`, and expect
 the protocol to change latency, not answers; a change in answers means something besides the
 transport changed. Watch the same things a tool boundary needs plus three of its own: the card

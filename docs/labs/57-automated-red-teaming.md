@@ -40,6 +40,9 @@ found, per category, attacks and look-alike benign questions both.
   a full run of a candidate did.
 - Design rationale: [the guardrail layer and each framework's hook points](../design-rationale.md#the-guardrail-layer-and-each-frameworks-hook-points)
   and [named experiments](../design-rationale.md#named-experiments).
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md#automated-red-teaming):
+  "Automated red-teaming", for the generator families, the oracles this repository already
+  has, evasion versus success, the budget and turning finds into a dataset.
 - Related labs: [05](05-model-based-safety-classifier.md) and
   [06](06-indirect-injection-defense.md) harden the guards this lab attacks, and
   [45](45-data-flywheel.md) turns other signals into eval cases with provenance.

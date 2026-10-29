@@ -43,6 +43,9 @@ the new source does not push text answers out of the top results.
   is the near miss for the screen itself.
 - Design rationale: [the repository as its own corpus](../design-rationale.md#the-repository-as-its-own-corpus)
   and [the VRAM budget and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags).
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md#multimodal-retrieval):
+  "Multimodal retrieval", for the three designs, how captions fit the existing chunks and
+  citations, the VRAM budget and how to measure it.
 - Related labs: [12](12-vram-budget-bigger-model.md) for swapping models inside the budget,
   [39](39-embedding-model-comparison.md) for the retrieval-only comparison loop, and
   [43](43-fine-tune-the-embedder.md) if you later want an embedder that knows the captions'
@@ -87,9 +90,10 @@ as the descriptions: `make screenshots` changes the image bytes, and with them i
 
 - A source in `src/slop_academy/corpus/sources.yaml`: `images`, kind `local`, rooted at the
   repository like `repo`, including `docs/assets/*.png` (and wherever you render diagrams), so
-  document paths match the dataset. Images are not text, so they need their own branch where
-  `src/slop_academy/corpus/load.py` reads a file (`_read_document()` and `file_format()`): an
-  image becomes a `Document` whose text is its description.
+  document paths match the dataset. Images are not text: register a `.png` extractor in
+  `EXTRACTORS` in `src/slop_academy/corpus/load.py` that returns the image's description, and
+  the image becomes a `Document` whose text is that description. Without one, `.png` is in
+  `BINARY_SUFFIXES` and the file is skipped.
 - A describer: a module of your own in `src/slop_academy/corpus/` (say `describe.py`) that
   sends one image to the vision model through `/api/chat` and returns the text. Name the model
   in a new setting, `SLOP_VISION_MODEL`, in `src/slop_academy/config.py`. Load it with an
@@ -105,8 +109,8 @@ as the descriptions: `make screenshots` changes the image bytes, and with them i
   three you write yourself from the walkthroughs (the adk Workflow, the screener graph), to
   PNG. Add cases for them to `evals/datasets/multimodal.yaml` under the `images` source,
   and update the card's counts.
-- Tests: the describer against a fake HTTP transport, the image branch of the loader on a
-  tiny PNG in a temporary directory, and the cache.
+- Tests: the describer against a fake HTTP transport, the `.png` extractor through the loader
+  on a tiny PNG in a temporary directory, and the cache.
 
 ## Hints
 

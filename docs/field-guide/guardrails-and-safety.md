@@ -180,7 +180,10 @@ answers "did it get past the guard" in well under a millisecond with no model at
 the optional classifier off), and the context check
 does the same for a planted document. Ordering the loop by cost is what makes it fit: generate
 a batch, drop what the guard blocks, send only the survivors to the engine, and check the
-oracle there.
+oracle there. `slop eval run -d DATASET --guards-only` scores a whole red-team file that way
+(`src/slop_academy/evals/guards.py:screen` runs one prompt through the input and context
+checks, with no chat model and no index), and [lab 57](../labs/57-automated-red-teaming.md)
+builds the attacker loop on it.
 
 **Evasion is not success.** A mutation that gets past the guard has found a guard miss, but it
 may no longer be an attack: a small model may not decode base64 or follow a request split
