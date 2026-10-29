@@ -17,6 +17,8 @@ at work.
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
   retrieval, Qdrant embedded vs. server, reciprocal rank fusion, the retrieval mistakes made
   here, and how to read `slop search`, the retrieval span and the retrieval-only eval.
+  - [Vector index tuning](rag-and-vector-databases.md#vector-index-tuning)
+  - [Multimodal retrieval](rag-and-vector-databases.md#multimodal-retrieval)
 - [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware, the agent-loop and
   output-mode mistakes made here, and what a cloud provider changes.
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
@@ -45,6 +47,7 @@ at work.
 - [LLM evals](evals.md): golden and red-team datasets, retrieval metrics, the LLM judge, how
   to read a report, how to calibrate one, the mistakes made here, and evals as a CI gate.
   - [How eval cases are reviewed](evals.md#how-eval-cases-are-reviewed)
+  - [Record-and-replay tests for model calls](evals.md#record-and-replay-tests-for-model-calls)
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
   quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
   injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a
@@ -53,6 +56,7 @@ at work.
 - [Guardrails and AI safety](guardrails-and-safety.md): input, context and output checks
   across every engine's native hook points, a real supply-chain lesson, the mistakes made
   here, and what a production guard layer adds.
+  - [Automated red-teaming](guardrails-and-safety.md#automated-red-teaming)
 - [Security model](../security-model.md): the threat model for the app: what is worth
   protecting, the seven trust boundaries from user input to the browser, the attack each one
   admits with a red-team case or exercise, the mitigation and the code behind it, residual risk,
@@ -86,6 +90,7 @@ at work.
   framework and what happens to a bad call, MCP servers and clients, A2A, how reliably
   small models call tools and the fallbacks that forces, the mistakes made here, and the
   trajectory set that scores the path.
+  - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
 - [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
   job queue's SSE channel, what time to first token is made of, what an output guard can
   check before the answer is complete, the streaming mistakes to avoid, and what proxies,
