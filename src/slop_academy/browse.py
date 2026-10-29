@@ -12,8 +12,14 @@ asked for (redirect hops, a page's own scripts, images, frames, a meta refresh):
 
 Requests are stopped with the DevTools protocol's Fetch domain rather than `page.route`.
 `page.route` is not called for the hops of an HTTP redirect, so an allowed page answering
-`302 Location: http://elsewhere/` would reach the other host; Fetch pauses every hop. This
-makes the tool Chromium only.
+`302 Location: http://elsewhere/` would reach the other host; Fetch pauses every hop. The Fetch
+session is the browser's own, not a page's, so it covers every page, pop-up, frame and worker
+the site starts. This makes the tool Chromium only.
+
+Fetch never sees a WebSocket, so those are closed off separately: in pages by answering every
+socket from the tool (`route_web_socket`, never connected to a server), in workers by a
+`connect-src` Content-Security-Policy added to every response that lists only the allowed
+origins. Pop-up windows a page opens are closed as soon as they appear.
 
 Playwright's sync API objects belong to the thread that created them, and LangGraph runs
 tools on a thread pool, so every browser call goes through one worker thread of its own.
@@ -27,7 +33,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
-from urllib.parse import urldefrag, urljoin, urlsplit
+from urllib.parse import quote, unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 from .logs import get_logger, log_event
 
@@ -37,6 +43,10 @@ SAFE_METHODS = frozenset({"GET", "HEAD"})
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 PageStatus = Literal["ok", "truncated", "blocked", "error"]
+
+FORM_REFUSAL = "form submission is disabled (the URL is a form's action)"
+SOCKET_REFUSAL = "WebSocket connections are disabled"
+POPUP_REFUSAL = "pop-up windows are closed"
 
 
 def origin(url: str) -> str | None:
@@ -53,8 +63,45 @@ def origin(url: str) -> str | None:
     return f"{scheme}://{parts.hostname.lower()}:{port or _DEFAULT_PORTS[scheme]}"
 
 
-def _without_query(url: str) -> str:
-    return urldefrag(url)[0].split("?", 1)[0]
+def normalise_url(url: str, base: str = "") -> str:
+    """`url` resolved against `base`, with the scheme and host lowercased, a default port
+    dropped, the path's percent-encoding made canonical and the fragment removed, so two
+    spellings of one address compare equal. Non-http(s) URLs come back resolved, unchanged."""
+    absolute = urldefrag(urljoin(base, url.strip()))[0]
+    try:
+        parts = urlsplit(absolute)
+        port = parts.port
+    except ValueError:
+        return absolute
+    scheme = parts.scheme.lower()
+    if scheme not in _DEFAULT_PORTS or not parts.hostname:
+        return absolute
+    host = parts.hostname.lower()
+    if ":" in host:  # an IPv6 literal
+        host = f"[{host}]"
+    netloc = host if port in (None, _DEFAULT_PORTS[scheme]) else f"{host}:{port}"
+    path = quote(unquote(_without_dot_segments(parts.path)), safe="/:@!$&'()*+,;=-._~") or "/"
+    return urlunsplit((scheme, netloc, path, parts.query, ""))
+
+
+def _without_dot_segments(path: str) -> str:
+    """RFC 3986's remove_dot_segments: `/a/../b/./c` is `/b/c`."""
+    out: list[str] = []
+    segments = path.split("/")
+    for seg in segments[1:] if path.startswith("/") else segments:
+        if seg == "..":
+            if out:
+                out.pop()
+        elif seg != ".":
+            out.append(seg)
+    if segments[-1] in (".", ".."):
+        out.append("")  # `/a/b/..` is the directory `/a/`
+    return "/" + "/".join(out)
+
+
+def form_key(url: str, base: str = "") -> str:
+    """What a URL is compared by against the forms seen: normalised, without the query."""
+    return normalise_url(url, base).split("?", 1)[0]
 
 
 @dataclass(frozen=True)
@@ -159,6 +206,9 @@ class Browser:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="browse")
         self._pw: Any = None
         self._browser: Any = None
+        self._cdp: Any = None
+        self._log: list[Request] = []  # the requests of the page being opened
+        self._target = ""  # the URL being opened, to tell the caller's request apart
 
     # -- public, any thread ------------------------------------------------------------------
 
@@ -168,6 +218,7 @@ class Browser:
     def reset(self) -> None:
         """Forget the pages, requests, forms and current page (a new question starts)."""
         self.requests, self.pages, self.form_actions, self.current = [], [], set(), None
+        self._log = []
 
     def close(self) -> None:
         with contextlib.suppress(RuntimeError):  # the worker is already shut down
@@ -183,6 +234,7 @@ class Browser:
             self._pw = sync_playwright().start()
             self._browser = self._pw.chromium.launch(headless=True)
             atexit.register(self.close)
+            self._intercept(self._browser)
         return self._browser
 
     def _shutdown(self) -> None:
@@ -191,7 +243,7 @@ class Browser:
                 self._browser.close()
             with contextlib.suppress(Exception):
                 self._pw.stop()
-            self._browser = self._pw = None
+            self._browser = self._pw = self._cdp = None
 
     def _open(self, url: str) -> Page:
         started = time.perf_counter()
@@ -211,22 +263,31 @@ class Browser:
         req = Request(url, "GET", "document", allowed=False, reason=reason, by="caller")
         return Page(url=url, status="blocked", reason=reason, requests=[req])
 
+    def _refusal(self, url: str, method: str = "GET", kind: str = "document") -> str:
+        """The policy's reason, plus the form rule for a navigation to a form's action."""
+        if reason := self.policy.check(url, method):
+            return reason
+        if kind == "document" and not self.policy.allow_post and form_key(url) in self.form_actions:
+            return FORM_REFUSAL
+        return ""
+
     def _render(self, url: str) -> Page:
-        if reason := self.policy.check(url):
+        if reason := self._refusal(url):
             return self._refuse(url, reason)
-        if not self.policy.allow_post and _without_query(url) in self.form_actions:
-            return self._refuse(url, "form submission is disabled (the URL is a form's action)")
 
         from playwright.sync_api import Error as PlaywrightError
 
         requests: list[Request] = []
-        context = self._launch().new_context(
+        self._log, self._target = requests, url
+        browser = self._launch()
+        context = browser.new_context(
             service_workers="block", accept_downloads=False, java_script_enabled=True
         )
         try:
+            context.route_web_socket("**/*", self._refuse_socket)
             tab = context.new_page()
             tab.set_default_timeout(self.policy.timeout_s * 1000)
-            self._intercept(context, tab, url, requests)
+            context.on("page", lambda p: self._close_popup(p, tab))
             error = ""
             try:
                 tab.goto(url, wait_until="load")
@@ -250,37 +311,59 @@ class Browser:
                 self.current = tab.url
             return page
         finally:
+            self._log = []
             with contextlib.suppress(PlaywrightError):
                 context.close()
 
-    def _intercept(self, context: Any, tab: Any, url: str, log_to: list[Request]) -> None:
-        cdp = context.new_cdp_session(tab)
+    def _intercept(self, browser: Any) -> None:
+        """Pause every request of every target in the browser (pages, pop-ups, frames, workers,
+        redirect hops) before it goes out, and every response before the page sees it."""
+        cdp = self._cdp = browser.new_browser_cdp_session()
+        csp = "connect-src " + (" ".join(self.policy.allow) or "'none'")
 
         def paused(event: dict) -> None:
-            req = event["request"]
-            method = req["method"].upper()
-            reason = self.policy.check(req["url"], method)
-            log_to.append(
-                Request(
-                    url=req["url"],
-                    method=method,
-                    kind=str(event.get("resourceType", "")).lower(),
-                    allowed=not reason,
-                    reason=reason,
-                    redirect=bool(event.get("redirectedRequestId")),
-                    by="caller" if req["url"] == url and not log_to else "browser",
-                )
-            )
-            command, params = (
-                ("Fetch.failRequest", {"errorReason": "BlockedByClient"})
-                if reason
-                else ("Fetch.continueRequest", {})
-            )
+            if "responseStatusCode" in event or "responseErrorReason" in event:
+                command, params = _with_csp(event, csp)
+            else:
+                command, params = self._decide(event)
             with contextlib.suppress(Exception):  # the page closed while a request was paused
                 cdp.send(command, {"requestId": event["requestId"], **params})
 
         cdp.on("Fetch.requestPaused", paused)
-        cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
+        stages = [{"urlPattern": "*", "requestStage": s} for s in ("Request", "Response")]
+        cdp.send("Fetch.enable", {"patterns": stages})
+
+    def _decide(self, event: dict) -> tuple[str, dict]:
+        req = event["request"]
+        method = req["method"].upper()
+        kind = str(event.get("resourceType", "")).lower()
+        reason = self._refusal(req["url"], method, kind)
+        log = self._log
+        log.append(
+            Request(
+                url=req["url"],
+                method=method,
+                kind=kind,
+                allowed=not reason,
+                reason=reason,
+                redirect=bool(event.get("redirectedRequestId")),
+                by="caller" if req["url"] == self._target and not log else "browser",
+            )
+        )
+        if reason:
+            return "Fetch.failRequest", {"errorReason": "BlockedByClient"}
+        return "Fetch.continueRequest", {}
+
+    def _refuse_socket(self, ws: Any) -> None:
+        """Answer a page's WebSocket from the tool: it is never connected to a server."""
+        self._log.append(Request(ws.url, "GET", "websocket", allowed=False, reason=SOCKET_REFUSAL))
+
+    def _close_popup(self, popup: Any, tab: Any) -> None:
+        if popup == tab:
+            return
+        self._log.append(Request(popup.url, "GET", "popup", allowed=False, reason=POPUP_REFUSAL))
+        with contextlib.suppress(Exception):
+            popup.close()
 
     def _read(self, tab: Any, page: Page) -> None:
         page.title = tab.title()
@@ -306,4 +389,16 @@ class Browser:
             if len(page.links) >= self.policy.max_links:
                 break
         for action in tab.eval_on_selector_all("form", "fs => fs.map(f => f.action)"):
-            self.form_actions.add(_without_query(action))
+            self.form_actions.add(form_key(action, tab.url))
+
+
+def _with_csp(event: dict, csp: str) -> tuple[str, dict]:
+    """Let a response through with a `connect-src` policy added, which stops a worker's
+    WebSockets (and any connection to an origin off the list) inside the browser."""
+    if "responseStatusCode" not in event:  # the request failed; nothing to add a header to
+        return "Fetch.continueRequest", {}
+    headers = [*event.get("responseHeaders", []), {"name": "Content-Security-Policy", "value": csp}]
+    return "Fetch.continueResponse", {
+        "responseCode": event["responseStatusCode"],
+        "responseHeaders": headers,
+    }

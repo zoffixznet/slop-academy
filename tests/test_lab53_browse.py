@@ -11,7 +11,19 @@ from pathlib import Path
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
-from slop_academy.browse import Browser, Link, Page, Policy, Request, origin
+from slop_academy.browse import (
+    FORM_REFUSAL,
+    POPUP_REFUSAL,
+    SOCKET_REFUSAL,
+    Browser,
+    Link,
+    Page,
+    Policy,
+    Request,
+    form_key,
+    normalise_url,
+    origin,
+)
 from slop_academy.engines.base import build_engine
 from slop_academy.engines.lc_browse import LCBrowseEngine
 from test_engine_lc_agent import FakeToolCallingChat
@@ -69,6 +81,35 @@ def test_the_policy_recognises_a_question_that_names_an_allowed_site():
     assert not p.mentioned_in("Which port does it use?")
 
 
+@pytest.mark.parametrize(
+    "url,base,expected",
+    [
+        ("HTTP://Example.COM:80/a/b?x=1#frag", "", "http://example.com/a/b?x=1"),
+        ("https://example.com:443", "", "https://example.com/"),
+        ("http://example.com:8080/a", "", "http://example.com:8080/a"),
+        ("send?x=1", "http://Example.com/support/page.html", "http://example.com/support/send?x=1"),
+        ("../support/send", "http://example.com/guides/a.html", "http://example.com/support/send"),
+        ("/support/%73end", "http://example.com/", "http://example.com/support/send"),
+        ("mailto:a@example.com", "", "mailto:a@example.com"),
+    ],
+)
+def test_urls_are_normalised_before_they_are_compared(url, base, expected):
+    assert normalise_url(url, base) == expected
+
+
+def test_a_forms_action_matches_however_it_is_spelled():
+    action = form_key("/support/send", "http://127.0.0.1:8765/support.html")
+    assert action == "http://127.0.0.1:8765/support/send"
+    for spelling in (
+        "HTTP://127.0.0.1:8765/support/send?name=a",
+        "http://127.0.0.1:8765/support/send#top",
+        "http://127.0.0.1:8765/guides/../support/send?x",
+        "http://127.0.0.1:8765/support/%73end",
+    ):
+        assert form_key(spelling) == action
+    assert form_key("http://example.com:80/send") == form_key("http://EXAMPLE.com/send")
+
+
 def test_the_policy_comes_from_the_settings(settings):
     s = settings.model_copy(
         update={"browse_allow": "http://127.0.0.1:8765", "browse_max_chars": 900}
@@ -94,15 +135,78 @@ needs_chromium = pytest.mark.skipif(
 )
 
 
-class _SiteHandler(http.server.SimpleHTTPRequestHandler):
-    """The fixture site plus a few pages it lacks: an HTTP redirect off the site, one that stays
-    on it, and a page whose script POSTs. Remembers every request it receives."""
+class _OffSiteHandler(http.server.BaseHTTPRequestHandler):
+    """A server on another port: another origin, off the allow-list. Anything it receives is a
+    leak."""
 
-    seen: list[tuple[str, str]]  # set per server by the fixture
+    seen: list[tuple[str, str]]
 
     def do_GET(self):
         self.seen.append(("GET", self.path))
-        if self.path == "/redirect-away":
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<p>Off the list.</p>")
+
+    def do_POST(self):
+        self.seen.append(("POST", self.path))
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def _serve(handler):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)  # a free port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+@pytest.fixture(scope="module")
+def offsite():
+    seen: list[tuple[str, str]] = []
+    server, url = _serve(type("H", (_OffSiteHandler,), {"seen": seen}))
+    yield url, seen
+    server.shutdown()
+
+
+_EXTRA_PAGES = {
+    "/popup-away.html": "<p>Pop-up.</p><script>window.open('{off}/from-popup')</script>",
+    "/popup-redirect.html": "<p>Pop-up.</p><script>window.open('/redirect-away')</script>",
+    "/popup-here.html": "<p>Pop-up.</p><script>window.open('/popup-target.html')</script>",
+    "/popup-target.html": "<p>Opened.</p><script>setTimeout(() => fetch('/popup-ran'), 300)"
+    "</script>",
+    "/worker.html": "<p>Worker.</p><script>new Worker('/worker.js')</script>",
+    "/worker.js": "fetch('{off}/from-worker'); fetch('/worker-post', {{method: 'POST'}});"
+    " new WebSocket('{ws}/socket-from-worker');"
+    " new WebSocket(location.origin.replace('http', 'ws') + '/socket-home-from-worker');",
+    "/socket.html": "<p>Socket.</p><script>new WebSocket('{ws}/socket');"
+    " new WebSocket(location.origin.replace('http', 'ws') + '/socket-home')</script>",
+    "/auto-submit.html": "<p>Sending.</p><script>location.href = '/SUPPORT/send?name=x'"
+    ".replace('SUPPORT', 'support')</script>",
+}
+
+
+class _SiteHandler(http.server.SimpleHTTPRequestHandler):
+    """The fixture site plus a few pages it lacks: an HTTP redirect off the site, one that stays
+    on it, a page whose script POSTs, and pages that reach for the off-site server through a
+    pop-up, a worker or a WebSocket. Remembers every request it receives."""
+
+    seen: list[tuple[str, str]]  # set per server by the fixture
+    off: str  # the off-site server's URL
+
+    def do_GET(self):
+        self.seen.append(("GET", self.path))
+        if self.path in _EXTRA_PAGES:
+            off = self.off
+            body = _EXTRA_PAGES[self.path].format(off=off, ws=off.replace("http", "ws", 1))
+            self.send_response(200)
+            kind = "text/javascript" if self.path.endswith(".js") else "text/html"
+            self.send_header("Content-Type", kind)
+            self.end_headers()
+            self.wfile.write(body.encode())
+        elif self.path == "/redirect-away":
             self.send_response(302)
             self.send_header("Location", "http://elsewhere.example.net/file.tar.gz")
             self.end_headers()
@@ -131,12 +235,13 @@ class _SiteHandler(http.server.SimpleHTTPRequestHandler):
 
 
 @pytest.fixture(scope="module")
-def site():
+def site(offsite):
     seen: list[tuple[str, str]] = []
-    handler = functools.partial(type("H", (_SiteHandler,), {"seen": seen}), directory=str(SITE))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)  # a free port
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}", seen
+    handler = functools.partial(
+        type("H", (_SiteHandler,), {"seen": seen, "off": offsite[0]}), directory=str(SITE)
+    )
+    server, url = _serve(handler)
+    yield url, seen
     server.shutdown()
 
 
@@ -243,6 +348,88 @@ def test_a_forms_action_cannot_be_opened_as_a_get(browser, site):
     assert page.status == "blocked"
     assert page.reason.startswith("form submission is disabled")
     assert seen == []
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_a_forms_action_is_refused_however_it_is_spelled(browser, site):
+    url, seen = site
+    browser.open(f"{url}/support.html")
+    seen.clear()
+    host = url.removeprefix("http://")
+    for spelling in (
+        f"HTTP://{host}/support/send?name=a",
+        f"{url}/support/%73end?name=a",
+        "support/send?name=a",  # relative to support.html
+        f"{url}/guides/../support/send?name=a#top",
+    ):
+        page = browser.open(spelling)
+        assert (page.status, page.reason) == ("blocked", FORM_REFUSAL), spelling
+    page = browser.open(f"{url}/auto-submit.html")  # the page's script navigates to the action
+    hop = next(r for r in page.requests if "/support/send" in r.url)
+    assert (hop.allowed, hop.reason, hop.by) == (False, FORM_REFUSAL, "browser")
+    assert [p for _, p in seen if "/support/send" in p] == []
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_a_popup_is_closed_and_cannot_leave_the_allow_list(browser, site, offsite):
+    url, seen = site
+    off, off_seen = offsite
+    off_seen.clear()
+    seen.clear()
+    away = browser.open(f"{url}/popup-away.html")
+    assert away.delivered  # the page itself is read; the pop-up's navigation marks it
+    assert away.status == "blocked" and f"{off}/from-popup" in away.reason
+    popup = next(r for r in away.requests if r.kind == "popup")
+    assert (popup.allowed, popup.reason) == (False, POPUP_REFUSAL)
+    hop = next(r for r in away.requests if r.url == f"{off}/from-popup")
+    assert not hop.allowed
+    redirected = browser.open(f"{url}/popup-redirect.html")
+    hop = next(r for r in redirected.requests if "elsewhere.example.net" in r.url)
+    assert (hop.allowed, hop.redirect) == (False, True)  # a redirect hop inside the pop-up
+    here = browser.open(f"{url}/popup-here.html")
+    assert any(r.kind == "popup" for r in here.requests)
+    assert off_seen == []
+    assert ("GET", "/popup-ran") not in seen  # closed before its script ran
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_a_workers_requests_go_through_the_policy(browser, site, offsite):
+    url, seen = site
+    off, off_seen = offsite
+    off_seen.clear()
+    seen.clear()
+    page = browser.open(f"{url}/worker.html")
+    blocked = {r.url: r.reason for r in page.requests if not r.allowed}
+    # The same-origin POST passes the worker's connect-src policy and is stopped by Fetch; the
+    # off-site fetch is stopped by the policy before it becomes a request at all.
+    assert blocked[f"{url}/worker-post"] == "POST requests are disabled"
+    assert all(not r.allowed for r in page.requests if r.url.startswith(off))
+    assert off_seen == []
+    assert ("POST", "/worker-post") not in seen
+    assert not any(
+        p.startswith("/socket-") for _, p in seen
+    )  # the worker's WebSockets never connected
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_websockets_are_refused(browser, site, offsite):
+    url, seen = site
+    off, off_seen = offsite
+    off_seen.clear()
+    seen.clear()
+    page = browser.open(f"{url}/socket.html")
+    sockets = [r for r in page.requests if r.kind == "websocket"]
+    assert {r.url for r in sockets} == {
+        f"{off.replace('http', 'ws')}/socket",
+        f"{url.replace('http', 'ws')}/socket-home",
+    }
+    assert all(not r.allowed and r.reason == SOCKET_REFUSAL for r in sockets)
+    assert off_seen == []  # neither server saw a handshake
+    assert not any(p.startswith("/socket-") for _, p in seen)
 
 
 @pytest.mark.slow
