@@ -86,6 +86,9 @@ class RunState:
     first_retrieval: list[RetrievedChunk] | None = None
     top_dense: float = 0.0
     clean_question: str = ""
+    # False skips the input guard's AI-engineering topic check, for an engine whose scope is
+    # set some other way (the sites a browsing tool may open).
+    topic_scope: bool = True
 
     def step(self, name: str) -> None:
         self.trace.append(name)
@@ -111,7 +114,7 @@ class RunState:
 
     def guard_input(self) -> Decision:
         self.step("input_guard")
-        decision = self.guardrails.check_input(self.question)
+        decision = self.guardrails.check_input(self.question, topic_scope=self.topic_scope)
         self.verdicts.extend(decision.verdicts)
         self.clean_question = decision.text
         return decision

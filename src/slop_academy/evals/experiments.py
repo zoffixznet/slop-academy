@@ -41,6 +41,9 @@ SETTING_KEYS = (
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",
+    "browse_allow",
+    "browse_max_chars",
+    "browse_allow_post",
 )
 
 

@@ -187,6 +187,14 @@ class Settings(BaseSettings):
     qdrant_hnsw_ef: int | None = Field(None, ge=1)
     qdrant_exact: bool = False
 
+    # The lc-browse engine's browsing tool. browse_allow is a comma-separated list of origins
+    # (scheme://host:port) the browser may request; empty allows nothing. Pages are cut to
+    # browse_max_chars characters (0 turns the cap off), and POST requests and form
+    # submissions are refused unless browse_allow_post is set.
+    browse_allow: str = ""
+    browse_max_chars: int = Field(6000, ge=0)
+    browse_allow_post: bool = False
+
     # Tracing: "phoenix" sends OpenTelemetry spans to a local Arize Phoenix (`make phoenix-up`),
     # "otlp" to any OTLP/HTTP collector at otel_endpoint. Off by default.
     tracing: Literal["off", "phoenix", "otlp"] = "off"

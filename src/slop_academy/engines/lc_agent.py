@@ -201,6 +201,11 @@ class LCAgentEngine(Engine):
         `run.usage`. None by default."""
         return []
 
+    def topic_scope(self, question: str) -> bool:
+        """Whether the input guard checks that `question` is about AI engineering. A subclass
+        whose tools define its scope another way can turn the check off per question."""
+        return True
+
     def response_format(self) -> Any:
         """How `create_agent` asks for the final Answer. `ToolStrategy` adds an Answer tool
         the model must call; `ProviderStrategy` (from langchain.agents.structured_output)
@@ -238,7 +243,9 @@ class LCAgentEngine(Engine):
         return out.get("parsed")
 
     def answer(self, question: str) -> EngineResult:
-        run = RunState(self.name, question, self.rt.guardrails)
+        run = RunState(
+            self.name, question, self.rt.guardrails, topic_scope=self.topic_scope(question)
+        )
         guard = GuardrailMiddleware(run, self.rt.guardrails)
         agent = self._build_agent(run, guard)
 

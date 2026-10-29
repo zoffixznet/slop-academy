@@ -117,9 +117,12 @@ class ToolCall(BaseModel):
 
     tool: str
     args: dict = Field(default_factory=dict)
-    status: Literal["ok", "rejected"] = "ok"
+    # "rejected": the tool refused the arguments. A browsing tool also reports "blocked" (a
+    # policy stopped the page or one of its requests), "truncated" (the page was cut to the
+    # size cap) and "error" (the page did not load).
+    status: Literal["ok", "rejected", "blocked", "truncated", "error"] = "ok"
     hits: int = 0  # chunks the call returned to the model
-    reason: str = ""  # why a rejected call was rejected
+    reason: str = ""  # why a call was rejected, blocked or truncated
     # "engine" marks a search the engine ran on the model's behalf through the same tool
     # (lc-agent's fallback when the model never searched), so it is not credited to the model.
     by: Literal["model", "engine"] = "model"
