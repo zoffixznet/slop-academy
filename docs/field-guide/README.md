@@ -149,5 +149,5 @@ pull requests to review before they break anything, and
 [`../exercises/design/`](../exercises/design/README.md) for system-design exercises that start
 from a blank page and a set of constraints.
 
-For an order to read all of this in, see the [eight-week study plan](../study-plan.md), which
-ends with a lighter four-week track.
+For an order to read all of this in, see the [learning path](../learning-path.md): four
+levels, optional tracks by interest after Level 1, and a time estimate on every page and lab.

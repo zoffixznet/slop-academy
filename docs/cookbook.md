@@ -1342,10 +1342,11 @@ Do it for `pydantic-ai`, and explain any difference in how often the model compl
 Then add the lab to the numbered list in `docs/labs/README.md`, a link to the file with the
 lab's title, like the lines around it.
 
-**Test.** `tests/test_curriculum.py` and `tests/test_study_plan.py` require every lab file to
-be placed in the curriculum and the study plan (so both fail until recipe 19 is done), and the
-title comes from the `# Lab NN: Title` line; `tests/test_docs.py` checks the paths and links
-the lab cites.
+**Test.** `tests/test_curriculum.py` and
+`tests/test_learning_path.py::test_every_lab_appears_exactly_once` require every lab file to
+be placed in the curriculum and the learning path (so both fail until recipe 19 is done), and
+the title comes from the `# Lab NN: Title` line; `tests/test_docs.py` checks the paths and
+links the lab cites.
 
 **Pitfalls.**
 
@@ -1358,35 +1359,44 @@ the lab cites.
 
 ## 19. Add a curriculum entry
 
-**Goal.** Place a lab in the recommended order with the pages to read alongside it, so `slop
-curriculum` and the Curriculum screen show it in its stage.
+**Goal.** Place a lab in a level and a track with its hours, the labs it builds on and the
+pages to read alongside it, so `slop curriculum`, the Curriculum screen and the learning path
+show it in its place.
 
 **Files.** `docs/labs/curriculum.yaml`, which `src/slop_academy/curriculum.py:load_plan`
-reads, and the week in `docs/study-plan.md` that covers the same stage.
+reads, and the section of `docs/learning-path.md` for the same level and track.
 
-**Example.** Lab 90 from recipe 18, at the end of the last stage:
+**Example.** Lab 90 from recipe 18, at the end of the serving track's Level 3 part:
 
 ```diff
 --- a/docs/labs/curriculum.yaml
 +++ b/docs/labs/curriculum.yaml
 @@
        - lab: 20
+         track: serving
+         hours: {hands_on: 4, gpu: 1}
+         after: [15]
          reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
 +      - lab: 90
++        track: serving
++        hours: {hands_on: 3, gpu: 1}
++        after: [20]
 +        guide: [context-engineering.md, evals.md]
 +        note: Needs a small dataset of questions in other languages.
---- a/docs/study-plan.md
-+++ b/docs/study-plan.md
+--- a/docs/learning-path.md
++++ b/docs/learning-path.md
 @@
- - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md)
-+- [ ] [Lab 90: Answer in the language of the question](labs/90-answer-in-the-question-language.md)
+ - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 4 h hands-on, 1 h GPU; after lab 15.
++- [ ] [Lab 90: Answer in the language of the question](labs/90-answer-in-the-question-language.md): 3 h hands-on, 1 h GPU; after lab 20.
 ```
 
 **Test.** `tests/test_curriculum.py::test_repository_plan_places_every_lab_and_every_link_exists`
-checks every lab file is placed once and every listed page exists, and
-`tests/test_study_plan.py` that the study plan lists every lab once, in the curriculum's
-order, with each week covering whole stages and its link text matching the lab's title.
-Then:
+checks every lab file is placed once, every listed page exists and every prerequisite comes
+first, and `tests/test_learning_path.py::test_every_lab_appears_exactly_once`,
+`tests/test_learning_path.py::test_groups_hold_the_curriculum_labs_in_its_order` and
+`tests/test_learning_path.py::test_estimates_and_prerequisites_match_the_curriculum` that the
+learning path lists every lab once, in the curriculum's order, in the section of its level
+and track, with the same hours and prerequisites. Then:
 
 ```sh
 slop curriculum 90
@@ -1397,10 +1407,12 @@ slop curriculum 90
 - `guide` pages are relative to `docs/field-guide/`, `reading` pages to
   `docs/field-guide/reading-the-source/`. A missing page is dropped from the screen without an
   error, so the test is what catches a typo.
-- A lab missing from this file still shows, in a final "Not yet placed" stage; one listed
+- A lab missing from this file still shows, in a final "Not yet placed" group; one listed
   twice is an error the test reports.
-- A new stage needs a week in `docs/study-plan.md` that names it on its `Curriculum stages:`
-  line, or a week that already covers a neighbouring stage taking it over whole.
+- The section's **Time** line, the level's total, the tracks table and the pace table in
+  `docs/learning-path.md` add the units up, and
+  `tests/test_learning_path.py::test_section_time_lines_add_up` says by how much a new lab
+  put them off: add its hours there too.
 
 ## 20. Add a bug-hunt exercise
 
@@ -1492,7 +1504,7 @@ checks that every line reference in the solution points at a changed line of the
 repository uses it, trade-offs, mistakes, debugging, production, and questions to answer.
 
 **Files.** A new `docs/field-guide/<slug>.md`, its line in `docs/field-guide/README.md`, and a
-checklist item in the week of `docs/study-plan.md` that reads it.
+reading item, with its minutes, in the section of `docs/learning-path.md` that reads it.
 
 **Example.** The skeleton, with the sections the other pages share:
 
@@ -1524,20 +1536,23 @@ size, and `VectorStore.check_embedder` refuses a mismatch with a hint to re-inge
 ```
 
 Then add it to the list in `docs/field-guide/README.md`: a link to the page and one line on
-what it covers, like the entries around it, and give it a place in the study plan:
+what it covers, like the entries around it, and give it a place in the learning path:
 
 ```diff
---- a/docs/study-plan.md
-+++ b/docs/study-plan.md
+--- a/docs/learning-path.md
++++ b/docs/learning-path.md
 @@
- - [ ] [RAG and vector databases](field-guide/rag-and-vector-databases.md) and
-       [LLM evals](field-guide/evals.md), including the questions at the end of each.
-+- [ ] [Embedding models](field-guide/embedding-models.md): what changes when the encoder does.
+ - [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+       the questions at the end.
++- [ ] 5 min: [Embedding models](field-guide/embedding-models.md): what changes when the
++      encoder does.
 ```
 
 **Test.** `tests/test_docs.py` checks that every path the page cites exists and every relative
-link resolves, and `tests/test_study_plan.py` that the study plan links every page. Every claim about the code should name the file and symbol, so the next rename
-fails a test instead of leaving the page wrong.
+link resolves, and
+`tests/test_learning_path.py::test_every_guide_page_walkthrough_and_reading_guide_is_linked`
+that the learning path links every page. Every claim about the code should name the file and
+symbol, so the next rename fails a test instead of leaving the page wrong.
 
 **Pitfalls.**
 

@@ -87,7 +87,7 @@ change.
 | `tests/test_reading_guides.py` | The source reading guides point at files in the installed packages, at the versions they name |
 | `tests/test_walkthroughs.py` | The engine walkthroughs cite real files and symbols |
 | `tests/test_lab_pages_27_38.py` | Labs 27 to 38 keep the section layout, and their reading lists point at headings and phrases that exist |
-| `tests/test_study_plan.py` | The study plan covers every lab once, in the curriculum's order |
+| `tests/test_learning_path.py` | The learning path covers every lab and exercise once, in the curriculum's order, with the same hours and prerequisites, and its totals add up; START-HERE.md quotes the same totals |
 | `tests/test_solution_notes.py` | Solution notes cite code that exists; what a solution adds is listed in `ADDED` and must not exist yet |
 | `tests/test_design_rationale.py`, `tests/test_failure_modes.py`, `tests/test_framework_comparison.py`, `tests/test_design_exercises.py`, `tests/test_first_hour.py` | Those pages keep their structure and every code pointer resolves |
 | `tests/test_cli_reference.py` | `docs/cli.md` matches the live CLI: the generated blocks render byte for byte, every command has a section, and the exit codes and settings it names are real |
@@ -121,10 +121,12 @@ the solution.
    Hints, Eval command, Stretch goal, Checkpoint questions. Copy the layout of a recent lab.
 2. If the lab needs a hook that does not exist, add it in a separate commit: small, off by
    default, with tests next to the existing ones (`tests/test_lab_hooks*.py`).
-3. Place the lab in a stage of `docs/labs/curriculum.yaml` with its field-guide pages and
-   reading guides. An unplaced lab still shows up in `slop curriculum`, but the tests fail.
-4. Add it to the week of `docs/study-plan.md` that holds its stage, to the list in
-   `docs/labs/README.md`, and to the rows of `docs/field-guide/concepts-map.md` it deepens.
+3. Place the lab in a level (and, after Level 1, a track) of `docs/labs/curriculum.yaml` with
+   its hours, the labs it builds on, its field-guide pages and reading guides. An unplaced lab
+   still shows up in `slop curriculum`, but the tests fail.
+4. Add it to the section of `docs/learning-path.md` for its level and track, with the same
+   hours, to the list in `docs/labs/README.md`, and to the rows of
+   `docs/field-guide/concepts-map.md` it deepens.
 5. If its eval command names an option, command or engine the reader is asked to add, list
    it under the lab in `ADDS` in `tests/test_docs_commands.py`.
 6. Have readers name their runs `labNN-...` (`slop eval run -x labNN-first-try`), so the

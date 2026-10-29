@@ -8,6 +8,13 @@ and the same eval harness.
 
 Everything runs on local models through Ollama. No API key is needed; cloud providers are optional.
 
+## Ready to learn? Start here
+
+Read [START-HERE.md](START-HERE.md). It says what this is in plain words, what you need, how
+the course is arranged in levels and how long each level takes, how the mock screener and the
+solution notes are meant to be used, and exactly what to do first. Everything below is the
+reference for once you are under way.
+
 ## Contents
 
 - [What is in it](#what-is-in-it)
@@ -73,8 +80,9 @@ Everything runs on local models through Ollama. No API key is needed; cloud prov
   problems, and six system-design exercises in the style of a design interview, each with a worked
   solution note. The [failure-modes catalogue](docs/field-guide/failure-modes.md) lists what
   actually went wrong in the recorded eval and red-team runs, how often, and which lab works on
-  each. The [study plan](docs/study-plan.md) puts all of it in an eight-week order, with a lighter
-  four-week track, and the [glossary](docs/glossary.md) defines the terms it uses.
+  each. The [learning path](docs/learning-path.md) orders all of it in levels, with optional
+  tracks by interest after Level 1 and a time estimate on every unit, and the
+  [glossary](docs/glossary.md) defines the terms it uses.
 
 ## Quick start
 
@@ -100,10 +108,11 @@ make models           # pulls the base models and creates the budgeted tags from
 ./slop curriculum     # the labs in order, your status on each, and their experiments
 ```
 
-New here? [docs/first-hour.md](docs/first-hour.md) walks through the first hour: setup, the first
-`slop ask` read line by line, `slop search`, `slop compare` on one question, a screener round,
-the web app's screens, and lab 01 measured with `slop eval run`, `slop eval list` and
-`slop eval diff`.
+New here? [START-HERE.md](START-HERE.md) is the entry point, and
+[docs/first-hour.md](docs/first-hour.md), Level 0 of the learning path, walks through the first
+hour: setup, the first `slop ask` read line by line, `slop search`, `slop compare` on one
+question, a screener round, the web app's screens, and lab 01 measured with `slop eval run`,
+`slop eval list` and `slop eval diff`.
 
 `./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
 directory, and it always uses this checkout's `.env` and data dir. To call it as plain `slop`:
@@ -141,10 +150,11 @@ and eval runs. Both call the same services, so answers, grades and reports are i
   answer and grader notes folded away. Sessions are listed for resuming; reloading
   mid-session picks up from the checkpoint.
 - **Progress**: mean score per topic, the weak spots, and the trend across sessions.
-- **Curriculum**: the labs in a recommended order, grouped into stages, each with its field-guide
-  pages and source reading guides. Mark a lab not started, attempted or done (stored in the
-  progress database); eval runs named `labNN-something` are listed under lab NN. Labs and guides
-  open inside the app, with the status switch on every lab page.
+- **Curriculum**: the labs by level and track, each with its hours (hands-on and unattended
+  GPU time), the labs it builds on, and its field-guide pages and source reading guides with
+  their reading time. Mark a lab not started, attempted or done (stored in the progress
+  database); eval runs named `labNN-something` are listed under lab NN. Labs and guides open
+  inside the app, with the status switch on every lab page.
 - **Evals**: the reports under the data dir, a comparison table across engines and model
   configs, the diff against `evals/baseline.json`, and a drill-down per case (output,
   citations, evaluator scores, the judge's reasoning, guard verdicts).
@@ -739,12 +749,15 @@ model saw, tool calls, retries and guard verdicts, where the time went, and what
 `docs/field-guide/framework-comparison.md` lines LangChain, LangGraph, PydanticAI and Google ADK
 up feature by feature as this repository uses them (state, human-in-the-loop, streaming,
 structured output, tools, retries, memory, tracing, evals, fakes, deployment, guardrail hooks,
-failure modes), each cell pointing at the file and symbol that shows it. `docs/study-plan.md` is
-an eight-week plan through the field guide, walkthroughs, reading guides, all labs, the
-debugging, review and design exercises and the screener, one Curriculum stage per week, with a
-checklist per week and a lighter four-week track. `docs/glossary.md` defines the terms used
-across the docs and the code, each with a pointer to the page or symbol that shows it.
-[docs/first-hour.md](docs/first-hour.md) is the place to start before week 1.
+failure modes), each cell pointing at the file and symbol that shows it. `docs/learning-path.md`
+orders the field guide, walkthroughs, reading guides, all labs, the debugging, review and design
+exercises and the screener by level (Level 0, get it running, to Level 3, advanced) and, after
+Level 1, by track (RAG depth, agents, evals, safety, serving), with a time estimate on every
+unit, the prerequisites of every lab, what "done" looks like for each level, and two example
+paces computed from the estimates. `docs/glossary.md` defines the terms used across the docs
+and the code, each with a pointer to the page or symbol that shows it.
+[START-HERE.md](START-HERE.md) is the entry point and [docs/first-hour.md](docs/first-hour.md)
+is Level 0.
 
 `docs/field-guide/framework-verdicts.md` is the opinionated companion to the comparison: what
 each of the four frameworks got right and wrong here, where it fought the engine, what it cost
@@ -771,10 +784,10 @@ test that proves it worked and the pitfalls. `tests/test_cookbook.py` applies ev
 to a copy of the repository and runs the tests the recipes name, so the recipes keep up as the code
 moves.
 
-`docs/labs/curriculum.yaml` puts the labs in a recommended order, in stages, with the pages to
-read alongside each one. `slop curriculum` and the web app's Curriculum screen show that order
-with your status on each lab and the eval runs you named after it
-(`slop eval run -x lab07-first-try`).
+`docs/labs/curriculum.yaml` places the labs in levels and tracks, with each lab's hours, the
+labs it builds on, and the pages to read alongside it. `slop curriculum` and the web app's
+Curriculum screen show that arrangement with your status on each lab and the eval runs you
+named after it (`slop eval run -x lab07-first-try`).
 
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)

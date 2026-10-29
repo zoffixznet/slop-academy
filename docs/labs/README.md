@@ -9,8 +9,9 @@ the source reading guide, the failure mode the lab works on and the design-ratio
 names the extension points it builds on explicitly, and closes with checkpoint questions to answer
 before opening the solution notes.
 
-New to the project? [../first-hour.md](../first-hour.md) runs lab 01's measure-change-diff loop
-end to end before you start on your own.
+New to the project? [../../START-HERE.md](../../START-HERE.md) is the entry point, and
+[../first-hour.md](../first-hour.md) runs lab 01's measure-change-diff loop end to end before
+you start on your own.
 
 Read the matching [field guide](../field-guide/README.md) page first if you haven't: it
 explains the concept and how the unmodified code already uses it, which is the starting point
@@ -21,10 +22,10 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 [concepts map](../field-guide/concepts-map.md) shows which lab goes with which job-description
 term.
 
-The [eight-week study plan](../study-plan.md) puts every lab in the Curriculum screen's order next
-to the reading, exercises and screener sessions that go with it, one curriculum stage per week,
-with a checklist per week and a lighter four-week track for less time. The
-[glossary](../glossary.md) defines the terms the labs use.
+The [learning path](../learning-path.md) puts every lab in the Curriculum screen's order next
+to the reading, exercises and screener sessions that go with it: four levels, optional tracks
+by interest after Level 1, a time estimate on every unit and the prerequisites of every lab.
+The [glossary](../glossary.md) defines the terms the labs use.
 
 Every command a lab uses (`slop eval run`, `slop eval diff`, `slop eval history`, `slop compare`
 and the rest), with its options, exit codes and the settings it reads, is in the
@@ -38,9 +39,10 @@ When a lab needs a hook, a dataset, an evaluator or a command of its own, the
 [cookbook](../cookbook.md) has a short, tested recipe for each kind of change to the project, with
 the files to touch, an example and the test that proves it worked.
 
-[curriculum.yaml](curriculum.yaml) sets a recommended order in stages, with the field-guide pages
-and source reading guides to read alongside each lab. `slop curriculum` (or the Curriculum screen
-in `slop serve`) shows that order, lets you mark each lab not started, attempted or done, and
+[curriculum.yaml](curriculum.yaml) places each lab in a level and, after Level 1, a track, with
+its hours (hands-on and unattended GPU time), the labs it builds on, and the field-guide pages
+and source reading guides to read alongside it. `slop curriculum` (or the Curriculum screen in
+`slop serve`) shows that arrangement, lets you mark each lab not started, attempted or done, and
 lists the eval runs you named after it: name a run `labNN-something`
 (`slop eval run -x lab07-first-try`) and it shows up under lab NN.
 `slop eval history -p lab07-` (or the Experiments screen's lab07- chip) charts those runs over

@@ -2,7 +2,10 @@
 
 A guided first session, from a fresh checkout to your first measured lab result. It assumes
 the requirements from the README are installed (Python 3.12, uv, Ollama, git and make) and
-that you are in the checkout's root directory. Nothing here needs an API key.
+that you are in the checkout's root directory. Nothing here needs an API key. This page is
+Level 0 of [the learning path](learning-path.md): nothing here needs to be understood yet, it
+needs to work. If you have not read [START-HERE.md](../START-HERE.md), it explains the words
+this page uses.
 
 What you will have done by the end:
 
@@ -271,9 +274,9 @@ address in a browser and go through the screens on the rail:
   terminal, are listed for resuming. Ctrl+Enter submits an answer. The feedback card has the
   same parts as the terminal grade, with the model answer and grader notes folded away.
 - **Progress**: mean score per topic, the weak spots and the trend across sessions.
-- **Curriculum**: the labs in the recommended order, in stages, each with the field-guide
-  pages and source reading guides to read alongside. Labs and guides open inside the app,
-  with a status switch on every lab page.
+- **Curriculum**: the labs by level and track, each with its hours, the labs it builds on,
+  and the field-guide pages and source reading guides to read alongside. Labs and guides open
+  inside the app, with a status switch on every lab page.
 - **Evals**: every eval run and comparison under the data dir, including the one from section
   4. Open a run for the per-case drill-down (answer, citations, scores, the judge's
   reasoning, guard verdicts); tick two runs to diff them.
@@ -353,14 +356,17 @@ you have tried it.
 
 ## Where to go next
 
-- [study-plan.md](study-plan.md): an eight-week plan through every lab and exercise, the field
-  guide, the walkthroughs, the reading guides and the screener, in the Curriculum screen's
-  order, with a checklist per week and a lighter four-week track. Its "Before week 1" list
-  starts with this page.
+- [learning-path.md](learning-path.md): every lab and exercise, the field guide, the
+  walkthroughs, the reading guides and the screener, in levels and tracks, in the Curriculum
+  screen's order, with a time estimate on every unit. This page is its Level 0; Level 1 starts
+  right after the baseline screener session below.
+- `slop screener -q 3`, answered honestly without looking anything up, then `slop progress`:
+  the baseline every later session is compared with.
 - [glossary.md](glossary.md): the terms used across the docs and the code, each defined in a
   sentence or two with a pointer to the page or symbol that shows it.
-- `slop curriculum` or the Curriculum screen: the labs in order with your status, and
-  [labs/curriculum.yaml](labs/curriculum.yaml) behind them.
+- `slop curriculum` or the Curriculum screen: the labs by level and track with your status,
+  each lab's hours and prerequisites, and [labs/curriculum.yaml](labs/curriculum.yaml) behind
+  them.
 - [field-guide/README.md](field-guide/README.md): how each technology works and where this
   repository uses it. [field-guide/walkthroughs/](field-guide/walkthroughs/README.md)
   follows one question through each engine span by span; [field-guide/concepts-map.md](field-guide/concepts-map.md)

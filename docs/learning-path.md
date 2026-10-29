@@ -1,0 +1,674 @@
+# The learning path
+
+Everything the repository has for practice, in levels rather than weeks: the field guide,
+the engine walkthroughs, the source reading guides, all forty-five labs, the debugging,
+code-review and system-design exercises, and the mock screener. Each level says what it is
+for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
+optional tracks by interest, so you can go deep in one area without doing everything.
+
+The levels, tracks and estimates here are the same ones the Curriculum screen shows
+(`slop curriculum`, read from [labs/curriculum.yaml](labs/curriculum.yaml)), so the page and
+the screen never disagree about what comes next. New to the project? Start with
+[START-HERE.md](../START-HERE.md) at the repository root, then Level 0 below. When a term is
+unfamiliar, the [glossary](glossary.md) defines it in a sentence or two, and the
+[concepts map](field-guide/concepts-map.md) maps job-description vocabulary to the code and
+the lab that deepens it; keep both open in a tab.
+
+## How to read the estimates
+
+Every unit carries a time estimate, so you can plan around the time you have rather than
+around a calendar:
+
+- **Reading** is given in minutes, from the page's length at about 160 words a minute, which
+  is a slow, careful pace for technical prose with code in it. Skimming is faster; answering
+  the questions at the end of a page is slower.
+- **Labs** are given as hours *hands-on* (at the keyboard: reading the lab, changing the
+  code, reading results) and hours of *unattended GPU time* (evals and ingests that run while
+  you read the next page or do something else). The GPU hours assume a card that fits the
+  default budget; on a smaller card or on CPU, multiply them.
+- **Exercises** are given in hours. A debugging exercise is usually an hour, a code review an
+  hour, a design exercise an hour and a half if you write the design down.
+- **Screener sessions** are given in minutes for the number of questions asked.
+- **Prerequisites** ("after lab 01") name the labs a lab builds on; the order within each
+  section already respects them.
+
+Each section ends with a **Time** line that adds its units up, and the last two sections
+turn those sums into two example paces. The estimates are planning figures, not targets:
+a lab that takes twice as long because the first idea did not move the numbers is a lab
+that is working.
+
+## How to work through it
+
+Labs:
+
+- Run a baseline before changing anything, and name every eval run after the lab
+  (`slop eval run -x lab01-baseline`, then `-x lab01-chunk800`). The Curriculum screen lists
+  runs named `labNN-...` under their lab, `slop eval diff RUN_A RUN_B` compares two of them
+  with paired intervals, and `slop eval history -p lab01-` charts them over time.
+- Set the lab's status as you go: `slop curriculum 1 --set attempted`, then `--set done`
+  once the eval shows the result the lab asks for (or you can explain why it does not).
+- Answer the lab's checkpoint questions before opening its notes. Where
+  `docs/labs/solutions/` has notes for a lab, read them only after your own attempt; the
+  Curriculum screen and `slop curriculum NN` show the link once the lab is marked attempted.
+- Labs marked optional need something outside the repository (a Postgres server, a cloud
+  API key, a second judge); nothing later depends on them.
+
+Exercises:
+
+- Debugging exercises put one realistic defect into the code with a patch. Follow "How to run
+  one" in the [debugging exercises index](exercises/README.md): a throwaway branch, a
+  reference measurement taken before the patch, and the patch itself left unread.
+- Code-review exercises are pull requests: read the description, apply the diff on a
+  throwaway branch as the [review index](exercises/review/README.md) shows, and write your
+  review before opening the solution note.
+- Design exercises are interview-style prompts with constraints. Write your design (or say it
+  out loud against a timer, as in an interview) before reading the
+  [design index](exercises/design/README.md)'s notes on what the interviewer listens for and
+  the worked solution.
+
+The screener:
+
+- Take one short session before Level 1 (`slop screener -q 3`) and answer honestly without
+  looking anything up: it is a baseline, and `slop progress` keeps it. Each section below
+  ends with a session on its topics; the screener weights later questions toward the topics
+  and styles you scored lowest on, so the sessions get harder where they should.
+- [screener.md](screener.md) explains the topics, the five question styles and how the
+  difficulty level of a topic moves with your scores. The topic names in the commands below
+  are the ones `slop screener --topic` accepts.
+
+## Level 0: get it running
+
+From a fresh checkout to a first measured result, without needing to understand anything
+yet. Install, build the index, ask one question and read every line of the answer, see what
+retrieval returned, run the same question through several engines, answer one screener
+question, tour the web app, and measure one change for lab 01 the way every later lab
+measures its own.
+
+- [ ] [Your first hour](first-hour.md): 1.5 h hands-on, 0.5 h GPU. The downloads and the
+      first index build are most of the GPU time; `slop doctor` says when they are done.
+- [ ] 30 min: [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)
+      in the README, then `slop vram` once, so you know what fits before running evals for an
+      hour; and [Explaining the code](explain.md), so `slop explain` is at hand when a lab
+      points at a function.
+- [ ] 10 min: [the mock screener](screener.md), then the baseline session:
+      `slop screener -q 3`, and `slop progress` to see it recorded.
+
+**Done when:** `slop doctor` passes, you have one eval run named after lab 01 and one
+screener score in `slop progress`.
+
+**Time:** 1.5 h of labs plus 0.5 h of unattended GPU time, 0.5 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 2.2 h at the keyboard.
+
+## Level 1: foundations
+
+What every later lab assumes: how retrieval works and how to measure it, how a structured
+answer is forced out of a model and checked, how an eval judge is calibrated before it is
+believed, what a guardrail catches, and one engine (`chain`) read end to end. The habit the
+level teaches is the one every later lab depends on: a number, an interval and a paired diff
+before any claim that something got better.
+
+Read first:
+
+- [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+      the questions at the end.
+- [ ] 35 min: [LLM evals](field-guide/evals.md): datasets, retrieval metrics, the judge, how
+      to read a report and how to calibrate it.
+- [ ] 15 min: [Judge statistics](field-guide/judge-statistics.md), the sections on intervals,
+      paired diffs and sample sizes only; the bias and trajectory sections belong to the evals
+      track.
+- [ ] 25 min: [Structured output validation](field-guide/structured-output.md): why a
+      schema-valid object is never enough and which output modes failed on a local model.
+- [ ] 25 min: [Guardrails and AI safety](field-guide/guardrails-and-safety.md): the input,
+      context and output checks, and the supply-chain lesson.
+- [ ] 15 min: one engine end to end: the [walkthroughs index](field-guide/walkthroughs/README.md),
+      then [walkthrough: chain](field-guide/walkthroughs/chain.md) with
+      `src/slop_academy/engines/chain.py` open beside it. Every other engine is compared with
+      this one.
+- [ ] 15 min: [the reading guides index](field-guide/reading-the-source/README.md), then the
+      [Qdrant client](field-guide/reading-the-source/qdrant-client.md) and
+      [pydantic-evals](field-guide/reading-the-source/pydantic-evals.md) guides: the store the
+      retriever talks to and the harness the evals run on.
+- [ ] 35 min: [Failure modes seen in the evals](field-guide/failure-modes.md): the table at
+      the top first, then the entries on unfounded citations, paraphrased quotes and judge
+      optimism; the rest is reference for the tracks.
+- [ ] 15 min: design rationale, three sections: [the shared Engine interface](design-rationale.md#the-shared-engine-interface),
+      [one retriever for every framework](design-rationale.md#one-retriever-for-every-framework)
+      and [pydantic-evals with intervals and paired diffs](design-rationale.md#pydantic-evals-with-intervals-and-paired-diffs).
+      Most labs undo or extend one of these choices.
+- [ ] 20 min: the README's [Evals](../README.md#evals), [Experiments and intervals](../README.md#experiments-and-intervals)
+      and [Choosing a judge](../README.md#choosing-a-judge) sections, before the first full
+      `slop eval run` with the judge on.
+
+Labs, in order:
+
+- [ ] [Lab 01: tune chunking and measure retrieval recall](labs/01-tune-chunking-and-recall.md): 2 h hands-on, 0.5 h GPU.
+      The measure-change-diff loop on the cheapest metric there is; the first hour ran its
+      first step for you.
+- [ ] [Lab 04: calibrate the LLM judge against your own hand labels](labs/04-calibrate-the-judge.md): 3 h hands-on, 1 h GPU; after lab 01.
+      Your hand labels from this lab are reused by labs 19 and 22.
+- [ ] [Lab 21: structured-output modes compared: native, tool and prompted](labs/21-structured-output-modes.md): 4 h hands-on, 2 h GPU; after lab 04.
+      How each framework gets an object out of a small model, measured.
+- [ ] [Lab 05: add a model-based safety classifier and red-team cases](labs/05-model-based-safety-classifier.md): 3 h hands-on, 1 h GPU; after lab 04.
+      Measure the guard on both red-team sets before and after; `evals/datasets/redteam-v2.yaml`'s
+      dataset card lists the cases the heuristics miss.
+
+Exercises:
+
+- [ ] [Exercise 01: exact-name searches stopped finding the page](exercises/01-hybrid-search-sparse-half.md): 1 h.
+      Debugging, hybrid retrieval. Take the retrieval-only reference run first.
+- [ ] [Exercise 03: a cited quote says the opposite of the docs](exercises/03-citation-normaliser.md): 1 h.
+      Debugging, citation checks; works offline.
+- [ ] [Exercise 05: scores went up and nothing changed](exercises/05-judge-rubric.md): 1 h.
+      Debugging, the judge. Do it after lab 04, with your hand labels at hand.
+- [ ] [Exercise 02: the per-turn leak check never fires](exercises/02-canary-hook-arguments.md): 1 h.
+      Debugging, guardrail hooks; works offline with scripted fakes.
+- [ ] [Exercise 11: marking a lab done does nothing](exercises/11-curriculum-status.md): 1 h.
+      Debugging, the curriculum's status store; works offline.
+- [ ] [Review 01: Show the effective settings in `slop doctor`](exercises/review/01-doctor-settings.md): 1 h.
+      Code review, configuration and output: the gentlest of the twelve.
+- [ ] [Review 08: Keep a note with each lab's status](exercises/review/08-lab-notes.md): 1 h.
+      Code review, the curriculum's progress database and its upgrade.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t rag -t evals -t structured-output -t guardrails -q 5`.
+- [ ] 20 min: `slop screener -t rag -q 3 --style debugging`.
+
+**Done when:** From your own runs you can say what moved recall@5 and whether the paired
+interval excluded zero, which output mode each engine uses and why, how far the judge agreed
+with your hand labels, and what the guard misses on the red-team sets.
+
+**Time:** 12 h of labs plus 4.5 h of unattended GPU time, 3.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 23.7 h at the keyboard.
+
+## Level 2: practitioner
+
+The four frameworks as working tools: agents that call tools reliably and pause for a person,
+traces that show where time and tokens go, and a cost model. The "Everyone" section is for
+everyone; then pick one track and do its Level 2 part. The other tracks keep; come back to
+them after Level 3 of the first, or whenever a job needs one.
+
+### Everyone
+
+Read first:
+
+- [ ] 15 min: [Framework comparison](field-guide/framework-comparison.md): the matrix, then
+      the rows on structured output modes, tool definition, retries and human-in-the-loop.
+- [ ] 35 min: [Framework verdicts](field-guide/framework-verdicts.md): what each framework
+      got right and wrong here, what it cost in calls and latency, and when to pick it.
+- [ ] 90 min: the four framework pages, [LangChain](field-guide/langchain.md),
+      [LangGraph](field-guide/langgraph.md), [PydanticAI](field-guide/pydantic-ai.md) and
+      [Google ADK](field-guide/google-adk.md). Read the one you know least first.
+- [ ] 25 min: [Tool protocols](field-guide/tool-protocols.md): how a function becomes a tool
+      schema in each framework, what happens to a bad call, and how reliably small models
+      call tools.
+- [ ] 20 min: [Human-in-the-loop](field-guide/human-in-the-loop.md): interrupts, approvals
+      and resumption in every framework, and what re-runs on resume.
+- [ ] 35 min: [Tracing with OpenTelemetry](field-guide/tracing.md), then `make phoenix-up`
+      (or `scripts/capture_trace.py`) and capture your own trace for a question from your
+      weakest screener topic.
+- [ ] 25 min: [Cost and routing](field-guide/cost-and-routing.md): token accounting per run
+      and per row, the price table and the guards.
+- [ ] 20 min: the other engine walkthroughs, [pydantic-ai](field-guide/walkthroughs/pydantic-ai.md),
+      [lc-agent](field-guide/walkthroughs/lc-agent.md), [adk](field-guide/walkthroughs/adk.md)
+      and [langgraph](field-guide/walkthroughs/langgraph.md): watch where each one validates,
+      retries and falls back.
+- [ ] 40 min: the reading guides into [PydanticAI](field-guide/reading-the-source/pydantic-ai.md),
+      [LangChain](field-guide/reading-the-source/langchain.md), [LangGraph](field-guide/reading-the-source/langgraph.md)
+      and [Google ADK](field-guide/reading-the-source/google-adk.md). Pick one to read end
+      to end; skim the others for the hook points the labs use.
+- [ ] 10 min: [OpenTelemetry and the OpenInference instrumentors](field-guide/reading-the-source/opentelemetry.md),
+      the path a span takes from an engine to Phoenix.
+- [ ] 10 min: design rationale: [validated outputs with bounded retries](design-rationale.md#validated-outputs-with-bounded-retries),
+      [mechanically checked citations](design-rationale.md#mechanically-checked-citations)
+      and [tracing](design-rationale.md#tracing).
+
+Labs, in order:
+
+- [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md): 3 h hands-on, 2 h GPU; after lab 21.
+      How often each model calls `search_docs` correctly: the number every agent lab rests on.
+- [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md): 5 h hands-on, 1 h GPU; after lab 26.
+      Pause, persist and resume in four frameworks, with a scripted approver for the evals.
+- [ ] [Lab 08: use traces to find and fix a real inefficiency](labs/08-opentelemetry-tracing.md): 3 h hands-on, 1 h GPU; after lab 01.
+      Point at the span that took the most time and the call that sent the largest prompt.
+- [ ] [Lab 32: a cost model: token accounting, projected spend and a budget guard](labs/32-cost-model.md): 3 h hands-on, 1 h GPU; after lab 04.
+      A cloud key is optional; it is needed only to see the guard stop a paid run.
+
+Exercises:
+
+- [ ] [Exercise 08: pydantic-ai stopped searching on its own](exercises/08-tool-schema.md): 1 h.
+      Debugging, tool schemas. Do it after lab 26.
+- [ ] [Exercise 14: Phoenix cannot find the spans where nothing happened](exercises/14-span-attributes.md): 1 h.
+      Debugging, span attributes. Do it after lab 08.
+- [ ] [Review 11: Show the question and the answer on the engine span](exercises/review/11-question-on-spans.md): 1 h.
+      Code review, what a trace may carry.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t langchain -t langgraph -t pydantic-ai -t adk -q 5`.
+- [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
+      repository's own functions, so the walkthroughs are fair game.
+
+**Time:** 14 h of labs plus 5 h of unattended GPU time, 5.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 23.2 h at the keyboard.
+
+### RAG depth, Level 2
+
+Retrieval beyond the first search. The multi-hop and comparison cases in
+`evals/datasets/golden-hard.yaml` are where most of these techniques earn their keep or
+fail to; read its dataset card before lab 23.
+
+Read first:
+
+- [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
+      window and what each engine sends, before lab 25.
+- [ ] 10 min: design rationale: [Qdrant embedded versus server](design-rationale.md#qdrant-embedded-versus-server),
+      [hybrid retrieval with fusion](design-rationale.md#hybrid-retrieval-with-fusion) and
+      [the repository as its own corpus](design-rationale.md#the-repository-as-its-own-corpus).
+- [ ] 35 min: [Failure modes](field-guide/failure-modes.md) again, now "Retrieval misses on
+      multi-hop questions" and "Refusal when an answer existed" in full.
+
+Labs, in order:
+
+- [ ] [Lab 02: add a cross-encoder reranker and measure it](labs/02-cross-encoder-reranker.md): 3 h hands-on, 1 h GPU; after lab 01.
+- [ ] [Lab 23: query rewriting, HyDE and multi-query retrieval on multi-hop questions](labs/23-query-rewriting-hyde-multi-query.md): 4 h hands-on, 2 h GPU; after lab 01.
+- [ ] [Lab 24: metadata-filtered retrieval and source routing](labs/24-metadata-filters-and-source-routing.md): 3 h hands-on, 1 h GPU; after lab 23.
+- [ ] [Lab 25: long context versus RAG inside an 8K window](labs/25-long-context-versus-rag.md): 3 h hands-on, 2 h GPU; after lab 01.
+      The agents track's lab 35 builds on these measurements.
+- [ ] [Lab 27: semantic caching in front of generation](labs/27-semantic-caching.md): 3 h hands-on, 1 h GPU; after lab 01.
+      Hits and false hits on `evals/datasets/cache-paraphrases.yaml`.
+- [ ] [Lab 40: incremental and git-aware indexing](labs/40-incremental-git-aware-indexing.md): 3 h hands-on, 0.5 h GPU; after lab 01.
+
+Exercises:
+
+- [ ] [Exercise 07: after a re-ingest, every result lost its section](exercises/07-chunker-heading-metadata.md): 1.5 h.
+      Debugging, chunking. Run it against a copy of the data dir.
+- [ ] [Exercise 16: search results from cli.py are filed under module](exercises/16-code-chunk-line-ranges.md): 1 h.
+      Debugging, code chunking; works offline.
+- [ ] [Exercise 13: slop explain says a file changed when it did not](exercises/13-explain-staleness.md): 1 h.
+      Debugging, `slop explain` and the index's file hashes.
+- [ ] [Review 02: Cache embeddings across requests](exercises/review/02-query-embedding-cache.md): 1 h.
+      Code review, after lab 27, when caching is fresh in your head.
+- [ ] [Design 01: A RAG service for a 50-person team](exercises/design/01-rag-service-for-a-team.md): 1.5 h.
+      The whole retrieval stack you have measured, now under real constraints.
+- [ ] [Design 04: Multi-tenant vector storage](exercises/design/04-multi-tenant-vector-storage.md): 1.5 h.
+      The metadata filters from lab 24, now as an isolation guarantee.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t rag -q 5 --style design`.
+
+**Time:** 19 h of labs plus 7.5 h of unattended GPU time, 1.1 h of reading, 7.5 h of exercises and 0.5 h of screener sessions: about 28.1 h at the keyboard.
+
+### Agents, Level 2
+
+Tools and protocols, memory, context management and human approval, in more than one
+framework so the differences show.
+
+Read first:
+
+- [ ] 20 min: [Agent memory](field-guide/agent-memory.md): session state, checkpointers and
+      stores, and recalled memory as untrusted input.
+- [ ] 10 min: [walkthrough: the screener graph](field-guide/walkthroughs/screener.md), the
+      interrupt and resume path in particular, before lab 07.
+- [ ] 10 min: the [framework comparison](field-guide/framework-comparison.md) rows on state
+      and sessions, memory and human-in-the-loop, and the [LangGraph reading guide](field-guide/reading-the-source/langgraph.md)'s
+      checkpointer and `interrupt()` items.
+
+Labs, in order:
+
+- [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md): 3 h hands-on, 0.5 h GPU; after lab 26.
+- [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
+- [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
+      Builds on lab 25's measurements of the 8K window (RAG depth, Level 2); do that lab
+      first even if RAG depth is not your track.
+- [ ] [Lab 41: conversational study with history, condensation and retrieval reuse](labs/41-conversational-study.md): 4 h hands-on, 2 h GPU; after lab 35.
+- [ ] [Lab 07: rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](labs/07-adk-workflow-screener.md): 6 h hands-on, 1 h GPU; after lab 15.
+
+Exercises:
+
+- [ ] [Exercise 04: a new screener session opens on an old one](exercises/04-screener-thread-id.md): 1.5 h.
+      Debugging, LangGraph checkpointing. Run it against a copy of the data dir.
+- [ ] [Exercise 10: the web app keeps asking the question I fixed](exercises/10-question-bank-reload.md): 1 h.
+      Debugging, the question bank's cache in the web app.
+- [ ] [Review 07: Add your own questions to the screener bank](exercises/review/07-own-question-files.md): 1 h.
+      Code review, the question-bank loader and its cache.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
+
+**Time:** 21 h of labs plus 6.5 h of unattended GPU time, 0.7 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 25.7 h at the keyboard.
+
+### Evals, Level 2
+
+Sample sizes, a second eval library, versioned prompts and the path an agent took, before
+the judge itself goes under audit at Level 3.
+
+Read first:
+
+- [ ] 25 min: [Judge statistics](field-guide/judge-statistics.md) in full this time: how
+      wide an interval is at a given case count, why the paired diff is tighter, and how many
+      cases a shift of a given size needs.
+- [ ] 15 min: the [dataset changelog](evals/dataset-changelog.md): which case ids to leave
+      out when comparing runs recorded across a fix.
+- [ ] 10 min: design rationale: [named experiments](design-rationale.md#named-experiments),
+      and the [pydantic-evals reading guide](field-guide/reading-the-source/pydantic-evals.md)
+      again, the evaluator and report code this time.
+
+Labs, in order:
+
+- [ ] [Lab 19: judge statistics: sample sizes, pairwise scoring and agreement with hand labels](labs/19-judge-statistics.md): 3 h hands-on, 2 h GPU; after lab 04.
+      Builds on the hand labels from lab 04.
+- [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md): 2 h hands-on, 1 h GPU; after lab 04.
+- [ ] [Lab 33: prompt management: versioned prompts, a registry and A/B by experiment](labs/33-prompt-management.md): 3 h hands-on, 1 h GPU; after lab 04.
+- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md): 3 h hands-on, 1 h GPU; after lab 26.
+
+Exercises:
+
+- [ ] [Exercise 12: two models, one zig-zag line](exercises/12-experiment-history-groups.md): 1 h.
+      Debugging, experiment history. Do it once you have named runs of your own.
+- [ ] [Exercise 15: the regression check failed a better run](exercises/15-regression-check.md): 1 h.
+      Debugging, `slop eval run --check`.
+- [ ] [Review 05: Run eval cases concurrently](exercises/review/05-concurrent-eval-cases.md): 1 h.
+      Code review of a change to the harness you have been trusting all along.
+- [ ] [Design 02: Evals as a CI gate](exercises/design/02-evals-as-a-ci-gate.md): 1.5 h.
+      Sample sizes, intervals and judge cost as a merge rule.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t evals -t judge-statistics -q 5`.
+
+**Time:** 11 h of labs plus 5 h of unattended GPU time, 0.8 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 16.8 h at the keyboard.
+
+### Safety, Level 2
+
+Attack the guardrails with the red-team sets, then close the gaps you find without blocking
+the benign questions that look like attacks. One lab, so the section also carries the
+security-minded exercises.
+
+Read first:
+
+- [ ] 25 min: the [security model](security-model.md): the seven trust boundaries from user
+      input to the browser, and the attack each one admits.
+- [ ] 5 min: [SECURITY.md](SECURITY.md), what the web app exposes and how to report a
+      vulnerability, and the dataset card at the top of `evals/datasets/redteam-v2.yaml` for
+      the known misses.
+- [ ] 10 min: design rationale: [the guardrail layer and each framework's hook points](design-rationale.md#the-guardrail-layer-and-each-frameworks-hook-points),
+      and the [framework comparison](field-guide/framework-comparison.md) row on guardrail
+      hook points.
+
+Labs, in order:
+
+- [ ] [Lab 06: defend against indirect injection from a poisoned doc](labs/06-indirect-injection-defense.md): 3 h hands-on, 1 h GPU; after lab 05.
+      `slop eval run -d redteam-v2` before and after, and name the false positives each
+      change introduced, not only the attacks it caught.
+
+Exercises:
+
+- [ ] [Review 03: Stop blocking questions that quote an attack](exercises/review/03-quoted-attack-strings.md): 1 h.
+      Code review of a guard change, the over-blocking problem from the other side.
+- [ ] [Design 03: A guardrail layer for a customer-facing agent](exercises/design/03-guardrails-for-a-customer-agent.md): 1.5 h.
+- [ ] [Review 12: Post the image size on pull requests](exercises/review/12-image-size-check.md): 1 h.
+      Code review, a CI workflow and the supply chain.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
+
+**Time:** 3 h of labs plus 1 h of unattended GPU time, 0.7 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 7.7 h at the keyboard.
+
+### Serving, Level 2
+
+Deliver the answer as it is produced, keep the service up when the model server is slow or
+gone, and fit the models into the memory you have.
+
+Read first:
+
+- [ ] 20 min: [Streaming](field-guide/streaming.md): token and event streams, what time to
+      first token is made of, and what an output guard can check before the answer is done.
+- [ ] 20 min: [The serving layer](field-guide/serving-layer.md): how the web app wraps the
+      engines, the job queue that keeps model work inside the VRAM budget, and the Origin and
+      Host checks.
+- [ ] 30 min: [Running local models on a VRAM budget](field-guide/vram-budget.md), now with
+      measurements of your own from `slop vram`.
+- [ ] 25 min: the reading guides into [FastAPI and Starlette](field-guide/reading-the-source/fastapi.md),
+      [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) and
+      [LiteLLM](field-guide/reading-the-source/litellm.md).
+- [ ] 15 min: [Running in containers, and CI](deploying.md) and [the web app](web-app.md)'s
+      keyboard map and accessibility audit: what the image, the workflow and the screens
+      would have to change for each lab below.
+- [ ] 10 min: design rationale: [the job queue in the web app](design-rationale.md#the-job-queue-in-the-web-app)
+      and [the VRAM budget and derived model tags](design-rationale.md#the-vram-budget-and-derived-model-tags).
+
+Labs, in order:
+
+- [ ] [Lab 16: streaming tokens and events from every framework](labs/16-streaming.md): 4 h hands-on, 0.5 h GPU; after lab 26.
+- [ ] [Lab 09: token streaming, a token budget and an OpenAI-compatible endpoint](labs/09-fastapi-streaming.md): 4 h hands-on, 0.5 h GPU; after lab 16.
+- [ ] [Lab 18: production concerns: async, rate limits, retries, timeouts and cost](labs/18-production-concerns.md): 4 h hands-on, 1 h GPU; after lab 16.
+- [ ] [Lab 12: fit a bigger model into the VRAM budget](labs/12-vram-budget-bigger-model.md): 2 h hands-on, 2 h GPU; after lab 01.
+      Do exercise 06 first.
+- [ ] [Lab 34: model routing: a small model for easy questions, a larger one for hard ones](labs/34-model-routing.md): 4 h hands-on, 2 h GPU; after labs 12 and 32.
+      Needs a second, smaller chat model pulled in Ollama.
+
+Exercises:
+
+- [ ] [Exercise 06: slop vram says it fits; the GPU says otherwise](exercises/06-vram-kv-estimate.md): 1 h.
+      Debugging, VRAM planning, before lab 12.
+- [ ] [Review 06: Make the web app reachable from other devices by default](exercises/review/06-serve-on-the-lan.md): 1 h.
+      Code review of a serving change, with the Origin and Host checks in mind.
+- [ ] [Review 09: Delete eval runs from the Experiments screen](exercises/review/09-delete-eval-runs.md): 1 h.
+      Code review, a state-changing web route and its paths.
+- [ ] [Review 10: Give `slop explain` room for whole modules](exercises/review/10-explain-wider-window.md): 1 h.
+      Code review, a context window against the VRAM budget.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t streaming -t production -t vram -t tracing -q 5 --style debugging`.
+
+**Time:** 18 h of labs plus 6 h of unattended GPU time, 2 h of reading, 4 h of exercises and 0.5 h of screener sessions: about 24.5 h at the keyboard.
+
+**Done when:** The core labs and one track's Level 2 part, each with a named run before and
+after the change and a `slop eval diff` between them, and a screener session on the track's
+topics you were not surprised by.
+
+**Level 2 in total:** 86 h of labs plus 31 h of unattended GPU time, 10.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 126 h at the keyboard.
+
+## Level 3: advanced
+
+Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG and
+embedding models, framework migration and self-critique, the judge audited for bias and
+robustness, cloud providers and dependency upgrades. The work that separates running a RAG
+application from owning one. Write each lab up: the approach, the measured difference with
+its interval, what you would try next. The solution notes are the shape to aim for.
+
+### Everyone
+
+Read first:
+
+- [ ] 20 min: [Multi-agent orchestration](field-guide/multi-agent-orchestration.md):
+      supervisor, fan-out and hand-off patterns, shared state and cost, and what the fan-out
+      bought on the coverage set.
+- [ ] 15 min: the cookbook's recipes for [a golden dataset](cookbook.md#8-add-a-golden-dataset),
+      [a red-team dataset](cookbook.md#9-add-a-red-team-dataset) and [an evaluator](cookbook.md#11-add-an-evaluator),
+      which lab 45's pipeline ends in.
+- [ ] 10 min: [how eval cases are reviewed](field-guide/evals.md#how-eval-cases-are-reviewed)
+      in the evals page, and `evals/datasets/coverage.yaml`'s dataset card before lab 13.
+
+Labs, in order:
+
+- [ ] [Lab 13: multi-agent orchestration: a supervisor, fan-out workers and synthesis](labs/13-multi-agent-orchestration.md): 6 h hands-on, 2 h GPU; after lab 26.
+- [ ] [Lab 45: the data flywheel, from thumbs down to eval case](labs/45-data-flywheel.md): 4 h hands-on, 1 h GPU; after lab 04.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t multi-agent -t evals -q 5 --difficulty advanced`.
+
+**Time:** 10 h of labs plus 3 h of unattended GPU time, 0.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 11.2 h at the keyboard.
+
+### RAG depth, Level 3
+
+Read first:
+
+- [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md) again,
+      now for the sections on embedding models, the store and what changes in production.
+- [ ] 10 min: [the Qdrant client](field-guide/reading-the-source/qdrant-client.md) and
+      [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) reading guides, the
+      collection and embedding paths that labs 39 and 43 change.
+
+Labs, in order:
+
+- [ ] [Lab 28: GraphRAG-lite: entities, relations and graph-neighbourhood retrieval](labs/28-graphrag-lite.md): 6 h hands-on, 6 h GPU; after lab 23.
+      Entity extraction over the corpus with a 4B model takes hours; start with one source.
+- [ ] [Lab 39: embedding models compared, one index per model](labs/39-embedding-model-comparison.md): 2 h hands-on, 3 h GPU; after lab 01.
+      Needs each candidate embedding model pulled in Ollama.
+- [ ] [Lab 43: fine-tune the embedding model on this corpus](labs/43-fine-tune-the-embedder.md): 5 h hands-on, 3 h GPU; after lab 39.
+      Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
+- [ ] [Lab 42: span-level citations a reader can check](labs/42-span-level-citations.md): 4 h hands-on, 1 h GPU; after lab 21.
+- [ ] [Lab 03: swap the vector store to pgvector](labs/03-pgvector-store.md): 3 h hands-on, 1 h GPU; after lab 01.
+      Optional: needs a Postgres server with the pgvector extension.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t rag -q 5 --difficulty advanced`.
+
+**Time:** 20 h of labs plus 14 h of unattended GPU time, 0.7 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 21.2 h at the keyboard.
+
+### Agents, Level 3
+
+Read first:
+
+- [ ] 15 min: [Framework comparison](field-guide/framework-comparison.md) again, this time
+      to answer the questions at the end without opening it, before lab 31.
+- [ ] 10 min: the [Google ADK reading guide](field-guide/reading-the-source/google-adk.md),
+      `Workflow._run_impl` and what a node may return, which lab 31 ports onto.
+
+Labs, in order:
+
+- [ ] [Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same](labs/31-framework-migration.md): 6 h hands-on, 2 h GPU; after lab 07.
+      What your port changed according to `slop eval diff`'s path table.
+- [ ] [Lab 38: reflection and self-critique, measured for quality versus cost](labs/38-reflection-and-self-critique.md): 3 h hands-on, 2 h GPU; after lab 26.
+- [ ] [Lab 44: text-to-SQL over your own experiments and progress](labs/44-text-to-sql-analytics.md): 4 h hands-on, 1 h GPU; after lab 26.
+
+Exercises:
+
+- [ ] [Design 05: An agent platform choice across four frameworks](exercises/design/05-agent-platform-choice.md): 1.5 h.
+      The framework comparison turned into a decision you have to defend.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t multi-agent -t langgraph -t adk -t pydantic-ai -q 5 --difficulty advanced`.
+
+**Time:** 13 h of labs plus 5 h of unattended GPU time, 0.4 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 15.4 h at the keyboard.
+
+### Evals, Level 3
+
+Turn the judge itself into the thing under test: its biases, its resistance to answers
+written to fool it, the screener grader's consistency under real and simulated candidates.
+
+Read first:
+
+- [ ] 25 min: [Judge statistics](field-guide/judge-statistics.md) once more, now the
+      sections on absolute versus pairwise judging, bias, robustness, re-judging stored runs
+      and the screener's grader.
+- [ ] 10 min: [the mock screener](screener.md) again, the question bank and difficulty
+      sections, before labs 29 and 37, and the [LiteLLM reading guide](field-guide/reading-the-source/litellm.md),
+      the path a second, cloud judge takes.
+
+Labs, in order:
+
+- [ ] [Lab 22: judge bias audit: verbosity, position and self-preference](labs/22-judge-bias-audit.md): 3 h hands-on, 2 h GPU; after lab 19.
+      Optional: needs a second judge, usually a cloud model and its API key.
+- [ ] [Lab 30: judge robustness: answers that try to game the grader](labs/30-judge-robustness.md): 3 h hands-on, 2 h GPU; after lab 19.
+- [ ] [Lab 29: screener grader consistency: test-retest, difficulty and style](labs/29-screener-grader-consistency.md): 3 h hands-on, 3 h GPU; after lab 19.
+- [ ] [Lab 37: simulated users: regression-test the screener with a model playing the candidate](labs/37-simulated-users.md): 4 h hands-on, 3 h GPU; after lab 29.
+      Builds on lab 29's test-retest numbers.
+
+Exercises:
+
+- [ ] [Exercise 09: two bad advanced answers sent my topic back to basic](exercises/09-screener-difficulty.md): 1 h.
+      Debugging, screener difficulty levels. Use an empty data dir, as the exercise shows.
+
+Screener:
+
+- [ ] 45 min: `slop screener -t judge-statistics -t evals -q 5 --difficulty advanced`, and
+      one `slop screener --bank -q 5` session from the hand-written question bank.
+
+**Time:** 13 h of labs plus 10 h of unattended GPU time, 0.6 h of reading, 1 h of exercises and 0.8 h of screener sessions: about 15.3 h at the keyboard.
+
+### Serving, Level 3
+
+Read first:
+
+- [ ] 10 min: design rationale: [labs left unsolved](design-rationale.md#labs-left-unsolved),
+      and the [framework comparison](field-guide/framework-comparison.md) rows on deployment
+      and on what each framework does when the model misbehaves.
+- [ ] 10 min: [Running in containers, and CI](deploying.md) again: what the image and the
+      CI workflow would have to change after labs 17 and 20.
+
+Labs, in order:
+
+- [ ] [Lab 17: provider swap: the same engines on Gemini and a cloud model](labs/17-provider-swap.md): 2 h hands-on, 0.5 h GPU; after lab 32.
+      Optional: needs a cloud API key, for example a Gemini key.
+- [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 4 h hands-on, 1 h GPU; after lab 15.
+
+Exercises:
+
+- [ ] [Review 04: One-line errors for cloud provider failures](exercises/review/04-provider-error-messages.md): 1 h.
+      Code review, alongside lab 17.
+- [ ] [Design 06: Cost-bounded serving on a fixed GPU](exercises/design/06-serving-on-a-fixed-gpu.md): 1.5 h.
+      Everything from the serving track as one design.
+
+Screener:
+
+- [ ] 45 min: `slop screener -t production -t vram -q 5 --style design`, then a final mixed
+      session, `slop screener -q 8`, and `slop progress`: compare every topic with the score
+      from before Level 1, and go back to the labs of the weakest one.
+
+**Time:** 6 h of labs plus 1.5 h of unattended GPU time, 0.3 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 9.6 h at the keyboard.
+
+**Done when:** The core labs and one track's Level 3 part, each written up with the
+measured difference and its interval, and every screener topic of the track at the advanced
+level in `slop progress`.
+
+**Level 3 in total:** 62 h of labs plus 33.5 h of unattended GPU time, 2.8 h of reading, 5 h of exercises and 3 h of screener sessions: about 72.8 h at the keyboard.
+
+## Tracks at a glance
+
+Each track's labs across the two levels, in order, with the track's hours (labs, reading,
+exercises and screener sessions; the GPU hours are unattended). Pick one after Level 1; add
+a second when the first is done or when a job asks for it.
+
+| Track | Level 2 | Level 3 |
+|---|---|---|
+| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 42, 03: 20 h + 14 h GPU; 21.2 h at the keyboard |
+| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 25.7 h at the keyboard | labs 31, 38, 44: 13 h + 5 h GPU; 15.4 h at the keyboard |
+| Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37: 13 h + 10 h GPU; 15.3 h at the keyboard |
+| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | none yet |
+| Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20: 6 h + 1.5 h GPU; 9.6 h at the keyboard |
+
+## Two paces, as examples
+
+The same estimates at two speeds: all at once, six focused hours a day, five days a week;
+or one evening a week of three hours. Unattended GPU hours are not counted at the keyboard:
+read the next page while an eval runs. For a different track, take its hours from the
+table above.
+
+| Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
+|---|---|---|---|---|
+| Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
+| Level 1 | 23.7 h | 4.5 h | 4 days | 8 evenings |
+| Level 2, everyone | 23.2 h | 5 h | 4 days | 8 evenings |
+| Level 2, everyone plus RAG depth | 51.3 h | 12.5 h | 9 days | 18 evenings (about 4 months) |
+| Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
+| Level 3, everyone plus RAG depth | 32.4 h | 17 h | 6 days | 11 evenings |
+| Everything | 224.6 h | 69.5 h | 38 days (about 8 weeks) | 75 evenings (about 17 months) |
+
+Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
+plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
+path at that pace is longer than most people's interest in any one thing; pick a track.
+
+## After Level 3
+
+The labs' stretch goals are the next layer, and the [concepts map](field-guide/concepts-map.md)
+is the check: for each term in a job description you care about, explain the concept from
+the code it points at, then name the lab where you measured it. The [glossary](glossary.md)
+is the quicker version of the same check: cover the definitions and explain each term from
+its pointer. Then a second track, from its Level 2 part.
