@@ -58,7 +58,7 @@ so several configurations can live on one server side by side.
 
 ## Where to work
 
-- A measurement script, for example `scripts/lab54_index_sweep.py`, that:
+- A measurement script, for example a `lab54_index_sweep.py` in `scripts/`, that:
   copies one built collection into a new collection per configuration (scroll with
   `with_vectors=True` and the payloads, upsert in batches: no re-embedding), waits until each
   is indexed,

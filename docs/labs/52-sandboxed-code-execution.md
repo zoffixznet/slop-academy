@@ -73,7 +73,7 @@ worked out from a formula in the docs, with every input in the question.
 
 ## Where to work
 
-- A sandbox module, for example `src/slop_academy/sandbox.py`, with one entry point that takes
+- A sandbox module, for example a `sandbox.py` in `src/slop_academy/`, with one entry point that takes
   code and limits and returns a result (stdout, stderr, exit status, which limit fired,
   whether output was truncated, wall time). Keep it free of LangChain: the tool is a thin
   wrapper, and the tests drive the sandbox directly.
@@ -82,12 +82,12 @@ worked out from a formula in the docs, with every input in the question.
   agent process itself), who controls the code (the model, steered by whatever it read), the
   boundaries the sandbox enforces, and what it does not defend against. Each line maps to a
   program in `evals/sandbox/programs.yaml` or a test of your own.
-- A new engine module, `src/slop_academy/engines/lc_code.py`, with an `LCAgentEngine` subclass
+- A new engine module, an `lc_code.py` in `src/slop_academy/engines/`, with an `LCAgentEngine` subclass
   named `lc-code` that overrides `extra_tools()` (and `extra_middleware()` for the call limit),
   registered in `REGISTRY` in `src/slop_academy/engines/base.py`. The system prompt the agent
   gets is `FINAL_STEP_HINT` appended to the shared prompt; append a sentence about when to use
   the new tool in your subclass's `__init__` after calling the parent's.
-- Tests: `tests/test_lab52_sandbox.py`, parametrized over `evals/sandbox/programs.yaml`, plus
+- Tests: a `test_lab52_sandbox.py` in `tests/`, parametrized over `evals/sandbox/programs.yaml`, plus
   an engine test with `FakeToolCallingChat` from `tests/test_engine_lc_agent.py` that scripts a
   `run_python` call and checks the result reaches the model and the tool log.
   `tests/test_lab_hooks_52_54.py` shows the hook with a toy tool.

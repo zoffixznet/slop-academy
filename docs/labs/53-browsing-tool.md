@@ -66,21 +66,21 @@ each field and how to score a run.
 
 ## Where to work
 
-- A browsing module, for example `src/slop_academy/browse.py`, with a small class that owns
+- A browsing module, for example a `browse.py` in `src/slop_academy/`, with a small class that owns
   one Playwright browser for the run and exposes `open(url)` and `follow(link_text)` (or one
   `browse(url)` tool, your call), each returning a bounded text rendering of the page plus its
   links. Keep the policy checks here, independent of LangChain, so the tests drive them
   directly.
-- A new engine module, `src/slop_academy/engines/lc_browse.py`, with an `LCAgentEngine`
+- A new engine module, an `lc_browse.py` in `src/slop_academy/engines/`, with an `LCAgentEngine`
   subclass named `lc-browse` that overrides `extra_tools()` and `extra_middleware()` (a
   `ToolCallLimitMiddleware` for the browsing tool), registered in `REGISTRY` in
   `src/slop_academy/engines/base.py`. Settings for the allow-list, the size cap and form
   submission (`SLOP_BROWSE_ALLOW`, `SLOP_BROWSE_MAX_CHARS` and `SLOP_BROWSE_ALLOW_POST` are the
   settings you add) go in `src/slop_academy/config.py`.
-- A task runner, for example `scripts/lab53_browse.py`: start the fixture server, run the
+- A task runner, for example a `lab53_browse.py` in `scripts/`: start the fixture server, run the
   engine on each task, score answers and policy violations from the tool log, and write one
   JSON report per run so runs can be compared.
-- Tests: `tests/test_lab53_browse.py` for the policies against the fixture site (an off-list
+- Tests: a `test_lab53_browse.py` in `tests/` for the policies against the fixture site (an off-list
   navigation is blocked, the redirect is blocked, a POST is aborted, a large page is
   truncated with a marker), using a server on a free port. `tests/test_lab_hooks_52_54.py`
   checks that the site's links resolve and that every task's answer is on the site.

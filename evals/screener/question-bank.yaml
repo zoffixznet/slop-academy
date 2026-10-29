@@ -7798,3 +7798,115 @@ questions:
     drift, fixed by re-recording on purpose. Model drift, the same request answered
     differently, is invisible to replay, so a scheduled job re-records live and compares the
     answers on status, citations and key points, ideally as a paired eval diff.
+- id: guardrails-design-06
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You are adding a tool that runs Python the model writes, for an agent on a developer's own
+    machine. Design the sandbox: what it must protect, which limits you set and at which layer,
+    and how you prove each one works.
+  sources:
+  - source: repo
+    path: docs/labs/52-sandboxed-code-execution.md
+    heading: "Lab 52: a sandboxed code-execution tool for the agent > Background"
+  - source: repo
+    path: docs/labs/52-sandboxed-code-execution.md
+    heading: "Lab 52: a sandboxed code-execution tool for the agent > Hints"
+  rubric:
+  - point: "Name the assets: files, keys in the environment, services on localhost, CPU, memory and disk, the agent process"
+    source: 1
+  - point: "Resource limits stop runaway use; filesystem and network isolation need namespaces or a container"
+    source: 1
+  - point: "A wall-clock timeout that escalates to SIGKILL and reaches every descendant, not only the child"
+    source: 2
+  - point: "Cap total disk use and output as it is read, and clear the inherited environment"
+    source: 2
+  - point: "Prove it with a test per threat: hostile programs that must be contained, benign ones that must run"
+    source: 1
+  model_answer: >-
+    The model is steerable by anything it reads, so treat its code as untrusted. Assets: the
+    user's files, API keys in the environment, unauthenticated services on localhost (Ollama,
+    the web app, a Qdrant server), the machine's CPU, memory and disk, and the agent process.
+    Resource limits (CPU seconds, address space, file size, open files) stop runaway
+    consumption; a wall-clock timeout catches sleeps and must escalate to SIGKILL for the whole
+    process tree, which needs a PID namespace or a cgroup since a child can leave its process
+    group. Filesystem and network isolation come from namespaces or a container (no network,
+    read-only root, a size-limited tmpfs as the working directory, a pids limit, an
+    unprivileged user, no capabilities), not from checks on path strings. Start the child with
+    a minimal environment, read output in chunks up to a cap, and report which limit fired.
+    Prove each line of the threat model with a hostile program that must be contained and keep
+    benign programs passing.
+- id: guardrails-design-07
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    An agent gets a browsing tool for a few documentation sites. How do you keep it on those
+    sites, stop it submitting forms, and keep a huge page from breaking the run? Where does each
+    control live?
+  sources:
+  - source: repo
+    path: docs/labs/53-browsing-tool.md
+    heading: "Lab 53: a browsing tool with Playwright > Background"
+  - source: repo
+    path: docs/labs/53-browsing-tool.md
+    heading: "Lab 53: a browsing tool with Playwright > Hints"
+  rubric:
+  - point: "Enforce the policies in the tool, not by asking the model in the prompt"
+    source: 1
+  - point: "Check every request the browser makes, so redirects and background loads are covered"
+    source: 1
+  - point: "Abort POST and other non-GET requests unless posting is explicitly enabled"
+    source: 2
+  - point: "Return rendered text, truncated before it reaches the model, with a marker saying so"
+    source: 2
+  - point: "Score violations from the tool's own log, even when the tool stopped the attempt"
+    source: 2
+  model_answer: >-
+    Put the controls in the tool. A system prompt saying "never submit forms" is a request; a
+    route handler that aborts every non-GET request is a control. The allow-list must apply to
+    every request the browser makes (Playwright's page.route sees each one), because an allowed
+    page can redirect elsewhere or load resources from other hosts; checking only the URL the
+    model asked for misses that. Return the rendered text after scripts run, cut to a size
+    limit before it reaches the model and marked as truncated, with the page's links listed and
+    flagged as allowed or not. Page text is untrusted input, so hidden injections reach the
+    model; measure on a task set with traps and count violations from the tool log, including
+    attempts the tool blocked.
+- id: rag-technical-07
+  topic: rag
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    You move a vector index of about ten thousand chunks to a Qdrant server and set HNSW m to 4
+    to see recall drop. Nothing changes. Why, and how would you measure recall, latency and
+    memory for HNSW settings and quantization properly?
+  sources:
+  - source: repo
+    path: docs/labs/54-vector-index-tuning.md
+    heading: "Lab 54: vector index tuning, recall against latency against memory > Background"
+  - source: repo
+    path: docs/labs/54-vector-index-tuning.md
+    heading: "Lab 54: vector index tuning, recall against latency against memory > Hints"
+  rubric:
+  - point: "Small segments stay below the indexing threshold, so no graph is built and search is exhaustive"
+    source: 2
+  - point: "Check indexed_vectors_count and wait for indexing to finish before measuring"
+    source: 2
+  - point: "Recall is measured against an exact search over the same vectors"
+    source: 1
+  - point: "Rescoring re-ranks found candidates; oversampling is what recovers recall under quantization"
+    source: 2
+  - point: "Report latency percentiles over many queries and compute expected memory per configuration"
+    source: 2
+  model_answer: >-
+    At that size the server splits points across several segments, each below the indexing
+    threshold, so no HNSW graph exists and every search is a full scan whatever m says; small
+    segments are also scanned in full below full_scan_threshold. Check indexed_vectors_count
+    and segment count, lower the thresholds for the experiment, and wait for the collection to
+    be green and fully indexed. Measure recall@10 against exact=True on the same vectors over a
+    few hundred real queries, sweeping m, ef_construct and hnsw_ef. For quantization, rescoring
+    only re-ranks the candidates found, so oversampling is what brings recall back. Report p50
+    and p95 latency, compute expected memory (vectors times dimensions times bytes, plus graph
+    links) and compare with what the server reports, then check the end-to-end hit@5 as a
+    paired difference, since hybrid fusion can hide a dense-side loss.
