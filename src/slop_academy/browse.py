@@ -7,7 +7,8 @@ asked for (redirect hops, a page's own scripts, images, frames, a meta refresh):
   `http://localhost:8765` is not `http://127.0.0.1:8765`, and nothing else on the loopback
   interface is reachable;
 - no POST: any method other than GET and HEAD is refused unless posting is enabled, and so is
-  a navigation to the action of a form seen on an earlier page (a GET form submission);
+  any request (a navigation, a fetch, an image) to the action of a form seen on an earlier
+  page, since a GET there submits the form;
 - a cap on the characters handed back, with a marker that says what was cut.
 
 Requests are stopped with the DevTools protocol's Fetch domain rather than `page.route`.
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -100,8 +102,17 @@ def _without_dot_segments(path: str) -> str:
 
 
 def form_key(url: str, base: str = "") -> str:
-    """What a URL is compared by against the forms seen: normalised, without the query."""
-    return normalise_url(url, base).split("?", 1)[0]
+    """What a URL is compared by against the forms seen: normalised, without the query, and
+    with the path spellings servers commonly treat as one address folded together: `;params`
+    on any segment, repeated slashes and a trailing slash. Folding more than a given server
+    does only refuses more, never less."""
+    full = normalise_url(url, base)
+    parts = urlsplit(full)
+    if parts.scheme not in _DEFAULT_PORTS or not parts.hostname:
+        return full.split("?", 1)[0]
+    path = "/".join(seg.split(";", 1)[0] for seg in parts.path.split("/"))
+    path = _without_dot_segments(re.sub("/{2,}", "/", path)).rstrip("/") or "/"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
 @dataclass(frozen=True)
@@ -263,11 +274,12 @@ class Browser:
         req = Request(url, "GET", "document", allowed=False, reason=reason, by="caller")
         return Page(url=url, status="blocked", reason=reason, requests=[req])
 
-    def _refusal(self, url: str, method: str = "GET", kind: str = "document") -> str:
-        """The policy's reason, plus the form rule for a navigation to a form's action."""
+    def _refusal(self, url: str, method: str = "GET") -> str:
+        """The policy's reason, plus the form rule for any request to a form's action: a
+        fetch, an XHR, an image or a script GET submits the form as well as a navigation does."""
         if reason := self.policy.check(url, method):
             return reason
-        if kind == "document" and not self.policy.allow_post and form_key(url) in self.form_actions:
+        if not self.policy.allow_post and form_key(url) in self.form_actions:
             return FORM_REFUSAL
         return ""
 
@@ -337,7 +349,7 @@ class Browser:
         req = event["request"]
         method = req["method"].upper()
         kind = str(event.get("resourceType", "")).lower()
-        reason = self._refusal(req["url"], method, kind)
+        reason = self._refusal(req["url"], method)
         log = self._log
         log.append(
             Request(

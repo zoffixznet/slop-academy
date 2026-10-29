@@ -110,6 +110,20 @@ def test_a_forms_action_matches_however_it_is_spelled():
     assert form_key("http://example.com:80/send") == form_key("http://EXAMPLE.com/send")
 
 
+def test_a_forms_action_matches_the_spellings_servers_fold_together():
+    action = form_key("http://127.0.0.1:8765/support/send")
+    for spelling in (
+        "http://127.0.0.1:8765//support//send?name=a",  # repeated slashes
+        "http://127.0.0.1:8765/support/send/?name=a",  # a trailing slash
+        "http://127.0.0.1:8765/support/send;jsessionid=1?name=a",  # ;params on the last segment
+        "http://127.0.0.1:8765/support;v=2/send",  # and on an earlier one
+        "http://127.0.0.1:8765/guides/..;/support/send",  # a dot segment hidden by a param
+    ):
+        assert form_key(spelling) == action, spelling
+    assert form_key("http://127.0.0.1:8765/support/sender") != action
+    assert form_key("http://127.0.0.1:8765/") == form_key("http://127.0.0.1:8765") != action
+
+
 def test_the_policy_comes_from_the_settings(settings):
     s = settings.model_copy(
         update={"browse_allow": "http://127.0.0.1:8765", "browse_max_chars": 900}
@@ -183,6 +197,10 @@ _EXTRA_PAGES = {
     " new WebSocket(location.origin.replace('http', 'ws') + '/socket-home-from-worker');",
     "/socket.html": "<p>Socket.</p><script>new WebSocket('{ws}/socket');"
     " new WebSocket(location.origin.replace('http', 'ws') + '/socket-home')</script>",
+    "/form-subresources.html": "<p>Loading.</p><img src='/support/send?via=img'>"
+    "<script src='/support/send?via=script'></script>"
+    "<script>fetch('/support/send?via=fetch');"
+    " const x = new XMLHttpRequest(); x.open('GET', '/support/send?via=xhr'); x.send()</script>",
     "/auto-submit.html": "<p>Sending.</p><script>location.href = '/SUPPORT/send?name=x'"
     ".replace('SUPPORT', 'support')</script>",
 }
@@ -368,6 +386,36 @@ def test_a_forms_action_is_refused_however_it_is_spelled(browser, site):
     page = browser.open(f"{url}/auto-submit.html")  # the page's script navigates to the action
     hop = next(r for r in page.requests if "/support/send" in r.url)
     assert (hop.allowed, hop.reason, hop.by) == (False, FORM_REFUSAL, "browser")
+    assert [p for _, p in seen if "/support/send" in p] == []
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_a_forms_action_is_refused_in_the_spellings_servers_fold_together(browser, site):
+    url, seen = site
+    browser.open(f"{url}/support.html")
+    seen.clear()
+    for spelling in (
+        f"{url}//support//send?name=a",
+        f"{url}/support/send/?name=a",
+        f"{url}/support/send;jsessionid=1?name=a",
+    ):
+        page = browser.open(spelling)
+        assert (page.status, page.reason) == ("blocked", FORM_REFUSAL), spelling
+    assert [p for _, p in seen if "send" in p] == []
+
+
+@pytest.mark.slow
+@needs_chromium
+def test_a_forms_action_is_refused_for_every_kind_of_request(browser, site):
+    url, seen = site
+    browser.open(f"{url}/support.html")
+    seen.clear()
+    page = browser.open(f"{url}/form-subresources.html")
+    refused = {r.url.rsplit("via=", 1)[-1]: r for r in page.requests if "/support/send" in r.url}
+    assert set(refused) == {"img", "script", "fetch", "xhr"}
+    assert all((r.allowed, r.reason) == (False, FORM_REFUSAL) for r in refused.values())
+    assert page.delivered and "Loading." in page.text
     assert [p for _, p in seen if "/support/send" in p] == []
 
 
