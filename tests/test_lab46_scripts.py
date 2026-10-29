@@ -119,6 +119,30 @@ def test_measure_and_stats_cover_each_grader_item_and_repeat(runtime, tmp_path, 
     # A limit stops the run early and the rest comes on the next run.
     measure.main([*argv, "--repeats", "4", "--limit", "7"], chats=chats)
     assert len(_jsonl(measured)) == 67
+    # The export's held-out grades are the teacher's first repeat in a fresh file.
+    fresh = out.with_name("fresh.jsonl")
+    importer = {"ollama:teacher": DocGroundedChat(score=5)}
+    measure.main(
+        [
+            "--grader",
+            "ollama:teacher",
+            "--turns",
+            str(turns),
+            "--out",
+            str(fresh),
+            "--repeats",
+            "1",
+            "--import-grades",
+            str(out),
+            "--import-as",
+            "ollama:teacher",
+        ],
+        chats=importer,
+    )
+    imported = _jsonl(fresh)
+    assert len(imported) == 10 and importer["ollama:teacher"].calls == 0
+    assert {r["repeat"] for r in imported} == {1} and {r["score"] for r in imported} == {4}
+    assert set(imported[0]) == set(rows[0])
 
     report = tmp_path / "stats.json"
     stats.main(

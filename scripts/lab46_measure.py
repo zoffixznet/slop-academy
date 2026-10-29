@@ -40,7 +40,46 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument("--heldout", type=Path, default=None, help="default: next to --turns")
     p.add_argument("--out", type=Path, default=None, help="default: next to --turns, measure.jsonl")
     p.add_argument("--limit", type=int, default=0, help="stop after this many new grades (0: all)")
+    p.add_argument(
+        "--import-grades",
+        type=Path,
+        default=None,
+        help="an export file whose held-out rows become repeat 1 of --import-as",
+    )
+    p.add_argument("--import-as", default=None, help="the grader that produced --import-grades")
     return p.parse_args(argv)
+
+
+def _import_rows(path: Path, grader: str, heldout: set[str]) -> list[dict[str, Any]]:
+    """The export's held-out rows as measurement rows: the same `grade_answer()` call with
+    the same settings, graded once, so they are that grader's first repeat."""
+    rows = []
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r["question_id"] not in heldout or r["rung"] not in distill.RUNGS:
+                continue
+            grade = json.loads(r["completion"][0]["content"])
+            rows.append(
+                {
+                    "grader": grader,
+                    "question_id": r["question_id"],
+                    "rung": r["rung"],
+                    "repeat": 1,
+                    "score": grade["score"],
+                    "covered": list(grade["covered"]),
+                    "missed": list(grade["missed"]),
+                    "llm_calls": r["llm_calls"],
+                    "dropped_citations": r["dropped_citations"],
+                    "latency_s": r.get("latency_s"),
+                    "topic": r["topic"],
+                    "style": r["style"],
+                    "difficulty": r["difficulty"],
+                }
+            )
+    return rows
 
 
 def main(argv: Sequence[str] | None = None, *, chats: dict[str, Any] | None = None) -> int:
@@ -64,6 +103,16 @@ def main(argv: Sequence[str] | None = None, *, chats: dict[str, Any] | None = No
     budget = args.limit or None
     client = OllamaClient(settings.ollama_base_url)
     with out.open("a", encoding="utf-8") as fh:
+        if args.import_grades and args.import_as:
+            imported = [
+                r
+                for r in _import_rows(args.import_grades, args.import_as, heldout)
+                if (r["grader"], r["question_id"], r["rung"], r["repeat"]) not in done
+            ]
+            for r in imported:
+                fh.write(json.dumps(r) + "\n")
+                done.add((r["grader"], r["question_id"], r["rung"], r["repeat"]))
+            print(f"{len(imported)} grades imported from {args.import_grades} as {args.import_as}")
         for grader in args.grader:
             spec = ModelSpec(grader)
             todo = [

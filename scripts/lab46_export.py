@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None, *, rt: Any = None, chat: Any = None)
 
     rows = _read_jsonl(out)
     done = {(r["question_id"], r["rung"]) for r in rows}
-    todo = [(t, rung) for t in turns for rung in t.answers if (t.question_id, rung) not in done]
+    todo = distill.training_order(turns, heldout, done)
     if args.heldout_first:
         todo.sort(key=lambda item: item[0].question_id not in heldout)
     if args.limit:

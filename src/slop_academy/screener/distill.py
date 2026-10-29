@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import random
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -200,6 +201,31 @@ def split_heldout(bank: QuestionBank, per_topic: int = 2, seed: int = 0) -> list
                 picked.append(q)
         held.extend(q.id for q in picked)
     return sorted(held)
+
+
+def training_order(
+    turns: Sequence[Turn], heldout: set[str], done: set[tuple[str, str]]
+) -> list[tuple[Turn, str]]:
+    """The (turn, rung) pairs still to grade, in the order a budget should spend on them:
+    questions already half graded first (so a stopped run finishes them), then one question
+    per topic in turn, counting the questions a topic already has in the set, so a run
+    stopped at any `--limit` leaves every topic represented about equally; held-out
+    questions keep their place in the same rotation."""
+    rank: dict[str, int] = {}
+    graded = Counter(t.topic for t in turns if any((t.question_id, r) in done for r in t.answers))
+    seen: Counter[str] = Counter()
+    for t in sorted(turns, key=lambda t: t.question_id):
+        rungs_done = sum((t.question_id, r) in done for r in t.answers)
+        if rungs_done == len(t.answers):
+            continue
+        if rungs_done:
+            rank[t.question_id] = -1
+            continue
+        rank[t.question_id] = graded[t.topic] + seen[t.topic]
+        seen[t.topic] += 1
+    todo = [(t, r) for t in turns for r in t.answers if (t.question_id, r) not in done]
+    todo.sort(key=lambda item: (rank[item[0].question_id], item[0].topic, item[0].question_id))
+    return todo
 
 
 def read_ids(text: str) -> list[str]:

@@ -238,3 +238,39 @@ def test_grader_reports_compare_each_grader_with_the_reference():
     assert "| 2 / 4 / 8 | 2 / 4 / 8 |" in table
     assert "| strong | 4.50 | 4.75 |" in d.rung_table([teacher, student])
     assert "| half | - | - |" in d.rung_table([teacher, student])
+
+
+def _turn(qid: str, topic: str, rungs=("strong", "empty")) -> d.Turn:
+    from slop_academy.schemas import Question
+
+    q = Question(topic=topic, style="technical", prompt=f"{qid}?", rubric=[])
+    return d.Turn(qid, topic, "technical", "basic", q, [], dict.fromkeys(rungs, "x"))
+
+
+def test_the_training_order_rotates_over_topics_and_finishes_started_questions():
+    turns = [
+        _turn("adk-1", "adk"),
+        _turn("adk-2", "adk"),
+        _turn("adk-3", "adk"),
+        _turn("rag-1", "rag"),
+        _turn("rag-2", "rag"),
+        _turn("vram-1", "vram"),
+    ]
+    order = [t.question_id for t, _ in d.training_order(turns, set(), set())]
+    assert order[::2] == ["adk-1", "rag-1", "vram-1", "adk-2", "rag-2", "adk-3"]
+    assert order[1::2] == order[::2]  # both rungs of a question stay together
+    # adk already has two questions in the set, one of them half done: that one first, then
+    # the topics with nothing, then adk's third.
+    done = {("adk-1", "strong"), ("adk-1", "empty"), ("adk-2", "strong")}
+    order = [t.question_id for t, _ in d.training_order(turns, set(), done)]
+    assert order == [
+        "adk-2",
+        "rag-1",
+        "rag-1",
+        "vram-1",
+        "vram-1",
+        "rag-2",
+        "rag-2",
+        "adk-3",
+        "adk-3",
+    ]
