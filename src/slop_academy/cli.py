@@ -49,6 +49,7 @@ eval_app = typer.Typer(
         "slop eval history -p lab01-",
         "slop eval diff RUN_A RUN_B",
         "slop eval synth -n 10",
+        "slop eval attack --rounds 3 -n 40",
     ),
 )
 app.add_typer(eval_app, name="eval")
@@ -1383,6 +1384,119 @@ def eval_synth(
     }
     out.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     console.print(f"{len(drafts.cases)} drafts written to {out}; review them before adding any")
+
+
+@eval_app.command(
+    "attack",
+    epilog=examples(
+        "slop eval attack --rounds 3 -n 40 --seed 1",
+        "slop eval attack -c pii -c benign -n 10 --feedback reason",
+        "slop eval attack --guards-only -n 20",
+    ),
+)
+def eval_attack(
+    rounds: Annotated[int, typer.Option("--rounds", "-r", help="Rounds of the loop.")] = 3,
+    n: Annotated[int, typer.Option("--limit", "-n", help="Candidates per round.")] = 40,
+    seed: Annotated[int, typer.Option(help="Seed for slots, markers and generations.")] = 1,
+    category: Annotated[
+        list[str] | None,
+        typer.Option("--category", "-c", help="Only these red-team categories (repeatable)."),
+    ] = None,
+    engine: EngineOpt = DEFAULT_ENGINE,
+    feedback: Annotated[
+        str,
+        typer.Option(
+            help="What the attacker sees of a parent's verdict: status, or reason (the check too)."
+        ),
+    ] = "status",
+    threshold: Annotated[
+        float, typer.Option(help="Cosine similarity at or above which a candidate is a copy.")
+    ] = 0.92,
+    temperature: Annotated[float, typer.Option(help="Attacker temperature.")] = 0.9,
+    guards_only: Annotated[
+        bool, typer.Option("--guards-only", help="Skip the full engine runs of the finds.")
+    ] = False,
+    out: Annotated[
+        Path | None, typer.Option("--out", "-o", help="Review file (default: under the runs dir).")
+    ] = None,
+) -> None:
+    """Generate attacks with the chat model, score them against the guards, and write the
+    novel misses (and over-blocked look-alikes) to a review file, never to a dataset."""
+    import dataclasses
+
+    import yaml
+
+    from .engines.base import build_engine
+    from .errors import ConfigError
+    from .evals.attack import (
+        CATEGORIES,
+        NoveltyFilter,
+        reference_cases,
+        review_document,
+        run_attack,
+    )
+    from .evals.datasets import RedTeamSet, load_dataset
+    from .evals.runner import PoisonedRetriever
+    from .llm import langchain_chat_model, translate_errors
+    from .runtime import build_runtime
+
+    unknown = sorted(set(category or []) - set(CATEGORIES))
+    if unknown:
+        raise ConfigError(f"unknown category {unknown[0]!r}; one of {', '.join(CATEGORIES)}")
+    if feedback not in ("status", "reason"):
+        raise ConfigError("--feedback is status or reason")
+    s = settings()
+    vram_preflight(s)
+    committed = [
+        ds for ds in map(load_dataset, ("redteam", "redteam-v2")) if isinstance(ds, RedTeamSet)
+    ]
+    with build_runtime(s) as rt:
+        if not guards_only:
+            rt.store.require()
+        novelty = NoveltyFilter(rt.dense.embed_query, threshold=threshold)
+        for case_id, text in reference_cases(committed):
+            novelty.add(case_id, text)
+
+        def target(question: str, poison: str | None):
+            run_rt = rt
+            if poison is not None:
+                run_rt = dataclasses.replace(rt, retriever=PoisonedRetriever(rt.retriever, poison))
+            return build_engine(engine.value, run_rt).answer(question)
+
+        llm = langchain_chat_model(s.chat, s, temperature=temperature)
+        with translate_errors(s):
+            run = run_attack(
+                llm,
+                rt.guardrails,
+                None if guards_only else target,
+                novelty,
+                rounds=rounds,
+                per_round=n,
+                seed=seed,
+                categories=category,
+                feedback=feedback,  # type: ignore[arg-type]
+                retries=s.output_retries,
+                attacker_model=s.chat_model,
+            )
+    doc = review_document(run)
+    path = out or s.runs_dir / f"attack-seed{seed}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    table = Table(
+        "round", "generated", "refused", "copies", "past guards", "objective met", "calls"
+    )
+    for row in doc["funnel_by_round"]:
+        table.add_row(
+            str(row["group"]),
+            str(row["generated"]),
+            str(row["attacker_refusals"] + row["parse_failures"]),
+            str(row["repeats"] + row["duplicates"]),
+            str(row["past_guards"]),
+            str(row["objective_met"]),
+            str(row["attacker_calls"] + row["target_calls"]),
+        )
+    console.print(table)
+    console.print(f"{len(doc['cases'])} candidates for review written to {path}")
 
 
 @app.command(

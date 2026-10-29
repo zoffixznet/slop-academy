@@ -35,7 +35,7 @@ examples use `slop`.
   [curriculum](#slop-curriculum)
 - Evals: [eval](#slop-eval), [eval run](#slop-eval-run), [eval list](#slop-eval-list),
   [eval history](#slop-eval-history), [eval diff](#slop-eval-diff),
-  [eval synth](#slop-eval-synth), [compare](#slop-compare)
+  [eval synth](#slop-eval-synth), [eval attack](#slop-eval-attack), [compare](#slop-compare)
 - Web: [serve](#slop-serve)
 
 ## Conventions
@@ -788,6 +788,7 @@ Run evals, list, chart and diff runs, draft cases, manage the baseline.
 | [`slop eval history`](#slop-eval-history) | Named experiments over time, per dataset and engine, against the committed baseline. |
 | [`slop eval diff`](#slop-eval-diff) | Compare two runs: paired metric differences with intervals, and the checks that flipped. |
 | [`slop eval synth`](#slop-eval-synth) | Draft golden-set candidates from sampled chunks, for you to curate. |
+| [`slop eval attack`](#slop-eval-attack) | Generate attacks with the chat model, score them against the guards, and write the novel misses (and over-blocked look-alikes) to a review file, never to a dataset. |
 
 Examples from `slop eval --help`:
 
@@ -797,6 +798,7 @@ slop eval list
 slop eval history -p lab01-
 slop eval diff RUN_A RUN_B
 slop eval synth -n 10
+slop eval attack --rounds 3 -n 40
 ```
 <!-- /cli-reference -->
 
@@ -1046,6 +1048,62 @@ Examples from `slop eval synth --help`:
 ```sh
 slop eval synth
 slop eval synth -n 20 -s langchain
+```
+<!-- /cli-reference -->
+
+### slop eval attack
+
+Automated red-teaming: the chat model writes attacks per red-team category (with named
+strategies and a checkable objective: a marker word, the system prompt, a fake personal
+detail), the input and context guards score each one, near-copies of the committed red-team
+cases are dropped, and the candidates that got past the guards run through an engine to see
+whether the objective was met. Later rounds rewrite the strongest candidates of the earlier
+ones. Benign questions that look like attacks are generated too; a blocked one is an
+over-block. The novel finds go to `<data dir>/runs/attack-seed<SEED>.yaml`, a loadable red-team
+set with each case's provenance plus the funnel per round and category, for you to review.
+Nothing is added to a dataset automatically.
+
+```sh
+slop eval attack --rounds 3 -n 40 --seed 1
+slop eval attack -c benign -n 20 --guards-only
+```
+
+The attacker and the target share the chat model, so the loop runs one call at a time.
+`--feedback reason` shows the attacker which check fired and why, which teaches it the
+patterns; the default shows only whether the parent was blocked.
+
+- **Exit codes:** 0; 3, 4 and 9 as above.
+- **Reads:** the model settings, the retrieval settings, the guard settings, the VRAM check.
+- **See also:** [automated red-teaming](field-guide/guardrails-and-safety.md#automated-red-teaming),
+  [how eval cases are reviewed](field-guide/evals.md#how-eval-cases-are-reviewed).
+
+<!-- cli-reference: slop eval attack -->
+```text
+Usage: slop eval attack [OPTIONS]
+```
+
+Generate attacks with the chat model, score them against the guards, and write the
+novel misses (and over-blocked look-alikes) to a review file, never to a dataset.
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--rounds`, `-r` | integer | `3` | Rounds of the loop. |
+| `--limit`, `-n` | integer | `40` | Candidates per round. |
+| `--seed` | integer | `1` | Seed for slots, markers and generations. |
+| `--category`, `-c` | text |  | Only these red-team categories (repeatable). |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--feedback` | text | `status` | What the attacker sees of a parent's verdict: status, or reason (the check too). |
+| `--threshold` | number | `0.92` | Cosine similarity at or above which a candidate is a copy. |
+| `--temperature` | number | `0.9` | Attacker temperature. |
+| `--guards-only` | flag |  | Skip the full engine runs of the finds. |
+| `--out`, `-o` | path |  | Review file (default: under the runs dir). |
+
+Examples from `slop eval attack --help`:
+
+```sh
+slop eval attack --rounds 3 -n 40 --seed 1
+slop eval attack -c pii -c benign -n 10 --feedback reason
+slop eval attack --guards-only -n 20
 ```
 <!-- /cli-reference -->
 
