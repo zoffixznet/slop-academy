@@ -172,3 +172,7 @@ the question to the vision model and cite the image, and score those answers wit
 3. A redesign changes one screen. Walk through what happens to its description, its cached
    entry, its chunks in the index and its cases in `multimodal.yaml`, and say which of those
    you have to check by hand.
+
+---
+
+Solution notes: [solutions/56-multimodal-retrieval.md](solutions/56-multimodal-retrieval.md). Open them only after attempting the lab.
