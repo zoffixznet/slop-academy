@@ -107,7 +107,7 @@ coverage: ## Unit-test line and branch coverage per module: terminal table plus 
 	@echo "HTML report: build/coverage/html/index.html"
 
 cassettes: ## Re-record the model cassettes in tests/cassettes against Ollama (review the diff)
-	SLOP_CASSETTE_DIR=tests/cassettes $(UV) run pytest -q -s -m smoke tests/smoke/test_cassette_drift.py
+	CASSETTE_DIR=tests/cassettes $(UV) run pytest -q -s -m smoke tests/smoke/test_cassette_drift.py
 
 cassette-drift: ## Record the cassettes afresh and report code and answer drift (writes nothing)
 	$(UV) run pytest -q -s -m smoke tests/smoke/test_cassette_drift.py

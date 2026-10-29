@@ -2,10 +2,10 @@
 ones: the drift check. Runs with the smoke tests (it needs Ollama and a socket).
 
 By default it records into a temporary directory and only reports, so `make smoke` never
-rewrites a committed file. `make cassettes` sets SLOP_CASSETTE_DIR=tests/cassettes to
-re-record them in place; review the diff before committing it. SLOP_CASSETTE_ONLY (a glob
-over case ids such as `chain/*`) limits the run, and SLOP_CASSETTE_MODE=new_episodes keeps
-what still replays and records only the requests that miss. SLOP_CASSETTE_CHAT_MODEL records
+rewrites a committed file. `make cassettes` sets CASSETTE_DIR=tests/cassettes to
+re-record them in place; review the diff before committing it. CASSETTE_ONLY (a glob
+over case ids such as `chain/*`) limits the run, and CASSETTE_MODE=new_episodes keeps
+what still replays and records only the requests that miss. CASSETTE_CHAT_MODEL records
 with another chat model (`ollama:<tag>`), to see what a model change does to the answers.
 
 The check fails on answer drift that changes an outcome's status (an answer that became a
@@ -38,14 +38,14 @@ def recording_settings(tmp_path, monkeypatch) -> Settings:
     server's address is taken from the environment."""
     base_url = os.environ.get("SLOP_OLLAMA_BASE_URL") or Settings().ollama_base_url
     for key in list(os.environ):
-        if key.startswith("SLOP_") and not key.startswith("SLOP_CASSETTE_"):
+        if key.startswith("SLOP_"):
             monkeypatch.delenv(key)
     monkeypatch.setenv("SLOP_HOME", str(tmp_path))
     monkeypatch.setenv("SLOP_CORPUS_MANIFEST", str(FIXTURE_MANIFEST))
     reset_settings_cache()
     # Another chat model, to see what a model change does to the answers (model drift);
     # the requests then differ in the model name and nothing else.
-    other = {"chat_model": m} if (m := os.environ.get("SLOP_CASSETTE_CHAT_MODEL")) else {}
+    other = {"chat_model": m} if (m := os.environ.get("CASSETTE_CHAT_MODEL")) else {}
     settings = Settings(
         data_dir=tmp_path / "data", min_dense_score=0.05, ollama_base_url=base_url, **other
     )
@@ -66,14 +66,14 @@ def recording_settings(tmp_path, monkeypatch) -> Settings:
 def test_record_and_compare_with_the_committed_cassettes(recording_settings, tmp_path):
     manifest = load_manifest(FIXTURE_MANIFEST)
     docs = [d for s in manifest.sources for d in load_source(manifest, s, Path("/nonexistent"))]
-    target = Path(os.environ.get("SLOP_CASSETTE_DIR") or tmp_path / "cassettes")
-    mode = os.environ.get("SLOP_CASSETTE_MODE", "all")
+    target = Path(os.environ.get("CASSETTE_DIR") or tmp_path / "cassettes")
+    mode = os.environ.get("CASSETTE_MODE", "all")
     drifts, broken = [], []
-    only = os.environ.get("SLOP_CASSETTE_ONLY", "*")
+    only = os.environ.get("CASSETTE_ONLY", "*")
     for case in CASES:
         if not fnmatch.fnmatch(case.id, only) or (case.handmade and not case.path.exists()):
             continue  # a handmade cassette starts from a hand-written file
-        if case.handmade and os.environ.get("SLOP_CASSETTE_CHAT_MODEL"):
+        if case.handmade and os.environ.get("CASSETTE_CHAT_MODEL"):
             continue  # its hand-written answers belong to the model it was written for
         committed = Cassette.load(case.path)
         path = target / case.path.relative_to(case.path.parents[1])
