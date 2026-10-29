@@ -16,8 +16,9 @@ retrieval metrics drop to nothing.
 - About 5 hours hands-on. Unattended GPU time is about 20 minutes: two golden runs of 30
   cases and two red-team runs, all with the budgeted chat model.
 - GPU: only the eval runs and the smoke test of the server. The server holds the chat and
-  embedding models and the client loads nothing, so the footprint is the usual one. Never run
-  the server and another model-using command against two different Ollama configurations.
+  embedding models and the client loads none, so the footprint is the usual one. Point the
+  server and the eval process at the same settings, or the second one loads its own models
+  next to the first.
 - Dependency: `a2a-sdk[http-server]==1.3.0`. It is light (an HTTP server and protobuf types),
   but it is not a dependency of the app, so add it as an optional extra rather than to the main
   list: `uv add --optional a2a "a2a-sdk[http-server]==1.3.0"`, then `uv sync --extra a2a`.
