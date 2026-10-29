@@ -1,0 +1,245 @@
+# Multimodal retrieval set (lab 56). See src/slop_academy/evals/datasets.py for the schema.
+#
+# Dataset card
+#
+# Purpose: questions whose answer is in a picture. Each case names one of the web app's
+# screenshots under docs/assets/ as its expected source, and is phrased the way someone
+# remembers a screen ("which screen shows ..."), using what is visible in the image rather
+# than the words of its caption or of the README. The text that describes the same screens
+# (the README's "Web app" section and its image captions, docs/cli.md) is in the index too and
+# competes with the images on every question; that competition is the point.
+#
+# Source naming: the images are expected under the corpus source `images`, one document per
+# image, with the document path set to the image's path in the repository
+# (`docs/assets/study.png`). Nothing indexes that source until you build it in lab 56, so
+# before then every case scores zero. No case expects a heading: an image's description is
+# short enough to be one chunk, and if yours is not, any chunk of it counts.
+#
+# Kinds: 22 cases, two or three per screenshot (study 3, compare 3, screener 3, progress 2,
+# curriculum 3, evals 3, experiments 2, system 3). Key points name the screen and the visual
+# detail the question turns on, for runs that also score answers.
+#
+# Provenance: written by hand while looking at each screenshot as `make screenshots` produces
+# it. The questions avoid values that change from capture to capture (scores, dates, run
+# names); if a screen is redesigned, re-read its cases.
+#
+# Diagrams: the field guide's mermaid diagrams are text in the docs, not images. Lab 56 asks
+# you to render some and add cases for them here, under the same `images` source.
+
+kind: golden
+name: multimodal
+description: Questions answered by the web app's screenshots, for multimodal retrieval (lab 56).
+cases:
+  - id: mm-study-1
+    question: Which screen shows an answer whose cited quote is highlighted in yellow inside the source
+      excerpt?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/study.png
+    key_points:
+    - the Study screen
+    - the cited span is highlighted in the excerpt
+  - id: mm-study-2
+    question: Where do Chunks, Guardrails, Steps and Usage tabs sit next to an answer?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/study.png
+    key_points:
+    - the Study screen
+    - a panel beside the answer with those four tabs
+  - id: mm-study-3
+    question: Which page shows Alt plus a number from 1 to 5 as the shortcut that switches the engine?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/study.png
+    key_points:
+    - the Study screen
+    - engine buttons numbered 1 to 5 under the question
+  - id: mm-compare-1
+    question: Which screen lays out the chain, langgraph and adk answers in columns with LLM calls,
+      latency, tokens and guard flags under each?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/compare.png
+    key_points:
+    - the Compare screen
+    - one column per engine with a metrics table
+  - id: mm-compare-2
+    question: Where are langgraph's repeated rewrite_query, retrieve and grade_documents steps highlighted
+      because they ran more than once?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/compare.png
+    key_points:
+    - the Compare screen
+    - steps that repeat are highlighted
+  - id: mm-compare-3
+    question: Which view marks the chunk id that every engine which answered cited, with a count like
+      x3?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/compare.png
+    key_points:
+    - the Compare screen
+    - a shared citation chip such as an id with x3
+  - id: mm-screener-1
+    question: Which screen shows a graded answer scored 0 out of 5 with the rubric split into Covered
+      and Missed?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/screener.png
+    key_points:
+    - the mock screener
+    - a score out of 5 with covered and missed rubric points
+  - id: mm-screener-2
+    question: Where can I choose a session of 2, 3 or 5 questions and see the sessions still in progress?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/screener.png
+    key_points:
+    - the mock screener
+    - a New session panel and a Sessions list
+  - id: mm-screener-3
+    question: Which screenshot shows a code-reading question about RRF_K in ranking.py?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/screener.png
+    key_points:
+    - the mock screener
+    - a code-reading question tagged production
+  - id: mm-progress-1
+    question: Which screen lists every topic with a bar for its mean screener score and marks the weak
+      spots?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/progress.png
+    key_points:
+    - the Progress screen
+    - one bar per topic, weak spots in bold
+  - id: mm-progress-2
+    question: Where does the app say the trend over sessions only appears after two sessions with graded
+      answers?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/progress.png
+    key_points:
+    - the Progress screen
+    - an Over sessions panel
+  - id: mm-curriculum-1
+    question: Which screen has Not started, Attempted and Done buttons next to every lab?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/curriculum.png
+    key_points:
+    - the Curriculum screen
+    - a status control for each lab
+  - id: mm-curriculum-2
+    question: Where is a progress bar that counts how many labs are done and attempted?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/curriculum.png
+    key_points:
+    - the Curriculum screen
+    - a count of labs done at the top
+  - id: mm-curriculum-3
+    question: Which page lists the named experiments a lab's runs produced underneath that lab, next
+      to its reference solution notes link?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/curriculum.png
+    key_points:
+    - the Curriculum screen
+    - experiments listed under their lab
+  - id: mm-evals-1
+    question: Which screen shows an eval run's experiment record with its commit, dataset file hash
+      and the full settings line?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/evals.png
+    key_points:
+    - the eval report page
+    - an Experiment panel with commit, dataset and settings
+  - id: mm-evals-2
+    question: Where can I read each case's faithfulness and coverage scores together with the judge's
+      written reasons?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/evals.png
+    key_points:
+    - the eval report page
+    - an Evaluators table per case
+  - id: mm-evals-3
+    question: Which screenshot shows schema ok, citations ok, refusal ok and not blocked as means with
+      bootstrap intervals in brackets under each?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/evals.png
+    key_points:
+    - the eval report page
+    - a summary table with intervals
+  - id: mm-experiments-1
+    question: Which screen charts each named run's mean with a shaded 95% interval against a dark line
+      for the committed baseline?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/experiments.png
+    key_points:
+    - the Experiments screen
+    - small charts per metric with interval bands and a baseline line
+  - id: mm-experiments-2
+    question: Where can I filter runs by an experiment name prefix such as lab01- using chips or a text
+      box?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/experiments.png
+    key_points:
+    - the Experiments screen
+    - a prefix filter with chips
+  - id: mm-system-1
+    question: Which screen draws a bar of how much VRAM is loaded against a 5000 MB budget?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/system.png
+    key_points:
+    - the System screen
+    - a VRAM budget bar
+  - id: mm-system-2
+    question: Where are the embedding and chat models listed with their context size, estimated and
+      loaded megabytes?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/system.png
+    key_points:
+    - the System screen
+    - a table of models with context, estimate and loaded
+  - id: mm-system-3
+    question: Which screenshot shows whether GOOGLE_API_KEY, ANTHROPIC_API_KEY and OPENAI_API_KEY are
+      set or optional?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/system.png
+    key_points:
+    - the System screen
+    - a Checks table that lists the optional keys

@@ -67,6 +67,10 @@ stages:
         guide: [rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md]
         note: Needs Docker for a Qdrant server (make qdrant-up).
+      - lab: 56
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        reading: [ollama.md]
+        note: Needs a small vision model pulled in Ollama, loaded only while no chat model is.
 
   - title: Structured output and tools
     why: >-
@@ -88,6 +92,10 @@ stages:
       - lab: 10
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
+      - lab: 55
+        guide: [tool-protocols.md, google-adk.md, multi-agent-orchestration.md]
+        reading: [google-adk.md, langgraph.md]
+        note: Needs the a2a-sdk package, added as an optional extra.
 
   - title: Agent architectures
     why: >-
@@ -139,6 +147,8 @@ stages:
         guide: [tool-protocols.md, langchain.md, context-engineering.md]
         reading: [langchain.md]
         note: Builds on lab 52's tool hook; needs headless Chromium (make browser).
+      - lab: 57
+        guide: [guardrails-and-safety.md, evals.md, judge-statistics.md]
 
   - title: Evaluation you can defend
     why: >-

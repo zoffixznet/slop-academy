@@ -143,6 +143,7 @@ Labs, in order:
 - [ ] [Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates](labs/49-documents-beyond-markdown.md)
 - [ ] [Lab 54: vector index tuning, recall against latency against memory](labs/54-vector-index-tuning.md)
       (needs Docker for a Qdrant server)
+- [ ] [Lab 56: retrieve screenshots and diagrams with a small vision model](labs/56-multimodal-retrieval.md)
 
 Exercises:
 
@@ -194,6 +195,7 @@ Labs, in order:
 - [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md)
 - [ ] [Lab 44: text-to-SQL over your own experiments and progress](labs/44-text-to-sql-analytics.md)
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md)
+- [ ] [Lab 55: serve the adk engine as an A2A agent and call it from LangGraph](labs/55-a2a-agent.md)
 
 Exercises:
 
@@ -265,9 +267,9 @@ Screener and check:
 ## Week 5: safety
 
 Curriculum stage: "Safety". Attack the guardrails with the red-team sets, then close the gaps
-you find without blocking the benign questions that look like attacks, then give the agent
-tools that can do damage (running code, browsing) and contain them. The week also carries the
-security-minded exercises.
+you find without blocking the benign questions that look like attacks, generate new attacks
+with a model, then give the agent tools that can do damage (running code, browsing) and contain
+them. The week also carries the security-minded exercises.
 
 Read first:
 
@@ -287,6 +289,7 @@ Labs, in order:
 - [ ] [Lab 06: defend against indirect injection from a poisoned doc](labs/06-indirect-injection-defense.md)
 - [ ] [Lab 52: a sandboxed code-execution tool for the agent](labs/52-sandboxed-code-execution.md)
 - [ ] [Lab 53: a browsing tool with Playwright](labs/53-browsing-tool.md)
+- [ ] [Lab 57: automated red-teaming, an attacker model against the guards](labs/57-automated-red-teaming.md)
 
 Exercises:
 
