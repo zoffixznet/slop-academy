@@ -5,7 +5,7 @@ Everything is generated from the text in this file, so the set carries this repo
 licence and can be rebuilt at any time. The company, people and numbers are invented.
 
     uv run python scripts/make_sample_documents.py               # writes evals/documents/files
-    uv run python scripts/make_sample_documents.py --out /tmp/docs
+    uv run python scripts/make_sample_documents.py --out build/documents
 
 The PDFs are written by hand (PDF 1.4, the standard Helvetica fonts, uncompressed content
 streams), so their bytes depend only on this file. The two-column page writes its lines in
