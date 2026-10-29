@@ -5,7 +5,7 @@ definition and a pointer to the page or the code that shows it. A pointer in the
 `path:Symbol` names a function, class, method or setting in that file (dotted for a method or a
 nested function); open it with your editor or with `slop explain`. For the job-description
 vocabulary mapped to labs, see the [concepts map](field-guide/concepts-map.md); for an order
-to read everything in, the [study plan](study-plan.md).
+to read everything in, the [learning path](learning-path.md).
 
 ## A
 
@@ -117,8 +117,8 @@ to read everything in, the [study plan](study-plan.md).
 - **Cross-encoder**: A model that reads the query and one candidate together and scores their
   relevance; slower than an embedding comparison, more accurate, and used to rerank a short
   list. See `src/slop_academy/store/retriever.py:Reranker`, [lab 02](labs/02-cross-encoder-reranker.md).
-- **Curriculum**: The labs in a recommended order, grouped into stages, with your status on each
-  and the experiments named after it. See `docs/labs/curriculum.yaml`,
+- **Curriculum**: The labs in a recommended order, grouped into levels and optional tracks, with
+  a time estimate, your status on each and the experiments named after it. See `docs/labs/curriculum.yaml`,
   `src/slop_academy/curriculum.py:load`.
 
 ## D

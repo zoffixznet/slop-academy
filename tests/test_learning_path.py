@@ -229,12 +229,12 @@ def close(a: float, b: float, tolerance: float = 0.3) -> bool:
 def test_four_levels_with_the_right_groups():
     found = levels()
     assert [lv.number for lv in found] == [0, 1, 2, 3]
-    assert [len(lv.groups) for lv in found] == [1, 1, 6, 5]
+    assert [len(lv.groups) for lv in found] == [1, 1, 6, 6]
     for lv in found[2:]:
         assert lv.groups[0].track is None, f"Level {lv.number} does not start with Everyone"
     titles = [t["title"] for t in plan()["tracks"]]
     assert [g.track for g in found[2].groups[1:]] == titles
-    assert [g.track for g in found[3].groups[1:]] == [t for t in titles if t != "Safety"]
+    assert [g.track for g in found[3].groups[1:]] == titles
     for lv in found:
         for g in lv.groups:
             where = f"Level {lv.number}, {g.track or 'everyone'}"

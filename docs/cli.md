@@ -591,7 +591,7 @@ slop study -e lc-agent
   start-up. It holds the embedded index for the whole session.
 - **Reads:** the model settings, the retrieval settings, the guardrail settings, the VRAM
   check.
-- **See also:** [slop ask](#slop-ask), [study plan](study-plan.md).
+- **See also:** [slop ask](#slop-ask), [learning path](learning-path.md).
 
 <!-- cli-reference: slop study -->
 ```text
@@ -717,8 +717,8 @@ slop progress --json
 
 ### slop curriculum
 
-The labs in recommended order, grouped into stages, with your status on each (not started,
-attempted, done) and how many experiments you have run for it. Any eval run named
+The labs in recommended order, grouped into levels and optional tracks with a time estimate on
+each, and your status on each (not started, attempted, done) and how many experiments you have run for it. Any eval run named
 `labNN-something` counts as an experiment for lab NN. With a lab number it shows that lab's
 page, its field-guide and source-reading pages, its experiments, and (once you have attempted
 it) its solution notes.
@@ -734,7 +734,7 @@ database, the same one the web app's Curriculum screen writes.
 - **Exit codes:** 0; 2 for a lab that does not exist or `--set` without a lab number.
 - **Reads:** `SLOP_DATA_DIR` (`progress.sqlite` and the run records under `runs/`), and
   `docs/labs/curriculum.yaml` from the checkout.
-- **See also:** [labs](labs/README.md), [study plan](study-plan.md),
+- **See also:** [labs](labs/README.md), [learning path](learning-path.md),
   [slop eval history](#slop-eval-history).
 
 <!-- cli-reference: slop curriculum -->

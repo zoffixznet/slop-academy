@@ -92,9 +92,7 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
     for level in loaded.levels[2:]:
         groups = level.groups()
         assert groups[0][0] is None and groups[0][1]
-        assert [t.key for t, _ in groups[1:]] == [
-            t.key for t in loaded.tracks if t.key != "safety" or level.number == 2
-        ]
+        assert [t.key for t, _ in groups[1:]] == [t.key for t in loaded.tracks]
 
 
 def test_plan_reads_titles_links_estimates_and_solutions(tmp_path):
@@ -324,7 +322,7 @@ def test_curriculum_page_lists_labs_in_order_with_links(client, settings):
     assert '<ol class="route" aria-label="Level 2, RAG depth">' in text
     assert 'data-track="rag"' in text and "4 labs, about 12 h hands-on" in text
     assert "2 h hands-on, 0.5 h unattended GPU" in text and "after lab 01" in text
-    assert "RAG and vector databases</a> (30 min)" in text
+    assert "RAG and vector databases</a> (45 min)" in text
     assert 'href="/evals/20260105-000000-chain-golden"' in text and "lab01-chunk-800" in text
     # solution notes stay out of sight until the lab has been attempted
     assert "labs/solutions/01-tune-chunking-and-recall.md" not in text
