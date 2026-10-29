@@ -171,3 +171,10 @@ def test_measure_and_stats_cover_each_grader_item_and_repeat(runtime, tmp_path, 
     assert numbers["graders"]["ollama:student"]["exact"]["mean"] == 0.0
     assert numbers["graders"]["ollama:student"]["abs_error"]["mean"] == 2.0
     assert numbers["training"]["rows"] == 15
+
+
+def test_training_warmup_is_three_percent_of_the_optimizer_steps_and_at_least_one():
+    train = _script("lab46_train")
+    assert train.warmup_steps(501, 8, 2) == 4  # 63 steps per epoch, 126 in all
+    assert train.warmup_steps(10, 8, 1) == 1
+    assert isinstance(train.warmup_steps(501, 8, 2), int)

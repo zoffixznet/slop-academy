@@ -95,6 +95,13 @@ def example(row: dict) -> dict:
     }
 
 
+def warmup_steps(examples: int, grad_accum: int, epochs: int, ratio: float = 0.03) -> int:
+    """Warmup as a whole number of optimizer steps: newer transformers dropped `warmup_ratio`
+    and read a fractional `warmup_steps` as a ratio, older ones only take whole steps."""
+    total = math.ceil(examples / grad_accum) * epochs
+    return max(1, math.ceil(total * ratio))
+
+
 def main(argv=None) -> int:
     args = _parse(argv)
     import torch
@@ -185,7 +192,7 @@ def main(argv=None) -> int:
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
+        warmup_steps=warmup_steps(len(train_rows), args.grad_accum, args.epochs),
         logging_steps=5,
         eval_strategy="steps",
         eval_steps=eval_steps,
