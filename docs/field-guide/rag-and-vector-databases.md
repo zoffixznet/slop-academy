@@ -214,11 +214,15 @@ that `search_params` has no effect except `idf`
 collection grows past 20,000 points
 (`qdrant_client/local/qdrant_local.py:QdrantLocal.LARGE_DATA_THRESHOLD`). Tuning therefore
 starts with `make qdrant-up` and `SLOP_QDRANT_URL`: the same `VectorStore` against a server.
-`src/slop_academy/store/qdrant.py:VectorStore.ensure` is where `hnsw_config` and
-`quantization_config` would go at creation, `client.update_collection(...)` changes them on
-an existing collection (the server's optimizer rebuilds in the background), and
-`src/slop_academy/store/qdrant.py:VectorStore.dense_search` is where a `search_params=` would
-go. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
+`src/slop_academy/store/qdrant.py:IndexParams` carries the settings:
+`SLOP_QDRANT_HNSW_M`, `SLOP_QDRANT_HNSW_EF_CONSTRUCT` and `SLOP_QDRANT_QUANTIZATION` become
+`hnsw_config` and `quantization_config` in `src/slop_academy/store/qdrant.py:VectorStore.ensure`
+when a collection is created, and `SLOP_QDRANT_HNSW_EF` and `SLOP_QDRANT_EXACT` become the
+`search_params=` of every query in `src/slop_academy/store/qdrant.py:VectorStore.dense_search`
+(left out on the embedded store, which would only warn). `client.update_collection(...)`
+changes the creation-time settings on an existing collection (the server's optimizer rebuilds
+in the background). [Lab 54](../labs/54-vector-index-tuning.md) measures recall, latency and
+memory across them on the real index. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
 not apply to it.
 
 **The scale question.** The default corpus is about 8,300 chunks (lab 39 counted 8311). At 768

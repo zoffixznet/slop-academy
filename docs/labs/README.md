@@ -119,3 +119,6 @@ lab works on each failure.
 49. [Documents beyond markdown: PDFs, HTML tables, scans and duplicates](49-documents-beyond-markdown.md)
 50. [Inference serving: vLLM or llama.cpp against Ollama under load](50-inference-serving.md)
 51. [Record and replay: cassettes for model calls](51-record-and-replay.md)
+52. [A sandboxed code-execution tool for the agent](52-sandboxed-code-execution.md)
+53. [A browsing tool with Playwright](53-browsing-tool.md)
+54. [Vector index tuning, recall against latency against memory](54-vector-index-tuning.md)

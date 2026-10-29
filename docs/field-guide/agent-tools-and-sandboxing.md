@@ -142,6 +142,14 @@ matching strings in what the model wrote.
 **Approval.** [Lab 15](../labs/15-human-in-the-loop-tool-approval.md) puts a tool behind a human
 approval in every framework, which is the control for tools whose actions cannot be undone.
 
+**Where a new tool plugs in.** `src/slop_academy/engines/lc_agent.py:LCAgentEngine.extra_tools`
+returns the tools an `lc-agent` subclass adds next to `search_docs`, and is empty by default.
+[Lab 52](../labs/52-sandboxed-code-execution.md) adds a code-execution tool there and tests its
+sandbox against `evals/sandbox/programs.yaml` (benign, crashing and hostile programs with the
+outcome each should have), measured on `evals/datasets/compute.yaml`;
+[lab 53](../labs/53-browsing-tool.md) adds a Playwright browsing tool on the same hook and runs
+it against the fixture site and tasks in `evals/browse/`.
+
 **What a browsing or code tool on this host could reach.** Ollama (`SLOP_OLLAMA_BASE_URL`), a
 Qdrant server (`SLOP_QDRANT_URL`), Phoenix and the web app all listen on local ports without
 authentication by default. A tool that can make requests to `localhost` could pull or delete

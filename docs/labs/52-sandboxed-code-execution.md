@@ -28,6 +28,9 @@ The eval runs are about 40 minutes of unattended GPU time in total.
   goal.
 - Failure mode [8, prompt-injection misses](../field-guide/failure-modes.md#8-prompt-injection-misses):
   what happens when an injection gets through and the agent can now run code.
+- [Agent tools and sandboxing](../field-guide/agent-tools-and-sandboxing.md): "The concept"
+  (what a sandbox must bound and the isolation layers), "Common mistakes" and "How to debug
+  it".
 - Related labs: [15](15-human-in-the-loop-tool-approval.md) for approval before a tool runs,
   [26](26-tool-calling-reliability.md) for measuring whether the model calls a tool when it
   should, and [36](36-trajectory-evals.md) for reading tool logs.

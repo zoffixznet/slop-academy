@@ -271,6 +271,9 @@ to the home.
 | `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
 | `SLOP_QUESTION_BANK` | unset (the shipped `evals/screener/question-bank.yaml`) | Question bank file used when questions come from the bank; validated when a bank session starts |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
+| `SLOP_QDRANT_HNSW_M` / `SLOP_QDRANT_HNSW_EF_CONSTRUCT` | unset (Qdrant's 16 / 100) | HNSW graph settings for a collection a Qdrant server creates; the embedded store ignores them |
+| `SLOP_QDRANT_QUANTIZATION` | `none` | `scalar` (int8) or `binary` vector quantization for a collection a Qdrant server creates |
+| `SLOP_QDRANT_HNSW_EF` / `SLOP_QDRANT_EXACT` | unset / `false` | Search-time HNSW candidate count, or an exhaustive search (the ground truth for recall), on a Qdrant server |
 | `SLOP_BOOTSTRAP_RESAMPLES` / `SLOP_BOOTSTRAP_SEED` | `2000` / `0` | Resamples behind every eval interval, and the seed that makes them repeatable |
 | `SLOP_TRACING` | `off` | `phoenix` sends spans to a local Phoenix, `otlp` to any OTLP/HTTP collector |
 | `SLOP_PHOENIX_URL` / `SLOP_OTEL_ENDPOINT` | `http://localhost:6006` / unset | Where Phoenix runs (its `/v1/traces` is the default endpoint) / an explicit collector endpoint |
@@ -382,6 +385,12 @@ Datasets are committed YAML in `evals/datasets/`:
   sections of the documentation, so one top-k retrieval rarely sees them all (labs 13 and 25).
   Run it with `slop eval run -d coverage` and compare an orchestrating engine against the
   baseline engines on `coverage` and `recall@5` with `slop eval diff`.
+- `compute.yaml`: 12 numeric questions (lab 52) whose formula is in the docs and whose inputs
+  are in the question: KV-cache sizes, reciprocal rank fusion scores, the cost of a run at
+  given prices, and retrieval metrics for given rankings. Retrieval is easy; the arithmetic is
+  what a small model gets wrong. Run it with `slop eval run -d compute` on an agent engine with
+  and without a code-execution tool and compare with `slop eval diff`. A small local judge is
+  unreliable at comparing numbers, so read the answers too.
 - `conversations.yaml`: 26 turns in ten short study conversations (lab 41): follow-ups that refer
   to an earlier turn ("and in LangChain?", "which of those two"), three that the earlier turn's
   sources already answer, a topic switch, and two follow-ups that must be refused. Every turn
@@ -398,6 +407,11 @@ Datasets are committed YAML in `evals/datasets/`:
 - [Dataset changelog](docs/evals/dataset-changelog.md): every fix to an existing eval case, with
   its reason, so you can tell which case ids to leave out when comparing runs recorded across a
   change.
+
+Two lab fixtures live next to the datasets: `evals/sandbox/programs.yaml` (25 benign and
+hostile programs, with the outcome each should have, for testing a code-execution sandbox in
+lab 52) and `evals/browse/` (a small static site of made-up facts with the usual traps, plus
+ten tasks for a browsing tool in lab 53).
 
 ```sh
 slop eval run                    # chain engine, golden set, with the LLM judge
@@ -807,6 +821,9 @@ with your status on each lab and the eval runs you named after it
 49. [Documents beyond markdown: PDFs, HTML tables, scans and duplicates](docs/labs/49-documents-beyond-markdown.md)
 50. [Inference serving: vLLM or llama.cpp against Ollama under load](docs/labs/50-inference-serving.md)
 51. [Record and replay: cassettes for model calls](docs/labs/51-record-and-replay.md)
+52. [A sandboxed code-execution tool for the agent](docs/labs/52-sandboxed-code-execution.md)
+53. [A browsing tool with Playwright](docs/labs/53-browsing-tool.md)
+54. [Vector index tuning, recall against latency against memory](docs/labs/54-vector-index-tuning.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

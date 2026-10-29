@@ -29,6 +29,8 @@ plan on five or six runs while you tune the tool, plus about 20 minutes unattend
   page cannot go into an 8K context window and what to cut.
 - Failure modes [8, prompt-injection misses](../field-guide/failure-modes.md#8-prompt-injection-misses)
   and [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called).
+- [Agent tools and sandboxing](../field-guide/agent-tools-and-sandboxing.md): "The concept"
+  (browsing controls and SSRF), "Common mistakes" and "How to debug it".
 - Related labs: [52](52-sandboxed-code-execution.md) for the same hook and the threat-model
   habit, [26](26-tool-calling-reliability.md) for tool-call reliability, and
   [35](35-context-engineering.md) for fitting tool results into the window.

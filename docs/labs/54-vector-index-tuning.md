@@ -25,6 +25,9 @@ eval run (a minute or two each). Building collections and measuring them is CPU 
   measure) and "Paired differences".
 - [Running in containers, and CI](../deploying.md): "The pieces", for the Qdrant server the
   compose stack runs; `make qdrant-up` starts the same image on its own.
+- [RAG and vector databases](../field-guide/rag-and-vector-databases.md#vector-index-tuning):
+  "Vector index tuning", for the HNSW and quantization settings, the scale arithmetic and how
+  to measure recall against exact search.
 - Related labs: [03](03-pgvector-store.md) for the same index behind another store, and
   [39](39-embedding-model-comparison.md) for keeping one index per configuration.
 - Dependencies: Docker for the Qdrant server (`make qdrant-up` pins the image). Nothing else.
