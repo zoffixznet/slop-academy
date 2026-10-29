@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hosted model price list - Larkspur Labs</title>
+<style>body { font-family: sans-serif; } .cookie-banner { position: fixed; }</style>
+</head>
+<body>
+<nav class="site-nav">
+  <ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="price-list.html">Pricing</a></li>
+    <li><a href="release-notes.html">Release notes</a></li>
+    <li><a href="onboarding-faq.html">Onboarding</a></li>
+    <li><a href="status.html">Status</a></li>
+  </ul>
+</nav>
+<div class="cookie-banner" role="dialog">
+  <p>We use cookies to remember your preferences. <button>Accept</button> <button>Reject</button></p>
+</div>
+<main>
+<h1>Hosted model price list</h1>
+<p class="updated">Effective 1 July 2026.</p>
+<table>
+  <caption>Price per million tokens, by model and tier</caption>
+  <thead>
+    <tr><th>Model</th><th>Tier</th><th>Input</th><th>Output</th><th>Context</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row" rowspan="2">lark-chat-8b</th><td>Standard</td><td>$0.10</td><td>$0.30</td><td>16K</td></tr>
+    <tr><td>Priority</td><td>$0.18</td><td>$0.55</td><td>16K</td></tr>
+    <tr><th scope="row" rowspan="2">lark-chat-70b</th><td>Standard</td><td>$0.60</td><td>$1.80</td><td>32K</td></tr>
+    <tr><td>Priority</td><td>$1.05</td><td>$3.10</td><td>32K</td></tr>
+    <tr><th scope="row" rowspan="2">lark-guard-1b</th><td>Standard</td><td>$0.02</td><td>$0.04</td><td>4K</td></tr>
+    <tr><td>Priority</td><td colspan="3">Not offered</td></tr>
+    <tr><th scope="row" rowspan="1">lark-embed-v2</th><td>Standard</td><td>$0.01</td><td>n/a</td><td>8K</td></tr>
+  </tbody>
+</table>
+<h2>Billing notes</h2>
+<ul>
+  <li>Prices are in US dollars per million tokens.</li>
+  <li>Jobs submitted through the batch API are billed at 50 percent of the Standard tier and finish within 24 hours.</li>
+  <li>Priority requests are served first under load and carry a 99.9 percent monthly availability commitment; Standard requests carry 99.5 percent.</li>
+</ul>
+</main>
+<footer>
+  <p>Larkspur Labs platform documentation. Questions: platform-docs@example.com</p>
+  <p><a href="privacy.html">Privacy</a> | <a href="terms.html">Terms</a> | <a href="status.html">Status</a></p>
+</footer>
+</body>
+</html>

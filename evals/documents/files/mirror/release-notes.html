@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release notes: lark-serve 3.4 (mirror)</title>
+<link rel="canonical" href="../release-notes.html">
+<style>body { font-family: sans-serif; } .cookie-banner { position: fixed; }</style>
+</head>
+<body>
+<header class="mirror-banner">
+  <p>This is a read-only mirror of the platform documentation. Last synced 2 July 2026.</p>
+</header>
+<nav class="mirror-nav"><a href="../index.html">Mirror home</a></nav>
+<main>
+<h1>Release notes: lark-serve 3.4</h1>
+<p>Released 1 July 2026.</p>
+<h2>Changes</h2>
+<ul>
+  <li>Speculative decoding is now on by default for lark-chat-8b, with lark-chat-1b as the
+      draft model. Turn it off with <code>--no-speculative</code>.</li>
+  <li>The default KV-cache type is now <code>fp8</code> on cards that support it, which
+      halves the cache's memory against <code>fp16</code>.</li>
+  <li>Request logs include the number of prompt tokens served from the prefix cache.</li>
+</ul>
+<h2>Removed</h2>
+<ul>
+  <li>The <code>/v0/generate</code> endpoint, deprecated since 3.0. Use
+      <code>/v1/chat/completions</code>.</li>
+</ul>
+<h2>Known issues</h2>
+<ul>
+  <li>Prefix caching is switched off while LoRA adapters are loaded.</li>
+  <li>With more than 256 concurrent streams, cancelled requests can hold their KV-cache blocks
+      for up to 30 seconds.</li>
+</ul>
+</main>
+<footer>
+  <p>Larkspur Labs platform documentation. Questions: platform-docs@example.com</p>
+  <p><a href="privacy.html">Privacy</a> | <a href="terms.html">Terms</a> | <a href="status.html">Status</a></p>
+</footer>
+</body>
+</html>

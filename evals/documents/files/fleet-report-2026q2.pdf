@@ -1,0 +1,142 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 2731 >>
+stream
+BT /F1 8 Tf 54 760 Td (Larkspur Labs - Platform team - Inference Fleet Report Q2 2026) Tj ET
+BT /F1 8 Tf 470 760 Td (Internal - do not forward) Tj ET
+0.4 w 54 752 m 558 752 l S
+BT /F1 8 Tf 286 36 Td (Page 1 of 2) Tj ET
+BT /F2 18 Tf 54 712 Td (Inference Fleet Report, Q2 2026) Tj ET
+BT /F1 10 Tf 54 692 Td (Prepared by the platform team for the infrastructure review.) Tj ET
+BT /F2 11 Tf 54 660 Td (1. Summary) Tj ET
+BT /F2 11 Tf 318 660 Td (2. Capacity) Tj ET
+BT /F1 9.5 Tf 54 647 Td (The fleet served 412 million requests in the) Tj ET
+BT /F1 9.5 Tf 318 647 Td (The A-pool grew from 24 to 40 cards. Each card) Tj ET
+BT /F1 9.5 Tf 54 634 Td (second quarter, up 38 percent on the first.) Tj ET
+BT /F1 9.5 Tf 318 634 Td (holds one 8B model with 4-bit weights and a) Tj ET
+BT /F1 9.5 Tf 54 621 Td (Median time to first token fell from 610 ms to) Tj ET
+BT /F1 9.5 Tf 318 621 Td (16K context, and keeps about 30 percent of its) Tj ET
+BT /F1 9.5 Tf 54 608 Td (340 ms after the move to continuous batching) Tj ET
+BT /F1 9.5 Tf 318 608 Td (memory for the KV cache. Prefix caching was) Tj ET
+BT /F1 9.5 Tf 54 595 Td (on the shared A-pool. The B-pool still runs) Tj ET
+BT /F1 9.5 Tf 318 595 Td (switched on on 12 June: the shared system) Tj ET
+BT /F1 9.5 Tf 54 582 Td (one request per model instance and is) Tj ET
+BT /F1 9.5 Tf 318 582 Td (prompt of the support assistant now hits the) Tj ET
+BT /F1 9.5 Tf 54 569 Td (scheduled for migration in the third quarter.) Tj ET
+BT /F1 9.5 Tf 318 569 Td (cache on 91 percent of requests, which cut) Tj ET
+BT /F1 9.5 Tf 54 556 Td (Two incidents breached the latency objective;) Tj ET
+BT /F1 9.5 Tf 318 556 Td (prompt processing time by roughly two thirds.) Tj ET
+BT /F1 9.5 Tf 54 543 Td (both are covered in section 4.) Tj ET
+BT /F2 11 Tf 318 530 Td (4. Incidents) Tj ET
+BT /F2 11 Tf 54 517 Td (3. Costs) Tj ET
+BT /F1 9.5 Tf 318 517 Td (On 3 May a configuration push set the maximum) Tj ET
+BT /F1 9.5 Tf 54 504 Td (Cost per million output tokens on the A-pool) Tj ET
+BT /F1 9.5 Tf 318 504 Td (batch size to 512 on the A-pool, which pushed) Tj ET
+BT /F1 9.5 Tf 54 491 Td (was 0.19 dollars, against 0.52 dollars on the) Tj ET
+BT /F1 9.5 Tf 318 491 Td (p95 latency to 9.8 seconds for 41 minutes) Tj ET
+BT /F1 9.5 Tf 54 478 Td (B-pool. Power is now the largest cost line,) Tj ET
+BT /F1 9.5 Tf 318 478 Td (before it was rolled back. On 22 June an) Tj ET
+BT /F1 9.5 Tf 54 465 Td (ahead of depreciation, and the A-pool's share) Tj ET
+BT /F1 9.5 Tf 318 465 Td (expired certificate on the internal gateway) Tj ET
+BT /F1 9.5 Tf 54 452 Td (of it fell as utilisation rose from 41 to 73) Tj ET
+BT /F1 9.5 Tf 318 452 Td (rejected 6 percent of requests for 18 minutes.) Tj ET
+BT /F1 9.5 Tf 54 439 Td (percent.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 2583 >>
+stream
+BT /F1 8 Tf 54 760 Td (Larkspur Labs - Platform team - Inference Fleet Report Q2 2026) Tj ET
+BT /F1 8 Tf 470 760 Td (Internal - do not forward) Tj ET
+0.4 w 54 752 m 558 752 l S
+BT /F1 8 Tf 286 36 Td (Page 2 of 2) Tj ET
+BT /F2 11 Tf 54 712 Td (5. Serving configurations measured) Tj ET
+BT /F1 9.5 Tf 54 692 Td (Table 2 lists the configurations benchmarked on one A-pool card with 64 concurrent clients,) Tj ET
+BT /F1 9.5 Tf 54 679 Td (1,000-token prompts and 200-token answers. Throughput counts generated tokens across all clients;) Tj ET
+BT /F1 9.5 Tf 54 666 Td (latency is the time to the last token of one request.) Tj ET
+0.8 w 54 645 m 558 645 l S
+BT /F2 9 Tf 58 633 Td (Configuration) Tj ET
+BT /F2 9 Tf 222 633 Td (Weights) Tj ET
+BT /F2 9 Tf 318 633 Td (Max) Tj ET
+BT /F2 9 Tf 318 622 Td (batch) Tj ET
+BT /F2 9 Tf 376 633 Td (Throughput) Tj ET
+BT /F2 9 Tf 376 622 Td (\(tokens/s\)) Tj ET
+BT /F2 9 Tf 470 633 Td (p95 latency) Tj ET
+BT /F2 9 Tf 470 622 Td (\(ms\)) Tj ET
+0.6 w 54 619 m 558 619 l S
+BT /F1 9 Tf 58 607 Td (vLLM, FP16) Tj ET
+BT /F1 9 Tf 222 607 Td (fp16) Tj ET
+BT /F1 9 Tf 318 607 Td (32) Tj ET
+BT /F1 9 Tf 376 607 Td (2,150) Tj ET
+BT /F1 9 Tf 470 607 Td (2,480) Tj ET
+BT /F1 9 Tf 58 591 Td (vLLM, AWQ) Tj ET
+BT /F1 9 Tf 222 591 Td (awq-int4) Tj ET
+BT /F1 9 Tf 318 591 Td (64) Tj ET
+BT /F1 9 Tf 376 591 Td (3,920) Tj ET
+BT /F1 9 Tf 470 591 Td (1,910) Tj ET
+BT /F1 9 Tf 58 575 Td (vLLM, AWQ, prefix cache) Tj ET
+BT /F1 9 Tf 222 575 Td (awq-int4) Tj ET
+BT /F1 9 Tf 318 575 Td (64) Tj ET
+BT /F1 9 Tf 376 575 Td (4,610) Tj ET
+BT /F1 9 Tf 470 575 Td (1,240) Tj ET
+BT /F1 9 Tf 58 559 Td (llama-server, Q4_K_M) Tj ET
+BT /F1 9 Tf 222 559 Td (gguf-q4_k_m) Tj ET
+BT /F1 9 Tf 318 559 Td (16) Tj ET
+BT /F1 9 Tf 376 559 Td (1,380) Tj ET
+BT /F1 9 Tf 470 559 Td (3,050) Tj ET
+BT /F1 9 Tf 58 543 Td (llama-server, Q8_0) Tj ET
+BT /F1 9 Tf 222 543 Td (gguf-q8_0) Tj ET
+BT /F1 9 Tf 318 543 Td (16) Tj ET
+BT /F1 9 Tf 376 543 Td (1,020) Tj ET
+BT /F1 9 Tf 470 543 Td (3,720) Tj ET
+BT /F1 9 Tf 58 527 Td (Single stream \(no batching\)) Tj ET
+BT /F1 9 Tf 222 527 Td (gguf-q4_k_m) Tj ET
+BT /F1 9 Tf 318 527 Td (1) Tj ET
+BT /F1 9 Tf 376 527 Td (145) Tj ET
+BT /F1 9 Tf 470 527 Td (14,900) Tj ET
+0.8 w 54 523 m 558 523 l S
+BT /F1 8 Tf 54 507 Td (Table 2: throughput and tail latency per configuration \(one card, 64 clients\).) Tj ET
+BT /F2 11 Tf 54 471 Td (6. Next quarter) Tj ET
+BT /F1 9.5 Tf 54 453 Td (Move the B-pool to continuous batching, evaluate an FP8 KV cache on the A-pool, and repeat Table 2) Tj ET
+BT /F1 9.5 Tf 54 440 Td (with 128 clients once the new gateway is in place.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Title (Inference Fleet Report, Q2 2026) /Producer (make_sample_documents.py) >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000326 00000 n 
+0000003109 00000 n 
+0000003245 00000 n 
+0000005880 00000 n 
+0000006016 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R /Info 9 0 R >>
+startxref
+6115
+%%EOF

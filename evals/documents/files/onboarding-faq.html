@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onboarding FAQ - Larkspur Labs</title>
+<style>body { font-family: sans-serif; } .cookie-banner { position: fixed; }</style>
+</head>
+<body>
+<nav class="site-nav">
+  <ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="price-list.html">Pricing</a></li>
+    <li><a href="release-notes.html">Release notes</a></li>
+    <li><a href="onboarding-faq.html">Onboarding</a></li>
+    <li><a href="status.html">Status</a></li>
+  </ul>
+</nav>
+<div class="cookie-banner" role="dialog">
+  <p>We use cookies to remember your preferences. <button>Accept</button> <button>Reject</button></p>
+</div>
+<main>
+<h1>Onboarding FAQ for the platform</h1>
+<p>Answers to what new engineers ask in their first week.</p>
+<dl>
+  <dt>How do I get GPU quota?</dt>
+  <dd>File a request in the capacity tracker. Requests for fewer than 4 cards are approved
+      automatically within one business day; larger ones go to the weekly capacity review
+      on Tuesdays.</dd>
+  <dt>Which model should I prototype with?</dt>
+  <dd>Start with lark-chat-8b on the Standard tier. Move to lark-chat-70b only when an eval
+      shows the smaller model is the bottleneck, and record that eval in the design doc.</dd>
+  <dt>How do I run a model on my own workstation?</dt>
+  <dd>
+    <ol>
+      <li>Install the serving CLI: <code>pip install lark-serve==3.4.0</code>.</li>
+      <li>Pull the weights you need:
+        <ul>
+          <li><code>lark-serve pull lark-chat-8b --format q4_k_m</code> for an 8 GB card;</li>
+          <li><code>lark-serve pull lark-chat-8b --format awq</code> for 16 GB or more.</li>
+        </ul>
+      </li>
+      <li>Start it with <code>lark-serve run lark-chat-8b --max-batch 8</code>.</li>
+    </ol>
+  </dd>
+  <dt>Who do I page for a serving outage?</dt>
+  <dd>The platform on-call, through the paging alias in the table below. Do not page for
+      slow responses below the latency objective; open a ticket instead.</dd>
+</dl>
+<h2>Contacts</h2>
+<table>
+  <tr><th>Team</th><th>Alias</th><th>Hours</th></tr>
+  <tr><td>Platform on-call</td><td>oncall@example.com</td><td>24/7</td></tr>
+  <tr><td>Capacity planning</td><td>capacity@example.com</td><td>Mon-Fri 09:00-17:00</td></tr>
+  <tr><td>Evaluation team</td><td>evals@example.com</td><td>Mon-Fri 10:00-16:00</td></tr>
+</table>
+</main>
+<footer>
+  <p>Larkspur Labs platform documentation. Questions: platform-docs@example.com</p>
+  <p><a href="privacy.html">Privacy</a> | <a href="terms.html">Terms</a> | <a href="status.html">Status</a></p>
+</footer>
+</body>
+</html>

@@ -129,6 +129,10 @@ class Settings(BaseSettings):
     # than "ollama" leaves the embedder out of the Ollama model and VRAM checks.
     embed_provider: str = "ollama"
     guard_model: str = "slop-llama-guard3"
+    # An OpenAI-compatible server (vLLM, llama.cpp's llama-server) for `openai:` models, for
+    # example http://127.0.0.1:8000/v1. Set, `openai:<name>` goes there over Chat Completions
+    # and needs no OPENAI_API_KEY; unset, it means OpenAI's cloud API.
+    openai_base_url: str = ""
     guard_classifier: bool = False
     # Which entry of GUARD_PROVIDERS (guardrails/policy.py) serves the classifier when
     # guard_classifier is on: "ollama" asks guard_model through /api/chat and reads a Llama

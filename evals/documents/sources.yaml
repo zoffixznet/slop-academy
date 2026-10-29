@@ -1,0 +1,14 @@
+# The corpus manifest for lab 49: the sample documents in files/, as one local source. Use it
+# with its own data dir so the main index is left alone:
+#
+#   SLOP_CORPUS_MANIFEST=evals/documents/sources.yaml SLOP_DATA_DIR=data/lab49 slop ingest
+#
+# Without an extractor for a suffix (EXTRACTORS in src/slop_academy/corpus/load.py), HTML
+# pages are read as raw text and PDFs are skipped.
+sources:
+  - name: documents
+    kind: local
+    path: files
+    license: MIT
+    format: auto
+    include: ["**/*.pdf", "**/*.html"]

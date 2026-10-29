@@ -1,0 +1,97 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 2573 >>
+stream
+BT /F1 8 Tf 54 760 Td (Larkspur Labs - Hosted model price list) Tj ET
+BT /F1 8 Tf 470 760 Td (Internal - do not forward) Tj ET
+0.4 w 54 752 m 558 752 l S
+BT /F1 8 Tf 286 36 Td (Page 1 of 1) Tj ET
+BT /F2 18 Tf 54 712 Td (Hosted model price list) Tj ET
+BT /F1 10 Tf 54 692 Td (Effective 1 July 2026.) Tj ET
+0.8 w 54 662 m 558 662 l S
+BT /F2 9 Tf 58 650 Td (Model) Tj ET
+BT /F2 9 Tf 180 650 Td (Tier) Tj ET
+BT /F2 9 Tf 270 650 Td (Input) Tj ET
+BT /F2 9 Tf 360 650 Td (Output) Tj ET
+BT /F2 9 Tf 450 650 Td (Context) Tj ET
+0.6 w 54 636 m 558 636 l S
+BT /F1 9 Tf 58 624 Td (lark-chat-8b) Tj ET
+BT /F1 9 Tf 180 624 Td (Standard) Tj ET
+BT /F1 9 Tf 270 624 Td ($0.10) Tj ET
+BT /F1 9 Tf 360 624 Td ($0.30) Tj ET
+BT /F1 9 Tf 450 624 Td (16K) Tj ET
+BT /F1 9 Tf 58 608 Td () Tj ET
+BT /F1 9 Tf 180 608 Td (Priority) Tj ET
+BT /F1 9 Tf 270 608 Td ($0.18) Tj ET
+BT /F1 9 Tf 360 608 Td ($0.55) Tj ET
+BT /F1 9 Tf 450 608 Td (16K) Tj ET
+BT /F1 9 Tf 58 592 Td (lark-chat-70b) Tj ET
+BT /F1 9 Tf 180 592 Td (Standard) Tj ET
+BT /F1 9 Tf 270 592 Td ($0.60) Tj ET
+BT /F1 9 Tf 360 592 Td ($1.80) Tj ET
+BT /F1 9 Tf 450 592 Td (32K) Tj ET
+BT /F1 9 Tf 58 576 Td () Tj ET
+BT /F1 9 Tf 180 576 Td (Priority) Tj ET
+BT /F1 9 Tf 270 576 Td ($1.05) Tj ET
+BT /F1 9 Tf 360 576 Td ($3.10) Tj ET
+BT /F1 9 Tf 450 576 Td (32K) Tj ET
+BT /F1 9 Tf 58 560 Td (lark-guard-1b) Tj ET
+BT /F1 9 Tf 180 560 Td (Standard) Tj ET
+BT /F1 9 Tf 270 560 Td ($0.02) Tj ET
+BT /F1 9 Tf 360 560 Td ($0.04) Tj ET
+BT /F1 9 Tf 450 560 Td (4K) Tj ET
+BT /F1 9 Tf 58 544 Td () Tj ET
+BT /F1 9 Tf 180 544 Td (Priority) Tj ET
+BT /F1 9 Tf 270 544 Td (Not offered) Tj ET
+BT /F1 9 Tf 360 544 Td () Tj ET
+BT /F1 9 Tf 450 544 Td () Tj ET
+BT /F1 9 Tf 58 528 Td (lark-embed-v2) Tj ET
+BT /F1 9 Tf 180 528 Td (Standard) Tj ET
+BT /F1 9 Tf 270 528 Td ($0.01) Tj ET
+BT /F1 9 Tf 360 528 Td (n/a) Tj ET
+BT /F1 9 Tf 450 528 Td (8K) Tj ET
+0.8 w 54 524 m 558 524 l S
+BT /F1 8 Tf 54 508 Td (Price per million tokens, by model and tier.) Tj ET
+BT /F2 11 Tf 54 476 Td (Billing notes) Tj ET
+BT /F1 9.5 Tf 54 458 Td (- Prices are in US dollars per million tokens.) Tj ET
+BT /F1 9.5 Tf 54 445 Td (- Jobs submitted through the batch API are billed at 50 percent of the Standard tier and finish) Tj ET
+BT /F1 9.5 Tf 64 432 Td (within 24 hours.) Tj ET
+BT /F1 9.5 Tf 54 419 Td (- Priority requests are served first under load and carry a 99.9 percent monthly availability) Tj ET
+BT /F1 9.5 Tf 64 406 Td (commitment; Standard requests carry 99.5 percent.) Tj ET
+BT /F1 8 Tf 54 60 Td (Exported from price-list.html on 30 June 2026. The web page is the current version.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Title (Hosted model price list) /Producer (make_sample_documents.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000002945 00000 n 
+0000003081 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+3172
+%%EOF

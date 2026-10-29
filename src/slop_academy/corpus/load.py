@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +19,17 @@ log = get_logger("corpus")
 
 NON_PYTHON_TABS = {"typescript", "javascript", "js", "ts", "go", "golang", "java", "kotlin", "node"}
 
+# Extractors turn a file that is not plain text (a PDF, an HTML page, a scanned image) into
+# markdown the chunker can split: headings become `#` lines, tables become markdown tables.
+# Keyed by lower-case file suffix (".pdf", ".html"). An extractor returns the document's
+# markdown, or an empty string to skip the file. None ship: every file without one is read as
+# text, except the binary types below, which are skipped with a `corpus.skip` log event.
+Extractor = Callable[[Path], str]
+EXTRACTORS: dict[str, Extractor] = {}
+BINARY_SUFFIXES = frozenset(
+    {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".docx", ".xlsx", ".zip"}
+)
+
 
 @dataclass
 class Document:
@@ -27,6 +38,9 @@ class Document:
     title: str
     url: str | None
     text: str
+    # Set when an extractor turned a non-markdown file into markdown, so the chunker splits it
+    # by heading like a .md page instead of by size.
+    extracted: bool = False
 
     @property
     def hash(self) -> str:
@@ -237,6 +251,24 @@ def load_source(manifest: Manifest, source: Source, corpus_dir: Path) -> list[Do
 
 
 def _read_document(source: Source, path: Path, rel: str) -> Document | None:
+    suffix = path.suffix.lower()
+    extractor = EXTRACTORS.get(suffix)
+    if extractor is not None:
+        meta, body = normalise(extractor(path), "markdown")
+        if len(body.strip()) < 40:
+            return None
+        title = _title(meta, body, path)
+        return Document(
+            source=source.name,
+            path=rel,
+            title=title,
+            url=source.url_for(rel),
+            text=body,
+            extracted=True,
+        )
+    if suffix in BINARY_SUFFIXES:
+        log_event(log, "corpus.skip", source=source.name, path=rel, reason="no extractor")
+        return None
     raw = path.read_text(encoding="utf-8", errors="replace")
     fmt = file_format(source, rel)
     if fmt == "text":

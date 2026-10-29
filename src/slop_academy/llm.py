@@ -33,10 +33,52 @@ DEFAULT_KEEP_ALIVE = "5m"
 KEY_ENV = {"google": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
 
-def _require_key(spec: ModelSpec) -> None:
+def _require_key(spec: ModelSpec, settings: Settings | None = None) -> None:
+    if spec.provider == "openai" and settings is not None and settings.openai_base_url:
+        return  # a local OpenAI-compatible server (vLLM, llama.cpp) usually wants no key
     env = KEY_ENV.get(spec.provider)
     if env and not os.environ.get(env):
         raise ProviderUnavailable(f"{spec} needs {env} to be set")
+
+
+def _local_openai_key() -> str:
+    """The key sent to an OpenAI-compatible server at Settings.openai_base_url: OPENAI_API_KEY
+    when it is set (a server started with an API key wants it), a placeholder otherwise."""
+    return os.environ.get("OPENAI_API_KEY") or "unused"
+
+
+# --- model HTTP transport ------------------------------------------------------------
+
+# Where the LangChain and PydanticAI model clients send their HTTP requests. None (the
+# default) leaves each framework's own client talking to the network. Installed with
+# `model_transport()`, a transport sees every request those Ollama and OpenAI-compatible
+# paths make and can answer it itself: an `httpx.MockTransport` in a test, or a recorder that
+# writes requests and responses to a file and replays them later. The object must handle
+# both sync and async requests (`handle_request` and `handle_async_request`), since ChatOllama
+# uses a sync client for `invoke` and an async one for `ainvoke`. ADK models go through
+# LiteLLM's own clients and do not use it; neither do cloud providers or the embedder.
+_transport: Any = None
+
+
+@contextlib.contextmanager
+def model_transport(transport: Any) -> Iterator[None]:
+    """Send the model HTTP of every LangChain and PydanticAI model built inside the block
+    through `transport`. Models built before the block keep the clients they were built with."""
+    global _transport
+    previous, _transport = _transport, transport
+    try:
+        yield
+    finally:
+        _transport = previous
+
+
+def _async_http_client(settings: Settings):
+    """An httpx.AsyncClient on the installed transport, or None for the provider's default."""
+    if _transport is None:
+        return None
+    import httpx
+
+    return httpx.AsyncClient(transport=_transport, timeout=settings.llm_timeout_s)
 
 
 # --- LangChain ---------------------------------------------------------------------
@@ -47,6 +89,7 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
     if spec.provider == "ollama":
         from langchain_ollama import ChatOllama
 
+        through = {"transport": _transport} if _transport is not None else {}
         return ChatOllama(
             model=settings.ollama_tag(spec.name),
             keep_alive=settings.ollama_keep_alive,
@@ -56,8 +99,10 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
             num_predict=2048,
             reasoning=False,
             client_kwargs={"timeout": settings.llm_timeout_s},
+            sync_client_kwargs=dict(through),
+            async_client_kwargs=dict(through),
         )
-    _require_key(spec)
+    _require_key(spec, settings)
     package = {
         "google": "langchain-google-genai",
         "anthropic": "langchain-anthropic",
@@ -67,8 +112,15 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
         from langchain.chat_models import init_chat_model
 
         provider = {"google": "google_genai"}.get(spec.provider, spec.provider)
+        local: dict[str, Any] = {}
+        if spec.provider == "openai" and settings.openai_base_url:
+            local = {"base_url": settings.openai_base_url, "api_key": _local_openai_key()}
         return init_chat_model(
-            spec.name, model_provider=provider, temperature=temp, timeout=settings.llm_timeout_s
+            spec.name,
+            model_provider=provider,
+            temperature=temp,
+            timeout=settings.llm_timeout_s,
+            **local,
         )
     except ImportError as exc:
         raise ProviderUnavailable(f"{spec} needs the {package} package (uv add {package})") from exc
@@ -100,7 +152,10 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         from pydantic_ai.models.openai import OpenAIChatModelSettings
         from pydantic_ai.providers.ollama import OllamaProvider
 
-        provider = OllamaProvider(base_url=settings.ollama_base_url.rstrip("/") + "/v1")
+        provider = OllamaProvider(
+            base_url=settings.ollama_base_url.rstrip("/") + "/v1",
+            http_client=_async_http_client(settings),
+        )
         # The OpenAI SDK retries timeouts, connection errors and 5xx twice by default, which
         # would make one hung call take three times llm_timeout_s. No other Ollama path retries
         # at the transport level, so this one does not either.
@@ -137,6 +192,8 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         # (Cloud accepts the schema without enforcing it).
         profile = provider.model_profile(base) if base != tag else None
         return OllamaModel(tag, provider=provider, profile=profile, settings=model_settings)
+    if spec.provider == "openai" and settings.openai_base_url:
+        return _openai_compatible_model(spec, settings)
     _require_key(spec)
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.settings import ModelSettings
@@ -155,6 +212,28 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
     # The same temperature and timeout every other path sends, as the model's default settings
     # (the constructor's `settings`), so the engine and the judge both pick them up.
     return model_class(
+        spec.name,
+        provider=provider,
+        settings=ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
+    )
+
+
+def _openai_compatible_model(spec: ModelSpec, settings: Settings):
+    """A model on a local OpenAI-compatible server (vLLM, llama.cpp's llama-server, or Ollama's
+    own /v1) at Settings.openai_base_url. Chat Completions rather than the Responses API the
+    cloud path uses, since that is the endpoint every such server implements, and no retries
+    at the transport level, as on the Ollama path."""
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+    from pydantic_ai.settings import ModelSettings
+
+    provider = OpenAIProvider(
+        base_url=settings.openai_base_url,
+        api_key=_local_openai_key(),
+        http_client=_async_http_client(settings),
+    )
+    provider.client.max_retries = 0
+    return OpenAIChatModel(
         spec.name,
         provider=provider,
         settings=ModelSettings(temperature=settings.temperature, timeout=settings.llm_timeout_s),
@@ -201,11 +280,15 @@ def adk_model(spec: ModelSpec, settings: Settings):
             keep_alive=settings.ollama_keep_alive,
             **extra,
         )
-    _require_key(spec)
+    _require_key(spec, settings)
+    local: dict[str, Any] = {}
+    if spec.provider == "openai" and settings.openai_base_url:
+        local = {"api_base": settings.openai_base_url, "api_key": _local_openai_key()}
     return LiteLlm(
         model=f"{spec.provider}/{spec.name}",
         timeout=settings.llm_timeout_s,
         temperature=settings.temperature,
+        **local,
     )
 
 
@@ -253,6 +336,11 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
             "APIConnectionError",
             "ConnectionRefusedError",
         ) or ("connection refused" in msg or "all connection attempts failed" in msg):
+            if settings.chat.provider == "openai" and settings.openai_base_url:
+                return ProviderUnavailable(
+                    f"cannot reach the OpenAI-compatible server at {settings.openai_base_url}",
+                    hint="start the server, or unset SLOP_OPENAI_BASE_URL",
+                )
             return OllamaUnavailable(
                 f"cannot reach Ollama at {settings.ollama_base_url}",
                 hint="start it with `ollama serve` or set SLOP_OLLAMA_BASE_URL",

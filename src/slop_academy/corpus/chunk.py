@@ -44,12 +44,12 @@ def chunk_id(source: str, path: str, heading: str, text: str) -> str:
 
 
 def chunk_document(doc: Document, chunk_size: int = 1200, chunk_overlap: int = 150) -> list[Chunk]:
-    """Chunk by the document's kind: Python source by definition, markdown by heading, the
-    rest by size."""
+    """Chunk by the document's kind: Python source by definition, markdown (and anything an
+    extractor turned into markdown) by heading, the rest by size."""
     lower = doc.path.lower()
     if lower.endswith(".py"):
         chunks = chunk_python(doc, chunk_size)
-    elif lower.endswith(MARKDOWN_SUFFIXES):
+    elif doc.extracted or lower.endswith(MARKDOWN_SUFFIXES):
         chunks = chunk_markdown(doc, chunk_size, chunk_overlap)
     else:
         chunks = chunk_text(doc, chunk_size)

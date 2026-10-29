@@ -1,0 +1,66 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1922 >>
+stream
+BT /F1 8 Tf 54 760 Td (Larkspur Labs - Quantization notes) Tj ET
+BT /F1 8 Tf 470 760 Td (Internal - do not forward) Tj ET
+0.4 w 54 752 m 558 752 l S
+BT /F1 8 Tf 286 36 Td (Page 1 of 1) Tj ET
+BT /F2 18 Tf 54 712 Td (Quantization notes for serving) Tj ET
+BT /F2 14 Tf 54 680 Td (Weight formats) Tj ET
+BT /F2 11 Tf 54 660 Td (AWQ) Tj ET
+BT /F1 9.5 Tf 54 646 Td (Activation-aware 4-bit weights for GPU serving engines. Expect about 3.5 times less weight memory) Tj ET
+BT /F1 9.5 Tf 54 633.5 Td (than FP16 and a perplexity increase under 2 percent on our eval sets. Our default for vLLM on cards) Tj ET
+BT /F1 9.5 Tf 54 621 Td (with 16 GB or more.) Tj ET
+BT /F2 11 Tf 54 600.5 Td (GGUF Q4_K_M) Tj ET
+BT /F1 9.5 Tf 54 586.5 Td (Mixed 4- and 6-bit blocks for llama.cpp and Ollama. The format we recommend for llama-server) Tj ET
+BT /F1 9.5 Tf 54 574 Td (deployments on 8 GB cards: an 8B model fits with an 8K context.) Tj ET
+BT /F2 11 Tf 54 553.5 Td (GGUF Q8_0) Tj ET
+BT /F1 9.5 Tf 54 539.5 Td (8-bit blocks, close to FP16 quality at roughly half its memory. Use it when an eval shows Q4_K_M) Tj ET
+BT /F1 9.5 Tf 54 527 Td (losing answers, and only if the KV cache still fits.) Tj ET
+BT /F2 14 Tf 54 500.5 Td (KV-cache formats) Tj ET
+BT /F2 11 Tf 54 480.5 Td (FP16) Tj ET
+BT /F1 9.5 Tf 54 466.5 Td (The default in most engines. The cache grows linearly with context length and with the number of) Tj ET
+BT /F1 9.5 Tf 54 454 Td (concurrent sequences.) Tj ET
+BT /F2 11 Tf 54 433.5 Td (FP8) Tj ET
+BT /F1 9.5 Tf 54 419.5 Td (Halves the cache's memory against FP16, so twice the concurrent sequences fit in the same space. We) Tj ET
+BT /F1 9.5 Tf 54 407 Td (saw no quality change on our eval sets.) Tj ET
+BT /F2 11 Tf 54 386.5 Td (Q4 cache) Tj ET
+BT /F1 9.5 Tf 54 372.5 Td (Quarter of the FP16 size, but answers on long contexts got measurably worse in our tests. Not) Tj ET
+BT /F1 9.5 Tf 54 360 Td (recommended for production.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Title (Quantization notes for serving) /Producer (make_sample_documents.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000002294 00000 n 
+0000002430 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2528
+%%EOF
