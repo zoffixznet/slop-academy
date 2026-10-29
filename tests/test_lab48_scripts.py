@@ -385,6 +385,37 @@ def test_the_budgeted_eval_keeps_one_chat_model_resident(runtime, tmp_path):
     assert samples[1]["total_mb"] == 2900 and samples[2]["total_mb"] == 300
 
 
+def test_an_unload_waits_until_ollama_has_let_the_model_go():
+    evaluate = _script("lab48_eval")
+
+    class SlowClient:
+        """Lists the model for three more polls after the unload request, as Ollama does."""
+
+        def __init__(self, polls: int) -> None:
+            self.polls, self.asked = polls, 0
+
+        def loaded(self):
+            if self.asked and self.polls:
+                self.polls -= 1
+                return [{"name": "lab48-dpo:latest", "size_vram": 2 * 2**30}]
+            return [] if self.asked else [{"name": "lab48-dpo:latest", "size_vram": 2 * 2**30}]
+
+        def unload(self, tag):
+            self.asked += 1
+
+    slept: list[float] = []
+    hook = evaluate.SwapHook(SlowClient(3), "lab48-dpo", "judge", 5000, sleep=slept.append)
+    hook._unload("lab48-dpo")
+    assert hook.waits == [0.75] and slept == [0.25] * 3 and hook.stuck == []
+
+    stuck = evaluate.SwapHook(
+        SlowClient(10**6), "lab48-dpo", "judge", 5000, wait_s=5.0, sleep=lambda s: None
+    )
+    client = stuck.client
+    stuck._unload("lab48-dpo")
+    assert stuck.stuck == ["lab48-dpo"] and client.asked == 3  # asked again every two seconds
+
+
 def test_the_trainer_holds_out_whole_questions():
     dpo = _script("lab48_dpo")
     rows = [{"question_id": q, "n": i} for q in "abcdefghij" for i in range(2)]

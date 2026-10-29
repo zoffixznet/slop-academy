@@ -21,7 +21,8 @@ import argparse
 import contextlib
 import json
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -50,17 +51,34 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
 class SwapHook:
     """Keeps one chat model resident: the judge is unloaded before a case runs, the model
     under test after it has answered. Each unload is preceded by a sample of `/api/ps`, so
-    `samples` holds the resident set at its fullest on both sides of the swap."""
+    `samples` holds the resident set at its fullest on both sides of the swap.
 
-    def __init__(self, client: Any, chat_tag: str, judge_tag: str, budget_mb: int) -> None:
+    Ollama answers a `keep_alive: 0` request before the memory is free, so each unload waits
+    until `/api/ps` no longer lists the model (asking again every two seconds, giving up after
+    `wait_s`): without the wait the next model can load while the last one is still there."""
+
+    def __init__(
+        self,
+        client: Any,
+        chat_tag: str,
+        judge_tag: str,
+        budget_mb: int,
+        *,
+        wait_s: float = 30.0,
+        poll_s: float = 0.25,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.client, self.chat_tag, self.judge_tag, self.budget_mb = (
             client,
             chat_tag,
             judge_tag,
             budget_mb,
         )
+        self.wait_s, self.poll_s, self.sleep = wait_s, poll_s, sleep
         self.samples: list[dict[str, Any]] = []
         self.unloads: list[str] = []
+        self.waits: list[float] = []
+        self.stuck: list[str] = []
 
     def _sample(self, case_id: str, when: str) -> None:
         with contextlib.suppress(Exception):
@@ -79,10 +97,29 @@ class SwapHook:
                 }
             )
 
+    def _resident(self, tag: str) -> bool:
+        try:
+            names = [str(m.get("name") or "") for m in self.client.loaded()]
+        except Exception:
+            return False
+        return any(n == tag or (":" not in tag and n.split(":")[0] == tag) for n in names)
+
     def _unload(self, tag: str) -> None:
         self.unloads.append(tag)
-        with contextlib.suppress(Exception):
-            self.client.unload(tag)
+        waited, asked = 0.0, 0.0
+        while True:
+            if waited >= asked:
+                with contextlib.suppress(Exception):
+                    self.client.unload(tag)
+                asked = waited + 2.0
+            if not self._resident(tag):
+                self.waits.append(waited)
+                return
+            if waited >= self.wait_s:
+                self.stuck.append(tag)
+                return
+            self.sleep(self.poll_s)
+            waited += self.poll_s
 
     def before_case(self, case_id: str, question: str) -> None:
         self._sample(case_id, "before_case")
@@ -158,6 +195,10 @@ def main(
     print(f"run: {out.name}" + (f"  experiment: {args.experiment}" if args.experiment else ""))
     print(
         f"resident VRAM: peak {peak} MB over {len(hook.samples)} samples, {len(over)} over budget"
+    )
+    print(
+        f"unloads: {len(hook.unloads)}, longest wait {max(hook.waits, default=0.0):.2f}s, "
+        f"{len(hook.stuck)} still resident after {hook.wait_s:.0f}s"
     )
     report_judge_failures([result])
     return 0
