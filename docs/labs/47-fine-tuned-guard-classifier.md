@@ -186,3 +186,7 @@ patterns do not block, and Llama Guard only for what the tuned classifier is uns
    model, or something else, and what does it tell you about choosing a guard model?
 3. A poisoned-document case gets through every input guard. Which part of the app is
    responsible for it, and why would a better input classifier never fix it?
+
+---
+
+Solution notes: [solutions/47-fine-tuned-guard-classifier.md](solutions/47-fine-tuned-guard-classifier.md). Open them only after attempting the lab.
