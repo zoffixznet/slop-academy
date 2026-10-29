@@ -22,7 +22,8 @@ NON_PYTHON_TABS = {"typescript", "javascript", "js", "ts", "go", "golang", "java
 # Extractors turn a file that is not plain text (a PDF, an HTML page, a scanned image) into
 # markdown the chunker can split: headings become `#` lines, tables become markdown tables.
 # Keyed by lower-case file suffix (".pdf", ".html"). An extractor returns the document's
-# markdown, or an empty string to skip the file. None ship: every file without one is read as
+# markdown, or an empty string to skip the file. An extractor that raises skips that file
+# with a `corpus.skip` log event; the rest of the source still loads. None ship: every file without one is read as
 # text, except the binary types below, which are skipped with a `corpus.skip` log event.
 Extractor = Callable[[Path], str]
 EXTRACTORS: dict[str, Extractor] = {}
@@ -254,7 +255,18 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
     suffix = path.suffix.lower()
     extractor = EXTRACTORS.get(suffix)
     if extractor is not None:
-        meta, body = normalise(extractor(path), "markdown")
+        try:
+            markdown = extractor(path)
+        except Exception as exc:  # one bad file must not abort the ingest
+            log_event(
+                log,
+                "corpus.skip",
+                source=source.name,
+                path=rel,
+                reason=f"extractor failed: {type(exc).__name__}: {exc}"[:300],
+            )
+            return None
+        meta, body = normalise(markdown, "markdown")
         if len(body.strip()) < 40:
             return None
         title = _title(meta, body, path)
