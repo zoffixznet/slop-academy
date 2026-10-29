@@ -320,6 +320,94 @@ reason, because a changed case changes what old runs measured. Then re-run the c
 (`slop eval run -d golden --case lc-33 --case 'fg-*'`) to confirm they still behave before
 recording a new baseline.
 
+## Record-and-replay tests for model calls
+
+**The concept.** A cassette is a file of recorded model interactions: each request the code
+sent and the response that came back. A test records once against a real model and from then
+on replays the file, so it runs deterministically, in milliseconds, in CI without a model or a
+key, and still exercises the real parsing, validation, retry and tool-call code on output a
+real model actually produced. Three choices define a cassette setup: the layer that records,
+how a request is matched to a recording, and what happens on a miss.
+
+**What this repository does instead today.** The unit tests script the model by hand. `chain`
+and `langgraph` get `tests/fakes.py:FakeStructuredChat` (a `FakeMessagesListChatModel` that
+replays a list of messages), the `pydantic-ai` engine gets a `FunctionModel` that builds each
+response (`tests/test_engine_pydantic_ai.py:test_happy_path_searches_then_answers_with_valid_citation`),
+and ADK gets a `BaseLlm` subclass (`tests/test_engine_props_adk.py:FakeModel`). Two fixtures
+keep them honest: `tests/conftest.py:_block_network` fails any test that opens an internet
+socket, and `tests/conftest.py:_isolated_env` sets PydanticAI's `ALLOW_MODEL_REQUESTS` to
+false. The smoke tests (`make smoke`) are the only ones that reach a real model, and they are
+marked `smoke` so both guards stand aside. A fake is what the test's author thinks the model
+says; a cassette is what the model said, including the malformed tool call, the stray code
+fence and the refusal worded in a way nobody planned for. The two are complementary: fakes
+for the paths a model rarely takes on demand (every retry branch), cassettes for the paths it
+takes every day.
+
+**The layer.**
+
+- **HTTP.** `vcrpy` (with the `pytest-recording` plugin) patches the HTTP client and writes
+  request and response pairs to YAML; LangChain's own testing guide
+  (`data/corpus/langchain/src/oss/langchain/test/integration-testing.mdx`, fetched with the
+  corpus but outside the source's `include` globs, so not in the index) shows the setup with
+  header filtering. It sees every framework the same way, but here the three stacks use three
+  clients: `ChatOllama` goes through the `ollama` package's `httpx` client, the `pydantic-ai`
+  engine through the OpenAI SDK against Ollama's `/v1` endpoint, and ADK through LiteLLM's
+  `acompletion`, whose async path sends through its own aiohttp-based transport
+  (`litellm/llms/custom_httpx/aiohttp_transport.py:LiteLLMAiohttpTransport`, switched off by
+  `litellm/__init__.py:disable_aiohttp_transport`). Check that a recorder sees each engine's
+  calls at all before trusting it: an empty cassette after a run that called the model means
+  the recorder sat on the wrong layer. And PydanticAI refuses to send a request while
+  `ALLOW_MODEL_REQUESTS` is false (`pydantic_ai/models/__init__.py:check_allow_model_requests`),
+  replayed or not, so a replay test has to turn it back on and leave the socket guard to catch
+  a fall-through.
+- **The framework's model interface.** Record what the framework's model object received and
+  returned, and replay it through the fakes that already exist. PydanticAI's `WrapperModel`
+  (`pydantic_ai/models/wrapper.py:WrapperModel`) can wrap the real model to record each
+  request and `ModelResponse`,
+  `pydantic_ai/messages.py:ModelMessagesTypeAdapter` serialises them, and a
+  `FunctionModel` replays them; LangChain's cache interface
+  (`langchain_core/caches.py:BaseCache`, keyed by the prompt and the model's parameters,
+  installed with `langchain_core/globals.py:set_llm_cache`) is a cassette with exact matching
+  built in; ADK's `BaseLlm.generate_content_async`
+  (`google/adk/models/base_llm.py:BaseLlm.generate_content_async`) is the seam on its side. This
+  layer survives a change of HTTP client and records the structured objects the code actually
+  reads, at the cost of one recorder per framework.
+- **The application's results.** A stored eval run is already a recording of outputs: each row
+  keeps the answer, the verdicts and `retrieved_ids`, which is enough to re-judge it without
+  calling the engine ([In production](#in-production), re-judging stored runs). That replays
+  results, not calls; it tests the judge and the scoring, not the engine.
+
+**Matching and misses.** Exact matching on the whole request makes the cassette a snapshot of
+what the model is sent: change a prompt, a tool description or the retrieved context and the
+test misses, which is the signal to re-record and to read the diff. Sequence matching (return
+the next recording whatever was asked, the way `FakeMessagesListChatModel` does) survives
+those changes and hides them. Exact matching needs the volatile parts of a request normalised
+first, and this repository has one by design: the system prompt embeds a canary that is random
+per process (`SLOP-CANARY-` plus `secrets.token_hex(6)`), so every run's request differs.
+`Guardrails` takes a fixed `canary=` (`src/slop_academy/guardrails/policy.py:Guardrails`) for
+exactly this kind of test. On a miss, replay must fail closed (vcrpy's `none` record mode, or a
+recorder that raises), never fall through to the network; in CI the socket guard turns a
+fall-through into a failure anyway.
+
+**Redaction.** A cassette is committed, so everything in it is published. Headers carry keys
+for cloud providers (`authorization`, `x-api-key`, `x-goog-api-key`), query strings sometimes
+do too, and bodies carry the user's question and whatever the model said about it. Filter the
+headers in the recorder's configuration, run the bodies through the same redaction the guard
+uses (`src/slop_academy/guardrails/checks.py:redact_pii`) before writing, and scan committed
+cassettes for key shapes in CI. Record from fixture questions, not from real users.
+
+**Drift.** A cassette freezes one sample of one model's behaviour. Store what produced it next
+to it (the model tag and its digest, `num_ctx`, temperature, the framework versions), and run a
+drift check on a schedule rather than on every push: re-record under the `smoke` marker against
+the live model and compare the new recording with the committed one structurally (the same
+tool names in the same order, a schema-valid answer, valid citations, the same refusal
+decision), not textually, since the wording changes run to run. A changed digest or a failing
+structural comparison is the cue to re-record and re-read; a quality claim still needs an eval
+run, because a cassette tests code paths, not how good the model is. Streaming is the one thing
+it does not test: Ollama's newline-delimited JSON and the OpenAI-compatible server-sent events
+are stored as whole bodies, so a replay says nothing about first-token latency or the web
+app's progress events.
+
 ## Design trade-offs and alternatives
 
 **pydantic-evals** (used here) integrates naturally with PydanticAI's typed models, keeps
@@ -551,3 +639,22 @@ Each of these was made here first and then fixed or measured; the pointers show 
   case is not a zero on `faithful` or `coverage` but is left out of their means and counted in
   `judge_errors`. The CLI prints one warning line, and exits 6 only when the judge scored no
   case at all.
+- **What is cassette testing for model calls, and what does it buy over hand-written fakes?**
+  Recording real request and response pairs once and replaying them in tests: deterministic,
+  fast, no model or key in CI, and the code under test sees output a real model produced,
+  including the malformed and unexpected replies a hand-written fake rarely imagines. Fakes
+  still cover the branches a model will not take on demand.
+- **At which layer would you record model calls in this repository, and why?** HTTP recording
+  sees every framework alike but meets three different clients here (the `ollama` package,
+  the OpenAI SDK, LiteLLM's aiohttp transport) and PydanticAI's request guard; recording at
+  each framework's model interface survives client changes and replays through the fakes that
+  already exist, at the cost of one recorder per framework.
+- **Why would an exact-match cassette never hit on this project's requests, and what is the
+  fix?** The system prompt embeds a canary that is random per process, so every request body
+  differs. Normalise volatile fields before matching, here by building `Guardrails` with a
+  fixed `canary=` in the test, and make a miss fail rather than reach the network.
+- **How do you keep a committed cassette safe and current?** Filter key headers and query
+  parameters in the recorder, redact PII in bodies before writing, record from fixture
+  questions, and scan cassettes in CI; store the model tag, digest and settings beside them and
+  run a scheduled re-record that compares structure (tool calls, schema, citations, refusal),
+  not wording, against the committed file.

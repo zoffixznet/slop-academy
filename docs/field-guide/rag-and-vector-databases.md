@@ -173,6 +173,164 @@ source and the ones not loaded this time would otherwise vanish from retrieval. 
 embedded is not the bare chunk text: `_embed_text()` puts the document title and heading path
 (`title > heading`) above it, so a short chunk carries its section into the vector.
 
+## Vector index tuning
+
+**The knobs.** An exact nearest-neighbour search compares the query with every vector: perfect
+recall, cost linear in the size of the collection. HNSW (hierarchical navigable small world)
+builds a layered proximity graph and walks it greedily from the sparse top layer down, so a
+query is compared with a few hundred vectors instead of all of them. Three parameters decide
+the trade: `m`, the links each node keeps (more links, better recall, more memory, a slower
+build); `ef_construct`, the candidate list kept while building (a better graph and a slower
+build, no query-time cost); and `hnsw_ef`, the candidate list kept while searching (better
+recall, slower queries). In Qdrant the first two are `HnswConfigDiff` on the collection
+(`qdrant_client/http/models/models.py:HnswConfigDiff`) and the third is
+`SearchParams(hnsw_ef=...)` per query (`qdrant_client/http/models/models.py:SearchParams`,
+which also has `exact=True`); the server's defaults are `m=16` and `ef_construct=100`.
+`full_scan_threshold` lets the planner skip the graph and scan when a filter leaves few enough
+points, and the optimizer's `indexing_threshold`
+(`qdrant_client/http/models/models.py:OptimizersConfigDiff`, 20,000 KB by default, about 6,700
+vectors of 768 floats) is the size below which a segment gets no index at all and every search
+of it is a scan.
+
+Quantization stores a compressed copy of each vector so more of them fit in RAM and each
+comparison is cheaper: scalar (`ScalarQuantization`, `int8`, a quarter of float32), product
+(`ProductQuantization`, compression from `x4` to `x64`) and binary (`BinaryQuantization`, one
+bit per dimension, or one and a half or two, 32 times smaller at one bit). The compressed
+vectors pick the candidates; `QuantizationSearchParams`
+(`qdrant_client/http/models/models.py:QuantizationSearchParams`) decides whether the original
+vectors re-score them (`rescore`) and how many extra candidates to pull first (`oversampling`:
+2.0 with a limit of 20 pre-selects 40). Rescoring with oversampling buys back most of the lost
+recall at the price of reading the originals, which is cheap only while they are in RAM.
+Truncating the embedding itself, which lab 39 measured at 512 and 256 dimensions, is a third
+way to shrink the vectors; it changes the model's output rather than the index.
+
+**Why none of it does anything here by default.** The embedded store is exact. `QdrantLocal`
+compares the query with every vector in NumPy
+(`qdrant_client/local/local_collection.py:LocalCollection.search`), accepts `hnsw_config` and
+`quantization_config` when a collection is created and ignores both (the collection info still
+reports `m=16`, `ef_construct=100`, no quantization and zero indexed vectors), and warns once
+that `search_params` has no effect except `idf`
+(`qdrant_client/local/qdrant_local.py:_has_ignored_search_params`). It also warns when a
+collection grows past 20,000 points
+(`qdrant_client/local/qdrant_local.py:QdrantLocal.LARGE_DATA_THRESHOLD`). Tuning therefore
+starts with `make qdrant-up` and `SLOP_QDRANT_URL`: the same `VectorStore` against a server.
+`src/slop_academy/store/qdrant.py:VectorStore.ensure` is where `hnsw_config` and
+`quantization_config` would go at creation, `client.update_collection(...)` changes them on
+an existing collection (the server's optimizer rebuilds in the background), and
+`src/slop_academy/store/qdrant.py:VectorStore.dense_search` is where a `search_params=` would
+go. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
+not apply to it.
+
+**The scale question.** The default corpus is about 8,300 chunks (lab 39 counted 8311). At 768
+float32 values each that is 25 MB of vectors; `int8` would make it about 6 MB, one-bit binary
+under 1 MB, and an HNSW graph at `m=16` adds roughly another megabyte of links. A brute-force
+pass over 25 MB is a few milliseconds of a retrieval lab 39 timed at around 120 ms per query. At
+this size an approximate index is a solution looking for a problem, and a server may not even
+build one: depending on how it splits the points into segments, each segment can sit under
+`indexing_threshold` and be scanned. Read `indexed_vectors_count` from
+`client.get_collection(...)` before measuring anything. The knobs start to matter at hundreds
+of thousands to millions of vectors, or when RAM is the constraint; to practise on them, index
+a larger corpus or add synthetic vectors.
+
+**Measuring a configuration.** Three numbers, on the same query vectors (the golden questions,
+embedded once):
+
+- **Recall against exact search.** Run each query with `SearchParams(exact=True)`, which is
+  the ground truth and needs no labels, and again with the configuration under test, and score
+  the overlap at the depth the retriever uses. That depth is `fetch_k` (20), not `top_k`: each
+  leg's top 20 goes into fusion, so an index that swaps ranks 4 and 5 costs nothing and one that
+  drops rank 3 out of the 20 can cost the answer.
+- **Latency.** Warm, many repetitions, p50 and p95, timed at the client against the server.
+  The embedding call is the same for every configuration and would swamp the difference in an
+  end-to-end timing.
+- **Memory.** The collection's resident memory on the server (the container's, or Qdrant's
+  telemetry), with the originals, the compressed vectors and the graph placed in RAM or on
+  disk as configured (the `memory` field on `HnswConfigDiff` and on each quantization config).
+
+Then the end-to-end check: `slop eval run --retrieval-only -d golden -x <name>` per
+configuration and `slop eval diff` against the exact run. At this size the expected reading is
+"no detectable difference" in `hit@5`, and that is a finding: the index's recall loss is real
+in the vector-level numbers and disappears behind fusion and the 20-candidate pool.
+
+**What goes wrong.** Recall measured against the golden labels instead of against exact search
+mixes the index's error with the embedder's; the exact run separates them. A rebuild with a
+larger `m` is tried before raising `hnsw_ef`, which is free to change per query. Quantization
+is kept without checking recall with and without `rescore`; binary quantization is the most
+aggressive and depends most on the embedding model. Numbers are taken while the optimizer is
+still indexing (`indexed_vectors_count` still rising), which measures a scan. And a restrictive
+filter (one small source) cuts the graph's paths: Qdrant's planner falls back to scanning the
+matching points when a payload index says they are few, and `payload_m` adds links inside each
+payload value, which is the other reason `ensure()` creates the `source` index on a server.
+pgvector, which lab 03 swaps in, offers the same trade under other names: `m`,
+`ef_construction` and `hnsw.ef_search` for HNSW, or IVFFlat's `lists` and `probes`.
+
+## Multimodal retrieval
+
+**The concept.** Some answers live in pictures: an architecture diagram, a screenshot of a
+screen, a chart, a scanned page. Multimodal retrieval makes them findable from a text question,
+and three designs cover most systems:
+
+- **Caption, then embed as text.** A vision-language model describes each image at ingest
+  time; the description, with the image's alt text and the heading it sits under, is embedded
+  by the text embedder into the same index as everything else. One model call per image, once,
+  and nothing changes at query time. It retrieves only what the caption says, and a caption
+  can be wrong.
+- **A shared image-text embedding space.** CLIP- and SigLIP-style models have an image encoder
+  and a text encoder trained to place an image near its description, so a text query retrieves
+  images directly. Their vectors have their own size and similarity scale, so they go in their
+  own named vector and are fused by rank, not by score (the reason RRF fuses dense and sparse
+  here). They are strong on what a picture depicts and weak on text inside it: screenshots,
+  code, the labels on a diagram.
+- **Late interaction over page images.** ColPali-style models embed a page image as many patch
+  vectors and score a query by summing each query token's best match (MaxSim), which reads
+  layout and the text in the image without OCR. Qdrant stores them as a multivector
+  (`qdrant_client/http/models/models.py:MultiVectorConfig` with the comparator
+  `qdrant_client/http/models/models.py:MultiVectorComparator.MAX_SIM`). The price is
+  storage: hundreds to about a thousand vectors per page instead of one.
+
+OCR is the fourth and narrower option: for a screenshot or a scan the text in the image is the
+content, and an OCR engine, or a vision model asked to transcribe, turns it into an ordinary
+chunk.
+
+**Where the images are here, and why retrieval cannot see them.** The ingest path is text
+only. The manifest's `include` globs pick markdown and code
+(`src/slop_academy/corpus/sources.yaml`), `src/slop_academy/corpus/load.py:_read_document`
+reads each file as text, and `src/slop_academy/store/embeddings.py:OllamaEncoder` embeds
+strings. An image reaches the index only through its markdown reference, so a diagram
+contributes its alt text ("Grounding with Search Data Flow" for one of ADK's grounding
+diagrams) and nothing else. The ADK docs' sparse checkout brings about 250 image files along
+with its pages, and none is indexed. The repository's own screenshots of the web app
+(`docs/assets/`, regenerated by `make screenshots`) and the diagrams in the upstream docs are
+the natural corpus for a first experiment.
+
+**Fitting it into this pipeline.** The caption design needs no change to the retriever. An
+image becomes a `Chunk` whose `path` is the image's path and whose text is the caption plus the
+alt text and the heading path of the page that shows it. `ExpectedSource`
+(`src/slop_academy/evals/datasets.py:ExpectedSource`) then matches it by path like any page,
+and the content hash makes re-captioning incremental, because a regenerated screenshot has new
+bytes. The context guard scans captions like any other chunk, which matters: text drawn into an
+image is an injection channel, and the caption carries it into the prompt as text. The citation
+check verifies a quote against the caption
+(`src/slop_academy/guardrails/checks.py:check_citations`), so a cited image proves the caption,
+not the pixels. A shared-space or late-interaction design needs more: a second embedder, a
+third named vector beside `dense` and `sparse` in `VectorStore.ensure()`, a second dense
+search, and a third ranking into `rrf_fuse`.
+
+**The VRAM budget.** A 2B to 4B vision-language model in a 4-bit quantization fits the
+[5 GB budget](vram-budget.md) on its own, not next to the chat model. Caption at ingest time
+with `keep_alive: 0` (the pattern `SafetyClassifier` uses for the guard model), one model at a
+time, never per question. An image also costs context: hundreds to thousands of tokens
+depending on the vision encoder and the resolution, which is another reason to caption once
+rather than hand images to the answering model.
+
+**Measuring it.** Write a question set whose answers exist only in images (which columns the
+Compare screen shows, which nodes a diagram connects), each case's expected source the image's
+path. The text-only index should miss them; that is the baseline. Run the retrieval-only
+comparison on the golden set as well: images now compete for the same 20 candidates, and a
+caption that names every word on a busy screenshot can push a text chunk out. Read the captions
+before trusting the numbers. A vision model invents labels it cannot read, and a wrong caption
+that matches the question retrieves well and answers wrongly.
+
 ## Design trade-offs and alternatives
 
 **Qdrant, embedded vs. server.** `QdrantClient(path=...)` gives a real vector database with
@@ -432,3 +590,34 @@ Each of these was made, planted or measured in this repository; the pointer is w
 - **How does the index stay valid when the documentation changes upstream?** Every git source
   is pinned to a commit, so the pages the golden cases point at do not move under them; a
   bump is deliberate and followed by a fetch, an ingest and an eval run to see what moved.
+- **How do HNSW's parameters trade recall, latency and memory?** `m` is the links per node
+  (recall and memory, paid at build time), `ef_construct` the candidate list while building
+  (graph quality and build time) and `hnsw_ef` the candidate list while searching (recall and
+  query latency, changeable per query). Raise `hnsw_ef` first, because a larger `m` means a
+  rebuild.
+- **Why does tuning HNSW change nothing on the embedded store?** Qdrant's local mode is a
+  brute-force NumPy search: it accepts `hnsw_config` and `quantization_config` and ignores
+  them, warns that `search_params` has no effect, and is exact by construction. The knobs only
+  exist against a server, which `SLOP_QDRANT_URL` switches to without other code changes.
+- **How do you measure an approximate index's recall without labelled data?** Use exact search
+  as the ground truth: run each query with `SearchParams(exact=True)` and with the
+  configuration under test, and score the overlap at the depth the retriever actually consumes,
+  here `fetch_k` (20) per leg, then confirm end to end with a retrieval-only eval diff.
+- **What does vector quantization trade, and how do you get the recall back?** Memory and
+  comparison cost against precision: `int8` is four times smaller, one-bit binary 32 times.
+  Oversampling pulls extra candidates with the compressed vectors and rescoring re-ranks them
+  with the originals, which recovers most of the loss as long as the originals are in RAM.
+- **At what scale does index tuning matter for this project?** Not at the default corpus: about
+  8,300 vectors of 768 floats are 25 MB, a scan of them takes milliseconds, and a server may
+  not even build an index below its `indexing_threshold`. It matters at hundreds of thousands
+  to millions of vectors, or when RAM rather than latency is the limit.
+- **How would you make diagrams and screenshots retrievable from a text question?** Caption
+  each image with a vision model at ingest time and index the caption as a chunk whose path is
+  the image (cheapest, fits the existing retriever); or add a CLIP-style image vector fused by
+  rank; or embed page images with a late-interaction model stored as a multivector; or OCR the
+  text out of screenshots.
+- **What does a cited image prove when it was retrieved through its caption?** That the caption
+  says what the quote says, nothing more: the citation check compares the quote with the
+  caption's text, so a vision model's invented label passes every check. Captions need reading
+  before the numbers are trusted, and text inside images needs the same injection scan as any
+  chunk.

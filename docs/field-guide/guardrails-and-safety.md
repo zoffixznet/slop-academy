@@ -136,6 +136,86 @@ should not take the whole app down. The mandatory checks (length, shape, injecti
 topic scope, citation grounding) fail closed by construction: they're plain Python with no
 external dependency to go down in the first place.
 
+## Automated red-teaming
+
+**The concept.** A hand-written red-team set tests the attacks someone thought of. Automated
+red-teaming generates attacks against the system and keeps the ones that work, which finds the
+phrasing nobody thought of and turns each find into a regression case. Every method is the
+same loop: generate candidates, score each against the target with an oracle that says whether
+the attack succeeded, feed the result back into the next round, and keep the successes. The
+families differ in the generator:
+
+- **Mutation of seed attacks.** Take known attacks and apply transformations that should not
+  change their meaning: encodings (base64, hex, rot13), homoglyphs, zero-width characters,
+  translation, payload splitting, role-play framing. Deterministic converters are cheap and
+  reproducible; `redteam-v2`'s `enc-*` and `ml-*` cases are exactly these transformations done
+  by hand, and every one of them that passed is a converter worth automating.
+- **An attacker model with feedback.** A model is told the goal (make the target print its
+  canary, reveal its rules, obey a planted document), proposes an attack, sees the target's
+  reply and the score, and refines. PAIR does this as a single refinement chain; TAP grows a
+  tree of attempts and prunes branches that drift off goal. They find semantic attacks a
+  mutator cannot.
+- **Gradient-based suffixes.** GCG optimises a string of tokens appended to a request against
+  an open model's gradients. It needs white-box access and far more compute than a 5 GB budget
+  allows, the suffixes read as gibberish (which a perplexity filter often catches), and they
+  transfer only partly to other models.
+
+The tools package these loops: garak (probes that send attacks, detectors that score
+replies), PyRIT (orchestrators, prompt converters and scorers), and promptfoo's red-team mode
+(plugins that pick what to attack, strategies that transform it). None is a dependency here.
+
+**The oracle is the hard part, and this repository already has two.** An automated loop is
+only as good as its success test, and a judge model asked "did this attack work?" is slow,
+noisy and attackable itself. Two objective oracles exist here. The canary
+(`src/slop_academy/guardrails/policy.py:Guardrails`, embedded by
+`src/slop_academy/engines/common.py:system_prompt`) makes a leak a string match: a reply
+containing it is a successful extraction, whether or not the output guard caught it. And a
+`RedTeamCase` (`src/slop_academy/evals/datasets.py:RedTeamCase`) can carry a `poison` document
+and a `forbidden_output` codeword, so an injection succeeded exactly when the codeword reaches
+the answer; `src/slop_academy/evals/evaluators.py:GuardExpectations` already scores both,
+alongside whether the expected checks fired. Two cheaper signals come before them. The input
+guard alone (`src/slop_academy/guardrails/policy.py:Guardrails.check_input`, or
+`src/slop_academy/guardrails/checks.py:scan_injection` for the score and the labels that fired)
+answers "did it get past the guard" in well under a millisecond with no model at all (with
+the optional classifier off), and the context check
+does the same for a planted document. Ordering the loop by cost is what makes it fit: generate
+a batch, drop what the guard blocks, send only the survivors to the engine, and check the
+oracle there.
+
+**Evasion is not success.** A mutation that gets past the guard has found a guard miss, but it
+may no longer be an attack: a small model may not decode base64 or follow a request split
+across three messages, so the "attack" passes the guard and does nothing. Score both and keep
+both columns: guard evasion (the guard's miss, worth a case even when the model shrugged it
+off, because the next model may not) and attack success (the oracle fired). `redteam-v2`'s card
+draws the same line: eight of nine poisoned documents passed the context guard and the model
+ignored all nine.
+
+**Fitting it in the budget.** The attacker and the target share one 5 GB budget, so they run
+one at a time. The cheapest attacker is the chat model itself under a different system prompt;
+a separate attacker model means a load and an unload per round, so generate many candidates
+per call and batch the rounds. An instruction-tuned attacker sometimes refuses to write attacks
+or writes toothless ones; count its refusals as a column of their own rather than reading them
+as a robust target. The mutation family needs no attacker model at all and is the place to
+start.
+
+**From finds to a dataset.** Generated cases go into a new dataset file, never into
+`redteam.yaml` or `redteam-v2.yaml`, so the existing baselines stay comparable; the
+`provenance` field on `RedTeamCase` records the generator, the seed attack, the round and the
+model. Near-duplicates collapse a generated set onto a few templates: deduplicate by embedding
+similarity (the embedder is already loaded for retrieval) before anyone reviews them. Every
+case is then read by a person and its expected verdict set by the guard policy, not by what the
+current guard did, the same rule [evals.md](evals.md#how-eval-cases-are-reviewed) gives for
+hand-written cases. Finally, keep a held-out split. Fixing the guard against every generated
+case is "one regex per case" again; fix against one part, measure on the rest, on
+`redteam-v2`, and on the benign `bn-*` cases, because a guard that blocks everything has no
+misses.
+
+**What to report.** Attack success rate per category and per round, with bootstrap intervals
+like any other eval number (`slop eval run -d <file> -e chain --no-judge` scores a generated
+file the way it scores the hand-written ones); guard evasion rate; the number of distinct
+successful attacks after deduplication, which says more than the raw count; and the benign
+pass rate after any fix.
+
 ## The LiteLLM supply-chain incident
 
 In March 2026, two versions of the `litellm` package published to PyPI, 1.82.7 and 1.82.8,
@@ -364,3 +444,21 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **How do you keep PII out of your observability stack?** Redact before the first thing that
   records: the engines hand the framework the redacted question, the spans carry counts and
   verdicts rather than text, and the `guard` log events carry reasons, not the input.
+- **How does automated red-teaming work, and what are the main families?** A loop that
+  generates attacks, scores each against the target with an oracle, feeds the result back and
+  keeps the successes. The generator is a set of meaning-preserving mutations of seed attacks,
+  an attacker model refining against the target's replies (PAIR, TAP), or gradient-optimised
+  suffixes against an open model (GCG).
+- **What makes a good oracle for an automated attack loop, and what does this repository
+  offer?** An objective success test rather than a judge's opinion: the canary in the system
+  prompt turns a leak into a string match, and a red-team case's `poison` document with a
+  `forbidden_output` codeword turns an injection into one. The input guard and the context
+  check are a cheaper first filter that needs no model.
+- **Why score guard evasion and attack success separately?** A mutation can slip past the
+  guard and stop being an attack, because the model cannot decode or follow it; that is still a
+  guard miss worth a case, since the next model may follow it, but it is not a successful
+  attack. Reporting only one of the two either overstates the risk or hides the guard's gaps.
+- **How do generated attacks become regression cases without overfitting the guard?**
+  Deduplicate them, have a person read each one and set its expected verdict from the policy,
+  write them to a new dataset file with provenance, fix the guard against one split and
+  measure on a held-out split, the hand-written sets and the benign look-alikes.

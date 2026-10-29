@@ -123,13 +123,94 @@ through the retriever and scoring its hits against the case's expected sources
 model can call tools at all), the rates get bootstrap intervals and `slop eval diff` pairs
 them by case.
 
-**A2A, as installed.** ADK ships the consumer side: `RemoteA2aAgent`
+**A2A, as installed.** ADK ships both sides: `RemoteA2aAgent`
 (`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent`) takes an agent card (an object, a
 URL or a file) and behaves like a local sub-agent, and `google/adk/a2a/` holds the executor
 that exposes an ADK agent as an A2A server; the ADK corpus's A2A introduction
-(`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. PydanticAI moved
-its A2A support out of the package (the migration notes point at `fasta2a`), so nothing in
-this repository speaks A2A today; it is a protocol to know, not a lab.
+(`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. Nothing in this
+repository speaks A2A today; [A2A: delegating to a remote agent](#a2a-delegating-to-a-remote-agent)
+below covers the protocol and what exposing the study workflow would change.
+
+## A2A: delegating to a remote agent
+
+**The protocol.** A2A (Agent2Agent) puts a whole agent behind HTTP. The server publishes an
+agent card at a well-known path (`/.well-known/agent-card.json`): a name, a description, the
+URL that takes messages, the capabilities it supports (streaming, push notifications) and a
+list of skills, each a described thing the agent can do. A client sends a message made of
+parts (text, files, structured data) and gets back either a message or a task: a unit of work
+with an id, a state (submitted, working, input-required, auth-required, completed, failed,
+canceled) and artifacts as its output, which the client can stream or be notified about. MCP
+hands a model a function to fill in; A2A hands an agent a peer to talk to. The remote side
+runs its own model, tools and loop, and the caller sees only what comes back.
+
+**Exposing an agent with ADK.** `to_a2a` (`google/adk/a2a/utils/agent_to_a2a.py:to_a2a`)
+wraps a `BaseAgent` or a `Workflow` in a Starlette app. It builds the card from the agent
+(`google/adk/a2a/utils/agent_card_builder.py:AgentCardBuilder`: the agent's description, a
+skill per tool, the sub-agents' skills, streaming on), an in-memory task store, and an
+`A2aAgentExecutor` (`google/adk/a2a/executor/a2a_agent_executor.py:A2aAgentExecutor`) around
+a `Runner` with in-memory session, artifact, memory and credential services. Its `host` and
+`port` only go into the card's URL; `uvicorn` binds the real port, and the two have to agree.
+The other route is `adk api_server --a2a` over a folder whose agents each carry a hand-written
+`agent.json`; the ADK corpus's `data/corpus/adk/docs/a2a/quickstart-exposing.md` shows both.
+All of it is marked experimental (`google/adk/a2a/experimental.py:a2a_experimental`) and
+imports the A2A SDK, which comes with ADK's `a2a` extra. This project does not install that
+extra, so `google.adk.a2a` does not import until you add it.
+
+**Consuming one.** `RemoteA2aAgent` takes a card object, a URL or a file, resolves it on first
+use and then behaves like a local sub-agent. Two checks are worth knowing before you rely on
+it. It strips credential parts from the history it forwards
+(`google/adk/agents/remote_a2a_agent.py:_without_credential_parts`). And a card fetched over
+the network must aim every RPC URL at the origin it was fetched from, over https unless the
+host is loopback (`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent._validate_card_rpc_targets`);
+anything else is an `AgentCardResolutionError`, not a silent redirect. Its default timeout is
+600 seconds. Outside ADK, LiteLLM ships a client (`litellm/a2a_protocol/main.py:asend_message`,
+`litellm/a2a_protocol/main.py:create_a2a_client`) that runs A2A calls through its own logging
+and cost tracking, and when a card still advertises a localhost URL it retries against the
+base URL it fetched the card from
+(`litellm/a2a_protocol/exception_mapping_utils.py:handle_a2a_localhost_retry`). PydanticAI
+moved its server side out to the separate `fasta2a` package.
+
+**What exposing the study workflow would take.** The object to wrap exists already: `root_agent`
+in `src/slop_academy/engines/adk/web/slop_study/agent.py` (built by
+`src/slop_academy/engines/adk/web/slop_study/agent.py:_build_root_agent`) is the guarded
+Workflow `make adk-web` serves, and `to_a2a(root_agent, port=...)` under `uvicorn` puts it on
+the network. The guards come along, because `guard_input` is the Workflow's first node: a
+blocked question over A2A is refused before any model call. Four other things change on the
+way:
+
+- **The call cap.** `src/slop_academy/engines/adk/engine.py:ADKEngine._drive` runs with
+  `RunConfig(max_llm_calls=12)` (`src/slop_academy/engines/adk/engine.py:_REQUEST_LIMIT`).
+  The A2A request converter builds a `RunConfig` with only `custom_metadata` set
+  (`google/adk/a2a/converters/request_converter.py:convert_a2a_request_to_agent_run_request`),
+  so a question over A2A runs under ADK's default of 500 model calls. Set
+  `ADK_MAX_LLM_CALLS` in the server's environment, or give the executor a converter that sets
+  the cap (`google/adk/a2a/executor/config.py:A2aAgentExecutorConfig`).
+- **Concurrency.** The per-run state lives on the one shared `ADKEngine`, which is why the
+  `adk web` entry point serves one question at a time. An A2A server accepts concurrent tasks;
+  serialise them or build an engine per task.
+- **What crosses the wire.** `finalize`
+  (`src/slop_academy/engines/adk/agent.py:build_workflow.finalize`) returns only the answer
+  text. The `EngineResult`, with its citations, verdicts and trace, stays on the server; a
+  client that needs the citations needs them sent as a data part or an artifact.
+- **Sessions.** The session service `to_a2a` creates keeps every conversation's events for the
+  life of the process. The engine deletes each question's session after its run for exactly
+  that reason; a server needs the same housekeeping or a persistent store with expiry.
+
+**Pausing across the boundary.** A long-running tool on the remote side turns the task's state
+into input-required (auth-required when it asks for a credential,
+`google/adk/a2a/converters/long_running_functions.py:LongRunningFunctions`), and the client
+answers on the same task. That is A2A's version of the interrupt and resume in
+[human-in-the-loop.md](human-in-the-loop.md), with the task id in the role of the thread id.
+
+**What to measure and what to watch.** Measure it the way lab 10 measured MCP: answer the same
+golden cases natively and through the protocol, pair the runs with `slop eval diff`, and expect
+the protocol to change latency, not answers; a change in answers means something besides the
+transport changed. Watch the same things a tool boundary needs plus three of its own: the card
+is the contract (a deployed card that still says `localhost`, or a port that differs from the
+one `uvicorn` binds, is the classic first failure); the remote agent's output is untrusted
+input for the caller's model, the same as a retrieved chunk; and a remote agent is a separate
+trace unless the caller propagates context (`RemoteA2aAgent`'s `a2a_request_meta_provider`
+attaches metadata to every request, which is one place to carry a trace id).
 
 ## Design trade-offs and alternatives
 
@@ -354,3 +435,22 @@ fix.
   the expected tool calls matched by name and query terms in exact, in-order or any-order
   mode, a cap past which calls are waste, and the expected outcome; a change that keeps the
   answer and doubles the calls fails there first.
+- **What is in an A2A agent card, and what does a client do with it?** The agent's name,
+  description, the URL that takes messages, its capabilities (streaming, push notifications)
+  and a list of skills. A client fetches it from the well-known path, checks where it may send
+  traffic (ADK's `RemoteA2aAgent` insists on the card's own origin and https off loopback), and
+  then sends messages and follows the tasks they start.
+- **What changes when the study workflow is exposed over A2A with `to_a2a`?** The guards
+  still run, since the guard is the Workflow's first node, but the engine's cap of twelve model
+  calls is gone (the A2A request converter builds a `RunConfig` without it), the one shared
+  engine cannot serve concurrent tasks, only the answer text crosses the wire, and in-memory
+  sessions pile up for the life of the process.
+- **How does a remote A2A agent pause to ask its caller for input?** A long-running tool on the
+  remote side moves the task to input-required (auth-required for a credential), and the
+  client answers on the same task id, which plays the role a thread id plays for a LangGraph
+  interrupt.
+- **When is A2A worth its cost over an agent-as-tool?** When the agent belongs to another
+  team, runs on other hardware, is written in another language or framework, or has to be
+  discovered at run time; inside one process and one trust boundary a sub-agent or an agent
+  tool gives the same delegation without a network hop, a card to keep honest or a second
+  trace to stitch.
