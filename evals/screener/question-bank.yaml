@@ -2108,6 +2108,88 @@ questions:
     and edit or trim instead. The cheaper totals are also suspect: the summarizer's own
     model calls are not counted unless you add them to the run's usage.
 
+- id: rag-debugging-03
+  topic: rag
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You added a product manual (a PDF converted to Markdown) to the corpus. Questions about
+    its specification table now get answers with the right numbers attached to the wrong
+    columns, `slop search --full` shows several chunks that are nothing but pipe-separated
+    rows, and a question naming a "configuration file" misses a page you know mentions it.
+    What went wrong in extraction and chunking, and how do you fix and measure it?
+  sources:
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > Common mistakes"
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > Where this repo uses it"
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > How to debug it"
+  rubric:
+  - point: "The size splitter cut the long table between rows, so later chunks lost the header row"
+    source: 1
+  - point: "Keep tables whole, repeat the header in every piece, or serialise rows with column names"
+    source: 1
+  - point: "Ligatures and hyphenated line ends break exact terms; normalise (NFKC, join hyphens) on both sides"
+    source: 1
+  - point: "The heading path prefix in the embedded text gives short fragments their context"
+    source: 2
+  - point: "Re-ingest into a separate data directory and compare a retrieval-only run with a paired diff"
+    source: 3
+  model_answer: >-
+    The table was longer than the chunk size, so the Markdown size splitter cut it between rows
+    and every continuation chunk starts mid-table without the header row; the model then pairs
+    numbers with whatever columns it guesses. Keep each table in one chunk, repeat the header
+    row in every piece, or serialise each row with its column names. The missed term is an
+    extraction artefact: PDF text layers carry ligature glyphs ("ﬁ") and hyphenated line ends,
+    which the sparse index treats as different tokens, so apply NFKC and join hyphenated line
+    ends at ingest and the same normalisation to queries. The title and heading prefix that
+    `_embed_text` adds helps short fragments, but cannot restore a lost header row. To measure
+    the fix, ingest into its own data directory, run `slop eval run --retrieval-only` with
+    questions whose answers sit in the table, and compare hit@5, recall@5 and MRR with
+    `slop eval diff` against the run before the change.
+
+- id: rag-technical-06
+  topic: rag
+  style: technical
+  difficulty: basic
+  prompt: >-
+    The corpus ingests several pages that are mirrored, almost word for word, between the
+    LangChain and LangGraph sections of the upstream docs. Why does removing chunks with the
+    same hash barely catch them, and where and how would you deduplicate instead?
+  sources:
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > The concept"
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > Where this repo uses it"
+  - source: field-guide
+    path: document-processing.md
+    heading: "Document processing: from PDFs and web pages to chunks that retrieve > Trade-offs and alternatives"
+  rubric:
+  - point: "A small difference early in a page shifts every later chunk boundary"
+    source: 1
+  - point: "Near-duplicate detection on whole documents before chunking: MinHash or SimHash over shingles"
+    source: 1
+  - point: "Here dedup is only within one document; retrieval merges by chunk id, so copies take two slots"
+    source: 2
+  - point: "Ingest-time dedup must keep every origin for citations; retrieval-time diversity is the alternative"
+    source: 3
+  model_answer: >-
+    Chunk boundaries depend on everything before them, so one changed sentence near the top of
+    a mirrored page moves every later cut and the two pages share almost no identical chunks,
+    even when most of their text is the same. In this repository `chunk_document` only
+    collapses identical chunks inside one document, and retrieval merges hits by chunk id, so
+    two copies of a paragraph can fill two of the five slots. Deduplicate whole documents
+    before chunking with a near-duplicate measure such as MinHash with locality-sensitive
+    hashing, or SimHash, over word shingles, and keep a list of every place the kept copy came
+    from so citations stay correct. The alternative is to keep both copies and prefer diverse
+    results at retrieval time, for example with maximal marginal relevance.
+
 # -- evals --------------------------------------------------------------------------------------
 
 - id: evals-recruiter-01
@@ -3419,6 +3501,96 @@ questions:
     the rubric to ignore instructions in it, and run the injection scan on it. For each,
     measure with the same set of probes before and after, and confirm clean inputs are
     unaffected.
+
+- id: guardrails-design-05
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design a Python code-execution tool for the study agent so it can run the snippets it
+    reads in the documentation. The agent also retrieves upstream docs, and Ollama, Qdrant and
+    the web app listen on local ports. What does the sandbox have to bound, which isolation do
+    you pick, and how do you prove the limits hold?
+  sources:
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > The concept"
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > Where this repo uses it"
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > Common mistakes"
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > In production"
+  rubric:
+  - point: "Threat model: the model is a confused deputy steered by retrieved text; remove an ingredient of the trifecta"
+    source: 1
+  - point: "Bound filesystem, network including localhost and metadata, credentials, processes, resources and state"
+    source: 1
+  - point: "A hardened container or stronger, not in-process exec; explicit minimal environment"
+    source: 3
+  - point: "Local services accept unauthenticated requests and the Origin check lets header-less requests through"
+    source: 2
+  - point: "Test with the attacks (loops, allocation, fork, file read, localhost connect) and audit every call"
+    source: 4
+  model_answer: >-
+    The model is a confused deputy: it runs whatever the most persuasive text in its context
+    asks, and that includes retrieved upstream pages, so the design has to assume hostile
+    code. The sandbox bounds the filesystem (a scratch directory only, no checkout, no .env),
+    the network (none at all, which also closes localhost, where Ollama, Qdrant, Phoenix and
+    the web app answer without authentication, and the web app's Origin check lets header-less
+    requests through by design), credentials (an explicit minimal environment, never a copy of
+    the agent's), processes, CPU and wall time enforced from outside the code with the whole
+    group killed, memory, disk, output size, and state between calls. A container with no
+    network, a read-only root, dropped capabilities, no-new-privileges, a non-root user and
+    memory and pids limits is the minimum; gVisor or a microVM if inputs come from strangers.
+    Prove it with tests that run the attacks: an infinite loop, an allocation loop, a fork
+    loop, a read outside the scratch directory and a connection to 127.0.0.1, each asserting
+    which limit stopped it. Record every call with its arguments and limits in the tool log,
+    cap the result size, scan the output like any retrieved text, and keep the existing call
+    budget around the loop.
+
+- id: guardrails-technical-04
+  topic: guardrails
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Google ADK ships `UnsafeLocalCodeExecutor` and `ContainerCodeExecutor`. For model-written
+    code, what does each one protect against and what does each leave open?
+  sources:
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > Where this repo uses it"
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > Common mistakes"
+  - source: field-guide
+    path: agent-tools-and-sandboxing.md
+    heading: "Agent tools and sandboxing: code execution, browsing and the threat model > Trade-offs and alternatives"
+  rubric:
+  - point: "The unsafe executor's child inherits the whole environment, so every API key is readable"
+    source: 1
+  - point: "Its timeout defaults to none; on timeout it kills the process group"
+    source: 1
+  - point: "The container executor disables networking, drops capabilities and sets no-new-privileges"
+    source: 1
+  - point: "Its wall-clock limit lives in a supervisor the code cannot disarm"
+    source: 2
+  - point: "No memory or pids limit, and one shared container keeps state between executions"
+    source: 3
+  model_answer: >-
+    `UnsafeLocalCodeExecutor` runs the code in a child Python process that gets a copy of the
+    agent's whole environment and import path, so the code can read every API key and has the
+    user's filesystem and network; its timeout comes from the base class, where it defaults to
+    none, though when one is set it kills the whole process group. It isolates nothing that
+    matters for hostile code. `ContainerCodeExecutor` starts a Docker container with
+    networking off by default, all capabilities dropped and no-new-privileges, and enforces a
+    300-second default wall-clock limit from a supervisor process outside the code, so the
+    code cannot cancel it. It sets no memory or process-count limit, and every execution
+    shares one long-lived container, so files or processes one call leaves behind are there for
+    the next, and the container still shares the host kernel.
 
 # -- tracing ------------------------------------------------------------------------------------
 

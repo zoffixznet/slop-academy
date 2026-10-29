@@ -126,6 +126,8 @@ Read first:
       section on answer caching (lab 27).
 - [ ] Design rationale: [Qdrant embedded versus server](design-rationale.md#qdrant-embedded-versus-server)
       and [the repository as its own corpus](design-rationale.md#the-repository-as-its-own-corpus).
+- [ ] [Document processing](field-guide/document-processing.md): what extraction and
+      chunking lose before retrieval ever runs, measured on this corpus.
 
 Labs, in order:
 
@@ -272,6 +274,8 @@ Read first:
       the guard does not know" and "Over-blocking by heuristics".
 - [ ] Design rationale: [the guardrail layer and each framework's hook points](design-rationale.md#the-guardrail-layer-and-each-frameworks-hook-points).
 - [ ] The framework comparison row on guardrail hook points.
+- [ ] [Agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md): the threat model
+      for tools that run code or fetch pages, and the guard points `search_docs` already has.
 
 Labs, in order:
 
