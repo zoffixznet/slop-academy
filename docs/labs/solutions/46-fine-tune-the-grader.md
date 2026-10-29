@@ -5,26 +5,39 @@
 Work in progress on branch `solutions/lab-46`; this section goes before the final commit.
 
 Done and committed: `src/slop_academy/screener/distill.py`, the four `scripts/lab46_*.py`
-scripts and their tests (green); the lab environment with the pinned requirements; the
-`Qwen/Qwen3-1.7B` and `Qwen/Qwen3-0.6B` weights; the llama.cpp checkout at `b11982`; the
-untuned base converted to an f16 GGUF; a Modelfile for each tag with the template shown in
-"The code"; the first teacher-grading chunk (400 of the planned 760 grades: all 160 held-out
-rows and 240 training rows over four topics, 1.48 calls and 9.9 s per grade).
+scripts and their tests (green, ruff clean); the lab environment with the pinned requirements
+(`/tmp/slop-lab-46-ft`, `HF_HOME=/tmp/slop-lab-46-hf` with the `Qwen/Qwen3-1.7B` and `0.6B`
+weights, llama.cpp at `/tmp/slop-lab-46-llama.cpp`); the untuned base converted to an f16 GGUF
+and a Modelfile for each tag under `/tmp/slop-lab-46-data/lab46/`; 421 teacher grades on file
+(`grades.jsonl`: all 160 held-out rows over the 32 held-out questions, 261 training rows over
+53 questions, but only four topics with more than one training question).
 
-In progress: the second teacher-grading chunk (360 training grades, one question per topic
-in turn), queued on the shared model lock. The export resumes from the grades file, so a
-killed run loses at most one grade.
+In progress, unattended: `/tmp/slop-lab-46-run/driver.sh` (detached with `setsid`, log
+`driver.log`, per-phase logs next to it, a `phaseN.ok` marker per finished phase). It takes the
+shared model lock once per phase and stops at the first failure: phase 2 grades 240 more
+training rows (one question per topic in turn, rate guard kills it above 40 s per grade or if
+the model is not fully on the GPU); phase 3 trains QLoRA on the 1.7B (`--vram-fraction 0.41`,
+`MemoryMax=8G`), merges (falls back to `--merge-only`), converts, creates both tags, runs the
+prompt check (`/tmp/slop-lab-46-check.py` -> `prompt-check.json`) and `slop vram` ->
+`vram-grader.txt`; phase 4 measures each grader in its own lock slot, three repeats, the
+export's held-out grades imported as the default grader's first repeat (`measure.jsonl`);
+phase 5 runs the screener end to end with `SLOP_GRADER_MODEL=ollama:slop-grader-1.7b` and
+`SLOP_OLLAMA_KEEP_ALIVE=0` (`phase5.json`, `phase5-ps.log` samples the resident VRAM).
+Check `driver.log` for `DRIVER_DONE` or `DRIVER_FAILED <phase>` before starting anything; if
+the driver is still running (`pgrep -f driver.sh`), do not start a second one. If it failed,
+fix the phase and rerun `driver.sh`: finished phases are skipped by their `.ok` files, the
+export and the measurement resume from their files.
 
-Next, in order: finish the teacher grades (about 600 training rows over about 120 questions);
-train with `scripts/lab46_train.py --qlora` on the 1.7B base and merge; convert the merged
-model with `convert_hf_to_gguf.py --outtype f16`; `ollama create -q q4_K_M` both tags from
-the two Modelfiles; the prompt check (Ollama's `prompt_eval_count` against the tokenizer's
-count of the same messages); `slop vram` with `SLOP_GRADER_MODEL` set; measure the three
-graders with three repeats each (`scripts/lab46_measure.py`, one grader per lock slot, with
-the export's held-out grades imported as the default grader's first repeat); the screener
-end to end with `SLOP_GRADER_MODEL=ollama:slop-grader-1.7b`; `scripts/lab46_stats.py`;
-then write Measurement, Gotchas and What to try next below, remove this section, and make
-the docs commit (notes plus the pointer at the end of the lab).
+Then: `uv run python scripts/lab46_stats.py /tmp/slop-lab-46-data/lab46/measure.jsonl
+--reference ollama:slop-qwen3-4b-instruct --base ollama:slop-qwen3-1.7b-base --tuned
+ollama:slop-grader-1.7b --grades /tmp/slop-lab-46-data/lab46/grades.jsonl` (CPU, no lock);
+`run-1.7b/training.json` has the loss curve, wall time and peak memory; write Measurement,
+Gotchas (the stock `qwen3:1.7b` template appends ` /no_think` to the last user turn when
+thinking is off, which the training rendering never contains; a chunk of teacher grading once
+crawled at 139 s per grade while another model shared the card, hence the guard) and What to
+try next below, remove this section, rebase on master if cheap, make the docs commit (notes
+plus the pointer at the end of the lab), remove the worktree, the `/tmp/slop-lab-46*`
+directories and the two derived tags.
 
 Open this only after attempting [the lab](../46-fine-tune-the-grader.md).
 
