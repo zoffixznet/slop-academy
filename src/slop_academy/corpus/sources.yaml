@@ -118,3 +118,15 @@ sources:
       - "docs/exercises/solutions/**"
       - "docs/exercises/review/solutions/**"
       - "docs/exercises/design/solutions/**"
+
+  # The web app's screenshots and the rendered diagrams, one document per image, its text the
+  # image's description (`image_text`: README alt text, a vision model, or both). Paths are
+  # repository paths, so a citation names the picture itself.
+  - name: images
+    kind: local
+    path: .
+    license: MIT
+    format: auto
+    include:
+      - "docs/assets/*.png"
+      - "docs/assets/diagrams/*.png"

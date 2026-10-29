@@ -68,6 +68,29 @@ class OllamaClient:
         resp.raise_for_status()
         return True
 
+    def chat(
+        self,
+        model: str,
+        messages: list[dict[str, Any]],
+        options: dict[str, Any] | None = None,
+        keep_alive: str | None = None,
+    ) -> dict[str, Any]:
+        """One non-streaming `/api/chat` call; returns Ollama's whole response (the reply is in
+        `message.content`, the prompt size in `prompt_eval_count`). A message may carry
+        `images`, a list of base64 strings, for a vision model."""
+        body: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+        if options:
+            body["options"] = options
+        if keep_alive:
+            body["keep_alive"] = keep_alive
+        resp = self._request("POST", "/api/chat", json=body)
+        if resp.status_code == 404:
+            raise ModelNotPulled(
+                f"model {model!r} is not pulled", hint=f"run `ollama pull {model}`"
+            )
+        resp.raise_for_status()
+        return resp.json()
+
     def capabilities(self, model: str) -> list[str]:
         resp = self._request("POST", "/api/show", json={"model": model}, timeout=10.0)
         if resp.status_code == 404:

@@ -201,6 +201,18 @@ class Settings(BaseSettings):
     screener_questions: Literal["generate", "bank"] = "generate"
     question_bank: Path | None = None
 
+    # How the `images` source turns a picture into text at ingest time: "alt" uses the README's
+    # alt text and its paragraph about the screen (no model), "vision" asks vision_model to
+    # describe the image, "both" indexes the two together. Descriptions are cached under the
+    # data dir by image hash, model and prompt. The vision model never runs next to the chat
+    # model: it is loaded for the ingest and unloaded when the batch is done.
+    image_text: Literal["alt", "vision", "both"] = "alt"
+    vision_model: str = "qwen3-vl:2b-instruct"
+    vision_num_ctx: int = Field(4096, ge=512)
+    # Tall captures are cut into overlapping pieces this many pixels high and each piece is
+    # described on its own; 0 sends the whole image (the model then downsizes it).
+    vision_tile_px: int = Field(0, ge=0)
+
     max_question_chars: int = 2000
     # Answers are refused when the best dense hit scores below this cosine similarity. It is a
     # floor for clearly empty retrieval, not a relevance classifier: nomic-embed-text gives
@@ -244,6 +256,10 @@ class Settings(BaseSettings):
     @property
     def qdrant_dir(self) -> Path:
         return self.data_path / "qdrant"
+
+    @property
+    def image_cache_dir(self) -> Path:
+        return self.data_path / "image-descriptions"
 
     @property
     def logs_dir(self) -> Path:

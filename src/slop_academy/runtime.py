@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from qdrant_client import QdrantClient
 
 from .config import Settings
+from .corpus.describe import image_extraction
 from .corpus.load import load_source
 from .corpus.manifest import load_manifest
 from .guardrails.policy import Guardrails
@@ -72,15 +73,18 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
     docs = []
     loaded: set[str] = set()
     missing: list[str] = []
-    for source in manifest.sources:
-        if only and source.name not in only:
-            continue
-        found = load_source(manifest, source, rt.settings.corpus_dir)
-        if found:
-            loaded.add(source.name)
-            docs.extend(found)
-        else:
-            missing.append(source.name)
+    # Images are described while only the embedder is resident; a vision model is unloaded
+    # before the embedding starts and before anything chats again.
+    with image_extraction(rt.settings):
+        for source in manifest.sources:
+            if only and source.name not in only:
+                continue
+            found = load_source(manifest, source, rt.settings.corpus_dir)
+            if found:
+                loaded.add(source.name)
+                docs.extend(found)
+            else:
+                missing.append(source.name)
     load_s = round(time.perf_counter() - started, 3)
     report = ingest_documents(
         docs,

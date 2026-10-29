@@ -41,6 +41,10 @@ SETTING_KEYS = (
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",
+    "image_text",
+    "vision_model",
+    "vision_num_ctx",
+    "vision_tile_px",
 )
 
 
