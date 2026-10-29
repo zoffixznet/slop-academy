@@ -80,7 +80,9 @@ return Document(..., extracted=True,
 ### HTML
 
 The tree builder closes the nearest open element on an end tag and ignores stray ones, which
-is all the forgiveness real pages need. Furniture is skipped by tag, role and class:
+is all the forgiveness real pages need. It also stops opening elements past 200 levels
+(`MAX_DEPTH`): deeper start tags add nothing to the tree and their text goes to the deepest
+open element, so the recursive walks over the tree stay well inside Python's stack. Furniture is skipped by tag, role and class:
 
 ```python
 SKIP_TAGS = frozenset({"script", "style", "nav", "header", "footer", "aside", "noscript",
@@ -90,7 +92,8 @@ SKIP_CLASSES = ("cookie", "consent", "breadcrumb", "skip-link")
 ```
 
 The table renderer keeps a `pending` map of column to (rows left, text) for row spans, and
-writes a `colspan` cell once per spanned column:
+writes a `colspan` cell once per spanned column. Both spans are clamped to HTML's own limits,
+and a table that would expand past 100,000 cells is dropped (see Gotchas):
 
 ```python
 for r in table.find_all("tr"):
@@ -108,12 +111,20 @@ for r in table.find_all("tr"):
             continue
         cell = queue.pop(0)
         text = _clean(_inline(cell)).replace("\n", " ").replace("|", "\\|")
-        for _ in range(_int(cell.attrs.get("colspan"))):
-            if _int(cell.attrs.get("rowspan")) > 1:
-                pending[col] = (_int(cell.attrs.get("rowspan")) - 1, text)
+        span = min(_int(cell.attrs.get("colspan")), MAX_COLSPAN)    # 1000
+        down = min(_int(cell.attrs.get("rowspan")), MAX_ROWSPAN)    # 65534
+        cells_built += span
+        if cells_built > MAX_TABLE_CELLS:                            # 100_000
+            return _skip_table(cells_built)   # logs corpus.table_skip, returns ""
+        for _ in range(span):
+            if down > 1:
+                pending[col] = (down - 1, text)
             row.append(text)
             col += 1
     grid.append(row)
+width = max(len(r) for r in grid)
+if width * len(grid) > MAX_TABLE_CELLS:   # short rows are padded to the widest one
+    return _skip_table(width * len(grid))
 ```
 
 The header is the `<thead>` rows (or a first row of `<th>` only), and the `<caption>` goes
@@ -137,29 +148,37 @@ rel="canonical">` goes into front matter, and `<title>` too when the page has no
 ### PDF: reading order
 
 `page.extract_words(extra_attrs=["size", "fontname"])` gives one box per word. Reading order
-is a recursive XY-cut over those boxes: split at a vertical empty band of at least 15 points
-(a gutter) when there is one, otherwise at the widest horizontal empty band; what cannot be
-split is one line.
+is an XY-cut over those boxes: split at a vertical empty band of at least 15 points (a
+gutter) when there is one, otherwise at the widest horizontal empty band; what cannot be
+split is one line. The regions wait on an explicit stack, not the call stack:
 
 ```python
 COLUMN_GAP = 15.0
 
 def reading_order(boxes):
-    if len(boxes) <= 1:
-        return [boxes] if boxes else []
-    x_gaps = [g for g in _gaps([(b.x0, b.x1) for b in boxes]) if g[0] >= COLUMN_GAP]
-    y_gaps = [g for g in _gaps([(b.top, b.bottom) for b in boxes]) if g[0] > 0.5]
-    if x_gaps and y_gaps:  # a line with a wide gap in it is still one line
-        _, cut = max(x_gaps)
-        first = [b for b in boxes if b.x1 <= cut]
-        rest = [b for b in boxes if b.x1 > cut]
-    elif y_gaps:
-        _, cut = max(y_gaps)
-        first = [b for b in boxes if b.bottom <= cut]
-        rest = [b for b in boxes if b.bottom > cut]
-    else:
-        return [sorted(boxes, key=lambda b: b.x0)]
-    return reading_order(first) + reading_order(rest)
+    out, todo = [], [boxes]
+    while todo:
+        region = todo.pop()
+        if len(region) <= 1:
+            if region:
+                out.append(region)
+            continue
+        x_gaps = [g for g in _gaps([(b.x0, b.x1) for b in region]) if g[0] >= COLUMN_GAP]
+        y_gaps = [g for g in _gaps([(b.top, b.bottom) for b in region]) if g[0] > 0.5]
+        if x_gaps and y_gaps:  # a line with a wide gap in it is still one line
+            _, cut = max(x_gaps)
+            first = [b for b in region if b.x1 <= cut]
+            rest = [b for b in region if b.x1 > cut]
+        elif y_gaps:
+            _, cut = max(y_gaps)
+            first = [b for b in region if b.bottom <= cut]
+            rest = [b for b in region if b.bottom > cut]
+        else:
+            out.append(sorted(region, key=lambda b: b.x0))
+            continue
+        todo.append(rest)   # popped after everything that comes of `first`
+        todo.append(first)
+    return out
 ```
 
 `_gaps(spans)` sorts the intervals, merges overlapping ones and returns `(size, midpoint)` for
@@ -443,6 +462,18 @@ intervals are so wide.
 - **The existing hook tests assumed an empty registry.** Registering at import time changes
   what every `load_source()` call sees; any test that wants the old behaviour has to empty
   `EXTRACTORS` itself.
+- **Untrusted markup can exhaust memory or the stack.** The first version used `colspan` and
+  `rowspan` as written, so one `<td colspan="1000000000">` made the row loop append a billion
+  strings, and padding 200 one-cell rows to a single 1,000-column row built 201,000 cells
+  from a few kilobytes of HTML. The tree walks (`find`, `_inline`, `_blocks`) and the XY-cut
+  recursed once per level, so a page nested 10,000 elements deep, or a PDF page of a few
+  thousand thin lines whose equal gaps peel one line per cut, raised `RecursionError` and
+  stopped the whole ingest. The fix: spans clamped to HTML's limits (1000 and 65534), a
+  100,000-cell cap per table that leaves the table out with a `corpus.table_skip` record,
+  nesting past 200 levels flattened in the tree builder, and the XY-cut on an explicit stack.
+  The loader on master also catches an extractor's exception and skips that one file with a
+  `corpus.skip` record, so a failure nobody anticipated costs a document, not the ingest.
+  Tests in `tests/test_documents_extract.py` cover each case and fail on the first version.
 - **Review exercises apply diffs against `config.py` with context.** Adding settings in the
   middle of the file broke `git apply --check` for one of them; new settings went next to
   `chunk_size` instead, outside every exercise's hunk.
@@ -461,3 +492,9 @@ intervals are so wide.
 - A small vision model on the scanned memo (unload the chat model first), to see whether it
   keeps `16 A` and `20 A` apart from the next word where Tesseract did not, and at what cost
   per page.
+
+## Changelog
+
+- 2026-10-29: bounded the extractors against hostile input (span clamps, a per-table cell
+  cap, a nesting-depth cap, an iterative XY-cut) and described the hazard under Gotchas;
+  the code and snippets above show the bounded versions.
