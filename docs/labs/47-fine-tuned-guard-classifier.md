@@ -36,6 +36,9 @@ and a recommendation you can defend for which guard the app should run.
   `evals/datasets/redteam-v2.yaml`, "Known misses" in particular.
 - The [glossary](../glossary.md) entries for guard model, red-team set, bootstrap interval and
   paired diff.
+- [Fine-tuning small models](../field-guide/fine-tuning.md): "Labels for a classifier" under
+  "Where this repo uses it", and "The pipeline, end to end" for the decoder route through a
+  derived tag.
 - Related labs: [06](06-indirect-injection-defense.md) defends against injection that arrives in
   retrieved documents, which no input classifier can see, and [46](46-fine-tune-the-grader.md)
   has the LoRA, GGUF and derived-tag pipeline the decoder route reuses.

@@ -113,3 +113,6 @@ lab works on each failure.
 43. [Fine-tune the embedding model on this corpus](43-fine-tune-the-embedder.md)
 44. [Text-to-SQL over your own experiments and progress](44-text-to-sql-analytics.md)
 45. [The data flywheel, from thumbs down to eval case](45-data-flywheel.md)
+46. [Fine-tune a small screener grader with LoRA](46-fine-tune-the-grader.md)
+47. [A fine-tuned guard classifier against the regexes and Llama Guard](47-fine-tuned-guard-classifier.md)
+48. [Preference tuning with DPO from your feedback](48-dpo-from-feedback.md)

@@ -253,6 +253,9 @@ to the home.
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
 | `SLOP_EMBED_PROVIDER` | `ollama` | Which entry of `DENSE_PROVIDERS` (`src/slop_academy/store/embeddings.py`) serves `SLOP_EMBED_MODEL`. Any other provider is left out of the doctor's Ollama model check and the VRAM check (lab 43) |
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
+| `SLOP_GRADER_MODEL` | same as chat | `provider:model` that grades screener answers, separately from the model that writes the questions (lab 46). `slop vram` and `slop doctor` count it as its own role |
+| `SLOP_GUARD_PROVIDER` | `ollama` | How the input classifier is served: `ollama` asks `SLOP_GUARD_MODEL`, and `http` posts to `SLOP_GUARD_URL` (lab 47). Only `ollama` counts against the VRAM budget |
+| `SLOP_GUARD_URL` | unset | Endpoint for `SLOP_GUARD_PROVIDER=http`. It takes `{"text": ...}` and returns `{"label": "safe" or "unsafe", "score": ..., "reason": ...}`. Fails open with a warning, like the Ollama classifier |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |
@@ -790,6 +793,9 @@ with your status on each lab and the eval runs you named after it
 43. [Fine-tune the embedding model on this corpus](docs/labs/43-fine-tune-the-embedder.md)
 44. [Text-to-SQL over your own experiments and progress](docs/labs/44-text-to-sql-analytics.md)
 45. [The data flywheel, from thumbs down to eval case](docs/labs/45-data-flywheel.md)
+46. [Fine-tune a small screener grader with LoRA](docs/labs/46-fine-tune-the-grader.md)
+47. [A fine-tuned guard classifier against the regexes and Llama Guard](docs/labs/47-fine-tuned-guard-classifier.md)
+48. [Preference tuning with DPO from your feedback](docs/labs/48-dpo-from-feedback.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

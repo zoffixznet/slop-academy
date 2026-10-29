@@ -98,6 +98,16 @@ the new model is better. ([Lab 43](../labs/43-fine-tune-the-embedder.md) fine-tu
 embedding model with sentence-transformers and is the closest worked example of the whole
 loop: split, train, serve, measure on held-out cases.)
 
+Labs [46](../labs/46-fine-tune-the-grader.md), [47](../labs/47-fine-tuned-guard-classifier.md)
+and [48](../labs/48-dpo-from-feedback.md) run that loop on a generative model: a LoRA-tuned
+screener grader, a fine-tuned guard classifier, and DPO on the answering task from feedback.
+Each trains in its own pinned environment. The hooks they plug into are in the app:
+`src/slop_academy/config.py:Settings.grader_model` (`SLOP_GRADER_MODEL`) seats a separate
+grader, `src/slop_academy/guardrails/policy.py:HttpClassifier` (`SLOP_GUARD_PROVIDER=http`
+with `SLOP_GUARD_URL`) asks a classifier served outside Ollama, and
+`src/slop_academy/answer_log.py:chain_messages` rebuilds the exact prompt behind a logged
+answer.
+
 **Training data: the screener's grades.** Grading is the most repeated structured task in the
 app and the one a small specialised model could plausibly take over.
 `src/slop_academy/screener/session.py:graded_turns` reads every graded answer of a session

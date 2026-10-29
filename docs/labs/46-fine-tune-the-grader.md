@@ -39,6 +39,9 @@ default one for the screener.
   and derived model tags](../design-rationale.md#the-vram-budget-and-derived-model-tags).
 - The [glossary](../glossary.md) entries for derived model tag, Modelfile, quantization,
   test-retest and paired bootstrap.
+- [Fine-tuning small models](../field-guide/fine-tuning.md): "The concept" (LoRA, QLoRA and
+  what training memory is made of), "What fits a 5 GB budget" and "The pipeline, end to end",
+  from the merged adapter to a GGUF under a derived tag.
 - Related labs: [43](43-fine-tune-the-embedder.md) fine-tunes the embedding model with the same
   split-first discipline, and [12](12-vram-budget-bigger-model.md) measures what a model costs
   in VRAM and speed.

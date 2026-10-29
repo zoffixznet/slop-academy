@@ -35,6 +35,8 @@ origin of the pairs behind it, and an honest verdict on whether the feedback was
   [validated outputs with bounded retries](../design-rationale.md#validated-outputs-with-bounded-retries).
 - The [glossary](../glossary.md) entries for paired diff, paired bootstrap, verdict and derived
   model tag.
+- [Fine-tuning small models](../field-guide/fine-tuning.md): "Preference pairs" under "Where
+  this repo uses it", DPO and KTO in "The concept", and "The pipeline, end to end".
 - Related labs: [22](22-judge-bias-audit.md) for the verbosity bias a judge-ranked pair can
   teach, and [12](12-vram-budget-bigger-model.md) and [34](34-model-routing.md) for what a smaller
   chat model costs in quality.
