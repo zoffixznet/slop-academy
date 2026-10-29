@@ -108,18 +108,20 @@ def test_answer_does_not_depend_on_the_final_parts(runtime):
 def test_the_multimodal_set_expects_committed_screenshots_under_the_images_source():
     ds = load_dataset("multimodal")
     assert ds.retrieval is None  # the images compete with the text that describes them
-    assert len(ds.cases) == 22
-    shots = {p.name for p in (ROOT / "docs" / "assets").glob("*.png")}
+    assert len(ds.cases) == 28
+    assets = ROOT / "docs" / "assets"
+    shots = {p.relative_to(ROOT).as_posix() for p in assets.glob("*.png")}
+    shots |= {p.relative_to(ROOT).as_posix() for p in (assets / "diagrams").glob("*.png")}
     per_shot: dict[str, int] = {}
     for case in ds.cases:
         assert not case.should_refuse and case.key_points
         [src] = case.expected_sources
         assert src.source == "images" and src.heading is None
         assert src.path.startswith("docs/assets/") and (ROOT / src.path).is_file(), src.path
-        per_shot[Path(src.path).name] = per_shot.get(Path(src.path).name, 0) + 1
+        per_shot[src.path] = per_shot.get(src.path, 0) + 1
     assert set(per_shot) == shots and min(per_shot.values()) >= 2
     card = (ROOT / "evals" / "datasets" / "multimodal.yaml").read_text(encoding="utf-8")
-    assert "22 cases" in card
+    assert "28 cases" in card
 
 
 def test_an_images_source_ingests_beside_the_others_and_scores(runtime):

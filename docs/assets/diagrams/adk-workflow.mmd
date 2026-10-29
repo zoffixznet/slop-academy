@@ -1,0 +1,16 @@
+graph TD;
+	start([START])
+	guard_input(guard_input)
+	retrieve(retrieve)
+	agent(slop_study_agent)
+	validate(validate)
+	refuse(refuse)
+	finalize(finalize)
+	start --> guard_input;
+	guard_input -. &nbsp;ok&nbsp; .-> retrieve;
+	guard_input -. &nbsp;blocked&nbsp; .-> refuse;
+	retrieve --> agent;
+	agent --> validate;
+	validate -. &nbsp;retry&nbsp; .-> agent;
+	validate -. &nbsp;done&nbsp; .-> finalize;
+	refuse --> finalize;

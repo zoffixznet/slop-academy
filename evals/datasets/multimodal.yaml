@@ -15,16 +15,21 @@
 # before then every case scores zero. No case expects a heading: an image's description is
 # short enough to be one chunk, and if yours is not, any chunk of it counts.
 #
-# Kinds: 22 cases, two or three per screenshot (study 3, compare 3, screener 3, progress 2,
-# curriculum 3, evals 3, experiments 2, system 3). Key points name the screen and the visual
-# detail the question turns on, for runs that also score answers.
+# Kinds: 28 cases. 22 on the screenshots, two or three per screen (study 3, compare 3,
+# screener 3, progress 2, curriculum 3, evals 3, experiments 2, system 3), and 6 on three
+# rendered diagrams, two each (the langgraph engine, the adk Workflow, the screener graph).
+# Key points name the screen or graph and the visual detail the question turns on, for runs
+# that also score answers.
 #
 # Provenance: written by hand while looking at each screenshot as `make screenshots` produces
 # it. The questions avoid values that change from capture to capture (scores, dates, run
 # names); if a screen is redesigned, re-read its cases.
 #
-# Diagrams: the field guide's mermaid diagrams are text in the docs, not images. Lab 56 asks
-# you to render some and add cases for them here, under the same `images` source.
+# Diagrams: docs/assets/diagrams/*.mmd are mermaid sources (the langgraph one copied from
+# docs/field-guide/langgraph.md, the other two drawn from the adk and screener walkthroughs),
+# rendered to PNG by scripts/render_diagrams.py. Their cases expect the PNG. The same graphs
+# are in the index as text (the mermaid block, the walkthroughs' ASCII drawings), which is
+# their competition.
 
 kind: golden
 name: multimodal
@@ -243,3 +248,63 @@ cases:
     key_points:
     - the System screen
     - a Checks table that lists the optional keys
+  - id: mm-diagram-langgraph-1
+    question: Which diagram shows grade_documents branching three ways, to generate, to refuse, or
+      through rewrite_query back to retrieve?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/langgraph-engine.png
+    key_points:
+    - the langgraph engine's graph
+    - grade_documents routes to generate, refuse or rewrite_query
+  - id: mm-diagram-langgraph-2
+    question: Where is a flowchart in which validate either retries generate, fails straight to the
+      end, or passes on to output_guard?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/langgraph-engine.png
+    key_points:
+    - the langgraph engine's graph
+    - validate has retry, fail and ok edges
+  - id: mm-diagram-adk-1
+    question: Which diagram puts slop_study_agent between retrieve and validate, with validate looping
+      back to the agent to retry?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/adk-workflow.png
+    key_points:
+    - the adk engine's Workflow
+    - a retry edge from validate back to the agent
+  - id: mm-diagram-adk-2
+    question: Which flowchart sends a blocked question from guard_input to refuse, and lets both refuse
+      and validate end in finalize?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/adk-workflow.png
+    key_points:
+    - the adk engine's Workflow
+    - refuse and validate both lead to finalize
+  - id: mm-diagram-screener-1
+    question: Which diagram has two interrupt nodes, ask and follow_up_ask, on the way to a record
+      step?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/screener-graph.png
+    key_points:
+    - the screener graph
+    - ask and follow_up_ask are interrupts
+  - id: mm-diagram-screener-2
+    question: Where is a graph whose record node loops back to pick_topic for more questions, or goes
+      on to summarize when the session is done?
+    topic: multimodal
+    expected_sources:
+    - source: images
+      path: docs/assets/diagrams/screener-graph.png
+    key_points:
+    - the screener graph
+    - record loops to pick_topic or ends in summarize

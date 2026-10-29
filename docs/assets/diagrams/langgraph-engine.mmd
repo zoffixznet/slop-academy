@@ -1,0 +1,30 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	input_guard(input_guard)
+	retrieve(retrieve)
+	grade_documents(grade_documents)
+	rewrite_query(rewrite_query)
+	generate(generate)
+	validate(validate)
+	output_guard(output_guard)
+	refuse(refuse)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> input_guard;
+	generate --> validate;
+	grade_documents -.-> generate;
+	grade_documents -.-> refuse;
+	grade_documents -. &nbsp;rewrite&nbsp; .-> rewrite_query;
+	input_guard -. &nbsp;blocked&nbsp; .-> __end__;
+	input_guard -. &nbsp;ok&nbsp; .-> retrieve;
+	retrieve --> grade_documents;
+	rewrite_query --> retrieve;
+	validate -. &nbsp;fail&nbsp; .-> __end__;
+	validate -. &nbsp;retry&nbsp; .-> generate;
+	validate -. &nbsp;ok&nbsp; .-> output_guard;
+	output_guard --> __end__;
+	refuse --> __end__;

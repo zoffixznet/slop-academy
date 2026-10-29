@@ -1,0 +1,24 @@
+graph TD;
+	start([START])
+	pick_topic(pick_topic)
+	retrieve(retrieve)
+	generate_question(generate_question)
+	ask(ask: interrupt)
+	grade(grade)
+	follow_up_ask(follow_up_ask: interrupt)
+	fold_follow_up(fold_follow_up)
+	record(record)
+	summarize(summarize)
+	stop([END])
+	start --> pick_topic;
+	pick_topic --> retrieve;
+	retrieve --> generate_question;
+	generate_question --> ask;
+	ask --> grade;
+	grade -. &nbsp;follow-up&nbsp; .-> follow_up_ask;
+	grade -. &nbsp;no follow-up&nbsp; .-> record;
+	follow_up_ask --> fold_follow_up;
+	fold_follow_up --> record;
+	record -. &nbsp;more questions&nbsp; .-> pick_topic;
+	record -. &nbsp;done&nbsp; .-> summarize;
+	summarize --> stop;
