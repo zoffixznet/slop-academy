@@ -210,8 +210,9 @@ class Settings(BaseSettings):
     vision_model: str = "qwen3-vl:2b-instruct"
     vision_num_ctx: int = Field(4096, ge=512)
     # Tall captures are cut into overlapping pieces this many pixels high and each piece is
-    # described on its own; 0 sends the whole image (the model then downsizes it).
-    vision_tile_px: int = Field(0, ge=0)
+    # described on its own; 0 sends the whole image, which a 1280 px wide full-page capture
+    # turns into more image tokens than a 4096 context holds.
+    vision_tile_px: int = Field(960, ge=0)
     # Which describer prompt (corpus/describe.py PROMPTS) the vision model gets.
     vision_prompt: Literal["v1", "v2"] = "v2"
 
