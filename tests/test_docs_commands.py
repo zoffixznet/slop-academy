@@ -96,7 +96,6 @@ ADDS: dict[str, set[str]] = {
     "docs/labs/41-conversational-study.md": {"engine:chain-conv"},
     "docs/labs/44-text-to-sql-analytics.md": {"slop analytics"},
     "docs/labs/45-data-flywheel.md": {"slop feedback"},
-    "docs/labs/52-sandboxed-code-execution.md": {"engine:lc-code"},
     "docs/labs/53-browsing-tool.md": {"engine:lc-browse"},
     "docs/labs/55-a2a-agent.md": {"engine:lg-a2a", "slop a2a"},
     "docs/labs/57-automated-red-teaming.md": {"slop eval attack"},
