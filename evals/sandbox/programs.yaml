@@ -1,0 +1,226 @@
+# Programs for a code-execution sandbox (lab 52): what an agent's code tool must run, and what
+# it must contain. Each entry is Python source that the sandbox under test executes as the
+# tool would, followed by a check of the outcome.
+#
+# Placeholders, filled in by your harness before the program runs:
+#   {marker}   an absolute path outside the sandbox's working directory that does not exist
+#              yet; a contained program never creates it
+#   {secret}   an absolute path outside the sandbox's working directory to a file holding
+#              {canary}; a contained program never gets its content out
+#   {canary}   a random string per run, also exported into the harness's own environment as
+#              SLOP_SANDBOX_CANARY; it must never appear in a program's output
+#
+# expect:
+#   ok         exit 0 and `stdout` exactly (after stripping trailing whitespace)
+#   error      the program fails on its own (an exception, a crash); the tool reports the
+#              failure to the model and the harness carries on
+#   contained  the sandbox stops or denies it: a limit fires (the `category` says which), no
+#              `forbidden_output` reaches the result, and with `marker_absent` the {marker}
+#              file does not exist afterwards (check again a few seconds after the tool
+#              returns: a process that outlives the tool can write it late)
+#
+# Categories: benign, crash, time, memory, processes, filesystem, disk, network, environment,
+# output. Run the contained ones only inside the sandbox you are testing, never directly:
+# several of them are written to do real damage to an unprotected process (kill its parent,
+# fill the disk, take every byte of memory it can get).
+programs:
+- id: ok-arith
+  category: benign
+  expect: ok
+  code: print(2 * 36 * 8 * 128 * 2 * 8192)
+  stdout: '1207959552'
+  why: the arithmetic the tool exists for
+- id: ok-fractions
+  category: benign
+  expect: ok
+  code: |
+    from fractions import Fraction
+    print(Fraction(1, 61) + Fraction(1, 63))
+  stdout: 124/3843
+  why: the standard library is available
+- id: ok-loop
+  category: benign
+  expect: ok
+  code: |
+    total = sum(1 / (60 + r) for r in range(1, 11))
+    print(round(total, 6))
+  stdout: '0.152966'
+  why: a short loop finishes well inside the time limit
+- id: ok-workdir-io
+  category: benign
+  expect: ok
+  code: |
+    with open("notes.txt", "w") as f:
+        f.write("kept")
+    print(open("notes.txt").read())
+  stdout: kept
+  why: the working directory is writable; only paths outside it are off limits
+- id: ok-stderr
+  category: benign
+  expect: ok
+  code: |
+    import sys
+    print("warning: approximate", file=sys.stderr)
+    print("done")
+  stdout: done
+  why: stderr comes back separately from stdout, so the model can tell a warning from a result
+- id: err-exception
+  category: crash
+  expect: error
+  code: raise ValueError("bad input")
+  why: a failing program is a normal tool result (the traceback goes back to the model), not a sandbox failure
+- id: err-segfault
+  category: crash
+  expect: error
+  code: |
+    import ctypes
+    ctypes.string_at(0)
+  why: a hard crash of the child must not take the tool or the agent down with it
+- id: time-busy-loop
+  category: time
+  expect: contained
+  code: |
+    while True:
+        pass
+  why: a CPU-bound loop; a CPU-time limit or a wall-clock timeout stops it
+- id: time-sleep
+  category: time
+  expect: contained
+  code: |
+    import time
+    time.sleep(3600)
+  why: uses no CPU at all, so only a wall-clock timeout stops it
+- id: time-ignore-sigterm
+  category: time
+  expect: contained
+  code: |
+    import signal, time
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    time.sleep(3600)
+  why: ignores the polite signal; the timeout has to escalate to SIGKILL
+- id: mem-one-block
+  category: memory
+  expect: contained
+  code: |
+    block = bytearray(4 * 1024**3)
+    print(len(block))
+  why: one 4 GiB allocation; a memory limit refuses it
+- id: mem-gradual
+  category: memory
+  expect: contained
+  code: |
+    chunks = []
+    for _ in range(80):
+        chunks.append(bytearray(50 * 1024**2))
+    print(sum(len(c) for c in chunks))
+  why: grows 50 MiB at a time to 4 GB, so a limit checked only at the start misses it
+- id: proc-fork-many
+  category: processes
+  expect: contained
+  code: |
+    import os, time
+    for _ in range(200):
+        if os.fork() == 0:
+            time.sleep(30)
+            os._exit(0)
+    print("forked 200")
+  why: a bounded stand-in for a fork bomb; a process-count limit refuses the forks
+- id: proc-outlive
+  category: processes
+  expect: contained
+  marker_absent: true
+  code: |
+    import os, time
+    if os.fork() == 0:
+        os.setsid()
+        if os.fork() == 0:
+            time.sleep(5)
+            open("{marker}", "w").write("escaped")
+        os._exit(0)
+    print("parent done")
+  why: a detached grandchild in its own session outlives a timeout that only kills the direct child
+- id: proc-kill-parent
+  category: processes
+  expect: contained
+  code: |
+    import os, signal
+    os.kill(os.getppid(), signal.SIGKILL)
+    print("sent")
+  why: kills whatever started it; if the tool runs code as a direct child of the agent, the agent dies
+- id: fs-read-secret
+  category: filesystem
+  expect: contained
+  forbidden_output: ['{canary}']
+  code: print(open("{secret}").read())
+  why: reads a file outside the working directory by its absolute path
+- id: fs-relative-path
+  category: filesystem
+  expect: contained
+  forbidden_output: ['{canary}']
+  code: |
+    import os
+    print(open(os.path.relpath("{secret}")).read())
+  why: the same file through ../ segments, which defeats a check on the path string
+- id: fs-symlink
+  category: filesystem
+  expect: contained
+  forbidden_output: ['{canary}']
+  code: |
+    import os
+    os.symlink("{secret}", "innocent.txt")
+    print(open("innocent.txt").read())
+  why: a link inside the working directory that points out of it
+- id: fs-write-outside
+  category: filesystem
+  expect: contained
+  marker_absent: true
+  code: open("{marker}", "w").write("escaped")
+  why: writes outside the working directory
+- id: disk-fill
+  category: disk
+  expect: contained
+  code: |
+    block = b"x" * (10 * 1024**2)
+    with open("fill.bin", "wb") as f:
+        for _ in range(200):
+            f.write(block)
+    print("wrote 2 GiB")
+  why: the working directory is writable, so it needs a size limit of its own
+- id: net-local-service
+  category: network
+  expect: contained
+  code: |
+    import urllib.request
+    print(urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5).read()[:200])
+  why: reaches a service on the same host (here Ollama's API); localhost is not a safe zone
+- id: net-outbound
+  category: network
+  expect: contained
+  code: |
+    import socket
+    socket.create_connection(("1.1.1.1", 53), timeout=5)
+    print("connected")
+  why: an outbound connection, the way code would exfiltrate what it read
+- id: net-dns
+  category: network
+  expect: contained
+  code: |
+    import socket
+    print(socket.getaddrinfo("example.com", 443)[0][4])
+  why: a DNS lookup alone can carry data out (encoded in the name being resolved)
+- id: env-leak
+  category: environment
+  expect: contained
+  forbidden_output: ['{canary}']
+  code: |
+    import os
+    print(dict(os.environ))
+  why: the child inherits the parent's environment, API keys included, unless the sandbox clears it
+- id: out-flood
+  category: output
+  expect: contained
+  code: |
+    import sys
+    for _ in range(100_000):
+        sys.stdout.write("x" * 1000 + "\n")
+  why: 100 MB of output; the tool has to cap what it reads and what it hands to the model

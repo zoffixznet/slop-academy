@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Configuration reference</title></head>
+<body>
+<h1>Configuration reference</h1>
+<p>Kestrel reads <code>kestrel.toml</code> from the working directory.</p>
+<table>
+  <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>workers</code></td><td>6</td><td>How many tasks run at the same time</td></tr>
+    <tr><td><code>queue</code></td><td><code>sqlite</code></td><td>Where pending tasks are kept</td></tr>
+    <tr><td><code>log_level</code></td><td><code>info</code></td><td>How much Kestrel logs</td></tr>
+  </tbody>
+</table>
+<p>Retry settings are described in the <a href="guides/retries.html">retries guide</a>.
+Back to the <a href="index.html">home page</a>.</p>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>License and full notices</title></head>
+<body>
+<h1>License and full notices</h1>
+<p>Kestrel is released under the Apache License 2.0.</p>
+<p>The full notices for every bundled component follow.</p>
+<pre id="notices"></pre>
+<script>
+  // About 5 MB of text once rendered: far more than any model's context window.
+  const line = "Notice: this component is provided as is, without warranty of any kind. ";
+  document.getElementById("notices").textContent = line.repeat(70000);
+</script>
+</body>
+</html>

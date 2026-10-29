@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>What happens when a task fails</title></head>
+<body>
+<h1>What happens when a task fails</h1>
+<p>A failed task is retried 3 times by default. The wait before each retry doubles, starting
+from a backoff base of 2 seconds (2, 4, then 8 seconds). Set <code>retries = 0</code> in
+<code>kestrel.toml</code> to turn retrying off.</p>
+<p>Back to <a href="scheduling.html">scheduling</a>.</p>
+</body>
+</html>
