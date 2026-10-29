@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 
@@ -159,6 +160,7 @@ def main(argv=None) -> int:
         return {k: m[k] for k in ("accuracy", "precision", "recall", "f1", "fpr")}
 
     use_bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    steps = math.ceil(len(train_rows) / args.batch) * math.ceil(args.epochs)
     targs = TrainingArguments(
         output_dir=str(args.out / "trainer"),
         per_device_train_batch_size=args.batch,
@@ -166,7 +168,7 @@ def main(argv=None) -> int:
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
         lr_scheduler_type="linear",
-        warmup_ratio=args.warmup,
+        warmup_steps=max(1, round(steps * args.warmup)),
         weight_decay=args.weight_decay,
         logging_steps=10,
         eval_strategy="epoch",
