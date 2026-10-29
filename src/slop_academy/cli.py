@@ -229,6 +229,8 @@ def ingest(
         f"chunks written: {report.chunks_written}, deleted: {report.chunks_deleted}; "
         f"collection now holds {total} chunks"
     )
+    if report.duplicates:
+        console.print(f"duplicates left out: {', '.join(report.duplicates)}")
     phases = ", ".join(f"{k} {v:.1f}" for k, v in report.timings.items())
     console.print(f"took {report.seconds:.1f} s ({phases})")
     if report.documents == 0:

@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from ..logs import get_logger, log_event
+from .extract import register_extractors, resolve_link
 from .fetch import source_dir
 from .manifest import Manifest, Source, local_source_dir
 
@@ -22,8 +23,10 @@ NON_PYTHON_TABS = {"typescript", "javascript", "js", "ts", "go", "golang", "java
 # Extractors turn a file that is not plain text (a PDF, an HTML page, a scanned image) into
 # markdown the chunker can split: headings become `#` lines, tables become markdown tables.
 # Keyed by lower-case file suffix (".pdf", ".html"). An extractor returns the document's
-# markdown, or an empty string to skip the file. None ship: every file without one is read as
-# text, except the binary types below, which are skipped with a `corpus.skip` log event.
+# markdown, or an empty string to skip the file. `register_extractors()` at the end of this
+# module adds HTML always and PDF when the `documents` extra is installed; every file without
+# an extractor is read as text, except the binary types below, which are skipped with a
+# `corpus.skip` log event.
 Extractor = Callable[[Path], str]
 EXTRACTORS: dict[str, Extractor] = {}
 BINARY_SUFFIXES = frozenset(
@@ -41,6 +44,9 @@ class Document:
     # Set when an extractor turned a non-markdown file into markdown, so the chunker splits it
     # by heading like a .md page instead of by size.
     extracted: bool = False
+    # Where the document says its canonical copy lives (an HTML `<link rel="canonical">`),
+    # as a path in the same source; deduplication keeps that copy.
+    canonical: str | None = None
 
     @property
     def hash(self) -> str:
@@ -258,6 +264,7 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
         if len(body.strip()) < 40:
             return None
         title = _title(meta, body, path)
+        canonical = meta.get("canonical")
         return Document(
             source=source.name,
             path=rel,
@@ -265,6 +272,7 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
             url=source.url_for(rel),
             text=body,
             extracted=True,
+            canonical=resolve_link(rel, canonical) if isinstance(canonical, str) else None,
         )
     if suffix in BINARY_SUFFIXES:
         log_event(log, "corpus.skip", source=source.name, path=rel, reason="no extractor")
@@ -298,3 +306,6 @@ def load_document(
     if not file.is_file():
         return None
     return _read_document(source, file, path)
+
+
+register_extractors(EXTRACTORS)

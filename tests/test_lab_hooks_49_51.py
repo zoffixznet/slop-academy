@@ -66,7 +66,9 @@ def test_the_scanned_page_has_an_image_and_no_text_layer():
     assert report.count(b"/Type /Page ") == 2 and b"(4,610) Tj" in report
 
 
-def test_without_extractors_html_is_read_as_text_and_pdfs_are_skipped(caplog):
+def test_without_extractors_html_is_read_as_text_and_pdfs_are_skipped(caplog, monkeypatch):
+    for suffix in list(EXTRACTORS):
+        monkeypatch.delitem(EXTRACTORS, suffix)
     manifest, source = _documents_source()
     with caplog.at_level(logging.INFO, logger=corpus_load.log.name):
         docs = load_source(manifest, source, Path("unused"))
@@ -114,11 +116,17 @@ def test_a_registered_extractor_turns_a_file_into_markdown(monkeypatch):
     assert report.title == "fleet-report-2026q2" and report.source == "documents"
     chunks = chunk_document(report)
     assert [c.heading for c in chunks] == ["fleet-report-2026q2 > Section"]  # split by heading
-    assert "price-list.html" in docs  # suffixes without an extractor are read as before
+    assert "price-list.html" in docs
 
 
-def test_the_extractor_registry_ships_empty():
-    assert EXTRACTORS == {}
+def test_html_is_always_registered_and_pdf_with_the_documents_extra():
+    assert {".html", ".htm"} <= set(EXTRACTORS)
+    try:
+        import pdfplumber  # noqa: F401
+    except ImportError:
+        assert ".pdf" not in EXTRACTORS
+    else:
+        assert ".pdf" in EXTRACTORS
     assert ".pdf" in corpus_load.BINARY_SUFFIXES and ".html" not in corpus_load.BINARY_SUFFIXES
 
 

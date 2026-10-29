@@ -26,6 +26,8 @@ class IngestReport:
     chunks_deleted: int = 0
     rebuilt: bool = False  # dropped and rebuilt: the embedder or chunking settings changed
     per_source: dict[str, int] = field(default_factory=dict)
+    # Documents left out as duplicates of another one (`dedup_documents`), with the copy kept.
+    duplicates: list[str] = field(default_factory=list)
     # Wall-clock seconds per phase: "compare" (check the build settings, read the indexed
     # hashes, decide what changed and chunk it), "embed" (dense and sparse encoding) and
     # "write" (deletes and upserts).

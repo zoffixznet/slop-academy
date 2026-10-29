@@ -40,6 +40,12 @@ dependencies = [
 [project.scripts]
 slop = "slop_academy.cli:main"
 
+[project.optional-dependencies]
+documents = [
+    "pdfplumber==0.11.10",
+    "pytesseract==0.3.13",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.4",

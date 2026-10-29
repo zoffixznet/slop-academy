@@ -162,6 +162,10 @@ class Settings(BaseSettings):
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
+    # Drop duplicate documents at ingest (exact, or word 5-shingle Jaccard at or above the
+    # threshold), keeping the canonical copy of each group. Off by default.
+    dedup_documents: bool = False
+    dedup_threshold: float = Field(0.6, gt=0, le=1)
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"

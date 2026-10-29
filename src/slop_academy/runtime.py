@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from qdrant_client import QdrantClient
 
 from .config import Settings
+from .corpus.dedup import deduplicate
 from .corpus.load import load_source
 from .corpus.manifest import load_manifest
 from .guardrails.policy import Guardrails
@@ -81,6 +82,9 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
             docs.extend(found)
         else:
             missing.append(source.name)
+    duplicates = []
+    if rt.settings.dedup_documents:
+        docs, duplicates = deduplicate(docs, rt.settings.dedup_threshold)
     load_s = round(time.perf_counter() - started, 3)
     report = ingest_documents(
         docs,
@@ -92,4 +96,5 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
         sources=loaded,
     )
     report.timings = {"load": load_s, **report.timings}
+    report.duplicates = [f"{d.dropped.path} (kept {d.kept.path}, {d.reason})" for d in duplicates]
     return report, missing
