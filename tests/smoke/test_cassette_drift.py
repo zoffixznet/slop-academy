@@ -73,6 +73,8 @@ def test_record_and_compare_with_the_committed_cassettes(recording_settings, tmp
     for case in CASES:
         if not fnmatch.fnmatch(case.id, only) or (case.handmade and not case.path.exists()):
             continue  # a handmade cassette starts from a hand-written file
+        if case.handmade and os.environ.get("SLOP_CASSETTE_CHAT_MODEL"):
+            continue  # its hand-written answers belong to the model it was written for
         committed = Cassette.load(case.path)
         path = target / case.path.relative_to(case.path.parents[1])
         fresh = record_case(
