@@ -1,17 +1,17 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index 933a6cc..50c2c32 100644
+index 6c8e9c0..ffbbab5 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -979,6 +979,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
-         "slop eval run -e langgraph -n 5",
+@@ -1015,6 +1015,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
          "slop eval run -d redteam -e adk",
          "slop eval run --retrieval-only -k 8",
+         "slop eval run -d redteam-v2 --guards-only",
 +        "slop eval run -d golden-hard -j 8",
          "slop eval run --model ollama:qwen3:8b -n 10 --json",
          'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
      ),
-@@ -1010,6 +1011,12 @@ def eval_run(
-         bool, typer.Option("--retrieval-only", help="Score retrieval only; no model calls.")
+@@ -1053,6 +1054,12 @@ def eval_run(
+         ),
      ] = False,
      top_k: TopKOpt = None,
 +    jobs: Annotated[
@@ -23,20 +23,20 @@ index 933a6cc..50c2c32 100644
      experiment: ExperimentOpt = None,
      note: NoteOpt = None,
      as_json: Annotated[
-@@ -1036,6 +1043,8 @@ def eval_run(
+@@ -1079,6 +1086,8 @@ def eval_run(
      s = _eval_settings(model)
      if top_k:
          s = s.model_copy(update={"top_k": top_k})
 +    if jobs:
 +        s = s.model_copy(update={"eval_concurrency": jobs})
-     vram_preflight(s)
+     if not guards_only or s.guard_classifier:  # the regex guards load no model
+         vram_preflight(s)
      engine_name = engine.value
-     label = f"{engine_name}@{_short(model)}" if model else engine_name
 diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
-index 044d649..c364afa 100644
+index 1f5faca..90f98e1 100644
 --- a/src/slop_academy/config.py
 +++ b/src/slop_academy/config.py
-@@ -143,6 +143,8 @@ class Settings(BaseSettings):
+@@ -146,6 +146,8 @@ class Settings(BaseSettings):
  
      top_k: int = 5
      fetch_k: int = 20
@@ -46,7 +46,7 @@ index 044d649..c364afa 100644
      bootstrap_resamples: int = Field(2000, ge=1)
      bootstrap_seed: int = 0
 diff --git a/src/slop_academy/evals/runner.py b/src/slop_academy/evals/runner.py
-index 8833cb4..5f33bb5 100644
+index 7114494..6d3cdb7 100644
 --- a/src/slop_academy/evals/runner.py
 +++ b/src/slop_academy/evals/runner.py
 @@ -1,8 +1,8 @@
@@ -60,7 +60,7 @@ index 8833cb4..5f33bb5 100644
  """
  
  from __future__ import annotations
-@@ -281,7 +281,10 @@ def run_eval(
+@@ -319,7 +319,10 @@ def _run_eval(
      )
      started = time.perf_counter()
      report = pe_dataset.evaluate_sync(
@@ -72,7 +72,7 @@ index 8833cb4..5f33bb5 100644
      )
      rows = []
      for rc in report.cases:
-@@ -357,7 +360,10 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
+@@ -395,7 +398,10 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
      )
      started = time.perf_counter()
      report = pe_dataset.evaluate_sync(

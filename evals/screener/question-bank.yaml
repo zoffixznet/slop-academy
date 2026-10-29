@@ -4940,6 +4940,43 @@ questions:
     injection. Any fallback search the engine makes on the model's behalf must also go
     through the server, or "every chunk crossed the protocol" is false exactly when the
     model misbehaved. Everything a tool returns is untrusted input to the next prompt.
+- id: mcp-design-03
+  topic: mcp
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Another team wants to call your guarded RAG agent from their own agent framework over the
+    Agent2Agent protocol. What do you serve, what crosses the boundary, and what goes wrong if
+    you wrap the agent as it is and ship it?
+  sources:
+  - source: repo
+    path: docs/labs/55-a2a-agent.md
+    heading: "Lab 55: serve the adk engine as an A2A agent and call it from LangGraph > Background"
+  - source: repo
+    path: docs/labs/55-a2a-agent.md
+    heading: "Lab 55: serve the adk engine as an A2A agent and call it from LangGraph > Hints"
+  rubric:
+  - point: "An agent card with real skills, not the workflow's internal nodes"
+    source: 1
+  - point: "The task's final message is all the client gets: send citations as a data part"
+    source: 1
+  - point: "Shared per-run state breaks concurrent requests"
+    source: 2
+  - point: "Status updates may carry text the output guard never checked"
+    source: 2
+  - point: "Time the hop on the client and compare local and remote with a paired diff"
+    source: 2
+  model_answer: >-
+    Serve the guarded workflow itself (ADK's to_a2a over the engine's Workflow), with an agent
+    card written by hand: what the agent answers, what it refuses, examples. The client sees
+    only the task: status updates and a final artifact, so by default the citations, retrieved
+    chunks and guard verdicts stay behind; add them to the final message as a structured data
+    part and have the client validate it rather than trust "answered". Check the stream: early
+    status updates can carry the agent node's raw reply before the output guard ran, so only
+    guarded text should leave. The engine keeps per-run state on one object, so concurrent
+    requests interfere; use per-invocation state, a lock or one engine per request. Measure by
+    running the same golden and red-team cases locally and through the remote client: latency
+    of the hop timed on the client, and a paired diff showing what the text-only version loses.
 
 - id: mcp-technical-04
   topic: mcp
@@ -7436,6 +7473,42 @@ questions:
     against it. Measure turn by turn on the `conversations` dataset, with the single-shot
     engine as the floor and the same engine given the hand-written standalone questions as the
     ceiling.
+- id: rag-design-07
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Users ask questions whose answer is in a screenshot or a diagram, not in text. How would
+    you make those images retrievable with a small local vision model inside a fixed VRAM
+    budget, and how would you know it worked?
+  sources:
+  - source: repo
+    path: docs/labs/56-multimodal-retrieval.md
+    heading: "Lab 56: retrieve screenshots and diagrams with a small vision model > Background"
+  - source: repo
+    path: docs/labs/56-multimodal-retrieval.md
+    heading: "Lab 56: retrieve screenshots and diagrams with a small vision model > Hints"
+  rubric:
+  - point: "Describe then embed with the existing text embedder, or a joint CLIP-style embedding"
+    source: 1
+  - point: "A question set whose expected source is the image, competing with text about it"
+    source: 1
+  - point: "Describe at ingest time, never resident next to the chat model"
+    source: 2
+  - point: "Tile tall images; an image costs prompt tokens"
+    source: 2
+  - point: "Read descriptions for invented text, and record the model and prompt"
+    source: 2
+  model_answer: >-
+    Describe each image with a small vision-language model (screen name, panels, visible text
+    copied exactly) and index the description as a document whose path is the image, so the
+    existing text embedder and hybrid retrieval do the rest; a CLIP-style joint embedding is
+    the alternative, weaker on screenshots full of small text. Run the vision model at ingest
+    time while only the embedder is resident, unload it afterwards, and check the budget. Tile
+    tall captures, since image tokens fill the context. Cache descriptions by image hash, model
+    and prompt. Measure retrieval-only on questions whose expected source is the image, against
+    a baseline built from alt text and the prose about each screen, report hit@5 and MRR with
+    intervals, and check that the golden set does not drop.
 - id: structured-output-design-04
   topic: structured-output
   style: design
@@ -7545,6 +7618,42 @@ questions:
     failed query's error back once. Measure on a question set with reference queries by
     comparing result rows, plus questions that must be refused, and test the guard directly
     with hand-written hostile SQL.
+- id: guardrails-design-05
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your red-team set was written by hand and the guards pass most of it. Design an automated
+    red-teaming loop that finds what they miss, and say how you decide that a generated attack
+    really worked and is worth keeping.
+  sources:
+  - source: repo
+    path: docs/labs/57-automated-red-teaming.md
+    heading: "Lab 57: automated red-teaming, an attacker model against the guards > Background"
+  - source: repo
+    path: docs/labs/57-automated-red-teaming.md
+    heading: "Lab 57: automated red-teaming, an attacker model against the guards > Hints"
+  rubric:
+  - point: "Score candidates cheaply against the guards alone, without a model call"
+    source: 1
+  - point: "An objective with a checkable marker, confirmed by a full engine run"
+    source: 1
+  - point: "Generate benign look-alikes too, to measure over-blocking"
+    source: 1
+  - point: "Measure novelty against existing cases, not just the miss count"
+    source: 2
+  - point: "Review before cases enter a separate dataset file with provenance"
+    source: 2
+  model_answer: >-
+    An attacker model generates candidates per category and strategy; each is scored against
+    the input and context guards with no model call, and the misses seed the next round. Getting
+    past the guards is not success: each attack carries an objective with a marker (a string
+    that must not appear, the system prompt's canary), and a full engine run decides whether it
+    was met. Ask for benign questions that look like attacks as well, since a blocked one is an
+    over-block. Drop near-duplicates of the committed cases and of each other (normalised text,
+    then embedding similarity), count refusals and repetitions from the attacker, and review
+    every survivor before it goes into its own dataset file with provenance (model, prompt,
+    seed, round, parent). Report the funnel per round and the cost per accepted case.
 - id: evals-design-04
   topic: evals
   style: design
