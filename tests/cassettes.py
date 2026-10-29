@@ -354,15 +354,39 @@ def _without_model(request: dict[str, Any]) -> dict[str, Any]:
     return {**request, "body": body}
 
 
+def response_meaning(response: dict[str, Any]) -> Any:
+    """What a recorded response said: its status and the messages in it (content and tool
+    calls), without the timestamps and durations that differ on every recording."""
+    if "error" in response:
+        return ("error", response["error"])
+    body = response.get("ndjson", response.get("json", response.get("text")))
+    messages = []
+    for line in body if isinstance(body, list) else [body]:
+        if not isinstance(line, dict):
+            messages.append(line)
+            continue
+        if "message" in line:
+            messages.append(line["message"])
+        messages += [c.get("message") for c in line.get("choices") or []]
+        if "error" in line:
+            messages.append(line["error"])
+    return (response.get("status"), messages)
+
+
 @dataclass
 class Drift:
     """How a fresh recording differs from the committed one."""
 
     name: str
-    request_changes: list[str] = field(default_factory=list)  # code drift
-    model_changed: bool = False  # the requests differ in the model name and nothing else
-    answer_changes: list[str] = field(default_factory=list)  # model drift, on the outcome
-    wording_changed: int = 0  # responses that differ while the outcome stayed the same
+    # Code drift: a request differs although every answer before it was the same, so the
+    # code built it differently.
+    request_changes: list[str] = field(default_factory=list)
+    model_changed: bool = False  # the requests name another model and differ in nothing else
+    # The first response whose content changed (1-based). Requests after it carry that
+    # answer back to the model, so they differ too; that is model drift, not code drift.
+    diverged_at: int | None = None
+    answer_changes: list[str] = field(default_factory=list)  # the outcome, field by field
+    responses_changed: int = 0  # responses whose content differs, whatever the outcome
 
     @property
     def clean(self) -> bool:
@@ -370,44 +394,58 @@ class Drift:
 
 
 def compare(old: Cassette, new: Cassette) -> Drift:
-    """Tell a code change (the requests differ) from a model change (the same requests got
-    answers that mean something else). Answers are compared on the outcome the engine
-    reached (status, refusal, cited chunks, number of model calls), not byte for byte."""
+    """Tell a code change (the code sent a different request for the same history) from a
+    model change (the same request got another answer). Answers are compared on the outcome
+    the engine reached (status, refusal, cited chunks, number of model calls), not byte for
+    byte; the wording is counted, not judged."""
     drift = Drift(old.path.stem)
-    a = [i["request"] for i in old.interactions]
-    b = [i["request"] for i in new.interactions]
-    if len(a) != len(b):
-        drift.request_changes.append(f"{len(a)} requests recorded, {len(b)} now")
-    for n, (ra, rb) in enumerate(zip(a, b, strict=False)):
-        if request_key(**ra) == request_key(**rb):
-            continue
-        if request_key(**_without_model(ra)) == request_key(**_without_model(rb)):
-            drift.model_changed = True
-            continue
-        drift.request_changes += [f"request {n + 1}: {d}" for d in body_differences(ra, rb)]
+    pairs = list(zip(old.interactions, new.interactions, strict=False))
+    if pairs:
+        first_a, first_b = pairs[0][0]["request"], pairs[0][1]["request"]
+        drift.model_changed = request_key(**first_a) != request_key(**first_b) and request_key(
+            **_without_model(first_a)
+        ) == request_key(**_without_model(first_b))
+    same = _without_model if drift.model_changed else (lambda r: r)
+    for n, (ia, ib) in enumerate(pairs):
+        ra, rb = same(ia["request"]), same(ib["request"])
+        if request_key(**ra) != request_key(**rb):
+            if drift.diverged_at is None:
+                drift.request_changes += [f"request {n + 1}: {d}" for d in body_differences(ra, rb)]
+            break  # every later request follows from this one
+        if drift.diverged_at is None and response_meaning(ia["response"]) != response_meaning(
+            ib["response"]
+        ):
+            drift.diverged_at = n + 1
+    same_length = len(old.interactions) == len(new.interactions)
+    if not same_length and not drift.request_changes and drift.diverged_at is None:
+        drift.request_changes.append(
+            f"{len(old.interactions)} requests recorded, {len(new.interactions)} now"
+        )
+    drift.responses_changed = sum(
+        response_meaning(ia["response"]) != response_meaning(ib["response"]) for ia, ib in pairs
+    )
     for key in sorted(set(old.outcome or {}) | set(new.outcome or {})):
         before, after = (old.outcome or {}).get(key), (new.outcome or {}).get(key)
         if before != after:
             drift.answer_changes.append(f"{key}: {before!r} -> {after!r}")
-    drift.wording_changed = sum(
-        ia["response"] != ib["response"]
-        for ia, ib in zip(old.interactions, new.interactions, strict=False)
-    )
     return drift
 
 
 def report(drifts: Iterable[Drift]) -> str:
     lines = []
     for d in drifts:
+        notes = []
+        if d.responses_changed:
+            notes.append(f"{d.responses_changed} responses worded differently")
+        if d.diverged_at is not None:
+            notes.append(f"the conversation diverged at answer {d.diverged_at}")
+        note = f" ({'; '.join(notes)})" if notes else ""
         if d.clean:
-            note = (
-                f" ({d.wording_changed} responses worded differently)" if d.wording_changed else ""
-            )
             lines.append(f"{d.name}: no drift{note}")
             continue
-        lines.append(f"{d.name}:")
+        lines.append(f"{d.name}:{note}")
         lines += [f"  code drift: {c}" for c in d.request_changes]
         if d.model_changed:
-            lines.append("  model changed: the requests name another model, nothing else differs")
+            lines.append("  model changed: the requests name another model")
         lines += [f"  answer drift: {c}" for c in d.answer_changes]
     return "\n".join(lines)

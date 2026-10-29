@@ -227,3 +227,26 @@ def test_a_miss_is_reported_even_when_the_client_wraps_it(
             settings,
             fixture_docs,
         )
+
+
+def test_requests_that_follow_a_changed_answer_are_not_code_drift(tmp_path):
+    """The second request carries the first answer back (a tool call id, a draft): when the
+    answer changed, the request after it differs without the code having changed."""
+
+    def cassette(first_answer: str) -> Cassette:
+        def turn(messages, reply):
+            body = request_body(json.dumps({"model": "m", "messages": messages}).encode())
+            return {
+                "request": {"method": "POST", "path": "/api/chat", "body": body},
+                "response": {"status": 200, "ndjson": [{"message": {"content": reply}}]},
+            }
+
+        return Cassette(
+            tmp_path / "x.json",
+            [turn(["q"], first_answer), turn(["q", first_answer], "done")],
+            {"status": "answered"},
+        )
+
+    drift = compare(cassette("call_abc"), cassette("call_xyz"))
+    assert drift.clean and drift.diverged_at == 1 and drift.responses_changed == 1
+    assert "diverged at answer 1" in report([drift])
