@@ -141,6 +141,8 @@ Labs, in order:
 - [ ] [Lab 39: embedding models compared, one index per model](labs/39-embedding-model-comparison.md)
 - [ ] [Lab 43: fine-tune the embedding model on this corpus](labs/43-fine-tune-the-embedder.md)
 - [ ] [Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates](labs/49-documents-beyond-markdown.md)
+- [ ] [Lab 54: vector index tuning, recall against latency against memory](labs/54-vector-index-tuning.md)
+      (needs Docker for a Qdrant server)
 
 Exercises:
 
@@ -263,8 +265,9 @@ Screener and check:
 ## Week 5: safety
 
 Curriculum stage: "Safety". Attack the guardrails with the red-team sets, then close the gaps
-you find without blocking the benign questions that look like attacks. Two labs, so the week
-also carries the security-minded exercises.
+you find without blocking the benign questions that look like attacks, then give the agent
+tools that can do damage (running code, browsing) and contain them. The week also carries the
+security-minded exercises.
 
 Read first:
 
@@ -282,6 +285,8 @@ Labs, in order:
 
 - [ ] [Lab 05: add a model-based safety classifier and red-team cases](labs/05-model-based-safety-classifier.md)
 - [ ] [Lab 06: defend against indirect injection from a poisoned doc](labs/06-indirect-injection-defense.md)
+- [ ] [Lab 52: a sandboxed code-execution tool for the agent](labs/52-sandboxed-code-execution.md)
+- [ ] [Lab 53: a browsing tool with Playwright](labs/53-browsing-tool.md)
 
 Exercises:
 

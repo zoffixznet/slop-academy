@@ -63,6 +63,10 @@ stages:
         guide: [rag-and-vector-databases.md, evals.md, guardrails-and-safety.md]
         reading: [qdrant-client.md]
         note: Needs pdfplumber and the Tesseract binary, installed as an optional extra.
+      - lab: 54
+        guide: [rag-and-vector-databases.md, evals.md]
+        reading: [qdrant-client.md]
+        note: Needs Docker for a Qdrant server (make qdrant-up).
 
   - title: Structured output and tools
     why: >-
@@ -127,6 +131,14 @@ stages:
         guide: [guardrails-and-safety.md, vram-budget.md]
       - lab: 6
         guide: [guardrails-and-safety.md]
+      - lab: 52
+        guide: [tool-protocols.md, langchain.md, guardrails-and-safety.md]
+        reading: [langchain.md]
+        note: The container variant needs Docker.
+      - lab: 53
+        guide: [tool-protocols.md, langchain.md, context-engineering.md]
+        reading: [langchain.md]
+        note: Builds on lab 52's tool hook; needs headless Chromium (make browser).
 
   - title: Evaluation you can defend
     why: >-
