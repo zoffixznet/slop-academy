@@ -15,8 +15,6 @@ by the training script next to the model (`threshold.json`), or the one given wi
 time is plenty for a guard: the model is small, and the app calls it once per question.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import time
