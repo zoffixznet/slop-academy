@@ -110,6 +110,15 @@ at work.
   cache and PagedAttention, prefix caching, quantization formats and KV-cache options,
   throughput against latency, Ollama, llama.cpp's server and vLLM side by side, and when
   Ollama is enough.
+- [Document processing](document-processing.md): getting from PDFs, HTML, tables and scanned
+  pages to chunks that retrieve. Covers extraction, layout-aware parsing, OCR, deduplication and
+  chunking that survives bad extraction, with numbers measured on this corpus, the loaders and
+  chunkers that exist here, and what adding a new format takes.
+- [Agent tools and sandboxing](agent-tools-and-sandboxing.md): code-execution and browsing
+  tools, the threat model of giving a model those abilities, sandboxes and resource limits from
+  a subprocess up to a microVM, SSRF and the local services a tool could reach, what ADK's code
+  executors and PydanticAI's fetch tool actually isolate, and the guard points `search_docs`
+  already has.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
