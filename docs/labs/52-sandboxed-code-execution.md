@@ -173,3 +173,7 @@ second tool there, and compare how often each framework's agent reaches for it.
    covers it.
 3. Containers contain more categories than the subprocess variant. What do they cost, per call
    and in setup, and when would you still choose the subprocess one?
+
+---
+
+Solution notes: [solutions/52-sandboxed-code-execution.md](solutions/52-sandboxed-code-execution.md). Open them only after attempting the lab.
