@@ -12,8 +12,8 @@ no text layer, deduplicate exact and near-duplicate documents, and measure each 
 lab's question set, `evals/datasets/documents.yaml`.
 
 Time: about 4 to 6 hours hands-on. The GPU is only needed for embedding and the eval runs: a
-retrieval-only run over the 20 cases takes under a minute, a full run with answers a few
-minutes. OCR with Tesseract runs on the CPU in seconds per page.
+retrieval-only run over the question set takes under a minute, a full run with answers a
+few minutes. OCR with Tesseract runs on the CPU in seconds per page.
 
 ## Before you start
 
