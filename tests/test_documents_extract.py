@@ -116,17 +116,28 @@ def test_an_over_wide_table_is_left_out_with_a_log_record(caplog):
     assert [s["cells"] for s in _table_skips(caplog)] == [1000 * 201]
 
 
-def test_ten_thousand_nested_elements_are_flattened_not_a_recursion_error():
+def test_rowspan_copies_alone_push_a_table_past_the_cap(caplog):
+    # One literal cell, 1,000 columns wide and spanning down; the rows below hold no cells at
+    # all, so every cell past the first row is a copy. The count stops at the cap.
+    rows = "<tr></tr>" * 200
+    html = f'<table><tr><td rowspan="65534" colspan="1000">copy</td></tr>{rows}</table>'
+    with caplog.at_level(logging.INFO, logger=extract.log.name):
+        md = html_to_markdown(html)
+    assert "copy" not in md
+    assert [s["cells"] for s in _table_skips(caplog)] == [extract.MAX_TABLE_CELLS + 1]
+
+
+def test_ten_thousand_nested_elements_are_skipped_not_a_recursion_error():
     depth = 10_000
     html = (
         "<html><body><main>"
         + "<div><ul><li><span>" * (depth // 4)
-        + "deep <b>text</b> survives"
+        + "deep <b>text</b> is dropped"
         + "</span></li></ul></div>" * (depth // 4)
         + "<p>Sibling after the nesting.</p></main></body></html>"
     )
     md = html_to_markdown(html)
-    assert "deep **text** survives" in md or "deep text survives" in md
+    assert "dropped" not in md
     assert "Sibling after the nesting." in md
     root = extract.parse_html(html)
     deepest, levels = root, 0
@@ -134,6 +145,29 @@ def test_ten_thousand_nested_elements_are_flattened_not_a_recursion_error():
         deepest = next(c for c in deepest.children if isinstance(c, extract.Node))
         levels += 1
     assert levels <= extract.MAX_DEPTH + 1
+
+
+def test_text_past_the_depth_cap_is_dropped_until_the_subtree_closes():
+    half = 150  # two halves of 150: the inner half starts below MAX_DEPTH and crosses it
+    html = (
+        "<main>"
+        + "<div>" * half
+        + "<p>Shallow text.</p>"
+        + "<div>" * half
+        # an unclosed tag, a stray end tag and a self-closing tag inside the skipped subtree
+        + "Deep text <i>unclosed </span> <br/> more deep text"
+        + "</div>" * half
+        + "<p>After the subtree.</p>"
+        + "</div>" * half
+        + "<p>After the nesting.</p></main>"
+    )
+    md = html_to_markdown(html)
+    assert "Deep text" not in md and "more deep text" not in md
+    assert "Shallow text." in md
+    assert "After the subtree." in md and "After the nesting." in md
+    assert (
+        md.index("Shallow text.") < md.index("After the subtree.") < md.index("After the nesting.")
+    )
 
 
 def test_html_without_a_heading_takes_its_title_from_the_title_element():

@@ -43,9 +43,9 @@ SKIP_TAGS = frozenset(
     }
 )
 # Limits for hostile or broken markup. HTML caps colspan at 1000 and rowspan at 65534; a table
-# that would still expand past MAX_TABLE_CELLS is left out rather than built in memory; and
-# elements nested deeper than MAX_DEPTH are flattened into their ancestor (their text is
-# kept), so the recursive walks below never run out of stack.
+# that would still expand past MAX_TABLE_CELLS (row-span copies included) is left out rather
+# than built in memory; and elements nested deeper than MAX_DEPTH are skipped with their whole
+# subtree, text included, so the recursive walks below never run out of stack.
 MAX_COLSPAN = 1000
 MAX_ROWSPAN = 65534
 MAX_TABLE_CELLS = 100_000
@@ -108,18 +108,18 @@ class Node:
 class _TreeBuilder(HTMLParser):
     """A forgiving DOM: an end tag closes the nearest open element of that name, stray end
     tags are ignored, and void elements never open. Past MAX_DEPTH open elements, a start tag
-    opens nothing (its content goes to the deepest open element) and its end tag is dropped."""
+    opens a skipped subtree: its text, nested tags and end tags are dropped until it closes."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.root = Node("#root")
         self.stack = [self.root]
-        self.flattened = 0  # start tags past MAX_DEPTH still waiting for their end tag
+        self.skipping: list[str] = []  # open elements past MAX_DEPTH, outermost first
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if len(self.stack) > MAX_DEPTH:
+        if self.skipping or len(self.stack) > MAX_DEPTH:
             if tag not in VOID:
-                self.flattened += 1
+                self.skipping.append(tag)
             return
         node = Node(tag, {k: v or "" for k, v in attrs})
         self.stack[-1].children.append(node)
@@ -127,19 +127,26 @@ class _TreeBuilder(HTMLParser):
             self.stack.append(node)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.skipping:
+            return
         self.stack[-1].children.append(Node(tag, {k: v or "" for k, v in attrs}))
 
     def handle_endtag(self, tag: str) -> None:
-        if self.flattened:
-            self.flattened -= 1
-            return
+        # Inside a skipped subtree the same rules apply to the skipped names; an end tag that
+        # only an open element above the subtree matches closes the subtree as well.
+        for i in range(len(self.skipping) - 1, -1, -1):
+            if self.skipping[i] == tag:
+                del self.skipping[i:]
+                return
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i].tag == tag:
                 del self.stack[i:]
+                self.skipping.clear()
                 return
 
     def handle_data(self, data: str) -> None:
-        self.stack[-1].children.append(data)
+        if not self.skipping:
+            self.stack[-1].children.append(data)
 
 
 def parse_html(html: str) -> Node:
@@ -264,7 +271,8 @@ def html_table(table: Node) -> str:
     """A markdown table: rowspan cells copied down, colspan cells repeated, the header row (from
     `<thead>` or a first row of `<th>`) above a separator, and the caption above the table.
     Spans are clamped to HTML's own limits, and a table that would expand past
-    MAX_TABLE_CELLS comes back empty, with a `corpus.table_skip` log record."""
+    MAX_TABLE_CELLS (row-span copies counted like any other cell) comes back empty, with a
+    `corpus.table_skip` log record."""
     grid: list[list[str]] = []
     cells_built = 0
     header_rows = 0
@@ -279,6 +287,9 @@ def html_table(table: Node) -> str:
         queue = list(cells)
         while queue or col in pending:
             if col in pending:
+                cells_built += 1
+                if cells_built > MAX_TABLE_CELLS:
+                    return _skip_table(cells_built)
                 left, text = pending[col]
                 row.append(text)
                 if left <= 1:
