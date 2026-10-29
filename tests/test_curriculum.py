@@ -1,5 +1,6 @@
-"""The curriculum: order and reading from the docs, status in the progress database,
-experiments matched by name, and the CLI, web screen, docs viewer and API over it."""
+"""The curriculum: levels, tracks, estimates, prerequisites and reading from the docs, status
+in the progress database, experiments matched by name, and the CLI, web screen, docs viewer
+and API over it."""
 
 from __future__ import annotations
 
@@ -46,7 +47,8 @@ def make_docs(tmp_path: Path, plan: dict) -> Path:
     for n, slug_ in ((1, "one"), (2, "two"), (3, "three")):
         (docs / "labs" / f"{n:02d}-{slug_}.md").write_text(f"# Lab {n:02d}: do thing {slug_}\n")
     (docs / "labs" / "solutions" / "02-two.md").write_text("# Notes\n")
-    (docs / "field-guide" / "evals.md").write_text("# LLM evals\n")
+    (docs / "field-guide" / "evals.md").write_text("# LLM evals\n" + "word " * 1700)
+    (docs / "first-hour.md").write_text("# Your first hour\n")
     (docs / "field-guide" / "reading-the-source" / "langgraph.md").write_text(
         "# Reading the source: LangGraph\n"
     )
@@ -59,50 +61,119 @@ def make_docs(tmp_path: Path, plan: dict) -> Path:
 
 def test_repository_plan_places_every_lab_and_every_link_exists():
     plan_file = yaml.safe_load((DOCS / "labs" / "curriculum.yaml").read_text())
-    listed = [e["lab"] for s in plan_file["stages"] for e in s["labs"]]
+    entries = [e for level in plan_file["levels"] for e in level.get("labs", [])]
+    listed = [e["lab"] for e in entries]
     assert len(listed) == len(set(listed)), "a lab is listed twice"
-    for stage in plan_file["stages"]:
-        for entry in stage["labs"]:
-            for name in entry.get("guide", []):
-                assert (DOCS / "field-guide" / name).is_file(), name
-            for name in entry.get("reading", []):
-                assert (DOCS / "field-guide" / "reading-the-source" / name).is_file(), name
+    tracks = {t["key"] for t in plan_file["tracks"]}
+    for entry in entries:
+        for name in entry.get("guide", []):
+            assert (DOCS / "field-guide" / name).is_file(), name
+        for name in entry.get("reading", []):
+            assert (DOCS / "field-guide" / "reading-the-source" / name).is_file(), name
+        assert entry.get("track", "rag") in tracks, entry
+        hours = entry["hours"]
+        assert hours["hands_on"] > 0 and hours["gpu"] >= 0, entry
+        for n in entry.get("after", []):
+            assert n in listed and listed.index(n) < listed.index(entry["lab"]), (
+                f"lab {entry['lab']} comes before its prerequisite {n}"
+            )
+    for level in plan_file["levels"]:
+        if not level.get("labs"):
+            assert (DOCS / level["page"]).is_file(), level
     on_disk = set(cur.lab_files(DOCS))
     assert on_disk <= set(listed), f"labs missing from curriculum.yaml: {on_disk - set(listed)}"
     loaded = cur.load_plan(DOCS)
-    assert [s.title for s in loaded.stages if s.title == cur.UNPLACED_STAGE] == []
+    assert [lv.title for lv in loaded.levels if lv.title == cur.UNPLACED_LEVEL] == []
+    assert [lv.number for lv in loaded.levels] == [0, 1, 2, 3]
     assert {lab.number for lab in loaded.labs} == on_disk
     assert loaded.labs[0].number == listed[0]
+    assert [t.key for t in loaded.tracks] == ["rag", "agents", "evals", "safety", "serving"]
+    # every track has a part in Level 2 and Level 3, and the core comes first in each
+    for level in loaded.levels[2:]:
+        groups = level.groups()
+        assert groups[0][0] is None and groups[0][1]
+        assert [t.key for t, _ in groups[1:]] == [
+            t.key for t in loaded.tracks if t.key != "safety" or level.number == 2
+        ]
 
 
-def test_plan_reads_titles_links_and_solutions(tmp_path):
+def test_plan_reads_titles_links_estimates_and_solutions(tmp_path):
     docs = make_docs(
         tmp_path,
         {
-            "stages": [
+            "tracks": [{"key": "rag", "title": "RAG depth", "why": "Deeper."}],
+            "levels": [
+                {"level": 0, "title": "Get it running", "page": "first-hour.md"},
                 {
+                    "level": 1,
                     "title": "First",
                     "why": "Because.",
+                    "done": "When it is.",
                     "labs": [
-                        {"lab": 2, "guide": ["evals.md", "gone.md"], "reading": ["langgraph.md"]},
-                        {"lab": 1, "note": "Needs a key."},
+                        {
+                            "lab": 2,
+                            "hours": {"hands_on": 3, "gpu": 0.5},
+                            "guide": ["evals.md", "gone.md"],
+                            "reading": ["langgraph.md"],
+                        },
+                        {"lab": 1, "track": "rag", "after": [2, 9], "note": "Needs a key."},
                         {"lab": 9},  # no file: skipped
                     ],
-                }
-            ]
+                },
+                {"level": 2, "title": "Empty", "labs": [{"lab": 9}]},  # no labs: dropped
+            ],
         },
     )
     plan = cur.load_plan(docs)
-    assert [s.title for s in plan.stages] == ["First", cur.UNPLACED_STAGE]
+    assert [lv.heading for lv in plan.levels] == [
+        "Level 0: Get it running",
+        "Level 1: First",
+        cur.UNPLACED_LEVEL,
+    ]
+    assert plan.levels[0].page.path == "first-hour.md" and plan.levels[0].page.minutes == 5
     assert [lab.number for lab in plan.labs] == [2, 1, 3]
     two = plan.lab(2)
     assert two.title == "Do thing two"
     assert two.path == "labs/02-two.md"
+    assert two.place == "Level 1" and two.level_title == "First"
+    assert (two.hours_hands_on, two.hours_gpu) == (3, 0.5)
+    assert two.time_label == "3 h hands-on, 0.5 h unattended GPU"
     assert [d.path for d in two.guide] == ["field-guide/evals.md"]  # missing pages dropped
+    assert two.guide[0].minutes == 10  # 1700 words at 160 a minute, in steps of five
     assert two.reading[0].title == "Reading the source: LangGraph"
     assert two.solution == "labs/solutions/02-two.md"
-    assert plan.lab(1).note == "Needs a key." and plan.lab(1).solution is None
-    assert plan.lab(3).stage == cur.UNPLACED_STAGE
+    one = plan.lab(1)
+    assert one.note == "Needs a key." and one.solution is None
+    assert one.track.title == "RAG depth" and one.place == "Level 1, RAG depth"
+    assert one.after == [2] and one.after_label == "after lab 02"  # lab 9 has no file
+    assert one.time_label == ""
+    assert plan.levels[1].groups() == [(None, [two]), (one.track, [one])]
+    assert plan.levels[1].hours() == (3, 0.5)
+    assert plan.levels[1].done == "When it is."
+    three = plan.lab(3)
+    assert three.level is None and three.place == cur.UNPLACED_LEVEL
+    data = plan.to_dict()
+    assert data["tracks"] == [{"key": "rag", "title": "RAG depth", "why": "Deeper."}]
+    assert data["levels"][1]["hours"] == {"hands_on": 3, "gpu": 0.5}
+    assert data["levels"][1]["labs"][1]["track_title"] == "RAG depth"
+    assert data["levels"][1]["labs"][1]["after"] == [2]
+
+
+def test_hours_labels():
+    assert cur.hours(0.5) == "0.5 h" and cur.hours(3) == "3 h" and cur.hours(3.0) == "3 h"
+    lab = cur.Lab(number=5, title="t", path="labs/05-t.md", level=2, level_title="x")
+    assert lab.after_label == ""
+    lab.after = [1, 4, 12]
+    assert lab.after_label == "after labs 01, 04 and 12"
+
+
+def test_an_old_style_or_empty_plan_file_still_lists_every_lab(tmp_path):
+    docs = make_docs(tmp_path, {"stages": [{"title": "Old", "labs": [{"lab": 1}]}]})
+    plan = cur.load_plan(docs)
+    assert [lv.title for lv in plan.levels] == [cur.UNPLACED_LEVEL]
+    assert [lab.number for lab in plan.labs] == [1, 2, 3]
+    (docs / "labs" / "curriculum.yaml").write_text("")
+    assert [lab.number for lab in cur.load_plan(docs).labs] == [1, 2, 3]
 
 
 def test_missing_docs_is_a_clear_error(tmp_path):
@@ -127,7 +198,7 @@ def test_status_round_trip_and_next_lab(settings):
     assert plan.counts()["done"] == 1
     cur.set_status(path, 4, "not-started")
     assert 4 not in cur.read_statuses(path)
-    assert cur.load(settings, DOCS).next_lab().number == 2  # first not started, in order
+    assert cur.load(settings, DOCS).next_lab().number == 4  # first not started, in order
     with pytest.raises(cur.CurriculumError):
         cur.set_status(path, 4, "finished")
 
@@ -245,6 +316,15 @@ def test_curriculum_page_lists_labs_in_order_with_links(client, settings):
     assert 'href="/docs/labs/01-tune-chunking-and-recall.md"' in text
     assert 'href="/docs/field-guide/rag-and-vector-databases.md"' in text
     assert 'href="/docs/field-guide/reading-the-source/qdrant-client.md"' in text
+    # levels, tracks, the first-hour page as Level 0, and the estimates
+    assert "Level 0</span> Get it running" in text and 'href="/docs/first-hour.md"' in text
+    assert "Level 1</span> Foundations" in text and "Level 2</span> Practitioner" in text
+    assert text.index("Level 1</span>") < text.index('id="lab-01"') < text.index("Level 2</span>")
+    assert "<strong>Done when:</strong>" in text
+    assert '<ol class="route" aria-label="Level 2, RAG depth">' in text
+    assert 'data-track="rag"' in text and "4 labs, about 12 h hands-on" in text
+    assert "2 h hands-on, 0.5 h unattended GPU" in text and "after lab 01" in text
+    assert "RAG and vector databases</a> (30 min)" in text
     assert 'href="/evals/20260105-000000-chain-golden"' in text and "lab01-chunk-800" in text
     # solution notes stay out of sight until the lab has been attempted
     assert "labs/solutions/01-tune-chunking-and-recall.md" not in text
@@ -287,7 +367,9 @@ def test_status_form_rejects_bad_input(client):
 
 def test_api_reads_and_sets_status(client):
     data = client.get("/api/curriculum").json()
-    assert data["counts"]["done"] == 0 and data["next"] == data["stages"][0]["labs"][0]["number"]
+    assert data["counts"]["done"] == 0 and data["next"] == data["levels"][1]["labs"][0]["number"]
+    assert data["levels"][0]["page"]["path"] == "first-hour.md" and data["levels"][0]["labs"] == []
+    assert [t["key"] for t in data["tracks"]] == ["rag", "agents", "evals", "safety", "serving"]
     res = client.put("/api/curriculum/labs/4", json={"status": "done"})
     assert res.status_code == 200
     assert res.json()["status"] == "done" and res.json()["number"] == 4
@@ -301,6 +383,7 @@ def test_docs_viewer_renders_markdown_and_guards_paths(client):
     assert res.status_code == 200
     assert '<h2 id="goal">Goal</h2>' in res.text
     assert 'class="sheet lab-bar"' in res.text and 'name="next"' in res.text
+    assert "Lab 04, Level 1, 3 h hands-on, 1 h unattended GPU" in res.text
     guide = client.get("/docs/field-guide/evals.md")
     assert guide.status_code == 200 and "lab-bar" not in guide.text
     assert client.get("/README.md").status_code == 200
@@ -326,12 +409,19 @@ def test_cli_lists_shows_and_sets(settings):
     runner = CliRunner()
     res = runner.invoke(cli_app, ["curriculum"])
     assert res.exit_code == 0, res.output
-    assert "Stage 1" in res.output and "0 of" in res.output and "next: lab 01" in res.output
+    assert "Level 1: Foundations" in res.output and "Level 0: Get it running" in res.output
+    assert "Everyone" in res.output and "RAG depth" in res.output
+    assert "0 of" in res.output and "next: lab 01" in res.output
+    assert "2 h + 0.5 h GPU" in res.output
     res = runner.invoke(cli_app, ["curriculum", "lab07", "--set", "attempted"])
     assert res.exit_code == 0, res.output
     assert "lab 07 marked attempted" in res.output
+    assert "level:   Level 2, Agents" in res.output
+    assert "time:    6 h hands-on, 1 h unattended GPU" in res.output
+    assert "after:   lab 15" in res.output
     assert "lab07-adk-workflow" in res.output
     assert "docs/labs/07-adk-workflow-screener.md" in res.output
+    assert "docs/field-guide/human-in-the-loop.md (20 min)" in res.output
     res = runner.invoke(cli_app, ["curriculum", "7", "--json"])
     data = json.loads(res.output)
     assert data["status"] == "attempted" and data["experiments"][0]["name"] == "lab07-adk-workflow"

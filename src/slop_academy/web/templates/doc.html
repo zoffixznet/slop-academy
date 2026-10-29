@@ -5,7 +5,7 @@
 {% if lab %}
 <aside class="sheet lab-bar" aria-label="Lab {{ lab.code }} status">
   <div>
-    <p class="small muted">Lab {{ lab.code }}, {{ lab.stage }}</p>
+    <p class="small muted">Lab {{ lab.code }}, {{ lab.place }}{% if lab.time_label %}, {{ lab.time_label }}{% endif %}</p>
     {% if lab.guide or lab.reading %}<p class="small">Read alongside: {% for d in lab.guide + lab.reading %}<a href="/docs/{{ d.path }}">{{ d.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if lab.experiments %}<p class="small">{{ lab.experiments|length }} experiment{{ "s" if lab.experiments|length != 1 }} on the <a href="/curriculum#lab-{{ lab.code }}">curriculum</a></p>{% endif %}
   </div>

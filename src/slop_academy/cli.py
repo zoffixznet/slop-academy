@@ -868,15 +868,31 @@ _STATUS_STYLE = {"not-started": "", "attempted": "bold yellow", "done": "bold gr
 
 
 def _print_curriculum(plan) -> None:
-    table = Table("lab", "title", "status", "experiments", show_lines=False)
-    for i, stage in enumerate(plan.stages, 1):
-        table.add_row("", f"[bold]Stage {i}: {stage.title}[/]", "", "", end_section=False)
-        for lab in stage.labs:
-            style = _STATUS_STYLE[lab.status]
-            status = f"[{style}]{lab.status_label}[/]" if style else lab.status_label
-            table.add_row(lab.code, lab.title, status, str(len(lab.experiments) or ""))
-        table.add_section()
-    console.print(table)
+    from .curriculum import hours
+
+    for level in plan.levels:
+        hands_on, gpu = level.hours()
+        head = f"[bold]{level.heading}[/]"
+        if level.page:
+            head += f": docs/{level.page.path} ({level.page.minutes} min)"
+        elif level.labs:
+            head += f": {len(level.labs)} labs, {hours(hands_on)} + {hours(gpu)} GPU"
+        console.print(head, highlight=False)
+        if not level.labs:
+            continue
+        table = Table("lab", "title", "time", "status", "runs", show_lines=False)
+        groups = level.groups()
+        for track, labs in groups:
+            if len(groups) > 1:
+                title = track.title if track else "Everyone"
+                table.add_row("", f"[italic]{title}[/]", "", "", "", end_section=False)
+            for lab in labs:
+                style = _STATUS_STYLE[lab.status]
+                status = f"[{style}]{lab.status_label}[/]" if style else lab.status_label
+                time = f"{hours(lab.hours_hands_on)} + {hours(lab.hours_gpu)} GPU"
+                table.add_row(lab.code, lab.title, time, status, str(len(lab.experiments) or ""))
+        console.print(table)
+    console.print("time: hours at the keyboard + unattended GPU hours (evals, ingests)")
     counts = plan.counts()
     console.print(
         f"{counts['done']} of {len(plan.labs)} done, {counts['attempted']} attempted",
@@ -889,15 +905,19 @@ def _print_curriculum(plan) -> None:
 
 def _print_lab(lab) -> None:
     console.print(f"[bold]Lab {lab.code}: {lab.title}[/]", highlight=False)
-    console.print(f"stage:   {lab.stage}", highlight=False)
+    console.print(f"level:   {lab.place}", highlight=False)
+    if lab.time_label:
+        console.print(f"time:    {lab.time_label}", highlight=False)
+    if lab.after:
+        console.print(f"after:   {lab.after_label.removeprefix('after ')}", highlight=False)
     console.print(f"status:  {lab.status_label}", highlight=False)
     console.print(f"lab:     docs/{lab.path}", highlight=False)
     if lab.note:
         console.print(f"note:    {lab.note}", highlight=False)
     for d in lab.guide:
-        console.print(f"guide:   docs/{d.path}", highlight=False)
+        console.print(f"guide:   docs/{d.path} ({d.minutes} min)", highlight=False)
     for d in lab.reading:
-        console.print(f"source:  docs/{d.path}", highlight=False)
+        console.print(f"source:  docs/{d.path} ({d.minutes} min)", highlight=False)
     if lab.solution and lab.status != "not-started":
         console.print(f"notes:   docs/{lab.solution}", highlight=False)
     if lab.experiments:

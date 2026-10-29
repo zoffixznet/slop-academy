@@ -1,256 +1,381 @@
-# The recommended order for the labs, grouped into stages. `slop curriculum` and the web
-# Curriculum screen read this file.
+# The learning path's view of the labs: levels, optional tracks, a time estimate and the
+# prerequisites of every lab, and the pages to read alongside it. `slop curriculum` and the
+# web Curriculum screen read this file; docs/learning-path.md puts the same labs next to the
+# reading, exercises and screener sessions, and tests/test_learning_path.py keeps the two in
+# step.
 #
-# Each lab entry names the lab by number and lists the pages to read alongside it:
+# levels: in order. A level with no labs (Level 0) names the page that is the level.
+#   level:  the number
+#   title:  the name
+#   why:    one paragraph on what the level is for
+#   done:   what being done with the level looks like
+#   page:   the page that is the level, relative to docs/ (levels without labs)
+#   labs:   the labs, in the order to do them; a lab with no `track` is for everyone at that
+#           level, a lab with one belongs to that track's part of the level
+#
+# tracks: optional directions after Level 1, each with its own part of Levels 2 and 3.
+#   key, title, why
+#
+# Each lab entry:
+#   lab:     the number
+#   track:   the track key, or absent for the level's core
+#   hours:   hands_on (at the keyboard) and gpu (unattended: evals and ingests that run
+#            while you do something else); rough, for planning
+#   after:   labs to do first (the order below already respects them)
 #   guide:   field-guide pages (paths relative to docs/field-guide/)
 #   reading: source reading guides (paths relative to docs/field-guide/reading-the-source/)
-#   note:    optional, one line about a prerequisite or a requirement worth knowing up front
+#   note:    optional, one line about a requirement worth knowing up front
 #
 # A listed lab whose file is missing is skipped. A lab file that is not listed here still
-# shows up, in a final "Not yet placed" stage, so a new lab is never invisible.
+# shows up, in a final "Not yet placed" group, so a new lab is never invisible.
 
-stages:
-  - title: Measure retrieval before changing it
+tracks:
+  - key: rag
+    title: RAG depth
     why: >-
-      Every later lab argues from numbers. Start where the numbers are cheapest: retrieval
-      metrics and a judge you have checked against your own labels.
+      Retrieval beyond the first search: reranking, query rewriting, filters, long context,
+      caching, incremental indexing, then GraphRAG, embedding models and citations a reader
+      can check.
+  - key: agents
+    title: Agents
+    why: >-
+      Tools and protocols, memory, context management and human approval across the four
+      frameworks, then orchestration, migration and self-critique.
+  - key: evals
+    title: Evals
+    why: >-
+      Sample sizes, a second eval library, versioned prompts and trajectories, then the judge
+      itself under audit: bias, robustness, the screener's grader and simulated candidates.
+  - key: safety
+    title: Safety
+    why: >-
+      Indirect injection and the guard's blind spots, with the review and design exercises on
+      guarding a customer-facing agent.
+  - key: serving
+    title: Serving
+    why: >-
+      Streaming, endpoints, production concerns, the VRAM budget and model routing, then cloud
+      providers and dependency upgrades.
+
+levels:
+  - level: 0
+    title: Get it running
+    page: first-hour.md
+    why: >-
+      Install, build the index, ask one question and read every line of the answer, run one
+      screener round, tour the web app and measure one change. Nothing here needs to be
+      understood yet; it needs to work.
+    done: >-
+      `slop doctor` passes, you have one eval run named after lab 01 and one screener score
+      in `slop progress`.
+
+  - level: 1
+    title: Foundations
+    why: >-
+      What every later lab assumes: how retrieval works and how to measure it, how a structured
+      answer is forced out of a model and checked, how an eval judge is calibrated before it is
+      believed, what a guardrail catches, and one engine (chain) read end to end.
+    done: >-
+      From your own runs you can say what moved recall@5 and whether the paired interval
+      excluded zero, which output mode each engine uses and why, how far the judge agreed with
+      your hand labels, and what the guard misses on the red-team sets.
     labs:
       - lab: 1
+        hours: {hands_on: 2, gpu: 0.5}
         guide: [rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md, langchain.md]
-      - lab: 2
-        guide: [rag-and-vector-databases.md]
-        reading: [qdrant-client.md]
       - lab: 4
+        hours: {hands_on: 3, gpu: 1}
+        after: [1]
         guide: [evals.md]
         reading: [pydantic-evals.md]
-      - lab: 19
-        guide: [judge-statistics.md, evals.md]
-        reading: [pydantic-evals.md]
-        note: Builds on the hand labels from lab 4.
+      - lab: 21
+        hours: {hands_on: 4, gpu: 2}
+        after: [4]
+        guide: [structured-output.md, pydantic-ai.md]
+        reading: [pydantic-ai.md, langchain.md, google-adk.md]
+      - lab: 5
+        hours: {hands_on: 3, gpu: 1}
+        after: [4]
+        guide: [guardrails-and-safety.md, vram-budget.md]
 
-  - title: Better retrieval
+  - level: 2
+    title: Practitioner
     why: >-
-      With trustworthy measurements in place, try the retrieval techniques that come up in
-      every RAG design discussion and see which ones move the numbers on this corpus.
+      The four frameworks as working tools: agents that call tools reliably and pause for a
+      person, traces that show where time and tokens go, and a cost model. The core is for
+      everyone; each track then goes deeper in one area.
+    done: >-
+      The core labs and one track's Level 2 part, each with a named run before and after the
+      change and a `slop eval diff` between them, and a screener session on the track's topics
+      you were not surprised by.
     labs:
+      - lab: 26
+        hours: {hands_on: 3, gpu: 2}
+        after: [21]
+        guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
+        reading: [pydantic-ai.md, langchain.md]
+      - lab: 15
+        hours: {hands_on: 5, gpu: 1}
+        after: [26]
+        guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+        reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
+      - lab: 8
+        hours: {hands_on: 3, gpu: 1}
+        after: [1]
+        guide: [tracing.md, evals.md]
+        reading: [opentelemetry.md, langgraph.md, google-adk.md]
+      - lab: 32
+        hours: {hands_on: 3, gpu: 1}
+        after: [4]
+        guide: [cost-and-routing.md, evals.md, serving-layer.md]
+        reading: [pydantic-evals.md, pydantic-ai.md]
+        note: A cloud key is optional; it is needed only to see the guard stop a paid run.
+
+      - lab: 2
+        track: rag
+        hours: {hands_on: 3, gpu: 1}
+        after: [1]
+        guide: [rag-and-vector-databases.md]
+        reading: [qdrant-client.md]
       - lab: 23
+        track: rag
+        hours: {hands_on: 4, gpu: 2}
+        after: [1]
         guide: [rag-and-vector-databases.md]
         reading: [langgraph.md]
       - lab: 24
+        track: rag
+        hours: {hands_on: 3, gpu: 1}
+        after: [23]
         guide: [rag-and-vector-databases.md]
         reading: [qdrant-client.md, langgraph.md]
       - lab: 25
+        track: rag
+        hours: {hands_on: 3, gpu: 2}
+        after: [1]
         guide: [rag-and-vector-databases.md, vram-budget.md]
-      - lab: 3
-        guide: [rag-and-vector-databases.md]
-        reading: [qdrant-client.md]
-        note: Needs a Postgres server with the pgvector extension.
       - lab: 27
+        track: rag
+        hours: {hands_on: 3, gpu: 1}
+        after: [1]
         guide: [cost-and-routing.md, rag-and-vector-databases.md, evals.md]
-      - lab: 28
-        guide: [rag-and-vector-databases.md]
-        reading: [langgraph.md]
-      - lab: 39
-        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
-        reading: [qdrant-client.md, ollama.md]
-        note: Needs each candidate embedding model pulled in Ollama.
-      - lab: 43
-        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
-        reading: [qdrant-client.md, ollama.md]
-        note: Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
-      - lab: 49
-        guide: [rag-and-vector-databases.md, evals.md, guardrails-and-safety.md]
+      - lab: 40
+        track: rag
+        hours: {hands_on: 3, gpu: 0.5}
+        after: [1]
+        guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
-        note: Needs pdfplumber and the Tesseract binary, installed as an optional extra.
-      - lab: 54
-        guide: [rag-and-vector-databases.md, evals.md]
-        reading: [qdrant-client.md]
-        note: Needs Docker for a Qdrant server (make qdrant-up).
-      - lab: 56
-        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
-        reading: [ollama.md]
-        note: Needs a small vision model pulled in Ollama, loaded only while no chat model is.
 
-  - title: Structured output and tools
-    why: >-
-      Agents are only as reliable as the objects and tool calls a small model produces.
-      Measure that directly, then expose and consume tools across framework boundaries.
-    labs:
-      - lab: 21
-        guide: [structured-output.md, pydantic-ai.md]
-        reading: [pydantic-ai.md, langchain.md, google-adk.md]
-      - lab: 42
-        guide: [structured-output.md, rag-and-vector-databases.md, serving-layer.md]
-        reading: [fastapi.md]
-      - lab: 26
-        guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
-        reading: [pydantic-ai.md, langchain.md]
-      - lab: 44
-        guide: [structured-output.md, guardrails-and-safety.md, tool-protocols.md, evals.md]
-        reading: [pydantic-ai.md, langchain.md]
       - lab: 10
+        track: agents
+        hours: {hands_on: 3, gpu: 0.5}
+        after: [26]
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
-      - lab: 55
-        guide: [tool-protocols.md, google-adk.md, multi-agent-orchestration.md]
-        reading: [google-adk.md, langgraph.md]
-        note: Needs the a2a-sdk package, added as an optional extra.
-
-  - title: Agent architectures
-    why: >-
-      Orchestration, memory, context management, human approval and self-critique: the
-      parts of an agent system that live outside a single model call, built in more than one
-      framework so the differences show.
-    labs:
-      - lab: 13
-        guide: [multi-agent-orchestration.md, langgraph.md, google-adk.md]
-        reading: [langgraph.md, google-adk.md]
       - lab: 14
+        track: agents
+        hours: {hands_on: 4, gpu: 1}
+        after: [15]
         guide: [agent-memory.md, langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 35
+        track: agents
+        hours: {hands_on: 4, gpu: 2}
+        after: [25]
         guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
         note: Builds on lab 25's measurements of the 8K window.
       - lab: 41
+        track: agents
+        hours: {hands_on: 4, gpu: 2}
+        after: [35]
         guide: [context-engineering.md, langchain.md, serving-layer.md]
         reading: [langchain.md, fastapi.md]
         note: Builds on lab 35's peak-prompt measurements.
-      - lab: 15
-        guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
-        reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 7
+        track: agents
+        hours: {hands_on: 6, gpu: 1}
+        after: [15]
         guide: [human-in-the-loop.md, google-adk.md, langgraph.md]
         reading: [google-adk.md, langgraph.md]
-      - lab: 31
-        guide: [multi-agent-orchestration.md, framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
-        reading: [langgraph.md, google-adk.md, pydantic-ai.md]
-      - lab: 38
-        guide: [langchain.md, evals.md]
-        reading: [langchain.md, pydantic-ai.md]
 
-  - title: Safety
-    why: >-
-      Attack the guardrails with the red-team sets, then close the gaps you find without
-      blocking the benign questions that look like attacks.
-    labs:
-      - lab: 5
-        guide: [guardrails-and-safety.md, vram-budget.md]
-      - lab: 6
-        guide: [guardrails-and-safety.md]
-      - lab: 52
-        guide: [tool-protocols.md, langchain.md, guardrails-and-safety.md]
-        reading: [langchain.md]
-        note: The container variant needs Docker.
-      - lab: 53
-        guide: [tool-protocols.md, langchain.md, context-engineering.md]
-        reading: [langchain.md]
-        note: Builds on lab 52's tool hook; needs headless Chromium (make browser).
-      - lab: 57
-        guide: [guardrails-and-safety.md, evals.md, judge-statistics.md]
-
-  - title: Evaluation you can defend
-    why: >-
-      Turn the judge itself into the thing under test: its biases, its resistance to answers
-      written to fool it, the path an agent took to its answer, the screener grader's
-      consistency under real and simulated candidates, and a second opinion from another eval
-      library.
-    labs:
-      - lab: 22
-        guide: [judge-statistics.md, evals.md]
-        reading: [pydantic-evals.md, litellm.md]
-        note: Needs a second judge, usually a cloud model with its API key.
-      - lab: 30
+      - lab: 19
+        track: evals
+        hours: {hands_on: 3, gpu: 2}
+        after: [4]
         guide: [judge-statistics.md, evals.md]
         reading: [pydantic-evals.md]
-      - lab: 36
-        guide: [judge-statistics.md, evals.md, google-adk.md]
-        reading: [google-adk.md, pydantic-evals.md]
-      - lab: 29
-        guide: [judge-statistics.md, evals.md, langgraph.md]
-        reading: [langgraph.md]
-      - lab: 37
-        guide: [evals.md, langgraph.md]
-        reading: [langgraph.md, google-adk.md]
-        note: Builds on lab 29's test-retest numbers.
+        note: Builds on the hand labels from lab 4.
       - lab: 11
+        track: evals
+        hours: {hands_on: 2, gpu: 1}
+        after: [4]
         guide: [evals.md]
         reading: [pydantic-evals.md]
-      - lab: 45
-        guide: [evals.md, serving-layer.md, guardrails-and-safety.md, judge-statistics.md]
-        reading: [fastapi.md]
-      - lab: 51
-        guide: [evals.md, guardrails-and-safety.md]
-        reading: [ollama.md, langchain.md, pydantic-ai.md, litellm.md]
+      - lab: 33
+        track: evals
+        hours: {hands_on: 3, gpu: 1}
+        after: [4]
+        guide: [evals.md]
+        reading: [pydantic-evals.md]
+      - lab: 36
+        track: evals
+        hours: {hands_on: 3, gpu: 1}
+        after: [26]
+        guide: [judge-statistics.md, evals.md, google-adk.md]
+        reading: [google-adk.md, pydantic-evals.md]
 
-  - title: Observe and serve
-    why: >-
-      Tracing, streaming and serving under failure: see where a run spends its time and
-      tokens, deliver the answer as it is produced, and keep the service up when the model
-      server is slow or gone.
-    labs:
-      - lab: 8
-        guide: [tracing.md, evals.md]
-        reading: [opentelemetry.md, langgraph.md, google-adk.md]
+      - lab: 6
+        track: safety
+        hours: {hands_on: 3, gpu: 1}
+        after: [5]
+        guide: [guardrails-and-safety.md]
+
       - lab: 16
+        track: serving
+        hours: {hands_on: 4, gpu: 0.5}
+        after: [26]
         guide: [streaming.md, serving-layer.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 9
+        track: serving
+        hours: {hands_on: 4, gpu: 0.5}
+        after: [16]
         guide: [serving-layer.md, streaming.md]
         reading: [fastapi.md, langchain.md]
       - lab: 18
+        track: serving
+        hours: {hands_on: 4, gpu: 1}
+        after: [16]
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
-      - lab: 40
-        guide: [rag-and-vector-databases.md, serving-layer.md]
-        reading: [qdrant-client.md]
-      - lab: 50
-        guide: [vram-budget.md, streaming.md, serving-layer.md, cost-and-routing.md]
-        reading: [ollama.md, pydantic-ai.md]
-        note: Needs vLLM or llama.cpp's llama-server; one server on the GPU at a time.
-
-  - title: Cost, models and upgrades
-    why: >-
-      What each answer costs, which prompt and model produced it, how to fit or route to a
-      bigger model, how to swap providers, and how to upgrade the frameworks without losing
-      any of it: what keeps the same engines working after the first month.
-    labs:
-      - lab: 32
-        guide: [cost-and-routing.md, evals.md, serving-layer.md]
-        reading: [pydantic-evals.md, pydantic-ai.md]
-        note: A cloud key is optional; it is needed only to see the guard stop a paid run.
-      - lab: 33
-        guide: [evals.md]
-        reading: [pydantic-evals.md]
       - lab: 12
+        track: serving
+        hours: {hands_on: 2, gpu: 2}
+        after: [1]
         guide: [vram-budget.md]
         reading: [ollama.md]
       - lab: 34
+        track: serving
+        hours: {hands_on: 4, gpu: 2}
+        after: [12, 32]
         guide: [cost-and-routing.md, vram-budget.md, evals.md]
         note: Needs a second, smaller chat model pulled in Ollama.
+
+  - level: 3
+    title: Advanced
+    why: >-
+      Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG and
+      embedding models, framework migration and self-critique, the judge audited for bias and
+      robustness, cloud providers and dependency upgrades. The work that separates running a
+      RAG application from owning one.
+    done: >-
+      The core labs and one track's Level 3 part, each written up with the measured
+      difference and its interval, and every screener topic of the track at the advanced
+      level in `slop progress`.
+    labs:
+      - lab: 13
+        hours: {hands_on: 6, gpu: 2}
+        after: [26]
+        guide: [multi-agent-orchestration.md, langgraph.md, google-adk.md]
+        reading: [langgraph.md, google-adk.md]
+      - lab: 45
+        hours: {hands_on: 4, gpu: 1}
+        after: [4]
+        guide: [evals.md, serving-layer.md, guardrails-and-safety.md, judge-statistics.md]
+        reading: [fastapi.md]
+
+      - lab: 28
+        track: rag
+        hours: {hands_on: 6, gpu: 6}
+        after: [23]
+        guide: [rag-and-vector-databases.md]
+        reading: [langgraph.md]
+        note: Entity extraction over the corpus with a 4B model takes hours; start with one source.
+      - lab: 39
+        track: rag
+        hours: {hands_on: 2, gpu: 3}
+        after: [1]
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        reading: [qdrant-client.md, ollama.md]
+        note: Needs each candidate embedding model pulled in Ollama.
+      - lab: 43
+        track: rag
+        hours: {hands_on: 5, gpu: 3}
+        after: [39]
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        reading: [qdrant-client.md, ollama.md]
+        note: Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
+      - lab: 42
+        track: rag
+        hours: {hands_on: 4, gpu: 1}
+        after: [21]
+        guide: [structured-output.md, rag-and-vector-databases.md, serving-layer.md]
+        reading: [fastapi.md]
+      - lab: 3
+        track: rag
+        hours: {hands_on: 3, gpu: 1}
+        after: [1]
+        guide: [rag-and-vector-databases.md]
+        reading: [qdrant-client.md]
+        note: Optional. Needs a Postgres server with the pgvector extension.
+
+      - lab: 31
+        track: agents
+        hours: {hands_on: 6, gpu: 2}
+        after: [7]
+        guide: [multi-agent-orchestration.md, framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
+        reading: [langgraph.md, google-adk.md, pydantic-ai.md]
+      - lab: 38
+        track: agents
+        hours: {hands_on: 3, gpu: 2}
+        after: [26]
+        guide: [langchain.md, evals.md]
+        reading: [langchain.md, pydantic-ai.md]
+      - lab: 44
+        track: agents
+        hours: {hands_on: 4, gpu: 1}
+        after: [26]
+        guide: [structured-output.md, guardrails-and-safety.md, tool-protocols.md, evals.md]
+        reading: [pydantic-ai.md, langchain.md]
+
+      - lab: 22
+        track: evals
+        hours: {hands_on: 3, gpu: 2}
+        after: [19]
+        guide: [judge-statistics.md, evals.md]
+        reading: [pydantic-evals.md, litellm.md]
+        note: Optional. Needs a second judge, usually a cloud model with its API key.
+      - lab: 30
+        track: evals
+        hours: {hands_on: 3, gpu: 2}
+        after: [19]
+        guide: [judge-statistics.md, evals.md]
+        reading: [pydantic-evals.md]
+      - lab: 29
+        track: evals
+        hours: {hands_on: 3, gpu: 3}
+        after: [19]
+        guide: [judge-statistics.md, evals.md, langgraph.md]
+        reading: [langgraph.md]
+      - lab: 37
+        track: evals
+        hours: {hands_on: 4, gpu: 3}
+        after: [29]
+        guide: [evals.md, langgraph.md]
+        reading: [langgraph.md, google-adk.md]
+        note: Builds on lab 29's test-retest numbers.
+
       - lab: 17
+        track: serving
+        hours: {hands_on: 2, gpu: 0.5}
+        after: [32]
         guide: [pydantic-ai.md, google-adk.md]
         reading: [litellm.md, google-adk.md, pydantic-ai.md]
-        note: Needs a cloud API key, for example a Gemini key.
+        note: Optional. Needs a cloud API key, for example a Gemini key.
       - lab: 20
+        track: serving
+        hours: {hands_on: 4, gpu: 1}
+        after: [15]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
-
-  - title: Train your own models
-    why: >-
-      Fine-tune small models for jobs the app already does with a larger or a general one: a
-      screener grader, an input guard, and a chat model tuned on what users preferred. Each is
-      served under a derived tag inside the VRAM budget and measured against the untuned model.
-    labs:
-      - lab: 46
-        guide: [judge-statistics.md, vram-budget.md, evals.md]
-        reading: [ollama.md]
-        note: Builds on lab 29's grader harness; trains in its own pinned environment.
-      - lab: 47
-        guide: [guardrails-and-safety.md, evals.md, vram-budget.md]
-        reading: [fastapi.md, ollama.md]
-        note: Builds on lab 05; trains and serves the classifier in its own environment.
-      - lab: 48
-        guide: [evals.md, judge-statistics.md, vram-budget.md]
-        reading: [ollama.md]
-        note: Needs lab 45's feedback and lab 46's training and export pipeline.
