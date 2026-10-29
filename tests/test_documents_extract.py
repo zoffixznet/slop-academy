@@ -5,6 +5,7 @@ layer, and dropping duplicate documents with a canonical-copy rule."""
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,26 @@ def test_text_past_the_depth_cap_is_dropped_until_the_subtree_closes():
     assert (
         md.index("Shallow text.") < md.index("After the subtree.") < md.index("After the nesting.")
     )
+
+
+def test_many_unclosed_skipped_tags_and_stray_end_tags_parse_in_linear_time():
+    # Past the depth cap, 50,000 tags left open, 50,000 end tags that match none of them and
+    # 50,000 that close them one at a time: a scan per end tag would be quadratic.
+    n = 50_000
+    html = (
+        "<main>"
+        + "<div>" * (extract.MAX_DEPTH + 1)
+        + "<i>" * n
+        + "hidden"
+        + "</b>" * n
+        + "</i>" * n
+        + "</div>" * (extract.MAX_DEPTH + 1)
+        + "<p>After the nesting.</p></main>"
+    )
+    start = time.perf_counter()
+    md = html_to_markdown(html)
+    assert time.perf_counter() - start < 1.0
+    assert "hidden" not in md and "After the nesting." in md
 
 
 def test_html_without_a_heading_takes_its_title_from_the_title_element():

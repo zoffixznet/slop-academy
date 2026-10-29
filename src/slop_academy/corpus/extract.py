@@ -115,16 +115,23 @@ class _TreeBuilder(HTMLParser):
         self.root = Node("#root")
         self.stack = [self.root]
         self.skipping: list[str] = []  # open elements past MAX_DEPTH, outermost first
+        # How many elements of each name are open on each list, so an end tag that matches
+        # nothing is dropped without a scan and a matching one only walks what it closes:
+        # every end tag costs amortised O(1), however many tags a page leaves unclosed.
+        self.open_names: Counter[str] = Counter()
+        self.skipped_names: Counter[str] = Counter()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self.skipping or len(self.stack) > MAX_DEPTH:
             if tag not in VOID:
                 self.skipping.append(tag)
+                self.skipped_names[tag] += 1
             return
         node = Node(tag, {k: v or "" for k, v in attrs})
         self.stack[-1].children.append(node)
         if tag not in VOID:
             self.stack.append(node)
+            self.open_names[tag] += 1
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self.skipping:
@@ -134,15 +141,20 @@ class _TreeBuilder(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         # Inside a skipped subtree the same rules apply to the skipped names; an end tag that
         # only an open element above the subtree matches closes the subtree as well.
-        for i in range(len(self.skipping) - 1, -1, -1):
-            if self.skipping[i] == tag:
-                del self.skipping[i:]
-                return
-        for i in range(len(self.stack) - 1, 0, -1):
-            if self.stack[i].tag == tag:
-                del self.stack[i:]
-                self.skipping.clear()
-                return
+        if self.skipped_names[tag]:
+            while True:
+                name = self.skipping.pop()
+                self.skipped_names[name] -= 1
+                if name == tag:
+                    return
+        if self.open_names[tag]:
+            while True:
+                name = self.stack.pop().tag
+                self.open_names[name] -= 1
+                if name == tag:
+                    break
+            self.skipping.clear()
+            self.skipped_names.clear()
 
     def handle_data(self, data: str) -> None:
         if not self.skipping:
