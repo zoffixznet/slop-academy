@@ -14,9 +14,9 @@ and the values the sections quote.
 from __future__ import annotations
 
 import ast
-import importlib.util
 import re
 import sysconfig
+import tomllib
 import warnings
 from pathlib import Path
 
@@ -225,8 +225,9 @@ def test_the_a2a_request_converter_drops_the_call_cap():
 def test_the_a2a_sdk_is_not_installed_as_the_page_says():
     body = flat(section("tool-protocols", "A2A: delegating to a remote agent"))
     assert "This project does not install that extra" in body
-    assert importlib.util.find_spec("a2a") is None
-    assert "a2a-sdk" not in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # Lab 55 adds it as an optional extra: never a main dependency, so `uv sync` leaves it out.
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert not any(d.startswith("a2a-sdk") for d in project["dependencies"])
 
 
 def test_litellm_sends_through_its_aiohttp_transport_by_default():

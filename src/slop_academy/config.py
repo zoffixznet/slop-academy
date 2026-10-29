@@ -175,6 +175,11 @@ class Settings(BaseSettings):
     # Upper bound for one queued job (an answer, a comparison, a screener step).
     web_job_timeout_s: float = 900.0
 
+    # The A2A agent the `lg-a2a` engine sends questions to (`slop a2a` serves one), and how
+    # long one question may take end to end: the server answers only after its whole run.
+    a2a_url: str | None = None
+    a2a_timeout_s: float = Field(600.0, gt=0)
+
     qdrant_url: str | None = None
     qdrant_api_key: str | None = None
     # How a Qdrant server indexes and searches the dense vectors. Unset means Qdrant's own

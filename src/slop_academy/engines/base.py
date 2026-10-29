@@ -14,6 +14,7 @@ from .. import tracing
 from ..errors import ConfigError
 
 if TYPE_CHECKING:
+    from ..config import Settings
     from ..runtime import Runtime
     from ..schemas import EngineResult
 
@@ -23,6 +24,7 @@ REGISTRY: dict[str, str] = {
     "langgraph": "slop_academy.engines.langgraph_rag:LangGraphEngine",
     "pydantic-ai": "slop_academy.engines.pydantic_ai:PydanticAIEngine",
     "adk": "slop_academy.engines.adk.engine:ADKEngine",
+    "lg-a2a": "slop_academy.engines.lg_a2a:LGA2AEngine",
     "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
 }
 
@@ -62,6 +64,13 @@ class Engine(ABC):
         # engine, model, case id and outcome without each engine knowing about tracing.
         if "answer" in cls.__dict__:
             cls.answer = _traced(_cached(cls.__dict__["answer"]))  # type: ignore[method-assign]
+
+    @classmethod
+    def not_ready(cls, settings: Settings) -> str | None:
+        """Why this engine cannot run with `settings`, or None when it can. For engines that
+        need something outside this process (a remote agent's URL); `slop compare` skips an
+        engine that is not ready instead of failing every case."""
+        return None
 
     @abstractmethod
     def answer(self, question: str) -> EngineResult: ...

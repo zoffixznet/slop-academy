@@ -22,8 +22,8 @@ def implemented_engines() -> list[str]:
     out = []
     for name in REGISTRY:
         try:
-            engine_class(name)
-            out.append(name)
+            if engine_class(name).not_ready(Settings()) is None:
+                out.append(name)
         except ConfigError:
             pass
     return out

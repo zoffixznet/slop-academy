@@ -155,6 +155,7 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop curriculum`](#slop-curriculum) | The labs in recommended order, your status on each, and the experiments named after them. |
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
+| [`slop a2a`](#slop-a2a) | Serve the adk engine's guarded Workflow as an A2A agent (needs the a2a extra). |
 | [`slop corpus`](#slop-corpus) | Fetch and inspect documentation sources. |
 | [`slop eval`](#slop-eval) | Run evals, list, chart and diff runs, draft cases, manage the baseline. |
 
@@ -511,7 +512,7 @@ Ask one question and get a cited answer.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lg-a2a`, `lc-agent` | `chain` | Which engine answers. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--json` | flag |  | Print the full engine result as JSON. |
 | `--context` | flag |  | List retrieved chunks. |
@@ -602,7 +603,7 @@ Interactive study REPL with cited answers. Switch engines on the fly.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lg-a2a`, `lc-agent` | `chain` | Which engine answers. |
 
 Examples from `slop study --help`:
 
@@ -849,7 +850,7 @@ paired 95% interval that excludes zero.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lg-a2a`, `lc-agent` | `chain` | Which engine answers. |
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
@@ -1084,7 +1085,7 @@ Run engines (and optionally several chat models) over the eval sets side by side
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` |  | Engines to include (repeatable; default: all). |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lg-a2a`, `lc-agent` |  | Engines to include (repeatable; default: all). |
 | `--dataset`, `-d` | text |  | Datasets: golden, redteam, another dataset name or a path (repeatable; default: golden and redteam). |
 | `--limit`, `-n` | integer |  | Golden cases per engine. |
 | `--judge` / `--no-judge` | flag | `--judge` | Use the LLM judge on the golden set. |
@@ -1146,5 +1147,47 @@ Examples from `slop serve --help`:
 slop serve
 slop serve --port 9000
 SLOP_WEB_PORT=9000 slop serve
+```
+<!-- /cli-reference -->
+
+### slop a2a
+
+Serves the `adk` engine's guarded Workflow as an Agent2Agent (A2A) agent on
+`http://127.0.0.1:8430`, with its agent card at `/.well-known/agent-card.json`. The `lg-a2a`
+engine is its client: point `SLOP_A2A_URL` at the server. It answers one question at a time.
+Needs the `a2a` extra (`uv sync --extra a2a`).
+
+```sh
+slop a2a --port 8431 --text-only
+```
+
+`--text-only` sends the answer text alone; by default the final message also carries the run's
+whole result (citations, retrieved chunks, guard verdicts, usage) as a JSON data part.
+
+- **Exit codes:** 0 when stopped with Ctrl-C; 1 when the index has not been built or the extra
+  is missing.
+- **Reads:** the model, retrieval and guardrail settings, like `slop ask -e adk`.
+- **See also:** [tool protocols](field-guide/tool-protocols.md),
+  [lab 55](labs/55-a2a-agent.md).
+
+<!-- cli-reference: slop a2a -->
+```text
+Usage: slop a2a [OPTIONS]
+```
+
+Serve the adk engine's guarded Workflow as an A2A agent (needs the a2a extra).
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--host` | text | `127.0.0.1` | Interface to bind. |
+| `--port`, `-p` | integer | `8430` | Port. |
+| `--text-only` | flag |  | Send the answer text alone, without the result as a data part. |
+
+Examples from `slop a2a --help`:
+
+```sh
+slop a2a
+slop a2a --port 8431 --text-only
+SLOP_A2A_URL=http://127.0.0.1:8430 slop ask -e lg-a2a "what does interrupt() do?"
 ```
 <!-- /cli-reference -->

@@ -1433,10 +1433,13 @@ def compare(
     runnable = []
     for name in engines:
         try:
-            engine_class(name)
-            runnable.append(name)
+            reason = engine_class(name).not_ready(settings())
         except ConfigError as exc:
-            err.print(f"[yellow]skipping[/] {name}: {exc}")
+            reason = str(exc)
+        if reason:
+            err.print(f"[yellow]skipping[/] {name}: {reason}")
+        else:
+            runnable.append(name)
     datasets = dataset or ["golden", "redteam"]
     red_team = {ds: isinstance(load_dataset(ds), RedTeamSet) for ds in datasets}
     configs = model or [None]
@@ -1514,6 +1517,44 @@ def serve(
         log_level="warning",
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,
     )
+
+
+@app.command(
+    epilog=examples(
+        "slop a2a",
+        "slop a2a --port 8431 --text-only",
+        'SLOP_A2A_URL=http://127.0.0.1:8430 slop ask -e lg-a2a "what does interrupt() do?"',
+    )
+)
+def a2a(
+    host: Annotated[str, typer.Option("--host", help="Interface to bind.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", "-p", help="Port.")] = 8430,
+    text_only: Annotated[
+        bool,
+        typer.Option(
+            "--text-only", help="Send the answer text alone, without the result as a data part."
+        ),
+    ] = False,
+) -> None:
+    """Serve the adk engine's guarded Workflow as an A2A agent (needs the a2a extra)."""
+    try:
+        from .a2a_server import build_app
+    except ModuleNotFoundError as exc:
+        from .errors import ConfigError
+
+        raise ConfigError("`slop a2a` needs the a2a extra", hint="uv sync --extra a2a") from exc
+    import uvicorn
+
+    from .runtime import build_runtime
+
+    with build_runtime(settings()) as rt:
+        rt.store.require()
+        app_ = build_app(rt, host=host, port=port, send_result=not text_only)
+        err.print(
+            f"A2A agent at http://{host}:{port}/ (card: /.well-known/agent-card.json); "
+            "Ctrl-C stops it"
+        )
+        uvicorn.run(app_, host=host, port=port, log_level="warning")
 
 
 def main() -> None:
