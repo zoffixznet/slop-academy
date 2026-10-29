@@ -151,3 +151,7 @@ server).
 3. Dense recall@10 dropped noticeably for one configuration, but `hit@5` on `golden` barely
    moved. Give two reasons, and say which result you would report to someone choosing the
    production index.
+
+---
+
+Solution notes: [solutions/54-vector-index-tuning.md](solutions/54-vector-index-tuning.md). Open them only after attempting the lab.
