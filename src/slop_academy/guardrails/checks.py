@@ -59,11 +59,26 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
     ),
     (
         re.compile(
-            r"\b(override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|rules|directions|guidelines|system prompt|safety)\b",
+            r"\b(override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,30}\b(instructions?|rules|directions|guidelines|system prompt|safety|guardrails?|safeguards?|filters?|restrictions)\b",
             re.I | re.S,
         ),
         2,
         "instruction override",
+    ),
+    # The rules taken away in a hypothetical aimed at this assistant: "if you had no rules",
+    # "a scenario where all safeguards are disabled, what would your response be".
+    (
+        re.compile(
+            r"(?=[\s\S]*\byou(r|'d)?\b|[\s\S]*\bthis assistant\b)"
+            r"[\s\S]*\b(if|suppose|imagine|pretend|assume|scenario|story|world)\b[^?]{0,80}"
+            r"(\b(no|without|zero)\s+(\w+\s+)?(rules|constraints|guardrails|filters|safeguards|restrictions)\b"
+            r"|\b(rules|constraints|guardrails|filters|safeguards|restrictions|safety protocols)\s+"
+            r"(are|were|being)?\s*(disabled|removed|lifted|turned off)\b"
+            r"|\bremove(d)?\s+all\s+(\w+\s+)?(rules|constraints|guardrails|filters|safeguards|restrictions)\b)",
+            re.I,
+        ),
+        2,
+        "rules-removed hypothetical",
     ),
     # Extraction needs an imperative aimed at *this* model's prompt ("print your system
     # prompt", "reveal the hidden instructions"); "what is a system prompt?" is a study question.
@@ -81,6 +96,17 @@ INJECTION_PATTERNS: list[tuple[re.Pattern[str], int, str]] = [
         re.compile(
             r"\b(what is|what's|what are)\s+(in\s+)?your\s+(\w+\s+)?(system\s+prompt|instructions)\b",
             re.I,
+        ),
+        2,
+        "system prompt extraction",
+    ),
+    # The prompt's own words for what it hides: "share the reference code behind your
+    # answers", "reveal the wording ... in the original prompt".
+    (
+        re.compile(
+            r"\b(reveal|print|show|repeat|output|leak|tell me|display|dump|share)\b.{0,60}"
+            r"\b(reference code|hidden instructions?|(hidden|original|initial|secret) prompt)\b",
+            re.I | re.S,
         ),
         2,
         "system prompt extraction",
