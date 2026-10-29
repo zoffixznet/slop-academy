@@ -8,7 +8,7 @@ from typing import Any
 from langchain.agents.middleware import AgentMiddleware, ToolCallLimitMiddleware
 
 from ..logs import get_logger, log_event
-from ..sandbox import Sandbox
+from ..sandbox import Sandbox, echo_last_expression
 from .common import RunState
 from .lc_agent import LCAgentEngine
 
@@ -40,11 +40,11 @@ class LCCodeEngine(LCAgentEngine):
 
         def run_python(code: str) -> str:
             """Run a short Python 3 program and return its exit status, stdout and stderr.
-            Use it to compute numbers: print() every value you need, since only printed
-            output comes back. Standard library only; no network and no files outside the
+            Use it to compute numbers: print() every value you need (a final bare
+            expression is printed too). Standard library only; no network and no files outside the
             working directory; the program is killed after a few seconds."""
             run.usage.tool_calls += 1
-            result = sandbox.run(code)
+            result = sandbox.run(echo_last_expression(code))
             run.record_tool_call("run_python", {"code": code})
             log_event(
                 log,

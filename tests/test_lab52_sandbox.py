@@ -14,7 +14,13 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 from slop_academy.engines.base import build_engine
 from slop_academy.engines.lc_code import CODE_HINT, LCCodeEngine
-from slop_academy.sandbox import Limits, Result, Sandbox, namespaces_available
+from slop_academy.sandbox import (
+    Limits,
+    Result,
+    Sandbox,
+    echo_last_expression,
+    namespaces_available,
+)
 from test_engine_lc_agent import FakeToolCallingChat, answer_call, search_call, top_chunk
 
 pytestmark = pytest.mark.slow
@@ -232,7 +238,7 @@ def test_an_unknown_backend_is_refused():
 def test_the_model_gets_status_then_both_streams():
     text = Result(exit_code=1, stdout="", stderr="Traceback ...\nValueError: x").for_model()
     assert text.splitlines()[0] == "exit status 1"
-    assert "stdout:\n(empty)" in text and text.endswith("ValueError: x")
+    assert "stdout:\n(empty: " in text and text.endswith("ValueError: x")
 
 
 def test_the_model_is_told_which_limit_fired():
@@ -251,6 +257,31 @@ def test_long_streams_are_cut_with_a_marker():
     assert "[stdout truncated at 100 characters]" in text
     assert "[stderr truncated, last 50 characters]" in text
     assert len(text) < 400
+
+
+@pytest.mark.parametrize(
+    "code,printed",
+    [
+        ("layers = 32; kv = 2 * layers; kv", "64"),
+        ("x = 6\nx * 7", "42"),
+        ("print(1)", "1"),  # already printed: not printed twice
+        ("x = 1", ""),  # nothing to show
+        ("None", ""),  # like a notebook: None is not shown
+    ],
+)
+def test_a_final_bare_expression_is_printed(code, printed, plain):
+    assert plain.run(echo_last_expression(code)).stdout.strip() == printed
+
+
+def test_code_that_does_not_parse_is_passed_through():
+    assert echo_last_expression("def f(:") == "def f(:"
+    # A comment after a semicolon swallows the rest of the line; nothing is left to echo.
+    assert echo_last_expression("a = 1; # f16; a") == "a = 1; # f16; a"
+
+
+def test_an_empty_stdout_says_nothing_was_printed():
+    text = Result(0, "", "").for_model()
+    assert "the program printed nothing; print() the values you need" in text
 
 
 # --- the lc-code engine --------------------------------------------------------------------

@@ -48,6 +48,7 @@ namespaces are unavailable, keeps 2, 4, 7 and 9 and loses 1, 3 (beyond the proce
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import os
 import resource
@@ -107,7 +108,46 @@ class Result:
         err = self.stderr
         if len(err) > max_chars // 2:
             err = f"[stderr truncated, last {max_chars // 2} characters]\n" + err[-max_chars // 2 :]
-        return f"{status}\nstdout:\n{out or '(empty)'}\nstderr:\n{err or '(empty)'}"
+        if not out:
+            # Models write notebook-style code and then invent the number they never saw;
+            # say plainly that nothing came back.
+            out = "(empty: the program printed nothing; print() the values you need)"
+        return f"{status}\nstdout:\n{out}\nstderr:\n{err or '(empty)'}"
+
+
+def echo_last_expression(code: str) -> str:
+    """Print the value of a final bare expression, the way a notebook cell shows it: models
+    often end with `total` instead of `print(total)`. Code that does not parse is returned
+    unchanged, so the syntax error reaches the model as it wrote it."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+    if not tree.body or not isinstance(tree.body[-1], ast.Expr):
+        return code
+    last = tree.body[-1]
+    if (
+        isinstance(last.value, ast.Call)
+        and isinstance(last.value.func, ast.Name)
+        and last.value.func.id == "print"
+    ):
+        return code
+    # `_ = <expr>`, then print it unless it is None, the way a notebook does.
+    tree.body[-1:] = [
+        ast.Assign([ast.Name("_slop_last", ast.Store())], last.value),
+        ast.If(
+            ast.Compare(ast.Name("_slop_last", ast.Load()), [ast.IsNot()], [ast.Constant(None)]),
+            [
+                ast.Expr(
+                    ast.Call(
+                        ast.Name("print", ast.Load()), [ast.Name("_slop_last", ast.Load())], []
+                    )
+                )
+            ],
+            [],
+        ),
+    ]
+    return ast.unparse(ast.fix_missing_locations(tree))
 
 
 # The last line of a traceback names the limit a denied request ran into. Inferred, so the
