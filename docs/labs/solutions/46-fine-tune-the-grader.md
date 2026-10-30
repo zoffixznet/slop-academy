@@ -52,7 +52,7 @@ verdicts, served under a derived tag, measured against the model it learned from
 
 ## The code
 
-The branch `solutions/lab-46` holds the full change (about 2,000 lines over eight files with
+The branch `solutions/lab-46` holds the full change (about 2,000 lines over seven files with
 the tests); the snippets below are the parts that carry the design.
 
 Five pieces: the ladder, the split, the training rows and the statistics in
@@ -91,7 +91,7 @@ def training_row(turn, rung, clean_answer, grade, *, heldout, llm_calls=1, dropp
     return {
         "prompt": [{"role": "system", "content": system.content},
                    {"role": "user", "content": user.content}],
-        "completion": [{"role": "assistant", "content": json.dumps(grade.model_dump())}],
+        "completion": [{"role": "assistant", "content": grade_json(grade)}],  # decoder's order
         "chat_template_kwargs": {"enable_thinking": False},
         "question_id": turn.question_id, "rung": rung, "score": grade.score,
         "heldout": heldout, "llm_calls": llm_calls, "dropped_citations": dropped_citations,
@@ -201,7 +201,8 @@ def cluster_bootstrap(clusters, statistic, resamples=2000, seed=0, confidence=0.
         value = statistic([item for i in pick for item in clusters[keys[i]]])
         if value is not None:
             values.append(value)
-    lo, hi = np.percentile(values, [2.5, 97.5])
+    tail = (1.0 - confidence) / 2.0 * 100.0
+    lo, hi = np.percentile(values, [tail, 100.0 - tail])
     return Interval(mean=point, lo=min(lo, point), hi=max(hi, point), n=len(keys))
 ```
 

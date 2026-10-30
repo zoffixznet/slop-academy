@@ -284,6 +284,15 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/spans.py",
         "tests/test_span_citations.py",
     },
+    "labs/46-fine-tune-the-grader": {
+        "scripts/lab46_export.py",
+        "scripts/lab46_measure.py",
+        "scripts/lab46_stats.py",
+        "scripts/lab46_train.py",
+        "src/slop_academy/screener/distill.py",
+        "tests/test_lab46_distill.py",
+        "tests/test_lab46_scripts.py",
+    },
     "labs/47-fine-tuned-guard-classifier": {
         "scripts/lab47_data.py",
         "scripts/lab47_guard_only.py",
