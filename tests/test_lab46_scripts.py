@@ -8,6 +8,9 @@ import importlib.util
 import json
 from pathlib import Path
 
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+
 from slop_academy.screener import distill
 from slop_academy.screener.session import run_scripted, session_options
 from test_question_bank import _fixture_bank
@@ -178,3 +181,50 @@ def test_training_warmup_is_three_percent_of_the_optimizer_steps_and_at_least_on
     assert train.warmup_steps(501, 8, 2) == 4  # 63 steps per epoch, 126 in all
     assert train.warmup_steps(10, 8, 1) == 1
     assert isinstance(train.warmup_steps(501, 8, 2), int)
+
+
+class _NeverValidChat(DocGroundedChat):
+    """A grader whose output never matches the Grade schema, like a small model that runs
+    out of tokens in the middle of the JSON."""
+
+    def with_structured_output(self, schema, *, method=None, include_raw=False, **kwargs):
+        def respond(messages):
+            self.calls += 1
+            raw = AIMessage(content='{"covered": [1], "feedback": "The answer')
+            return {"raw": raw, "parsed": None, "parsing_error": ValueError("truncated JSON")}
+
+        return RunnableLambda(respond)
+
+
+def test_measure_records_a_grader_that_never_produces_a_valid_grade(runtime, tmp_path, capsys):
+    runtime.settings.question_bank = _fixture_bank(tmp_path)
+    export, measure, stats = (
+        _script("lab46_export"),
+        _script("lab46_measure"),
+        _script("lab46_stats"),
+    )
+    out = tmp_path / "lab46" / "grades.jsonl"
+    export.main(["--out", str(out), "--heldout-per-topic", "1"], rt=runtime, chat=DocGroundedChat())
+    turns = out.with_name("turns.jsonl")
+    measured = out.with_name("measure.jsonl")
+    chats = {"ollama:teacher": DocGroundedChat(score=5), "ollama:broken": _NeverValidChat()}
+    argv = ["--grader", "ollama:teacher", "--grader", "ollama:broken", "--turns", str(turns)]
+    assert measure.main([*argv, "--repeats", "1"], chats=chats) == 0
+    broken = [r for r in _jsonl(measured) if r["grader"] == "ollama:broken"]
+    assert len(broken) == 10 and {r["score"] for r in broken} == {None}
+    retries = runtime.settings.output_retries
+    assert all(r["llm_calls"] == retries + 1 and "Grade" in r["error"] for r in broken)
+    assert chats["ollama:broken"].calls == 10 * (retries + 1)
+    # A failure is a measured outcome: the next run does not grade it again.
+    measure.main([*argv, "--repeats", "1"], chats=chats)
+    assert chats["ollama:broken"].calls == 10 * (retries + 1)
+
+    report = tmp_path / "stats.json"
+    stats.main(
+        [str(measured), "--reference", "ollama:teacher", "--json", str(report), "--resamples", "50"]
+    )
+    printed = capsys.readouterr().out
+    assert "| grades with no valid output | 0 | 10 |" in printed
+    numbers = json.loads(report.read_text(encoding="utf-8"))["graders"]["ollama:broken"]
+    assert numbers["failures"] == 10 and numbers["grades"] == 0 and numbers["exact"] is None
+    assert numbers["llm_calls"] == retries + 1

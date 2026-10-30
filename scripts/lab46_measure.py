@@ -3,7 +3,9 @@
 Lab 29's harness with the grader as a parameter: every grader named with `--grader` grades
 every (held-out question, rung) `--repeats` times through `grade_answer()`, and each grade
 is one JSONL line (score, covered and missed points, model calls, dropped citations,
-latency). `scripts/lab46_stats.py` turns the file into the comparison table.
+latency). A grade that never matches the schema after every retry is a line with a null score
+and the error: a measured failure of that grader, not something to retry on resume.
+`scripts/lab46_stats.py` turns the file into the comparison table.
 
     uv run python scripts/lab46_measure.py --grader ollama:slop-qwen3-4b-instruct \\
         --grader ollama:slop-qwen3-1.7b-base --grader ollama:slop-grader-1.7b --repeats 3
@@ -27,7 +29,7 @@ from slop_academy.config import ModelSpec, get_settings
 from slop_academy.llm import langchain_chat_model
 from slop_academy.ollama_api import OllamaClient
 from slop_academy.screener import distill
-from slop_academy.screener.graph import grade_answer
+from slop_academy.screener.graph import ScreenerGenerationError, grade_answer
 
 
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -131,30 +133,43 @@ def main(argv: Sequence[str] | None = None, *, chats: dict[str, Any] | None = No
             started = time.monotonic()
             for i, (rep, turn, rung) in enumerate(todo, start=1):
                 t0 = time.monotonic()
-                outcome = grade_answer(
-                    chat,
-                    turn.question,
-                    turn.retrieved,
-                    turn.answers[rung],
-                    topic=turn.topic,
-                    style=turn.style,
-                    difficulty=turn.difficulty,
-                    max_retries=settings.output_retries,
-                )
+                meta = {"topic": turn.topic, "style": turn.style, "difficulty": turn.difficulty}
+                try:
+                    outcome = grade_answer(
+                        chat,
+                        turn.question,
+                        turn.retrieved,
+                        turn.answers[rung],
+                        max_retries=settings.output_retries,
+                        **meta,
+                    )
+                except ScreenerGenerationError as exc:
+                    # No schema-valid grade after every retry: the grader's failure, recorded
+                    # as a measured outcome (not retried on resume) and left out of agreement.
+                    graded: dict[str, Any] = {
+                        "score": None,
+                        "covered": [],
+                        "missed": [],
+                        "llm_calls": settings.output_retries + 1,
+                        "dropped_citations": 0,
+                        "error": str(exc)[:500],
+                    }
+                else:
+                    graded = {
+                        "score": outcome.grade.score,
+                        "covered": list(outcome.grade.covered),
+                        "missed": list(outcome.grade.missed),
+                        "llm_calls": outcome.llm_calls,
+                        "dropped_citations": outcome.dropped_citations,
+                    }
                 row = {
                     "grader": grader,
                     "question_id": turn.question_id,
                     "rung": rung,
                     "repeat": rep,
-                    "score": outcome.grade.score,
-                    "covered": list(outcome.grade.covered),
-                    "missed": list(outcome.grade.missed),
-                    "llm_calls": outcome.llm_calls,
-                    "dropped_citations": outcome.dropped_citations,
+                    **graded,
                     "latency_s": round(time.monotonic() - t0, 2),
-                    "topic": turn.topic,
-                    "style": turn.style,
-                    "difficulty": turn.difficulty,
+                    **meta,
                 }
                 fh.write(json.dumps(row) + "\n")
                 fh.flush()

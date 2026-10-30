@@ -393,6 +393,7 @@ class GraderReport:
     items: int
     questions: int
     grades: int
+    failures: int = 0  # grades with no schema-valid output after every retry
     exact: Interval | None = None
     within_one: Interval | None = None
     kappa: Interval | None = None
@@ -425,9 +426,13 @@ def grader_report(
 ) -> GraderReport:
     """`rows` are measurement rows (grader, question_id, rung, repeat, score, covered,
     llm_calls, dropped_citations, latency_s); `rubric_sizes` maps a question id to its rubric
-    length. The reference grader's pairs exclude a repeat paired with itself."""
-    mine = _by_item(r for r in rows if r["grader"] == grader)
-    theirs = _by_item(r for r in rows if r["grader"] == reference)
+    length. The reference grader's pairs exclude a repeat paired with itself. A row with a
+    null score (no valid grade after every retry) counts as a failure and toward the calls
+    and latency, and is left out of every agreement figure."""
+    failed = [r for r in rows if r["grader"] == grader and r.get("score") is None]
+    valid = [r for r in rows if r.get("score") is not None]
+    mine = _by_item(r for r in valid if r["grader"] == grader)
+    theirs = _by_item(r for r in valid if r["grader"] == reference)
     own = grader == reference
     score_pairs: dict[str, list[Pair]] = {}
     covered_values: dict[str, list[float]] = {}
@@ -460,6 +465,7 @@ def grader_report(
         return cluster_bootstrap(clusters, statistic, resamples=resamples, seed=seed)
 
     all_mine = [g for grades in mine.values() for g in grades]
+    spent = all_mine + [dict(r) for r in failed]
     spreads = [
         np.std([g["score"] for g in grades], ddof=1) for grades in mine.values() if len(grades) > 1
     ]
@@ -468,6 +474,7 @@ def grader_report(
         items=len(mine),
         questions=len({qid for qid, _ in mine}),
         grades=len(all_mine),
+        failures=len(failed),
         exact=boot(score_pairs, exact_agreement),
         within_one=boot(score_pairs, within_one),
         kappa=boot(score_pairs, weighted_kappa),
@@ -476,13 +483,13 @@ def grader_report(
         violations=boot(ladders, rate),
         retest_exact=boot(retest_pairs, exact_agreement),
         retest_sd=float(np.sqrt(np.mean(np.square(spreads)))) if spreads else None,
-        llm_calls=float(np.mean([g["llm_calls"] for g in all_mine])) if all_mine else None,
+        llm_calls=float(np.mean([g["llm_calls"] for g in spent])) if spent else None,
         dropped_citations=(
             float(np.mean([g["dropped_citations"] for g in all_mine])) if all_mine else None
         ),
         latency_s=(
-            float(np.mean([g["latency_s"] for g in all_mine if g.get("latency_s") is not None]))
-            if any(g.get("latency_s") is not None for g in all_mine)
+            float(np.mean([g["latency_s"] for g in spent if g.get("latency_s") is not None]))
+            if any(g.get("latency_s") is not None for g in spent)
             else None
         ),
         abs_error_by_question={
@@ -514,6 +521,7 @@ def report_table(reports: Sequence[GraderReport], reference: str) -> str:
             "held-out questions / items / grades",
             [f"{r.questions} / {r.items} / {r.grades}" for r in reports],
         ),
+        ("grades with no valid output", [str(r.failures) for r in reports]),
         (f"exact agreement with `{reference}`", [_cell(r.exact) for r in reports]),
         ("within one point", [_cell(r.within_one) for r in reports]),
         ("quadratic-weighted kappa", [_cell(r.kappa) for r in reports]),
