@@ -1645,7 +1645,7 @@ optional (`required=False`), so it warns without failing the command:
 +import shutil
  import tempfile
 @@
-         checks.append(Check("data dir writable", False, f"{settings.data_path}: {exc.strerror}"))
+         checks.append(Check("data dir writable", False, f"{shown}: {exc.strerror}"))
  
 +    # Free space where the index, eval runs and traces are written.
 +    try:
