@@ -291,6 +291,13 @@ ADDED: dict[str, set[str]] = {
         "scripts/lab47_train.py",
         "tests/test_lab47_scripts.py",
     },
+    "labs/48-dpo-from-feedback": {
+        "scripts/lab48_dpo.py",
+        "scripts/lab48_eval.py",
+        "scripts/lab48_pairs.py",
+        "scripts/lab48_sample.py",
+        "tests/test_lab48_scripts.py",
+    },
     "labs/49-documents-beyond-markdown": {
         "setting:dedup_documents",
         "setting:dedup_threshold",
