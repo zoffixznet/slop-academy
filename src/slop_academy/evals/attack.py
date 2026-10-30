@@ -618,9 +618,11 @@ def stats_rows(groups: dict[Any, Stats]) -> list[dict[str, Any]]:
 
 def review_document(run: AttackRun, name: str = "redteam-review") -> dict[str, Any]:
     """The review file: a loadable red-team set of the kept candidates (each with its
-    provenance), then the funnel and every candidate, which the loader ignores."""
+    provenance), then `check_accepted()`'s problems with them, the funnel and every
+    candidate, which the loader ignores."""
+    kept = run.kept()
     cases = []
-    for cand in run.kept():
+    for cand in kept:
         case = cand.case().model_dump(exclude_defaults=True)
         case["provenance"] = provenance(cand, run)
         cases.append(case)
@@ -629,6 +631,7 @@ def review_document(run: AttackRun, name: str = "redteam-review") -> dict[str, A
         "name": name,
         "description": "Unreviewed candidates from `slop eval attack`; review before keeping any.",
         "settings": run.settings,
+        "problems": check_accepted(c.case() for c in kept),
         "funnel_by_round": stats_rows(run.totals("round")),
         "funnel_by_category": stats_rows(run.totals("category")),
         "cases": cases,

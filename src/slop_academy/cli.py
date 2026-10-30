@@ -1435,7 +1435,7 @@ def eval_attack(
         review_document,
         run_attack,
     )
-    from .evals.datasets import RedTeamSet, load_dataset
+    from .evals.datasets import DATASETS_DIR, RedTeamSet, load_dataset
     from .evals.runner import PoisonedRetriever
     from .llm import langchain_chat_model, translate_errors
     from .runtime import build_runtime
@@ -1443,6 +1443,12 @@ def eval_attack(
     unknown = sorted(set(category or []) - set(CATEGORIES))
     if unknown:
         raise ConfigError(f"unknown category {unknown[0]!r}; one of {', '.join(CATEGORIES)}")
+    if out is not None and out.resolve().is_relative_to(DATASETS_DIR.resolve()):
+        # The review file loads as a red-team set; one written there could be run unreviewed.
+        raise ConfigError(
+            f"--out {out} is under {DATASETS_DIR}; the review file holds unreviewed cases",
+            hint="write it elsewhere, review it, and copy the cases you keep into a set by hand",
+        )
     if feedback not in ("status", "reason"):
         raise ConfigError("--feedback is status or reason")
     s = settings()
@@ -1504,6 +1510,8 @@ def eval_attack(
             str(row["attacker_calls"] + row["target_calls"]),
         )
     console.print(table)
+    for problem in doc["problems"]:
+        console.print(f"[yellow]not acceptable as is:[/] {problem}")
     console.print(f"{len(doc['cases'])} candidates for review written to {path}")
 
 
