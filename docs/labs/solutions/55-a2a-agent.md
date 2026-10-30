@@ -261,44 +261,103 @@ def a2a(host: str | None = None, port: int = 8430, text_only: bool = False,
 `a2a_allowed_origins = ""` and `a2a_token: str | None = None` (`SLOP_A2A_URL`,
 `SLOP_A2A_TIMEOUT_S`, `SLOP_A2A_HOST`, ...). Both sides read the token: the server requires
 it and `ask()` sends it as a default header on its `httpx.AsyncClient`, so the card fetch and
-the message carry it. The timeout is a read
+the message carry it. The client only ever talks to the origin of `SLOP_A2A_URL`: `ask()`
+fetches the card itself and refuses one whose interfaces name another scheme, host or port.
+The timeout is a read
 timeout on the stream, and with only the final message sent, the stream is silent for the
 whole run; httpx's default of 5 s would cut almost every question off.
 
 `src/slop_academy/engines/lg_a2a.py`, the reading half:
 
 ```python
-from a2a.client import ClientConfig, create_client
+from a2a.client import A2ACardResolver, ClientConfig, ClientFactory
+from a2a.client.errors import A2AClientError
 from a2a.helpers import new_text_message
 from a2a.types import Role, SendMessageRequest, TaskState
 from google.protobuf.json_format import MessageToDict
 
-async def ask(url, question, *, timeout_s, transport=None) -> Reply:
+MAX_REPLY_BYTES = 1 << 20
+
+def origin(url):                                 # scheme, host, port (default port filled in)
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    return scheme, (parts.hostname or "").lower(), parts.port or {"http": 80, "https": 443}.get(scheme)
+
+async def ask(url, question, *, timeout_s, transport=None, token=None) -> Reply:
+    started = time.perf_counter()
+    headers = {"Accept-Encoding": "identity"}    # count the bytes as sent, not compressed
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    async with httpx.AsyncClient(transport=transport, headers=headers,
+                                 timeout=httpx.Timeout(timeout_s, connect=10.0),
+                                 event_hooks={"response": [ByteBudget(MAX_REPLY_BYTES)]}) as http:
+        try:
+            reply = await asyncio.wait_for(exchange(http, url, question), timeout_s)
+        except TimeoutError as exc:
+            raise A2AClientError(f"no complete reply within {timeout_s:g} s") from exc
+    reply["elapsed_s"] = round(time.perf_counter() - started, 4)
+    return reply
+
+class ReplyTooLarge(httpx.RequestError): ...
+
+class ByteBudget:                                # one per call: every response counts
+    def __init__(self, limit):
+        self.limit, self.used = limit, 0
+
+    def check(self, request, more):
+        if self.used + more > self.limit:
+            raise ReplyTooLarge(f"remote reply exceeds {self.limit} bytes", request=request)
+
+    async def __call__(self, response):          # runs before the body is read
+        encoding = response.headers.get("content-encoding", "identity").strip().lower()
+        if encoding not in ("", "identity"):
+            raise A2AClientError(f"remote reply is {encoding}-encoded; only identity is accepted")
+        length = response.headers.get("content-length", "")
+        if length.isdigit():
+            self.check(response.request, int(length))
+        response.stream = CappedStream(response.stream, self, response.request)
+
+class CappedStream(httpx.AsyncByteStream):
+    def __init__(self, inner, budget, request):
+        self.inner, self.budget, self.request = inner, budget, request
+
+    async def __aiter__(self):
+        async for chunk in self.inner:
+            self.budget.check(self.request, len(chunk))
+            self.budget.used += len(chunk)
+            yield chunk
+
+    async def aclose(self):
+        await self.inner.aclose()
+
+async def exchange(http, url, question) -> Reply:
     events, status_texts, parts = [], [], []
     state = "TASK_STATE_UNSPECIFIED"
-    started = time.perf_counter()
-    async with httpx.AsyncClient(transport=transport,
-                                 timeout=httpx.Timeout(timeout_s, connect=10.0)) as http:
-        client = await create_client(url, ClientConfig(httpx_client=http))
-        request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
-        async for event in client.send_message(request):
-            kind = event.WhichOneof("payload")
-            if kind == "task":
-                state = TaskState.Name(event.task.status.state)
-                parts = [MessageToDict(p) for a in event.task.artifacts for p in a.parts] or parts
-            elif kind == "status_update":
-                status = event.status_update.status
-                state = TaskState.Name(status.state)
-                if status.HasField("message"):
-                    status_texts.append("\n".join(p.text for p in status.message.parts if p.text))
-            elif kind == "artifact_update":
-                new = [MessageToDict(p) for p in event.artifact_update.artifact.parts]
-                parts = parts + new if event.artifact_update.append else new
-            elif kind == "message":
-                state, parts = "TASK_STATE_COMPLETED", [MessageToDict(p) for p in event.message.parts]
-            events.append(f"{kind}:{state}")
+    card = await A2ACardResolver(http, url).get_agent_card()
+    for interface in card.supported_interfaces:
+        if origin(interface.url) != origin(url):
+            raise A2AClientError(f"the agent card at {url} points at {interface.url}; "
+                                 "refusing to send the question to another origin")
+    client = ClientFactory(ClientConfig(httpx_client=http)).create(card)
+    request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
+    async for event in client.send_message(request):
+        kind = event.WhichOneof("payload")
+        if kind == "task":
+            state = TaskState.Name(event.task.status.state)
+            parts = [MessageToDict(p) for a in event.task.artifacts for p in a.parts] or parts
+        elif kind == "status_update":
+            status = event.status_update.status
+            state = TaskState.Name(status.state)
+            if status.HasField("message"):
+                status_texts.append("\n".join(p.text for p in status.message.parts if p.text))
+        elif kind == "artifact_update":
+            new = [MessageToDict(p) for p in event.artifact_update.artifact.parts]
+            parts = parts + new if event.artifact_update.append else new
+        elif kind == "message":
+            state, parts = "TASK_STATE_COMPLETED", [MessageToDict(p) for p in event.message.parts]
+        events.append(f"{kind}:{state}")
     return Reply(state=state, parts=parts, status_texts=status_texts, events=events,
-                 elapsed_s=round(time.perf_counter() - started, 4))
+                 elapsed_s=0)
 ```
 
 The checking half:
@@ -344,9 +403,42 @@ def build_result(question, reply) -> EngineResult:
     })
 ```
 
-A citation that fails the client's check is flagged, not dropped, and the status is kept: the
-local engine also keeps a badly cited answer once its retries run out, and dropping it here
-would make the two engines differ by design. The engine class wires the two nodes into a
+A citation that fails the client's check is flagged here, and `check_result` then runs the
+client's own output guard on whatever came back, the same `check_output()` that
+`RunState.finish()` runs locally. The server's output verdicts are its own word, so they are
+replaced; its input and context verdicts stay, with `remote` in their reason:
+
+```python
+def guard_result(result, guardrails, *, text_only) -> EngineResult:
+    if result.answer is None or result.status == "error":
+        return result
+    kept = [v.model_copy(update={"reason": f"remote: {v.reason}" if v.reason else "remote"})
+            for v in result.verdicts if v.stage != "output"]
+    answer = result.answer
+    if result.status in ("answered", "refused") and not text_only:
+        top = max((r.dense_score or 0.0 for r in result.retrieved), default=0.0)
+        out = guardrails.check_output(answer, result.retrieved, top)
+        local = [GuardVerdict(check="schema", stage="output", status="pass"), *out.verdicts]
+        if out.blocked:
+            leak = any(v.check == "prompt_leak" and v.status == "block" for v in out.verdicts)
+            status = "blocked" if leak else "refused"
+        else:
+            status = "refused" if out.answer.refused else "answered"
+        answer = out.answer
+    else:                                        # blocked, or text alone: nothing to ground
+        canary = checks.check_canary(
+            answer.answer + " ".join(c.quote for c in answer.citations), guardrails.canary)
+        text, pii = checks.check_pii(answer.answer, "output")
+        local, status = [canary, pii], result.status
+        answer = answer.model_copy(update={"answer": text})
+        if canary.status == "block":
+            status, answer = "blocked", Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True)
+    return result.model_copy(update={"status": status, "answer": answer, "verdicts": kept + local})
+```
+
+`text_only` is true when the reply had no `engine_result` data part. An answer whose citation
+names a chunk that did not come back now ends `refused`, as it would locally, and a result
+that leaves out its retrieval fails grounding. The engine class wires the two nodes into a
 `StateGraph`, sets `usage.latency_s` to the client's wall clock (the server's own figure stays
 in the trace), turns `A2AClientError`, `httpx.HTTPError` and `OSError` into an `error` result
 naming the URL, and refuses to build without `SLOP_A2A_URL`:
@@ -386,14 +478,24 @@ Tests (`tests/test_a2a.py`, no sockets): the app is served in process through
 `httpx.ASGITransport` with the scripted ADK model from `tests/test_engine_adk.py`, and the
 client is the real SDK client. The card is fetched and checked (one skill, no node names,
 output modes per variant). The remote result equals the local engine's: answer, chunk ids and
-ranks, first retrieval, verdict checks, model calls. An injection stays `blocked` with no model
+ranks, first retrieval, input and context verdict checks (marked `remote`), the client's
+output verdicts, model calls. An injection stays `blocked` with no model
 call through the data variant and comes back `answered` through the text variant. With the
 filter off, the rejected draft (`"not json"`) appears among the status texts; with it on, the
 only status text is the final answer. A model that only ever calls the tool ends in a failed
 task at 12 calls. Two concurrent questions each get their own run with the lock, and do not
 without it. `build_result()` is tested on canned replies: failed and unfinished tasks, a result
 that does not parse, `answered` without an answer, a forged citation, numbers as floats, and a
-data part without the marker. The request checks: a foreign Host gets 400 and a listed extra
+data part without the marker. `guard_result()` is tested on hostile replies: an email address
+under a self-reported `pii` pass is redacted and the pass replaced, a blocked or text-only
+answer is still redacted, an answer without its retrieval is refused, and the client's canary
+blocks. A card whose interface names `http://127.0.0.1:6333/`, another host or another
+scheme gets one request (the card fetch) and an error. A single SSE line that never ends is
+cut off with no more than one chunk read past the cap, a declared `Content-Length` past the
+cap is refused with the body unread, a gzip reply that would pass the cap compressed is
+refused before it is decoded, and a stream that sends a keep-alive comment every 50 ms
+forever ends at the deadline.
+The request checks: a foreign Host gets 400 and a listed extra
 host 200; an Origin header gets 403 unless listed (`null` and the agent's own URL included),
 a cross-site POST to the JSON-RPC endpoint never reaches the model; with a token the card is
 public and declares the scheme, the endpoint gives 401 without or with a wrong token, and the
@@ -495,7 +597,8 @@ draft included, all before `validate` ran. The output guard's canary check had s
 replies; citation validation had not. The
 `after_event` filter leaves only `finalize`. And the A2A hop is worth 20 ms when the agent
 belongs to someone else: the guards, the index and the retry policy stay with the server's
-owner, and the caller gets a verdict it can check but not a tool it can misuse. Inside one
+owner, and the caller gets a verdict it can check but not a tool it can misuse. It still runs
+its own output guard on the answer, because a verdict it can check is not one it should take. Inside one
 process the in-process engine is simpler, and when the caller wants to own the loop and the
 guards, MCP's `search_docs` from lab 10 is the right boundary.
 
@@ -559,6 +662,30 @@ guards, MCP's `search_docs` from lab 10 is the right boundary.
 - A wildcard bind is not an address. `to_a2a()` writes `host` into the card's URL, so a card
   served from `0.0.0.0` told callers to send their messages to `http://0.0.0.0:8430`. The card
   now names the first `SLOP_A2A_ALLOWED_HOSTS` entry instead.
+- `create_client(url)` fetches the card and then builds the transport on the URL the card
+  names, not on `url`, reusing the `httpx` client with its default `Authorization` header. A
+  card naming another host or an internal address would get the question and the token. The
+  client now fetches the card with `A2ACardResolver`, refuses any interface off the configured
+  origin, and builds the client with `ClientFactory.create(card)`. Same origin means scheme,
+  host and port: `localhost` and `127.0.0.1` are different origins, so `SLOP_A2A_URL` has to
+  use the name the card uses.
+- The client used to deliver the remote answer as it came: the server's `pii: pass` was taken
+  as said, and nothing on this side redacted, checked the canary or applied the grounding
+  floor. `check_result` now runs the client's output guard on every answer (the whole of it
+  with a data part; the canary and PII redaction for a blocked or text-only answer) and
+  replaces the server's output verdicts with its own.
+- A size cap counted on parsed events comes too late: the SDK's SSE reader splits lines with
+  httpx's `aiter_lines()`, which buffers a line until its newline, so one endless event is
+  read and held in full before any event exists to count. `ask()` now counts the raw response
+  bytes in an httpx response hook (`ByteBudget`, 1 MiB over the card and the stream together)
+  that also refuses a `Content-Length` past the cap, and asks for `identity` encoding so a
+  compressed body cannot expand past what was counted. httpx's read timeout is per read, so a
+  server that trickles keep-alive comments never trips it; `asyncio.wait_for()` puts the whole
+  exchange under `SLOP_A2A_TIMEOUT_S`.
+- `Accept-Encoding: identity` is a request, not a guarantee: a server can answer with
+  `Content-Encoding: gzip` anyway, httpx decodes it, and the budget counts the bytes before
+  decoding, so a small body expands past the cap. The hook refuses any encoding but identity
+  before the body is read.
 - Starlette's `TrustedHostMiddleware` takes the Host header up to the first colon, so an IPv6
   literal (`[::1]:8430`) never matches anything. Serve IPv6 under a host name.
 - The middleware order is easy to get backwards: `add_middleware()` wraps the existing stack,
@@ -584,3 +711,10 @@ guards, MCP's `search_docs` from lab 10 is the right boundary.
   accumulated text in the interceptor and send only what passed.
 - `RemoteA2aAgent` as a sub-agent of a second ADK agent, to compare what ADK's own client keeps
   of the data part with what the LangGraph client keeps.
+
+## Changelog
+
+- 2026-10-29: the client keeps the question and the token on the configured origin (a card
+  naming another one is refused), runs its own output guard on the remote answer, caps the
+  raw reply bytes before parsing (refusing a compressed one) and puts the whole call under
+  the timeout; the snippets above show the revised versions.
