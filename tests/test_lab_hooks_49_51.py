@@ -180,8 +180,22 @@ def test_openai_models_go_to_the_configured_server_without_a_key(monkeypatch):
     assert model.model_name == "qwen3-4b-instruct"
     assert str(model.client.base_url) == LOCAL + "/"
     assert model.client.api_key == "unused" and model.client.max_retries == 0
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-local")
-    assert llm.pydantic_ai_model(s.chat, s).client.api_key == "sk-local"
+    keyed = _local(openai_base_url_api_key="sk-local")
+    assert llm.pydantic_ai_model(keyed.chat, keyed).client.api_key == "sk-local"
+
+
+def test_the_cloud_key_never_goes_to_a_local_server(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-cloud-FAKE-0000")
+    s = _local()
+    assert llm.pydantic_ai_model(s.chat, s).client.api_key == "unused"
+    assert llm.adk_model(s.chat, s)._additional_args["api_key"] == "unused"
+    try:
+        import langchain_openai  # noqa: F401
+    except ImportError:
+        pass
+    else:  # pragma: no cover - only where the lab installed it
+        key = llm.langchain_chat_model(s.chat, s).openai_api_key.get_secret_value()
+        assert key == "unused"
 
 
 def test_adk_and_langchain_point_at_the_same_server(monkeypatch):

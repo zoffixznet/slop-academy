@@ -41,10 +41,12 @@ def _require_key(spec: ModelSpec, settings: Settings | None = None) -> None:
         raise ProviderUnavailable(f"{spec} needs {env} to be set")
 
 
-def _local_openai_key() -> str:
-    """The key sent to an OpenAI-compatible server at Settings.openai_base_url: OPENAI_API_KEY
-    when it is set (a server started with an API key wants it), a placeholder otherwise."""
-    return os.environ.get("OPENAI_API_KEY") or "unused"
+def _local_openai_key(settings: Settings) -> str:
+    """The key sent to an OpenAI-compatible server at Settings.openai_base_url:
+    Settings.openai_base_url_api_key (SLOP_OPENAI_BASE_URL_API_KEY), a placeholder unless a
+    server started with an API key wants one. Never OPENAI_API_KEY, which belongs to OpenAI's
+    cloud API and would otherwise reach whatever server the base URL names."""
+    return settings.openai_base_url_api_key or "unused"
 
 
 # --- model HTTP transport ------------------------------------------------------------
@@ -114,7 +116,7 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
         provider = {"google": "google_genai"}.get(spec.provider, spec.provider)
         local: dict[str, Any] = {}
         if spec.provider == "openai" and settings.openai_base_url:
-            local = {"base_url": settings.openai_base_url, "api_key": _local_openai_key()}
+            local = {"base_url": settings.openai_base_url, "api_key": _local_openai_key(settings)}
         return init_chat_model(
             spec.name,
             model_provider=provider,
@@ -229,7 +231,7 @@ def _openai_compatible_model(spec: ModelSpec, settings: Settings):
 
     provider = OpenAIProvider(
         base_url=settings.openai_base_url,
-        api_key=_local_openai_key(),
+        api_key=_local_openai_key(settings),
         http_client=_async_http_client(settings),
     )
     provider.client.max_retries = 0
@@ -283,7 +285,7 @@ def adk_model(spec: ModelSpec, settings: Settings):
     _require_key(spec, settings)
     local: dict[str, Any] = {}
     if spec.provider == "openai" and settings.openai_base_url:
-        local = {"api_base": settings.openai_base_url, "api_key": _local_openai_key()}
+        local = {"api_base": settings.openai_base_url, "api_key": _local_openai_key(settings)}
     return LiteLlm(
         model=f"{spec.provider}/{spec.name}",
         timeout=settings.llm_timeout_s,

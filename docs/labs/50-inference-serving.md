@@ -78,7 +78,7 @@ server's option to ignore end of sequence where it has one), warm-up requests di
 The hook: `SLOP_OPENAI_BASE_URL` (`openai_base_url` in `src/slop_academy/config.py`). Set to an
 OpenAI-compatible server such as `http://127.0.0.1:8000/v1`, every `openai:` model goes there
 over Chat Completions and needs no `OPENAI_API_KEY` (a server started with a key gets
-`OPENAI_API_KEY` if you set it). `pydantic_ai_model()` and `adk_model()` in
+`SLOP_OPENAI_BASE_URL_API_KEY`; your OpenAI key is never sent to it). `pydantic_ai_model()` and `adk_model()` in
 `src/slop_academy/llm.py` already follow it, so `--model openai:<served name>` runs the
 `pydantic-ai` and `adk` engines against the new server. The LangChain engines need
 `langchain-openai`, which is not installed; `langchain-openai==1.6.2` is the release that fits

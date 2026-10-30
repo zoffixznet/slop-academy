@@ -262,6 +262,7 @@ to the home.
 | `SLOP_CHAT_MODEL` | `ollama:slop-qwen3-4b-instruct` | `provider:model`; providers `ollama`, `google`, `anthropic`, `openai` |
 | `SLOP_JUDGE_MODEL` | same as chat | Judge for evals, set independently of the model under test |
 | `SLOP_OPENAI_BASE_URL` | unset | An OpenAI-compatible server (vLLM, llama.cpp's `llama-server`) for `openai:` models, for example `http://127.0.0.1:8000/v1`. When it is set, `openai:<name>` goes there over Chat Completions and needs no `OPENAI_API_KEY` (lab 50) |
+| `SLOP_OPENAI_BASE_URL_API_KEY` | `unused` | The key sent to the server at `SLOP_OPENAI_BASE_URL`, for a server started with an API key. `OPENAI_API_KEY` is only ever sent to OpenAI's own API |
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
 | `SLOP_EMBED_PROVIDER` | `ollama` | Which entry of `DENSE_PROVIDERS` (`src/slop_academy/store/embeddings.py`) serves `SLOP_EMBED_MODEL`. Any other provider is left out of the doctor's Ollama model check and the VRAM check (lab 43) |
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |

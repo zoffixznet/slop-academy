@@ -133,6 +133,9 @@ class Settings(BaseSettings):
     # example http://127.0.0.1:8000/v1. Set, `openai:<name>` goes there over Chat Completions
     # and needs no OPENAI_API_KEY; unset, it means OpenAI's cloud API.
     openai_base_url: str = ""
+    # The key sent to the server at openai_base_url, for one started with an API key. It is
+    # never OPENAI_API_KEY: the cloud key goes to OpenAI's API and nowhere else.
+    openai_base_url_api_key: str = "unused"
     guard_classifier: bool = False
     # Which entry of GUARD_PROVIDERS (guardrails/policy.py) serves the classifier when
     # guard_classifier is on: "ollama" asks guard_model through /api/chat and reads a Llama

@@ -589,6 +589,7 @@ SECRETS = {
     "ANTHROPIC_API_KEY": "sk-ant-FAKE-anthropic-key-for-tests-0000",
     "OPENAI_API_KEY": "sk-proj-FAKE-openai-key-for-tests-00000000",
     "SLOP_QDRANT_API_KEY": "qdrant-FAKE-key-for-tests-0000",
+    "SLOP_OPENAI_BASE_URL_API_KEY": "sk-local-FAKE-key-for-tests-0000",
 }
 
 
