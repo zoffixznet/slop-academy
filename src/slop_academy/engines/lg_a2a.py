@@ -5,6 +5,12 @@ the stream until the task ends and times the whole call. `check_result` turns wh
 into an `EngineResult` without taking the server's word for it: the task must have
 completed, the result data part (when there is one) must parse, an answered result must
 carry an answer, and every citation is checked again against the chunks that came with it.
+The client's own output guard then runs on the answer (PII redaction and the canary always,
+citations and grounding too when the server sent its result data), and its verdicts
+replace the server's output-stage ones.
+
+The question and the token go only to the origin of SLOP_A2A_URL: an agent card that names
+an interface anywhere else is refused before anything is sent there.
 
 Nothing about the server's framework crosses the boundary: this engine sees A2A tasks,
 status updates and artifacts only. When the server sends the answer text alone (`slop a2a
@@ -20,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import Any, TypedDict
+from urllib.parse import urlsplit
 
 import httpx
 from google.protobuf.json_format import MessageToDict
@@ -28,11 +35,13 @@ from pydantic import ValidationError
 
 from ..citations import citation_problems
 from ..errors import ConfigError
+from ..guardrails import checks
+from ..guardrails.policy import REFUSAL_BLOCKED, Guardrails
 from ..schemas import Answer, EngineResult, GuardVerdict
 from .base import Engine
 
 try:
-    from a2a.client import ClientConfig, create_client
+    from a2a.client import A2ACardResolver, ClientConfig, ClientFactory
     from a2a.client.errors import A2AClientError
     from a2a.helpers import new_text_message
     from a2a.types import Role, SendMessageRequest, TaskState
@@ -46,6 +55,10 @@ CHECK_RESULT = "check_result"
 # import the server (and ADK) to read a reply.
 RESULT_KIND_KEY = "slop_kind"
 RESULT_KIND = "engine_result"
+
+# The most a reply may carry, counted over the serialized stream events. A real answer with
+# its retrieved chunks is a few tens of KiB.
+MAX_REPLY_BYTES = 1 << 20
 
 
 class Reply(TypedDict):
@@ -74,7 +87,10 @@ async def ask(
 ) -> Reply:
     """Send one question to the A2A agent at `url` and read the stream to the end.
 
-    `token` goes out as `Authorization: Bearer` on every request, the card fetch included."""
+    `token` goes out as `Authorization: Bearer` on every request, the card fetch included.
+    Every interface the fetched card names must be on `url`'s origin (scheme, host and port);
+    otherwise the call stops before the question is sent. A reply past MAX_REPLY_BYTES stops
+    the call too."""
     events: list[str] = []
     state = "TASK_STATE_UNSPECIFIED"
     status_texts: list[str] = []
@@ -83,9 +99,20 @@ async def ask(
     timeout = httpx.Timeout(timeout_s, connect=10.0)
     headers = {"Authorization": f"Bearer {token}"} if token else None
     async with httpx.AsyncClient(transport=transport, timeout=timeout, headers=headers) as http:
-        client = await create_client(url, ClientConfig(httpx_client=http))
+        card = await A2ACardResolver(http, url).get_agent_card()
+        for interface in card.supported_interfaces:
+            if origin(interface.url) != origin(url):
+                raise A2AClientError(
+                    f"the agent card at {url} points at {interface.url}; refusing to send the "
+                    "question to another origin"
+                )
+        client = ClientFactory(ClientConfig(httpx_client=http)).create(card)
         request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
+        received = 0
         async for event in client.send_message(request):
+            received += event.ByteSize()
+            if received > MAX_REPLY_BYTES:
+                raise A2AClientError(f"remote reply exceeds {MAX_REPLY_BYTES} bytes")
             kind = event.WhichOneof("payload")
             if kind == "task":
                 state = TaskState.Name(event.task.status.state)
@@ -112,6 +139,23 @@ async def ask(
     )
 
 
+def origin(url: str) -> tuple[str, str, int | None]:
+    """Scheme, host and port of `url`, with the scheme's default port filled in."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    port = parts.port or {"http": 80, "https": 443}.get(scheme)
+    return scheme, (parts.hostname or "").lower(), port
+
+
+def result_data(reply: Reply) -> list[dict]:
+    """The reply's result data parts (an `EngineResult` each); none when it sent text alone."""
+    return [
+        p["data"]
+        for p in reply["parts"]
+        if "data" in p and (p.get("metadata") or {}).get(RESULT_KIND_KEY) == RESULT_KIND
+    ]
+
+
 def build_result(question: str, reply: Reply) -> EngineResult:
     """Turn a reply into an EngineResult, checking it rather than trusting it."""
     trace = ["a2a_call", *(f"a2a:{e}" for e in reply["events"])]
@@ -128,11 +172,7 @@ def build_result(question: str, reply: Reply) -> EngineResult:
         return error(f"remote task ended in state {reply['state']}")
 
     text = "\n".join(p["text"] for p in reply["parts"] if "text" in p)
-    data = [
-        p["data"]
-        for p in reply["parts"]
-        if "data" in p and (p.get("metadata") or {}).get(RESULT_KIND_KEY) == RESULT_KIND
-    ]
+    data = result_data(reply)
     if not data:
         if not text.strip():
             return error("remote agent completed without an answer")
@@ -182,6 +222,47 @@ def build_result(question: str, reply: Reply) -> EngineResult:
     )
 
 
+def guard_result(result: EngineResult, guardrails: Guardrails, *, text_only: bool) -> EngineResult:
+    """Run this side's output guard on a remote answer, as `RunState.finish` does locally.
+
+    An answered or refused result that came with its data part goes through the whole output
+    guard (canary, citations and grounding against the chunks it sent, PII), so a result that
+    leaves out its retrieval is refused here. A blocked result, or an answer that came as text
+    alone, has nothing to ground against: it gets the canary check and PII redaction. The
+    server's own output-stage verdicts are dropped for this side's; its input and context
+    verdicts stay, marked as the remote agent's."""
+    if result.answer is None or result.status == "error":
+        return result
+    kept = [
+        v.model_copy(update={"reason": f"remote: {v.reason}" if v.reason else "remote"})
+        for v in result.verdicts
+        if v.stage != "output"
+    ]
+    answer = result.answer
+    if result.status in ("answered", "refused") and not text_only:
+        top = max((r.dense_score or 0.0 for r in result.retrieved), default=0.0)
+        out = guardrails.check_output(answer, result.retrieved, top)
+        local = [GuardVerdict(check="schema", stage="output", status="pass"), *out.verdicts]
+        if out.blocked:
+            leak = any(v.check == "prompt_leak" and v.status == "block" for v in out.verdicts)
+            status = "blocked" if leak else "refused"
+        else:
+            status = "refused" if out.answer.refused else "answered"
+        answer = out.answer
+    else:
+        canary = checks.check_canary(
+            answer.answer + " ".join(c.quote for c in answer.citations), guardrails.canary
+        )
+        text, pii = checks.check_pii(answer.answer, "output")
+        local = [canary, pii]
+        status = result.status
+        answer = answer.model_copy(update={"answer": text})
+        if canary.status == "block":
+            status = "blocked"
+            answer = Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True)
+    return result.model_copy(update={"status": status, "answer": answer, "verdicts": kept + local})
+
+
 class LGA2AEngine(Engine):
     name = "lg-a2a"
     description = "LangGraph client of a remote A2A agent (the adk engine behind `slop a2a`)"
@@ -222,6 +303,7 @@ class LGA2AEngine(Engine):
     def _check_result(self, state: State) -> dict:
         reply = state["reply"]
         result = build_result(state["question"], reply)
+        result = guard_result(result, self.rt.guardrails, text_only=not result_data(reply))
         result.usage.latency_s = reply["elapsed_s"]
         return {"result": result}
 
