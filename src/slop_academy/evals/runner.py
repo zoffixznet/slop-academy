@@ -225,10 +225,13 @@ def run_eval(
     if retrieval_only and guards_only:
         raise EvalError("--retrieval-only and --guards-only cannot be combined")
     ds = load_dataset(dataset)
-    if ds.retrieval is None:
-        scope = contextlib.nullcontext()
-    else:
+    # The guards never search, so a guards-only run leaves the retrieval scope alone: the
+    # CLI gives it a runtime with no index to scope.
+    scoped = ds.retrieval is not None and not guards_only
+    if scoped:
         scope = rt.retriever.scoped(ds.retrieval.sources, ds.retrieval.include_paths)
+    else:
+        scope = contextlib.nullcontext()
     with scope:
         result = _run_eval(
             rt,
@@ -244,7 +247,7 @@ def run_eval(
             case_hook=case_hook,
             guards_only=guards_only,
         )
-    if ds.retrieval is not None:
+    if scoped:
         result["retrieval_scope"] = ds.retrieval.model_dump()
     return result
 
