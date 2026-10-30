@@ -404,6 +404,42 @@ def test_tesseract_gets_a_timeout(monkeypatch):
     monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
     assert extract.ocr_page(_page(612, 792)) == "Read"  # a US Letter page is read as usual
     assert tesseract.calls[0]["timeout"] == extract.OCR_TIMEOUT == 60
+    # With a document deadline, the page gets what is left of it when that is less.
+    extract.ocr_page(_page(612, 792), deadline=time.monotonic() + 5)
+    assert 0 < tesseract.calls[1]["timeout"] <= 5
+
+
+def test_a_used_up_ocr_deadline_stops_before_the_page_is_rendered(monkeypatch):
+    tesseract = _FakeTesseract()
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+    page = _page(612, 792)
+    page.to_image = lambda resolution: pytest.fail("the page was rendered")
+    with pytest.raises(extract.OcrTimeout):
+        extract.ocr_page(page, deadline=time.monotonic() - 1)
+    assert tesseract.calls == []
+
+
+@pdf
+def test_a_document_that_uses_up_its_ocr_time_is_skipped(monkeypatch, caplog):
+    """The OCR deadline is per document: every image page of one file shares it, and the
+    loader skips the file once it is spent."""
+    tesseract = _FakeTesseract()
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+    monkeypatch.setattr(extract, "tesseract_available", lambda: True)
+    monkeypatch.setattr(extract, "OCR_DOCUMENT_TIMEOUT", 0)
+    manifest = load_manifest(DOCUMENTS / "sources.yaml")
+    with caplog.at_level(logging.INFO, logger=corpus_load.log.name):
+        docs = {d.path for d in load_source(manifest, manifest.get("documents"), Path("unused"))}
+    assert "scanned-incident-memo.pdf" not in docs and "fleet-report-2026q2.pdf" in docs
+    assert tesseract.calls == []
+    skips = {
+        r.slop["path"]: r.slop["reason"]
+        for r in caplog.records
+        if getattr(r, "slop", {}).get("event") == "corpus.skip"
+    }
+    assert skips["scanned-incident-memo.pdf"] == (
+        "extractor failed: OcrTimeout: OCR used its 0 seconds for this document"
+    )
 
 
 def test_registration_needs_only_the_standard_library_for_html(monkeypatch):

@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import re
 import shutil
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import partial
 from html.parser import HTMLParser
 from itertools import pairwise
 from pathlib import Path, PurePosixPath
@@ -758,7 +760,13 @@ def pdf_markdown(pages: list[PdfPage]) -> str:
 OCR_RESOLUTION = 300
 OCR_MIN_CONFIDENCE = 60.0  # mean word confidence under this is logged as a poor read
 OCR_MAX_PIXELS = 50_000_000  # a render bigger than this (about 25x25 inches at 300 DPI) is skipped
-OCR_TIMEOUT = 60  # seconds before Tesseract is killed; the RuntimeError skips the file
+OCR_TIMEOUT = 60  # seconds per page before Tesseract is killed; the RuntimeError skips the file
+OCR_DOCUMENT_TIMEOUT = 300  # seconds of OCR per document; once used up the file is skipped
+
+
+class OcrTimeout(RuntimeError):
+    """A document used up its OCR time. Raised out of the extractor, so the loader skips the
+    file with a `corpus.skip` record."""
 
 
 def tesseract_available() -> bool:
@@ -769,12 +777,14 @@ def tesseract_available() -> bool:
     return shutil.which(pytesseract.pytesseract.tesseract_cmd) is not None
 
 
-def ocr_page(page: Any) -> str:
+def ocr_page(page: Any, deadline: float | None = None) -> str:
     """Render a pdfplumber page at 300 DPI, clean it up and read it with Tesseract. A 3x3
     median filter removes the specks a scanner adds (each one otherwise turns into a stray
     character or splits a word). Paragraphs come back separated by blank lines; the mean word
     confidence is logged. A page whose render would pass `OCR_MAX_PIXELS` is skipped before
-    anything is drawn, and Tesseract gets `OCR_TIMEOUT` seconds."""
+    anything is drawn, and Tesseract gets `OCR_TIMEOUT` seconds or what is left before
+    `deadline` (a `time.monotonic()` value shared by every page of one document), whichever is
+    less; with nothing left, `OcrTimeout` is raised before the page is rendered."""
     import pytesseract
     from PIL import ImageFilter
 
@@ -788,11 +798,15 @@ def ocr_page(page: Any) -> str:
             reason=f"page too large to OCR: {pixels:.0f} pixels at {OCR_RESOLUTION} DPI",
         )
         return ""
+    timeout = float(OCR_TIMEOUT)
+    if deadline is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise OcrTimeout(f"OCR used its {OCR_DOCUMENT_TIMEOUT} seconds for this document")
+        timeout = min(timeout, left)
     image = page.to_image(resolution=OCR_RESOLUTION).original.convert("L")
     image = image.filter(ImageFilter.MedianFilter(3))
-    data = pytesseract.image_to_data(
-        image, output_type=pytesseract.Output.DICT, timeout=OCR_TIMEOUT
-    )
+    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT, timeout=timeout)
     paragraphs: dict[tuple[int, int], list[str]] = {}
     confidences = []
     for i, word in enumerate(data["text"]):
@@ -814,7 +828,9 @@ def ocr_page(page: Any) -> str:
 
 
 def extract_pdf(path: Path) -> str:
-    ocr = ocr_page if tesseract_available() else None
+    ocr = None
+    if tesseract_available():  # one OCR deadline for the whole document, not per page
+        ocr = partial(ocr_page, deadline=time.monotonic() + OCR_DOCUMENT_TIMEOUT)
     return pdf_markdown(pdf_pages(path, ocr))
 
 
