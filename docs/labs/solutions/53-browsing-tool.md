@@ -661,5 +661,8 @@ right follow-up is the hint alone on `lc-agent`.
 
 ## Changelog
 
-- 2026-10-29: described the folded form key and the rule that every request, not only the
-  first, carries the form state; the snippets above show the revised versions.
+- 2026-10-29: described the folded form key and the form rule applied to every request type,
+  not only navigations; the snippets above show the revised versions.
+- 2026-10-29: described the title and link screening (rendered anchors only, the title, link
+  and links-block cuts, the injection scan over the title and links); the snippets above show
+  the revised versions.
