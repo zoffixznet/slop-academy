@@ -308,7 +308,7 @@ levels:
         track: rag
         hours: {hands_on: 5, gpu: 3}
         after: [39]
-        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
+        guide: [rag-and-vector-databases.md, vram-budget.md, evals.md, fine-tuning.md]
         reading: [qdrant-client.md, ollama.md]
         note: Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
       - lab: 54

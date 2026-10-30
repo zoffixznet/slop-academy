@@ -517,6 +517,9 @@ Read first:
 - [ ] 10 min: [the Qdrant client](field-guide/reading-the-source/qdrant-client.md) and
       [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) reading guides, the
       collection and embedding paths that labs 39 and 43 change.
+- [ ] 10 min: [what training memory is made of](field-guide/fine-tuning.md#what-training-memory-is-made-of)
+      and [the pipeline, end to end](field-guide/fine-tuning.md#the-pipeline-end-to-end) in
+      the fine-tuning page, before lab 43.
 - [ ] 15 min: [vector index tuning](field-guide/rag-and-vector-databases.md#vector-index-tuning)
       and [multimodal retrieval](field-guide/rag-and-vector-databases.md#multimodal-retrieval)
       in the RAG page, before labs 54 and 56.
@@ -546,7 +549,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t rag -q 5 --difficulty advanced`.
 
-**Time:** 34 h of labs plus 15.5 h of unattended GPU time, 1.3 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 35.8 h at the keyboard.
+**Time:** 34 h of labs plus 15.5 h of unattended GPU time, 1.5 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 36 h at the keyboard.
 
 ### Agents, Level 3
 
@@ -697,7 +700,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 129 h of labs plus 47.5 h of unattended GPU time, 5.5 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 143 h at the keyboard.
+**Level 3 in total:** 129 h of labs plus 47.5 h of unattended GPU time, 5.7 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 143.2 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -707,7 +710,7 @@ a second when the first is done or when a job asks for it.
 
 | Track | Level 2 | Level 3 |
 |---|---|---|
-| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 56, 49, 42, 03: 34 h + 15.5 h GPU; 35.8 h at the keyboard |
+| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 56, 49, 42, 03: 34 h + 15.5 h GPU; 36 h at the keyboard |
 | Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 25.7 h at the keyboard | labs 31, 38, 44, 52, 53, 55: 29 h + 6.5 h GPU; 32 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51: 32 h + 16.5 h GPU; 35 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57: 12 h + 2.5 h GPU; 12.9 h at the keyboard |
@@ -727,8 +730,8 @@ table above.
 | Level 2, everyone | 27.2 h | 7 h | 5 days | 10 evenings |
 | Level 2, everyone plus RAG depth | 55.3 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
-| Level 3, everyone plus RAG depth | 47.1 h | 18.5 h | 8 days | 16 evenings (about 4 months) |
-| Everything | 294.8 h | 83.5 h | 50 days (about 10 weeks) | 99 evenings (about 23 months) |
+| Level 3, everyone plus RAG depth | 47.2 h | 18.5 h | 8 days | 16 evenings (about 4 months) |
+| Everything | 295 h | 83.5 h | 50 days (about 10 weeks) | 99 evenings (about 23 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
