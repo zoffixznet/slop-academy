@@ -228,31 +228,50 @@ def _close_popup(self, popup, tab):
     with contextlib.suppress(Exception):
         popup.close()
 
-# Rendered anchors only: an element that is not laid out (display: none) is left out of
-# `body.innerText` but its own `innerText` still returns the text.
-_RENDERED_LINKS = (
-    "els => els.filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)"
-    f".map(a => [a.innerText.trim().slice(0, {LINK_TEXT_CHARS}), a.href.slice(0, {LINK_URL_CHARS})])"
-)
-# The body text, cut inside the page so a huge body is never transferred whole.
-_BODY_TEXT = (
-    "cap => { const t = document.body ? document.body.innerText : '';"
-    " return [t.length, cap ? t.slice(0, cap) : t]; }"
-)
+# One evaluation in an isolated world (the DevTools protocol's createIsolatedWorld command,
+# in its Page domain): the page's DOM, not its JavaScript, so a page script that redefines `innerText`, `String.prototype.slice` or
+# `checkVisibility` changes nothing here. The cuts inside only keep a huge page from being
+# transferred whole; `fill_page` applies every cap again in Python.
+_READ_PAGE = """(() => {{
+  const cap = {cap};
+  const t = document.body ? document.body.innerText : '';
+  const links = [...document.querySelectorAll('a[href]')]
+    .filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)
+    .slice(0, {max_anchors})
+    .map(a => [a.innerText.trim().slice(0, {link_text}), a.href.slice(0, {link_url})]);
+  const forms = [...document.querySelectorAll('form')].map(f => f.getAttribute('action') || '');
+  return {{title: document.title.slice(0, {title}), total: t.length,
+          text: cap ? t.slice(0, cap) : t, links, forms}};
+}})()"""
 
 def _read(self, tab, page):
-    page.title = " ".join(tab.title().split())[:TITLE_CHARS]
-    cap = self.policy.max_chars
-    page.total_chars, text = tab.evaluate(_BODY_TEXT, cap)
+    script = _READ_PAGE.format(cap=int(self.policy.max_chars), ...)
+    for action in fill_page(page, _evaluate_isolated(tab, script), self.policy):
+        self.form_actions.add(form_key(action, tab.url))
+
+def _evaluate_isolated(tab, script):
+    # Three commands on a CDP session for the tab: getFrameTree (Page domain) for the main
+    # frame's id, createIsolatedWorld (Page) on that frame, then evaluate (Runtime domain) with
+    # the expression, returnByValue and the world's executionContextId as the contextId.
+    cdp = tab.context.new_cdp_session(tab)
+    # ... detach; raise on exceptionDetails; return result["result"]["value"]
+
+def fill_page(page, raw, policy):
+    raw = raw if isinstance(raw, dict) else {}
+    cap = policy.max_chars
+    page.title = " ".join(_text(raw.get("title")).split())[:TITLE_CHARS]
+    text = _text(raw.get("text"))  # str(), "" for None
+    try:
+        reported = int(raw.get("total"))
+    except (TypeError, ValueError, OverflowError):
+        reported = 0
+    page.total_chars = max(len(text), reported)  # never smaller than what came back
+    page.text = text[:cap] if cap else text
     if cap and page.total_chars > cap and page.status == "ok":
         page.status = "truncated"
         page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
-    page.text = text
-    raw = tab.eval_on_selector_all("a[href]", _RENDERED_LINKS)
-    # ... dedupe, keep http(s) only, mark each Link(text, url, allowed), stop at max_links
-    # the attribute, not `f.action`: a child `<input name="action">` shadows the property
-    for action in tab.eval_on_selector_all("form", "fs => fs.map(f => f.getAttribute('action') || '')"):
-        self.form_actions.add(form_key(action, tab.url))
+    # ... each link: URL cut to LINK_URL_CHARS, dedupe, http(s) only, text cut to
+    # LINK_TEXT_CHARS, Link(text, url, allowed), stop at max_links; return the form actions
 ```
 
 The title is cut at 200 characters, each link's text at 200 and its URL at 500, and the whole
@@ -367,9 +386,10 @@ class LCBrowseEngine(LCAgentEngine):
         n = sum(1 for r in run.retrieved if r.chunk.id.startswith("page-")) + 1
         hit = page_hit(page, n)
         # The title (the excerpt's heading) and the links block reach the model outside the
-        # page text the context guard screens, so they get the same scan first.
+        # page text the context guard screens, so they are scanned first, exactly as shown,
+        # and without `skip_code`: a title or link text in backticks is still read.
         links = page.links_text()
-        if scan_injection(f"{page.title}\n{links}", skip_code=True).score >= 2:
+        if scan_injection(f"{page.title}\n{links}").score >= 2:
             page.status = "blocked"
             page.reason = "the page title or links carry instructions aimed at the model"
             return f"Withheld: {page.url}: {page.reason}.", 0
@@ -602,6 +622,21 @@ right follow-up is the hint alone on `lc-agent`.
   a hidden link on an allowed site could hand the model any amount of unscreened instruction
   text. Hence the rendered-only anchor filter, the per-field cuts, the links budget and the
   injection scan over the title and links before the excerpt is built.
+- **A page script can lie to code that runs in its world.** The first cut ran
+  `document.body.innerText.slice(0, cap)` and read the length with `tab.evaluate`, in the
+  page's own JavaScript world, and took both on trust. A script that redefines the `innerText`
+  getter to return an object claiming `length: 3` whose `slice` returns 50,000 characters got
+  all of them through as an `ok` page; one that replaces `checkVisibility` and
+  `String.prototype.slice` brought the hidden anchor back with its full text. The read now runs
+  in an isolated world created over the DevTools protocol (Playwright's Python API has no
+  isolated-world evaluate; a page CDP session gives one in three calls), which shares the DOM
+  but none of the page's prototypes, and `fill_page` coerces every value with `str()`/`int()`
+  and cuts it again in Python, counting the size as at least the length of the text returned.
+- **The code-span exemption is for documentation, not for page furniture.** The title and
+  links scan reused the context guard's `skip_code=True`, which ignores backticked, fenced and
+  double-quoted spans because docs quote attack strings as examples. A title or link text
+  wrapped in backticks or quotes therefore passed the scan while the model still read it. The
+  title and links block are now scanned as shown, with nothing skipped.
 - **The size cap and the citation check interact.** The model can only quote what it was
   given, so the cap is also the limit of what can be cited; the license answer is in the
   first line and survives any cap above about 80 characters.
@@ -666,3 +701,6 @@ right follow-up is the hint alone on `lc-agent`.
 - 2026-10-29: described the title and link screening (rendered anchors only, the title, link
   and links-block cuts, the injection scan over the title and links); the snippets above show
   the revised versions.
+- 2026-10-29: described the isolated-world page read with every cap enforced in Python, and
+  the title and links scan without the code-span exemption; the snippets above show the
+  revised versions.
