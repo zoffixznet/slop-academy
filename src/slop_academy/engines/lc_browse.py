@@ -14,6 +14,7 @@ from typing import Any
 from langchain.agents.middleware import AgentMiddleware, ToolCallLimitMiddleware
 
 from ..browse import Browser, Page, Policy
+from ..guardrails.checks import scan_injection
 from ..schemas import Chunk, RetrievedChunk
 from .common import RunState, format_context
 from .lc_agent import LCAgentEngine, _merge_retrieved
@@ -104,6 +105,13 @@ class LCBrowseEngine(LCAgentEngine):
                     0,
                 )
             return f"Error: the page did not load ({page.reason or 'no text'}).", 0
+        # The title (the excerpt's heading) and the links block reach the model outside the
+        # page text the context guard screens, so they get the same scan first.
+        links = page.links_text()
+        if scan_injection(f"{page.title}\n{links}", skip_code=True).score >= 2:
+            page.status = "blocked"
+            page.reason = "the page title or links carry instructions aimed at the model"
+            return f"Withheld: {page.url}: {page.reason}.", 0
         n = sum(1 for r in run.retrieved if r.chunk.id.startswith("page-")) + 1
         hit = page_hit(page, n)
         first = run.first_retrieval  # pages are not the retriever's ranking
@@ -116,7 +124,7 @@ class LCBrowseEngine(LCAgentEngine):
         parts = [format_context([hit])]
         if page.reason:
             parts.append(f"[{page.reason}]")
-        parts.append(page.links_text())
+        parts.append(links)
         return "\n".join(parts), 1
 
     def extra_middleware(self, run: RunState) -> list[AgentMiddleware]:

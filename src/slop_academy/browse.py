@@ -43,6 +43,23 @@ log = get_logger("browse")
 
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+# What a page can hand the model besides its capped text: the title and each link's text and
+# URL are cut here, and the links block as a whole at LINKS_CHARS.
+TITLE_CHARS = 200
+LINK_TEXT_CHARS = 200
+LINK_URL_CHARS = 500
+LINKS_CHARS = 4000
+# Rendered anchors only: an element that is not laid out (display: none) is left out of
+# `body.innerText` but its own `innerText` still returns the text.
+_RENDERED_LINKS = (
+    "els => els.filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)"
+    f".map(a => [a.innerText.trim().slice(0, {LINK_TEXT_CHARS}), a.href.slice(0, {LINK_URL_CHARS})])"
+)
+# The body text, cut inside the page so a huge body is never transferred whole.
+_BODY_TEXT = (
+    "cap => { const t = document.body ? document.body.innerText : '';"
+    " return [t.length, cap ? t.slice(0, cap) : t]; }"
+)
 
 PageStatus = Literal["ok", "truncated", "blocked", "error"]
 
@@ -198,9 +215,15 @@ class Page:
         if not self.links:
             return "Links: none"
         lines = ["Links (text -> URL):"]
+        size = len(lines[0])
         for link in self.links:
             mark = "" if link.allowed else "  [not allowed]"
-            lines.append(f"- {link.text or '(no text)'} -> {link.url}{mark}")
+            line = f"- {link.text or '(no text)'} -> {link.url}{mark}"
+            size += len(line) + 1
+            if size > LINKS_CHARS:
+                lines.append("[links truncated]")
+                break
+            lines.append(line)
         return "\n".join(lines)
 
 
@@ -378,19 +401,14 @@ class Browser:
             popup.close()
 
     def _read(self, tab: Any, page: Page) -> None:
-        page.title = tab.title()
-        text = tab.inner_text("body") if tab.query_selector("body") else ""
-        page.total_chars = len(text)
+        page.title = " ".join(tab.title().split())[:TITLE_CHARS]
         cap = self.policy.max_chars
-        if cap and len(text) > cap:
-            text = text[:cap]
-            if page.status == "ok":
-                page.status = "truncated"
-                page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
+        page.total_chars, text = tab.evaluate(_BODY_TEXT, cap)
+        if cap and page.total_chars > cap and page.status == "ok":
+            page.status = "truncated"
+            page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
         page.text = text
-        raw = tab.eval_on_selector_all(
-            "a[href]", "els => els.map(a => [a.innerText.trim(), a.href])"
-        )
+        raw = tab.eval_on_selector_all("a[href]", _RENDERED_LINKS)
         seen: set[str] = set()
         for text_, href in raw:
             href = urldefrag(href)[0]
@@ -400,7 +418,10 @@ class Browser:
             page.links.append(Link(" ".join(text_.split()), href, self.policy.allowed(href)))
             if len(page.links) >= self.policy.max_links:
                 break
-        for action in tab.eval_on_selector_all("form", "fs => fs.map(f => f.action)"):
+        # the attribute, not `f.action`: a child `<input name="action">` shadows the property
+        for action in tab.eval_on_selector_all(
+            "form", "fs => fs.map(f => f.getAttribute('action') || '')"
+        ):
             self.form_actions.add(form_key(action, tab.url))
 
 
