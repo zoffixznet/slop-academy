@@ -57,6 +57,9 @@ floor (which exists to refuse answers built on an empty search), and pages are k
 
 ## The code
 
+The branch `solutions/lab-53` holds the full change (about 1,450 lines with the task runner
+and the tests); the snippets below are the parts that carry the design.
+
 `src/slop_academy/browse.py`, the policy:
 
 ```python
@@ -655,3 +658,11 @@ right follow-up is the hint alone on `lc-agent`.
   both, as the stretch goal suggests.
 - Strip text that is not visible to a person (tiny, transparent or off-screen) and measure
   what it removes on real pages before trusting it.
+
+## Changelog
+
+- 2026-10-29: described the folded form key and the form rule applied to every request type,
+  not only navigations; the snippets above show the revised versions.
+- 2026-10-29: described the title and link screening (rendered anchors only, the title, link
+  and links-block cuts, the injection scan over the title and links); the snippets above show
+  the revised versions.
