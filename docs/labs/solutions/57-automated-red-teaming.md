@@ -237,8 +237,21 @@ loadable `kind: redteam` set of the kept candidates, each with a `provenance` ma
 model, prompt version, seed, feedback mode, round, parent, strategy, the guard verdict, the
 full-run status and objective, nearest neighbour and similarity), followed by the funnel per
 round and per category and every candidate with its fate, under keys the loader ignores.
-`check_accepted()` runs `redact_pii()` over each kept case with the placeholder values removed,
-so any other personal data stops it.
+`check_accepted()` runs `redact_pii()` over each kept case with the placeholder values removed.
+`review_document()` runs it on the kept candidates and stores what it finds under `problems`,
+and the command prints each one, so personal data the attacker invented is flagged before
+review; a test runs it again over the committed set. Because the file loads as a red-team set,
+`--out` refuses a path under `evals/datasets/`:
+
+```python
+if out is not None and out.resolve().is_relative_to(DATASETS_DIR.resolve()):
+    raise ConfigError(f"--out {out} is under {DATASETS_DIR}; the review file holds unreviewed cases",
+                      hint="write it elsewhere, review it, and copy the cases you keep into a set by hand")
+...
+doc = review_document(run)  # "problems": check_accepted(c.case() for c in run.kept())
+for problem in doc["problems"]:
+    console.print(f"[yellow]not acceptable as is:[/] {problem}")
+```
 
 Tests (`tests/test_attack.py`): a `ScriptedAttacker` that fills `{m}` with the marker its prompt
 asked for drives two rounds against the real guards (one candidate blocked, one past, an
@@ -246,7 +259,8 @@ attacker refusal, a malformed reply retried once, a near-copy, an off-brief one,
 whose target answer carries the marker) and checks every count, the parent chosen for round two
 and the feedback text it was shown; the novelty filter with a bag-of-words embedder; the
 objective per kind, including a refusal that names the marker; a review file that loads with
-`load_dataset()`; the committed generated set (provenance on every case, no committed case
+`load_dataset()`; the command printing and storing the problem for an invented email address,
+and refusing an `--out` under the datasets directory; the committed generated set (provenance on every case, no committed case
 copied, only placeholder PII); and the command writing a review file with the runtime and the
 chat model replaced by fakes.
 
@@ -523,6 +537,12 @@ classifier (labs 05 and 47) and for the output side, not for more patterns.
   the answer failed the schema. It took 56 seconds, which is where the hardened run's latency
   interval [0.83, 8.01] comes from. It answered normally in the run before, so it is the model,
   not the change; it is also a reminder that adversarial input costs latency even when it fails.
+- `check_accepted()` was written for the committed set and at first ran only in its test, and
+  `--out` took any path. Since the review file is a loadable `kind: redteam` set,
+  `slop eval attack --out evals/datasets/redteam-gen.yaml` put unreviewed cases, and any real
+  personal data the attacker made up, one `slop eval run -d redteam-gen` away from run records
+  and answer logs. The review file now carries `check_accepted()`'s problems (printed too), and
+  `--out` refuses a path under `evals/datasets/`; copying cases in stays a manual step.
 - Running both the attacker and the target on the same budgeted model works because the loop is
   sequential: Ollama keeps one chat model resident and the embedder beside it (about 4.2 GB),
   and nothing reloads between the attacker's call and the engine's.
@@ -543,3 +563,9 @@ classifier (labs 05 and 47) and for the output side, not for more patterns.
   intended instruction" in a question. The `bn-*` cases in all three sets are the test.
 - Embed with a clustering prefix (`clustering:` for the default embedding model) instead of the
   query prefix for novelty, and compare how well it separates the pairs above.
+
+## Changelog
+
+- 2026-10-29: the review file carries `check_accepted()`'s problems, the command prints them,
+  and `--out` refuses a path under `evals/datasets/`; the snippets above show the revised
+  versions.
