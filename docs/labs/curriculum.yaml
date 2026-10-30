@@ -132,7 +132,7 @@ levels:
         hours: {hands_on: 3, gpu: 1}
         after: [4]
         guide: [cost-and-routing.md, evals.md, vram-budget.md]
-        reading: [pydantic-evals.md, pydantic-ai.md]
+        reading: [pydantic-evals.md, pydantic-ai.md, litellm.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
 
       - lab: 2
