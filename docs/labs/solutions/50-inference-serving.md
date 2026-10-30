@@ -456,6 +456,10 @@ when the embedder lives elsewhere.
   Ollama's models directory, world-readable on a default Linux install, so `llama-server -m`
   can serve the exact bytes Ollama serves; `ollama ps` shows the quantization and, in its
   context column, `num_ctx` times the slot count.
+- **A cloud key is not a default for a local server.** The first version of `loadtest.py`
+  fell back to `OPENAI_API_KEY` for its bearer token, so measuring a local or a third-party
+  OpenAI-compatible server sent it the OpenAI key. The script now sends `--api-key` or
+  `unused`, and a test checks the cloud key never reaches the server under test.
 
 ## What to try next
 
