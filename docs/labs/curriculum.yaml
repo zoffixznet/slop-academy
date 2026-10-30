@@ -80,8 +80,7 @@ levels:
       believed, what a guardrail catches, and one engine (chain) read end to end.
     done: >-
       From your own runs you can say what moved recall@5 and whether the paired interval
-      excluded zero, which output mode each engine uses and why, how far the judge agreed with
-      your hand labels, and what the guard misses on the red-team sets.
+      excluded zero, how far the judge agreed with your hand labels, and what the guard misses on the red-team sets.
     labs:
       - lab: 1
         hours: {hands_on: 2, gpu: 0.5}
@@ -92,11 +91,6 @@ levels:
         after: [1]
         guide: [evals.md]
         reading: [pydantic-evals.md]
-      - lab: 21
-        hours: {hands_on: 4, gpu: 2}
-        after: [4]
-        guide: [structured-output.md, pydantic-ai.md]
-        reading: [pydantic-ai.md, langchain.md, google-adk.md]
       - lab: 5
         hours: {hands_on: 3, gpu: 1}
         after: [4]
@@ -113,6 +107,11 @@ levels:
       change and a `slop eval diff` between them, and a screener session on the track's topics
       you were not surprised by.
     labs:
+      - lab: 21
+        hours: {hands_on: 4, gpu: 2}
+        after: [4]
+        guide: [structured-output.md, pydantic-ai.md]
+        reading: [pydantic-ai.md, langchain.md, google-adk.md]
       - lab: 26
         hours: {hands_on: 3, gpu: 2}
         after: [21]

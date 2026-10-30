@@ -147,8 +147,6 @@ Labs, in order:
       first step for you.
 - [ ] [Lab 04: calibrate the LLM judge against your own hand labels](labs/04-calibrate-the-judge.md): 3 h hands-on, 1 h GPU; after lab 01.
       Your hand labels from this lab are reused by labs 19 and 22.
-- [ ] [Lab 21: structured-output modes compared: native, tool and prompted](labs/21-structured-output-modes.md): 4 h hands-on, 2 h GPU; after lab 04.
-      How each framework gets an object out of a small model, measured.
 - [ ] [Lab 05: add a model-based safety classifier and red-team cases](labs/05-model-based-safety-classifier.md): 3 h hands-on, 1 h GPU; after lab 04.
       Measure the guard on both red-team sets before and after; `evals/datasets/redteam-v2.yaml`'s
       dataset card lists the cases the heuristics miss.
@@ -176,10 +174,10 @@ Screener:
 - [ ] 20 min: `slop screener -t rag -q 3 --style debugging`.
 
 **Done when:** From your own runs you can say what moved recall@5 and whether the paired
-interval excluded zero, which output mode each engine uses and why, how far the judge agreed
-with your hand labels, and what the guard misses on the red-team sets.
+interval excluded zero, how far the judge agreed with your hand labels, and what the guard
+misses on the red-team sets.
 
-**Time:** 12 h of labs plus 4.5 h of unattended GPU time, 3.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 23.7 h at the keyboard.
+**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 3.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 19.7 h at the keyboard.
 
 ## Level 2: practitioner
 
@@ -225,6 +223,8 @@ Read first:
 
 Labs, in order:
 
+- [ ] [Lab 21: structured-output modes compared: native, tool and prompted](labs/21-structured-output-modes.md): 4 h hands-on, 2 h GPU; after lab 04.
+      How each framework gets an object out of a small model, measured.
 - [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md): 3 h hands-on, 2 h GPU; after lab 21.
       How often each model calls `search_docs` correctly: the number every agent lab rests on.
 - [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md): 5 h hands-on, 1 h GPU; after lab 26.
@@ -249,7 +249,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 14 h of labs plus 5 h of unattended GPU time, 5.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 23.2 h at the keyboard.
+**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.2 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -472,7 +472,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 86 h of labs plus 31 h of unattended GPU time, 10.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 126 h at the keyboard.
+**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 10.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -723,9 +723,9 @@ table above.
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
-| Level 1 | 23.7 h | 4.5 h | 4 days | 8 evenings |
-| Level 2, everyone | 23.2 h | 5 h | 4 days | 8 evenings |
-| Level 2, everyone plus RAG depth | 51.3 h | 12.5 h | 9 days | 18 evenings (about 4 months) |
+| Level 1 | 19.7 h | 2.5 h | 4 days | 7 evenings |
+| Level 2, everyone | 27.2 h | 7 h | 5 days | 10 evenings |
+| Level 2, everyone plus RAG depth | 55.3 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 47.1 h | 18.5 h | 8 days | 16 evenings (about 4 months) |
 | Everything | 294.8 h | 83.5 h | 50 days (about 10 weeks) | 99 evenings (about 23 months) |
