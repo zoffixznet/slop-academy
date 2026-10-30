@@ -8,7 +8,8 @@ source reading guide is linked at least once, and each level's groups hold exact
 `docs/labs/curriculum.yaml` gives that level and track, in the same order, with the same
 hours and prerequisites. Reading items carry minutes near the pages' length, screener items
 name real topics and styles, and every **Time** line, the tracks table and the pace table
-add the units up.
+add the units up. The field-guide pages and reading guides curriculum.yaml lists for a lab
+are assigned as reading on the learner's route before that lab.
 
 START-HERE.md at the repository root quotes the same totals, and docs/study-plan.md, the old
 week-based plan, points at the path.
@@ -563,3 +564,67 @@ def test_start_here_links_the_glossary_the_path_and_the_first_hour():
         "START-HERE explains its terms through the glossary"
     )
     assert "—" not in body
+
+
+# --- the reading a lab needs comes before it -------------------------------------------------
+
+
+def sequence_before(level: int, track: str | None, lab: int) -> list[Unit]:
+    """The units a learner on `track` has met by the time they reach `lab`: every group of the
+    earlier levels on that route (each level's core, then the track's part), then the units
+    that come before the lab in its own level's groups. A lab in a level's core has to work for
+    every track, so its route is the cores alone."""
+    out: list[Unit] = []
+    for lv in levels():
+        if lv.number > level:
+            break
+        for g in lv.groups:
+            if g.track is not None and g.track != track:
+                continue
+            if lv.number < level:
+                out.extend(g.units)
+                continue
+            numbers = [u.number for u in g.labs]
+            if lab in numbers:
+                at = next(i for i, u in enumerate(g.units) if u.kind == "lab" and u.number == lab)
+                out.extend(g.units[:at])
+                return out
+            out.extend(g.units)
+    raise AssertionError(f"lab {lab} is not on the path at Level {level}, {track or 'everyone'}")
+
+
+def read_pages(units: list[Unit]) -> set[Path]:
+    """The pages the reading items among `units` assign, whole or by section."""
+    return {
+        (PATH.parent / target).resolve()
+        for u in units
+        if u.kind == "reading"
+        for target, _ in u.links
+        if target
+    }
+
+
+def reading_gaps() -> list[str]:
+    gaps = []
+    guides = DOCS / "field-guide"
+    for (level, track), entries in plan_groups().items():
+        for entry in entries:
+            assigned = read_pages(sequence_before(level, track, entry["lab"]))
+            needed = [guides / name for name in entry.get("guide", [])]
+            needed += [guides / "reading-the-source" / name for name in entry.get("reading", [])]
+            for page in needed:
+                if page.resolve() not in assigned:
+                    where = f"Level {level}, {track or 'everyone'}"
+                    gaps.append(
+                        f"lab {entry['lab']:02d} ({where}) needs {page.relative_to(DOCS)}, "
+                        "which the path does not assign before it"
+                    )
+    return gaps
+
+
+def test_the_reading_each_lab_lists_is_assigned_before_the_lab():
+    """Every field-guide page and reading guide that curriculum.yaml lists for a lab is a
+    reading item on the learner's route to it: an earlier level's core or the same track's
+    part, or the lab's own section before the lab."""
+    gaps = reading_gaps()
+    assert not gaps, f"{len(gaps)} pages read after the lab that needs them:\n" + "\n".join(gaps)

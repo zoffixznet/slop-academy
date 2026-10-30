@@ -121,6 +121,10 @@ Read first:
 - [ ] 25 min: [Guardrails and AI safety](field-guide/guardrails-and-safety.md): the input,
       context and output checks, and the supply-chain lesson; automated red-teaming belongs
       to Level 3.
+- [ ] 30 min: [Running local models on a VRAM budget](field-guide/vram-budget.md): where the
+      memory goes, the knobs that move it, a worked measurement and how to debug a model that
+      does not fit, before lab 05 puts a third model on the GPU. Every later lab that loads
+      another model leans on this page.
 - [ ] 15 min: one engine end to end: the [walkthroughs index](field-guide/walkthroughs/README.md),
       then [walkthrough: chain](field-guide/walkthroughs/chain.md) with
       `src/slop_academy/engines/chain.py` open beside it. Every other engine is compared with
@@ -129,6 +133,11 @@ Read first:
       [Qdrant client](field-guide/reading-the-source/qdrant-client.md) and
       [pydantic-evals](field-guide/reading-the-source/pydantic-evals.md) guides: the store the
       retriever talks to and the harness the evals run on.
+- [ ] 5 min: the text-splitter entries of the [LangChain reading guide](field-guide/reading-the-source/langchain.md),
+      how the chunker that lab 01 tunes actually cuts.
+- [ ] 10 min: [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) reading guide:
+      `/api/chat` with `keep_alive` and `/api/ps`, which is what `slop vram` measures, before
+      lab 05.
 - [ ] 35 min: [Failure modes seen in the evals](field-guide/failure-modes.md): the table at
       the top first, then the entries on unfounded citations, paraphrased quotes and judge
       optimism; the rest is reference for the tracks.
@@ -177,7 +186,7 @@ Screener:
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
 misses on the red-team sets.
 
-**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 3.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 19.7 h at the keyboard.
+**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 4.6 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 20.4 h at the keyboard.
 
 ## Level 2: practitioner
 
@@ -217,6 +226,15 @@ Read first:
       to end; skim the others for the hook points the labs use.
 - [ ] 10 min: [OpenTelemetry and the OpenInference instrumentors](field-guide/reading-the-source/opentelemetry.md),
       the path a span takes from an engine to Phoenix.
+- [ ] 10 min: four sections of [the serving layer](field-guide/serving-layer.md):
+      [shape of the app](field-guide/serving-layer.md#shape-of-the-app),
+      [the job lock and the VRAM budget](field-guide/serving-layer.md#the-job-lock-and-the-vram-budget),
+      [failures](field-guide/serving-layer.md#failures) and
+      [keeping other web pages out](field-guide/serving-layer.md#keeping-other-web-pages-out):
+      how the web app wraps the engines and keeps model work inside the budget, which the
+      labs on conversations, citations, incremental indexing and feedback build on.
+- [ ] 10 min: the [FastAPI and Starlette reading guide](field-guide/reading-the-source/fastapi.md),
+      the routes, templates and form handling those labs change.
 - [ ] 10 min: design rationale: [validated outputs with bounded retries](design-rationale.md#validated-outputs-with-bounded-retries),
       [mechanically checked citations](design-rationale.md#mechanically-checked-citations)
       and [tracing](design-rationale.md#tracing).
@@ -249,7 +267,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.2 h at the keyboard.
+**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.8 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.6 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -308,6 +326,9 @@ Read first:
 
 - [ ] 20 min: [Agent memory](field-guide/agent-memory.md): session state, checkpointers and
       stores, and recalled memory as untrusted input.
+- [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
+      window, what each engine sends and how history is trimmed or summarized, before labs 35
+      and 41.
 - [ ] 10 min: [walkthrough: the screener graph](field-guide/walkthroughs/screener.md), the
       interrupt and resume path in particular, before lab 07.
 - [ ] 10 min: the [framework comparison](field-guide/framework-comparison.md) rows on state
@@ -338,7 +359,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
-**Time:** 21 h of labs plus 6.5 h of unattended GPU time, 0.7 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 25.7 h at the keyboard.
+**Time:** 21 h of labs plus 6.5 h of unattended GPU time, 1 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 26 h at the keyboard.
 
 ### Evals, Level 2
 
@@ -430,8 +451,8 @@ Read first:
 - [ ] 20 min: [The serving layer](field-guide/serving-layer.md): how the web app wraps the
       engines, the job queue that keeps model work inside the VRAM budget, and the Origin and
       Host checks.
-- [ ] 30 min: [Running local models on a VRAM budget](field-guide/vram-budget.md), now with
-      measurements of your own from `slop vram`.
+- [ ] 30 min: [Running local models on a VRAM budget](field-guide/vram-budget.md) again, now
+      with measurements of your own from `slop vram`.
 - [ ] 25 min: the reading guides into [FastAPI and Starlette](field-guide/reading-the-source/fastapi.md),
       [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) and
       [LiteLLM](field-guide/reading-the-source/litellm.md).
@@ -472,7 +493,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 10.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130 h at the keyboard.
+**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 11.3 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130.7 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -711,7 +732,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 56, 49, 42, 03: 34 h + 15.5 h GPU; 36 h at the keyboard |
-| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 25.7 h at the keyboard | labs 31, 38, 44, 52, 53, 55: 29 h + 6.5 h GPU; 32 h at the keyboard |
+| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55: 29 h + 6.5 h GPU; 32 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51: 32 h + 16.5 h GPU; 35 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57: 12 h + 2.5 h GPU; 12.9 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50: 12 h + 3.5 h GPU; 16 h at the keyboard |
@@ -726,12 +747,12 @@ table above.
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
-| Level 1 | 19.7 h | 2.5 h | 4 days | 7 evenings |
-| Level 2, everyone | 27.2 h | 7 h | 5 days | 10 evenings |
-| Level 2, everyone plus RAG depth | 55.3 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
+| Level 1 | 20.4 h | 2.5 h | 4 days | 7 evenings |
+| Level 2, everyone | 27.6 h | 7 h | 5 days | 10 evenings |
+| Level 2, everyone plus RAG depth | 55.7 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 47.2 h | 18.5 h | 8 days | 16 evenings (about 4 months) |
-| Everything | 295 h | 83.5 h | 50 days (about 10 weeks) | 99 evenings (about 23 months) |
+| Everything | 296.4 h | 83.5 h | 50 days (about 10 weeks) | 99 evenings (about 23 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

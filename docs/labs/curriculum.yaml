@@ -95,6 +95,7 @@ levels:
         hours: {hands_on: 3, gpu: 1}
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
+        reading: [ollama.md]
 
   - level: 2
     title: Practitioner
@@ -130,7 +131,7 @@ levels:
       - lab: 32
         hours: {hands_on: 3, gpu: 1}
         after: [4]
-        guide: [cost-and-routing.md, evals.md, serving-layer.md]
+        guide: [cost-and-routing.md, evals.md, vram-budget.md]
         reading: [pydantic-evals.md, pydantic-ai.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
 
