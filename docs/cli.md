@@ -174,8 +174,9 @@ slop COMMAND --help
 Checks everything the other commands depend on and says what to run to fix each failure: the
 data dir is writable, Ollama answers, the embedding, chat and judge models are pulled (and the
 chat model has the `tools` capability the agent engines need), the guard classifier when it is
-switched on, the vector store, and which optional cloud API keys are set. Run it after setup,
-after changing models, and first whenever something else fails.
+switched on (its Ollama model, or one request to `SLOP_GUARD_URL` for the `http` provider), the
+vector store, and which optional cloud API keys are set. Run it after setup, after changing
+models, and first whenever something else fails.
 
 ```sh
 slop doctor

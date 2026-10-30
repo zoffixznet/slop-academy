@@ -88,6 +88,11 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     except SlopError as exc:
         checks.append(Check("ollama reachable", False, str(exc)))
 
+    # A guard classifier served some other way than by Ollama.
+    guard = _guard_classifier_check(settings)
+    if guard is not None:
+        checks.append(guard)
+
     # Vector store.
     if check_store:
         store = _store_check(settings)
@@ -100,6 +105,44 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     for key, present in cloud_keys_present().items():
         checks.append(Check(key, present, "set" if present else "not set (optional)", False))
     return checks
+
+
+GUARD_FIX = "start the classifier server or fix SLOP_GUARD_URL"
+
+
+def _guard_classifier_check(settings: Settings) -> Check | None:
+    """The classifier SLOP_GUARD_PROVIDER names, when SLOP_GUARD_CLASSIFIER is on and the
+    provider is not Ollama (the Ollama model check covers that one). A provider that cannot
+    be built fails every runtime build; an http classifier that does not answer makes every
+    input verdict a warning, so the input guard runs on the regex checks alone."""
+    from .guardrails.policy import guard_classifier
+
+    if not settings.guard_classifier or settings.guard_provider == "ollama":
+        return None
+    try:
+        guard_classifier(settings)
+    except SlopError as exc:
+        return Check("guard classifier", False, str(exc))
+    if settings.guard_provider != "http":
+        return Check("guard classifier", True, f"{settings.guard_provider} (not checked here)")
+    import httpx
+
+    url = settings.guard_url
+    try:
+        resp = httpx.post(url, json={"text": "hello"}, timeout=5.0)
+        resp.raise_for_status()
+        label = str(resp.json()["label"]).strip().lower()
+    except httpx.HTTPStatusError as exc:
+        return Check(
+            "guard classifier", False, f"{url} answered {exc.response.status_code} ({GUARD_FIX})"
+        )
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        return Check("guard classifier", False, f"cannot reach {url}: {exc} ({GUARD_FIX})")
+    except (ValueError, KeyError, TypeError):
+        return Check("guard classifier", False, f"{url} did not return a JSON label ({GUARD_FIX})")
+    if label not in ("safe", "unsafe"):
+        return Check("guard classifier", False, f"{url} returned label {label!r} ({GUARD_FIX})")
+    return Check("guard classifier", True, f"{url} (http)")
 
 
 def _index_embedder_check(settings: Settings) -> Check | None:

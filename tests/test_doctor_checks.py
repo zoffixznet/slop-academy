@@ -187,3 +187,55 @@ def test_doctor_command_passes_when_only_optional_checks_fail(fake_ollama, monke
     res = CliRunner().invoke(app, ["doctor"])
     assert res.exit_code == 0, res.output
     assert "--" in res.output  # optional cloud keys shown as not set, not as failures
+
+
+# --- a guard classifier served over http ------------------------------------------------------
+
+
+def _http_guard(tmp_path, url=""):
+    return Settings(data_dir=tmp_path, guard_classifier=True, guard_provider="http", guard_url=url)
+
+
+def test_the_http_guard_without_a_url_fails_doctor(fake_ollama, tmp_path):
+    check = by_name(doctor.run_checks(_http_guard(tmp_path), check_store=False))["guard classifier"]
+    assert not check.ok and check.required and "SLOP_GUARD_URL" in check.detail
+
+
+def test_the_http_guard_is_probed_once(fake_ollama, tmp_path, monkeypatch):
+    import httpx
+
+    url = "http://127.0.0.1:8431/classify"
+    sent = []
+
+    def answer(label=None, status=200, down=False):
+        def post(target, json, timeout):
+            sent.append((target, json))
+            if down:
+                raise httpx.ConnectError("All connection attempts failed")
+            request = httpx.Request("POST", target)
+            return httpx.Response(status, json={"label": label}, request=request)
+
+        monkeypatch.setattr(httpx, "post", post)
+
+    def check():
+        return by_name(doctor.run_checks(_http_guard(tmp_path, url), check_store=False))[
+            "guard classifier"
+        ]
+
+    answer("safe")
+    ok = check()
+    assert ok.ok and url in ok.detail and sent == [(url, {"text": "hello"})]
+    answer(down=True)
+    down = check()
+    assert not down.ok and down.required and "start the classifier server" in down.detail
+    answer("safe", status=503)
+    assert "503" in check().detail and not check().ok
+    answer("maybe")
+    assert not check().ok
+
+
+def test_an_ollama_guard_or_one_switched_off_gets_no_http_check(fake_ollama, tmp_path):
+    off = Settings(data_dir=tmp_path, guard_provider="http")
+    assert "guard classifier" not in by_name(doctor.run_checks(off, check_store=False))
+    on = Settings(data_dir=tmp_path, guard_classifier=True)
+    assert "guard classifier" not in by_name(doctor.run_checks(on, check_store=False))
