@@ -190,3 +190,7 @@ see whether the gains carry to the model the app actually serves.
    from them that you did not want, and which numbers in your report would show it?
 3. Lab 45's ratings are mostly thumbs down from annoyed users. Why is that a problem for DPO in
    a way it is not for building eval cases, and how did your pair builder deal with it?
+
+---
+
+Solution notes: [solutions/48-dpo-from-feedback.md](solutions/48-dpo-from-feedback.md). Open them only after attempting the lab.
