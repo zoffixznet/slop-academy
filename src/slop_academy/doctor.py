@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from .config import Settings, cloud_keys_present
 from .errors import SlopError
@@ -19,6 +20,16 @@ class Check:
     required: bool = True
 
 
+def shown_path(path: Path) -> str:
+    """A path as `./relative` when it is under the working directory (the project root for
+    `slop` and the web app), else as given: the form a reader would type."""
+    try:
+        rel = Path(path).resolve().relative_to(Path.cwd().resolve())
+    except (OSError, ValueError):
+        return str(path)
+    return f"./{rel.as_posix()}" if rel.parts else "."
+
+
 def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     checks: list[Check] = []
 
@@ -27,9 +38,10 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
         settings.data_path.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=settings.data_path):
             pass
-        checks.append(Check("data dir writable", True, str(settings.data_path)))
+        checks.append(Check("data dir writable", True, shown_path(settings.data_path)))
     except OSError as exc:
-        checks.append(Check("data dir writable", False, f"{settings.data_path}: {exc.strerror}"))
+        shown = shown_path(settings.data_path)
+        checks.append(Check("data dir writable", False, f"{shown}: {exc.strerror}"))
 
     # Ollama and models.
     client = OllamaClient(settings.ollama_base_url)

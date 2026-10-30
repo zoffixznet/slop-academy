@@ -125,7 +125,7 @@ def test_unwritable_data_dir(fake_ollama, tmp_path):
     blocker.write_text("not a directory")
     check = by_name(doctor.run_checks(Settings(data_dir=blocker / "d"), check_store=False))
     assert not check["data dir writable"].ok
-    assert str(blocker / "d") in check["data dir writable"].detail
+    assert doctor.shown_path(blocker / "d") in check["data dir writable"].detail
 
 
 def test_store_not_built(tmp_path):
@@ -239,3 +239,14 @@ def test_an_ollama_guard_or_one_switched_off_gets_no_http_check(fake_ollama, tmp
     assert "guard classifier" not in by_name(doctor.run_checks(off, check_store=False))
     on = Settings(data_dir=tmp_path, guard_classifier=True)
     assert "guard classifier" not in by_name(doctor.run_checks(on, check_store=False))
+
+
+def test_a_data_dir_under_the_working_directory_is_shown_relative(
+    fake_ollama, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    checks = by_name(doctor.run_checks(Settings(data_dir=tmp_path / "data"), check_store=False))
+    assert checks["data dir writable"].detail == "./data"
+    elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere"
+    assert doctor.shown_path(elsewhere) == str(elsewhere)
+    assert doctor.shown_path(tmp_path) == "."

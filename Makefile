@@ -222,7 +222,7 @@ rebaseline-hard: ## Re-record the hard-set baselines: every engine on all of gol
 			--note "$$e, full golden-hard and redteam-v2" || exit 1; \
 	done
 
-screenshots: browser ## Regenerate the README screenshots (headless browser, temporary data dir)
+screenshots: browser ## Regenerate the README screenshots (headless browser, scratch data dir removed afterwards)
 	$(UV) run python scripts/screenshots.py --out docs/assets
 
 dev-server: ## Run the web app with auto-reload on http://127.0.0.1:8420 (PORT=... to change)

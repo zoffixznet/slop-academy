@@ -1,6 +1,7 @@
 """Capture the README screenshots from the running web app.
 
-Starts `slop serve` on a free port with the small fixture corpus in a temporary data dir, runs
+Starts `slop serve` on a free port with the small fixture corpus in a scratch data dir
+(`data-screenshots/` in the checkout, removed afterwards), runs
 a few real questions, a two-case eval and one screener round against the configured Ollama
 models, marks a few labs on the curriculum, adds an invented history of named experiments for
 the Experiments screen, and saves full-page PNGs with headless Chromium. Your own data dir is
@@ -19,7 +20,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -207,7 +207,11 @@ def main() -> None:
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    data = Path(tempfile.mkdtemp(prefix="slop-shots-"))
+    # A scratch dir under the checkout, so the System screen shows it as `./data-screenshots`.
+    data = ROOT / "data-screenshots"
+    if data.exists():
+        sys.exit(f"{data} exists; remove it (a scratch dir this script creates and deletes)")
+    data.mkdir()
     env = {
         **os.environ,
         "SLOP_DATA_DIR": str(data),
@@ -236,7 +240,7 @@ def main() -> None:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     server = subprocess.Popen(
-        [SLOP, "serve", "--port", str(port)], env=env, stdout=subprocess.DEVNULL
+        [SLOP, "serve", "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL
     )
     try:
         for _ in range(100):
