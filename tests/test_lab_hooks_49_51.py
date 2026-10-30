@@ -119,6 +119,29 @@ def test_a_registered_extractor_turns_a_file_into_markdown(monkeypatch):
     assert "price-list.html" in docs
 
 
+def test_an_extractor_that_raises_skips_that_file_and_the_ingest_goes_on(monkeypatch, caplog):
+    def extract(path: Path) -> str:
+        if path.name == "fleet-report-2026q2.pdf":
+            raise RecursionError("maximum recursion depth exceeded")
+        if path.name == "price-list-export.pdf":
+            raise ValueError("bad table")
+        return f"# {path.stem}\n\n" + "Words the extractor found. " * 10
+
+    monkeypatch.setitem(EXTRACTORS, ".pdf", extract)
+    manifest, source = _documents_source()
+    with caplog.at_level(logging.INFO, logger=corpus_load.log.name):
+        docs = {d.path: d for d in load_source(manifest, source, Path("unused"))}
+    assert "fleet-report-2026q2.pdf" not in docs and "price-list-export.pdf" not in docs
+    assert "quantization-notes.pdf" in docs and "price-list.html" in docs
+    skips = {
+        r.slop["path"]: r.slop["reason"]
+        for r in caplog.records
+        if getattr(r, "slop", {}).get("event") == "corpus.skip"
+    }
+    assert skips["fleet-report-2026q2.pdf"].startswith("extractor failed: RecursionError")
+    assert skips["price-list-export.pdf"] == "extractor failed: ValueError: bad table"
+
+
 def test_html_is_always_registered_and_pdf_with_the_documents_extra():
     assert {".html", ".htm"} <= set(EXTRACTORS)
     try:

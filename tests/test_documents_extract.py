@@ -5,7 +5,9 @@ layer, and dropping duplicate documents with a canonical-copy rule."""
 from __future__ import annotations
 
 import logging
+import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -333,6 +335,64 @@ def test_tesseract_reads_the_scanned_memo():
     md = extract.extract_pdf(FILES / "scanned-incident-memo.pdf")
     for phrase in ("lost power for 47 minutes", "failing over to rack C7", "Due 28 March"):
         assert phrase in md
+
+
+@pdf
+def test_pages_past_the_cap_are_not_read(no_ocr, monkeypatch, caplog):
+    monkeypatch.setattr(extract, "MAX_PDF_PAGES", 1)
+    with caplog.at_level(logging.INFO, logger=extract.log.name):
+        pages = extract.pdf_pages(FILES / "fleet-report-2026q2.pdf")
+    assert [p.number for p in pages] == [1]
+    skips = [r.slop for r in caplog.records if getattr(r, "slop", {}).get("event") == "corpus.skip"]
+    assert skips == [
+        {
+            "event": "corpus.skip",
+            "path": "fleet-report-2026q2.pdf",
+            "page": 2,
+            "reason": "pages past 1 are not read",
+        }
+    ]
+
+
+class _FakeTesseract(types.ModuleType):
+    """Stands in for pytesseract: records each call's keyword arguments, reads one word."""
+
+    def __init__(self):
+        super().__init__("pytesseract")
+        self.Output = types.SimpleNamespace(DICT="dict")
+        self.calls: list[dict] = []
+
+    def image_to_data(self, image, **kwargs):
+        self.calls.append(kwargs)
+        return {"text": ["Read"], "conf": ["91"], "block_num": [1], "par_num": [1]}
+
+
+def _page(width: float, height: float):
+    from PIL import Image
+
+    def to_image(resolution):
+        return types.SimpleNamespace(original=Image.new("L", (8, 8), 255))
+
+    return types.SimpleNamespace(width=width, height=height, page_number=1, to_image=to_image)
+
+
+def test_a_page_too_large_to_render_is_skipped_before_it_is_drawn(monkeypatch, caplog):
+    tesseract = _FakeTesseract()
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+    page = _page(14_400, 14_400)  # a 200-inch square: 60000x60000 pixels at 300 DPI
+    page.to_image = lambda resolution: pytest.fail("the page was rendered")
+    with caplog.at_level(logging.INFO, logger=extract.log.name):
+        assert extract.ocr_page(page) == ""
+    assert tesseract.calls == []
+    reasons = [r.slop["reason"] for r in caplog.records if getattr(r, "slop", {}).get("page")]
+    assert reasons == ["page too large to OCR: 3600000000 pixels at 300 DPI"]
+
+
+def test_tesseract_gets_a_timeout(monkeypatch):
+    tesseract = _FakeTesseract()
+    monkeypatch.setitem(sys.modules, "pytesseract", tesseract)
+    assert extract.ocr_page(_page(612, 792)) == "Read"  # a US Letter page is read as usual
+    assert tesseract.calls[0]["timeout"] == extract.OCR_TIMEOUT == 60
 
 
 def test_registration_needs_only_the_standard_library_for_html(monkeypatch):

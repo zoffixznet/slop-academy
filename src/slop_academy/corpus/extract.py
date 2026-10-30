@@ -610,6 +610,7 @@ class PdfPage:
 
 
 OcrFunction = Callable[[Any], str]
+MAX_PDF_PAGES = 500  # pages past this are left out of the document, with a log record
 
 
 def pdf_pages(path: Path, ocr: OcrFunction | None = None) -> list[PdfPage]:
@@ -620,6 +621,15 @@ def pdf_pages(path: Path, ocr: OcrFunction | None = None) -> list[PdfPage]:
     pages = []
     with pdfplumber.open(path) as pdf:
         for page in pdf.pages:
+            if page.page_number > MAX_PDF_PAGES:
+                log_event(
+                    log,
+                    "corpus.skip",
+                    path=path.name,
+                    page=page.page_number,
+                    reason=f"pages past {MAX_PDF_PAGES} are not read",
+                )
+                break
             words = _boxes(page.extract_words(extra_attrs=["size", "fontname"]))
             if not words:
                 if page.images and ocr is not None:
@@ -734,6 +744,8 @@ def pdf_markdown(pages: list[PdfPage]) -> str:
 
 OCR_RESOLUTION = 300
 OCR_MIN_CONFIDENCE = 60.0  # mean word confidence under this is logged as a poor read
+OCR_MAX_PIXELS = 50_000_000  # a render bigger than this (about 25x25 inches at 300 DPI) is skipped
+OCR_TIMEOUT = 60  # seconds before Tesseract is killed; the RuntimeError skips the file
 
 
 def tesseract_available() -> bool:
@@ -748,13 +760,26 @@ def ocr_page(page: Any) -> str:
     """Render a pdfplumber page at 300 DPI, clean it up and read it with Tesseract. A 3x3
     median filter removes the specks a scanner adds (each one otherwise turns into a stray
     character or splits a word). Paragraphs come back separated by blank lines; the mean word
-    confidence is logged."""
+    confidence is logged. A page whose render would pass `OCR_MAX_PIXELS` is skipped before
+    anything is drawn, and Tesseract gets `OCR_TIMEOUT` seconds."""
     import pytesseract
     from PIL import ImageFilter
 
+    scale = OCR_RESOLUTION / 72  # PDF sizes are in points, 72 to the inch
+    pixels = float(page.width) * scale * float(page.height) * scale
+    if pixels > OCR_MAX_PIXELS:
+        log_event(
+            log,
+            "corpus.skip",
+            page=page.page_number,
+            reason=f"page too large to OCR: {pixels:.0f} pixels at {OCR_RESOLUTION} DPI",
+        )
+        return ""
     image = page.to_image(resolution=OCR_RESOLUTION).original.convert("L")
     image = image.filter(ImageFilter.MedianFilter(3))
-    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+    data = pytesseract.image_to_data(
+        image, output_type=pytesseract.Output.DICT, timeout=OCR_TIMEOUT
+    )
     paragraphs: dict[tuple[int, int], list[str]] = {}
     confidences = []
     for i, word in enumerate(data["text"]):
