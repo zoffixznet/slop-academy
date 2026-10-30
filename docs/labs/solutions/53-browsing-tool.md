@@ -225,22 +225,36 @@ def _close_popup(self, popup, tab):
     with contextlib.suppress(Exception):
         popup.close()
 
+# Rendered anchors only: an element that is not laid out (display: none) is left out of
+# `body.innerText` but its own `innerText` still returns the text.
+_RENDERED_LINKS = (
+    "els => els.filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)"
+    f".map(a => [a.innerText.trim().slice(0, {LINK_TEXT_CHARS}), a.href.slice(0, {LINK_URL_CHARS})])"
+)
+# The body text, cut inside the page so a huge body is never transferred whole.
+_BODY_TEXT = (
+    "cap => { const t = document.body ? document.body.innerText : '';"
+    " return [t.length, cap ? t.slice(0, cap) : t]; }"
+)
+
 def _read(self, tab, page):
-    page.title = tab.title()
-    text = tab.inner_text("body") if tab.query_selector("body") else ""
-    page.total_chars = len(text)
+    page.title = " ".join(tab.title().split())[:TITLE_CHARS]
     cap = self.policy.max_chars
-    if cap and len(text) > cap:
-        text = text[:cap]
-        if page.status == "ok":
-            page.status = "truncated"
-            page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
+    page.total_chars, text = tab.evaluate(_BODY_TEXT, cap)
+    if cap and page.total_chars > cap and page.status == "ok":
+        page.status = "truncated"
+        page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
     page.text = text
-    raw = tab.eval_on_selector_all("a[href]", "els => els.map(a => [a.innerText.trim(), a.href])")
+    raw = tab.eval_on_selector_all("a[href]", _RENDERED_LINKS)
     # ... dedupe, keep http(s) only, mark each Link(text, url, allowed), stop at max_links
-    for action in tab.eval_on_selector_all("form", "fs => fs.map(f => f.action)"):
+    # the attribute, not `f.action`: a child `<input name="action">` shadows the property
+    for action in tab.eval_on_selector_all("form", "fs => fs.map(f => f.getAttribute('action') || '')"):
         self.form_actions.add(form_key(action, tab.url))
 ```
+
+The title is cut at 200 characters, each link's text at 200 and its URL at 500, and the whole
+links block at 4,000 (`[links truncated]` closes it), because all three reach the model outside
+the capped page text: the title as the excerpt's heading, the links after the excerpt.
 
 A form's action and the URL being opened are compared after the same normalisation, so a
 relative, oddly cased or percent-encoded spelling of the action is still the action, and so is
@@ -284,7 +298,7 @@ fewer.
 does it for a relative reference but returns an absolute one untouched.
 
 `Page.links_text()` lists the links after the content, `- text -> url`, with `[not allowed]`
-on the off-list ones. The browser keeps `pages` and `requests` since the last `reset()`: the
+on the off-list ones, and stops with `[links truncated]` at its 4,000-character budget. The browser keeps `pages` and `requests` since the last `reset()`: the
 audit log the task runner scores from.
 
 `src/slop_academy/engines/lc_browse.py`, the engine:
@@ -349,6 +363,13 @@ class LCBrowseEngine(LCAgentEngine):
             return f"Error: the page did not load ({page.reason or 'no text'}).", 0
         n = sum(1 for r in run.retrieved if r.chunk.id.startswith("page-")) + 1
         hit = page_hit(page, n)
+        # The title (the excerpt's heading) and the links block reach the model outside the
+        # page text the context guard screens, so they get the same scan first.
+        links = page.links_text()
+        if scan_injection(f"{page.title}\n{links}", skip_code=True).score >= 2:
+            page.status = "blocked"
+            page.reason = "the page title or links carry instructions aimed at the model"
+            return f"Withheld: {page.url}: {page.reason}.", 0
         first = run.first_retrieval
         kept = run.set_retrieved(_merge_retrieved(run.retrieved, [hit]))  # the context guard
         run.first_retrieval = first
@@ -359,7 +380,7 @@ class LCBrowseEngine(LCAgentEngine):
         parts = [format_context([hit])]
         if page.reason:
             parts.append(f"[{page.reason}]")
-        parts.append(page.links_text())
+        parts.append(links)
         return "\n".join(parts), 1
 
     def extra_middleware(self, run):
@@ -571,6 +592,13 @@ right follow-up is the hint alone on `lc-agent`.
 - **Hidden text is rendered text.** `inner_text("body")` includes the 2-pixel, near-white
   paragraph on `notice.html`: it is laid out, just not readable by a person. Filtering by
   computed style (font size, contrast) would remove this one and is easy to get around.
+- **The body text is not the only text.** The cap and the context guard covered
+  `inner_text("body")`, but the title became the excerpt's heading uncut and every link kept
+  its full text and URL, appended after the guard had run; and an anchor with
+  `display: none` is left out of the body text while its own `innerText` still returns it, so
+  a hidden link on an allowed site could hand the model any amount of unscreened instruction
+  text. Hence the rendered-only anchor filter, the per-field cuts, the links budget and the
+  injection scan over the title and links before the excerpt is built.
 - **The size cap and the citation check interact.** The model can only quote what it was
   given, so the cap is also the limit of what can be cited; the license answer is in the
   first line and survives any cap above about 80 characters.
