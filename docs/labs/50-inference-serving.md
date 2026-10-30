@@ -39,6 +39,11 @@ build of PyTorch; llama.cpp ships release binaries or builds in minutes). Each l
 - Related labs: [12](12-vram-budget-bigger-model.md) for the budget measurements,
   [18](18-production-concerns.md) for client-side timeouts and retries under load, and
   [32](32-cost-model.md) for what a token costs.
+- Dependencies: one second server, installed outside the project's environment: vLLM
+  (`vllm==0.32.0` in a virtual environment of its own, with the CUDA build of PyTorch it
+  pins) or llama.cpp's `llama-server` (a release binary or a build from source; the details
+  in this lab come from v0.8.0). The LangChain engines also need `langchain-openai==1.6.2`,
+  described with the hook below; the PydanticAI and ADK engines need nothing new.
 
 ## Background
 

@@ -37,6 +37,15 @@ few minutes. OCR with Tesseract runs on the CPU in seconds per page.
   [06](06-indirect-injection-defense.md) for documents as an attack surface, and
   [40](40-incremental-git-aware-indexing.md) for content hashes and re-indexing only what
   changed.
+- Dependencies: pinned, as an optional extra so the base install does not change:
+  `uv add --optional documents pdfplumber==0.11.10 pytesseract==0.3.13`, then
+  `uv sync --extra documents`. pdfplumber (MIT) brings pdfminer.six and gives word
+  coordinates, font sizes and a ruled-table finder; pypdf (`pypdf==6.21.4`, BSD) is the
+  stream-order baseline. For HTML the standard library's `html.parser` is enough;
+  `beautifulsoup4==4.15.0` is easier. pytesseract needs the Tesseract binary from your system
+  packages (`tesseract-ocr` on Debian and Ubuntu); `ocrmypdf==17.13.0` adds a text layer to a
+  whole PDF instead. PyMuPDF is fast and good at layout but AGPL-licensed: check that before
+  you depend on it.
 
 ## Background
 
@@ -89,15 +98,6 @@ export, and `release-notes.html`, not the mirror.
   one function per format, registered into `EXTRACTORS`. Register them where an import cannot
   fail on a base install: the parsing libraries are optional, so guard the imports and leave a
   suffix unregistered when its library is missing.
-- Dependencies, pinned, as an optional extra so the base install does not change:
-  `uv add --optional documents pdfplumber==0.11.10 pytesseract==0.3.13`, then
-  `uv sync --extra documents`. pdfplumber (MIT) brings pdfminer.six and gives word
-  coordinates, font sizes and a ruled-table finder; pypdf (`pypdf==6.21.4`, BSD) is the
-  stream-order baseline. For HTML the standard library's `html.parser` is enough;
-  `beautifulsoup4==4.15.0` is easier. pytesseract needs the Tesseract binary from your system
-  packages (`tesseract-ocr` on Debian and Ubuntu); `ocrmypdf==17.13.0` adds a text layer to a
-  whole PDF instead. PyMuPDF is fast and good at layout but AGPL-licensed: check that before
-  you depend on it.
 - Deduplication: either a pass over the loaded documents before they are chunked (in
   `load_source()` or in front of `ingest_documents()` in `src/slop_academy/store/ingest.py`), or
   a step inside ingest. Document level catches the export and the mirror; `chunk_document()`

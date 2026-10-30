@@ -39,6 +39,8 @@ per engine; replaying needs nothing and should add seconds, not minutes, to the 
 - Related labs: [20](20-dependency-refresh.md) (a framework bump is exactly what cassettes catch
   on the wire), [33](33-prompt-management.md) (a prompt change invalidates cassettes) and
   [36](36-trajectory-evals.md) (what a run did, rather than what it said).
+- Dependencies: nothing new. A cassette transport needs only `httpx`, which is already
+  installed. vcrpy (`vcrpy==9.2.0`) is optional, for the `adk` engine (see the hints).
 
 ## Background
 
