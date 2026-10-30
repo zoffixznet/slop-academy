@@ -128,6 +128,9 @@ class ToolCall(BaseModel):
 class EngineResult(BaseModel):
     engine: str
     question: str
+    # The question as the model saw it: the input guard's PII-redacted text. An engine that
+    # builds the result by hand (or an old log entry) may leave it unset.
+    question_sent: str | None = None
     status: ResultStatus
     answer: Answer | None = None
     retrieved: list[RetrievedChunk] = Field(default_factory=list)

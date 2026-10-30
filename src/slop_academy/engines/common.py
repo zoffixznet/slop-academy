@@ -166,6 +166,7 @@ class RunState:
         result = EngineResult(
             engine=self.engine,
             question=self.question,
+            question_sent=self.clean_question or self.question,
             status=status,
             answer=answer,
             retrieved=self.retrieved,

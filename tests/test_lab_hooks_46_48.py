@@ -247,6 +247,27 @@ def test_chain_messages_rebuild_the_prompt_from_the_index(runtime):
         assert f'<doc id="{cid}"' in user
 
 
+def test_chain_messages_use_the_redacted_question_the_engine_sent(runtime):
+    from fakes import FakeStructuredChat, ai, answer_json
+    from slop_academy.engines.chain import ChainEngine
+
+    asked = "My email is jane.doe@example.com. How do interrupts work in LangGraph?"
+    chunk = runtime.retriever.search(asked)[0].chunk
+    engine = ChainEngine(runtime, model=FakeStructuredChat(responses=[ai(answer_json(chunk))]))
+    result = answer_log.record_answer(runtime.settings, engine.answer(asked), "cli")
+    assert result.question == asked and result.question_sent == asked.replace(
+        "jane.doe@example.com", "[EMAIL]"
+    )
+    entry = answer_log.find_answer(runtime.settings, result.answer_id)
+    assert entry["question"] == asked and entry["question_sent"] == result.question_sent
+    user = answer_log.chain_messages(entry, runtime.store)[1]["content"]
+    assert user.endswith("\n\nQuestion: My email is [EMAIL]. How do interrupts work in LangGraph?")
+    assert "jane.doe@example.com" not in user
+    # an entry logged before question_sent existed falls back to the asked question
+    del entry["question_sent"]
+    assert answer_log.chain_messages(entry, runtime.store)[1]["content"].endswith(asked)
+
+
 def test_chain_messages_refuse_an_answer_whose_chunks_are_gone(runtime):
     entry = _logged(runtime, "How do interrupts work in LangGraph?")
     gone = entry["retrieved"][0]["chunk_id"]

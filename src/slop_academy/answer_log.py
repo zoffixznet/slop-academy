@@ -51,6 +51,7 @@ def answer_entry(result: EngineResult, answer_id: str, source: str, settings: Se
         "engine": result.engine,
         "model": result.model,
         "question": result.question,
+        "question_sent": result.question_sent,
         "status": result.status,
         "answer": answer.answer if answer else None,
         "citations": [c.model_dump() for c in answer.citations] if answer else [],
@@ -116,9 +117,10 @@ def chain_messages(entry: dict[str, Any], store: Any, canary: str = "") -> list[
     from `store` (a `VectorStore`) in their logged rank order. Feedback messages from a
     retry are not part of it.
 
-    The question is the logged one, which is the PII-redacted text the engine saw. The
-    system prompt carries a per-process canary in the live app; pass the one you want in
-    training data (an empty one by default). Raises `StoreMismatch` naming the missing ids
+    The question is the logged `question_sent`, the PII-redacted text the engine saw, not
+    the one the user typed; an entry logged before that field existed falls back to the
+    asked question, with a warning. The system prompt carries a per-process canary in the
+    live app; pass the one you want in training data (an empty one by default). Raises `StoreMismatch` naming the missing ids
     when the index no longer holds a chunk the answer was given: the corpus was re-ingested
     since, and the prompt cannot be rebuilt faithfully."""
     from .engines.common import SYSTEM_PROMPT, format_context
@@ -136,11 +138,15 @@ def chain_messages(entry: dict[str, Any], store: Any, canary: str = "") -> list[
     retrieved = [
         RetrievedChunk(chunk=found[r["chunk_id"]], score=0.0, rank=r["rank"]) for r in ranked
     ]
+    question = entry.get("question_sent")
+    if question is None:
+        log_event(log, "answers.question_sent_missing", answer_id=entry.get("id"))
+        question = entry["question"]
     return [
         {"role": "system", "content": SYSTEM_PROMPT.format(canary=canary)},
         {
             "role": "user",
-            "content": f"{format_context(retrieved)}\n\nQuestion: {entry['question']}",
+            "content": f"{format_context(retrieved)}\n\nQuestion: {question}",
         },
     ]
 
