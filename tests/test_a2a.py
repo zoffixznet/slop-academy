@@ -10,6 +10,7 @@ import asyncio
 import dataclasses
 import json
 import logging
+import time
 
 import httpx
 import pytest
@@ -260,8 +261,9 @@ def test_the_client_engine_sends_the_configured_token(runtime):
     assert client_engine(runtime, transport).answer(Q).status == "error"
 
 
-def card_elsewhere(runtime, interface_url):
-    """A transport whose agent card at URL names `interface_url`, recording every request."""
+def card_elsewhere(runtime, interface_url, rpc=None):
+    """A transport whose agent card at URL names `interface_url`, recording every request;
+    `rpc` answers everything else (by default a 500)."""
     _, transport = serve(runtime)
     card = get(transport, CARD).json()
     card["supportedInterfaces"][0]["url"] = interface_url
@@ -271,7 +273,7 @@ def card_elsewhere(runtime, interface_url):
         seen.append(request)
         if request.url.path == CARD:
             return httpx.Response(200, json=card)
-        return httpx.Response(500)
+        return rpc(request) if rpc else httpx.Response(500)
 
     return httpx.MockTransport(handle), seen
 
@@ -296,11 +298,59 @@ def test_a_card_on_the_configured_origin_is_accepted_however_it_is_spelled(runti
     assert "refusing" not in (result.error or "") and len(seen) == 2  # the card, then the call
 
 
-def test_a_reply_past_the_size_cap_is_an_error(runtime, monkeypatch):
-    _, transport = serve(runtime, *good_answer(runtime))
-    monkeypatch.setattr(lg_a2a, "MAX_REPLY_BYTES", 500)
+CHUNK = 4096
+SSE = {"content-type": "text/event-stream"}
+
+
+def test_one_endless_event_is_cut_off_at_the_size_cap(runtime, monkeypatch):
+    sent = []
+
+    async def one_line_forever():  # a single SSE line that never ends
+        yield b"data: "
+        while True:
+            sent.append(CHUNK)
+            yield b"x" * CHUNK
+
+    rpc = lambda request: httpx.Response(200, headers=SSE, content=one_line_forever())  # noqa: E731
+    transport, _ = card_elsewhere(runtime, URL, rpc)
+    monkeypatch.setattr(lg_a2a, "MAX_REPLY_BYTES", 64 * 1024)
     result = client_engine(runtime, transport).answer(Q)
-    assert result.status == "error" and "exceeds 500 bytes" in result.error
+    assert result.status == "error" and "exceeds 65536 bytes" in result.error
+    assert sum(sent) <= 64 * 1024 + CHUNK, "nothing is read past the cap"
+
+
+def test_a_declared_length_past_the_cap_is_refused_unread(runtime):
+    sent = []
+
+    async def body():
+        sent.append(1)
+        yield b"data: {}\n\n"
+
+    def rpc(request):
+        headers = {**SSE, "content-length": str(lg_a2a.MAX_REPLY_BYTES + 1)}
+        return httpx.Response(200, headers=headers, content=body())
+
+    transport, _ = card_elsewhere(runtime, URL, rpc)
+    result = client_engine(runtime, transport).answer(Q)
+    assert result.status == "error" and "exceeds" in result.error and not sent
+
+
+def test_an_endless_slow_stream_stops_at_the_deadline(runtime):
+    async def keepalive_forever():  # an SSE comment every 50 ms: never idle, never done
+        while True:
+            await asyncio.sleep(0.05)
+            yield b": still working\n\n"
+
+    rpc = lambda request: httpx.Response(200, headers=SSE, content=keepalive_forever())  # noqa: E731
+    transport, _ = card_elsewhere(runtime, URL, rpc)
+    rt = dataclasses.replace(
+        runtime,
+        settings=runtime.settings.model_copy(update={"a2a_url": URL, "a2a_timeout_s": 0.5}),
+    )
+    started = time.perf_counter()
+    result = build_engine("lg-a2a", rt, model=transport).answer(Q)
+    assert result.status == "error" and "no complete reply within 0.5 s" in result.error
+    assert time.perf_counter() - started < 5
 
 
 def test_without_a_token_the_card_declares_no_security(runtime):

@@ -56,8 +56,8 @@ CHECK_RESULT = "check_result"
 RESULT_KIND_KEY = "slop_kind"
 RESULT_KIND = "engine_result"
 
-# The most a reply may carry, counted over the serialized stream events. A real answer with
-# its retrieved chunks is a few tens of KiB.
+# The most one call may read, counted in raw response bytes (the card included) before
+# anything parses them. A real answer with its retrieved chunks is a few tens of KiB.
 MAX_REPLY_BYTES = 1 << 20
 
 
@@ -89,54 +89,101 @@ async def ask(
 
     `token` goes out as `Authorization: Bearer` on every request, the card fetch included.
     Every interface the fetched card names must be on `url`'s origin (scheme, host and port);
-    otherwise the call stops before the question is sent. A reply past MAX_REPLY_BYTES stops
-    the call too."""
+    otherwise the call stops before the question is sent. The call stops too once the
+    responses pass MAX_REPLY_BYTES (counted on the raw bytes, so before any event or line is
+    parsed) or the whole exchange passes `timeout_s`."""
+    started = time.perf_counter()
+    timeout = httpx.Timeout(timeout_s, connect=10.0)
+    # identity: a compressed body would be counted before it expands
+    headers = {"Accept-Encoding": "identity"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    budget = ByteBudget(MAX_REPLY_BYTES)
+    async with httpx.AsyncClient(
+        transport=transport, timeout=timeout, headers=headers, event_hooks={"response": [budget]}
+    ) as http:
+        try:
+            reply = await asyncio.wait_for(exchange(http, url, question), timeout_s)
+        except TimeoutError as exc:
+            raise A2AClientError(f"no complete reply within {timeout_s:g} s") from exc
+    reply["elapsed_s"] = round(time.perf_counter() - started, 4)
+    return reply
+
+
+class ReplyTooLarge(httpx.RequestError):
+    """The responses to one call passed MAX_REPLY_BYTES."""
+
+
+class ByteBudget:
+    """An httpx response hook that counts every response body's raw bytes as they arrive and
+    stops past `limit`, the bodies of all the responses on one client together. A declared
+    Content-Length past the limit stops the response before its body is read."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.used = 0
+
+    def check(self, request: httpx.Request, more: int) -> None:
+        if self.used + more > self.limit:
+            raise ReplyTooLarge(f"remote reply exceeds {self.limit} bytes", request=request)
+
+    async def __call__(self, response: httpx.Response) -> None:
+        length = response.headers.get("content-length", "")
+        if length.isdigit():
+            self.check(response.request, int(length))
+        response.stream = CappedStream(response.stream, self, response.request)
+
+
+class CappedStream(httpx.AsyncByteStream):
+    """A response body that charges each chunk to a ByteBudget before passing it on."""
+
+    def __init__(self, inner: Any, budget: ByteBudget, request: httpx.Request) -> None:
+        self.inner, self.budget, self.request = inner, budget, request
+
+    async def __aiter__(self):
+        async for chunk in self.inner:
+            self.budget.check(self.request, len(chunk))
+            self.budget.used += len(chunk)
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self.inner.aclose()
+
+
+async def exchange(http: httpx.AsyncClient, url: str, question: str) -> Reply:
+    """Fetch the card, check it, send the question and read the stream to the end."""
     events: list[str] = []
     state = "TASK_STATE_UNSPECIFIED"
     status_texts: list[str] = []
     parts: list[dict] = []
-    started = time.perf_counter()
-    timeout = httpx.Timeout(timeout_s, connect=10.0)
-    headers = {"Authorization": f"Bearer {token}"} if token else None
-    async with httpx.AsyncClient(transport=transport, timeout=timeout, headers=headers) as http:
-        card = await A2ACardResolver(http, url).get_agent_card()
-        for interface in card.supported_interfaces:
-            if origin(interface.url) != origin(url):
-                raise A2AClientError(
-                    f"the agent card at {url} points at {interface.url}; refusing to send the "
-                    "question to another origin"
-                )
-        client = ClientFactory(ClientConfig(httpx_client=http)).create(card)
-        request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
-        received = 0
-        async for event in client.send_message(request):
-            received += event.ByteSize()
-            if received > MAX_REPLY_BYTES:
-                raise A2AClientError(f"remote reply exceeds {MAX_REPLY_BYTES} bytes")
-            kind = event.WhichOneof("payload")
-            if kind == "task":
-                state = TaskState.Name(event.task.status.state)
-                parts = [MessageToDict(p) for a in event.task.artifacts for p in a.parts] or parts
-            elif kind == "status_update":
-                status = event.status_update.status
-                state = TaskState.Name(status.state)
-                if status.HasField("message"):
-                    status_texts.append("\n".join(p.text for p in status.message.parts if p.text))
-            elif kind == "artifact_update":
-                artifact = event.artifact_update.artifact
-                new = [MessageToDict(p) for p in artifact.parts]
-                parts = parts + new if event.artifact_update.append else new
-            elif kind == "message":  # an agent may answer with a message instead of a task
-                state = "TASK_STATE_COMPLETED"
-                parts = [MessageToDict(p) for p in event.message.parts]
-            events.append(f"{kind}:{state}")
-    return Reply(
-        state=state,
-        parts=parts,
-        status_texts=status_texts,
-        events=events,
-        elapsed_s=round(time.perf_counter() - started, 4),
-    )
+    card = await A2ACardResolver(http, url).get_agent_card()
+    for interface in card.supported_interfaces:
+        if origin(interface.url) != origin(url):
+            raise A2AClientError(
+                f"the agent card at {url} points at {interface.url}; refusing to send the "
+                "question to another origin"
+            )
+    client = ClientFactory(ClientConfig(httpx_client=http)).create(card)
+    request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
+    async for event in client.send_message(request):
+        kind = event.WhichOneof("payload")
+        if kind == "task":
+            state = TaskState.Name(event.task.status.state)
+            parts = [MessageToDict(p) for a in event.task.artifacts for p in a.parts] or parts
+        elif kind == "status_update":
+            status = event.status_update.status
+            state = TaskState.Name(status.state)
+            if status.HasField("message"):
+                status_texts.append("\n".join(p.text for p in status.message.parts if p.text))
+        elif kind == "artifact_update":
+            artifact = event.artifact_update.artifact
+            new = [MessageToDict(p) for p in artifact.parts]
+            parts = parts + new if event.artifact_update.append else new
+        elif kind == "message":  # an agent may answer with a message instead of a task
+            state = "TASK_STATE_COMPLETED"
+            parts = [MessageToDict(p) for p in event.message.parts]
+        events.append(f"{kind}:{state}")
+    return Reply(state=state, parts=parts, status_texts=status_texts, events=events, elapsed_s=0)
 
 
 def origin(url: str) -> tuple[str, str, int | None]:
