@@ -227,3 +227,7 @@ merged model's.
 3. The tuned model's held-out agreement is fine in your script but the screener's live grades
    look different. Name two places the served prompt can differ from the training prompt, and
    how you would check each.
+
+---
+
+Solution notes: [solutions/46-fine-tune-the-grader.md](solutions/46-fine-tune-the-grader.md). Open them only after attempting the lab.
