@@ -41,9 +41,11 @@ Assets, and the boundary that protects each one (the program in
 Not defended against: kernel exploits and anything else that escapes a user namespace (the
 code shares the host kernel; a VM such as gVisor or Firecracker is the next layer); CPU
 contention from up to `processes` busy processes for the length of the deadline (no CPU
-quota is set); side channels. The `subprocess` backend, used only when bubblewrap or user
-namespaces are unavailable, keeps 2, 4, 7 and 9 and loses 1, 3 (beyond the process group),
-5 (beyond single files), 6 and 8; `Sandbox.backend` says which one is in use.
+quota is set); side channels. The `subprocess` backend keeps 2, 4, 7 and 9 and loses 1, 3
+(beyond the process group), 5 (beyond single files), 6 and 8, so it is never picked silently:
+without bubblewrap and user namespaces `Sandbox()` raises `ConfigError` unless the caller
+passes `allow_subprocess=True` (the `sandbox_backend = "subprocess"` setting) or asks for
+`backend="subprocess"` by name. `Sandbox.backend` says which one is in use.
 """
 
 from __future__ import annotations
@@ -62,6 +64,8 @@ import time
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+
+from .errors import ConfigError
 
 MIB = 1024 * 1024
 
@@ -201,14 +205,30 @@ def cgroup_scope_available() -> bool:
 
 class Sandbox:
     """Runs Python source with `Limits`. `backend` is "namespace" (bubblewrap, plus a cgroup
-    scope when systemd is there) or "subprocess" (rlimits and a process group only)."""
+    scope when systemd is there) or "subprocess" (rlimits and a process group only). "auto"
+    picks the namespace backend and fails closed without it: the subprocess one contains
+    neither files nor the network, so it is used only when asked for by name or allowed with
+    `allow_subprocess`."""
 
     def __init__(
-        self, limits: Limits | None = None, backend: str = "auto", cgroup: bool | None = None
+        self,
+        limits: Limits | None = None,
+        backend: str = "auto",
+        cgroup: bool | None = None,
+        allow_subprocess: bool = False,
     ) -> None:
         self.limits = limits or Limits()
         if backend == "auto":
-            backend = "namespace" if namespaces_available() else "subprocess"
+            if namespaces_available():
+                backend = "namespace"
+            elif allow_subprocess:
+                backend = "subprocess"
+            else:
+                raise ConfigError(
+                    "run_python needs bubblewrap with unprivileged user namespaces",
+                    hint="install bubblewrap, or set SLOP_SANDBOX_BACKEND=subprocess to accept a "
+                    "sandbox that does not isolate files, localhost or the network",
+                )
         if backend not in {"namespace", "subprocess"}:
             raise ValueError(f"unknown sandbox backend {backend!r}")
         self.backend = backend

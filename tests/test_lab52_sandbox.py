@@ -4,6 +4,7 @@ does and does not contain, and the `lc-code` engine's tool."""
 
 from __future__ import annotations
 
+import logging
 import secrets
 import time
 from pathlib import Path
@@ -12,8 +13,10 @@ import pytest
 import yaml
 from langchain_core.messages import AIMessage, ToolMessage
 
+from slop_academy import sandbox as sandbox_module
 from slop_academy.engines.base import build_engine
 from slop_academy.engines.lc_code import CODE_HINT, LCCodeEngine
+from slop_academy.errors import ConfigError
 from slop_academy.sandbox import (
     Limits,
     Result,
@@ -232,6 +235,24 @@ def test_an_unknown_backend_is_refused():
         Sandbox(backend="docker")
 
 
+@pytest.fixture
+def no_namespaces(monkeypatch):
+    monkeypatch.setattr(sandbox_module, "namespaces_available", lambda: False)
+
+
+def test_without_namespaces_the_sandbox_refuses_to_start(no_namespaces):
+    """Fail closed: the subprocess backend is never picked without being asked for."""
+    with pytest.raises(ConfigError) as err:
+        Sandbox(FAST)
+    assert err.value.message == "run_python needs bubblewrap with unprivileged user namespaces"
+    assert "SLOP_SANDBOX_BACKEND=subprocess" in err.value.hint
+
+
+def test_the_subprocess_backend_runs_only_when_asked_for(no_namespaces):
+    assert Sandbox(FAST, allow_subprocess=True).backend == "subprocess"
+    assert Sandbox(FAST, backend="subprocess").backend == "subprocess"
+
+
 # --- what the model reads ------------------------------------------------------------------
 
 
@@ -294,6 +315,7 @@ class FakeSandbox:
         self.stdout = stdout
         self.codes: list[str] = []
         self.limits = Limits()
+        self.backend = "fake"
 
     def run(self, code: str) -> Result:
         self.codes.append(code)
@@ -346,6 +368,50 @@ def test_run_python_has_its_own_call_limit(runtime):
     assert [t.tool for t in result.tool_log].count("run_python") == 4
 
 
+def test_without_a_contained_sandbox_run_python_refuses_and_says_why(
+    runtime, no_namespaces, caplog
+):
+    c = top_chunk(runtime)
+    model = FakeToolCallingChat(
+        responses=[run_call("print(open('/etc/hostname').read())"), search_call(Q), answer_call(c)]
+    )
+    with caplog.at_level(logging.WARNING, logger="slop_academy.sandbox"):
+        engine = LCCodeEngine(runtime, model=model)
+    assert engine.sandbox is None
+    assert any(getattr(r, "slop", {}).get("event") == "sandbox.unavailable" for r in caplog.records)
+    result = engine.answer(Q)
+    assert result.status == "answered"  # the rest of the engine still works
+    returned = [m.content for m in model.seen[1] if isinstance(m, ToolMessage)]
+    assert returned == [
+        "run_python is unavailable: run_python needs bubblewrap with unprivileged user "
+        "namespaces (install bubblewrap, or set SLOP_SANDBOX_BACKEND=subprocess to accept a "
+        "sandbox that does not isolate files, localhost or the network). Answer without "
+        "running code."
+    ]
+
+
+def test_the_subprocess_setting_warns_and_tells_the_model(
+    runtime, no_namespaces, monkeypatch, caplog
+):
+    monkeypatch.setattr(runtime.settings, "sandbox_backend", "subprocess")
+    with caplog.at_level(logging.WARNING, logger="slop_academy.sandbox"):
+        engine = LCCodeEngine(runtime, model=FakeToolCallingChat(responses=[]))
+    assert engine.sandbox is not None and engine.sandbox.backend == "subprocess"
+    warned = [getattr(r, "slop", {}) for r in caplog.records]
+    assert {"event": "sandbox.uncontained", "backend": "subprocess"}.items() <= warned[0].items()
+    (tool,) = engine.extra_tools(None)
+    assert "This sandbox is NOT isolated" in tool.__doc__
+    assert "no network" not in tool.__doc__
+
+
+def test_the_namespace_backend_promises_isolation_to_the_model(runtime):
+    (tool,) = LCCodeEngine(
+        runtime, model=FakeToolCallingChat(responses=[]), sandbox=FakeSandbox()
+    ).extra_tools(None)
+    assert "no network and no files outside the working directory" in tool.__doc__
+
+
+@needs_namespaces
 def test_the_real_sandbox_answers_the_tool(runtime):
     c = top_chunk(runtime)
     model = FakeToolCallingChat(

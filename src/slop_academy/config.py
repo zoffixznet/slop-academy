@@ -207,6 +207,11 @@ class Settings(BaseSettings):
     # unrelated questions 0.6-0.7 and relevant ones 0.57-0.85, so the model's own refusal and
     # the topic guard do the rest. Re-check with `slop search` when switching embedders.
     min_dense_score: float = 0.5
+    # `run_python` (lc-code) runs code under bubblewrap and refuses to run without it.
+    # "subprocess" accepts the fallback when bubblewrap or user namespaces are missing: rlimits
+    # and a process group only, so the code can read your files, reach localhost services and
+    # the network, and signal the agent.
+    sandbox_backend: Literal["namespace", "subprocess"] = "namespace"
 
     @field_validator("chat_model", "judge_model", "grader_model")
     @classmethod
