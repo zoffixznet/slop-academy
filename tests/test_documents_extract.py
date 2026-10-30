@@ -339,16 +339,27 @@ def test_tesseract_reads_the_scanned_memo():
 
 @pdf
 def test_pages_past_the_cap_are_not_read(no_ocr, monkeypatch, caplog):
+    import pdfplumber
+
+    opened = []
+    real_open = pdfplumber.open
+
+    def recording_open(*args, **kwargs):
+        opened.append(real_open(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(pdfplumber, "open", recording_open)
     monkeypatch.setattr(extract, "MAX_PDF_PAGES", 1)
     with caplog.at_level(logging.INFO, logger=extract.log.name):
         pages = extract.pdf_pages(FILES / "fleet-report-2026q2.pdf")
     assert [p.number for p in pages] == [1]
+    assert [len(pdf.pages) for pdf in opened] == [1]  # no page object past the cap was built
     skips = [r.slop for r in caplog.records if getattr(r, "slop", {}).get("event") == "corpus.skip"]
     assert skips == [
         {
             "event": "corpus.skip",
             "path": "fleet-report-2026q2.pdf",
-            "page": 2,
+            "pages": 2,
             "reason": "pages past 1 are not read",
         }
     ]

@@ -613,23 +613,36 @@ OcrFunction = Callable[[Any], str]
 MAX_PDF_PAGES = 500  # pages past this are left out of the document, with a log record
 
 
+def _page_count(pdf: Any) -> int | None:
+    """The page count the file's page tree declares (`/Pages /Count`), or None without one."""
+    from pdfminer.pdftypes import resolve1
+
+    try:
+        count = resolve1(resolve1(pdf.doc.catalog["Pages"]).get("Count"))
+    except Exception:  # a malformed tree: the page cap at open time still holds
+        return None
+    return count if isinstance(count, int) else None
+
+
 def pdf_pages(path: Path, ocr: OcrFunction | None = None) -> list[PdfPage]:
     """Each page's lines in reading order, tables already rendered as markdown. A page with
     images and no characters is read with `ocr` (given the pdfplumber page) when there is one."""
     import pdfplumber
 
     pages = []
-    with pdfplumber.open(path) as pdf:
+    # Only the first MAX_PDF_PAGES pages become page objects; pdfplumber would otherwise build
+    # one for every page of the file before the first is read.
+    with pdfplumber.open(path, pages=range(1, MAX_PDF_PAGES + 1)) as pdf:
+        declared = _page_count(pdf)
+        if declared is not None and declared > MAX_PDF_PAGES:
+            log_event(
+                log,
+                "corpus.skip",
+                path=path.name,
+                pages=declared,
+                reason=f"pages past {MAX_PDF_PAGES} are not read",
+            )
         for page in pdf.pages:
-            if page.page_number > MAX_PDF_PAGES:
-                log_event(
-                    log,
-                    "corpus.skip",
-                    path=path.name,
-                    page=page.page_number,
-                    reason=f"pages past {MAX_PDF_PAGES} are not read",
-                )
-                break
             words = _boxes(page.extract_words(extra_attrs=["size", "fontname"]))
             if not words:
                 if page.images and ocr is not None:
