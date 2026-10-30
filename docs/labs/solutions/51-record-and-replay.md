@@ -369,6 +369,11 @@ with an interval only from the eval.
   faithfulness comparison needs a judge that fits next to the generator, or a cloud key.
 - **`lc-agent` refused the answerable question.** The recording is what the model did, and
   the cassette keeps it: the test is about the client and the parsing, not the answer.
+- **"Every LangChain model" first meant the Ollama ones.** `model_transport()` reached
+  `ChatOllama` and PydanticAI's OpenAI-compatible model, but a LangChain model on
+  `SLOP_OPENAI_BASE_URL` kept its own HTTP clients, so inside a recording block it went to the
+  network. `langchain_chat_model()` now hands `ChatOpenAI` sync and async `httpx` clients on
+  the installed transport, and a test checks both see it.
 
 ## What to try next
 
