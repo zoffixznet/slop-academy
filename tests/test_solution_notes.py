@@ -329,6 +329,7 @@ ADDED: dict[str, set[str]] = {
         "tests/test_cassettes.py",
     },
     "labs/52-sandboxed-code-execution": {
+        "setting:sandbox_backend",
         "src/slop_academy/engines/lc_code.py",
         "src/slop_academy/sandbox.py",
         "tests/test_lab52_sandbox.py",
