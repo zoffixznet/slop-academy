@@ -322,7 +322,7 @@ levels:
       - lab: 56
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
-        after: [39, 12]
+        after: [39]
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [ollama.md]
         note: Needs a small vision model pulled in Ollama, loaded only while no chat model is.
@@ -416,7 +416,7 @@ levels:
       - lab: 46
         track: evals
         hours: {hands_on: 7, gpu: 2.5}
-        after: [29, 12]
+        after: [29]
         guide: [fine-tuning.md, judge-statistics.md, vram-budget.md, evals.md]
         reading: [ollama.md]
         note: Builds on lab 29's grader harness; trains in its own pinned environment.

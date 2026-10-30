@@ -425,5 +425,6 @@ screener, a grader that rewards silence is worse than a slow one.
 - The stretch goal: regrade the training turns with a stronger judge, which needs a cloud
   key, and measure against hand labels on the held-out set rather than against the default
   grader.
-- Compare Ollama's `ADAPTER` instruction on the base GGUF with the merged model, as the lab's
-  stretch goal suggests, on the 24 spot-check prompts above.
+- Compare the unmerged adapter served through llama-server's `--lora` on the base GGUF with the
+  merged model, as the lab's stretch goal suggests, on the 24 spot-check prompts above (Ollama
+  0.40 and later reject an `ADAPTER` line, so this runs outside Ollama).

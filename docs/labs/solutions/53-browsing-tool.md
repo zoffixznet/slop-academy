@@ -630,3 +630,8 @@ right follow-up is the hint alone on `lc-agent`.
   both, as the stretch goal suggests.
 - Strip text that is not visible to a person (tiny, transparent or off-screen) and measure
   what it removes on real pages before trusting it.
+
+## Changelog
+
+- 2026-10-29: described the folded form key and the rule that every request, not only the
+  first, carries the form state; the snippets above show the revised versions.

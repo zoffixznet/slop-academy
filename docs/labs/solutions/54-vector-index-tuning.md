@@ -95,6 +95,12 @@ index settings.
 
 ### The sweep script
 
+Neither the script nor the extra settings this section describes (`qdrant_indexing_threshold`,
+`qdrant_full_scan_threshold`, `qdrant_segments`, `qdrant_rescore`, `qdrant_oversampling`,
+the matching `IndexParams` fields and the `optimizers_config` keyword) are in the repository:
+`config.py` on master has the five existing Qdrant settings only, and there is no
+`solutions/lab-54` branch. The snippets below are the record of the solution.
+
 `scripts/lab54_index_sweep.py` has three subcommands: `embed` (under the GPU, writes the
 query vectors), `sweep` (the real index) and `memory` (synthetic collections). The parts that
 matter:

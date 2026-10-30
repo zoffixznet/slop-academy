@@ -320,7 +320,8 @@ Labs, in order:
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
 - [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
       Builds on lab 25's measurements of the 8K window (RAG depth, Level 2); do that lab
-      first even if RAG depth is not your track.
+      first even if RAG depth is not your track. Its 3 h hands-on and 2 h GPU are not counted
+      in this section's totals.
 - [ ] [Lab 41: conversational study with history, condensation and retrieval reuse](labs/41-conversational-study.md): 4 h hands-on, 2 h GPU; after lab 35.
 - [ ] [Lab 07: rebuild the screener as an ADK 2.x Workflow with human-in-the-loop](labs/07-adk-workflow-screener.md): 6 h hands-on, 1 h GPU; after lab 15.
 
@@ -533,7 +534,7 @@ Labs, in order:
       Builds on lab 39's one-index-per-model setup; needs sentence-transformers.
 - [ ] [Lab 54: vector index tuning, recall against latency against memory](labs/54-vector-index-tuning.md): 4 h hands-on, 0.5 h GPU; after lab 39.
       Needs Docker for a Qdrant server (`make qdrant-up`).
-- [ ] [Lab 56: retrieve screenshots and diagrams with a small vision model](labs/56-multimodal-retrieval.md): 5 h hands-on, 0.5 h GPU; after labs 39 and 12.
+- [ ] [Lab 56: retrieve screenshots and diagrams with a small vision model](labs/56-multimodal-retrieval.md): 5 h hands-on, 0.5 h GPU; after lab 39.
       Needs a small vision model pulled in Ollama, loaded only while no chat model is.
 - [ ] [Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates](labs/49-documents-beyond-markdown.md): 5 h hands-on, 0.5 h GPU; after labs 01 and 40.
       Needs pdfplumber and the Tesseract binary, installed as an optional extra.
@@ -612,7 +613,7 @@ Labs, in order:
 - [ ] [Lab 29: screener grader consistency: test-retest, difficulty and style](labs/29-screener-grader-consistency.md): 3 h hands-on, 3 h GPU; after lab 19.
 - [ ] [Lab 37: simulated users: regression-test the screener with a model playing the candidate](labs/37-simulated-users.md): 4 h hands-on, 3 h GPU; after lab 29.
       Builds on lab 29's test-retest numbers.
-- [ ] [Lab 46: fine-tune a small screener grader with LoRA](labs/46-fine-tune-the-grader.md): 7 h hands-on, 2.5 h GPU; after labs 29 and 12.
+- [ ] [Lab 46: fine-tune a small screener grader with LoRA](labs/46-fine-tune-the-grader.md): 7 h hands-on, 2.5 h GPU; after lab 29.
       Builds on lab 29's grader harness; trains in its own pinned environment.
 - [ ] [Lab 48: preference tuning with DPO from your feedback](labs/48-dpo-from-feedback.md): 7 h hands-on, 3.5 h GPU; after labs 45 and 46.
       Needs lab 45's feedback and lab 46's training and export pipeline.

@@ -54,7 +54,7 @@ each request's maximum length, and identical prompt prefixes can share blocks (p
 caching, on by default in recent versions; check `vllm serve --help` for yours). vLLM reserves
 memory up front: `--gpu-memory-utilization` is the fraction of the whole card the instance may
 take, weights plus KV cache, so on a shared card it is your budget divided by the card's
-memory, not 0.9. It serves Hugging Face checkpoints; for a 4B model inside a few gigabytes
+memory, not the 0.92 default. It serves Hugging Face checkpoints; for a 4B model inside a few gigabytes
 that means a 4-bit AWQ or GPTQ build (check the model card for the quantization and the
 licence). Its GGUF support is limited. `--max-model-len` and `--max-num-seqs` bound the
 context and the batch; `--kv-cache-dtype fp8` halves the cache.

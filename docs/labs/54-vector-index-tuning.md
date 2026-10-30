@@ -73,7 +73,8 @@ so several configurations can live on one server side by side.
   (the embedding model, dimension and chunking that `check_embedder()` and `check_dim()` in
   `src/slop_academy/store/qdrant.py` compare). Without the metadata, `slop eval run` refuses
   the collection as built by an unknown embedder.
-- `IndexParams` and the settings in `src/slop_academy/config.py`, for what is missing: rescoring
+- `IndexParams` in `src/slop_academy/store/qdrant.py` and the settings in
+  `src/slop_academy/config.py`, for what is missing: rescoring
   and oversampling (`SLOP_QDRANT_RESCORE` and `SLOP_QDRANT_OVERSAMPLING` are the settings you
   add, passed as `QuantizationSearchParams` inside `SearchParams`), and anything you need to
   make the server build a graph at all (see the hints).

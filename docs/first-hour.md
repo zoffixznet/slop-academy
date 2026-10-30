@@ -17,13 +17,14 @@ What you will have done by the end:
 6. toured the web app (`make dev-server`),
 7. measured a change for lab 01 (`slop eval run`, `slop eval list`, `slop eval diff`).
 
-Most of the hour is downloads and reading. The model calls themselves take seconds each on a
-GPU that fits the default budget, longer on a smaller one.
+Downloads and reading take most of the time; the learning path counts the page as about 1.5 h
+at the keyboard plus the unattended downloads and index build. The model calls themselves take
+seconds each on a GPU that fits the default budget, longer on a smaller one.
 
 Sample output on this page is abridged. Your chunk ids, scores, timings and the answer's
 wording will differ: they depend on the documentation snapshot, the model and the hardware.
 
-## 1. Set up (10 to 30 minutes, mostly downloads)
+## 1. Set up (20 to 60 minutes, mostly downloads)
 
 ```sh
 make deps        # optional: checks for git, curl, make, uv and Ollama (DRY_RUN=1 only prints fixes)
@@ -206,6 +207,8 @@ The engines run one after another, so only one model is loaded at a time. The co
   fill them in.
 - `latency s` and `LLM calls`: usually the most visible difference. The agent engines decide
   for themselves when to search, and `langgraph` may grade and rewrite before it answers.
+
+Delete `one-question.yaml` when you are done with it; it is not part of the repository.
 
 The last two lines name the report (`compare.md`) and the run (`compare-...`). The answers
 themselves are in `compare.json`, next to the `compare.md` the command printed:

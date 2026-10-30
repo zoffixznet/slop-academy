@@ -213,9 +213,10 @@ many examples you trained on, the split rule, the training time and peak memory.
 Better labels instead of more of them: regrade the training turns with a stronger judge (a
 cloud model through `SLOP_JUDGE_MODEL`'s provider, or your own hand labels from lab 04's
 method on a subset) and train on those. A student can beat its teacher only when it learns from
-a better one; measure whether it does, against hand labels on the held-out set. Then try Ollama's
-`ADAPTER` instruction with the unmerged LoRA on the base GGUF and compare its outputs with the
-merged model's.
+a better one; measure whether it does, against hand labels on the held-out set. Then serve the
+unmerged LoRA on the base GGUF through llama-server's `--lora` (Ollama 0.40 and later reject an
+`ADAPTER` line, so the adapter route runs outside it) and compare its outputs with the merged
+model's.
 
 ## Checkpoint questions
 

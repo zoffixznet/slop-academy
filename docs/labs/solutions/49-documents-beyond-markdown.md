@@ -32,6 +32,11 @@ is installed, and carry the canonical link from the extractor's front matter ont
 
 ## The code
 
+The branch `solutions/lab-49` holds the full change: `src/slop_academy/corpus/extract.py`,
+`src/slop_academy/corpus/dedup.py`, `tests/test_documents_extract.py` and the loader, config
+and CLI edits (`git worktree add /tmp/lab49 solutions/lab-49`); the snippets below are the
+parts that matter.
+
 Dependencies, as an optional extra so a base install is unchanged; Tesseract itself comes
 from the system packages (`tesseract-ocr` on Debian and Ubuntu):
 

@@ -37,7 +37,7 @@ notes exist for after you have tried.
 - [Ollama](https://ollama.com), the program that runs the language models locally; Python
   3.12 with [uv](https://docs.astral.sh/uv/); git and make. The README's
   [Quick start](README.md#quick-start) lists them, and `make deps` checks for them.
-- About an hour to set up, most of it downloads: the models, the documentation the tool
+- Twenty minutes to an hour to set up, depending on your connection, most of it downloads: the models, the documentation the tool
   answers from, and the index it builds over that documentation.
 - No account and no API key. Cloud models are optional, and the few labs that want one say so.
 
@@ -114,7 +114,7 @@ solution first turns a lab into a tutorial, and tutorials do not stick.
 [Quick start](README.md#quick-start) lists. Then, from the checkout:
 
 ```sh
-make setup       # installs, pulls the models, fetches the docs, builds the index: an hour of downloads
+make setup       # installs, pulls the models, fetches the docs, builds the index: up to an hour of downloads
 ./slop doctor    # every line should say ok
 ```
 

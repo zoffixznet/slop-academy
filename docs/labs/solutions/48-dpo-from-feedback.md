@@ -153,7 +153,7 @@ reference is the base with the adapter off and no second copy is loaded:
 
 ```python
 config = DPOConfig(
-    beta=args.beta, learning_rate=args.lr, lr_scheduler_type="cosine", warmup_ratio=0.05,
+    beta=args.beta, learning_rate=args.lr, lr_scheduler_type="cosine", warmup_steps=0.05,
     num_train_epochs=args.epochs, per_device_train_batch_size=1,
     gradient_accumulation_steps=args.grad_accum, gradient_checkpointing=True, bf16=True,
     max_length=args.max_length, precompute_ref_log_probs=True, ...
@@ -379,8 +379,12 @@ point change.
   `chain_messages()` does not rebuild; as a training reply it would sit under the wrong prompt.
   The eval runs keep the app's two retries, which hides part of what was trained: read the
   first-try share as well as the end result.
-- transformers 5 dropped `warmup_ratio`, and `DPOConfig` inherits the change: compute
-  `warmup_steps` from the step count.
+- transformers 5 dropped `warmup_ratio`, and `DPOConfig` inherits the change. The replacement
+  is `warmup_steps` itself: a value below 1 is read as a fraction of the run
+  (`TrainingArguments.get_warmup_steps` takes `ceil(total_steps * warmup_steps)`), so
+  `warmup_steps=0.05` is the 5% warm-up. The branch script computes the step count by hand
+  instead, which rounds differently (`round` against the library's `ceil`) and needs the
+  total up front; the fraction needs neither.
 - With LoRA the reference model is the base with the adapter off, and
   `precompute_ref_log_probs=True` makes one pass over the pairs before training: the whole
   run, reference included, peaked at 2.7 GB for a 1.7B model in 4-bit with 2,442-token pairs.

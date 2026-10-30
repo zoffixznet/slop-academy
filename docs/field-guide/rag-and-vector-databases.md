@@ -225,10 +225,11 @@ in the background). [Lab 54](../labs/54-vector-index-tuning.md) measures recall,
 memory across them on the real index. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
 not apply to it.
 
-**The scale question.** The default corpus is about 8,300 chunks (lab 39 counted 8311). At 768
-float32 values each that is 25 MB of vectors; `int8` would make it about 6 MB, one-bit binary
-under 1 MB, and an HNSW graph at `m=16` adds roughly another megabyte of links. A brute-force
-pass over 25 MB is a few milliseconds of a retrieval lab 39 timed at around 120 ms per query. At
+**The scale question.** The default corpus is about 8,700 chunks (lab 54 counted 8731; lab 39
+counted 8311 before the later pages and labs were added). At 768 float32 values each that is 27 MB
+of vectors; `int8` would make it about 7 MB, one-bit binary under 1 MB, and an HNSW graph at
+`m=16` adds roughly another megabyte of links. A brute-force pass over 27 MB is a few
+milliseconds of a retrieval lab 39 timed at around 120 ms per query. At
 this size an approximate index is a solution looking for a problem, and a server may not even
 build one: depending on how it splits the points into segments, each segment can sit under
 `indexing_threshold` and be scanned. Read `indexed_vectors_count` from
@@ -614,7 +615,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   Oversampling pulls extra candidates with the compressed vectors and rescoring re-ranks them
   with the originals, which recovers most of the loss as long as the originals are in RAM.
 - **At what scale does index tuning matter for this project?** Not at the default corpus: about
-  8,300 vectors of 768 floats are 25 MB, a scan of them takes milliseconds, and a server may
+  8,700 vectors of 768 floats are 27 MB, a scan of them takes milliseconds, and a server may
   not even build an index below its `indexing_threshold`. It matters at hundreds of thousands
   to millions of vectors, or when RAM rather than latency is the limit.
 - **How would you make diagrams and screenshots retrievable from a text question?** Caption
