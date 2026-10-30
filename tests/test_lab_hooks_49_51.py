@@ -356,6 +356,26 @@ def test_a_chain_answer_runs_through_an_installed_transport(runtime):
     assert any(chunk.id in m["content"] for m in body["messages"])  # the prompt it was sent
 
 
+def test_a_langchain_model_on_a_local_server_gets_the_transport(monkeypatch):
+    import langchain.chat_models
+
+    built: list[dict] = []
+    monkeypatch.setattr(
+        langchain.chat_models, "init_chat_model", lambda name, **kw: built.append(kw) or kw
+    )
+    s = _local()
+    recorder = Recorder(lambda request: _chat_completion("replayed"))
+    with llm.model_transport(recorder):
+        llm.langchain_chat_model(s.chat, s)
+    llm.langchain_chat_model(s.chat, s)  # outside the block: the framework's own clients
+    inside, outside = built
+    assert inside["base_url"] == LOCAL
+    assert inside["http_client"].send(httpx.Request("GET", LOCAL)).status_code == 200
+    assert inside["http_async_client"]._transport is recorder
+    assert len(recorder.requests) == 1
+    assert "http_client" not in outside and "http_async_client" not in outside
+
+
 @pytest.mark.parametrize("settings_for", ["ollama", "local"])
 def test_pydantic_ai_models_send_through_the_transport(monkeypatch, settings_for):
     import pydantic_ai.models
