@@ -193,7 +193,7 @@ command.
   `SLOP_EMBED_MODEL`, `SLOP_GUARD_MODEL`, `SLOP_GUARD_CLASSIFIER`, `SLOP_OLLAMA_DEVICE`,
   `SLOP_QDRANT_URL`, `SLOP_COLLECTION`, and the presence (never the value) of
   `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
-- **See also:** [first hour, step 1](first-hour.md#1-set-up-10-to-30-minutes-mostly-downloads),
+- **See also:** [first hour, step 1](first-hour.md#1-set-up-20-to-60-minutes-mostly-downloads),
   [deploying](deploying.md) (doctor inside the container),
   [VRAM budget](field-guide/vram-budget.md).
 

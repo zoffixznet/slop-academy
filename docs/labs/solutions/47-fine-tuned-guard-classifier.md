@@ -67,8 +67,7 @@ has.
 ## The code
 
 The branch `solutions/lab-47` holds the full change: the four scripts and
-`tests/test_lab47_scripts.py` (`git worktree add /tmp/lab47 solutions/lab-47`); the snippets
-below are the parts that matter.
+`tests/test_lab47_scripts.py`; the snippets below are the parts that matter.
 
 Four scripts, three of them in the lab's environment (`uv venv --python 3.12
 ~/.venvs/slop-guard` plus the lab's requirements file). The leakage check in
