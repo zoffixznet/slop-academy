@@ -70,7 +70,11 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
             assert (DOCS / "field-guide" / name).is_file(), name
         for name in entry.get("reading", []):
             assert (DOCS / "field-guide" / "reading-the-source" / name).is_file(), name
-        assert entry.get("track", "rag") in tracks, entry
+        if "track" in entry:
+            assert entry["track"] in tracks, entry
+        assert not set(entry) - {"lab", "track", "hours", "after", "guide", "reading", "note"}, (
+            entry
+        )
         hours = entry["hours"]
         assert hours["hands_on"] > 0 and hours["gpu"] >= 0, entry
         for n in entry.get("after", []):
