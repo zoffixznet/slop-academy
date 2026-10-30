@@ -27,9 +27,12 @@ Three variants were tried against the 25 programs in `evals/sandbox/programs.yam
   it costs about 180 ms per call (a warm container with `docker exec` about 50 ms) and needs a
   Docker daemon and an image. It was measured for latency only, not run against the programs.
 
-The namespace variant is the default; the subprocess one is the fallback when bubblewrap or
-unprivileged user namespaces are missing, and the sandbox's `backend` attribute says which
-one is in use. The tool itself is thin: `lc-code` is `lc-agent` plus `run_python`, which hands the code to the
+The namespace variant is the default, and the sandbox fails closed without it: when bubblewrap
+or unprivileged user namespaces are missing, `Sandbox()` raises `ConfigError` and `run_python`
+returns that error instead of running the code. The subprocess variant runs only when asked
+for by name or allowed with `SLOP_SANDBOX_BACKEND=subprocess`, and then `lc-code` logs a
+warning and tells the model the sandbox is not isolated; the sandbox's `backend` attribute
+says which one is in use. The tool itself is thin: `lc-code` is `lc-agent` plus `run_python`, which hands the code to the
 sandbox and returns the result in a fixed shape, with its own call limit.
 
 The first measurement changed the plan. With the tool, the model got **fewer** compute
@@ -198,6 +201,27 @@ def cgroup_scope_available():
         "systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "TasksMax=8", "true")
 ```
 
+and the constructor uses the namespace backend or refuses. The subprocess one loses files,
+localhost, the network and the agent process (the table under Measurement), so it is never
+picked silently:
+
+```python
+def __init__(self, limits=None, backend="auto", cgroup=None, allow_subprocess=False):
+    self.limits = limits or Limits()
+    if backend == "auto":
+        if namespaces_available():
+            backend = "namespace"
+        elif allow_subprocess:
+            backend = "subprocess"
+        else:
+            raise ConfigError(
+                "run_python needs bubblewrap with unprivileged user namespaces",
+                hint="install bubblewrap, or set SLOP_SANDBOX_BACKEND=subprocess to accept a "
+                "sandbox that does not isolate files, localhost or the network",
+            )
+    ...
+```
+
 What the model reads, in a fixed shape: the status (with the limit, if one fired), then
 stdout from the head, stderr from the tail, each cut with a marker. An empty stdout says so
 in words, which is the second commit's other half:
@@ -263,24 +287,43 @@ class LCCodeEngine(LCAgentEngine):
 
     def __init__(self, rt, model=None, sandbox=None):
         super().__init__(rt, model)
-        self.sandbox = sandbox or Sandbox()
+        self.sandbox, self.sandbox_error = sandbox, ""
+        if sandbox is None:
+            try:
+                self.sandbox = Sandbox(
+                    allow_subprocess=self.settings.sandbox_backend == "subprocess")
+            except ConfigError as exc:  # run_python refuses; the rest still works
+                self.sandbox_error = str(exc)
+                log_event(log, "sandbox.unavailable", logging.WARNING, error=self.sandbox_error)
+        if self.sandbox is not None and self.sandbox.backend == "subprocess":
+            log_event(log, "sandbox.uncontained", logging.WARNING, backend="subprocess",
+                      note="run_python code can read files, reach localhost and the network")
         self._system_prompt += CODE_HINT
 
     def extra_tools(self, run):
-        sandbox = self.sandbox
+        sandbox, error = self.sandbox, self.sandbox_error
 
         def run_python(code: str) -> str:
-            """Run a short Python 3 program and return its exit status, stdout and stderr.
-            Use it to compute numbers: print() every value you need (a final bare
-            expression is printed too). Standard library only; no network and no files
-            outside the working directory; the program is killed after a few seconds."""
             run.usage.tool_calls += 1
+            if sandbox is None:
+                run.record_tool_call("run_python", {"code": code})
+                log_event(log, "run_python", backend="none", refused=True)
+                return f"run_python is unavailable: {error}. Answer without running code."
             result = sandbox.run(echo_last_expression(code))
             run.record_tool_call("run_python", {"code": code})  # what the model wrote
             log_event(log, "run_python", backend=result.backend, exit_code=result.exit_code,
                       limit=result.limit, wall_s=result.wall_s)
             return result.for_model()
 
+        # The description the model reads: "no network and no files outside the working
+        # directory" for the namespace backend, "This sandbox is NOT isolated ..." for the
+        # subprocess one.
+        kind = "subprocess" if sandbox and sandbox.backend == "subprocess" else "namespace"
+        isolation = _ISOLATION[kind]
+        run_python.__doc__ = (
+            "Run a short Python 3 program and return its exit status, stdout and stderr. "
+            "Use it to compute numbers: print() every value you need (a final bare expression "
+            f"is printed too). {isolation}; the program is killed after a few seconds.")
         return [run_python]
 
     def extra_middleware(self, run):
@@ -309,7 +352,12 @@ bubblewrap is missing):
   one-MiB files (each under `RLIMIT_FSIZE`) hit the tmpfs cap with ENOSPC; `/tmp` is the
   working directory; UDP gets "Network is unreachable"; site-packages are not importable; the
   program cannot raise `RLIMIT_AS`; one call leaves nothing for the next.
-- The subprocess fallback: the deadline kills a forked child too; a `setsid()` grandchild
+- Failing closed: with namespaces reported missing, `Sandbox()` raises `ConfigError` naming
+  bubblewrap and the setting, and the subprocess backend starts only with `allow_subprocess`
+  or by name; `lc-code` then returns the error from `run_python` (the engine still answers),
+  and with `SLOP_SANDBOX_BACKEND=subprocess` it logs `sandbox.uncontained` and the tool
+  description says the sandbox is not isolated.
+- The subprocess backend: the deadline kills a forked child too; a `setsid()` grandchild
   holding stdout does not make the reader wait; the environment is cleared; output is capped
   while reading; and, as the documented gap, it reads a file outside its directory.
 - `for_model()`'s shape, the echo (parametrized, including `None` and an existing `print`),
@@ -515,6 +563,14 @@ generations rather than a cost of the tool; a second pair of runs would settle i
   makes `Popen` use a full `fork()` of the agent instead of `vfork`, which is why a call costs
   about 50 ms inside an eval run and 23 ms from a small script. Prefixing the command with
   `prlimit` instead avoids both.
+- **A silent fallback is a hole the threat model does not show.** The first version picked
+  the subprocess backend whenever bubblewrap was missing, with only `backend` in the
+  per-call log to tell. That backend lets the code read files such as `.env`, reach Qdrant
+  and Ollama on localhost, connect out and kill the agent, so on a host or image without
+  bubblewrap a retrieved document could steer the model into all of that while the tool
+  still described itself as isolated. The sandbox now fails closed, the weaker backend is an
+  explicit `SLOP_SANDBOX_BACKEND=subprocess`, and choosing it logs a warning and changes
+  what the model is told (`test_without_namespaces_the_sandbox_refuses_to_start`).
 - **The model gives up on its own exceptions.** `cx-ret-02`'s program divided by zero for the
   "nowhere" rank, and the model refused rather than read the traceback and fix one line. The
   result shape puts the traceback's last line where the model can see it; a small model still
@@ -536,3 +592,9 @@ generations rather than a cost of the tool; a second pair of runs would settle i
   framework's agent on `compute`.
 - A seccomp filter (bubblewrap's `--seccomp`) to close kernel attack surface the namespaces
   leave open, and a VM-based runtime (gVisor, Firecracker) where the code is truly untrusted.
+
+## Changelog
+
+- 2026-10-29: the sandbox fails closed without bubblewrap instead of falling back to the
+  subprocess backend, which now needs `SLOP_SANDBOX_BACKEND=subprocess`; the Approach, the
+  snippets, the tests and Gotchas describe it.
