@@ -94,7 +94,7 @@ async def ask(
     parsed) or the whole exchange passes `timeout_s`."""
     started = time.perf_counter()
     timeout = httpx.Timeout(timeout_s, connect=10.0)
-    # identity: a compressed body would be counted before it expands
+    # identity: a compressed body would be counted before it expands (ByteBudget refuses one)
     headers = {"Accept-Encoding": "identity"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -117,7 +117,8 @@ class ReplyTooLarge(httpx.RequestError):
 class ByteBudget:
     """An httpx response hook that counts every response body's raw bytes as they arrive and
     stops past `limit`, the bodies of all the responses on one client together. A declared
-    Content-Length past the limit stops the response before its body is read."""
+    Content-Length past the limit stops the response before its body is read, and so does any
+    Content-Encoding but identity: a compressed body would expand past what was counted."""
 
     def __init__(self, limit: int) -> None:
         self.limit = limit
@@ -128,6 +129,9 @@ class ByteBudget:
             raise ReplyTooLarge(f"remote reply exceeds {self.limit} bytes", request=request)
 
     async def __call__(self, response: httpx.Response) -> None:
+        encoding = response.headers.get("content-encoding", "identity").strip().lower()
+        if encoding not in ("", "identity"):
+            raise A2AClientError(f"remote reply is {encoding}-encoded; only identity is accepted")
         length = response.headers.get("content-length", "")
         if length.isdigit():
             self.check(response.request, int(length))

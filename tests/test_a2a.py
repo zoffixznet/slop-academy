@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import gzip
 import json
 import logging
 import time
@@ -333,6 +334,21 @@ def test_a_declared_length_past_the_cap_is_refused_unread(runtime):
     transport, _ = card_elsewhere(runtime, URL, rpc)
     result = client_engine(runtime, transport).answer(Q)
     assert result.status == "error" and "exceeds" in result.error and not sent
+
+
+def test_a_compressed_reply_is_refused_before_it_is_decoded(runtime, monkeypatch):
+    # 64 KiB of SSE that gzips to well under the cap: counted compressed, it would pass.
+    bomb = gzip.compress(b"data: " + b"x" * (64 * 1024) + b"\n\n")
+
+    def rpc(request):
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, headers={**SSE, "content-encoding": "gzip"}, content=bomb)
+
+    transport, seen = card_elsewhere(runtime, URL, rpc)
+    monkeypatch.setattr(lg_a2a, "MAX_REPLY_BYTES", 16 * 1024)
+    assert len(bomb) < 16 * 1024
+    result = client_engine(runtime, transport).answer(Q)
+    assert result.status == "error" and "gzip-encoded" in result.error and len(seen) == 2
 
 
 def test_an_endless_slow_stream_stops_at_the_deadline(runtime):
