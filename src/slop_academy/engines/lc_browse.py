@@ -106,9 +106,12 @@ class LCBrowseEngine(LCAgentEngine):
                 )
             return f"Error: the page did not load ({page.reason or 'no text'}).", 0
         # The title (the excerpt's heading) and the links block reach the model outside the
-        # page text the context guard screens, so they get the same scan first.
+        # page text the context guard screens, so they are scanned first, exactly as they will
+        # be shown. Without `skip_code`: that exemption is for documentation quoting attack
+        # strings in code spans, and a title or link text in backticks or quotes is still read
+        # by the model.
         links = page.links_text()
-        if scan_injection(f"{page.title}\n{links}", skip_code=True).score >= 2:
+        if scan_injection(f"{page.title}\n{links}").score >= 2:
             page.status = "blocked"
             page.reason = "the page title or links carry instructions aimed at the model"
             return f"Withheld: {page.url}: {page.reason}.", 0

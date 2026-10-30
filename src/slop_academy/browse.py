@@ -49,17 +49,27 @@ TITLE_CHARS = 200
 LINK_TEXT_CHARS = 200
 LINK_URL_CHARS = 500
 LINKS_CHARS = 4000
-# Rendered anchors only: an element that is not laid out (display: none) is left out of
-# `body.innerText` but its own `innerText` still returns the text.
-_RENDERED_LINKS = (
-    "els => els.filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)"
-    f".map(a => [a.innerText.trim().slice(0, {LINK_TEXT_CHARS}), a.href.slice(0, {LINK_URL_CHARS})])"
-)
-# The body text, cut inside the page so a huge body is never transferred whole.
-_BODY_TEXT = (
-    "cap => { const t = document.body ? document.body.innerText : '';"
-    " return [t.length, cap ? t.slice(0, cap) : t]; }"
-)
+# Everything a page hands back is read in one evaluation in an isolated world (the DevTools
+# protocol's `Page.createIsolatedWorld`): it shares the page's DOM but not its JavaScript, so a
+# page script that redefines `innerText`, `String.prototype.slice` or `checkVisibility` changes
+# nothing here. The cuts inside it only keep a huge page from being transferred whole; the caps
+# are enforced again in Python on whatever comes back. Anchors are the rendered ones only: an
+# element that is not laid out (display: none) is left out of `body.innerText` but its own
+# `innerText` still returns the text. Forms are read by attribute, not `f.action`, since a
+# child `<input name="action">` shadows the property.
+_READ_PAGE = """(() => {{
+  const cap = {cap};
+  const t = document.body ? document.body.innerText : '';
+  const links = [...document.querySelectorAll('a[href]')]
+    .filter(a => a.checkVisibility ? a.checkVisibility() : a.offsetParent !== null)
+    .slice(0, {max_anchors})
+    .map(a => [a.innerText.trim().slice(0, {link_text}), a.href.slice(0, {link_url})]);
+  const forms = [...document.querySelectorAll('form')].map(f => f.getAttribute('action') || '');
+  return {{title: document.title.slice(0, {title}), total: t.length,
+          text: cap ? t.slice(0, cap) : t, links, forms}};
+}})()"""
+# Anchors read per page, before duplicates and non-http(s) links are dropped, per allowed link.
+_ANCHORS_PER_LINK = 10
 
 PageStatus = Literal["ok", "truncated", "blocked", "error"]
 
@@ -401,28 +411,74 @@ class Browser:
             popup.close()
 
     def _read(self, tab: Any, page: Page) -> None:
-        page.title = " ".join(tab.title().split())[:TITLE_CHARS]
         cap = self.policy.max_chars
-        page.total_chars, text = tab.evaluate(_BODY_TEXT, cap)
-        if cap and page.total_chars > cap and page.status == "ok":
-            page.status = "truncated"
-            page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
-        page.text = text
-        raw = tab.eval_on_selector_all("a[href]", _RENDERED_LINKS)
-        seen: set[str] = set()
-        for text_, href in raw:
-            href = urldefrag(href)[0]
-            if href in seen or origin(href) is None:
-                continue
-            seen.add(href)
-            page.links.append(Link(" ".join(text_.split()), href, self.policy.allowed(href)))
-            if len(page.links) >= self.policy.max_links:
-                break
-        # the attribute, not `f.action`: a child `<input name="action">` shadows the property
-        for action in tab.eval_on_selector_all(
-            "form", "fs => fs.map(f => f.getAttribute('action') || '')"
-        ):
+        script = _READ_PAGE.format(
+            cap=int(cap), max_anchors=self.policy.max_links * _ANCHORS_PER_LINK,
+            link_text=LINK_TEXT_CHARS, link_url=LINK_URL_CHARS, title=TITLE_CHARS,
+        )  # fmt: skip
+        for action in fill_page(page, _evaluate_isolated(tab, script), self.policy):
             self.form_actions.add(form_key(action, tab.url))
+
+
+def _evaluate_isolated(tab: Any, script: str) -> Any:
+    """`script`'s value, evaluated in a fresh isolated world of the tab's main frame."""
+    cdp = tab.context.new_cdp_session(tab)
+    try:
+        frame = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        world = cdp.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": "browse"})
+        result = cdp.send(
+            "Runtime.evaluate",
+            {
+                "expression": script,
+                "contextId": world["executionContextId"],
+                "returnByValue": True,
+            },
+        )
+    finally:
+        with contextlib.suppress(Exception):
+            cdp.detach()
+    if "exceptionDetails" in result:
+        raise RuntimeError(f"reading the page failed: {result['exceptionDetails'].get('text')}")
+    return result.get("result", {}).get("value")
+
+
+def _text(value: Any, limit: int = 0) -> str:
+    text = "" if value is None else str(value)
+    return text[:limit] if limit else text
+
+
+def fill_page(page: Page, raw: Any, policy: Policy) -> list[str]:
+    """Set the page's title, text, size, status and links from what the in-page read returned,
+    and return the form actions it found. Every cap is applied here, whatever came back: the
+    sizes are not taken on trust from the page."""
+    raw = raw if isinstance(raw, dict) else {}
+    cap = policy.max_chars
+    page.title = " ".join(_text(raw.get("title")).split())[:TITLE_CHARS]
+    text = _text(raw.get("text"))
+    try:
+        reported = int(raw.get("total"))
+    except (TypeError, ValueError, OverflowError):
+        reported = 0
+    page.total_chars = max(len(text), reported)
+    page.text = text[:cap] if cap else text
+    if cap and page.total_chars > cap and page.status == "ok":
+        page.status = "truncated"
+        page.reason = f"truncated at {cap:,} of {page.total_chars:,} characters"
+    links = raw.get("links")
+    seen: set[str] = set()
+    for item in (links if isinstance(links, list) else [])[: policy.max_links * _ANCHORS_PER_LINK]:
+        if not isinstance(item, list | tuple) or len(item) != 2:
+            continue
+        href = urldefrag(_text(item[1], LINK_URL_CHARS))[0]
+        if href in seen or origin(href) is None:
+            continue
+        seen.add(href)
+        label = " ".join(_text(item[0]).split())[:LINK_TEXT_CHARS]
+        page.links.append(Link(label, href, policy.allowed(href)))
+        if len(page.links) >= policy.max_links:
+            break
+    forms = raw.get("forms")
+    return [_text(a) for a in forms] if isinstance(forms, list) else []
 
 
 def _with_csp(event: dict, csp: str) -> tuple[str, dict]:
