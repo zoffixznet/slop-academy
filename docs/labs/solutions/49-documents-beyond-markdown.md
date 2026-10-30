@@ -32,6 +32,10 @@ is installed, and carry the canonical link from the extractor's front matter ont
 
 ## The code
 
+The branch `solutions/lab-49` holds the full change: `src/slop_academy/corpus/extract.py`,
+`src/slop_academy/corpus/dedup.py`, `tests/test_documents_extract.py` and the loader, config
+and CLI edits; the snippets below are the parts that matter.
+
 Dependencies, as an optional extra so a base install is unchanged; Tesseract itself comes
 from the system packages (`tesseract-ocr` on Debian and Ubuntu):
 
@@ -62,7 +66,9 @@ def register_extractors(registry):
 
 
 def extract_pdf(path):
-    ocr = ocr_page if tesseract_available() else None
+    ocr = None
+    if tesseract_available():  # one OCR deadline for the whole document, not per page
+        ocr = partial(ocr_page, deadline=time.monotonic() + OCR_DOCUMENT_TIMEOUT)  # 300 s
     return pdf_markdown(pdf_pages(path, ocr))
 ```
 
@@ -71,7 +77,13 @@ branch of `_read_document()`, resolving the link against the document's own path
 (`mirror/release-notes.html` plus `../release-notes.html` is `release-notes.html`):
 
 ```python
-meta, body = normalise(extractor(path), "markdown")   # front matter is split off here
+try:
+    markdown = extractor(path)
+except Exception as exc:  # one bad file must not abort the ingest
+    log_event(log, "corpus.skip", source=source.name, path=rel,
+              reason=f"extractor failed: {type(exc).__name__}: {exc}"[:300])
+    return None
+meta, body = normalise(markdown, "markdown")   # front matter is split off here
 canonical = meta.get("canonical")
 return Document(..., extracted=True,
                 canonical=resolve_link(rel, canonical) if isinstance(canonical, str) else None)
@@ -296,13 +308,26 @@ font size, the line starts a list item, or the reading order jumped up to the ne
 ### OCR
 
 ```python
-def ocr_page(page):
+def ocr_page(page, deadline=None):
     import pytesseract
     from PIL import ImageFilter
 
-    image = page.to_image(resolution=300).original.convert("L")
+    scale = OCR_RESOLUTION / 72  # 300 DPI; PDF sizes are in points, 72 to the inch
+    pixels = float(page.width) * scale * float(page.height) * scale
+    if pixels > OCR_MAX_PIXELS:  # 50_000_000: about 25x25 inches
+        log_event(log, "corpus.skip", page=page.page_number,
+                  reason=f"page too large to OCR: {pixels:.0f} pixels at {OCR_RESOLUTION} DPI")
+        return ""
+    timeout = float(OCR_TIMEOUT)  # 60 seconds a page
+    if deadline is not None:  # and what is left of the document's 300
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise OcrTimeout(f"OCR used its {OCR_DOCUMENT_TIMEOUT} seconds for this document")
+        timeout = min(timeout, left)
+    image = page.to_image(resolution=OCR_RESOLUTION).original.convert("L")
     image = image.filter(ImageFilter.MedianFilter(3))
-    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT,
+                                     timeout=timeout)
     paragraphs, confidences = {}, []
     for i, word in enumerate(data["text"]):
         conf = float(data["conf"][i])
@@ -318,7 +343,10 @@ def ocr_page(page):
 
 `pdf_pages()` calls it only for `not words and page.images`; without Tesseract the page is
 logged as `corpus.skip` with `reason="no text layer and no OCR"` and the document, having no
-text, is left out as before.
+text, is left out as before. `pdf_pages()` reads at most `MAX_PDF_PAGES` (500) pages: it
+opens the file with `pdfplumber.open(path, pages=range(1, MAX_PDF_PAGES + 1))`, so no page
+object past the cap is built, and logs a `corpus.skip` record with the page count the file
+declares (`/Pages /Count`) when that is over the cap.
 
 ### Deduplication (`src/slop_academy/corpus/dedup.py`)
 
@@ -364,10 +392,14 @@ two columns); furniture and heading levels on synthetic lines; then, on the samp
 pdfplumber is installed, the fleet report's column order and intact sentences, both tables,
 the quantization headings down to the chunk headings, the memo being skipped without OCR and
 sent to a fake OCR function otherwise (and pages with text never sent), and a real Tesseract
-read when it is installed. Deduplication: canonical link, original over export and mirror,
+read when it is installed; the page cap (no page object past it), an oversized page skipped
+before it is rendered, the timeout Tesseract is given, and the per-document OCR deadline
+(spent, the next page is not rendered and the loader skips the file). Deduplication: canonical link, original over export and mirror,
 the threshold, the rank order, the sample set (mirror and export dropped) and `run_ingest`
 with the setting on and off. Two tests in `tests/test_lab_hooks_49_51.py` described the empty
 registry; one now empties it with `monkeypatch` first, the other checks what is registered.
+A third there registers an extractor that raises for two of the PDFs and checks that the rest
+of the source still loads, with a `corpus.skip` record for each.
 
 ## Measurement
 
@@ -510,7 +542,7 @@ intervals are so wide.
   stopped the whole ingest. The fix: spans clamped to HTML's limits (1000 and 65534), a
   100,000-cell cap per table that leaves the table out with a `corpus.table_skip` record,
   nesting past 200 levels skipped in the tree builder, and the XY-cut on an explicit stack.
-  The loader on master also catches an extractor's exception and skips that one file with a
+  The loader also catches an extractor's exception and skips that one file with a
   `corpus.skip` record, so a failure nobody anticipated costs a document, not the ingest.
   Tests in `tests/test_documents_extract.py` cover each case and fail on the first version.
 - **The cell cap first counted only the cells a row contains.** Copies made by `rowspan`
@@ -533,6 +565,28 @@ intervals are so wide.
   list makes an unmatched end tag a dictionary lookup, and a matching one walks only the
   elements it closes, each of which was pushed once: the same page parses in about 0.2
   seconds (`test_many_unclosed_skipped_tags_and_stray_end_tags_parse_in_linear_time`).
+- **One hostile PDF stopped the whole ingest.** The loader called the extractor with no
+  `try`, so anything it raised (pdfminer's `PDFSyntaxError` on a malformed file, a
+  `RecursionError`, Pillow's `DecompressionBombError`) ended `slop ingest` for every source.
+  The PDF path had no bounds either: every page was read, an image-only page was rendered at
+  300 DPI whatever its size (a 200-inch MediaBox is a 60000x60000 render), and Tesseract ran
+  with no time limit, so a noisy page could hang the ingest. The loader now catches the
+  exception and logs `corpus.skip` with `reason="extractor failed: ..."`; `pdf_pages()` stops
+  at 500 pages; `ocr_page()` skips a page whose render would pass 50 million pixels before
+  drawing it; and Tesseract gets 60 seconds, after which its `RuntimeError` skips the file
+  under the same `try`
+  (`test_an_extractor_that_raises_skips_that_file_and_the_ingest_goes_on`,
+  `test_a_page_too_large_to_render_is_skipped_before_it_is_drawn`).
+- **A timeout per page is not a bound per file.** With 60 seconds per page and 500 pages, one
+  PDF of noisy image pages could hold the ingest for over eight hours. Every page of a
+  document now shares one 300-second OCR deadline: each Tesseract call gets the smaller of
+  60 seconds and the time left, and once nothing is left `ocr_page()` raises `OcrTimeout`
+  before rendering the next page, so the loader skips the file
+  (`test_a_document_that_uses_up_its_ocr_time_is_skipped`).
+- **A page cap checked in the loop comes too late.** The first cap broke out of
+  `for page in pdf.pages` at page 501, but pdfplumber builds that list in full on first use,
+  one page object for every page of the file. Opening the file with `pages=range(1, 501)`
+  builds objects for the first 500 only (`test_pages_past_the_cap_are_not_read`).
 - **Review exercises apply diffs against `config.py` with context.** Adding settings in the
   middle of the file broke `git apply --check` for one of them; new settings went next to
   `chunk_size` instead, outside every exercise's hunk.
@@ -561,3 +615,7 @@ intervals are so wide.
   depth cap are dropped with their text instead of flattened into their ancestor, with end
   tags matched through per-name counts so the skip stays linear; all three are described
   under Gotchas.
+- 2026-10-29: an extractor that raises now skips its file instead of ending the ingest, and
+  the PDF extractor caps pages when it opens the file, OCR render size, and Tesseract time
+  per page and per document; the loader, registration and OCR snippets show the new code
+  and Gotchas describes each hazard.
