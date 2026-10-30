@@ -235,10 +235,45 @@ def read_ids(text: str) -> list[str]:
 # --- training rows -----------------------------------------------------------------------------
 
 
+def constrained_key_order(schema: Mapping[str, Any]) -> list[str]:
+    """The key order Ollama's schema-constrained decoding forces on an object: the required
+    properties in alphabetical order, then the optional ones, also alphabetical. Its grammar
+    converter holds the schema in a sorted map, so the order the schema lists them in is lost:
+    `Grade` is declared score first, but a constrained grade starts with `covered`."""
+    props = sorted(schema.get("properties", {}))
+    required = set(schema.get("required", ()))
+    return [p for p in props if p in required] + [p for p in props if p not in required]
+
+
+def _constrained(value: Any, schema: Mapping[str, Any], defs: Mapping[str, Any]) -> Any:
+    ref = schema.get("$ref")
+    if ref:
+        schema = defs[ref.rsplit("/", 1)[-1]]
+    if isinstance(value, dict) and "properties" in schema:
+        return {
+            k: _constrained(value[k], schema["properties"][k], defs)
+            for k in constrained_key_order(schema)
+            if k in value
+        }
+    if isinstance(value, list) and "items" in schema:
+        return [_constrained(v, schema["items"], defs) for v in value]
+    return value
+
+
 def grade_json(grade: Grade) -> str:
-    """The target text: the tidied grade as JSON, keys in schema order, which is also the
-    order a schema-constrained decoder emits them in."""
-    return json.dumps(grade.model_dump(), ensure_ascii=False)
+    """The target text: the tidied grade as JSON, keys in the order the served model is forced
+    to emit them (`constrained_key_order()`), nested citations included. Training on the
+    declared order teaches the model to write the score first, and the decoder then makes it
+    write the rubric points, the feedback and the model answer before the score instead."""
+    schema = Grade.model_json_schema()
+    return json.dumps(
+        _constrained(grade.model_dump(), schema, schema.get("$defs", {})), ensure_ascii=False
+    )
+
+
+def reorder_completion(content: str) -> str:
+    """A completion written in another key order, rewritten by `grade_json()`."""
+    return grade_json(Grade.model_validate_json(content))
 
 
 def training_row(

@@ -103,8 +103,17 @@ def test_a_training_row_is_the_grader_s_prompt_and_its_tidied_grade(runtime, tmp
         3,
         False,
     )
-    # Keys come out in schema order, the order a schema-constrained decoder emits them in.
-    assert list(json.loads(row["completion"][0]["content"])) == list(Grade.model_fields)
+    # Keys come out in the order Ollama's constrained decoding forces, not the declared one.
+    assert list(json.loads(row["completion"][0]["content"])) == [
+        "covered",
+        "feedback",
+        "missed",
+        "model_answer",
+        "score",
+        "summary",
+        "citations",
+        "follow_up",
+    ]
     assert d.score_counts([row, {"score": 3}, {"score": 0}]) == {0: 1, 1: 0, 2: 0, 3: 2, 4: 0, 5: 0}
 
 
@@ -274,3 +283,38 @@ def test_the_training_order_rotates_over_topics_and_finishes_started_questions()
         "adk-3",
         "adk-3",
     ]
+
+
+def test_constrained_key_order_is_required_then_optional_each_alphabetical():
+    schema = {
+        "properties": {"zeta": {}, "alpha": {}, "mid": {}, "beta": {}},
+        "required": ["zeta", "mid"],
+    }
+    assert d.constrained_key_order(schema) == ["mid", "zeta", "alpha", "beta"]
+    assert d.constrained_key_order({}) == []
+
+
+def test_reorder_completion_rewrites_nested_citations_and_keeps_the_grade():
+    grade = Grade(
+        score=4,
+        summary="Mostly there.",
+        covered=[1, 2],
+        missed=[3],
+        feedback="Names the cause, not the check.",
+        model_answer="An answer.",
+        citations=[{"quote": "a span", "chunk_id": "abc123"}],
+        follow_up=None,
+    )
+    declared = json.dumps(grade.model_dump())
+    assert next(iter(json.loads(declared))) == "score"
+    rewritten = d.reorder_completion(declared)
+    assert list(json.loads(rewritten))[:5] == [
+        "covered",
+        "feedback",
+        "missed",
+        "model_answer",
+        "score",
+    ]
+    assert list(json.loads(rewritten)["citations"][0]) == ["chunk_id", "quote"]
+    assert Grade.model_validate_json(rewritten) == grade
+    assert d.reorder_completion(rewritten) == rewritten

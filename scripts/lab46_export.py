@@ -54,6 +54,11 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--heldout-first", action="store_true", help="grade the held-out questions first"
     )
+    p.add_argument(
+        "--reorder",
+        action="store_true",
+        help="rewrite the completions on file in the decoder's key order, then stop",
+    )
     return p.parse_args(argv)
 
 
@@ -70,6 +75,15 @@ def main(argv: Sequence[str] | None = None, *, rt: Any = None, chat: Any = None)
     out = args.out or settings.data_path / "lab46" / "grades.jsonl"
     turns_path = args.turns or out.with_name("turns.jsonl")
     heldout_path = args.heldout or out.with_name("heldout.txt")
+    if args.reorder:
+        rows = _read_jsonl(out)
+        for r in rows:
+            r["completion"][0]["content"] = distill.reorder_completion(
+                r["completion"][0]["content"]
+            )
+        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+        print(f"{len(rows)} completions rewritten in the decoder's key order -> {out}")
+        return 0
     out.parent.mkdir(parents=True, exist_ok=True)
     bank = load_bank(settings.question_bank)
 

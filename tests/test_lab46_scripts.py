@@ -11,6 +11,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
+from slop_academy.schemas import Grade
 from slop_academy.screener import distill
 from slop_academy.screener.session import run_scripted, session_options
 from test_question_bank import _fixture_bank
@@ -228,3 +229,28 @@ def test_measure_records_a_grader_that_never_produces_a_valid_grade(runtime, tmp
     numbers = json.loads(report.read_text(encoding="utf-8"))["graders"]["ollama:broken"]
     assert numbers["failures"] == 10 and numbers["grades"] == 0 and numbers["exact"] is None
     assert numbers["llm_calls"] == retries + 1
+
+
+def test_export_reorder_rewrites_the_completions_on_file_and_grades_nothing(runtime, tmp_path):
+    runtime.settings.question_bank = _fixture_bank(tmp_path)
+    export = _script("lab46_export")
+    out = tmp_path / "lab46" / "grades.jsonl"
+    export.main(["--out", str(out), "--heldout-per-topic", "1"], rt=runtime, chat=DocGroundedChat())
+    rows = _jsonl(out)
+    # An export written before the key-order fix: the declared order, score first.
+    for r in rows:
+        grade = json.loads(r["completion"][0]["content"])
+        r["completion"][0]["content"] = json.dumps({k: grade[k] for k in Grade.model_fields})
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    chat = DocGroundedChat()
+    assert export.main(["--out", str(out), "--reorder"], rt=runtime, chat=chat) == 0
+    assert chat.calls == 0
+    again = _jsonl(out)
+    assert len(again) == len(rows)
+    for before, after in zip(rows, again, strict=True):
+        content = after["completion"][0]["content"]
+        assert next(iter(json.loads(content))) == "covered"
+        assert json.loads(content) == json.loads(before["completion"][0]["content"])
+        assert {k: v for k, v in after.items() if k != "completion"} == {
+            k: v for k, v in before.items() if k != "completion"
+        }
