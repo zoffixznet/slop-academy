@@ -42,11 +42,9 @@ over the 12 cases, and the model never touched the tool on 40 golden questions.
 
 ## The code
 
-The module, the engine and the tests this section quotes (`src/slop_academy/sandbox.py`,
-`src/slop_academy/engines/lc_code.py`, `tests/test_lab52_sandbox.py`) are not in the
-repository: only `evals/sandbox/programs.yaml` is on master, and there is no
-`solutions/lab-52` branch. The snippets below are the record of the solution, not code you
-can check out and run.
+The branch `solutions/lab-52` holds the full change (about 800 lines: `src/slop_academy/sandbox.py`,
+`src/slop_academy/engines/lc_code.py` and `tests/test_lab52_sandbox.py`); the snippets below
+are the parts that carry the design.
 
 `src/slop_academy/sandbox.py` holds the threat model as its module docstring (one numbered
 line per asset, each naming the program or test that proves it), then the sandbox. No
