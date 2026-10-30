@@ -21,7 +21,7 @@ from slop_academy.corpus.chunk import chunk_document
 from slop_academy.corpus.load import EXTRACTORS, load_source
 from slop_academy.corpus.manifest import load_manifest
 from slop_academy.engines.base import build_engine
-from slop_academy.errors import ProviderUnavailable
+from slop_academy.errors import OllamaUnavailable, ProviderUnavailable
 from slop_academy.evals.datasets import load_dataset
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -227,6 +227,51 @@ def test_an_unreachable_local_server_is_named():
     err = llm.classify_error(httpx.ConnectError("All connection attempts failed"), _local())
     assert isinstance(err, ProviderUnavailable)
     assert LOCAL in str(err) and "SLOP_OPENAI_BASE_URL" in err.hint
+
+
+def test_the_failing_model_decides_which_server_is_blamed():
+    refused = httpx.ConnectError("All connection attempts failed")
+    # Chat on Ollama, grader on the local server: the grader's refused call names the server.
+    mixed = Settings(grader_model="openai:qwen3-4b-instruct", openai_base_url=LOCAL)
+    err = llm.classify_error(refused, mixed, mixed.grader)
+    assert isinstance(err, ProviderUnavailable) and LOCAL in str(err)
+    assert isinstance(llm.classify_error(refused, mixed), OllamaUnavailable)
+    with (
+        pytest.raises(ProviderUnavailable, match="OpenAI-compatible"),
+        llm.translate_errors(mixed, mixed.grader),
+    ):
+        raise refused
+
+
+def test_an_ollama_outage_under_a_local_chat_model_still_names_ollama():
+    # The embedder's own error already says what failed; it must not be re-blamed on the
+    # OpenAI-compatible server the chat model uses.
+    s = _local()
+    with pytest.raises(OllamaUnavailable, match="cannot reach Ollama"), llm.translate_errors(s):
+        try:
+            raise httpx.ConnectError("All connection attempts failed")
+        except httpx.ConnectError as exc:
+            raise OllamaUnavailable("cannot reach Ollama at http://localhost:11434") from exc
+
+
+def test_the_screener_blames_the_grader_server_when_grading_fails(runtime, monkeypatch):
+    from slop_academy.screener import graph as g
+    from slop_academy.screener.session import run_scripted
+    from test_screener import DocGroundedChat
+
+    class Refused:
+        def with_structured_output(self, *a, **k):
+            return self
+
+        def invoke(self, *a, **k):
+            raise httpx.ConnectError("All connection attempts failed")
+
+    monkeypatch.setattr(g, "langchain_chat_model", lambda spec, s: Refused())
+    runtime.settings = runtime.settings.model_copy(
+        update={"grader_model": "openai:qwen3-4b-instruct", "openai_base_url": LOCAL}
+    )
+    with pytest.raises(ProviderUnavailable, match="OpenAI-compatible"):
+        run_scripted(runtime, answers=["an answer"], questions=1, model=DocGroundedChat())
     ollama = llm.classify_error(httpx.ConnectError("connection refused"), Settings())
     assert "Ollama" in str(ollama)
 

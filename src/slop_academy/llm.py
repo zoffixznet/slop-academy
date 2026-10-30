@@ -22,6 +22,7 @@ from .errors import (
     ModelNotPulled,
     OllamaUnavailable,
     ProviderUnavailable,
+    SlopError,
 )
 from .logs import get_logger, log_event
 
@@ -319,8 +320,13 @@ def _chain(exc: BaseException) -> Iterator[BaseException]:
         cur = cur.__cause__ or cur.__context__
 
 
-def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
-    """Map framework/HTTP exceptions to user-facing SlopErrors, or None if unrecognised."""
+def classify_error(
+    exc: BaseException, settings: Settings, spec: ModelSpec | None = None
+) -> Exception | None:
+    """Map framework/HTTP exceptions to user-facing SlopErrors, or None if unrecognised.
+    `spec` is the model whose call failed (the chat model unless the caller says otherwise),
+    which decides the server an unreachable connection is blamed on."""
+    spec = spec or settings.chat
     for e in _chain(exc):
         name = type(e).__name__
         msg = str(e).lower()
@@ -328,7 +334,7 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
             return LLMTimeout(f"the model did not answer within {settings.llm_timeout_s:.0f}s")
         if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
             return ModelNotPulled(
-                f"model {settings.ollama_tag(settings.chat.name)!r} is not available in Ollama",
+                f"model {settings.ollama_tag(spec.name)!r} is not available in Ollama",
                 hint="run `make models`"
                 + (" and `make models-cpu`" if settings.ollama_device == "cpu" else ""),
             )
@@ -338,7 +344,7 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
             "APIConnectionError",
             "ConnectionRefusedError",
         ) or ("connection refused" in msg or "all connection attempts failed" in msg):
-            if settings.chat.provider == "openai" and settings.openai_base_url:
+            if spec.provider == "openai" and settings.openai_base_url:
                 return ProviderUnavailable(
                     f"cannot reach the OpenAI-compatible server at {settings.openai_base_url}",
                     hint="start the server, or unset SLOP_OPENAI_BASE_URL",
@@ -351,11 +357,16 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
 
 
 @contextlib.contextmanager
-def translate_errors(settings: Settings) -> Iterator[None]:
+def translate_errors(settings: Settings, spec: ModelSpec | None = None) -> Iterator[None]:
+    """Re-raise framework/HTTP exceptions from a call to `spec` (default: the chat model) as
+    SlopErrors. One that already is a SlopError (the embedder's own OllamaUnavailable, say)
+    passes through as it is, since it already names what failed."""
     try:
         yield
+    except SlopError:
+        raise
     except Exception as exc:
-        mapped = classify_error(exc, settings)
+        mapped = classify_error(exc, settings, spec)
         if mapped is not None:
             raise mapped from exc
         raise

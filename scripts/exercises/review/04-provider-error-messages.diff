@@ -1,8 +1,8 @@
 diff --git a/src/slop_academy/llm.py b/src/slop_academy/llm.py
-index 6faf202..e665f86 100644
+index 3519fad..70cf10a 100644
 --- a/src/slop_academy/llm.py
 +++ b/src/slop_academy/llm.py
-@@ -239,9 +239,24 @@ def classify_error(exc: BaseException, settings: Settings) -> Exception | None:
+@@ -342,9 +342,24 @@ def classify_error(
      for e in _chain(exc):
          name = type(e).__name__
          msg = str(e).lower()
@@ -27,7 +27,7 @@ index 6faf202..e665f86 100644
 -        if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
 +        if status == 404 or "not found" in msg or "try pulling it first" in msg:
              return ModelNotPulled(
-                 f"model {settings.ollama_tag(settings.chat.name)!r} is not available in Ollama",
+                 f"model {settings.ollama_tag(spec.name)!r} is not available in Ollama",
                  hint="run `make models`"
 diff --git a/tests/test_resilience.py b/tests/test_resilience.py
 index aa980e5..b26cc9b 100644

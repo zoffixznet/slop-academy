@@ -693,7 +693,7 @@ def _build_graph_def() -> StateGraph:
     def grade(state: ScreenerState, runtime: GraphRuntime[ScreenerContext]) -> dict:
         settings, chat = runtime.context.rt.settings, runtime.context.grading
         retrieved = [RetrievedChunk.model_validate(r) for r in state["retrieved"]]
-        with translate_errors(settings):
+        with translate_errors(settings, settings.grader):
             graded = grade_answer(
                 chat,
                 Question.model_validate(state["question"]),

@@ -105,7 +105,8 @@ def judge_error(exc: BaseException, model: Any) -> JudgeError:
     ):
         return JudgeError(
             f"judge {name}: cannot reach the provider ({text[:120]})",
-            hint="check the network, or the Ollama server for a local judge",
+            hint="check the network, or for a local judge the Ollama server or the one at "
+            "SLOP_OPENAI_BASE_URL",
         )
     if isinstance(exc, UnexpectedModelBehavior):
         return JudgeError(f"judge {name}: no valid verdict after retries ({text[:120]})")
