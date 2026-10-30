@@ -318,3 +318,27 @@ def test_compare_pairs_requests_by_prompt_and_level(tmp_path):
 def test_main_requires_a_server_or_compare():
     with pytest.raises(SystemExit):
         loadtest.main(["--model", "m"])
+
+
+def test_the_cloud_key_is_never_sent_to_the_server_under_test(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-cloud-key")
+    prompts = tmp_path / "prompts.jsonl"
+    prompts.write_text(json.dumps(PROMPTS[0]) + "\n", encoding="utf-8")
+    sent: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.headers.get("authorization"))
+        return httpx.Response(200, content=_sse(_delta("hi"), USAGE))
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        loadtest.httpx,
+        "AsyncClient",
+        lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+    )
+    args = ["--base-url", "http://test/v1", "--model", "m", "--prompts", str(prompts)]
+    assert loadtest.main([*args, "--concurrency", "1"]) == 0
+    assert sent and set(sent) == {"Bearer unused"}
+    sent.clear()
+    assert loadtest.main([*args, "--concurrency", "1", "--api-key", "local-key"]) == 0
+    assert sent and set(sent) == {"Bearer local-key"}

@@ -36,7 +36,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -382,7 +381,8 @@ async def main_async(args: argparse.Namespace) -> int:
     levels = [int(x) for x in args.concurrency.split(",")]
     requests = args.requests or len(prompts)
     extra = json.loads(args.extra_body) if args.extra_body else {}
-    key = args.api_key or os.environ.get("OPENAI_API_KEY") or "unused"
+    # The server under test gets its own key or none; the cloud key is never sent to it.
+    key = args.api_key or "unused"
     headers = {"Authorization": f"Bearer {key}"}
     kw = dict(
         model=args.model,
@@ -473,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="append one JSON line per request here")
     parser.add_argument("--summary", type=Path, help="write the per-level summary JSON here")
     parser.add_argument("--extra-body", help="JSON merged into every request body")
-    parser.add_argument("--api-key", help="bearer token (default: OPENAI_API_KEY, or 'unused')")
+    parser.add_argument("--api-key", help="bearer token for the server (default: 'unused')")
     parser.add_argument(
         "--compare",
         nargs=2,
