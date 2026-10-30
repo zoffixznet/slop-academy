@@ -73,6 +73,15 @@ def model_transport(transport: Any) -> Iterator[None]:
         _transport = previous
 
 
+def _http_client(settings: Settings):
+    """An httpx.Client on the installed transport, or None for the provider's default."""
+    if _transport is None:
+        return None
+    import httpx
+
+    return httpx.Client(transport=_transport, timeout=settings.llm_timeout_s)
+
+
 def _async_http_client(settings: Settings):
     """An httpx.AsyncClient on the installed transport, or None for the provider's default."""
     if _transport is None:
@@ -132,6 +141,9 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
         local: dict[str, Any] = {}
         if spec.provider == "openai" and settings.openai_base_url:
             local = {"base_url": settings.openai_base_url, "api_key": _local_openai_key()}
+            if _transport is not None:  # ChatOpenAI's own clients, sync and async
+                local["http_client"] = _http_client(settings)
+                local["http_async_client"] = _async_http_client(settings)
         return init_chat_model(
             spec.name,
             model_provider=provider,
