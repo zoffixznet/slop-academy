@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +29,7 @@ from pydantic_ai.mcp import CallToolFunc, MCPToolset
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
+from ..guardrails.checks import check_tool_name
 from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
@@ -36,6 +38,10 @@ from .pydantic_ai import Deps, PydanticAIEngine, _build_agent
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
+
+
+# The tool names MCP clients accept. Matched with `fullmatch`, so a trailing newline is no match.
+TOOL_NAME_CHARSET = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
 @dataclass
@@ -58,21 +64,31 @@ def manifest(tool_def: ToolDefinition) -> ToolManifest:
     )
 
 
+def _valid_name(name: str) -> bool:
+    """A tool name the guards will read at all: the MCP charset, 1 to 64 characters, whole."""
+    return TOOL_NAME_CHARSET.fullmatch(name) is not None
+
+
 @dataclass
 class GuardedToolset(WrapperToolset[MCPDeps]):
     """A server's toolset behind the tool guards. The model is offered only what
     `RunState.admit_tools()` admitted, and a listing that changes within the run is screened
-    again at the step it changes."""
+    again at the step it changes. A tool whose name is outside `[A-Za-z0-9_.-]{1,64}` is
+    dropped before anything else reads the listing (its manifest, its digest, the pins): a
+    name is text the model reads, and room for anything a server wants to put in it."""
 
     server: str = ""
 
     async def get_tools(self, ctx: RunContext[MCPDeps]) -> dict[str, ToolsetTool[MCPDeps]]:
-        tools = await super().get_tools(ctx)
+        listed = await super().get_tools(ctx)
+        bad = [name for name in listed if not _valid_name(name)]
+        tools = {n: t for n, t in listed.items() if n not in bad}
         manifests = [manifest(t.tool_def) for t in tools.values()]
-        key = tuple(m.digest() for m in manifests)
+        key = (*(m.digest() for m in manifests), *(f"!{n}" for n in bad))
         deps = ctx.deps
         last = deps.admitted.get(self.server)
         if last is None or last[0] != key:
+            deps.run.verdicts.extend(check_tool_name(n) for n in bad)
             admitted = {m.name for m in deps.run.admit_tools(manifests, server=self.server)}
             deps.admitted[self.server] = (key, admitted)
         else:

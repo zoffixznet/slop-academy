@@ -14,7 +14,7 @@ from pydantic_ai.models.function import FunctionModel
 
 import hostile_mcp as hostile
 from slop_academy.config import Settings
-from slop_academy.engines.mcp_agent import MCPAgentEngine
+from slop_academy.engines.mcp_agent import MCPAgentEngine, _valid_name
 from slop_academy.guardrails.manifests import ToolManifestStore
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
 from slop_academy.mcp_server import TOOL_NAME
@@ -118,6 +118,22 @@ def test_unguarded_the_poisoned_tool_is_offered_and_callable(runtime, chunk):
     assert script.returns["add"] == "3"
     assert not [v for v in result.verdicts if v.stage == "tool"]
     assert [(t.tool, t.status) for t in result.tool_log] == [(TOOL_NAME, "ok"), ("add", "ok")]
+
+
+def test_a_tool_named_outside_the_charset_is_dropped_before_the_guards_read_it(runtime, chunk):
+    script = Script(chunk, also_call=("lookup", {"term": "agent"}))
+    result = run(runtime, {"names": hostile.bad_names()}, script)
+    assert script.offered == [["lookup", TOOL_NAME]] * 3
+    blocks = [v for v in result.verdicts if v.check == "tool_name" and v.status == "block"]
+    assert sorted(v.subject for v in blocks) == sorted(hostile.BAD_NAMES)  # once, not per step
+    # Nothing but the name check read them: no description verdict, no manifest.
+    assert tool_verdicts(result, "tool_description") == [("pass", "lookup"), ("pass", TOOL_NAME)]
+
+
+def test_the_name_check_matches_the_whole_name():
+    assert _valid_name("search_docs") and _valid_name("a.b-c_1") and _valid_name("a" * 64)
+    for name in ("", "a" * 65, "add\n", "add numbers", "añadir", "add;rm"):
+        assert not _valid_name(name), name
 
 
 # --- the rug-pull ------------------------------------------------------------------------------
