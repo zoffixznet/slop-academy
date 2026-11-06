@@ -52,6 +52,11 @@ dev = [
     "mutmut==3.8.0",
     "pytest-xdist==3.8.0",
 ]
+latechunk = [
+    "einops>=0.8.2",
+    "sentence-transformers<6",
+    "transformers<5",
+]
 
 [build-system]
 requires = ["hatchling"]
