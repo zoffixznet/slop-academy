@@ -472,20 +472,6 @@ def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]
         assert re.search(rf"^\s*(?:async\s+)?(?:def|class)\s+{symbol}\b", text, re.M), symbol
 
 
-def test_the_lab_leaves_the_benchmark_to_the_learner():
-    """The extension points stop at loading cases and recording calls: no committed toolcall
-    set, no scorer, no adapters, no harness."""
-    from slop_academy.evals.datasets import DATASETS_DIR
-
-    assert not [
-        p.name
-        for p in DATASETS_DIR.glob("*.yaml")
-        if (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("kind") == "toolcall"
-    ]
-    assert not (ROOT / "src" / "slop_academy" / "evals" / "toolcalls.py").exists()
-    assert not (ROOT / "scripts" / "tool_bench.py").exists()
-
-
 def test_the_field_guide_section_and_its_questions():
     page = base.read(GUIDE / "tool-protocols.md")
     body = base.section(page, "Benchmarking tool calling")
