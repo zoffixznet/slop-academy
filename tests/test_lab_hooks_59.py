@@ -1,4 +1,4 @@
-"""The vector config lab 59 builds on.
+"""The vector config lab 59 builds on, and the lab page itself.
 
 A `VectorConfig` (`store/vectors.py`) adds named vectors beside the dense and sparse pair:
 each `VectorLeg` says how Qdrant stores its vector and encodes documents and queries, the
@@ -20,6 +20,7 @@ import pytest
 from qdrant_client import QdrantClient, models
 from typer.testing import CliRunner
 
+import test_lab_pages_27_38 as base
 from slop_academy import doctor
 from slop_academy.cli import app
 from slop_academy.config import Settings
@@ -33,6 +34,7 @@ from slop_academy.store.retriever import RRF_K, Retriever
 from slop_academy.store.vectors import HYBRID, VECTOR_CONFIGS, VectorConfig, vector_config
 
 ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "docs" / "labs" / "59-multi-vector-and-learned-sparse-retrieval.md"
 Q = "How does interrupt and Command resume work in LangGraph?"
 
 
@@ -298,3 +300,60 @@ def test_the_doctor_reports_the_index_vector_config(registered, fixture_docs, mo
     check = doctor._index_embedder_check(Settings(embed_provider="hash", embed_model="256"))
     assert not check.ok and "built with the test vector config" in check.detail
     assert "SLOP_VECTOR_CONFIG is hybrid" in check.detail
+
+
+# --- the lab page ---------------------------------------------------------------------------
+
+
+def test_the_lab_exists_with_the_usual_layout():
+    assert LAB.is_file()
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_the_lab_states_time_gpu_and_dependencies():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+    assert "fastembed==0.8.0" in part, "the lab pins the library it names"
+
+
+def test_the_lab_names_the_models_and_the_placement_rule():
+    text = base.read(LAB)
+    for name in ("answerdotai/answerai-colbert-small-v1", "prithivida/Splade_PP_en_v1"):
+        assert name in text
+    assert "CPU" in text and "VRAM" in text
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = set(re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M))
+    names = {a or b for a, b in defined}
+    # Calls into fastembed and the Qdrant client, checked against those packages by hand.
+    library = {"embed", "query_embed", "list_supported_models", "get_collection", "count"}
+    missing = []
+    for a, b in base.CALL_RE.findall(base.read(LAB)):
+        name = a or b
+        if name not in names and name not in library:
+            missing.append(f"{name}()")
+    assert not missing, "\n".join(missing)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/slop_academy/store/vectors.py",
+        "src/slop_academy/store/qdrant.py",
+        "src/slop_academy/store/retriever.py",
+        "src/slop_academy/store/ingest.py",
+        "src/slop_academy/config.py",
+    ],
+)
+def test_files_the_lab_points_at_exist(path: str):
+    assert f"`{path}`" in base.flat(base.read(LAB)) or path in base.read(LAB)
+    assert (ROOT / path).is_file()
