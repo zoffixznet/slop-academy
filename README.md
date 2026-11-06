@@ -277,6 +277,7 @@ to the home.
 | `SLOP_CHUNK_TRANSFORM` | `none` | An ingest stage between chunking and embedding, by name from `CHUNK_TRANSFORMS` in `store/transform.py` (lab 60); part of the index's build settings |
 | `SLOP_VECTOR_CONFIG` | `hybrid` | Extra vectors per chunk beside the dense and BM25 pair, by name from `VECTOR_CONFIGS` in `store/vectors.py` (lab 59); part of the index's build settings |
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
+| `SLOP_REASONING` | `off` | Thinking mode for the engines' chat model: `off`, `on`, `low`, `medium`, `high`, or `unset` (no flag sent). The judge, the screener and the other helpers always run with thinking off (lab 61) |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
 | `SLOP_ANSWER_PROMPT` | unset | A text file that replaces the answer instructions every engine shares; it must keep the `{canary}` placeholder, and every other brace in it is literal. Experiment records name the file with a hash of its text, so `slop eval diff` shows when two runs used different prompts (lab 58) |
@@ -342,6 +343,9 @@ compares Ollama with llama.cpp's server and vLLM (continuous batching, prefix ca
 quantization formats, KV-cache options, throughput against latency) and says when Ollama is
 enough; `docs/field-guide/fine-tuning.md` covers LoRA and DPO on small models inside the same
 budget, from this repository's own grades and runs to a GGUF served under a derived tag.
+`docs/field-guide/reasoning-models.md` covers a thinking model's modes (on, off, a level or a
+token budget), how each framework path sends them, and what the thinking costs in output tokens
+and latency (`SLOP_REASONING`, lab 61).
 
 ## Evals
 
@@ -853,6 +857,7 @@ named after it (`slop eval run -x lab07-first-try`).
 58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](docs/labs/58-prompt-optimization-dspy.md)
 59. [Multi-vector and learned sparse retrieval](docs/labs/59-multi-vector-and-learned-sparse-retrieval.md)
 60. [Chunk context: contextual retrieval, late chunking and RAPTOR](docs/labs/60-chunk-context.md)
+61. [Reasoning mode control, and where thinking pays on a small model](docs/labs/61-reasoning-mode-control.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

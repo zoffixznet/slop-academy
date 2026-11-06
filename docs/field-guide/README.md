@@ -67,6 +67,11 @@ at work.
   it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
   settings reach which API path, the estimator mistakes made here and how to spot them, and
   what replaces the budget with a cloud provider.
+- [Reasoning models](reasoning-models.md): hybrid, thinking-only and non-thinking models, the
+  four thinking controls (flag, soft switch, level, token budget) and how each framework path
+  sends them, where the thinking and its cost show up in results, eval rows and spans, the
+  traps measured on a small Qwen3 (output caps, temperature, the soft switch, token counts
+  that hide thinking), and when thinking pays.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
   the job queue that keeps model work inside the VRAM budget, why Compare runs
   sequentially, how the app keeps other web pages out (Origin and Host checks), the two

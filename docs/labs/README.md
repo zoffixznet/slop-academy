@@ -130,3 +130,4 @@ lab works on each failure.
 58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](58-prompt-optimization-dspy.md)
 59. [Multi-vector and learned sparse retrieval](59-multi-vector-and-learned-sparse-retrieval.md)
 60. [Chunk context: contextual retrieval, late chunking and RAPTOR](60-chunk-context.md)
+61. [Reasoning mode control, and where thinking pays on a small model](61-reasoning-mode-control.md)

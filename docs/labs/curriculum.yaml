@@ -60,7 +60,8 @@ tracks:
     title: Serving
     why: >-
       Streaming, endpoints, production concerns, the VRAM budget and model routing, then cloud
-      providers, dependency upgrades and inference servers under concurrent load.
+      providers, dependency upgrades, inference servers under concurrent load, and a thinking
+      model's reasoning mode.
 
 levels:
   - level: 0
@@ -490,3 +491,10 @@ levels:
         guide: [inference-serving.md, vram-budget.md, streaming.md, serving-layer.md, cost-and-routing.md]
         reading: [ollama.md, pydantic-ai.md]
         note: Needs vLLM or llama.cpp's llama-server; one server on the GPU at a time.
+      - lab: 61
+        track: serving
+        hours: {hands_on: 6, gpu: 3}
+        after: [12, 34]
+        guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
+        reading: [ollama.md]
+        note: Needs a hybrid thinking model (qwen3:4b) in Ollama, loaded in place of the default chat model.
