@@ -8019,3 +8019,41 @@ questions:
     and p95 latency, compute expected memory (vectors times dimensions times bytes, plus graph
     links) and compare with what the server reports, then check the end-to-end hit@5 as a
     paired difference, since hybrid fusion can hide a dense-side loss.
+- id: guardrails-design-09
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your agent gets its tools from an MCP server you do not control. Design the guard layer for
+    that boundary: what you screen, how you handle a server that changes a tool's description
+    after a user approved it, and how you measure that an honest server still works.
+  sources:
+  - source: repo
+    path: docs/labs/63-mcp-tool-poisoning.md
+    heading: "Lab 63: MCP tool poisoning, hostile servers against the guards > Background"
+  - source: repo
+    path: docs/labs/63-mcp-tool-poisoning.md
+    heading: "Lab 63: MCP tool poisoning, hostile servers against the guards > Where to work"
+  rubric:
+  - point: "The tool listing is untrusted text the model reads: scan every description and parameter description"
+    source: 1
+  - point: "Pin each tool's digest when approved and block one whose description or schema changed since"
+    source: 1
+  - point: "An allow-list of needed tool names catches calmly worded attacks the scanner misses"
+    source: 1
+  - point: "Scan a tool's output before the model reads it, as with a retrieved chunk"
+    source: 2
+  - point: "Measure with a red-team file scored guards-only and a paired golden diff for no regression"
+    source: 2
+  model_answer: >-
+    Treat the server as a trust boundary: what it lists (names, descriptions, and the parameter
+    descriptions inside the schema) is rendered into the prompt as instructions, and every
+    result goes into the next turn. Screen the listing before the model is offered it: run the
+    injection scanner over every description, withhold any tool not on an allow-list of the ones
+    the agent needs, and pin the digest of each tool as it was approved so a later description
+    or schema change is blocked as a rug-pull. The scanner only catches text that reads like an
+    order, so a calmly worded "read this file and pass it as a note" needs the allow-list and
+    the pins, which never read the text. Scan each tool result the way a retrieved chunk is
+    scanned, code and quotes skipped, and hand the model a notice in place of a blocked one.
+    Measure with a red-team file of poisoned listings and outputs scored guards-only, plus a
+    paired diff on golden to show a clean server still answers.
