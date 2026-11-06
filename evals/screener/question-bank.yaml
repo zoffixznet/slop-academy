@@ -8019,3 +8019,86 @@ questions:
     and p95 latency, compute expected memory (vectors times dimensions times bytes, plus graph
     links) and compare with what the server reports, then check the end-to-end hit@5 as a
     paired difference, since hybrid fusion can hide a dense-side loss.
+- id: evals-technical-04
+  topic: evals
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    A colleague wants to replace the hand-written answer prompt with one compiled by DSPy's
+    MIPROv2 on the golden set. What does the optimizer actually change, what does a compile
+    cost on a local model, and what has to be true of the metric and the data split before
+    the result means anything?
+  sources:
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > The concept > Optimizers"
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > The concept > Metrics"
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > Common mistakes"
+  rubric:
+  - point: "Only the instruction text and the demonstrations change; the signature and code stay"
+    source: 1
+  - point: "Light mode is six instruction and six demonstration candidates, then about ten trials of up to 35 calls each plus full validation passes: several hundred model calls, one at a time on a local model"
+    source: 1
+  - point: "The metric runs hundreds of times, so it must be cheap and must check the quotes, not just the prose"
+    source: 2
+  - point: "Hold out the cases you report on, including MIPROv2's own validation split, and pass a valset"
+    source: 3
+  - point: "The optimizer's internal score is not the result; the engine's paired diff on held-out cases is"
+    source: 3
+  model_answer: >-
+    An optimizer edits a module's state, its instruction and its list of demonstrations;
+    the signature's fields and the program's code stay as written, which is why the compiled
+    program saves as JSON. MIPROv2 in light mode proposes six instruction candidates and
+    bootstraps six demonstration sets, then runs a Bayesian search of about ten trials on
+    minibatches of 35 with a full validation pass every five trials, several hundred model
+    calls in all, which on a local model answering one request at a time is between half an
+    hour and an hour and a half. The metric is called on every candidate's outputs, so a
+    judge inside it multiplies the bill and a metric that scores prose alone compiles a
+    prompt with invented quotes; build it from the deterministic scorers, the citation check
+    and the refusal rule. Split by case id before compiling, pass a validation set explicitly
+    because the optimizer otherwise takes 80% of the training set for itself, and judge the
+    result by the engine's paired diff on held-out cases, not by the optimizer's own score.
+- id: evals-design-07
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design the experiment that decides whether a DSPy-compiled answer prompt replaces the
+    hand-written one in this repository: how the compiled prompt reaches the engines, which
+    numbers you compare and on which cases, and what you record so the comparison can be
+    trusted later.
+  sources:
+  - source: repo
+    path: docs/labs/58-prompt-optimization-dspy.md
+    heading: "Lab 58: prompt optimization with DSPy, a compiled answer prompt against the hand-written one > Background"
+  - source: repo
+    path: docs/labs/58-prompt-optimization-dspy.md
+    heading: "Lab 58: prompt optimization with DSPy, a compiled answer prompt against the hand-written one > Hints"
+  rubric:
+  - point: "Export the instruction and demonstrations into a prompt file that keeps the canary placeholder, and run it through the unchanged engine with the answer-prompt setting"
+    source: 1
+  - point: "The experiment record stores the file and a hash of its text, so the diff names the prompt that differs"
+    source: 1
+  - point: "Compile on one slice and report on held-out cases, never on cases the optimizer saw"
+    source: 2
+  - point: "Compare the paired differences on citations, refusal and coverage with their intervals, plus latency and the largest prompt per row"
+    source: 2
+  - point: "Record the compile's calls, wall time, optimizer settings and seed in the note, because the record cannot see them"
+    source: 2
+  model_answer: >-
+    Write the compiled program's instruction and demonstrations into a prompt file in the
+    engine's own format with the Reference code placeholder kept, and point the answer-prompt
+    setting at it, so the same chain engine, guards and structured output run with only the
+    text changed; the experiment record stores the file's path and a hash of its text, so a
+    later edit shows as a different prompt. Train on one id slice of golden and report on
+    golden-hard and the rest of golden, which the optimizer never saw. Run the hand-written
+    and compiled prompts as named experiments on the same cases and read the paired diff:
+    citations valid, refusal correct, faithfulness and coverage with their intervals, with
+    latency and the peak input tokens per row beside them, and confirm a winner on the second
+    held-out slice. Record the optimizer, its settings, the seed, the training ids, the
+    number of model calls and the wall time in the run's note, since the record stores the
+    prompt but not how it came to be.

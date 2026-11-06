@@ -220,7 +220,8 @@ Every run writes an `experiment.json` next to its `report.json` (`write_run`,
 (`-x`/`--experiment`, empty for an unnamed run), the note (`--note`), the creation time, the
 git state (`commit` from `git rev-parse HEAD` and a `dirty` flag from `git status
 --porcelain --untracked-files=no`), the effective settings that change what a run measures
-(`SETTING_KEYS`: the models, temperature, `num_ctx`, retries, timeout, `top_k`, `fetch_k`,
+(`SETTING_KEYS`: the models, temperature, `num_ctx`, retries, the answer prompt file with a
+hash of its text when `SLOP_ANSWER_PROMPT` swaps one in, timeout, `top_k`, `fetch_k`,
 `min_dense_score`, chunk size and overlap, question length, the bootstrap settings) and a
 version of each dataset used (name, the first 12 hex digits of the YAML's sha256, case count).
 `render_run` prints the experiment line and the short commit, marking a dirty tree.
@@ -427,6 +428,14 @@ code being tested. **ADK's own eval system** (`.evalset.json`/`.test.json`,
 trajectories (tool calls in order, not just the final answer) against ADK's own session and
 event model, which none of the frameworks above do out of the box. Lab 11 asks for a
 side-by-side run with RAGAS or DeepEval against this harness's numbers on the same cases.
+
+**Prompt optimization** sits on top of a harness like this one rather than beside it. A
+DSPy optimizer needs exactly what the evals already have: cases with something to check
+against, a metric built from the deterministic scorers (`citation_problems`, the refusal
+rule), and a paired diff to say whether the compiled prompt beat the hand-written one on
+cases the optimizer never saw. [Prompt optimization](prompt-optimization.md) covers
+signatures, optimizers, what a small local model can absorb and what a compile costs;
+`SLOP_ANSWER_PROMPT` runs the result through every engine, and lab 58 does the comparison.
 
 ## Gotchas actually hit in this codebase
 

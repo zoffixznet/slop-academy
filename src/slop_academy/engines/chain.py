@@ -95,7 +95,7 @@ class ChainEngine(Engine):
                 {"question": run.clean_question}, config={"configurable": {"run": run}}
             )
             inputs = {
-                "system": system_prompt(self.rt.guardrails),
+                "system": system_prompt(self.rt.guardrails, self.settings),
                 "context": prepared["context"],
                 "question": run.clean_question,
             }
