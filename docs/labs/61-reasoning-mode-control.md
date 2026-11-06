@@ -203,3 +203,7 @@ answer?
 3. The `chain` run with thinking on shows nearly the same `output_tokens` as with it off, but
    twice the latency. Where did the time go, why do the counts not show it, and how did your
    write-up measure it instead?
+
+---
+
+Solution notes: [solutions/61-reasoning-mode-control.md](solutions/61-reasoning-mode-control.md). Open them only after attempting the lab.
