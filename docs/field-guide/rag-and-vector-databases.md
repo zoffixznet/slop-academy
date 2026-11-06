@@ -317,9 +317,9 @@ bytes. The context guard scans captions like any other chunk, which matters: tex
 image is an injection channel, and the caption carries it into the prompt as text. The citation
 check verifies a quote against the caption
 (`src/slop_academy/guardrails/checks.py:check_citations`), so a cited image proves the caption,
-not the pixels. A shared-space or late-interaction design needs more: a second embedder, a
-third named vector beside `dense` and `sparse` in `VectorStore.ensure()`, a second dense
-search, and a third ranking into `rrf_fuse`.
+not the pixels. A shared-space or late-interaction design needs more: a second embedder and a
+third named vector beside `dense` and `sparse`, searched and fused as one more ranking, which
+is what a vector config adds (the next section).
 
 **The VRAM budget.** A 2B to 4B vision-language model in a 4-bit quantization fits the
 [5 GB budget](vram-budget.md) on its own, not next to the chat model. Caption at ingest time
@@ -337,6 +337,115 @@ before trusting the numbers. A vision model invents labels it cannot read, and a
 that matches the question retrieves well and answers wrongly. `evals/datasets/multimodal.yaml`
 is that question set for the web app's screenshots, and
 [lab 56](../labs/56-multimodal-retrieval.md) builds the caption path and measures it.
+
+## Multi-vector and learned sparse retrieval
+
+**The concept.** The hybrid pair represents a chunk twice: a single dense vector, which averages
+the whole chunk into one point, and a bag of BM25 term weights, which knows only the exact
+tokens. Two families of model keep more. *Late interaction* (ColBERT and its descendants) keeps
+one vector per token on both sides and scores a query against a chunk with MaxSim: for each
+query token, the largest cosine similarity among the chunk's token vectors, summed over the
+query tokens. The chunk is never averaged, so a passage that answers the question in one
+sentence and discusses something else in five is scored on the sentence; a question that
+hinges on one phrase is scored on the phrase. *Learned sparse retrieval* (SPLADE and its
+relatives) keeps the sparse shape and lets a model choose the weights: a BERT-sized encoder
+reads the text and emits, over its whole word-piece vocabulary, how much each piece should
+count for retrieval, including pieces the text never contains (expansion, which is how
+"pausing a graph" can match a chunk about `interrupt`). Both are "learned" where BM25 is
+counted, and both are still a vector per chunk in Qdrant, which is what lets them sit beside
+the pair as more legs of the same fusion.
+
+**The models that fit a small machine.** `fastembed==0.8.0` ships both families as ONNX
+models with no PyTorch. `fastembed/late_interaction/late_interaction_text_embedding.py:LateInteractionTextEmbedding`
+offers `answerdotai/answerai-colbert-small-v1` (33M parameters, 96-dimensional token vectors,
+about 130 MB) and `colbert-ir/colbertv2.0` (110M, 128 dimensions, about 440 MB); both are
+English and truncate at 512 tokens. `fastembed/sparse/sparse_text_embedding.py:SparseTextEmbedding`
+offers `prithivida/Splade_PP_en_v1` (BERT-base sized, about 530 MB, English, 512 tokens)
+beside the `Qdrant/bm25` the pair already uses. The ColBERT implementation
+(`fastembed/late_interaction/colbert.py:Colbert`) inserts a query or document marker token
+after `[CLS]`, drops punctuation tokens from documents, L2-normalises every token vector
+(`fastembed/late_interaction/colbert.py:Colbert._post_process_onnx_output`) and pads every
+query to 32 tokens with `[MASK]`, the query augmentation from the ColBERT paper, so a short
+query is not a cheap one; longer queries are kept up to the document limit. The SPLADE
+implementation (`fastembed/sparse/splade_pp.py:SpladePP._post_process_onnx_output`) takes
+`log(1 + relu(logit))` per vocabulary entry, masks padding and keeps the maximum over the
+token positions, so a chunk's vector is one weight per word piece over a 30,522-entry
+vocabulary, stored sparse. Everything runs on the CPU by default; the `fastembed-gpu`
+distribution swaps in the CUDA build of ONNX Runtime and `cuda=True` on the model puts it on
+the card, where its weights plus a workspace count against the [VRAM budget](vram-budget.md)
+and `slop vram` does not see them (measure with `nvidia-smi`).
+
+**How Qdrant stores them.** A multivector is a named dense vector whose `VectorParams` carries
+a `qdrant_client/http/models/models.py:MultiVectorConfig` with the comparator
+`qdrant_client/http/models/models.py:MultiVectorComparator.MAX_SIM`; a point then holds a list
+of vectors under that name and a query is a list of vectors. A learned sparse vector is a
+`qdrant_client/http/models/models.py:SparseVectorParams` like BM25's, with one difference that
+matters: `qdrant_client/http/models/models.py:Modifier.IDF` must stay off it. BM25 weights are
+term frequencies and Qdrant applies IDF at query time; SPLADE's weights already encode how
+much a piece matters, and IDF on top counts rarity twice. The embedded store supports both:
+`qdrant_client/local/local_collection.py:LocalCollection` keeps each point's token vectors as
+NumPy arrays in memory and scores MaxSim with
+`qdrant_client/local/multi_distances.py:calculate_multi_distance`, one matrix product per
+candidate, and it rejects an empty multivector or an empty sub-vector at write time
+(`qdrant_client/local/local_collection.py:validate_multivector`). A server also builds its HNSW
+over the token vectors and can keep the originals on disk and quantize them; the embedded
+store does none of that and scans.
+
+**What they cost on this corpus.** Measured on a sample of the default corpus (about 8,700
+chunks of 1,200 characters with their heading path) on one CPU, one process, so take the
+times as rough: the small ColBERT produces about 160 token vectors per chunk (the longest
+about 320), 60 KB in float32 against 3 KB for the 768-dimensional dense vector, and encodes a
+chunk in about 65 ms, so the whole corpus takes around ten minutes and its multivectors come to
+roughly half a gigabyte where the dense vectors are 27 MB. SPLADE++ produces about 140 nonzero
+weights per chunk (BM25 about 50) and takes about 280 ms per chunk, around 40 minutes for the
+corpus. Queries are cheap on either: 15 to 20 ms to encode, then a scan of the embedded
+collection for MaxSim. The embedded store loads every vector into memory when the collection
+opens and pickles the points into its `storage.sqlite`, so a half-gigabyte leg is half a
+gigabyte of resident memory in every `slop` process that opens the index, and seconds of
+start-up. At this scale the question is not whether late interaction can be afforded but
+whether it buys anything the pair does not; past a few hundred thousand chunks it is a server,
+on-disk multivectors and quantized token vectors, or late interaction as a reranker over a
+cheap first stage, which is the common production shape.
+
+**Where the pieces go here.** A *vector config* (`src/slop_academy/store/vectors.py:VectorConfig`)
+names the legs a collection stores beyond the pair and which legs a search fuses. Each
+`src/slop_academy/store/vectors.py:VectorLeg` is a named vector with its Qdrant parameters
+(`params()` returns a `VectorParams`, with a multivector config for a late-interaction leg, or
+a `SparseVectorParams`) and an encoder for documents and queries. Configs are registered by
+name in `src/slop_academy/store/vectors.py:VECTOR_CONFIGS` and `SLOP_VECTOR_CONFIG` selects one
+(`src/slop_academy/store/vectors.py:vector_config`); only `hybrid`, which adds nothing, ships.
+The store creates every leg's named vector when the collection is made
+(`src/slop_academy/store/qdrant.py:VectorStore.ensure`), writes them with the pair
+(`src/slop_academy/store/qdrant.py:VectorStore.upsert`), queries one at a time
+(`src/slop_academy/store/qdrant.py:VectorStore.leg_search`) and records the config in the
+collection's metadata, so a search under a different config raises `StoreMismatch`
+(`src/slop_academy/store/qdrant.py:VectorStore.check_vector_config`) and an ingest under one
+rebuilds, the same rule as a changed embedder. `src/slop_academy/store/ingest.py:ingest_documents`
+encodes each leg from the same `title > heading` text the embedder sees and times it
+separately (`timings["embed:<leg>"]`), since a leg can cost more than the embedder.
+`src/slop_academy/store/retriever.py:Retriever._search` queries every leg with `fetch_k`
+candidates, fuses the rankings the config names with the same `rrf_fuse`, and records each
+leg's rank on `src/slop_academy/schemas.py:RetrievedChunk` (`leg_ranks`), which `slop search`
+prints beside the dense and sparse ranks and the `retrieval` log record times per leg
+(`leg_ms`). The dense leg always runs, fused or not, because the refusal floor reads its best
+score. `fuse` is what makes "the leg alone" and "the leg instead of BM25" measurable on one
+index. [Lab 59](../labs/59-multi-vector-and-learned-sparse-retrieval.md) adds the ColBERT and
+SPLADE legs and measures the configurations.
+
+**What goes wrong with small models.** The three ColBERT and SPLADE models above are English
+models trained on web passages. Code identifiers become word pieces (`OLLAMA_KV_CACHE_TYPE` is
+six or seven of them), which is soft matching where BM25 was exact; SPLADE's expansion adds
+pieces the text never had, good for paraphrase and bad for an identifier that must match
+exactly. RRF weights every leg the same, so four legs outvote the pair two to one; a leg that
+is better alone can still make the fusion worse, and `leg_ranks` on the cases that flipped in
+`slop eval diff` shows which leg put the right chunk outside the `fetch_k` pool. The ONNX
+runtime takes every core by default (`threads=` on the model limits it) and fastembed's
+`parallel=` starts worker processes that each load the model, so memory grows with the worker
+count. A leg that is loaded eagerly loads on every `slop search`, including ones under a
+config that never queries it; load lazily. And the numbers that matter are paired differences
+on `golden` and `golden-hard` at the depth the retriever consumes, not a model card's
+benchmark: on a corpus this size and this specific, "no measurable gain for twenty times the
+index" is a common and legitimate finding.
 
 ## Design trade-offs and alternatives
 
@@ -628,3 +737,26 @@ Each of these was made, planted or measured in this repository; the pointer is w
   caption's text, so a vision model's invented label passes every check. Captions need reading
   before the numbers are trusted, and text inside images needs the same injection scan as any
   chunk.
+- **What does late interaction keep that a single embedding loses, and what does it cost?**
+  One vector per token instead of one per chunk, scored by MaxSim (each query token's best
+  match among the chunk's tokens, summed), so a chunk is scored on the sentence that answers
+  rather than on its average. The index grows with the token count: about 160 vectors of 96
+  floats per chunk with the small ColBERT here, 60 KB against 3 KB, half a gigabyte for the
+  corpus, all of it resident in the embedded store, and a scan of it per query.
+- **Why must the IDF modifier stay off a SPLADE vector?** BM25's weights are term frequencies
+  and Qdrant's `Modifier.IDF` supplies the rarity term at query time. SPLADE's weights come
+  out of the model with the importance of each word piece already in them (and pieces the
+  text never had, from expansion); IDF on top counts rarity twice and skews the ranking toward
+  rare pieces.
+- **How do you add a new kind of vector to the collection here?** Implement `VectorLeg`
+  (`params()` with the Qdrant vector or sparse parameters, `encode_documents()` and
+  `encode_query()`), put it in a `VectorConfig` registered in `VECTOR_CONFIGS` with the legs
+  `fuse` should take, and select it with `SLOP_VECTOR_CONFIG`. The store creates and writes
+  the named vector, ingest encodes and times it, the retriever queries it and fuses its rank,
+  and the collection records the config so a mismatch is refused.
+- **A ColBERT leg scores better alone and worse fused with the pair. What happened?** RRF
+  weights every leg equally and only sees each leg's top `fetch_k`. A leg whose top few are
+  right but whose next fifteen are noise lifts wrong chunks that the other legs then
+  outvote the right one with, or the pair's agreement on a near miss outweighs the leg's
+  lone first place. `leg_ranks` on the flipped cases shows which; the fixes are a smaller
+  `fuse` set, a larger pool, or the leg as a reranker over the pair's candidates instead.
