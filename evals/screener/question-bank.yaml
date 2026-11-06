@@ -8144,7 +8144,7 @@ questions:
     held-out slice. Record the optimizer, its settings, the seed, the training ids, the
     number of model calls and the wall time in the run's note, since the record stores the
     prompt but not how it came to be.
-- id: rag-design-09
+- id: rag-design-10
   topic: rag
   style: design
   difficulty: advanced
