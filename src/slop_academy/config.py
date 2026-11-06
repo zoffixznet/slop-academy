@@ -165,13 +165,13 @@ class Settings(BaseSettings):
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
-    chunk_size: int = 1200
-    chunk_overlap: int = 150
     # An ingest stage between chunking and embedding, by name in CHUNK_TRANSFORMS
     # (store/transform.py): context written on every chunk, summary nodes beside the leaves,
     # or vectors pooled from a whole-document embedding. "none" skips it. It is one of the
     # index's build settings, so changing it rebuilds the index on the next `slop ingest`.
     chunk_transform: str = "none"
+    chunk_size: int = 1200
+    chunk_overlap: int = 150
     collection: str = "docs"
 
     # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
