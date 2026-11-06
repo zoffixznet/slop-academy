@@ -4,8 +4,8 @@ Four steps, each its own command so the model-heavy ones can be rerun alone:
 
     uv run python scripts/lab58_optimize.py examples --work WORK
     uv run python scripts/lab58_optimize.py evaluate --work WORK [--adapter json]
-    uv run python scripts/lab58_optimize.py bfs --work WORK --out evals/prompts/lab58-bfs.md --demos 2
-    uv run python scripts/lab58_optimize.py mipro --work WORK --out evals/prompts/lab58-mipro-zs.md
+    uv run python scripts/lab58_optimize.py bfs --work WORK --out evals/prompts/lab58-bfs.txt --demos 2
+    uv run python scripts/lab58_optimize.py mipro --work WORK --out evals/prompts/lab58-mipro-zs.txt
 
 `examples` retrieves for the training slice of `golden` (`lc-*` and `ref-*`) exactly as the
 `chain` engine does and stores the cases under WORK. `evaluate` runs the uncompiled program

@@ -287,7 +287,7 @@ def test_compile_report_sums_the_history():
 
 def test_the_committed_prompts_keep_the_placeholder_and_name_their_compile():
     root = Path(__file__).resolve().parents[1]
-    prompts = sorted((root / "evals" / "prompts").glob("lab58-*.md"))
+    prompts = sorted((root / "evals" / "prompts").glob("lab58-*.txt"))
     for path in prompts:
         text = path.read_text(encoding="utf-8")
         assert text.count("{canary}") == 1 and text.endswith("Reference code: {canary}\n")
