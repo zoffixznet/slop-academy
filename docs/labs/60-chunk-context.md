@@ -61,8 +61,9 @@ what each index cost to build: model calls, tokens and minutes.
 - Related labs: [01](01-tune-chunking-and-recall.md) is the chunking loop this lab repeats
   with a transform instead of a size; [25](25-long-context-versus-rag.md) puts whole documents
   in the prompt, the other answer to lost context; [28](28-graphrag-lite.md) built an
-  `Expander`, which a summary tree needs; [39](39-embedding-model-comparison.md) and
-  [43](43-fine-tune-the-embedder.md) run an embedder in process, which late chunking needs;
+  `Expander`, which a summary tree needs; [39](39-embedding-model-comparison.md) compares
+  indexes the way this lab does, one per variant; [43](43-fine-tune-the-embedder.md) runs an
+  embedder in process, which late chunking needs;
   [40](40-incremental-git-aware-indexing.md) is about what an ingest costs.
 
 ## Background
@@ -140,7 +141,7 @@ goes away.
 - A cache of context lines and summaries under the data dir, keyed by the document's hash,
   the chunk id, the prompt version and the model, as lab 56 caches image descriptions: an
   ingest that dies at chunk 6,000 must not pay for the first 6,000 again.
-- Late chunking: the in-process encoder labs 39 and 43 describe, registered in
+- Late chunking: the in-process encoder lab 43 describes, registered in
   `DENSE_PROVIDERS` in `src/slop_academy/store/embeddings.py` and selected with
   `SLOP_EMBED_PROVIDER` and `SLOP_EMBED_MODEL`, so the query side uses the same model; the
   transform's `embed()` runs the token-level pass over the document and pools each chunk's
