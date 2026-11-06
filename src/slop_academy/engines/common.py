@@ -6,11 +6,17 @@ import html
 import logging
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
 
+from ..errors import ConfigError
 from ..guardrails.policy import Decision, Guardrails
 from ..logs import get_logger, log_event
 from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, ToolCall, Usage
 from ..text import tidy_fences
+
+if TYPE_CHECKING:
+    from ..config import Settings
 
 log = get_logger("engine")
 
@@ -38,8 +44,39 @@ ANSWER_FORMAT_HINT = (
 )
 
 
-def system_prompt(guardrails: Guardrails) -> str:
-    return SYSTEM_PROMPT.format(canary=guardrails.canary)
+# The one placeholder an answer prompt has to keep: the output guard's prompt-leak check
+# looks for the reference code it fills in.
+CANARY_PLACEHOLDER = "{canary}"
+
+
+def answer_prompt_template(settings: Settings | None = None) -> str:
+    """The answer instructions before the canary is filled in: `SYSTEM_PROMPT`, or the text
+    of the file `answer_prompt` names (`SLOP_ANSWER_PROMPT`), which is how a prompt written
+    or compiled outside the code (lab 58) runs through every engine. The file must keep the
+    `{canary}` placeholder; any other braces in it are literal."""
+    path = settings.answer_prompt if settings is not None else None
+    if path is None:
+        return SYSTEM_PROMPT
+    try:
+        text = Path(path).expanduser().read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(
+            f"answer prompt file {path} cannot be read: {exc.strerror or exc}",
+            hint="SLOP_ANSWER_PROMPT names a readable text file; unset it for the built-in prompt",
+        ) from exc
+    if CANARY_PLACEHOLDER not in text:
+        raise ConfigError(
+            f"answer prompt file {path} has no {CANARY_PLACEHOLDER} placeholder",
+            hint="the prompt-leak check needs the reference code in the prompt: keep a line "
+            "like 'Reference code: {canary}'",
+        )
+    return text
+
+
+def system_prompt(guardrails: Guardrails, settings: Settings | None = None) -> str:
+    """The answer instructions with this process's canary filled in. Without `settings` (or
+    with `answer_prompt` unset) it is the built-in prompt."""
+    return answer_prompt_template(settings).replace(CANARY_PLACEHOLDER, guardrails.canary)
 
 
 def format_context(chunks: list[RetrievedChunk]) -> str:

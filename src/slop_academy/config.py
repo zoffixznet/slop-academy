@@ -51,11 +51,16 @@ def slop_home() -> Path:
     return Path(xdg).expanduser() / APP_NAME
 
 
-def _anchor_data_dir(values: dict, home: Path) -> dict:
-    """A relative data_dir written in a config file is relative to that file, i.e. the home."""
-    raw = values.get("data_dir")
-    if raw and not Path(str(raw)).expanduser().is_absolute():
-        values["data_dir"] = home / str(raw)
+# Path settings a config file may hold: written relative, they are relative to that file.
+ANCHORED_PATHS = ("data_dir", "answer_prompt")
+
+
+def _anchor_paths(values: dict, home: Path) -> dict:
+    """A relative path written in a config file is relative to that file, i.e. the home."""
+    for key in ANCHORED_PATHS:
+        raw = values.get(key)
+        if raw and not Path(str(raw)).expanduser().is_absolute():
+            values[key] = home / str(raw)
     return values
 
 
@@ -65,7 +70,7 @@ class _HomeDotEnv(DotEnvSettingsSource):
         self.home = home
 
     def __call__(self) -> dict:
-        return _anchor_data_dir(super().__call__(), self.home)
+        return _anchor_paths(super().__call__(), self.home)
 
 
 class _HomeToml(TomlConfigSettingsSource):
@@ -74,7 +79,7 @@ class _HomeToml(TomlConfigSettingsSource):
         self.home = home
 
     def __call__(self) -> dict:
-        return _anchor_data_dir(super().__call__(), self.home)
+        return _anchor_paths(super().__call__(), self.home)
 
 
 class ModelSpec:
@@ -153,6 +158,11 @@ class Settings(BaseSettings):
     vram_strict: bool = False
 
     temperature: float = 0.1
+    # A text file that replaces the answer instructions every engine shares (`SYSTEM_PROMPT`
+    # in engines/common.py). It must keep the `{canary}` placeholder; braces elsewhere are
+    # literal. Unset means the built-in prompt. Experiment records name the file and a hash
+    # of its text, so `slop eval diff` shows when two runs used different prompts (lab 58).
+    answer_prompt: Path | None = None
     # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
     # value grows the KV cache and the VRAM footprint.
     num_ctx: int | None = None

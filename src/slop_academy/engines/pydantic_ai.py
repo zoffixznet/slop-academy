@@ -54,6 +54,7 @@ from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
 if TYPE_CHECKING:
+    from ..config import Settings
     from ..guardrails.policy import Guardrails
     from ..runtime import Runtime
 
@@ -110,7 +111,11 @@ def _searched(run: RunState) -> bool:
 
 
 def _build_agent(
-    model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
+    model: Any,
+    guardrails: Guardrails,
+    output_retries: int,
+    output_type: Any = None,
+    settings: Settings | None = None,
 ) -> Agent[Deps, Answer | str]:
     agent: Agent[Deps, Answer | str] = Agent(
         model,
@@ -120,7 +125,7 @@ def _build_agent(
         # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
         output_type=output_type or [ToolOutput(Answer), str],
-        instructions=system_prompt(guardrails) + SEARCH_FIRST,
+        instructions=system_prompt(guardrails, settings) + SEARCH_FIRST,
         retries={"tools": _SEARCH_RETRIES, "output": output_retries},
         # Named so its spans (`invoke_agent search_agent`) are told apart from the structurer's.
         name="search_agent",
@@ -203,12 +208,16 @@ class PydanticAIEngine(Engine):
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
         self.agent = _build_agent(
-            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+            self.model,
+            self.rt.guardrails,
+            self.settings.output_retries,
+            self.output_type(),
+            settings=self.settings,
         )
         self.structurer: Agent[None, Answer] = Agent(
             self.model,
             output_type=self.structurer_output_type(),
-            instructions=system_prompt(self.rt.guardrails),
+            instructions=system_prompt(self.rt.guardrails, self.settings),
             retries={"output": 1},
             name="structurer",
         )

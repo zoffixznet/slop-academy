@@ -32,6 +32,7 @@ SETTING_KEYS = (
     "temperature",
     "num_ctx",
     "output_retries",
+    "answer_prompt",
     "llm_timeout_s",
     "top_k",
     "fetch_k",
@@ -76,13 +77,34 @@ def dataset_label(name: str, root: Path | None = None) -> str:
     """
     if Path(name).suffix not in (".yaml", ".yml"):
         return name
+    return checkout_relative(Path(name), root)
+
+
+def checkout_relative(path: Path, root: Path | None = None) -> str:
+    """`path` relative to the checkout when it is inside one, else as given."""
     root = root or checkout_root()
     if root is None:
-        return name
+        return str(path)
     try:
-        return Path(name).resolve().relative_to(root.resolve()).as_posix()
+        return path.resolve().relative_to(root.resolve()).as_posix()
     except (OSError, ValueError):
-        return name
+        return str(path)
+
+
+def answer_prompt_version(settings: Settings) -> str | None:
+    """How a record names the answer prompt: None for the built-in one, otherwise the file
+    (relative to the checkout) and a short hash of its text, `prompts/v2.md@1a2b3c4d5e6f`,
+    so two runs whose prompt file was edited in between still differ in the record. A file
+    that cannot be read is named without a hash: the run itself fails on it."""
+    path = settings.answer_prompt
+    if path is None:
+        return None
+    label = checkout_relative(Path(path).expanduser())
+    try:
+        raw = Path(path).expanduser().read_bytes()
+    except OSError:
+        return label
+    return f"{label}@{hashlib.sha256(raw).hexdigest()[:12]}"
 
 
 def relative_dataset_names(record: dict[str, Any]) -> dict[str, Any]:
@@ -114,7 +136,9 @@ def dataset_version(name: str, directory: Path | None = None) -> dict[str, Any]:
 
 
 def effective_settings(settings: Settings) -> dict[str, Any]:
-    return {key: getattr(settings, key) for key in SETTING_KEYS}
+    values = {key: getattr(settings, key) for key in SETTING_KEYS}
+    values["answer_prompt"] = answer_prompt_version(settings)
+    return values
 
 
 def experiment_record(

@@ -22,7 +22,7 @@ or a `Workflow` (anything that subclasses `BaseNode`) the same way.
 return Agent(
     name="slop_study_agent",
     model=model,
-    instruction=_instruction(engine.rt.guardrails),
+    instruction=_instruction(engine.rt.guardrails, engine.settings),
     tools=[search_docs],
     before_model_callback=before_model_callback,
     before_tool_callback=before_tool_callback,

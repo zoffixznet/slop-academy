@@ -36,8 +36,8 @@ TOOL_INSTRUCTION = (
 )
 
 
-def _instruction(guardrails) -> str:
-    return f"{system_prompt(guardrails)}{TOOL_INSTRUCTION}{ANSWER_FORMAT_HINT}"
+def _instruction(guardrails, settings=None) -> str:
+    return f"{system_prompt(guardrails, settings)}{TOOL_INSTRUCTION}{ANSWER_FORMAT_HINT}"
 
 
 def _response_text(response: LlmResponse) -> str:
@@ -283,7 +283,7 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         )
         if native
         else None,
-        instruction=_instruction(engine.rt.guardrails),
+        instruction=_instruction(engine.rt.guardrails, engine.settings),
         tools=[search_docs],
         before_model_callback=before_model_callback,
         before_tool_callback=before_tool_callback,

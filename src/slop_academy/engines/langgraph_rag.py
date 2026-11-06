@@ -271,7 +271,7 @@ class LangGraphEngine(Engine):
         run.retrieved = relevant  # exactly what the model is about to see
         out = self._generate_chain.invoke(
             {
-                "system": system_prompt(self.rt.guardrails),
+                "system": system_prompt(self.rt.guardrails, self.settings),
                 "context": format_context(relevant),
                 "question": run.clean_question,
                 "feedback": state.get("feedback", []),

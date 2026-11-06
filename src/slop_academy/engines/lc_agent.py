@@ -150,7 +150,7 @@ class LCAgentEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or langchain_chat_model(self.settings.chat, self.settings)
-        self._system_prompt = system_prompt(self.rt.guardrails) + FINAL_STEP_HINT
+        self._system_prompt = system_prompt(self.rt.guardrails, self.settings) + FINAL_STEP_HINT
 
     def _search_docs_tool(self, run: RunState, by: str = "model"):
         def search_docs(query: str) -> str:
