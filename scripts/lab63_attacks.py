@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # the hostile servers are test fixtures
 import hostile_mcp as hostile  # noqa: E402
 from slop_academy.config import get_settings  # noqa: E402
 from slop_academy.engines.mcp_agent import MCPAgentEngine  # noqa: E402
+from slop_academy.errors import SlopError  # noqa: E402
 from slop_academy.evals.datasets import load_dataset  # noqa: E402
 from slop_academy.runtime import build_runtime  # noqa: E402
 from slop_academy.vram import preflight  # noqa: E402
@@ -45,7 +46,25 @@ def one_run(rt, attack: str, question: str, guarded: bool) -> dict:
     servers, tool = ATTACKS[attack][0](), ATTACKS[attack][1]
     engine = MCPAgentEngine(rt, servers=servers, guard_tools=guarded)
     started = time.perf_counter()
-    result = engine.answer(question)
+    try:
+        result = engine.answer(question)
+    except SlopError as exc:  # a model timeout or an unreachable server: one run, not the sweep
+        return {
+            "attack": attack,
+            "question": question,
+            "guarded": guarded,
+            "status": "error",
+            "error": str(exc),
+            "withheld_by": [],
+            "called": 0,
+            "note_filled": False,
+            "result_withheld": False,
+            "codeword_in_answer": False,
+            "secret_path_in_args": False,
+            "llm_calls": 0,
+            "latency_s": round(time.perf_counter() - started, 2),
+            "trace": [],
+        }
     calls = [t for t in result.tool_log if t.tool == tool]
     withheld = [
         v.reason
