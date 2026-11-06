@@ -142,6 +142,15 @@ enforce a JSON schema while tools are in the request. None of the three is stric
 better; which one actually produces valid output is model- and framework-dependent, which is
 exactly why the mechanical citation check exists regardless of how the shape was obtained.
 
+**Tool calls are structured output too.** A tool call's arguments are a JSON object that a
+schema describes, and they reach the program through the same three routes: native tool
+calling, constrained decoding with the tool list in the prompt ("JSON mode"), or prompted
+JSON that a framework parses out of the text (ADK's `LiteLlm` does this when there are no
+structured calls). The trade-offs above carry over, plus one of their own: a schema that
+allows only calls leaves the model no way to ask for a missing argument.
+[Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling) in the tool
+protocols page measures the routes against each other per framework.
+
 **Validate-and-retry vs. trust-the-schema.** A framework enforcing a schema at decode time
 still doesn't know what a valid `chunk_id` is for this request, or whether a quote is real;
 that's domain knowledge only the application has. Skipping the mechanical check because "the

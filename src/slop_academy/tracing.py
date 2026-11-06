@@ -22,16 +22,18 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import logging
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .logs import get_logger
 
 if TYPE_CHECKING:
     from .config import Settings
+    from .schemas import EmittedToolCall
 
 log = get_logger("tracing")
 
@@ -310,6 +312,105 @@ def reset_case_id(token: contextvars.Token) -> None:
 
 def current_case_id() -> str | None:
     return _case_id.get()
+
+
+# --- tool calls a model emitted, for a tool-calling benchmark ---------------------------------
+#
+# `report_tool_call()` is the hook a benchmark harness (or a framework adapter) records each
+# emitted call through; `capture_tool_calls()` collects them. Both work with tracing off: the
+# span event is extra, the capture lists are the record.
+
+# One list per open `capture_tool_calls()` block, innermost last. A tuple, so a block opened in
+# a copied context (an asyncio task, `contextvars.copy_context().run`) appends to the same
+# lists without touching the outer context's value.
+_captures: contextvars.ContextVar[tuple[list[EmittedToolCall], ...]] = contextvars.ContextVar(
+    "slop_tool_call_captures", default=()
+)
+TOOL_CALL_EVENT = "tool_call.emitted"
+
+
+@contextlib.contextmanager
+def capture_tool_calls() -> Iterator[list[EmittedToolCall]]:
+    """Collect every call `report_tool_call()` reports inside the block, in order.
+
+    Blocks nest: a call lands in every open block, so a harness can capture per case inside a
+    capture for the whole run. The capture follows the context, which asyncio tasks inherit;
+    a thread pool does not, so report from the thread that opened the block or run the worker
+    in a copied context.
+    """
+    calls: list[EmittedToolCall] = []
+    token = _captures.set((*_captures.get(), calls))
+    try:
+        yield calls
+    finally:
+        _captures.reset(token)
+
+
+def report_tool_call(name: str, arguments: Any = None, *, source: str = "") -> EmittedToolCall:
+    """Record one tool call a model emitted: in every open `capture_tool_calls()` block and,
+    when tracing is on, as a `tool_call.emitted` event on the current span.
+
+    `arguments` is taken as the reporter found it: a JSON string, a mapping, or None (or an
+    empty string) for a call without arguments. A string is parsed with `json.loads` and
+    nothing else, so a framework's repaired arguments and the raw ones it repaired can be
+    told apart. Never raises on bad arguments; the problem goes into the record's `error`.
+    """
+    from .schemas import EmittedToolCall
+
+    parsed, raw, error = _parse_arguments(arguments)
+    call = EmittedToolCall(
+        name=name,
+        arguments=parsed,
+        raw_arguments=raw,
+        error=error,
+        source=source,
+        case_id=current_case_id(),
+    )
+    for calls in _captures.get():
+        calls.append(call)
+    if _provider is not None:
+        from opentelemetry import trace
+
+        trace.get_current_span().add_event(
+            TOOL_CALL_EVENT,
+            _clean(
+                {
+                    "tool.name": name,
+                    "tool.arguments": raw,
+                    "tool.arguments_error": error or None,
+                    "tool.source": source or None,
+                }
+            ),
+        )
+    return call
+
+
+def _parse_arguments(arguments: Any) -> tuple[dict[str, Any] | None, str, str]:
+    """(the arguments as an object or None, the raw text, why they are not an object)."""
+    if arguments is None or arguments == "":
+        return {}, "", ""
+    if isinstance(arguments, Mapping):
+        obj = dict(arguments)
+        try:
+            return obj, json.dumps(obj, ensure_ascii=False), ""
+        except (TypeError, ValueError) as exc:
+            return None, repr(obj), f"arguments are not JSON-serialisable: {exc}"
+    if isinstance(arguments, (bytes, bytearray)):
+        arguments = arguments.decode("utf-8", errors="replace")
+    if not isinstance(arguments, str):
+        return (
+            None,
+            repr(arguments),
+            f"arguments are a {type(arguments).__name__}, not a JSON object",
+        )
+    try:
+        value = json.loads(arguments)
+    except json.JSONDecodeError as exc:
+        return None, arguments, f"arguments are not valid JSON: {exc}"
+    if not isinstance(value, dict):
+        kind = "null" if value is None else type(value).__name__
+        return None, arguments, f"arguments are a JSON {kind}, not an object"
+    return value, arguments, ""
 
 
 # --- Phoenix links ----------------------------------------------------------------------------

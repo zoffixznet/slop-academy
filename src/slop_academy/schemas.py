@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -132,6 +132,32 @@ class ToolCall(BaseModel):
     # "engine" marks a search the engine ran on the model's behalf through the same tool
     # (lc-agent's fallback when the model never searched), so it is not credited to the model.
     by: Literal["model", "engine"] = "model"
+
+
+class EmittedToolCall(BaseModel):
+    """One tool call as a model emitted it, before anything validated or ran it: what a
+    tool-calling benchmark scores. Reported through `tracing.report_tool_call()`.
+
+    `raw_arguments` is the arguments as the reporter received them (a JSON string from an
+    OpenAI-style API, or the JSON of the object Ollama's own API returns). `arguments` is the
+    JSON object they parse to, or None when they do not parse to one, with the reason in
+    `error`. Parsing is strict JSON on purpose: the repairs some frameworks apply on the way
+    (Python literals, unquoted keys, string-encoded nested JSON) are part of what a
+    comparison between frameworks measures.
+    """
+
+    name: str
+    arguments: dict[str, Any] | None = None
+    raw_arguments: str = ""
+    error: str = ""
+    # Who reported the call: a framework adapter ("langchain", "adk", ...) or a recorder
+    # at the HTTP layer. Free-form; the same call seen at two layers is two records.
+    source: str = ""
+    case_id: str | None = None  # the eval case running when it was reported, if any
+
+    @property
+    def parsed(self) -> bool:
+        return self.arguments is not None
 
 
 class EngineResult(BaseModel):
