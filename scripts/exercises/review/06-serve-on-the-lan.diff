@@ -26,9 +26,9 @@ diff --git a/src/slop_academy/config.py b/src/slop_academy/config.py
 index 044d649..f0c3055 100644
 --- a/src/slop_academy/config.py
 +++ b/src/slop_academy/config.py
-@@ -150,8 +150,9 @@ class Settings(BaseSettings):
-     chunk_overlap: int = 150
-     collection: str = "docs"
+@@ -174,8 +174,9 @@ class Settings(BaseSettings):
+     # the index on the next `slop ingest`, like changing the embedder.
+     vector_config: str = "hybrid"
  
 -    # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
 -    web_host: str = "127.0.0.1"
