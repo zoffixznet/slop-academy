@@ -247,3 +247,7 @@ the harness answers the model's question, and the call that follows has to be co
    recording the wire as well as the framework's output tell them apart?
 3. Missing-argument cases score very differently in native and JSON mode. How much of that is
    the model, and how much is the reply format each style gives it to ask with?
+
+---
+
+Solution notes: [solutions/62-tool-calling-benchmark.md](solutions/62-tool-calling-benchmark.md). Open them only after attempting the lab.
