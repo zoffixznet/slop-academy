@@ -206,9 +206,9 @@ def langchain_chat_model(
 DERIVED_TAG_BASES: dict[str, str] = {
     "slop-qwen3-4b-instruct": "qwen3:4b-instruct",
     "slop-nomic-embed-text": "nomic-embed-text",
-    "slop-llama-guard3": "llama-guard3:1b",
     # ollama/optional/: built by hand, not by `make models` (lab 61's hybrid thinking model).
     "slop-qwen3-4b": "qwen3:4b",
+    "slop-llama-guard3": "llama-guard3:1b",
 }
 
 
