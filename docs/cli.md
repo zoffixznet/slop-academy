@@ -317,7 +317,8 @@ slop corpus list
 Chunks the fetched documents, embeds them, and writes dense and BM25 sparse vectors to the
 vector store. Ingest is incremental: documents are compared by content hash, so only new and
 changed ones are re-embedded and removed ones are deleted. Changing the embedding model or the
-chunking settings rebuilds the whole index, which needs every indexed source loaded.
+chunking settings (the chunk transform included) rebuilds the whole index, which needs every
+indexed source loaded.
 
 ```sh
 slop ingest
@@ -336,6 +337,7 @@ this way.
   or when another process holds the index; 2 when a rebuild is needed but `-s` left sources
   out; 3 when the embedding model is not pulled; 9 over budget with `SLOP_VRAM_STRICT=true`.
 - **Reads:** the retrieval settings, `SLOP_CHUNK_SIZE`, `SLOP_CHUNK_OVERLAP`,
+  `SLOP_CHUNK_TRANSFORM` (an ingest stage between chunking and embedding, lab 60),
   `SLOP_OLLAMA_BASE_URL`, `SLOP_OLLAMA_KEEP_ALIVE`, the VRAM check. The BM25 model downloads
   once into `~/.cache/fastembed` (or `FASTEMBED_CACHE_PATH`).
 - **See also:** [RAG and vector databases](field-guide/rag-and-vector-databases.md),

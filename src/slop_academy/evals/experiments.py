@@ -38,6 +38,7 @@ SETTING_KEYS = (
     "min_dense_score",
     "chunk_size",
     "chunk_overlap",
+    "chunk_transform",
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",

@@ -9,8 +9,10 @@ from ..corpus.chunk import chunk_document
 from ..corpus.load import Document
 from ..errors import ConfigError
 from ..logs import get_logger, log_event
+from ..schemas import Chunk
 from .embeddings import DenseEncoder, SparseEncoder
 from .qdrant import VectorStore
+from .transform import ChunkTransform
 
 log = get_logger("ingest")
 
@@ -26,9 +28,12 @@ class IngestReport:
     chunks_deleted: int = 0
     rebuilt: bool = False  # dropped and rebuilt: the embedder or chunking settings changed
     per_source: dict[str, int] = field(default_factory=dict)
+    # The chunk transform that ran ("none" without one) and the model calls it reported.
+    transform: str = "none"
+    transform_calls: int = 0
     # Wall-clock seconds per phase: "compare" (check the build settings, read the indexed
-    # hashes, decide what changed and chunk it), "embed" (dense and sparse encoding) and
-    # "write" (deletes and upserts).
+    # hashes, decide what changed and chunk it), "transform" (the chunk transform, when one
+    # is set), "embed" (dense and sparse encoding) and "write" (deletes and upserts).
     # `run_ingest` adds "load" (reading and normalising the files).
     timings: dict[str, float] = field(default_factory=dict)
 
@@ -45,20 +50,28 @@ def ingest_documents(
     chunk_size: int = 1200,
     chunk_overlap: int = 150,
     sources: set[str] | None = None,
+    transform: ChunkTransform | None = None,
 ) -> IngestReport:
     """Bring the collection in line with `docs`.
 
     Documents are keyed by (source, path). Unchanged hashes are skipped, changed documents
     have their old chunks replaced, and documents that disappeared from a source listed in
-    `sources` are removed. Sources that were not loaded at all are left alone.
+    `sources` are removed. Sources that were not loaded at all are left alone. A `transform`
+    sees each changed document's chunks before they are embedded (store/transform.py).
     """
     report = IngestReport(documents=len(docs))
     started = time.perf_counter()
     sources = sources if sources is not None else {d.source for d in docs}
 
     # Chunk ids depend on the chunking settings, and unchanged documents are skipped, so a
-    # change of embedder or chunking has to rebuild the whole collection to take effect.
-    chunking = {"chunk_size": chunk_size, "chunk_overlap": chunk_overlap}
+    # change of embedder, chunking or transform has to rebuild the whole collection to take
+    # effect.
+    report.transform = transform.name if transform is not None else "none"
+    chunking = {
+        "chunk_size": chunk_size,
+        "chunk_overlap": chunk_overlap,
+        "transform": report.transform,
+    }
     # The probe embedding catches a same-named embedder whose vector size changed.
     if store.exists() and not store.matches_build(
         dense.name, chunking, dim=len(dense.embed_query("dimension probe"))
@@ -98,12 +111,35 @@ def ingest_documents(
             report.removed += 1
             to_delete.extend(ids)
 
-    chunks = [c for d in todo for c in chunk_document(d, chunk_size, chunk_overlap)]
-    report.timings["compare"] = _since(started)
+    chunks: list[Chunk] = []
+    supplied: dict[str, list[float]] = {}  # dense vectors the transform made itself
+    transform_s = 0.0
+    for d in todo:
+        cut = chunk_document(d, chunk_size, chunk_overlap)
+        if transform is not None:
+            began = time.perf_counter()
+            cut = transform.transform(d, cut)
+            vectors = transform.embed(d, cut, [_embed_text(c) for c in cut])
+            transform_s += time.perf_counter() - began
+            if vectors is not None:
+                if len(vectors) != len(cut):
+                    raise ValueError(
+                        f"chunk transform {transform.name!r} returned {len(vectors)} vectors "
+                        f"for {len(cut)} chunks of {d.source}/{d.path}"
+                    )
+                supplied.update(zip((c.id for c in cut), vectors, strict=True))
+        chunks.extend(cut)
+    report.timings["compare"] = round(_since(started) - transform_s, 3)
+    if transform is not None:
+        report.timings["transform"] = round(transform_s, 3)
+        report.transform_calls = transform.calls
     if chunks:
         started = time.perf_counter()
-        dense_vecs = dense.embed_documents([_embed_text(c) for c in chunks])
-        sparse_vecs = sparse.encode_documents([_embed_text(c) for c in chunks])
+        texts = [_embed_text(c) for c in chunks]
+        fresh = [t for c, t in zip(chunks, texts, strict=True) if c.id not in supplied]
+        computed = iter(dense.embed_documents(fresh) if fresh else [])
+        dense_vecs = [supplied[c.id] if c.id in supplied else next(computed) for c in chunks]
+        sparse_vecs = sparse.encode_documents(texts)
         report.timings["embed"] = _since(started)
         started = time.perf_counter()
         store.ensure(len(dense_vecs[0]), dense.name, chunking)
@@ -117,6 +153,9 @@ def ingest_documents(
         report.timings["write"] = _since(started)
     report.chunks_written = len(chunks)
     report.chunks_deleted = len(to_delete)
+    ran = {}
+    if transform is not None:
+        ran = {"transform": report.transform, "transform_calls": report.transform_calls}
     log_event(
         log,
         "ingest",
@@ -127,6 +166,7 @@ def ingest_documents(
         removed=report.removed,
         chunks_written=report.chunks_written,
         seconds=report.seconds,
+        **ran,
     )
     return report
 
@@ -135,7 +175,10 @@ def _since(started: float) -> float:
     return round(time.perf_counter() - started, 3)
 
 
-def _embed_text(chunk) -> str:
-    """What gets embedded: the heading path gives short chunks their context."""
+def _embed_text(chunk: Chunk) -> str:
+    """What gets embedded: the heading path gives short chunks their context, and a context
+    line a transform wrote goes above the text as well. The text itself is never changed."""
     head = f"{chunk.title} > {chunk.heading}" if chunk.heading else chunk.title
+    if chunk.context:
+        return f"{head}\n\n{chunk.context}\n\n{chunk.text}"
     return f"{head}\n\n{chunk.text}"

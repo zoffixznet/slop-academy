@@ -21,6 +21,13 @@ class Chunk(BaseModel):
     # 1-based inclusive line range for chunks cut from source files; None for markdown.
     line_start: int | None = None
     line_end: int | None = None
+    # Written at ingest time by a chunk transform (store/transform.py): embedded above the
+    # text in both vectors and stored, never part of the text a citation quotes.
+    context: str = ""
+    # "chunk" for a piece of the document. A synthetic node a transform added beside the
+    # leaves (a summary, say) names its kind and lists the chunk ids it stands for.
+    kind: str = "chunk"
+    children: list[str] = Field(default_factory=list)
 
     @property
     def locator(self) -> str:

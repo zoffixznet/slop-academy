@@ -223,6 +223,8 @@ def ingest(
         )
     if report.rebuilt:
         err.print("note: the embedder or chunking settings changed, so the index was rebuilt")
+    if report.transform != "none":
+        console.print(f"transform: {report.transform} ({report.transform_calls} model calls)")
     console.print(
         f"documents: {report.documents} (added {report.added}, updated {report.updated}, "
         f"unchanged {report.unchanged}, removed {report.removed}); "
