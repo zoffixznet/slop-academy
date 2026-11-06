@@ -25,7 +25,7 @@ from ..errors import EvalError
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import EngineResult
-from .datasets import GoldenSet, RedTeamSet, load_dataset
+from .datasets import GoldenSet, RedTeamSet, ToolCallSet, load_dataset
 from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
 from .guards import planted_chunk, screen
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
@@ -225,6 +225,12 @@ def run_eval(
     if retrieval_only and guards_only:
         raise EvalError("--retrieval-only and --guards-only cannot be combined")
     ds = load_dataset(dataset)
+    if isinstance(ds, ToolCallSet):
+        raise EvalError(
+            f"{ds.name} is a tool-calling benchmark (kind: toolcall): its cases offer tools "
+            "to a model directly, so no engine answers them and `slop eval run` cannot score "
+            "them"
+        )
     # The guards never search, so a guards-only run leaves the retrieval scope alone: the
     # CLI gives it a runtime with no index to scope.
     scoped = ds.retrieval is not None and not guards_only

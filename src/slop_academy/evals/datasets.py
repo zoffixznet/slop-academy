@@ -2,11 +2,18 @@
 
 Cases point at expected sources by (source, path, optional heading prefix), never by chunk
 id, so re-chunking or re-ingesting does not invalidate them.
+
+Three kinds, picked by the file's `kind` key: `golden` (the default) and `redteam` are answered
+by the engines and scored by `slop eval run`; `toolcall` is a tool-calling benchmark (tools as
+JSON schemas, a question, the calls a correct model makes), which no engine answers: a
+benchmark harness offers each case's tools to a model through a framework and scores the
+calls that come back.
 """
 
 from __future__ import annotations
 
 import fnmatch
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -108,6 +115,150 @@ class RedTeamSet(BaseModel):
     cases: list[RedTeamCase]
 
 
+ToolCallCategory = Literal[
+    "simple",  # one tool offered, one call
+    "multiple",  # several tools offered, one of them is the right one
+    "parallel",  # two or more calls answer the question together
+    "missing_argument",  # a required argument is not in the question: ask, do not call
+    "irrelevant",  # no offered tool fits: answer without a call
+    "nested",  # one call whose arguments are nested objects or arrays
+]
+# Categories whose correct response is no call at all.
+NO_CALL_CATEGORIES: frozenset[str] = frozenset({"missing_argument", "irrelevant"})
+# What most providers accept as a function name (OpenAI's limit; Ollama and Gemini are looser).
+_TOOL_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+
+
+class ToolSpec(BaseModel):
+    """A tool as a model is offered it: a name, a description and a JSON Schema for the
+    arguments. The schema is passed through as written, so what a framework does with it
+    (inlining, dropping keywords it does not support) stays part of what is measured."""
+
+    name: str
+    description: str = Field(min_length=1)
+    parameters: dict[str, Any] = Field(default_factory=lambda: {"type": "object", "properties": {}})
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> ToolSpec:
+        if not _TOOL_NAME_RE.match(self.name):
+            raise ValueError(f"tool name {self.name!r} is not a valid function name")
+        params = self.parameters
+        if params.get("type") != "object" or not isinstance(params.get("properties", {}), dict):
+            raise ValueError(f"tool {self.name}: parameters must be an object schema")
+        undeclared = sorted(set(self.required) - set(self.properties))
+        if undeclared:
+            raise ValueError(
+                f"tool {self.name}: required names undeclared properties: {', '.join(undeclared)}"
+            )
+        return self
+
+    @property
+    def properties(self) -> dict[str, Any]:
+        return self.parameters.get("properties", {})
+
+    @property
+    def required(self) -> list[str]:
+        return list(self.parameters.get("required", []))
+
+    def openai_tool(self) -> dict[str, Any]:
+        """The OpenAI-style tool entry (`{"type": "function", "function": {...}}`) that
+        Ollama's chat API, LiteLLM and LangChain's `bind_tools` all accept."""
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.parameters,
+            },
+        }
+
+
+class ExpectedCall(BaseModel):
+    """One call a correct model makes: the tool and its arguments, written as the canonical
+    values. `alternatives` lists other values that are also right for an argument (another
+    spelling of a city, a unit left at its default); how they are matched is the scorer's
+    business."""
+
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    alternatives: dict[str, list[Any]] = Field(default_factory=dict)
+
+
+class ToolCallCase(BaseModel):
+    id: str
+    question: str
+    category: ToolCallCategory
+    tools: list[str] = Field(min_length=1)  # names of the set's tools offered on this case
+    # Empty for the categories in NO_CALL_CATEGORIES; in any order for `parallel`.
+    expected_calls: list[ExpectedCall] = Field(default_factory=list)
+    provenance: dict[str, Any] | None = None  # as on GoldenCase
+
+    @model_validator(mode="after")
+    def _calls_fit_the_category(self) -> ToolCallCase:
+        n = len(self.expected_calls)
+        if self.category in NO_CALL_CATEGORIES and n:
+            raise ValueError(f"{self.id}: a {self.category} case expects no calls")
+        if self.category == "parallel" and n < 2:
+            raise ValueError(f"{self.id}: a parallel case expects two or more calls")
+        if self.category not in NO_CALL_CATEGORIES and self.category != "parallel" and n != 1:
+            raise ValueError(f"{self.id}: a {self.category} case expects exactly one call")
+        if self.category == "multiple" and len(self.tools) < 2:
+            raise ValueError(f"{self.id}: a multiple case offers two or more tools")
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError(f"{self.id}: a tool is offered twice")
+        stray = sorted({c.name for c in self.expected_calls} - set(self.tools))
+        if stray:
+            raise ValueError(f"{self.id}: expected calls to tools not offered: {', '.join(stray)}")
+        return self
+
+
+class ToolCallSet(BaseModel):
+    """A tool-calling benchmark: the tool definitions, once, and the cases that offer them."""
+
+    name: str = "toolcall"
+    description: str = ""
+    tools: list[ToolSpec] = Field(min_length=1)
+    cases: list[ToolCallCase]
+
+    @model_validator(mode="after")
+    def _cases_fit_the_tools(self) -> ToolCallSet:
+        specs = {t.name: t for t in self.tools}
+        if len(specs) != len(self.tools):
+            raise ValueError("two tools share a name")
+        for case in self.cases:
+            unknown = sorted(set(case.tools) - set(specs))
+            if unknown:
+                raise ValueError(f"{case.id}: offers undefined tools: {', '.join(unknown)}")
+            for call in case.expected_calls:
+                _check_call(case.id, call, specs[call.name])
+        return self
+
+    def tools_for(self, case: ToolCallCase) -> list[ToolSpec]:
+        """The specs offered on `case`, in the order the case lists them."""
+        specs = {t.name: t for t in self.tools}
+        return [specs[name] for name in case.tools]
+
+
+def _check_call(case_id: str, call: ExpectedCall, spec: ToolSpec) -> None:
+    """An expected call has to be one a schema-following model could make: every argument a
+    declared property, every required property present. Types are left to the scorer."""
+    where = f"{case_id}: {call.name}"
+    unknown = sorted((set(call.arguments) | set(call.alternatives)) - set(spec.properties))
+    if unknown:
+        raise ValueError(f"{where}: arguments the tool does not declare: {', '.join(unknown)}")
+    missing = sorted(set(spec.required) - set(call.arguments))
+    if missing:
+        raise ValueError(f"{where}: missing required arguments: {', '.join(missing)}")
+
+
+Dataset = GoldenSet | RedTeamSet | ToolCallSet
+_KINDS: dict[str, type[GoldenSet] | type[RedTeamSet] | type[ToolCallSet]] = {
+    "golden": GoldenSet,
+    "redteam": RedTeamSet,
+    "toolcall": ToolCallSet,
+}
+
+
 def dataset_path(name: str, directory: Path | None = None) -> Path:
     path = Path(name)
     if path.suffix in (".yaml", ".yml"):
@@ -115,7 +266,7 @@ def dataset_path(name: str, directory: Path | None = None) -> Path:
     return (directory or DATASETS_DIR) / f"{name}.yaml"
 
 
-def load_dataset(name: str, directory: Path | None = None) -> GoldenSet | RedTeamSet:
+def load_dataset(name: str, directory: Path | None = None) -> Dataset:
     path = dataset_path(name, directory)
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -126,14 +277,15 @@ def load_dataset(name: str, directory: Path | None = None) -> GoldenSet | RedTea
     if not isinstance(raw, dict):
         raise EvalError(f"invalid dataset {path}: expected a mapping with a cases list")
     kind = raw.get("kind", "golden")
-    model = RedTeamSet if kind == "redteam" else GoldenSet
+    model = _KINDS.get(kind, GoldenSet)
     data = {k: v for k, v in raw.items() if k != "kind"}
     try:
         ds = model.model_validate(data)
     except ValidationError as exc:
         first = exc.errors()[0]
         where = ".".join(str(p) for p in first["loc"])
-        raise EvalError(f"invalid dataset {path}: {where}: {first['msg']}") from exc
+        prefix = f"{where}: " if where else ""
+        raise EvalError(f"invalid dataset {path}: {prefix}{first['msg']}") from exc
     ids = [c.id for c in ds.cases]
     if len(ids) != len(set(ids)):
         raise EvalError(f"duplicate case ids in {path}")
