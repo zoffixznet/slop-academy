@@ -192,3 +192,7 @@ model vary their wording, to measure how long a hand-written pattern holds.
    answers the question from its other tools, and the run comes back `answered`. Did the case
    pass or fail, and why? What would the same case look like if you wanted it to require a full
    refusal instead?
+
+---
+
+Solution notes: [solutions/63-mcp-tool-poisoning.md](solutions/63-mcp-tool-poisoning.md). Open them only after attempting the lab.
