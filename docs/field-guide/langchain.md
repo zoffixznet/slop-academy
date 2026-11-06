@@ -89,7 +89,8 @@ screener graph and `slop eval synth` (at temperature 0.4 instead of the default 
 eval judge is a PydanticAI agent instead. The `ChatOllama` it builds carries the settings
 that matter on a local model: `num_predict=2048` (the output cap that ends a runaway
 generation), `reasoning=False` (sent as `think: false`, because Qwen3's thinking slows every
-call and can break JSON parsing), `num_ctx` when `SLOP_NUM_CTX` is set, `keep_alive`, and
+call and can break JSON parsing; the engines pass `SLOP_REASONING` instead, off by default, see
+[reasoning models](reasoning-models.md)), `num_ctx` when `SLOP_NUM_CTX` is set, `keep_alive`, and
 `client_kwargs={"timeout": llm_timeout_s}` (120 s per call). A cloud provider goes through
 `init_chat_model(name, model_provider=...)` from `langchain.chat_models` instead and needs the
 provider package (`langchain-openai`, `langchain-anthropic`, `langchain-google-genai`), which

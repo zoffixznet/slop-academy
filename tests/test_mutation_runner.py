@@ -112,6 +112,7 @@ def test_a_case_row_carries_every_field_of_the_result():
         "input_tokens": 40,
         "output_tokens": 9,
         "peak_input_tokens": 30,
+        "thinking_chars": 0,
         "answer": "f does nothing.",
         "citations": ["c1", "zz"],
         "flagged": ["output/pii:warn"],

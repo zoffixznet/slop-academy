@@ -102,10 +102,11 @@ has the full table and the defaults). Every command, before it does anything els
 
 The sections below list the settings each command reads on top of these. "The model
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
-`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`,
-`SLOP_OUTPUT_RETRIES`, `SLOP_ANSWER_PROMPT` (a file that replaces the answer instructions
-every engine shares, lab 58) and `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for
-`openai:` models, lab 50); "the retrieval settings" means `SLOP_EMBED_MODEL`,
+`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_REASONING` (the engines' thinking mode,
+lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES`, `SLOP_ANSWER_PROMPT`
+(a file that replaces the answer instructions every engine shares, lab 58) and
+`SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:` models, lab 50); "the
+retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
 `SLOP_VECTOR_CONFIG`, `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER` and `SLOP_GUARD_MODEL`; "the VRAM check"

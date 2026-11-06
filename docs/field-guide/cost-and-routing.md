@@ -191,6 +191,12 @@ pinned, which is where the price table stops being hypothetical.
   stops a loop; a run budget stops an experiment; a session budget stops a user; a daily cap
   stops a bill. Each needs a different place to count and a different thing to do when hit
   (fail the case, stop the run, refuse the request, page someone).
+- **Thinking or not.** A reasoning model's thinking is billed as output tokens and costs
+  decode time on a local GPU, often several times the answer itself; a mode or a budget per
+  route (off for lookups, on for the hard questions) is another router. `SLOP_REASONING`
+  switches it for the engines, the eval rows count it, and the [reasoning models
+  page](reasoning-models.md) covers the modes, the budgets and how to measure what thinking
+  buys.
 - **Local or hosted for the judge.** A local judge is free, slow and shares the GPU with the
   engines (so it runs after them, never beside them); a hosted judge is the bill but is
   stronger and independent of the model under test. The [judge statistics

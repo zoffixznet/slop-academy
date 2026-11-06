@@ -34,7 +34,7 @@ def _build_root_agent():
     # an empty collection, rather than fail to import. Real answers still need the corpus
     # ingested and Ollama reachable, exactly like the CLI's other engines.
     rt = build_runtime(settings, create_store=True)
-    model = adk_model(settings.chat, settings)
+    model = adk_model(settings.chat, settings, reasoning=settings.reasoning)
     if not isinstance(model, str):
         quiet_litellm()  # the CLI does this per run; here every run shares the one process
     return ADKEngine(rt, model=model).workflow

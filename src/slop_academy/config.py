@@ -21,6 +21,10 @@ from pydantic_settings import (
 )
 
 PROVIDERS = ("ollama", "google", "anthropic", "openai")
+# The thinking mode the engines ask the chat model for (Settings.reasoning). "off" and "on"
+# switch it; "low", "medium" and "high" ask for a level, which only models with levels honour
+# (others treat any level as "on"); "unset" sends no flag, so the model's own default applies.
+Reasoning = Literal["off", "on", "low", "medium", "high", "unset"]
 APP_NAME = "slop-academy"
 
 
@@ -163,6 +167,11 @@ class Settings(BaseSettings):
     # literal. Unset means the built-in prompt. Experiment records name the file and a hash
     # of its text, so `slop eval diff` shows when two runs used different prompts (lab 58).
     answer_prompt: Path | None = None
+    # Thinking mode for the engines' chat model, on every framework path (llm.py turns it into
+    # each path's own option). Off by default: the default chat model is a non-thinking build,
+    # and thinking costs output tokens and latency. The judge, the screener and the other
+    # helpers always run with thinking off.
+    reasoning: Reasoning = "off"
     # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
     # value grows the KV cache and the VRAM footprint.
     num_ctx: int | None = None

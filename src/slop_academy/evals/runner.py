@@ -121,6 +121,9 @@ def _summary_row(
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
             peak_input_tokens=result.usage.peak_input_tokens,
+            # Characters of thinking text the model returned (EngineResult.thinking); its
+            # tokens are already part of output_tokens.
+            thinking_chars=sum(len(t) for t in result.thinking),
             answer=(result.answer.answer if result.answer else None),
             citations=[c.chunk_id for c in result.answer.citations] if result.answer else [],
             flagged=[

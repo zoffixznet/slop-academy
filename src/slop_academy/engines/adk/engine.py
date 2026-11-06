@@ -46,7 +46,9 @@ class ADKEngine(Engine):
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
-        llm = model or adk_model(self.settings.chat, self.settings)
+        llm = model or adk_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         self._uses_litellm = model is None and not isinstance(llm, str)
 
         # Per-run state, read and written by the Agent's callbacks and the Workflow's node

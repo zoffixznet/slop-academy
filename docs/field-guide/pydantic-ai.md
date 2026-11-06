@@ -86,7 +86,8 @@ than nothing.
 2.31.1, installed as `pydantic-ai-slim`):
 `OllamaModel(tag, provider=OllamaProvider(base_url=.../v1), profile=..., settings=...)`,
 with `openai_reasoning_effort="none"` to disable Qwen3's thinking mode over the
-OpenAI-compatible endpoint (see Gotchas). Three details of that factory each came from a
+OpenAI-compatible endpoint (see Gotchas; the engine passes `SLOP_REASONING`, which can also
+send a level or nothing, see [reasoning models](reasoning-models.md)). Three details of that factory each came from a
 bug. The provider's OpenAI client gets `max_retries = 0`, because the SDK's default of two
 transport retries made one hung call take three times `SLOP_LLM_TIMEOUT_S`. The `profile` is
 looked up for the derived tag's base model (`profile_model_name()`, `DERIVED_TAG_BASES`),

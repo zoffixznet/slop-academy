@@ -44,7 +44,7 @@ from pydantic_ai import (
     UsageLimits,
     capture_run_messages,
 )
-from pydantic_ai.messages import ModelMessage, ModelResponse
+from pydantic_ai.messages import ModelMessage, ModelResponse, ThinkingPart
 
 from ..citations import citation_problems
 from ..guardrails import checks
@@ -89,10 +89,12 @@ class Deps:
 
 
 def _note_prompts(run: RunState, messages: list[ModelMessage]) -> None:
-    """Record each model call's prompt size: the run's usage only has the totals."""
+    """Record each model call's prompt size (the run's usage only has the totals) and the
+    thinking it returned (the `reasoning` field of Ollama's /v1 reply, as `ThinkingPart`s)."""
     for m in messages:
         if isinstance(m, ModelResponse):
             run.usage.note_prompt(m.usage.input_tokens)
+            run.note_thinking("\n".join(p.content for p in m.parts if isinstance(p, ThinkingPart)))
 
 
 def _record_usage(run: RunState, usage: RunUsage, messages: list[ModelMessage]) -> None:
@@ -206,7 +208,9 @@ class PydanticAIEngine(Engine):
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
-        self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
+        self.model = model or pydantic_ai_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         self.agent = _build_agent(
             self.model,
             self.rt.guardrails,
