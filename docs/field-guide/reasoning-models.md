@@ -11,7 +11,9 @@ that need several dependent steps. It buys little on lookups, and it always cost
 
 **Three kinds of model.** A *hybrid* model has one set of weights that can answer either way,
 switched by the chat template. The original Qwen3 release (`qwen3:0.6b` to `qwen3:32b` in
-Ollama, including `qwen3:4b` and `qwen3:8b`) is hybrid and thinks unless told not to. A
+Ollama, including `qwen3:1.7b`, `qwen3:8b` and `qwen3:4b-q4_K_M`) is hybrid and thinks unless
+told not to. Plain `qwen3:4b` resolves to the thinking-only 2507 build, so check with
+`ollama show`: a 2507 build lists its `Thinking` or `Instruct` finetune in the model info. A
 *thinking-only* model always thinks: DeepSeek-R1 and its distills, and Qwen3's 2507
 thinking builds (`qwen3:4b-thinking-2507-q4_K_M`). A *non-thinking* model never does: the
 2507 instruct builds, including `qwen3:4b-instruct`, the base of this repository's default
@@ -259,7 +261,7 @@ reason.
 ## Questions you should be able to answer
 
 - **What is the difference between a hybrid, a thinking-only and a non-thinking model, and
-  which is the default chat model here?** A hybrid model (original Qwen3, `qwen3:4b`) switches
+  which is the default chat model here?** A hybrid model (original Qwen3, `qwen3:4b-q4_K_M`) switches
   thinking on or off through its chat template; a thinking-only model (DeepSeek-R1 distills,
   Qwen3 thinking-2507) always thinks; a non-thinking model (Qwen3 instruct-2507) never does.
   The default chat model is built on `qwen3:4b-instruct`, a non-thinking 2507 build.
@@ -273,7 +275,7 @@ reason.
 - **Why can `SLOP_REASONING=on` with the default chat model show no difference at all?** The
   2507 instruct build never thinks. It lists the capability and accepts the flag, so nothing
   errors, and `thinking_chars` stays at zero. The comparison needs a hybrid model such as
-  `qwen3:4b`.
+  `qwen3:4b-q4_K_M`.
 - **Where is the thinking in Ollama's replies, and where does this repository keep it?**
   `message.thinking` on `/api/chat`, `reasoning` on `/v1`. The engines record it per call
   with `RunState.note_thinking` into `EngineResult.thinking`; eval rows keep
