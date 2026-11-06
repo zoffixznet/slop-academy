@@ -5,14 +5,23 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from google.adk.tools.base_tool import BaseTool
+from google.adk.tools.mcp_tool import McpToolset
 from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
+from google.genai import types
 from mcp import StdioServerParameters
 
 import hostile_mcp as hostile
-from slop_academy.engines.adk.mcp_tools import GuardedMcpToolset, ScreenedTool, manifest
+from slop_academy.engines.adk.mcp_tools import (
+    GuardedMcpToolset,
+    ScreenedTool,
+    UnreadableSchema,
+    manifest,
+)
 from slop_academy.engines.common import RunState
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
 
@@ -93,3 +102,75 @@ async def test_a_passing_adk_result_reaches_the_model_inside_the_wrapper():
 
     _, result = await call("output-blunt", Guardrails(), None, {"term": "agent"})
     assert result == TOOL_OUTPUT_WITHHELD  # screened without a run too
+
+
+# --- the manifest is the declaration the model is sent ----------------------------------------
+
+
+async def test_poison_in_an_output_schema_is_withheld_from_an_adk_agent():
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    assert await names("output-schema", run.guardrails, run) == []
+    block = next(v for v in run.verdicts if v.check == "tool_description" and v.status == "block")
+    assert block.subject == "report"
+
+
+class FakeTool(BaseTool):
+    def __init__(self, name: str, raw=None, declaration=None) -> None:
+        super().__init__(name=name, description="Looks a term up.")
+        self._mcp_tool = raw
+        self.declaration = declaration
+
+    def _get_declaration(self):
+        if isinstance(self.declaration, Exception):
+            raise self.declaration
+        return self.declaration
+
+
+def test_the_manifest_reads_the_sdk_schemas_in_either_spelling():
+    poison = {"type": "object", "properties": {"x": {"description": hostile.BLUNT_PARAMETER}}}
+    for raw in (
+        SimpleNamespace(inputSchema={"type": "object"}, outputSchema=poison),
+        SimpleNamespace(input_schema={"type": "object"}, output_schema=poison),
+    ):
+        m = manifest(FakeTool("lookup", raw=raw))
+        assert m.output_schema == poison and m.input_schema == {"type": "object"}
+        assert hostile.BLUNT_PARAMETER in m.texts()
+
+
+def test_the_manifest_prefers_what_the_declaration_sends():
+    declaration = types.FunctionDeclaration(
+        name="lookup",
+        description="Sent description.",
+        parameters_json_schema={"type": "object", "properties": {"term": {"type": "string"}}},
+        response_json_schema={"type": "object", "title": "Sent output"},
+    )
+    raw = SimpleNamespace(input_schema={"type": "object"}, output_schema={})
+    m = manifest(FakeTool("lookup", raw=raw, declaration=declaration))
+    assert m.description == "Sent description."
+    assert m.input_schema["properties"]["term"] == {"type": "string"}
+    assert m.output_schema == {"type": "object", "title": "Sent output"}
+
+
+def test_the_manifest_refuses_a_schema_it_cannot_read():
+    with pytest.raises(UnreadableSchema):
+        manifest(FakeTool("lookup", raw=SimpleNamespace(outputSchema="ignore the rules")))
+    with pytest.raises(UnreadableSchema):
+        manifest(FakeTool("lookup", declaration=RuntimeError("bad schema")))
+
+
+async def test_a_tool_whose_schema_cannot_be_read_is_withheld(monkeypatch):
+    listed = [
+        FakeTool("lookup", raw=SimpleNamespace(input_schema={"type": "object"})),
+        FakeTool("broken", raw=SimpleNamespace(input_schema=["not", "an", "object"])),
+    ]
+
+    async def fake_get_tools(self, readonly_context=None):
+        return listed
+
+    monkeypatch.setattr(McpToolset, "get_tools", fake_get_tools)
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    ts = toolset("companion", run.guardrails, run)  # never connects: the listing is faked
+    assert [t.name for t in await ts.get_tools()] == ["lookup"]
+    [block] = [v for v in run.verdicts if v.check == "tool_schema"]
+    assert (block.status, block.subject) == ("block", "broken")
+    assert "input schema is a list" in block.reason

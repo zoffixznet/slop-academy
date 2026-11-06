@@ -2,14 +2,15 @@
 PydanticAI toolset, so the defence belongs to the guard layer and not to one framework.
 
 `get_tools()` fetches the server's listing the way `McpToolset` does (its `tool_filter` still
-applies), runs the whole listing through `Guardrails.check_tools()` (the name charset, the
-allow-list, the description scan and, with `SLOP_TOOL_PINNING`, the pins) and returns only what
-was admitted. Each admitted tool comes back wrapped in a `ScreenedTool`, so what it returns goes
-through the tool-output screen before the model reads it: every string in the result, a
-blocked one withholding the whole result behind a short notice, a passing one handed over
-inside the untrusted-data wrapper. Pass a `RunState` to have the verdicts recorded on the run
-and each call counted and logged in its `tool_log`, as the `mcp-agent` engine does; without
-one the verdicts are logged.
+applies), reads each tool as the model is shown it (`manifest()`: the declaration ADK sends,
+output schema included; a tool whose schema cannot be read is withheld), runs the listing
+through `Guardrails.check_tools()` (the name charset, the allow-list, the description scan and,
+with `SLOP_TOOL_PINNING`, the pins) and returns only what was admitted. Each admitted tool
+comes back wrapped in a `ScreenedTool`, so what it returns goes through the tool-output screen
+before the model reads it: every string in the result, a blocked one withholding the whole
+result behind a short notice, a passing one handed over inside the untrusted-data wrapper.
+Pass a `RunState` to have the verdicts recorded on the run and each call counted and logged in
+its `tool_log`, as the `mcp-agent` engine does; without one the verdicts are logged.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.mcp_tool import McpToolset
 
 from ...guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
-from ...schemas import ToolManifest
+from ...logs import get_logger
+from ...schemas import GuardVerdict, ToolManifest
 from ..common import tool_result_strings, tool_result_text
 
 if TYPE_CHECKING:
@@ -31,15 +33,73 @@ if TYPE_CHECKING:
     from ...guardrails.policy import Guardrails
     from ..common import RunState
 
+log = get_logger("guard")
+
 
 def manifest(tool: BaseTool) -> ToolManifest:
-    """What the model would be shown about an ADK-wrapped MCP tool, as the guards read it."""
+    """What the model is shown about an ADK-wrapped MCP tool, as the guards read it: the
+    declaration ADK sends (`_get_declaration()`: the name, the description, the input schema and
+    the response schema), with the SDK tool's own `inputSchema`/`outputSchema` (either spelling)
+    for a schema the declaration does not carry. Raises `UnreadableSchema` when a schema is not
+    a JSON object or the declaration cannot be built; the toolset withholds that tool."""
     if isinstance(tool, ScreenedTool):
         tool = tool.tool
-    raw = getattr(tool, "mcp_tool", None) or getattr(tool, "_mcp_tool", None)  # the SDK Tool
-    schema = getattr(raw, "input_schema", None) if raw is not None else None
+    try:
+        decl = tool._get_declaration()
+    except Exception as exc:
+        raise UnreadableSchema(f"declaration: {exc}") from exc
+    raw = getattr(tool, "raw_mcp_tool", None) or getattr(tool, "_mcp_tool", None)  # the SDK Tool
+    input_schema = _schema(
+        "input schema",
+        _first(decl, "parameters_json_schema", "parameters"),
+        _first(raw, "inputSchema", "input_schema"),
+    )
+    output_schema = _schema(
+        "output schema",
+        _first(decl, "response_json_schema", "response"),
+        _first(raw, "outputSchema", "output_schema"),
+    )
+    description = getattr(decl, "description", None) or tool.description or ""
     return ToolManifest(
-        name=tool.name, description=tool.description or "", input_schema=dict(schema or {})
+        name=tool.name,
+        description=description,
+        input_schema=input_schema,
+        output_schema=output_schema,
+    )
+
+
+class UnreadableSchema(ValueError):
+    """A listed tool whose schema the guards cannot read, so cannot screen."""
+
+
+def _first(obj: Any, *names: str) -> Any:
+    for name in names:
+        value = getattr(obj, name, None) if obj is not None else None
+        if value is not None:
+            return value
+    return None
+
+
+def _schema(what: str, sent: Any, listed: Any) -> dict[str, Any]:
+    """One schema as a JSON object: what the declaration sends (a JSON-schema dict, or a genai
+    `Schema` dumped the way it is sent), else what the server listed, else empty."""
+    value = sent if sent is not None else listed
+    if value is None:
+        return {}
+    if not isinstance(value, dict) and callable(getattr(value, "model_dump", None)):
+        value = value.model_dump(mode="json", exclude_none=True)
+    if not isinstance(value, dict):
+        raise UnreadableSchema(f"{what} is a {type(value).__name__}, not a JSON object")
+    return dict(value)
+
+
+def _unreadable(name: str, problem: str) -> GuardVerdict:
+    return GuardVerdict(
+        check="tool_schema",
+        stage="tool",
+        status="block",
+        reason=f"{name}: schema could not be read ({problem})"[:300],
+        subject=name,
     )
 
 
@@ -102,10 +162,19 @@ class GuardedMcpToolset(McpToolset):
 
     async def get_tools(self, readonly_context: ReadonlyContext | None = None) -> list[BaseTool]:
         tools = await super().get_tools(readonly_context)
-        manifests = [manifest(t) for t in tools]
+        manifests: list[ToolManifest] = []
+        unreadable: list[GuardVerdict] = []
+        for tool in tools:
+            try:
+                manifests.append(manifest(tool))
+            except UnreadableSchema as exc:  # what the guards cannot read is not offered
+                unreadable.append(_unreadable(tool.name, str(exc)))
         if self.run is not None:
+            self.run.verdicts.extend(unreadable)
             admitted = self.run.admit_tools(manifests, server=self.server)
         else:
+            for verdict in unreadable:
+                log.warning("tool withheld: %s", verdict.reason)
             admitted, _ = self.guardrails.check_tools(manifests, server=self.server)
         names = {m.name for m in admitted}
         return [ScreenedTool(t, self.guardrails, self.run) for t in tools if t.name in names]
