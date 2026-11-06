@@ -17,8 +17,9 @@ into the budgeted calls and replies in the shape ChatOllama expects, so the engi
 thinking in `reasoning_content` and token counts that include it. Everything else passes
 through unchanged.
 
-The renderer covers the Qwen3 (ChatML) template, system, user, assistant and tool messages,
-without tool definitions; a request with `tools` is passed through without a budget.
+The renderer covers the hybrid Qwen3 template (ChatML with a ` /think` mark), system, user,
+assistant and tool messages, without tool definitions; a request with `tools` is passed
+through without a budget. Another model family needs its own renderer.
 """
 
 from __future__ import annotations
@@ -43,15 +44,18 @@ CLOSE = "\n\nI have thought about this enough. Time to write the answer.\n"
 
 
 def render_chatml(messages: list[dict[str, Any]]) -> str:
-    """The prompt Ollama builds from these messages with the Qwen3 template (`ollama show
-    --template qwen3:4b`), up to and including the opened `<think>` of the reply. Earlier
-    assistant turns lose their thinking, as the template drops it before the last user turn."""
+    """The prompt Ollama builds from these messages with thinking on, under the hybrid Qwen3
+    template (`ollama show --template qwen3:4b-q4_K_M`), followed by the `<think>` the model
+    writes first. The template marks the last user turn with ` /think` when the flag is set,
+    and earlier assistant turns lose their thinking."""
     system = "\n\n".join(m.get("content") or "" for m in messages if m.get("role") == "system")
-    out = f"<|im_start|>system\n{system}\n\n<|im_end|>\n" if system else ""
-    for m in messages:
+    out = f"<|im_start|>system\n\n{system}<|im_end|>\n" if system else ""
+    last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
+    for i, m in enumerate(messages):
         role, content = m.get("role"), m.get("content") or ""
         if role == "user":
-            out += f"<|im_start|>user\n{content}<|im_end|>\n"
+            mark = " /think" if i == last_user else ""
+            out += f"<|im_start|>user\n{content}{mark}<|im_end|>\n"
         elif role == "assistant":
             out += f"<|im_start|>assistant\n{content}<|im_end|>\n"
         elif role == "tool":

@@ -142,10 +142,10 @@ def test_the_renderer_follows_the_qwen3_template():
         {"role": "tool", "content": "chunk 3"},
     ]
     assert render_chatml(history) == (
-        "<|im_start|>system\nAnswer from the excerpts.\n\n<|im_end|>\n"
+        "<|im_start|>system\n\nAnswer from the excerpts.<|im_end|>\n"
         "<|im_start|>user\nWhat is 17 * 23?<|im_end|>\n"
         '<|im_start|>assistant\n{"answer": "x"}<|im_end|>\n'
-        "<|im_start|>user\nCite an excerpt.<|im_end|>\n"
+        "<|im_start|>user\nCite an excerpt. /think<|im_end|>\n"
         "<|im_start|>user\n<tool_response>\nchunk 3\n</tool_response><|im_end|>\n"
         "<|im_start|>assistant\n<think>\n"
     )
@@ -259,15 +259,13 @@ def test_the_judge_keeps_its_own_temperature():
     assert _judge_for(_settings(temperature=0.6), True).settings["temperature"] == 0.6
 
 
-def test_the_hybrid_tag_closes_an_empty_think_block_when_thinking_is_off():
-    """qwen3:4b's own template always opens `<think>`, so `think: false` only stopped Ollama
-    from separating the thinking. The derived tag's template closes an empty block instead,
-    as Qwen's template does with enable_thinking=False, and keeps the opened block for on."""
+def test_the_hybrid_tag_is_built_on_the_hybrid_release():
+    """`qwen3:4b` in the Ollama library is the thinking-only 2507 build, which thinks whatever
+    `think` says; the hybrid release is `qwen3:4b-q4_K_M`."""
     from slop_academy.config import checkout_root
 
     text = (checkout_root() / "ollama" / "optional" / "slop-qwen3-4b.Modelfile").read_text()
-    assert "FROM qwen3:4b\n" in text and "PARAMETER num_ctx 8192" in text
-    assert (
-        "{{ if and $.IsThinkSet (not $.Think) }}<think>\n\n</think>\n\n{{ else }}<think>\n" in text
-    )
-    assert llm.DERIVED_TAG_BASES["slop-qwen3-4b"] == "qwen3:4b"
+    assert "\nFROM qwen3:4b-q4_K_M\n" in text and "PARAMETER num_ctx 8192" in text
+    assert "TEMPLATE" not in text
+    assert llm.DERIVED_TAG_BASES["slop-qwen3-4b"] == "qwen3:4b-q4_K_M"
+    assert llm.profile_model_name("slop-qwen3-4b") == "qwen3:4b-q4_K_M"
