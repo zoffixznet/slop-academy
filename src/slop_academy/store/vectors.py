@@ -8,16 +8,19 @@ searched as one more ranked list at query time. The config also says which legs 
 takes, so a leg can be stored but left out of a search, or searched on its own.
 
 The default config, "hybrid", adds nothing. A config is registered by name in
-`VECTOR_CONFIGS` and selected with `SLOP_VECTOR_CONFIG`; the collection records the name it
-was built with, and a search under another config is refused the way a changed embedder is.
+`VECTOR_CONFIGS` and selected with `SLOP_VECTOR_CONFIG`; the collection records the config
+and the legs it was built with. A search whose config needs a leg the collection lacks is
+refused the way a changed embedder is, while a collection holding more legs than a config
+queries serves it; an ingest rebuilds unless the legs match exactly.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import numpy as np
 from qdrant_client import models
 
 from ..errors import ConfigError
@@ -31,8 +34,10 @@ SPARSE = "sparse"
 BASE_LEGS = (DENSE, SPARSE)
 
 # What one leg produces per text: a dense vector, a multivector (one vector per token or
-# span, compared with MaxSim) or a sparse vector.
-LegVector = list[float] | list[list[float]] | SparseVec
+# span, compared with MaxSim) or a sparse vector. A dense vector or multivector may be a
+# NumPy array: a corpus of token vectors as Python floats is several gigabytes, as float32
+# rows a few hundred megabytes. `leg_query` turns it into what the client takes, per point.
+LegVector = list[float] | list[list[float]] | SparseVec | np.ndarray
 
 
 class VectorLeg(Protocol):
@@ -90,6 +95,12 @@ class VectorConfig:
     def fused(self, leg: str) -> bool:
         return self.fuse is None or leg in self.fuse
 
+    def searchable_on(self, built_legs: Iterable[str]) -> bool:
+        """Whether a collection that stores `built_legs` serves this config's searches: every
+        leg the config queries must be there. A collection may hold legs the config leaves
+        out, so one index with every leg serves the configs that fuse subsets of them."""
+        return set(self.leg_names) <= set(built_legs)
+
     def describe(self) -> dict[str, object]:
         """What the collection records about the config it was built with."""
         return {"vector_config": self.name, "legs": list(self.leg_names)}
@@ -126,4 +137,12 @@ def leg_query(vector: LegVector) -> list[float] | list[list[float]] | models.Spa
     """A leg's vector in the form `query_points` and `PointStruct` take."""
     if isinstance(vector, SparseVec):
         return models.SparseVector(indices=vector.indices, values=vector.values)
+    if isinstance(vector, np.ndarray):
+        return vector.tolist()
     return vector
+
+
+def leg_empty(vector: LegVector) -> bool:
+    """An empty leg query (a sparse vector with no entries, a multivector with no rows)
+    matches nothing, and Qdrant refuses it, so it is never sent."""
+    return len(vector.indices if isinstance(vector, SparseVec) else vector) == 0

@@ -421,9 +421,11 @@ The store creates every leg's named vector when the collection is made
 (`src/slop_academy/store/qdrant.py:VectorStore.ensure`), writes them with the pair
 (`src/slop_academy/store/qdrant.py:VectorStore.upsert`), queries one at a time
 (`src/slop_academy/store/qdrant.py:VectorStore.leg_search`) and records the config in the
-collection's metadata, so a search under a different config raises `StoreMismatch`
-(`src/slop_academy/store/qdrant.py:VectorStore.check_vector_config`) and an ingest under one
-rebuilds, the same rule as a changed embedder. `src/slop_academy/store/ingest.py:ingest_documents`
+collection's metadata with its legs, so a search whose config needs a leg the collection
+lacks raises `StoreMismatch` (`src/slop_academy/store/qdrant.py:VectorStore.check_vector_config`)
+and an ingest under a config with other legs rebuilds, the same rule as a changed embedder; a
+collection with more legs than a config queries serves it, so one index built with every leg
+serves the configs that fuse subsets of them. `src/slop_academy/store/ingest.py:ingest_documents`
 encodes each leg from the same `title > heading` text the embedder sees and times it
 separately (`timings["embed:<leg>"]`), since a leg can cost more than the embedder.
 `src/slop_academy/store/retriever.py:Retriever._search` queries every leg with `fetch_k`

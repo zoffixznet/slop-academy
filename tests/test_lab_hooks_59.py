@@ -176,26 +176,37 @@ def test_a_config_can_leave_the_base_pair_out_and_keep_one_of_them(tmp_path, fix
 # --- the collection remembers its config ----------------------------------------------------
 
 
-def test_a_search_under_another_config_is_refused_and_an_ingest_rebuilds(tmp_path, fixture_docs):
+def test_a_search_needing_a_missing_leg_is_refused_and_an_ingest_rebuilds(tmp_path, fixture_docs):
     client = QdrantClient(":memory:")
-    built = VectorStore(client, "t", vectors=two_legs())
+    hybrid = VectorStore(client, "t")
     dense, sparse = HashEmbedder(), HashingBM25()
-    first = ingest_documents(fixture_docs, built, dense, sparse)
+    first = ingest_documents(fixture_docs, hybrid, dense, sparse)
     assert first.added == len(fixture_docs)
 
-    hybrid = VectorStore(client, "t")
-    assert hybrid.built_vectors() == "test" and not hybrid.matches_build(
-        dense.name, {"chunk_size": 1200, "chunk_overlap": 150}
-    )
-    with pytest.raises(StoreMismatch, match="built with the test vector config"):
-        Retriever(hybrid, dense, sparse).search(Q)
-    with pytest.raises(StoreMismatch, match="one index per vector config"):
-        hybrid.check_vector_config()
+    legs = VectorStore(client, "t", vectors=two_legs())
+    assert legs.built_vectors() == HYBRID and legs.built_legs() == []
+    assert not legs.matches_build(dense.name, {"chunk_size": 1200, "chunk_overlap": 150})
+    with pytest.raises(StoreMismatch, match="built with the hybrid vector config"):
+        Retriever(legs, dense, sparse).search(Q)
+    with pytest.raises(StoreMismatch, match="one index per vector config") as exc:
+        legs.check_vector_config()
+    assert "needs the multi, learned leg" in str(exc.value)
 
-    rebuilt = ingest_documents(fixture_docs, hybrid, dense, sparse)
+    rebuilt = ingest_documents(fixture_docs, legs, dense, sparse)
     assert rebuilt.rebuilt and rebuilt.added == len(fixture_docs)
-    assert hybrid.meta()["vector_config"] == HYBRID
-    assert set(client.get_collection("t").config.params.vectors) == {"dense"}
+    assert legs.meta()["vector_config"] == "test" and legs.built_legs() == ["multi", "learned"]
+    assert set(client.get_collection("t").config.params.vectors) == {"dense", "multi"}
+
+    # The other way round is fine: a config searches a collection that holds its legs and
+    # more (one index with every leg serves the configs that fuse subsets of them), while an
+    # ingest under it, which would write fewer legs, still rebuilds.
+    hybrid = VectorStore(client, "t")
+    hybrid.check_vector_config()
+    hits = Retriever(hybrid, dense, sparse).search(Q)
+    assert hits and all(h.leg_ranks == {} for h in hits)
+    assert not hybrid.matches_build(dense.name, {"chunk_size": 1200, "chunk_overlap": 150})
+    again = ingest_documents(fixture_docs, hybrid, dense, sparse)
+    assert again.rebuilt and hybrid.built_legs() == []
 
 
 def test_a_collection_from_before_configs_counts_as_hybrid():
@@ -292,14 +303,25 @@ def test_search_prints_the_rank_of_every_leg(registered, fixture_docs, monkeypat
     assert any(h["leg_ranks"] for h in hits)
 
 
-def test_the_doctor_reports_the_index_vector_config(registered, fixture_docs, monkeypatch):
+def test_the_doctor_reports_the_index_vector_config(
+    registered, fixture_docs, monkeypatch, tmp_path
+):
     built = Settings(embed_provider="hash", embed_model="256", vector_config="test")
     on_disk_index(built, fixture_docs, monkeypatch)
     check = doctor._index_embedder_check(built)
     assert check.ok and check.detail == "hash:256, 256-d + multi, learned"
+    # The hybrid config queries no extra leg, so the same index serves it.
     check = doctor._index_embedder_check(Settings(embed_provider="hash", embed_model="256"))
-    assert not check.ok and "built with the test vector config" in check.detail
-    assert "SLOP_VECTOR_CONFIG is hybrid" in check.detail
+    assert check.ok and check.detail == "hash:256, 256-d + multi, learned"
+    plain = Settings(data_dir=tmp_path / "plain", embed_provider="hash", embed_model="256")
+    on_disk_index(plain, fixture_docs, monkeypatch)
+    check = doctor._index_embedder_check(
+        Settings(
+            data_dir=plain.data_dir, embed_provider="hash", embed_model="256", vector_config="test"
+        )
+    )
+    assert not check.ok and "built with the hybrid vector config (no extra legs)" in check.detail
+    assert "SLOP_VECTOR_CONFIG is test, which needs the multi, learned leg(s)" in check.detail
 
 
 # --- the lab page ---------------------------------------------------------------------------

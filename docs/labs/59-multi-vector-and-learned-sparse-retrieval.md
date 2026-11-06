@@ -108,8 +108,10 @@ against the hybrid baseline on the same case ids.
 - What the config drives, so you do not have to: `VectorStore.ensure()` in
   `src/slop_academy/store/qdrant.py` creates every leg's named vector from its `params()`,
   `upsert()` writes them, `leg_search()` queries one, and the collection's metadata records
-  the config (`built_vectors()`), so a search under another config raises `StoreMismatch`
-  (`check_vector_config()`) and an ingest under another config rebuilds. `ingest_documents()`
+  the config and its legs (`built_vectors()`, `built_legs()`), so a search whose config needs
+  a leg the collection lacks raises `StoreMismatch` (`check_vector_config()`), a collection
+  with more legs than a config queries serves it, and an ingest under a config with other
+  legs rebuilds. `ingest_documents()`
   in `src/slop_academy/store/ingest.py` encodes each leg and times it (`timings["embed:<leg>"]`).
   `Retriever._search()` fuses whatever the config names and records each leg's rank on
   `RetrievedChunk.leg_ranks` (`src/slop_academy/schemas.py`); `slop search` prints them and the
