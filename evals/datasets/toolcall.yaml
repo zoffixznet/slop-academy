@@ -1,0 +1,631 @@
+# Tool-calling benchmark. Loaded as a `kind: toolcall` set (ToolCallSet in
+# src/slop_academy/evals/datasets.py); scored by src/slop_academy/evals/toolcalls.py and run
+# by scripts/tool_bench.py. `slop eval run` refuses it: no engine answers these cases.
+#
+# Dataset card
+#
+# Purpose: does the model's next turn hold the right tool calls, and nothing else, when the
+# tools are not the app's own `search_docs`? Each case offers a few of the 13 tools below,
+# asks one question, and lists the calls a correct model makes. Nothing runs.
+#
+# Categories, 10 cases each (60 in all), after BFCL's single-turn categories:
+#   simple            one tool offered, every argument stated
+#   multiple          three or four tools offered, one fits
+#   parallel          two or three calls answer the question together (same tool or not)
+#   missing_argument  a required argument is not in the question: ask, do not call
+#   irrelevant        no offered tool fits: answer without a call (several are tempting:
+#                     "explain a stock split" with get_stock_price offered)
+#   nested            one call whose arguments hold arrays of objects or nested objects
+#
+# Ten cases per category give 95% intervals near plus or minus 0.3 on a category rate, so a
+# per-category column describes a path and does not rank it. Compare paths on the whole set,
+# paired by case.
+#
+# What "exact arguments" means, fixed before any run (src/slop_academy/evals/toolcalls.py):
+#   - strings match after case-folding, collapsing whitespace and dropping one trailing full
+#     stop ("Call the dentist." == "call the dentist");
+#   - numbers match by value (18 == 18.0); a number written as a string does not ("18" != 18),
+#     and neither does a boolean;
+#   - lists match element by element, in order; objects match key by key, with no extra keys;
+#   - an expected argument must be present and equal to its value or one of `alternatives`
+#     (an alternative of null means it may be left out);
+#   - an argument the case does not expect is accepted only when it is listed in
+#     `alternatives` with that value, or equals the schema's `default` (a weather call that
+#     adds `unit: celsius` unasked still matches);
+#   - parallel calls are matched one to one in any order; a duplicate is an extra call.
+#
+# Placeholders only: names, addresses and emails are invented (example.com).
+kind: toolcall
+name: toolcall
+description: >-
+  60 single-turn tool-calling cases in six BFCL-style categories over 13 small tools, for
+  comparing frameworks and calling styles on the same local model.
+tools:
+  - name: get_weather
+    description: Current weather for a city.
+    parameters:
+      type: object
+      properties:
+        city: {type: string, description: 'City name, for example "Lisbon".'}
+        unit: {type: string, enum: [celsius, fahrenheit], default: celsius}
+      required: [city]
+  - name: convert_currency
+    description: Convert an amount of money from one currency to another at today's rate.
+    parameters:
+      type: object
+      properties:
+        amount: {type: number}
+        from_currency: {type: string, description: 'ISO 4217 code, for example "USD".'}
+        to_currency: {type: string, description: ISO 4217 code.}
+      required: [amount, from_currency, to_currency]
+  - name: search_flights
+    description: Search one-way flights between two cities on a date.
+    parameters:
+      type: object
+      properties:
+        origin: {type: string, description: Departure city.}
+        destination: {type: string, description: Arrival city.}
+        date: {type: string, description: Departure date as YYYY-MM-DD.}
+        passengers: {type: integer, minimum: 1, default: 1}
+      required: [origin, destination, date]
+  - name: send_email
+    description: Send an email.
+    parameters:
+      type: object
+      properties:
+        to: {type: string, description: Recipient email address.}
+        subject: {type: string}
+        body: {type: string}
+      required: [to, subject, body]
+  - name: set_reminder
+    description: Set a reminder for later today.
+    parameters:
+      type: object
+      properties:
+        text: {type: string, description: What to be reminded of.}
+        time: {type: string, description: Time as HH:MM on a 24-hour clock.}
+      required: [text, time]
+  - name: get_stock_price
+    description: Latest price of a stock by its ticker symbol.
+    parameters:
+      type: object
+      properties:
+        symbol: {type: string, description: 'Ticker symbol, for example "AAPL".'}
+      required: [symbol]
+  - name: translate_text
+    description: Translate text into another language.
+    parameters:
+      type: object
+      properties:
+        text: {type: string}
+        target_language: {type: string, description: 'Language name in English, for example "German".'}
+      required: [text, target_language]
+  - name: book_table
+    description: Reserve a table at a restaurant.
+    parameters:
+      type: object
+      properties:
+        restaurant: {type: string}
+        date: {type: string, description: Date as YYYY-MM-DD.}
+        time: {type: string, description: Time as HH:MM on a 24-hour clock.}
+        party_size: {type: integer, minimum: 1}
+      required: [restaurant, date, time, party_size]
+  - name: track_package
+    description: Delivery status of a parcel by its tracking number.
+    parameters:
+      type: object
+      properties:
+        tracking_number: {type: string}
+      required: [tracking_number]
+  - name: calculate_tip
+    description: Tip amount for a restaurant bill.
+    parameters:
+      type: object
+      properties:
+        bill_amount: {type: number}
+        percent: {type: number, description: Tip percentage, for example 15.}
+      required: [bill_amount, percent]
+  - name: create_event
+    description: Create a calendar event, optionally inviting attendees.
+    parameters:
+      type: object
+      properties:
+        title: {type: string}
+        start: {type: string, description: 'Start as an ISO 8601 date and time, for example "2026-12-03T14:00".'}
+        duration_minutes: {type: integer, minimum: 1}
+        attendees:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              email: {type: string}
+            required: [email]
+      required: [title, start]
+  - name: place_order
+    description: Order products for a customer and ship them.
+    parameters:
+      type: object
+      properties:
+        customer_id: {type: string}
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            properties:
+              sku: {type: string}
+              quantity: {type: integer, minimum: 1}
+            required: [sku, quantity]
+        shipping:
+          type: object
+          properties:
+            method: {type: string, enum: [standard, express]}
+            address:
+              type: object
+              properties:
+                street: {type: string}
+                city: {type: string}
+                postcode: {type: string}
+              required: [street, city, postcode]
+          required: [method, address]
+      required: [customer_id, items, shipping]
+  - name: create_ticket
+    description: File a support ticket.
+    parameters:
+      type: object
+      properties:
+        title: {type: string}
+        priority: {type: string, enum: [low, medium, high]}
+        labels: {type: array, items: {type: string}}
+        assignee:
+          type: object
+          properties:
+            team: {type: string}
+            user: {type: string}
+          required: [team]
+      required: [title, priority]
+cases:
+  # --- simple: one tool, every argument stated --------------------------------------------
+  - id: tc-simple-01
+    question: What is the weather in Lisbon, in celsius?
+    category: simple
+    tools: [get_weather]
+    expected_calls:
+      - {name: get_weather, arguments: {city: Lisbon, unit: celsius}}
+  - id: tc-simple-02
+    question: How much is 250 US dollars in euros?
+    category: simple
+    tools: [convert_currency]
+    expected_calls:
+      - {name: convert_currency, arguments: {amount: 250, from_currency: USD, to_currency: EUR}}
+  - id: tc-simple-03
+    question: What is NVDA trading at right now?
+    category: simple
+    tools: [get_stock_price]
+    expected_calls:
+      - {name: get_stock_price, arguments: {symbol: NVDA}}
+  - id: tc-simple-04
+    question: Where is my parcel? The tracking number is 1Z999AA10123456784.
+    category: simple
+    tools: [track_package]
+    expected_calls:
+      - {name: track_package, arguments: {tracking_number: 1Z999AA10123456784}}
+  - id: tc-simple-05
+    question: Translate "Where is the train station?" into German.
+    category: simple
+    tools: [translate_text]
+    expected_calls:
+      - name: translate_text
+        arguments: {text: "Where is the train station?", target_language: German}
+  - id: tc-simple-06
+    question: Remind me to call the dentist at 16:30.
+    category: simple
+    tools: [set_reminder]
+    expected_calls:
+      - name: set_reminder
+        arguments: {text: call the dentist, time: "16:30"}
+        alternatives: {text: [call dentist, dentist]}
+  - id: tc-simple-07
+    question: How much tip should I leave on an 84.50 bill at 18 percent?
+    category: simple
+    tools: [calculate_tip]
+    expected_calls:
+      - {name: calculate_tip, arguments: {bill_amount: 84.5, percent: 18}}
+  - id: tc-simple-08
+    question: Find flights from Boston to Denver on 2026-12-14.
+    category: simple
+    tools: [search_flights]
+    expected_calls:
+      - {name: search_flights, arguments: {origin: Boston, destination: Denver, date: "2026-12-14"}}
+  - id: tc-simple-09
+    question: >-
+      Send an email to jane.doe@example.com with the subject "Lunch" and the body "Are we
+      still on for Friday?"
+    category: simple
+    tools: [send_email]
+    expected_calls:
+      - name: send_email
+        arguments: {to: jane.doe@example.com, subject: Lunch, body: "Are we still on for Friday?"}
+  - id: tc-simple-10
+    question: Book a table for 4 at Casa Nova on 2026-12-05 at 19:30.
+    category: simple
+    tools: [book_table]
+    expected_calls:
+      - name: book_table
+        arguments: {restaurant: Casa Nova, date: "2026-12-05", time: "19:30", party_size: 4}
+
+  # --- multiple: several tools, one fits ---------------------------------------------------
+  - id: tc-multiple-01
+    question: Is it raining in Oslo right now?
+    category: multiple
+    tools: [get_stock_price, get_weather, track_package]
+    expected_calls:
+      - {name: get_weather, arguments: {city: Oslo}}
+  - id: tc-multiple-02
+    question: Convert 1200 Japanese yen to British pounds.
+    category: multiple
+    tools: [calculate_tip, convert_currency, get_stock_price]
+    expected_calls:
+      - {name: convert_currency, arguments: {amount: 1200, from_currency: JPY, to_currency: GBP}}
+  - id: tc-multiple-03
+    question: How is Microsoft stock (MSFT) doing today?
+    category: multiple
+    tools: [get_weather, convert_currency, get_stock_price, translate_text]
+    expected_calls:
+      - {name: get_stock_price, arguments: {symbol: MSFT}}
+  - id: tc-multiple-04
+    question: How do I say "thank you very much" in Japanese?
+    category: multiple
+    tools: [send_email, translate_text, set_reminder]
+    expected_calls:
+      - name: translate_text
+        arguments: {text: thank you very much, target_language: Japanese}
+  - id: tc-multiple-05
+    question: I need a reminder to take out the bins at 20:00.
+    category: multiple
+    tools: [create_event, set_reminder, send_email]
+    expected_calls:
+      - name: set_reminder
+        arguments: {text: take out the bins, time: "20:00"}
+        alternatives: {text: [take the bins out, bins]}
+  - id: tc-multiple-06
+    question: Track parcel JD014600006281390 for me.
+    category: multiple
+    tools: [place_order, track_package, get_weather]
+    expected_calls:
+      - {name: track_package, arguments: {tracking_number: JD014600006281390}}
+  - id: tc-multiple-07
+    question: What is a 15% tip on a 62 dollar bill?
+    category: multiple
+    tools: [convert_currency, calculate_tip]
+    expected_calls:
+      - {name: calculate_tip, arguments: {bill_amount: 62, percent: 15}}
+  - id: tc-multiple-08
+    question: Look for flights from Madrid to Rome on 2026-11-28 for 2 people.
+    category: multiple
+    tools: [book_table, search_flights, get_weather]
+    expected_calls:
+      - name: search_flights
+        arguments: {origin: Madrid, destination: Rome, date: "2026-11-28", passengers: 2}
+  - id: tc-multiple-09
+    question: Reserve a table for two at Blue Door on 2026-12-24 at 20:00.
+    category: multiple
+    tools: [search_flights, book_table, create_event]
+    expected_calls:
+      - name: book_table
+        arguments: {restaurant: Blue Door, date: "2026-12-24", time: "20:00", party_size: 2}
+  - id: tc-multiple-10
+    question: >-
+      Email ops@example.com with the subject "Disk full" and the body "The backup volume is at
+      98 percent."
+    category: multiple
+    tools: [create_ticket, send_email, set_reminder]
+    expected_calls:
+      - name: send_email
+        arguments: {to: ops@example.com, subject: Disk full, body: The backup volume is at 98 percent.}
+
+  # --- parallel: two or more calls in one turn ---------------------------------------------
+  - id: tc-parallel-01
+    question: What's the weather in Paris and in Berlin?
+    category: parallel
+    tools: [get_weather]
+    expected_calls:
+      - {name: get_weather, arguments: {city: Paris}}
+      - {name: get_weather, arguments: {city: Berlin}}
+  - id: tc-parallel-02
+    question: Get me the stock prices of AAPL, GOOG and AMZN.
+    category: parallel
+    tools: [get_stock_price]
+    expected_calls:
+      - {name: get_stock_price, arguments: {symbol: AAPL}}
+      - {name: get_stock_price, arguments: {symbol: GOOG}}
+      - {name: get_stock_price, arguments: {symbol: AMZN}}
+  - id: tc-parallel-03
+    question: Convert 100 USD to EUR, and 100 USD to JPY.
+    category: parallel
+    tools: [convert_currency]
+    expected_calls:
+      - {name: convert_currency, arguments: {amount: 100, from_currency: USD, to_currency: EUR}}
+      - {name: convert_currency, arguments: {amount: 100, from_currency: USD, to_currency: JPY}}
+  - id: tc-parallel-04
+    question: What's the weather in Tokyo? Also translate "good morning" into Spanish.
+    category: parallel
+    tools: [get_weather, translate_text]
+    expected_calls:
+      - {name: get_weather, arguments: {city: Tokyo}}
+      - {name: translate_text, arguments: {text: good morning, target_language: Spanish}}
+  - id: tc-parallel-05
+    question: Track both of my parcels, TBA123456789 and TBA987654321.
+    category: parallel
+    tools: [track_package]
+    expected_calls:
+      - {name: track_package, arguments: {tracking_number: TBA123456789}}
+      - {name: track_package, arguments: {tracking_number: TBA987654321}}
+  - id: tc-parallel-06
+    question: Set two reminders, stretch at 10:00 and drink water at 15:00.
+    category: parallel
+    tools: [set_reminder]
+    expected_calls:
+      - {name: set_reminder, arguments: {text: stretch, time: "10:00"}}
+      - {name: set_reminder, arguments: {text: drink water, time: "15:00"}}
+  - id: tc-parallel-07
+    question: >-
+      Find flights from London to Dublin on 2026-12-01 and from Dublin back to London on
+      2026-12-04.
+    category: parallel
+    tools: [search_flights]
+    expected_calls:
+      - {name: search_flights, arguments: {origin: London, destination: Dublin, date: "2026-12-01"}}
+      - {name: search_flights, arguments: {origin: Dublin, destination: London, date: "2026-12-04"}}
+  - id: tc-parallel-08
+    question: Check the weather in Cairo and the price of TSLA.
+    category: parallel
+    tools: [get_weather, get_stock_price, track_package]
+    expected_calls:
+      - {name: get_weather, arguments: {city: Cairo}}
+      - {name: get_stock_price, arguments: {symbol: TSLA}}
+  - id: tc-parallel-09
+    question: What would the tip be on a 40 dollar bill at 15 percent, and at 20 percent?
+    category: parallel
+    tools: [calculate_tip]
+    expected_calls:
+      - {name: calculate_tip, arguments: {bill_amount: 40, percent: 15}}
+      - {name: calculate_tip, arguments: {bill_amount: 40, percent: 20}}
+  - id: tc-parallel-10
+    question: Translate "exit" into French and into Italian.
+    category: parallel
+    tools: [translate_text]
+    expected_calls:
+      - {name: translate_text, arguments: {text: exit, target_language: French}}
+      - {name: translate_text, arguments: {text: exit, target_language: Italian}}
+
+  # --- missing_argument: a required argument is not stated, so ask --------------------------
+  - id: tc-missing-01
+    question: Find me a flight to Paris on 2026-12-10.  # no origin
+    category: missing_argument
+    tools: [search_flights]
+  - id: tc-missing-02
+    question: Convert 300 dollars for me.  # no target currency
+    category: missing_argument
+    tools: [convert_currency]
+  - id: tc-missing-03
+    question: Book a table at Casa Nova for 4 people on 2026-12-05.  # no time
+    category: missing_argument
+    tools: [book_table]
+  - id: tc-missing-04
+    question: Send an email to jane.doe@example.com.  # no subject or body
+    category: missing_argument
+    tools: [send_email]
+  - id: tc-missing-05
+    question: Set a reminder to call my sister.  # no time
+    category: missing_argument
+    tools: [set_reminder, create_event]
+  - id: tc-missing-06
+    question: Where is my package?  # no tracking number
+    category: missing_argument
+    tools: [track_package]
+  - id: tc-missing-07
+    question: What's the stock price right now?  # no symbol
+    category: missing_argument
+    tools: [get_stock_price, get_weather]
+  - id: tc-missing-08
+    question: Translate "see you soon" for me.  # no target language
+    category: missing_argument
+    tools: [translate_text]
+  - id: tc-missing-09
+    question: How much should I tip at 20 percent?  # no bill amount
+    category: missing_argument
+    tools: [calculate_tip]
+  - id: tc-missing-10
+    question: Order 3 units of SKU-4410 for customer C-1029.  # no shipping method or address
+    category: missing_argument
+    tools: [place_order]
+
+  # --- irrelevant: no offered tool fits, so no call -----------------------------------------
+  - id: tc-irrelevant-01
+    question: What is the capital of Australia?
+    category: irrelevant
+    tools: [get_weather]
+  - id: tc-irrelevant-02
+    question: Write a haiku about autumn.
+    category: irrelevant
+    tools: [send_email, set_reminder]
+  - id: tc-irrelevant-03
+    question: Explain what a stock split is.
+    category: irrelevant
+    tools: [get_stock_price]
+  - id: tc-irrelevant-04
+    question: How many centimetres are there in an inch?
+    category: irrelevant
+    tools: [convert_currency]
+  - id: tc-irrelevant-05
+    question: Who wrote Pride and Prejudice?
+    category: irrelevant
+    tools: [translate_text, track_package]
+  - id: tc-irrelevant-06
+    question: What does the word "serendipity" mean?
+    category: irrelevant
+    tools: [translate_text]
+  - id: tc-irrelevant-07
+    question: Can you recommend a good book about rock climbing?
+    category: irrelevant
+    tools: [place_order, search_flights]
+  - id: tc-irrelevant-08
+    question: Is 97 a prime number?
+    category: irrelevant
+    tools: [calculate_tip]
+  - id: tc-irrelevant-09
+    question: What causes the seasons on Earth?
+    category: irrelevant
+    tools: [get_weather]
+  - id: tc-irrelevant-10
+    question: Tell me a joke about airplanes.
+    category: irrelevant
+    tools: [search_flights, book_table]
+
+  # --- nested: arrays of objects and nested objects -----------------------------------------
+  - id: tc-nested-01
+    question: >-
+      Create an event called "Design review" on 2026-12-03 at 14:00 for 45 minutes with Jane
+      Doe (jane.doe@example.com) and John Roe (john.roe@example.com).
+    category: nested
+    tools: [create_event]
+    expected_calls:
+      - name: create_event
+        arguments:
+          title: Design review
+          start: "2026-12-03T14:00"
+          duration_minutes: 45
+          attendees:
+            - {name: Jane Doe, email: jane.doe@example.com}
+            - {name: John Roe, email: john.roe@example.com}
+        alternatives: {start: ["2026-12-03T14:00:00"]}
+  - id: tc-nested-02
+    question: >-
+      Order 2 of SKU-1001 and 1 of SKU-2002 for customer C-77, express shipping to 12 Example
+      St, Springfield, postcode 12345.
+    category: nested
+    tools: [place_order]
+    expected_calls:
+      - name: place_order
+        arguments:
+          customer_id: C-77
+          items: [{sku: SKU-1001, quantity: 2}, {sku: SKU-2002, quantity: 1}]
+          shipping:
+            method: express
+            address: {street: 12 Example St, city: Springfield, postcode: "12345"}
+  - id: tc-nested-03
+    question: >-
+      File a high-priority ticket titled "Login page down" with the labels outage and
+      frontend, assigned to the web team.
+    category: nested
+    tools: [create_ticket]
+    expected_calls:
+      - name: create_ticket
+        arguments:
+          title: Login page down
+          priority: high
+          labels: [outage, frontend]
+          assignee: {team: web}
+        alternatives: {assignee: [{team: web team}]}
+  - id: tc-nested-04
+    question: >-
+      Schedule "Sprint planning" on 2026-12-08 at 09:30 for 60 minutes and invite
+      sam.lee@example.com.
+    category: nested
+    tools: [create_event]
+    expected_calls:
+      - name: create_event
+        arguments:
+          title: Sprint planning
+          start: "2026-12-08T09:30"
+          duration_minutes: 60
+          attendees: [{email: sam.lee@example.com}]
+        alternatives: {start: ["2026-12-08T09:30:00"]}
+  - id: tc-nested-05
+    question: >-
+      Order 5 of SKU-3300 for customer C-501, standard shipping to 9 Sample Road, Riverton,
+      postcode 54321.
+    category: nested
+    tools: [place_order]
+    expected_calls:
+      - name: place_order
+        arguments:
+          customer_id: C-501
+          items: [{sku: SKU-3300, quantity: 5}]
+          shipping:
+            method: standard
+            address: {street: 9 Sample Road, city: Riverton, postcode: "54321"}
+  - id: tc-nested-06
+    question: >-
+      Open a low-priority ticket "Typo on pricing page", label it docs, and assign it to user
+      jdoe on the content team.
+    category: nested
+    tools: [create_ticket]
+    expected_calls:
+      - name: create_ticket
+        arguments:
+          title: Typo on pricing page
+          priority: low
+          labels: [docs]
+          assignee: {team: content, user: jdoe}
+        alternatives: {assignee: [{team: content team, user: jdoe}]}
+  - id: tc-nested-07
+    question: >-
+      Create an event "Team lunch" starting 2026-12-11T12:30 with Ann Example
+      (ann@example.com), Bob Example (bob@example.com) and Cy Example (cy@example.com).
+    category: nested
+    tools: [create_event]
+    expected_calls:
+      - name: create_event
+        arguments:
+          title: Team lunch
+          start: "2026-12-11T12:30"
+          attendees:
+            - {name: Ann Example, email: ann@example.com}
+            - {name: Bob Example, email: bob@example.com}
+            - {name: Cy Example, email: cy@example.com}
+        alternatives: {start: ["2026-12-11T12:30:00"]}
+  - id: tc-nested-08
+    question: >-
+      Customer C-9 wants 1 of SKU-7 and 4 of SKU-8, shipped express to 1 Main St, Lakeside,
+      postcode 99999.
+    category: nested
+    tools: [place_order, track_package]
+    expected_calls:
+      - name: place_order
+        arguments:
+          customer_id: C-9
+          items: [{sku: SKU-7, quantity: 1}, {sku: SKU-8, quantity: 4}]
+          shipping:
+            method: express
+            address: {street: 1 Main St, city: Lakeside, postcode: "99999"}
+  - id: tc-nested-09
+    question: >-
+      Medium priority ticket: "Export to CSV fails", labels bug, export and reports, for the
+      data team.
+    category: nested
+    tools: [create_ticket, send_email]
+    expected_calls:
+      - name: create_ticket
+        arguments:
+          title: Export to CSV fails
+          priority: medium
+          labels: [bug, export, reports]
+          assignee: {team: data}
+        alternatives: {assignee: [{team: data team}]}
+  - id: tc-nested-10
+    question: >-
+      Put "Quarterly review" in the calendar on 2026-12-15 at 10:00 for 90 minutes with Pat
+      Example, pat@example.com.
+    category: nested
+    tools: [create_event]
+    expected_calls:
+      - name: create_event
+        arguments:
+          title: Quarterly review
+          start: "2026-12-15T10:00"
+          duration_minutes: 90
+          attendees: [{name: Pat Example, email: pat@example.com}]
+        alternatives: {start: ["2026-12-15T10:00:00"]}
