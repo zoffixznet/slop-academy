@@ -42,6 +42,16 @@ def questions(n: int) -> list[str]:
     return [c["question"] for c in picked[::step][:n]]
 
 
+def _safe(fn, *args) -> dict[str, Any]:
+    """One call's row; a timeout or HTTP error becomes a row with `error` (a thinking call
+    can run for minutes when the model loops), so one stuck call does not end the probe."""
+    t0 = time.monotonic()
+    try:
+        return fn(*args)
+    except httpx.HTTPError as exc:
+        return {"error": type(exc).__name__, "seconds": round(time.monotonic() - t0, 2)}
+
+
 def chat(client: httpx.Client, model: str, q: str, think: Any, cap: int) -> dict[str, Any]:
     body: dict[str, Any] = {
         "model": model,
@@ -120,6 +130,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         if thought
         else 0,
         "mean_seconds": round(statistics.mean(r["seconds"] for r in rows), 2),
+        "max_seconds": max(r["seconds"] for r in rows),
         "capped": sum(
             1
             for r in rows
@@ -136,22 +147,29 @@ def main() -> int:
     ap.add_argument("-n", type=int, default=6, help="golden questions to send")
     ap.add_argument("--cap", type=int, default=1536, help="num_predict / max_tokens per call")
     ap.add_argument("--skip-v1", action="store_true")
+    ap.add_argument("--think", default=",".join(THINK), help="which think values to send")
+    ap.add_argument("--timeout", type=float, default=120.0, help="seconds per call")
     args = ap.parse_args()
     s = Settings()
     qs = questions(args.n)
     result: dict[str, Any] = {"model": args.model, "questions": len(qs), "cap": args.cap}
-    with httpx.Client(base_url=s.ollama_base_url, timeout=300) as client:
+    with httpx.Client(base_url=s.ollama_base_url, timeout=args.timeout) as client:
         result["template"] = template_check(client, args.model, qs[0])
         chat_rows: dict[str, list] = {}
-        for tname, think in THINK.items():
+        for tname in args.think.split(","):
+            think = THINK[tname]
             for sname, suffix in SUFFIX.items():
                 key = f"think={tname} {sname}"
-                chat_rows[key] = [chat(client, args.model, q + suffix, think, args.cap) for q in qs]
+                chat_rows[key] = [
+                    _safe(chat, client, args.model, q + suffix, think, args.cap) for q in qs
+                ]
                 print(key, summarize(chat_rows[key]), file=sys.stderr)
         result["chat"] = {k: summarize(v) for k, v in chat_rows.items()}
         result["chat_rows"] = chat_rows
         if not args.skip_v1:
-            v1_rows = {e: [v1(client, args.model, q, e, args.cap) for q in qs] for e in EFFORT}
+            v1_rows = {
+                e: [_safe(v1, client, args.model, q, e, args.cap) for q in qs] for e in EFFORT
+            }
             result["v1"] = {k: summarize(v) for k, v in v1_rows.items()}
             result["v1_rows"] = v1_rows
             print("v1", result["v1"], file=sys.stderr)
