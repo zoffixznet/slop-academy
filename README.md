@@ -849,6 +849,7 @@ named after it (`slop eval run -x lab07-first-try`).
 56. [Retrieve screenshots and diagrams with a small vision model](docs/labs/56-multimodal-retrieval.md)
 57. [Automated red-teaming, an attacker model against the guards](docs/labs/57-automated-red-teaming.md)
 58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](docs/labs/58-prompt-optimization-dspy.md)
+59. [Multi-vector and learned sparse retrieval](docs/labs/59-multi-vector-and-learned-sparse-retrieval.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

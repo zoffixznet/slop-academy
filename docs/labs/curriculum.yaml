@@ -34,8 +34,9 @@ tracks:
     title: RAG depth
     why: >-
       Retrieval beyond the first search: reranking, query rewriting, filters, long context,
-      caching, incremental indexing, then GraphRAG, embedding models, index tuning, images
-      and documents beyond markdown, and citations a reader can check.
+      caching, incremental indexing, then GraphRAG, embedding models, index tuning, multi-vector
+      and learned sparse retrieval, images and documents beyond markdown, and citations a reader
+      can check.
   - key: agents
     title: Agents
     why: >-
@@ -320,6 +321,13 @@ levels:
         guide: [rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md]
         note: Needs Docker for a Qdrant server (make qdrant-up).
+      - lab: 59
+        track: rag
+        hours: {hands_on: 5, gpu: 1.5}
+        after: [39]
+        guide: [rag-and-vector-databases.md, evals.md, vram-budget.md]
+        reading: [qdrant-client.md]
+        note: Downloads two fastembed models (about 660 MB); the SPLADE ingest takes about 40 minutes on a CPU.
       - lab: 56
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
