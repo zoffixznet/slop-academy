@@ -376,6 +376,9 @@ def test_every_expected_call_in_the_committed_set_scores_as_correct():
     specs = {t.name: t for t in ds.tools}
     for spec in ds.tools:
         Draft202012Validator.check_schema(spec.parameters)
+        # An unquoted "e.g. 15." in a flow mapping turns into a key with a null value.
+        for name, prop in spec.properties.items():
+            assert None not in prop.values(), (spec.name, name)
     for case in ds.cases:
         for exp in case.expected_calls:
             assert not list(Draft202012Validator(specs[exp.name].parameters).iter_errors(exp.arguments)), case.id  # fmt: skip

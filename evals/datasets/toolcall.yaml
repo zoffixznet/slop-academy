@@ -123,7 +123,7 @@ tools:
       type: object
       properties:
         bill_amount: {type: number}
-        percent: {type: number, description: Tip percentage, for example 15.}
+        percent: {type: number, description: 'Tip percentage, for example 15.'}
       required: [bill_amount, percent]
   - name: create_event
     description: Create a calendar event, optionally inviting attendees.
