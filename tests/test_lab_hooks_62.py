@@ -1,4 +1,4 @@
-"""The hooks lab 62 builds its tool-calling benchmark on.
+"""The hooks lab 62 builds its tool-calling benchmark on, and the lab page itself.
 
 `kind: toolcall` datasets load as a `ToolCallSet` whose cases are checked against their
 category and against the tools' schemas, and `slop eval run` refuses them. `report_tool_call()`
@@ -16,6 +16,7 @@ import pytest
 import yaml
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+import test_lab_pages_27_38 as base
 from slop_academy import tracing
 from slop_academy.config import Settings
 from slop_academy.errors import EvalError
@@ -29,6 +30,8 @@ from slop_academy.evals.runner import run_eval
 from slop_academy.schemas import EmittedToolCall
 
 ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "docs" / "labs" / "62-tool-calling-benchmark.md"
+GUIDE = ROOT / "docs" / "field-guide"
 
 WEATHER = {
     "name": "get_weather",
@@ -415,3 +418,116 @@ def test_with_tracing_off_no_span_is_touched(monkeypatch):
     with tracing.capture_tool_calls() as calls:
         tracing.report_tool_call("get_weather", {"city": "Paris"})
     assert len(calls) == 1
+
+
+# --- the lab page and the field-guide section ---------------------------------------------------
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M)
+    }
+    names = {a or b for a, b in base.CALL_RE.findall(base.read(LAB))}
+    assert names, "the lab names the functions it builds on"
+    assert not names - defined, sorted(names - defined)
+
+
+@pytest.mark.parametrize(
+    "path, symbols",
+    [
+        ("src/slop_academy/evals/datasets.py", ["ToolCallSet", "ToolSpec", "ExpectedCall"]),
+        ("src/slop_academy/tracing.py", ["report_tool_call", "capture_tool_calls"]),
+        ("src/slop_academy/schemas.py", ["EmittedToolCall"]),
+        ("src/slop_academy/llm.py", ["model_transport", "adk_model", "pydantic_ai_model"]),
+        ("src/slop_academy/evals/stats.py", ["bootstrap_mean", "paired_bootstrap"]),
+        ("src/slop_academy/evals/evaluators.py", ["StructureChecks"]),
+        ("tests/test_engine_lc_agent.py", ["FakeToolCallingChat"]),
+        ("tests/test_engine_adk.py", ["ScriptedAdkModel"]),
+    ],
+)
+def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]):
+    page = base.read(LAB)
+    assert f"`{path}`" in page, path
+    text = (ROOT / path).read_text(encoding="utf-8")
+    for symbol in symbols:
+        assert f"`{symbol}" in page, symbol
+        assert re.search(rf"^\s*(?:async\s+)?(?:def|class)\s+{symbol}\b", text, re.M), symbol
+
+
+def test_the_lab_leaves_the_benchmark_to_the_learner():
+    """The extension points stop at loading cases and recording calls: no committed toolcall
+    set, no scorer, no adapters, no harness."""
+    from slop_academy.evals.datasets import DATASETS_DIR
+
+    assert not [
+        p.name
+        for p in DATASETS_DIR.glob("*.yaml")
+        if (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("kind") == "toolcall"
+    ]
+    assert not (ROOT / "src" / "slop_academy" / "evals" / "toolcalls.py").exists()
+    assert not (ROOT / "scripts" / "tool_bench.py").exists()
+
+
+def test_the_field_guide_section_and_its_questions():
+    page = base.read(GUIDE / "tool-protocols.md")
+    body = base.section(page, "Benchmarking tool calling")
+    assert len(body.split()) >= 900
+    for name in ("BFCL", "parallel", "elevance detection", "AST", "JSON mode", "tool_choice"):
+        assert name in body, name
+    # Versions, so a reader knows which code the table describes.
+    for version in ("langchain-ollama 1.1.0", "LangGraph 1.2.11", "PydanticAI 2.31.1",
+                    "LiteLLM 1.101.0", "ADK 2.9.1"):  # fmt: skip
+        assert version in body, version
+    assert len(re.findall(r"`src/slop_academy/[\w/]+\.py:\w+`", body)) >= 4
+    assert (
+        len(re.findall(r"`(?:langchain_ollama|langgraph|pydantic_ai|litellm|google)/", body)) >= 6
+    )
+    questions = base.section(page, "Questions you should be able to answer")
+    for pattern in (r"tool-calling benchmark", r"JSON mode", r"missing required argument",
+                    r"force or forbid"):  # fmt: skip
+        assert re.search(pattern, questions), pattern
+    assert "](../labs/62-tool-calling-benchmark.md)" in body
+
+
+def test_the_versions_the_section_quotes_are_the_pinned_ones():
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    for pin in ("langchain-ollama==1.1.0", "langgraph==1.2.11", "pydantic-ai-slim[openai]==2.31.1",
+                "litellm==1.101.0", "google-adk==2.9.1"):  # fmt: skip
+        assert f'"{pin}"' in pyproject, pin
+
+
+def test_the_structured_output_page_points_at_the_section():
+    page = base.read(GUIDE / "structured-output.md")
+    assert "](tool-protocols.md#benchmarking-tool-calling)" in page
+    assert "benchmarking-tool-calling" in base.anchors(GUIDE / "tool-protocols.md")
+
+
+def test_the_installed_repairs_the_section_describes():
+    """The table credits two frameworks with repairs the raw API does not make; if an upgrade
+    drops either, the section (and the lab's checkpoint question 2) needs another read."""
+    from google.adk.models.lite_llm import _parse_tool_call_arguments
+    from langchain_ollama.chat_models import _parse_arguments_from_tool_call
+
+    assert _parse_tool_call_arguments("{'city': 'Paris'}") == {"city": "Paris"}
+    raw = {"function": {"name": "f", "arguments": {"ids": "[1, 2]", "functionName": "f"}}}
+    assert _parse_arguments_from_tool_call(raw) == {"ids": [1, 2]}
+    call = tracing.report_tool_call("f", "{'city': 'Paris'}")
+    assert call.arguments is None, "the hook itself does not repair"
