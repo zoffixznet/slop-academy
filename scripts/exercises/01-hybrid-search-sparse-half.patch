@@ -1,17 +1,21 @@
 diff --git a/src/slop_academy/store/retriever.py b/src/slop_academy/store/retriever.py
-index 6496285..f48cd16 100644
+index 4e8ff0c..0f742a8 100644
 --- a/src/slop_academy/store/retriever.py
 +++ b/src/slop_academy/store/retriever.py
-@@ -172,7 +172,7 @@ class Retriever:
+@@ -239,11 +239,7 @@ class Retriever:
              self.store.check_dim(len(qvec))
              self._dim_checked = True
          dense_hits = self.store.dense_search(qvec, self.fetch_k, flt)
--        sparse_hits = self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
-+        sparse_hits = self._sparse_search(query, flt)
- 
-         chunks: dict[str, Chunk] = {}
-         dense_rank: dict[str, int] = {}
-@@ -218,5 +218,15 @@ class Retriever:
+-        sparse_hits = (
+-            self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
+-            if config.fused(SPARSE)
+-            else []
+-        )
++        sparse_hits = self._sparse_search(query, flt) if config.fused(SPARSE) else []
+         leg_hits: dict[str, list[tuple[Chunk, float]]] = {}
+         leg_ms: dict[str, int] = {}
+         for leg in config.legs:
+@@ -305,5 +301,15 @@ class Retriever:
          )
          return results
  
