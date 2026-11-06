@@ -43,6 +43,7 @@ slop = "slop_academy.cli:main"
 [project.optional-dependencies]
 dspy = [
     "dspy==3.4.1",
+    "optuna==5.0.0",
 ]
 
 [dependency-groups]
