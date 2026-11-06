@@ -1,6 +1,7 @@
 """The sections added to existing field-guide pages for topics the labs did not cover yet: A2A
-in the tool-protocols page, automated red-teaming in the guardrails page, vector index tuning
-and multimodal retrieval in the RAG page, and record-and-replay tests in the evals page.
+and tool poisoning in the tool-protocols page, automated red-teaming in the guardrails page,
+vector index tuning and multimodal retrieval in the RAG page, and record-and-replay tests in
+the evals page.
 
 Each section sits between the page's "Where this repo uses it" and its gotchas or common
 mistakes, carries its weight in pointers (path and symbol resolution is the whole-guide test's
@@ -40,6 +41,14 @@ SECTIONS = [
         4,
         8,
         [r"\bA2A\b.*card", r"to_a2a", r"input"],
+    ),
+    (
+        "tool-protocols",
+        "Tool poisoning: hostile servers and the guards for them",
+        900,
+        8,
+        6,
+        [r"tool poisoning", r"rug-pull", r"shadow"],
     ),
     (
         "guardrails-and-safety",
