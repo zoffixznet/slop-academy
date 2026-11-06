@@ -10,12 +10,14 @@ master, so no answer changes until a lab registers something."""
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 from qdrant_client import QdrantClient
 
+import test_lab_pages_27_38 as base
 from slop_academy.config import Settings
 from slop_academy.corpus.chunk import chunk_document, chunk_id
 from slop_academy.corpus.load import Document
@@ -284,3 +286,62 @@ def test_run_ingest_passes_the_configured_transform(tmp_path, monkeypatch):
 def test_the_chunk_schema_refuses_a_non_list_of_children():
     with pytest.raises(ValidationError):
         Chunk(id="x", source="s", path="p.md", text="Body", children="c1")
+
+
+# --- the lab page ---------------------------------------------------------------------------
+
+
+def test_the_lab_exists():
+    assert [p.name[:2] for p in LABS] == ["60"]
+
+
+@pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
+def test_lab_layout_and_pointers(lab: Path):
+    base.test_sections_in_order(lab)
+    base.test_links_and_anchors_resolve(lab)
+    base.test_reading_list_quotes_name_real_sections(lab)
+    base.test_checkpoint_questions_are_numbered(lab)
+    base.test_eval_commands_name_the_lab(lab)
+
+
+@pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
+def test_lab_states_time_and_requirements(lab: Path):
+    part = base.section(base.read(lab), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = set(re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M))
+    names = {a or b for a, b in defined}
+    # Calls into installed libraries, checked against those packages by hand.
+    library = {"encode", "find", "model_copy", "embed_query", "embed_documents"}
+    missing = []
+    for lab in LABS:
+        for a, b in base.CALL_RE.findall(base.read(lab)):
+            name = a or b
+            if name not in names and name not in library:
+                missing.append(f"{lab.name}: {name}()")
+    assert not missing, "\n".join(missing)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/slop_academy/store/transform.py",
+        "src/slop_academy/store/ingest.py",
+        "src/slop_academy/store/retriever.py",
+        "src/slop_academy/store/embeddings.py",
+        "src/slop_academy/corpus/chunk.py",
+        "src/slop_academy/schemas.py",
+        "src/slop_academy/config.py",
+        "tests/test_lab_hooks_60.py",
+    ],
+)
+def test_files_the_lab_points_at_exist(path: str):
+    [page] = LABS
+    assert f"`{path}`" in base.flat(base.read(page)) or path in base.read(page)
+    assert (ROOT / path).is_file()
