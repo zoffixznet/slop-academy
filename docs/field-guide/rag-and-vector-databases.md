@@ -171,7 +171,10 @@ ingest, the whole collection is dropped and rebuilt (`ingest_documents` checks
 unless every source already in the index is being reloaded, because a rebuild drops every
 source and the ones not loaded this time would otherwise vanish from retrieval. What gets
 embedded is not the bare chunk text: `_embed_text()` puts the document title and heading path
-(`title > heading`) above it, so a short chunk carries its section into the vector.
+(`title > heading`) above it, so a short chunk carries its section into the vector. Between
+chunking and embedding sits one more stage, off by default: a chunk transform
+(`SLOP_CHUNK_TRANSFORM`, the "Chunk context" section below), which can rewrite what the
+embedder sees, add nodes beside the chunks or supply the vectors itself.
 
 ## Vector index tuning
 
@@ -337,6 +340,123 @@ before trusting the numbers. A vision model invents labels it cannot read, and a
 that matches the question retrieves well and answers wrongly. `evals/datasets/multimodal.yaml`
 is that question set for the web app's screenshots, and
 [lab 56](../labs/56-multimodal-retrieval.md) builds the caption path and measures it.
+
+## Chunk context: contextual retrieval, late chunking and RAPTOR
+
+**The problem.** A chunk is embedded on its own. `src/slop_academy/store/ingest.py:_embed_text`
+puts `title > heading` above the text, and that is the whole context the dense and the sparse
+vector get: not the page's opening paragraph, not the definitions two sections up, not which
+of two frameworks a comparison chunk is about when the heading is "Resuming". Pronouns and bare
+references ("the second argument", "this callback") embed as nothing in particular. The
+default corpus makes the size of it concrete: 462 documents cut into about 8,300 chunks of
+around 720 characters, with the median page at about 9,500 characters and 72 pages longer
+than the chat model's 8K window. Three published methods restore the context, and the ingest
+pipeline has one hook for all three.
+
+**The hook.** `src/slop_academy/store/transform.py:ChunkTransform` is a stage between
+chunking and embedding. `src/slop_academy/store/ingest.py:ingest_documents` hands it each new
+or changed document with the chunks `chunk_document` cut from it, and indexes what comes
+back. Two methods, both no-ops in the base class: `transform(doc, chunks)` returns the chunks
+to index (rewritten, with extra nodes, or both), and `embed(doc, chunks, texts)` may return
+their dense vectors, or `None` to let the encoder embed `texts` as usual. Three fields on
+`src/slop_academy/schemas.py:Chunk` carry the results: `context`, a line `_embed_text` places
+between the heading path and the text, so both vectors see it and the citation check never
+does; `kind`, `"chunk"` for a piece of the document and anything else for a node the
+transform added; and `children`, the ids a node stands for. The transform's `name` is written
+into the collection's metadata beside the chunk size (`src/slop_academy/store/qdrant.py:BUILD_DEFAULTS`
+says what a collection built before the setting existed is taken to have), so a different
+name rebuilds the index and the same name does not: chunk ids come from the text, a context
+line is not part of it, and a new prompt under an old name leaves every unchanged document
+with its old lines. `SLOP_CHUNK_TRANSFORM` names a factory in `CHUNK_TRANSFORMS` (empty on a
+fresh checkout), `src/slop_academy/evals/experiments.py:SETTING_KEYS` records it with every
+run so `slop eval diff` lists it when two runs differ, and the ingest report carries the
+transform's name, its model calls and the seconds the stage took.
+`tests/test_lab_hooks_60.py:test_synthetic_nodes_are_indexed_beside_the_leaves_and_follow_their_document`
+shows the part people get wrong: a node keeps its document's `source`, `path` and
+`doc_hash`, so the next ingest deletes and rebuilds it with the document, and a document that
+disappears takes its nodes along.
+
+**Contextual retrieval** (Anthropic, 2024). For every chunk, a model is shown the whole
+document and the chunk and asked for one or two sentences that situate it; the line is
+prepended before embedding and before BM25. Their report puts the top-20 retrieval failure
+rate 35% lower with contextual embeddings, 49% lower with contextual BM25 as well, and 67%
+lower with a reranker on top, on their benchmarks and with a frontier model writing the lines.
+Here the line goes into `Chunk.context`, the transform is `transform()` alone, and the cost is
+one chat-model call per chunk with the document in the prompt. The economy their numbers
+assume is prompt caching: the document's tokens are paid once per document, not once per
+chunk. Ollama gives the same economy for free as long as the requests cooperate: it keeps the
+KV cache of the last prompt on each parallel slot and reuses the longest shared prefix, so the
+document goes first in the prompt, the instructions and the chunk last, a document's chunks go
+through back to back, and nothing else (a `slop study` session, an eval) talks to the model
+in between. The response (`ChatResponse` in the `ollama` package's `_types.py`) reports
+`prompt_eval_count`, the tokens actually evaluated, which
+`langchain_ollama/chat_models.py:ChatOllama` passes through in `response_metadata`: on the
+second chunk of a document it should be the size of the chunk and the instructions, not of
+the document. Pages longer than the window (72 of 462 here) get a
+window, the first part of the page plus the chunk's own section, and the notes say what was
+dropped; a per-request `num_ctx` above the Modelfile's is not the answer, because the KV cache
+grows with it and the budget does not.
+
+What a 4B model gets wrong is specific. It restates the chunk instead of situating it, which
+adds nothing to the vector and doubles the sparse terms. It names the wrong framework for a
+chunk that compares two, and the line then retrieves for the wrong questions with a confident
+dense score. It writes "this code" or "the repository" for a chunk of the project's own source
+with no clue which module. And it drifts long: a context line longer than its chunk moves the
+vector towards the line. A line is a model's claim about a document, text the injection
+scanner never saw; the first measurement is thirty lines read against their chunks, before any
+metric. With `fastembed==0.8.0`'s BM25 and Qdrant's IDF modifier, a term the line shares with
+hundreds of other lines ("LangGraph") weighs little; the sparse gain is in the identifiers a
+good line adds (the option name, the class the section is about).
+
+**Late chunking** (Jina AI, 2024) leaves the text alone and changes the vector. The embedder
+reads the whole document once and produces one vector per token; each chunk's vector is the
+mean over its token span, and those tokens attended to the rest of the document before they
+were pooled. No model writes anything, one forward pass per document, and what gets cited is
+still the chunk. The requirements are what make it a lab rather than a setting. It needs
+token-level output, which Ollama's `/api/embed` does not return, so the encoder runs in
+process (`sentence-transformers` returns it with `output_value="token_embeddings"`; 6.2.0 at
+the time of writing, installed in a dependency group of its own as lab 43 does). It needs a
+window that holds the document: `nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take
+8,192 tokens, and longer pages are embedded in overlapping windows. It needs the span map to
+be right: a markdown chunk is a verbatim slice of the page once
+`langchain_text_splitters/markdown.py:MarkdownHeaderTextSplitter` has stripped the headers, so
+`str.find` locates it, and the first check is that a chunk's pooled vector and the same chunk
+embedded alone are close (cosine well above 0.8); near zero means an off-by-one, or the
+`search_document: ` prefix pooled in. And it needs the same model on the query side: the Ollama
+tag and the Hugging Face checkpoint are the same weights in different runtimes (fp16 GGUF
+against the checkpoint's precision), and whether the two embed a string to the same place is
+measured, not assumed. If they do not, the query encoder is the in-process one too
+(`SLOP_EMBED_PROVIDER` with a provider registered in `DENSE_PROVIDERS`), and the collection's
+`embed_model` metadata is what refuses the mix. In the hook this is `embed()` alone:
+`transform()` returns the chunks unchanged and `embed()` returns the pooled vectors.
+
+**RAPTOR** (Sarthi et al., 2024) adds nodes. Cluster the chunks, summarize each cluster with a
+model, embed the summaries, cluster and summarize again until one root remains, and search
+all levels at once (the paper's "collapsed tree", which beat walking down from the root). A
+question whose answer is spread across a section finds the section's summary. In the hook a
+summary is a `Chunk` with `kind` `"summary"`, its `children` set, and the document's `source`,
+`path` and `doc_hash`, which is what makes it a synthetic node the ingest keeps in step with
+the document. Per document the tree is cheap: the chunks under one heading become a section
+summary and the sections a page summary, about 4,600 sections and 462 pages here, minus the
+sections that are one chunk long and have nothing to summarize. Across documents it is the
+paper's design and the lab's stretch: a Gaussian mixture over a UMAP projection of the leaf
+vectors, or k-means, then summaries of clusters that mix pages. Two consequences are easy to
+miss. A summary has the page's path but no heading an eval case expects, so a summary at rank
+1 scores nothing for `hit@5` until an `src/slop_academy/store/retriever.py:Expander` (lab 28's
+hook) swaps its children in or adds them beside it. And an answer that cites a summary quotes a
+sentence the documentation never contained: the citation check passes, because the quote is in
+the chunk, and a reader following the citation finds nothing. A summary a small model writes
+is also generic, and a generic node retrieves for everything, including the questions the
+corpus cannot answer; the `hn-` cases of `golden-hard` are where to look for that.
+
+**Measuring it.** All three are index changes, so the comparison is one collection per method
+(`SLOP_COLLECTION`) in one data dir and retrieval-only runs on `golden-hard` diffed pairwise,
+which need no chat model; then the answers themselves for the method that won, since a better
+`recall@5` has to show up as `coverage` to matter. With 63 cases the intervals are wide, and a
+method whose interval straddles zero is not promoted. The cost row sits next to the metric row:
+model calls, prompt tokens, output tokens and minutes for the `transform` and `embed` phases
+from `slop ingest --json`, and the collection's size. Lab 60 builds all three and reports both
+rows.
 
 ## Design trade-offs and alternatives
 
@@ -628,3 +748,31 @@ Each of these was made, planted or measured in this repository; the pointer is w
   caption's text, so a vision model's invented label passes every check. Captions need reading
   before the numbers are trusted, and text inside images needs the same injection scan as any
   chunk.
+- **A chunk says "the second argument is the value the model returned" and nothing else. Name
+  three ways to give it its document back, and what each costs at ingest and at query time.**
+  Contextual retrieval: a model writes a line of context per chunk, embedded above the text in
+  both vectors; one model call per chunk at ingest (with the document prefix reused), nothing at
+  query time. Late chunking: a long-context embedder reads the whole document and each chunk's
+  vector is pooled from its token span; one forward pass per document at ingest, and the same
+  in-process model on the query side. RAPTOR: summaries of sections, pages or clusters indexed
+  beside the chunks; one model call per node at ingest, and at query time something to turn a
+  summary hit into the chunks it stands for.
+- **Why is the chunk transform's name part of the collection's build settings, and what would
+  go wrong without it?** Chunk ids are hashed from the text, and a context line is not part of
+  the text, so a new prompt under the old name leaves every unchanged document with its old
+  lines; the name in the metadata is what makes a changed prompt rebuild the index, and a
+  collection built before the setting existed counts as `none`.
+- **Where does the context line go, and what does the citation check see?** Into
+  `Chunk.context`, which `_embed_text` places between the heading path and the text before
+  either encoder runs; the stored `text` is unchanged, so a citation still quotes the document
+  and the line, a model's claim the injection scanner never saw, can never be quoted.
+- **What makes late chunking work with a local setup, and what is the first thing to check?**
+  Token-level embeddings, which Ollama's `/api/embed` does not return, so the embedder runs in
+  process and the same model serves the query side; the first check is that a chunk's pooled
+  vector and the same chunk embedded alone are close, and the second that the in-process model
+  and the Ollama tag embed one string to the same place before their vectors are mixed.
+- **A RAPTOR summary is at rank 1 for a question whose answer is in two of its children. What
+  do the retrieval metrics say, and what does a user see?** Nothing for `hit@5` or `recall@5`,
+  because the node has the page's path but no heading the case expects, until an expander
+  swaps the children in; and if the answer cites the summary, the citation check passes while
+  the reader finds a sentence the documentation never contained.
