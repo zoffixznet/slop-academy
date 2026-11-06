@@ -1,0 +1,10 @@
+# Lab 61: the hybrid Qwen3 4B (thinking on by default, switchable), Q4_K_M, with the same
+# context and placement as the default chat model: about 3.9 GB of VRAM. Not built by
+# `make models`; create it by hand when you need it:
+#   ollama pull qwen3:4b
+#   ollama create slop-qwen3-4b -f ollama/optional/slop-qwen3-4b.Modelfile
+# The base model ships the sampling its authors recommend for thinking (temperature 0.6,
+# top_p 0.95, top_k 20); requests still send SLOP_TEMPERATURE, which overrides the first.
+FROM qwen3:4b
+PARAMETER num_ctx 8192
+PARAMETER num_gpu 99

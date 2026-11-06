@@ -103,7 +103,7 @@ has the full table and the defaults). Every command, before it does anything els
 The sections below list the settings each command reads on top of these. "The model
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
 `SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_REASONING` (the engines' thinking mode,
-lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES` and
+lab 61), `SLOP_THINKING_BUDGET` (a cap on that thinking for the LangChain engines), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES` and
 `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:` models, lab 50); "the
 retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
@@ -828,7 +828,8 @@ the summary for a script.
   failed on some cases only prints a warning); 2 for a malformed `--model`; 3, 4 and 9 as
   above.
 - **Reads:** the model settings, the retrieval settings, the guardrail settings, the VRAM
-  check, `SLOP_JUDGE_MODEL`, `SLOP_BOOTSTRAP_RESAMPLES`, `SLOP_BOOTSTRAP_SEED`. `--model`
+  check, `SLOP_JUDGE_MODEL`, `SLOP_JUDGE_TEMPERATURE` (unset: `SLOP_TEMPERATURE`),
+  `SLOP_BOOTSTRAP_RESAMPLES`, `SLOP_BOOTSTRAP_SEED`. `--model`
   replaces `SLOP_CHAT_MODEL` for this run only; the judge stays what it was. `--save-baseline`
   writes `evals/baseline.json` in the checkout.
 - **See also:** [LLM evals](field-guide/evals.md),

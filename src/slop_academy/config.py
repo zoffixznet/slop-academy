@@ -162,6 +162,14 @@ class Settings(BaseSettings):
     # and thinking costs output tokens and latency. The judge, the screener and the other
     # helpers always run with thinking off.
     reasoning: Reasoning = "off"
+    # Cap on thinking tokens for the LangChain engines (chain, langgraph; lc-agent's tool
+    # turns pass through), applied by stopping the stream and continuing the turn without
+    # more thinking (thinking_budget.py). Unset means no cap. Only used when reasoning is
+    # on or a level, and only on Ollama.
+    thinking_budget: int | None = Field(default=None, ge=1)
+    # The judge's sampling temperature. Unset means SLOP_TEMPERATURE, so a run that moves
+    # the engine's temperature moves the judge's with it; set this to hold the judge still.
+    judge_temperature: float | None = None
     # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
     # value grows the KV cache and the VRAM footprint.
     num_ctx: int | None = None

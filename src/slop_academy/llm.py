@@ -148,7 +148,15 @@ def langchain_chat_model(
     if spec.provider == "ollama":
         from langchain_ollama import ChatOllama
 
-        through = {"transport": _transport} if _transport is not None else {}
+        transport = _transport
+        if settings.thinking_budget and reasoning not in ("off", "unset"):
+            from .thinking_budget import ThinkingBudgetTransport
+
+            # Stop-and-continue: cap the thinking of each /api/chat request this model makes.
+            transport = ThinkingBudgetTransport(
+                settings.thinking_budget, inner=_transport, timeout=settings.llm_timeout_s
+            )
+        through = {"transport": transport} if transport is not None else {}
         return ChatOllama(
             model=settings.ollama_tag(spec.name),
             keep_alive=settings.ollama_keep_alive,
@@ -199,6 +207,8 @@ DERIVED_TAG_BASES: dict[str, str] = {
     "slop-qwen3-4b-instruct": "qwen3:4b-instruct",
     "slop-nomic-embed-text": "nomic-embed-text",
     "slop-llama-guard3": "llama-guard3:1b",
+    # ollama/optional/: built by hand, not by `make models` (lab 61's hybrid thinking model).
+    "slop-qwen3-4b": "qwen3:4b",
 }
 
 

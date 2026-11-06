@@ -364,7 +364,9 @@ def test_derived_tag_bases_match_the_modelfiles():
     root = checkout_root()
     assert root is not None
     froms = {}
-    for f in sorted((root / "ollama").glob("*.Modelfile")):
+    for f in sorted(
+        [*(root / "ollama").glob("*.Modelfile"), *(root / "ollama").glob("optional/*.Modelfile")]
+    ):
         line = next(ln for ln in f.read_text().splitlines() if ln.startswith("FROM "))
         froms[f.name.removesuffix(".Modelfile")] = line.split()[1]
     assert froms == DERIVED_TAG_BASES
