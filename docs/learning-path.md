@@ -732,7 +732,7 @@ Labs, in order:
 - [ ] [Lab 50: inference serving: vLLM or llama.cpp against Ollama under load](labs/50-inference-serving.md): 6 h hands-on, 2 h GPU; after labs 12 and 18.
       Needs vLLM or llama.cpp's `llama-server`; one server on the GPU at a time.
 - [ ] [Lab 61: reasoning mode control, and where thinking pays on a small model](labs/61-reasoning-mode-control.md): 6 h hands-on, 3 h GPU; after labs 12 and 34.
-      Needs a hybrid thinking model (`qwen3:4b`) in place of the default chat model; one chat model on the GPU at a time.
+      Needs a hybrid thinking model (`qwen3:4b-q4_K_M`) in place of the default chat model; one chat model on the GPU at a time.
 
 Exercises:
 

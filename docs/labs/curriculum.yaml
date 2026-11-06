@@ -513,4 +513,4 @@ levels:
         after: [12, 34]
         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
         reading: [ollama.md]
-        note: Needs a hybrid thinking model (qwen3:4b) in Ollama, loaded in place of the default chat model.
+        note: Needs a hybrid thinking model (qwen3:4b-q4_K_M) in Ollama, loaded in place of the default chat model.

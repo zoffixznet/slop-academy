@@ -160,7 +160,7 @@ account of where thinking pays on retrieval-grounded questions with a small mode
 
 ```sh
 export SLOP_CHAT_MODEL=ollama:slop-qwen3-4b
-SLOP_REASONING=off slop eval run -d golden-hard -x lab61-hard-off --note "qwen3:4b hybrid, thinking off, t=0.1"
+SLOP_REASONING=off slop eval run -d golden-hard -x lab61-hard-off --note "qwen3:4b-q4_K_M hybrid, thinking off, t=0.1"
 SLOP_REASONING=on slop eval run -d golden-hard -x lab61-hard-on --note "thinking on, t=0.1"
 SLOP_REASONING=on SLOP_TEMPERATURE=0.6 slop eval run -d golden-hard -x lab61-hard-on-t06 --note "thinking on, t=0.6"
 SLOP_REASONING=on SLOP_THINKING_BUDGET=512 slop eval run -d golden-hard -x lab61-hard-budget512 --note "stop and continue at 512"
