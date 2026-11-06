@@ -23,8 +23,8 @@ REGISTRY: dict[str, str] = {
     "langgraph": "slop_academy.engines.langgraph_rag:LangGraphEngine",
     "pydantic-ai": "slop_academy.engines.pydantic_ai:PydanticAIEngine",
     "adk": "slop_academy.engines.adk.engine:ADKEngine",
-    "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
     "mcp-agent": "slop_academy.engines.mcp_agent:MCPAgentEngine",
+    "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
 }
 
 
