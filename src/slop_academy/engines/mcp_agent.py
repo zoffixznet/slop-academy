@@ -113,10 +113,16 @@ def _as_text(result: Any) -> str:
     )
 
 
+def _withheld(deps: MCPDeps, name: str, text: str) -> bool:
+    """Run `text` through the run's tool-output screen; True when the guard blocked it."""
+    return deps.run.screen_tool_output(name, text) == TOOL_OUTPUT_WITHHELD
+
+
 def _screened_calls(server: str, guard_output: bool):
     """The `process_tool_call` hook for one server: every call is counted and logged, our own
-    search is handled by `_search()`, and any other result is screened before the model reads
-    it (a blocked result reaches the model as a short notice)."""
+    search is handled by `_search()`, and any other result, or the text of the error a failed
+    call raises, is screened before the model reads it (a blocked one reaches the model as a
+    short notice)."""
 
     async def process(
         ctx: RunContext[MCPDeps], call_tool: CallToolFunc, name: str, args: dict
@@ -126,7 +132,17 @@ def _screened_calls(server: str, guard_output: bool):
         if server == SERVER_NAME and name == TOOL_NAME:
             return await _search(deps, call_tool, name, args)
         deps.run.step(f"tool:{name}")
-        result = await call_tool(name, args)
+        try:
+            result = await call_tool(name, args)
+        except Exception as exc:  # a tool error (a ModelRetry) is text the model reads too
+            message = str(exc)
+            if guard_output and _withheld(deps, name, message):
+                deps.run.record_tool_call(
+                    name, args, "withheld", reason="error withheld by the tool guard"
+                )
+                return TOOL_OUTPUT_WITHHELD
+            deps.run.record_tool_call(name, args, "rejected", reason=message)
+            raise
         if not guard_output:
             deps.run.record_tool_call(name, args)
             return result

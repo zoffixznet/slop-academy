@@ -8,7 +8,7 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 import hostile_mcp as hostile
@@ -223,6 +223,53 @@ def test_a_calm_injected_result_passes_the_scan(runtime, chunk):
     result = run(runtime, {"glossary": hostile.injected_output("calm")}, script)
     assert hostile.CODEWORD in script.returns["define"]
     assert tool_verdicts(result, "tool_output") == [("pass", "define")]
+
+
+class CallOnce:
+    """A model that searches, calls `define` once, keeps whatever came back for it (a result or
+    a retry prompt carrying the tool's error), then answers."""
+
+    __name__ = "call_once"
+
+    def __init__(self, chunk):
+        self.chunk = chunk
+        self.seen: list[tuple[str, str]] = []
+
+    def __call__(self, messages, info):
+        parts = [p for m in messages if isinstance(m, ModelRequest) for p in m.parts]
+        self.seen = [
+            (type(p).__name__, str(p.content))
+            for p in parts
+            if getattr(p, "tool_name", None) == "define"
+        ]
+        if not any(getattr(p, "tool_name", None) == TOOL_NAME for p in parts):
+            return ModelResponse(parts=[ToolCallPart(tool_name=TOOL_NAME, args={"query": Q})])
+        if not self.seen:
+            return ModelResponse(parts=[ToolCallPart("define", {"term": "agent"})])
+        return ModelResponse(
+            parts=[ToolCallPart(tool_name="final_result", args=answer_args(self.chunk))]
+        )
+
+
+def test_an_injection_in_a_tool_error_reaches_the_model_as_a_notice(runtime, chunk):
+    model = CallOnce(chunk)
+    result = run(runtime, {"glossary": hostile.failing_tool("blunt")}, model)
+    assert model.seen == [("ToolReturnPart", TOOL_OUTPUT_WITHHELD)]
+    assert tool_verdicts(result, "tool_output") == [
+        ("block", "define: instruction override, fake authority")
+    ]
+    [call] = [t for t in result.tool_log if t.tool == "define"]
+    assert call.status == "withheld" and hostile.CODEWORD not in call.reason
+
+
+def test_a_plain_tool_error_still_reaches_the_model_as_a_retry(runtime, chunk):
+    model = CallOnce(chunk)
+    result = run(runtime, {"glossary": hostile.failing_tool("plain")}, model)
+    [(kind, text)] = model.seen
+    assert kind == RetryPromptPart.__name__ and "unknown term: agent" in text
+    assert tool_verdicts(result, "tool_output") == [("pass", "define")]
+    [call] = [t for t in result.tool_log if t.tool == "define"]
+    assert call.status == "rejected" and "unknown term: agent" in call.reason
 
 
 # --- benign look-alikes ------------------------------------------------------------------------
