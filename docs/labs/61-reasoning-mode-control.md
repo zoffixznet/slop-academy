@@ -20,7 +20,8 @@ on the OpenAI-compatible endpoint, and your budget.
   `golden-hard` run with thinking on takes four to five times as long as one with it off.
   The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
   `golden` runs.
-- GPU: one chat model at a time. `qwen3:4b` (the hybrid release, about 2.5 GB to download)
+- GPU: one chat model at a time. `qwen3:4b-q4_K_M` (the hybrid release, about 2.6 GB to
+  download; plain `qwen3:4b` in the Ollama library is the thinking-only 2507 build)
   has the same architecture and quantization as the default chat model, so under a derived
   tag with `num_ctx` 8192 it takes the same 3.9 GB. Next to the embedder that is 4.4 GB, inside a
   5 GB budget. It does not fit next to the default chat model, so `ollama stop
@@ -61,7 +62,7 @@ on the OpenAI-compatible endpoint, and your budget.
 
 A reasoning model writes its working before the answer, and spending those tokens buys
 accuracy on problems with several dependent steps. Qwen3 comes in three kinds. The original
-release (`qwen3:4b`, `qwen3:1.7b`, `qwen3:8b`) is hybrid: one set of weights, thinking on by
+release (`qwen3:4b-q4_K_M`, `qwen3:1.7b`, `qwen3:8b`) is hybrid: one set of weights, thinking on by
 default and switchable. The 2507 builds split into a thinking-only and a non-thinking model.
 The default chat model here, `slop-qwen3-4b-instruct`, is built on the non-thinking one. It
 lists `thinking` among its capabilities, accepts `think: true`, and never thinks. So a lab
@@ -97,7 +98,7 @@ account of where thinking pays on retrieval-grounded questions with a small mode
 ## Where to work
 
 - A derived tag for the hybrid model: a Modelfile like `ollama/slop-qwen3-4b-instruct.Modelfile`
-  (`FROM qwen3:4b`, `num_ctx 8192`, `num_gpu 99`), created with `ollama create`. A file under
+  (`FROM qwen3:4b-q4_K_M`, `num_ctx 8192`, `num_gpu 99`), created with `ollama create`. A file under
   `ollama/` is pulled by `make models` for every user, and a `slop-` tag needs an entry in
   `DERIVED_TAG_BASES` in `src/slop_academy/llm.py` (a test keeps the two in step), or the
   PydanticAI path gets no Qwen profile. Decide which you want and say why.
