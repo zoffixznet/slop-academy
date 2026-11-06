@@ -7654,6 +7654,48 @@ questions:
     then embedding similarity), count refusals and repetitions from the attacker, and review
     every survivor before it goes into its own dataset file with provenance (model, prompt,
     seed, round, parent). Report the funnel per round and the cost per accepted case.
+- id: rag-design-09
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Retrieval misses questions that name the page or the framework a chunk belongs to, because
+    a chunk is embedded with nothing but its heading path above it. Compare three ways to give
+    chunks their document back, say what each costs at ingest and at query time, and how you
+    would decide which one to keep.
+  sources:
+  - source: repo
+    path: docs/labs/60-chunk-context.md
+    heading: "Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR > Background"
+  - source: repo
+    path: docs/labs/60-chunk-context.md
+    heading: "Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR > Hints"
+  rubric:
+  - point: "Contextual retrieval: a model-written line per chunk embedded above the text, one call per chunk with the document prefix reused"
+    source: 1
+  - point: "Late chunking: pool each chunk's vector from a whole-document token embedding, with the same model on the query side"
+    source: 1
+  - point: "RAPTOR: summary nodes beside the leaves, which need their children swapped in and cannot be quoted as the document"
+    source: 1
+  - point: "Measure cost on one source first, seconds per chunk and prompt tokens, before building the whole index"
+    source: 2
+  - point: "Read a sample of context lines and check the span map and the two runtimes before trusting a metric"
+    source: 2
+  model_answer: >-
+    Contextual retrieval has a model write one or two sentences situating each chunk in its
+    document and embeds the line above the text in both the dense and the sparse vector: one
+    chat call per chunk at ingest, cheap only if the document prefix is reused across the
+    chunk's calls, and nothing at query time. Late chunking leaves the text alone and runs a
+    long-context embedder over the whole document, pooling each chunk's vector from its token
+    span: one forward pass per document, but it needs token-level output from an in-process
+    model and the same model on the query side. RAPTOR indexes summaries of sections, pages or
+    clusters beside the chunks: one call per node at ingest, and at query time something that
+    turns a summary hit into the chunks it stands for, since a summary has no heading an eval
+    case expects and a citation of it quotes text the documentation never contained. Decide
+    with one collection per method and retrieval-only runs on the hard set diffed pairwise,
+    then an end-to-end run for the winner, with the ingest cost next to the metrics; before any
+    of that, measure seconds per chunk on one source, read a sample of the generated lines, and
+    check the pooled vectors and the two embedding runtimes agree.
 - id: evals-design-04
   topic: evals
   style: design
