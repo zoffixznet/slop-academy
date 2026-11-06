@@ -218,3 +218,7 @@ multivector, and compare its latency with the embedded store's full MaxSim scan.
 3. A leg scores better than the hybrid pair on its own and worse once fused with it. Using
    `leg_ranks` and the `fetch_k` pool, explain how that can happen, which number in your
    table shows it, and what you would change: the config's `fuse`, `fetch_k`, or the leg.
+
+---
+
+Solution notes: [solutions/59-multi-vector-and-learned-sparse-retrieval.md](solutions/59-multi-vector-and-learned-sparse-retrieval.md). Open them only after attempting the lab.
