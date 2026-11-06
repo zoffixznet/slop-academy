@@ -76,8 +76,14 @@ def test_demos_from_state_trim_to_the_cited_chunks_and_keep_a_refusal_whole(runt
             "citations": [{"chunk_id": chunks[1].chunk.id, "quote": quote}],
             "refused": "False",
         },
-        {"id": "ref-01", "answer": "Not covered.", "citations": [], "refused": True},
-        {"id": "unknown", "answer": "x", "citations": [], "refused": False},
+        # A bootstrapped demo has no id, only the predictor's inputs and outputs.
+        {
+            "question": "Explain LlamaIndex.",
+            "answer": "Not covered.",
+            "citations": [],
+            "refused": True,
+        },
+        {"id": "unknown", "question": "?", "answer": "x", "citations": [], "refused": False},
         {"id": "lc-01", "citations": [], "refused": False},  # no answer text: skipped
     ]
     demos = opt.demos_from_state(raw, [tc, ref])

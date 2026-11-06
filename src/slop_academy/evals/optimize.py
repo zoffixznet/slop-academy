@@ -447,11 +447,14 @@ def demos_from_state(
     raw_demos: Iterable[dict[str, Any]], cases: Iterable[TrainingCase], trim: bool = True
 ) -> list[Demo]:
     """`Demo`s from the raw demonstrations of a compiled program, each matched to its
-    training case by id and, with `trim`, cut down to the chunks its answer cites."""
+    training case (by id when the demo carries one, else by its question: a bootstrapped
+    demo keeps only the predictor's inputs and outputs) and, with `trim`, cut down to the
+    chunks its answer cites."""
     by_id = {c.id: c for c in cases}
+    by_question = {c.question: c for c in cases}
     out = []
     for raw in raw_demos:
-        case = by_id.get(raw.get("id"))
+        case = by_id.get(raw.get("id")) or by_question.get(raw.get("question"))
         answer = prediction_answer(raw)
         if case is None or answer is None:
             continue
