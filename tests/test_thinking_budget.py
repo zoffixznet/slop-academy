@@ -122,12 +122,16 @@ def test_the_stream_is_cut_at_the_budget_and_the_turn_continued_raw():
 
 def test_a_model_that_stops_thinking_early_costs_one_call():
     fake = FakeOllama(think=5)
-    reply = budgeted_chat(_client(fake), _body(), budget=10)
+    reply = budgeted_chat(_client(fake), _body(format=None), budget=10)
     assert [p for p, _ in fake.requests] == ["/api/chat"]
     assert (reply.calls, reply.cut, reply.content) == (1, False, "391")
     assert reply.thinking == "".join(f"t{i} " for i in range(5))
-    # Ollama's own counts: 5 thinking chunks, 3 answer tokens.
+    # Without a format Ollama's eval_count is thinking and answer (5 + 3); under a format it
+    # is the answer alone, and the reply adds the streamed thinking back.
     assert (reply.thinking_tokens, reply.answer_tokens, reply.prompt_tokens) == (5, 3, 50)
+    fake.requests.clear()
+    reply = budgeted_chat(_client(fake), _body(), budget=10)
+    assert reply.answer_tokens == 8 and reply.output_tokens == 13
 
 
 def test_the_renderer_follows_the_qwen3_template():

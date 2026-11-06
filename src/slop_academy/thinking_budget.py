@@ -88,6 +88,13 @@ def _check(resp: httpx.Response, model: str) -> None:
         raise OllamaUnavailable(f"Ollama answered {resp.status_code}: {resp.text[:200]}")
 
 
+def _answer_tokens(body: dict[str, Any], final: dict[str, Any], thinking: int) -> int:
+    """The answer's share of an uncut call's `eval_count`. Ollama 0.32 counts thinking and
+    answer together, except under a `format`, where it counts the answer alone."""
+    count = int(final.get("eval_count") or 0)
+    return count if body.get("format") else max(count - thinking, 0)
+
+
 def budgeted_chat(
     client: httpx.Client, body: dict[str, Any], budget: int, close: str = CLOSE
 ) -> BudgetedReply:
@@ -131,7 +138,7 @@ def budgeted_chat(
             calls=1,
             cut=False,
             thinking_tokens=len(thinking),
-            answer_tokens=max(int(final.get("eval_count") or 0) - len(thinking), 0),
+            answer_tokens=_answer_tokens(body, final, len(thinking)),
             prompt_tokens=int(final.get("prompt_eval_count") or 0),
             done_reason=final.get("done_reason") or "stop",
             seconds=time.monotonic() - started,
