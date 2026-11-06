@@ -132,3 +132,4 @@ lab works on each failure.
 60. [Chunk context: contextual retrieval, late chunking and RAPTOR](60-chunk-context.md)
 61. [Reasoning mode control, and where thinking pays on a small model](61-reasoning-mode-control.md)
 62. [A tool-calling benchmark across the five frameworks](62-tool-calling-benchmark.md)
+63. [MCP tool poisoning, hostile servers against the guards](63-mcp-tool-poisoning.md)

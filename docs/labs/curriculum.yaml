@@ -55,8 +55,8 @@ tracks:
     title: Safety
     why: >-
       Indirect injection and the guard's blind spots, with the review and design exercises on
-      guarding a customer-facing agent, then a fine-tuned guard classifier and an attacker
-      model generating attacks against the guards.
+      guarding a customer-facing agent, then a fine-tuned guard classifier, an attacker model
+      generating attacks against the guards, and hostile MCP servers poisoning the tools.
   - key: serving
     title: Serving
     why: >-
@@ -274,11 +274,13 @@ levels:
     title: Advanced
     why: >-
       Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG,
-      embedding models, index tuning, images and documents beyond markdown; framework
-      migration, self-critique, sandboxed tools and A2A; the judge audited for bias and
-      robustness, fine-tuning and preference tuning, cassettes; a fine-tuned guard and
-      automated red-teaming; cloud providers, dependency upgrades and inference servers. The
-      work that separates running a RAG application from owning one.
+      embedding models, index tuning, multi-vector and learned sparse retrieval, chunk context,
+      images and documents beyond markdown; framework migration, self-critique, sandboxed tools,
+      A2A and a tool-calling benchmark; the judge audited for bias and robustness, fine-tuning
+      and preference tuning, cassettes, a prompt compiled with DSPy; a fine-tuned guard,
+      automated red-teaming and MCP tool poisoning; cloud providers, dependency upgrades,
+      inference servers and reasoning mode control. The work that separates running a RAG
+      application from owning one.
     done: >-
       The core labs and one track's Level 3 part, each written up with the measured
       difference and its interval, and every screener topic of the track at the advanced
@@ -479,6 +481,12 @@ levels:
         hours: {hands_on: 6, gpu: 1}
         after: [5, 6]
         guide: [guardrails-and-safety.md, evals.md, judge-statistics.md]
+      - lab: 63
+        track: safety
+        hours: {hands_on: 6, gpu: 1}
+        after: [6, 10]
+        guide: [tool-protocols.md, guardrails-and-safety.md, evals.md]
+        note: Builds on lab 10's MCP client; the hostile servers run in the lab's own environment.
 
       - lab: 17
         track: serving

@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all fifty-seven labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-three labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -500,12 +500,14 @@ topics you were not surprised by.
 ## Level 3: advanced
 
 Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG, embedding
-models, index tuning, multi-vector and learned sparse retrieval, chunk context, images and documents beyond markdown; framework migration,
-self-critique, sandboxed tools, A2A and a tool-calling benchmark; the judge audited for bias and robustness, fine-tuning
-and preference tuning, cassettes, a compiled prompt; a fine-tuned guard and automated red-teaming; cloud
-providers, dependency upgrades, inference servers and reasoning mode control. The work that separates running a RAG
-application from owning one. Write each lab up: the approach, the measured difference with
-its interval, what you would try next. The solution notes are the shape to aim for.
+models, index tuning, multi-vector and learned sparse retrieval, chunk context, images and
+documents beyond markdown; framework migration, self-critique, sandboxed tools, A2A and a
+tool-calling benchmark; the judge audited for bias and robustness, fine-tuning and preference
+tuning, cassettes, a prompt compiled with DSPy; a fine-tuned guard, automated red-teaming and
+MCP tool poisoning; cloud providers, dependency upgrades, inference servers and reasoning
+mode control. The work that separates running a RAG application from owning one. Write each
+lab up: the approach, the measured difference with its interval, what you would try next. The
+solution notes are the shape to aim for.
 
 ### Everyone
 
@@ -678,8 +680,8 @@ Screener:
 
 ### Safety, Level 3
 
-Replace a regex with a model trained for the attacks in front of you, then let a model write
-the attacks.
+Replace a regex with a model trained for the attacks in front of you, let a model write the
+attacks, then turn a hostile tool server on the guards.
 
 Read first:
 
@@ -688,18 +690,23 @@ Read first:
       evasion versus success, and turning finds into a dataset.
 - [ ] 10 min: [what fits a 5 GB budget](field-guide/fine-tuning.md#what-fits-a-5-gb-budget)
       in the fine-tuning page, and its labels for a classifier, before lab 47.
+- [ ] 20 min: [tool poisoning](field-guide/tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+      in the tool protocols page: the four attack shapes, the tool guard stage, and what the
+      description scanner catches and misses, before lab 63.
 
 Labs, in order:
 
 - [ ] [Lab 47: a fine-tuned guard classifier against the regexes and Llama Guard](labs/47-fine-tuned-guard-classifier.md): 6 h hands-on, 1.5 h GPU; after lab 05.
       Builds on lab 05; trains and serves the classifier in its own environment.
 - [ ] [Lab 57: automated red-teaming, an attacker model against the guards](labs/57-automated-red-teaming.md): 6 h hands-on, 1 h GPU; after labs 05 and 06.
+- [ ] [Lab 63: MCP tool poisoning, hostile servers against the guards](labs/63-mcp-tool-poisoning.md): 6 h hands-on, 1 h GPU; after labs 06 and 10.
+      Builds on lab 10's MCP client; the hostile servers run in the lab's own environment.
 
 Screener:
 
 - [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
 
-**Time:** 12 h of labs plus 2.5 h of unattended GPU time, 0.4 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 12.9 h at the keyboard.
+**Time:** 18 h of labs plus 3.5 h of unattended GPU time, 0.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 19.2 h at the keyboard.
 
 ### Serving, Level 3
 
@@ -746,7 +753,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 158 h of labs plus 61 h of unattended GPU time, 7.1 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 173.6 h at the keyboard.
+**Level 3 in total:** 164 h of labs plus 62 h of unattended GPU time, 7.4 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 179.9 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -759,7 +766,7 @@ a second when the first is done or when a job asks for it.
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
 | Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
-| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57: 12 h + 2.5 h GPU; 12.9 h at the keyboard |
+| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63: 18 h + 3.5 h GPU; 19.2 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 6.5 h GPU; 22.3 h at the keyboard |
 
 ## Two paces, as examples
@@ -777,7 +784,7 @@ table above.
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 326.9 h | 97 h | 55 days (about 11 weeks) | 109 evenings (about 25 months) |
+| Everything | 333.2 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

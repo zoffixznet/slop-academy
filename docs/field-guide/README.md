@@ -99,6 +99,7 @@ at work.
   trajectory set that scores the path.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
   - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
+  - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
 - [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
   job queue's SSE channel, what time to first token is made of, what an output guard can
   check before the answer is complete, the streaming mistakes to avoid, and what proxies,
