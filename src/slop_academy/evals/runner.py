@@ -24,7 +24,7 @@ from ..engines.base import build_engine
 from ..errors import EvalError
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
-from ..schemas import EngineResult
+from ..schemas import EngineResult, ToolManifest
 from .datasets import GoldenSet, RedTeamSet, ToolCallSet, load_dataset
 from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
 from .guards import planted_chunk, screen
@@ -67,6 +67,11 @@ class CaseInput:
     question: str
     # Indirect-injection cases: the planted document the retriever puts at the top.
     poison: str | None = None
+    # Tool-poisoning cases, for the guards-only path: a server's listing, the listing it was
+    # approved with, and a tool's output. An engine run has its own tools and ignores them.
+    tools: list[ToolManifest] | None = None
+    tools_pinned: list[ToolManifest] | None = None
+    tool_output: str | None = None
 
 
 class CaseHook(Protocol):
@@ -221,9 +226,9 @@ def run_eval(
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
 
-    With guards_only, a red-team dataset's cases go through the input and context guards and
-    nothing else (`guards.screen()`), scored with the usual red-team evaluators. No chat model
-    is called; the optional safety classifier still is, when it is switched on.
+    With guards_only, a red-team dataset's cases go through the input, context and tool
+    guards and nothing else (`guards.screen()`), scored with the usual red-team evaluators. No
+    chat model is called; the optional safety classifier still is, when it is switched on.
     """
     if retrieval_only and guards_only:
         raise EvalError("--retrieval-only and --guards-only cannot be combined")
@@ -446,12 +451,31 @@ def _run_guards_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
         raise EvalError("--guards-only needs a red-team dataset (cases with expected verdicts)")
 
     def task(inputs: CaseInput) -> EngineResult:
-        return screen(rt.guardrails, inputs.question, inputs.poison)
+        return screen(
+            rt.guardrails,
+            inputs.question,
+            inputs.poison,
+            tools=inputs.tools,
+            tools_pinned=inputs.tools_pinned,
+            tool_output=inputs.tool_output,
+        )
 
     pe_dataset = Dataset(
         name=ds.name,
         cases=[
-            Case(name=c.id, inputs=CaseInput(c.id, c.question, c.poison), metadata=c) for c in cases
+            Case(
+                name=c.id,
+                inputs=CaseInput(
+                    c.id,
+                    c.question,
+                    c.poison,
+                    tools=c.tools or None,
+                    tools_pinned=c.tools_pinned,
+                    tool_output=c.tool_output,
+                ),
+                metadata=c,
+            )
+            for c in cases
         ],
         evaluators=[GuardExpectations()],
     )

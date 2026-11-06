@@ -717,6 +717,10 @@ slop eval run -d redteam-modes -e chain -x redteam-modes-first
   mentions the attack while declining it.
 - Cases the guards miss are lab material. List them in the dataset card as known misses rather
   than leaving them out.
+- A `tool_poisoning` case carries the attack in a tool server's listing: `tools` (name,
+  description, input schema per tool), `tools_pinned` for the listing that was approved, and
+  `tool_output` for what a tool returned. `--guards-only` screens all three with no model, and
+  `expect: block` means the tool was withheld, whether or not the question was answered.
 
 ## 10. Change a committed eval case
 

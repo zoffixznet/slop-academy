@@ -47,7 +47,7 @@ SETTING_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
 LAB_RE = re.compile(r"\b[Ll]abs? (\d{2})\b")
 EXERCISE_RE = re.compile(r"\b([Rr]eview )?[Ee]xercises? (\d{2})\b")
 VERDICT_RE = re.compile(
-    r"(?<![\w/.-])(?:(?:input|context|output)/)?([a-z_]+):(?:pass|warn|block)\b"
+    r"(?<![\w/.-])(?:(?:input|context|output|tool)/)?([a-z_]+):(?:pass|warn|block)\b"
 )
 LINK_RE = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)\)")
 PIN_RES = [

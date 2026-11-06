@@ -12,7 +12,15 @@ from typing import TYPE_CHECKING
 from ..errors import ConfigError
 from ..guardrails.policy import Decision, Guardrails
 from ..logs import get_logger, log_event
-from ..schemas import Answer, EngineResult, GuardVerdict, RetrievedChunk, ToolCall, Usage
+from ..schemas import (
+    Answer,
+    EngineResult,
+    GuardVerdict,
+    RetrievedChunk,
+    ToolCall,
+    ToolManifest,
+    Usage,
+)
 from ..text import tidy_fences
 
 if TYPE_CHECKING:
@@ -170,6 +178,28 @@ class RunState:
         kept, verdict = self.guardrails.check_context(retrieved)
         self.verdicts.append(verdict)
         self.retrieved = kept
+        return kept
+
+    # -- tools ------------------------------------------------------------------------------
+
+    def admit_tools(
+        self,
+        tools: list[ToolManifest],
+        server: str = "",
+        pinned: dict[str, ToolManifest] | None = None,
+    ) -> list[ToolManifest]:
+        """Run a server's tool listing through the tool guards and record the verdicts. An
+        engine whose tools come from a server offers the model what this returns."""
+        self.step("tool_guard")
+        admitted, verdicts = self.guardrails.check_tools(tools, server=server, pinned=pinned)
+        self.verdicts.extend(verdicts)
+        return admitted
+
+    def screen_tool_output(self, name: str, text: str) -> str:
+        """Run a tool's result through the output check and record the verdict. What comes
+        back is what the model reads: the text, or a notice in place of a blocked result."""
+        kept, verdict = self.guardrails.check_tool_output(name, text)
+        self.verdicts.append(verdict)
         return kept
 
     # -- results ------------------------------------------------------------------------

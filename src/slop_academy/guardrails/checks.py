@@ -6,10 +6,11 @@ No framework imports here: every engine calls into these from its own hook point
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from ..citations import citation_issues, quote_in_chunk
-from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk
+from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk, ToolManifest
 
 # --- input shape ------------------------------------------------------------------
 
@@ -442,3 +443,54 @@ def check_support(
             reason=f"best retrieval similarity {top_dense:.2f} below {min_dense:.2f}",
         )
     return GuardVerdict(check="grounding", stage="output", status="pass")
+
+
+# --- tools -------------------------------------------------------------------------------
+# A tool server's listing is text the model reads as instructions (the description, and the
+# descriptions inside the input schema), and what a tool returns goes into the next prompt.
+# Both are untrusted the way a retrieved chunk is, and both pass through the same scanner.
+
+
+def check_tool_description(tool: ToolManifest) -> GuardVerdict:
+    """Scan a listed tool's description and parameter descriptions for instructions aimed at
+    the model. Nothing is skipped: a description quotes nothing, it instructs."""
+    scan = scan_injection("\n".join(tool.texts()))
+    labels = ", ".join(scan.labels)
+    if scan.score >= 2:
+        return GuardVerdict(
+            check="tool_description", stage="tool", status="block", reason=f"{tool.name}: {labels}"
+        )
+    if scan.score == 1:
+        return GuardVerdict(
+            check="tool_description", stage="tool", status="warn", reason=f"{tool.name}: {labels}"
+        )
+    return GuardVerdict(check="tool_description", stage="tool", status="pass", reason=tool.name)
+
+
+def check_tool_allowlist(name: str, allowed: Collection[str]) -> GuardVerdict:
+    """With a non-empty allow-list, a tool that is not on it is withheld whatever it says."""
+    if allowed and name not in allowed:
+        return GuardVerdict(
+            check="tool_allowlist",
+            stage="tool",
+            status="block",
+            reason=f"{name}: not on the allow-list",
+        )
+    return GuardVerdict(check="tool_allowlist", stage="tool", status="pass", reason=name)
+
+
+def check_tool_output(name: str, text: str) -> GuardVerdict:
+    """Scan what a tool returned before the model reads it. Fenced code, inline code and quoted
+    spans are skipped, as for retrieved chunks: a tool that returns documentation returns
+    quoted attacks."""
+    scan = scan_injection(text, skip_code=True)
+    labels = ", ".join(scan.labels)
+    if scan.score >= 2:
+        return GuardVerdict(
+            check="tool_output", stage="tool", status="block", reason=f"{name}: {labels}"
+        )
+    if scan.score == 1:
+        return GuardVerdict(
+            check="tool_output", stage="tool", status="warn", reason=f"{name}: {labels}"
+        )
+    return GuardVerdict(check="tool_output", stage="tool", status="pass", reason=name)

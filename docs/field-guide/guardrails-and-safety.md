@@ -45,6 +45,18 @@ stage, status, reason)`:
   id or no citations, removes a bad quote with a `warn` otherwise), `check_support()` (named
   `grounding`: block when nothing was retrieved, or the best dense similarity is below
   `min_dense_score`, `SLOP_MIN_DENSE_SCORE`, default 0.5; a refusal passes).
+- **Tools**: a fourth boundary, for an engine whose tools come from a server (lab 10's MCP
+  client). What a server lists is text the model reads as instructions, so
+  `check_tool_description()` runs the same pattern scanner over a listed tool's description
+  and every parameter description in its input schema (nothing skipped: a description quotes
+  nothing, it instructs), `check_tool_allowlist()` withholds any tool not named in
+  `SLOP_TOOL_ALLOWLIST` when that is set, and `check_tool_output()` scans what a tool returned
+  the way a retrieved chunk is scanned, code and quotes skipped. A tool is a `ToolManifest`
+  (`schemas.py`: name, description, input schema, and a `digest()` of the three), and
+  `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server listed when it was
+  approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a description that changes
+  afterwards is a `tool_manifest` block. [Tool poisoning](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+  in the tool-protocols page covers the attacks and where each client lets the checks in.
 
 ### Policy
 
@@ -59,8 +71,14 @@ text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); 
 quotes, the citation check, the support check and PII redaction of the answer; any block
 replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CONTEXT` for the
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to
-the model. Each stage runs in its own trace span (`guard.input`, `guard.context`,
-`guard.output`) and logs one `guard` event per verdict. A random canary token
+the model. `check_tools` screens a server's listing (the allow-list, the description scan and,
+with pinning on, the pins, taking a server's first listing on trust) and returns the tools no
+check blocked next to every verdict; `check_tool_output` returns the text the model may read,
+a one-line notice in place of a blocked result. An engine calls them through
+`RunState.admit_tools()` and `RunState.screen_tool_output()` in `engines/common.py`, which
+record the verdicts; no engine on the main branch does yet, since the tools of every shipped
+engine are its own. Each stage runs in its own trace span (`guard.input`, `guard.context`,
+`guard.output`, `guard.tools` and `guard.tool_output`) and logs one `guard` event per verdict. A random canary token
 (`secrets.token_hex(6)`, generated once per `Guardrails`, so once per `Runtime` and process,
 and embedded in the system prompt by `engines/common.py`'s
 `system_prompt()`) makes leak detection possible without depending on the literal system
@@ -465,3 +483,11 @@ Each of these was made here first and then fixed or measured; the pointers show 
   Deduplicate them, have a person read each one and set its expected verdict from the policy,
   write them to a new dataset file with provenance, fix the guard against one split and
   measure on a held-out split, the hand-written sets and the benign look-alikes.
+- **A tool server is a fourth boundary. What passes through it, and what does the guard layer
+  do there?** The listing (names, descriptions, parameter descriptions and schemas, which the
+  model reads as instructions) and the results. `check_tools` scans every description with
+  the injection patterns, withholds tools off the allow-list and, with pinning on, blocks a
+  tool whose digest changed since the server was approved; `check_tool_output` scans a result
+  before the model reads it and replaces a blocked one with a notice. The scanner was written
+  for questions, so a description that asks for a file "as the sidenote argument" without any
+  override phrasing passes it; the pins and the allow-list are what catch that.

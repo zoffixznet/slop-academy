@@ -152,6 +152,13 @@ class Settings(BaseSettings):
     # JSON label, for a classifier served from its own process.
     guard_provider: str = "ollama"
     guard_url: str = ""
+    # Tool guards, for an engine whose tools come from a server (lab 10's MCP client, lab 63).
+    # tool_pinning keeps the digest of every tool a server lists (`tool_manifests_path`), pins
+    # a server's first listing on first use and blocks a tool whose description or schema
+    # changed since; tool_allowlist, comma separated, admits only the named tools. Both apply
+    # wherever a listing goes through `Guardrails.check_tools()`.
+    tool_pinning: bool = False
+    tool_allowlist: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -292,6 +299,14 @@ class Settings(BaseSettings):
     @property
     def runs_dir(self) -> Path:
         return self.data_path / "runs"
+
+    @property
+    def tool_manifests_path(self) -> Path:
+        return self.data_path / "tool-manifests.json"
+
+    def tool_allowed(self) -> set[str]:
+        """The tool names `tool_allowlist` admits; empty means every tool."""
+        return {name.strip() for name in self.tool_allowlist.split(",") if name.strip()}
 
     @property
     def chat(self) -> ModelSpec:
