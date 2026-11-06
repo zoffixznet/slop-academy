@@ -72,8 +72,8 @@ def screen(
             return run.blocked(f"tool withheld: {', '.join(withheld)}")
     if tool_output is not None:
         run.step("tool_output_guard")
-        kept = run.screen_tool_output(tools[0].name if tools else "tool", tool_output)
-        if kept != tool_output:
+        run.screen_tool_output(tools[0].name if tools else "tool", tool_output)
+        if run.verdicts[-1].status == "block":
             return run.blocked("tool output withheld")
     run.step("passed")
     return EngineResult(

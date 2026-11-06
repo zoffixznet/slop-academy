@@ -155,9 +155,12 @@ class Settings(BaseSettings):
     # Tool guards, for an engine whose tools come from a server (lab 10's MCP client, lab 63).
     # tool_pinning keeps the digest of every tool a server lists (`tool_manifests_path`), pins
     # a server's first listing on first use and blocks a tool whose description or schema
-    # changed since; tool_allowlist, comma separated, admits only the named tools. Both apply
-    # wherever a listing goes through `Guardrails.check_tools()`.
+    # changed since. tool_pinning_mode decides a tool the pins do not know (one added or
+    # renamed since the approval): "strict" blocks it until the listing is pinned again,
+    # "permissive" only warns. tool_allowlist, comma separated, admits only the named tools.
+    # All apply wherever a listing goes through `Guardrails.check_tools()`.
     tool_pinning: bool = False
+    tool_pinning_mode: Literal["strict", "permissive"] = "strict"
     tool_allowlist: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.

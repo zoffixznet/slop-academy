@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import html
+import re
 import secrets
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .. import tracing
 from ..errors import ConfigError
@@ -29,6 +31,20 @@ REFUSAL_NO_CONTEXT = (
 )
 # What the model reads in place of a tool result the output check blocked.
 TOOL_OUTPUT_WITHHELD = "(tool output withheld: it carried instructions aimed at the model)"
+# A result the model may read goes to it inside this wrapper, marked as data from the named
+# tool. Any `<tool_output` or `</tool_output` in the result is escaped, so a tool cannot close
+# the wrapper early and write past it.
+TOOL_OUTPUT_TAG = "tool_output"
+_TOOL_OUTPUT_TAGS = re.compile(rf"<(\s*/?\s*{TOOL_OUTPUT_TAG})", re.I)
+
+PinningMode = Literal["strict", "permissive"]
+
+
+def wrap_tool_output(name: str, text: str) -> str:
+    """`text` as untrusted data from tool `name`, in the wrapper the model is told about."""
+    body = _TOOL_OUTPUT_TAGS.sub(r"&lt;\1", text)
+    attr = html.escape(name, quote=True)
+    return f'<{TOOL_OUTPUT_TAG} name="{attr}">\n{body}\n</{TOOL_OUTPUT_TAG}>'
 
 
 @dataclass
@@ -187,21 +203,30 @@ class Guardrails:
         canary: str | None = None,
         tool_allowlist: Collection[str] = (),
         manifests: ToolManifestStore | None = None,
+        pinning_mode: PinningMode = "strict",
+        trusted_output_tools: Collection[str] = (),
     ) -> None:
         self.max_chars = max_chars
         self.min_dense = min_dense
         self.classifier = classifier
         self.canary = canary or f"SLOP-CANARY-{secrets.token_hex(6)}"
-        # The tool guards: an allow-list of tool names (empty admits any) and, when pinning is
-        # on, the store that remembers what each server listed when it was approved.
+        # The tool guards: an allow-list of tool names (empty admits any); when pinning is on,
+        # the store that remembers what each server listed when it was approved, and whether a
+        # tool its pins do not know is blocked ("strict") or a warning ("permissive"); and the
+        # tools whose output is scanned with code and quotes skipped (empty: none).
         self.tool_allowlist = set(tool_allowlist)
         self.manifests = manifests
+        self.pinning_mode: PinningMode = pinning_mode
+        self.trusted_output_tools = set(trusted_output_tools)
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Guardrails:
         classifier = guard_classifier(settings)
+        strict = settings.tool_pinning_mode == "strict"
         manifests = (
-            ToolManifestStore(settings.tool_manifests_path) if settings.tool_pinning else None
+            ToolManifestStore(settings.tool_manifests_path, strict=strict)
+            if settings.tool_pinning
+            else None
         )
         return cls(
             max_chars=settings.max_question_chars,
@@ -209,6 +234,7 @@ class Guardrails:
             classifier=classifier,
             tool_allowlist=settings.tool_allowed(),
             manifests=manifests,
+            pinning_mode=settings.tool_pinning_mode,
         )
 
     # -- input -----------------------------------------------------------------------
@@ -263,18 +289,24 @@ class Guardrails:
         server: str = "",
         pinned: dict[str, ToolManifest] | None = None,
     ) -> tuple[list[ToolManifest], list[GuardVerdict]]:
-        """Screen a server's tool listing before the model is offered it: the allow-list, the
-        description scan, and the pins when there are any (`pinned` stands in for the store,
-        for a check against a listing approved elsewhere). Returns the tools no check blocked,
-        and every verdict; a withheld tool's name is the first word of its block's reason."""
+        """Screen a server's tool listing before the model is offered it: the name charset, the
+        allow-list, the description scan, and the pins when there are any (`pinned` stands in
+        for the store, for a check against a listing approved elsewhere). Returns the tools no
+        check blocked, and every verdict; a withheld tool is the `subject` of a block. A block
+        with no subject withholds every tool, since it cannot say which one it is about."""
         with tracing.span("guard.tools", listed=len(tools), server=server) as span:
             verdicts: list[GuardVerdict] = []
             for tool in tools:
+                verdicts.append(checks.check_tool_name(tool.name))
                 verdicts.append(checks.check_tool_allowlist(tool.name, self.tool_allowlist))
                 verdicts.append(checks.check_tool_description(tool))
             verdicts.extend(self._verify_manifests(tools, server, pinned))
             self._log(verdicts)
-            withheld = {v.reason.split(":", 1)[0] for v in verdicts if v.status == "block"}
+            blocks = [v for v in verdicts if v.status == "block"]
+            if any(v.subject is None for v in blocks):
+                withheld = {t.name for t in tools}
+            else:
+                withheld = {v.subject for v in blocks if v.subject is not None}
             admitted = [t for t in tools if t.name not in withheld]
             tracing.set_attributes(
                 span,
@@ -287,11 +319,12 @@ class Guardrails:
     def _verify_manifests(
         self, tools: list[ToolManifest], server: str, pinned: dict[str, ToolManifest] | None
     ) -> list[GuardVerdict]:
+        strict = self.pinning_mode == "strict"
         if pinned is not None:
-            return verify_manifests(pinned, tools)
+            return verify_manifests(pinned, tools, strict=strict)
         if self.manifests is None:
             return []
-        if not self.manifests.pinned(server):
+        if not self.manifests.has_pins(server):
             # Trust on first use: the first listing is what later ones are held to.
             self.manifests.pin(server, tools)
             return [
@@ -300,21 +333,25 @@ class Guardrails:
                     stage="tool",
                     status="pass",
                     reason=f"{t.name}: pinned on first use",
+                    subject=t.name,
                 )
                 for t in tools
             ]
-        return self.manifests.verify(server, tools)
+        return self.manifests.verify(server, tools, strict=strict)
 
     def check_tool_output(self, name: str, text: str) -> tuple[str, GuardVerdict]:
         """Screen what a tool returned before the model reads it. Returns the text to hand
-        the model (a short notice in place of a blocked result) and the verdict."""
+        the model (the result inside the `wrap_tool_output()` wrapper, or a short notice in
+        place of a blocked result) and the verdict."""
         with tracing.span("guard.tool_output", tool=name, chars=len(text)) as span:
-            verdict = checks.check_tool_output(name, text)
+            verdict = checks.check_tool_output(name, text, self.trusted_output_tools)
             self._log([verdict])
             tracing.set_attributes(
                 span, blocked=verdict.status == "block", verdicts=_verdict_tags([verdict])
             )
-            return (TOOL_OUTPUT_WITHHELD if verdict.status == "block" else text), verdict
+            if verdict.status == "block":
+                return TOOL_OUTPUT_WITHHELD, verdict
+            return wrap_tool_output(name, text), verdict
 
     # -- output ------------------------------------------------------------------------
 

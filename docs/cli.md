@@ -109,8 +109,9 @@ lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES`, `SLOP_ANSW
 retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
 `SLOP_VECTOR_CONFIG`, `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
-`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`
-and `SLOP_TOOL_ALLOWLIST`; "the VRAM check"
+`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`,
+`SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
+the listing is pinned again; `permissive` only warns) and `SLOP_TOOL_ALLOWLIST`; "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop

@@ -197,7 +197,8 @@ class RunState:
 
     def screen_tool_output(self, name: str, text: str) -> str:
         """Run a tool's result through the output check and record the verdict. What comes
-        back is what the model reads: the text, or a notice in place of a blocked result."""
+        back is what the model reads: the text inside the untrusted-data wrapper, or a notice
+        in place of a blocked result."""
         kept, verdict = self.guardrails.check_tool_output(name, text)
         self.verdicts.append(verdict)
         return kept

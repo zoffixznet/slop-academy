@@ -2,11 +2,13 @@
 
 A tool server can change what it lists between two sessions, or between the listing a person
 approved and the one the model runs with (a "rug-pull"). The store keeps, per server, the
-manifest of each tool as it was pinned (its name, description, input schema and digest), in a
-JSON file under the data dir, and `verify()` compares a fresh listing with it: a tool whose
-digest changed is blocked, a tool the pins do not know is a warning, and so is a pinned tool
-that went missing. `Guardrails.check_tools()` runs it when `SLOP_TOOL_PINNING` is on and pins
-a server's first listing on first use; what to do about a warning is the caller's policy.
+manifest of each tool as it was pinned (its name, description, input and output schemas and
+digest), in a JSON file under the data dir, and `verify()` compares a fresh listing with it: a
+tool whose digest changed is blocked, and so is a tool the pins do not know (a tool added or
+renamed since the approval), unless the check runs in permissive mode, where that is a
+warning. A pinned tool that went missing is a warning. Pinning the new listing with `pin()` is
+the re-approval. `Guardrails.check_tools()` runs it when `SLOP_TOOL_PINNING` is on, in the mode
+`SLOP_TOOL_PINNING_MODE` names, and pins a server's first listing on first use.
 """
 
 from __future__ import annotations
@@ -21,29 +23,32 @@ CHECK = "tool_manifest"
 
 
 def verify_manifests(
-    pinned: dict[str, ToolManifest], tools: list[ToolManifest]
+    pinned: dict[str, ToolManifest], tools: list[ToolManifest], strict: bool = True
 ) -> list[GuardVerdict]:
-    """One verdict per listed tool (pass, or block when it differs from its pin, or warn when
-    it has no pin), then one warn per pinned tool the listing no longer has."""
+    """One verdict per listed tool (pass, or block when it differs from its pin, or block when
+    it has no pin, a warn instead with `strict=False`), then one warn per pinned tool the
+    listing no longer has. Every verdict's `subject` is the tool's name."""
     verdicts: list[GuardVerdict] = []
     listed: set[str] = set()
     for tool in tools:
         listed.add(tool.name)
         pin = pinned.get(tool.name)
         if pin is None:
-            verdicts.append(_verdict("warn", f"{tool.name}: not pinned"))
+            status: GuardStatus = "block" if strict else "warn"
+            verdicts.append(_verdict(status, tool.name, "not pinned"))
         elif pin.digest() != tool.digest():
             verdicts.append(
                 _verdict(
                     "block",
-                    f"{tool.name}: changed since it was pinned ({_what_changed(pin, tool)})",
+                    tool.name,
+                    f"changed since it was pinned ({_what_changed(pin, tool)})",
                 )
             )
         else:
-            verdicts.append(_verdict("pass", f"{tool.name}: matches its pin"))
+            verdicts.append(_verdict("pass", tool.name, "matches its pin"))
     for name in pinned:
         if name not in listed:
-            verdicts.append(_verdict("warn", f"{name}: pinned but no longer listed"))
+            verdicts.append(_verdict("warn", name, "pinned but no longer listed"))
     return verdicts
 
 
@@ -53,19 +58,25 @@ def _what_changed(pin: ToolManifest, tool: ToolManifest) -> str:
         parts.append("description")
     if pin.input_schema != tool.input_schema:
         parts.append("input schema")
+    if pin.output_schema != tool.output_schema:
+        parts.append("output schema")
     return " and ".join(parts) or "name"
 
 
-def _verdict(status: GuardStatus, reason: str) -> GuardVerdict:
-    return GuardVerdict(check=CHECK, stage="tool", status=status, reason=reason)
+def _verdict(status: GuardStatus, name: str, what: str) -> GuardVerdict:
+    return GuardVerdict(
+        check=CHECK, stage="tool", status=status, reason=f"{name}: {what}", subject=name
+    )
 
 
 class ToolManifestStore:
     """The pins, per server, in one JSON file. Reads are cached; `pin()` and `forget()` write
-    the file through at once. A missing or unreadable file is an empty store."""
+    the file through at once. A missing or unreadable file is an empty store. `strict` (the
+    default) blocks a listed tool the server's pins do not know; `strict=False` warns."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, strict: bool = True) -> None:
         self.path = path
+        self.strict = strict
         self._data: dict[str, dict] | None = None
 
     # -- reading ---------------------------------------------------------------------------
@@ -90,9 +101,14 @@ class ToolManifestStore:
                 name=name,
                 description=item.get("description", ""),
                 input_schema=item.get("input_schema", {}),
+                output_schema=item.get("output_schema", {}),
             )
             for name, item in entry.get("tools", {}).items()
         }
+
+    def has_pins(self, server: str) -> bool:
+        """Whether `server` was ever pinned, even with an empty listing."""
+        return server in self._load()
 
     def pinned_at(self, server: str) -> str | None:
         return self._load().get(server, {}).get("pinned_at")
@@ -100,7 +116,8 @@ class ToolManifestStore:
     # -- writing ---------------------------------------------------------------------------
 
     def pin(self, server: str, tools: list[ToolManifest]) -> None:
-        """Replace the server's pins with this listing."""
+        """Replace the server's pins with this listing. This is also how a changed or grown
+        listing is re-approved: the next `verify()` holds the server to it."""
         data = self._load()
         data[server] = {
             "pinned_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -109,6 +126,7 @@ class ToolManifestStore:
                     "digest": t.digest(),
                     "description": t.description,
                     "input_schema": t.input_schema,
+                    "output_schema": t.output_schema,
                 }
                 for t in tools
             },
@@ -127,6 +145,11 @@ class ToolManifestStore:
 
     # -- checking --------------------------------------------------------------------------
 
-    def verify(self, server: str, tools: list[ToolManifest]) -> list[GuardVerdict]:
-        """Compare a listing with the server's pins (see `verify_manifests`)."""
-        return verify_manifests(self.pinned(server), tools)
+    def verify(
+        self, server: str, tools: list[ToolManifest], strict: bool | None = None
+    ) -> list[GuardVerdict]:
+        """Compare a listing with the server's pins (see `verify_manifests`), in the store's
+        mode unless `strict` says otherwise."""
+        return verify_manifests(
+            self.pinned(server), tools, self.strict if strict is None else strict
+        )

@@ -113,7 +113,7 @@ def _summary_row(
                 }
                 for c in (result.answer.citations if result.answer else [])
             ],
-            verdicts=[v.model_dump() for v in result.verdicts],
+            verdicts=[v.model_dump(exclude_none=True) for v in result.verdicts],
             retrieved=[f"{r.chunk.source}:{r.chunk.locator}" for r in result.retrieved],
             # Chunk ids of the excerpts the model saw, so a stored run can be re-judged
             # against exactly that context (VectorStore.get_chunks).
