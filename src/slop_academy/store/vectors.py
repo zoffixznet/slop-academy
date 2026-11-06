@@ -14,10 +14,11 @@ was built with, and a search under another config is refused the way a changed e
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import numpy as np
 from qdrant_client import models
 
 from ..errors import ConfigError
@@ -31,8 +32,10 @@ SPARSE = "sparse"
 BASE_LEGS = (DENSE, SPARSE)
 
 # What one leg produces per text: a dense vector, a multivector (one vector per token or
-# span, compared with MaxSim) or a sparse vector.
-LegVector = list[float] | list[list[float]] | SparseVec
+# span, compared with MaxSim) or a sparse vector. A dense vector or multivector may be a
+# NumPy array: a corpus of token vectors as Python floats is several gigabytes, as float32
+# rows a few hundred megabytes. `leg_query` turns it into what the client takes, per point.
+LegVector = list[float] | list[list[float]] | SparseVec | np.ndarray
 
 
 class VectorLeg(Protocol):
@@ -90,19 +93,55 @@ class VectorConfig:
     def fused(self, leg: str) -> bool:
         return self.fuse is None or leg in self.fuse
 
+    def searchable_on(self, built_legs: Iterable[str]) -> bool:
+        """Whether a collection that stores `built_legs` serves this config's searches: every
+        leg the config queries must be there. A collection may hold legs the config leaves
+        out, so one index with every leg serves the configs that fuse subsets of them."""
+        return set(self.leg_names) <= set(built_legs)
+
     def describe(self) -> dict[str, object]:
         """What the collection records about the config it was built with."""
         return {"vector_config": self.name, "legs": list(self.leg_names)}
 
 
 HYBRID = "hybrid"
+COLBERT = "colbert"
+SPLADE = "splade"
 
 # Vector configs by name, keyed by SLOP_VECTOR_CONFIG. Each factory builds the config's legs
-# from the settings (a model cache dir, a device, a leg's own options). Only "hybrid" ships:
-# a config with a late-interaction or learned sparse leg is one more entry here.
+# from the settings (a model cache dir, a device, a leg's own options).
 VectorConfigFactory = Callable[["Settings"], VectorConfig]
 
-VECTOR_CONFIGS: dict[str, VectorConfigFactory] = {HYBRID: lambda settings: VectorConfig(HYBRID)}
+
+def _learned(name: str, legs: tuple[str, ...], fuse: tuple[str, ...] | None) -> VectorConfigFactory:
+    """A config over the late-interaction and learned sparse legs. The legs are built fresh
+    per config, and load their models on first use, so naming one costs nothing until a
+    search or an ingest encodes with it."""
+
+    def build(settings: Settings) -> VectorConfig:
+        from .late_interaction import ColbertLeg
+        from .learned_sparse import SpladeLeg
+
+        builders = {COLBERT: ColbertLeg, SPLADE: SpladeLeg}
+        return VectorConfig(name, tuple(builders[leg]() for leg in legs), fuse)
+
+    return build
+
+
+# One index per set of legs serves every config whose legs it holds; `fuse` says which
+# rankings a search takes. "colbert" and "splade" fuse the leg with the dense and BM25 pair,
+# "<leg>-only" searches the leg alone, "<leg>-dense" puts the leg in BM25's place, and "all"
+# fuses all four rankings. The index built under "all" serves every one of them.
+VECTOR_CONFIGS: dict[str, VectorConfigFactory] = {
+    HYBRID: lambda settings: VectorConfig(HYBRID),
+    COLBERT: _learned(COLBERT, (COLBERT,), None),
+    "colbert-only": _learned("colbert-only", (COLBERT,), (COLBERT,)),
+    "colbert-dense": _learned("colbert-dense", (COLBERT,), (DENSE, COLBERT)),
+    SPLADE: _learned(SPLADE, (SPLADE,), None),
+    "splade-only": _learned("splade-only", (SPLADE,), (SPLADE,)),
+    "splade-dense": _learned("splade-dense", (SPLADE,), (DENSE, SPLADE)),
+    "all": _learned("all", (COLBERT, SPLADE), None),
+}
 
 
 def vector_config(settings: Settings) -> VectorConfig:
@@ -126,4 +165,12 @@ def leg_query(vector: LegVector) -> list[float] | list[list[float]] | models.Spa
     """A leg's vector in the form `query_points` and `PointStruct` take."""
     if isinstance(vector, SparseVec):
         return models.SparseVector(indices=vector.indices, values=vector.values)
+    if isinstance(vector, np.ndarray):
+        return vector.tolist()
     return vector
+
+
+def leg_empty(vector: LegVector) -> bool:
+    """An empty leg query (a sparse vector with no entries, a multivector with no rows)
+    matches nothing, and Qdrant refuses it, so it is never sent."""
+    return len(vector.indices if isinstance(vector, SparseVec) else vector) == 0

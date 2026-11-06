@@ -96,6 +96,13 @@ def default_model_cache() -> Path:
     return Path(base) / "fastembed"
 
 
+def fastembed_cache(cache_dir: Path | None = None) -> str:
+    """Where fastembed keeps its models. fastembed defaults to a cache under the system temp
+    dir, which is cleared on reboot and then downloaded again, so every fastembed model here
+    (BM25, the lab legs) goes to the user's cache dir unless FASTEMBED_CACHE_PATH says where."""
+    return os.environ.get("FASTEMBED_CACHE_PATH") or str(cache_dir or default_model_cache())
+
+
 class FastEmbedBM25:
     """BM25 term weights from fastembed; Qdrant applies IDF at query time (Modifier.IDF)."""
 
@@ -104,11 +111,8 @@ class FastEmbedBM25:
     def __init__(self, cache_dir: Path | None = None) -> None:
         from fastembed import SparseTextEmbedding
 
-        # fastembed defaults to a cache under the system temp dir, which is cleared on reboot
-        # and then downloaded again. Keep it in the user's cache dir unless overridden.
-        cache = os.environ.get("FASTEMBED_CACHE_PATH") or str(cache_dir or default_model_cache())
         try:
-            self._model = SparseTextEmbedding("Qdrant/bm25", cache_dir=cache)
+            self._model = SparseTextEmbedding("Qdrant/bm25", cache_dir=fastembed_cache(cache_dir))
         except ValueError as exc:
             raise ConfigError(
                 "could not load the Qdrant/bm25 sparse model (it downloads once from Hugging Face)",

@@ -163,6 +163,7 @@ def _index_embedder_check(settings: Settings) -> Check | None:
     None when there is no index to compare with (the store check reports that)."""
     from .store.embeddings import encoder_name
     from .store.qdrant import VectorStore, open_client, rebuild_hint
+    from .store.vectors import vector_config
 
     configured = encoder_name(settings)
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
@@ -188,15 +189,22 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"({rebuild_hint(meta.get('embed_model'))})",
         )
     vectors = str(meta.get("vector_config") or "hybrid")
-    if vectors != settings.vector_config:
+    legs = [str(name) for name in meta.get("legs") or []]
+    try:
+        config = vector_config(settings)
+    except SlopError as exc:
+        return Check("index embedder", False, str(exc))
+    if not config.searchable_on(legs):
         return Check(
             "index embedder",
             False,
-            f"{built}{size}, built with the {vectors} vector config, but SLOP_VECTOR_CONFIG "
-            f"is {settings.vector_config} (run `slop ingest` to rebuild, or build one index "
-            "per vector config in its own data dir)",
+            f"{built}{size}, built with the {vectors} vector config "
+            f"({', '.join(legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
+            f"{settings.vector_config}, which needs the "
+            f"{', '.join(n for n in config.leg_names if n not in legs)} leg(s) "
+            "(run `slop ingest` to rebuild, or build one index per vector config in its own "
+            "data dir)",
         )
-    legs = meta.get("legs") or []
     extra = f" + {', '.join(legs)}" if legs else ""
     return Check("index embedder", True, f"{built}{size}{extra}")
 
