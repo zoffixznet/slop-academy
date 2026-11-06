@@ -56,7 +56,7 @@ mechanisms, so the differences are the frameworks':
 
 **One log for all of them.** `src/slop_academy/engines/common.py:RunState.record_tool_call`
 appends a `ToolCall` (`src/slop_academy/schemas.py:ToolCall`: `tool`, `args`, `status` of
-`ok` or `rejected`, `hits`, `reason`, and `by`, which is `engine` for a search the engine ran
+`ok`, `rejected` or `withheld` (a result the tool guard replaced), `hits`, `reason`, and `by`, which is `engine` for a search the engine ran
 on the model's behalf) to the result's `tool_log`; `usage.tool_calls` counts attempts,
 rejected ones included. `tests/test_lab_hooks.py:test_pydantic_ai_logs_accepted_and_rejected_tool_calls`,
 `tests/test_lab_hooks.py:test_lc_agent_marks_its_fallback_search_as_the_engines` and
