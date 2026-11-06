@@ -385,6 +385,15 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/store/learned_sparse.py",
         "tests/test_vector_legs.py",
     },
+    "labs/61-reasoning-mode-control": {
+        "ollama/optional",
+        "ollama/optional/slop-qwen3-4b.Modelfile",
+        "scripts/think_probe.py",
+        "setting:judge_temperature",
+        "setting:thinking_budget",
+        "src/slop_academy/thinking_budget.py",
+        "tests/test_thinking_budget.py",
+    },
     "labs/62-tool-calling-benchmark": {
         "evals/datasets/toolcall.yaml",
         "scripts/tool_bench.py",
