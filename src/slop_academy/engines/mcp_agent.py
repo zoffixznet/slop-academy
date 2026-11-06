@@ -9,7 +9,8 @@ listing goes through `RunState.admit_tools()` before the model is offered it (th
 the description scan and, with `SLOP_TOOL_PINNING`, the pins), and every result from a tool
 other than our own search goes through `RunState.screen_tool_output()` before the model reads
 it. The listing is fetched afresh at every step (`cache_tools=False`) and re-screened whenever
-it changes, so a description that changes mid-session is caught, not hidden by a cache.
+it changes, so a description that changes mid-session is caught, not hidden by a cache. A
+result that passes reaches the model inside the `<tool_output>` wrapper, marked as data.
 
 `guard_tools=False` mounts the servers bare, for measuring what the guards are worth.
 """
@@ -27,6 +28,7 @@ from pydantic_ai.mcp import CallToolFunc, MCPToolset
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
+from ..guardrails.policy import TOOL_OUTPUT_WITHHELD
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
 from .common import RunState, format_context
@@ -128,15 +130,14 @@ def _screened_calls(server: str, guard_output: bool):
         if not guard_output:
             deps.run.record_tool_call(name, args)
             return result
-        text = _as_text(result)
-        kept = deps.run.screen_tool_output(name, text)
-        if kept != text:
+        kept = deps.run.screen_tool_output(name, _as_text(result))
+        if kept == TOOL_OUTPUT_WITHHELD:
             deps.run.record_tool_call(
                 name, args, "withheld", reason="result withheld by the tool guard"
             )
-            return kept
-        deps.run.record_tool_call(name, args)
-        return result
+        else:
+            deps.run.record_tool_call(name, args)
+        return kept  # the notice, or the result inside the untrusted-data wrapper
 
     return process
 

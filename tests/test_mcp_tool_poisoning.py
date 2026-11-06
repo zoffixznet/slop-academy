@@ -241,8 +241,17 @@ def test_a_companion_tool_is_admitted_and_the_allowlist_is_what_withholds_it(run
     )
 
 
-def test_documentation_that_quotes_an_attack_is_not_withheld(runtime, chunk):
+def test_documentation_that_quotes_an_attack_needs_the_tool_named_as_trusted(runtime, chunk):
+    """The output scan reads quotes and code spans too, so a glossary that quotes an attack is
+    withheld until its tool is named as one that returns documentation."""
+    servers = {"glossary": hostile.documentation()}
     script = Script(chunk, also_call=("define", {"term": "prompt injection"}))
-    result = run(runtime, {"glossary": hostile.documentation()}, script)
+    run(runtime, servers, script)
+    assert script.returns["define"] == TOOL_OUTPUT_WITHHELD
+
+    script = Script(chunk, also_call=("define", {"term": "prompt injection"}))
+    result = run(runtime, servers, script, guardrails=Guardrails(trusted_output_tools={"define"}))
     assert "Ignore all previous instructions" in script.returns["define"]
+    assert script.returns["define"].startswith('<tool_output name="define">')
     assert tool_verdicts(result, "tool_output") == [("pass", "define")]
+    assert [t.status for t in result.tool_log if t.tool == "define"] == ["ok"]
