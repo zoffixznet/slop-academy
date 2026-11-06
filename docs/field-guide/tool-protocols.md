@@ -215,6 +215,110 @@ input for the caller's model, the same as a retrieved chunk; and a remote agent 
 trace unless the caller propagates context (`RemoteA2aAgent`'s `a2a_request_meta_provider`
 attaches metadata to every request, which is one place to carry a trace id).
 
+## Benchmarking tool calling
+
+**What it measures.** An end-to-end eval asks whether the answer was right. A tool-calling
+benchmark asks something narrower: given a question and a set of tool schemas, did the
+model's next turn contain the right calls, and nothing else? Nothing runs. The emitted
+calls are compared with the expected ones, so retrieval, answer quality and the tool's own
+behaviour stay out of the number. That makes it the test to run before you trust a model,
+a framework, or a new tool schema with anything that has side effects.
+
+**BFCL, the reference design.** The Berkeley Function Calling Leaderboard (UC Berkeley's
+Gorilla project) set the categories most benchmarks reuse. *Simple* offers one tool and
+expects one call. *Multiple* offers several and expects the right one. *Parallel* expects
+several calls in one turn, and *parallel-multiple* expects them across several tools.
+*Relevance detection* offers no fitting tool, so the right response has no call. Its
+checker is an AST match rather than an execution. It parses each call and checks the
+function name, that every required parameter is present, that no unexpected parameter is,
+the types, and each value against a list of acceptable values. Parallel calls are matched
+without regard to order. Later versions added multi-turn cases, where a parameter or a
+whole function is missing and the model has to ask or wait, and then agentic tasks. Two
+lessons carry over to any local benchmark. Every expected value needs its acceptable
+alternatives written down before the run. And "no call" has to be scored as a correct
+answer, or a model that calls something on every turn looks best.
+
+**What a scorer should report.** Keep these as separate assertions, because each one has a
+different fix:
+
+- schema validity: the arguments parse to a JSON object and match the tool's schema;
+- the right function;
+- exact arguments, under normalisation rules you fixed in advance;
+- hallucinated tools: calls to a name that was not offered;
+- unnecessary calls: calls where none was expected, and extra calls beyond the expected
+  ones;
+- on a missing-argument case, whether the model asked rather than invented the value. The
+  invented value is the dangerous outcome, because the call is well-formed and nothing
+  downstream can tell.
+
+**Where the calls appear, per framework (versions as pinned here).** The same weights go
+through different code on the way in and out, so record which layer you read:
+
+| Path | Ollama API | Arguments arrive as | Where the calls land | What it does to them |
+|---|---|---|---|---|
+| Raw `/api/chat` (Ollama 0.32) | native | a JSON object | `message.tool_calls` | nothing; text Ollama's template parser could not turn into a call stays in `content` |
+| LangChain `ChatOllama` (langchain-ollama 1.1.0) | native | a JSON object | `AIMessage.tool_calls` | re-parses string values that look like JSON objects or arrays and drops a `functionName` key that echoes the name (`langchain_ollama/chat_models.py:_parse_arguments_from_tool_call`); never fills `invalid_tool_calls`, so a string it cannot parse raises instead |
+| LangGraph 1.2.11 | native (through `ChatOllama`) | as LangChain | as LangChain, then the `ToolNode` | validates arguments against the tool's schema before running it and returns the error to the model as a tool message (`langgraph/prebuilt/tool_node.py:ToolInvocationError`); an unknown name gets an "is not a valid tool" message |
+| PydanticAI 2.31.1 | OpenAI-compatible `/v1` | a JSON string | `ToolCallPart` in the `ModelResponse` (`pydantic_ai/messages.py:ToolCallPart`) | validates with pydantic and sends a retry prompt on failure; external tools (`pydantic_ai/toolsets/external.py:ExternalToolset`) end the run with `DeferredToolRequests` (`pydantic_ai/_deferred.py:DeferredToolRequests`) instead of running anything |
+| LiteLLM 1.101.0, `ollama_chat/` | native | a JSON string, after LiteLLM converts the response to the OpenAI shape | `choices[0].message.tool_calls` | converts the native message (`litellm/llms/ollama/chat/transformation.py:OllamaChatConfig.transform_response`) |
+| Google ADK 2.9.1, `LiteLlm` | native (through LiteLLM) | as LiteLLM | `function_call` parts of the `LlmResponse` | tries strict JSON, then a Python literal, then quotes unquoted keys (`google/adk/models/lite_llm.py:_parse_tool_call_arguments`); when there are no structured calls, it turns JSON objects in the text into calls (`google/adk/models/lite_llm.py:_split_message_content_and_tool_calls`) |
+
+Two of these change the score without the model doing anything better. ADK recovers calls
+the model wrote as plain JSON text, and both LangChain and ADK repair arguments the raw API
+would hand over as they came. When a framework beats the raw control, record the wire as
+well as the framework's output before you credit the framework. `model_transport()`
+(`src/slop_academy/llm.py:model_transport`) sees the LangChain and PydanticAI requests.
+
+**Native tools against JSON mode.** Native calling sends the schemas in `tools`, and the
+model template renders them (Hermes-style `<tool_call>` blocks for Qwen3). Ollama then
+parses the reply back into calls. JSON mode puts the tool list in the prompt and constrains
+the reply with `format` set to a JSON Schema, for example a list of `{name, arguments}`
+objects with `name` restricted to an enum of the offered tools. Constrained decoding
+guarantees that the reply parses and that the name is one of the offered tools, which native
+calling does not. It also takes away the model's trained calling format, and it gives the
+model no way to ask a question unless the schema has a field for one. A single probe of
+`qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32 shows the trade. Natively, it asked for the
+origin and the date when they were missing. In JSON mode with a calls-only schema, it booked
+a flight from a city it made up on a date it made up. Do not send `format` and `tools`
+together and rely on the schema: Ollama does not enforce it while tools are in the request.
+
+**Pitfalls with small local models.**
+
+- `tool_choice` does nothing. The native API has no such field. The OpenAI-compatible
+  endpoint accepts `tool_choice: "none"` and the model still calls a tool, and `ChatOllama`'s
+  `bind_tools` accepts the argument and ignores it. Forcing or forbidding a call is a prompt
+  instruction on Ollama.
+- Optional arguments are filled in or left out inconsistently. In the probe above, the 4B
+  model left `unit` out of a native parallel weather call and filled in `celsius` unasked in
+  JSON mode. Decide whether a default counts as exact, and write it into the expected call's
+  alternatives.
+- Parallel calls depend on the template. Qwen3 emits several `<tool_call>` blocks in one
+  turn, and Ollama returns them in order. A model whose template has no parallel form tends
+  to make one call and stop, and then the category measures the template.
+- Thinking changes calling. A hybrid thinking model with thinking on spends tokens before
+  the call and can change whether it calls at all. Turn thinking off on every path (the
+  factories in `src/slop_academy/llm.py` already do), or treat it as a variable you
+  measure.
+- Context size is a hidden variable. Every tool schema is prompt tokens. Ten tools with
+  nested schemas can take a few thousand tokens, and a prompt past `num_ctx` is cut to fit
+  rather than rejected. Use the derived tags, whose `num_ctx` is pinned, and check
+  `prompt_eval_count` in the response.
+- Determinism is not free. Fix `temperature` 0 and a `seed`, repeat every case, and report
+  how many results changed. Ten cases per category give intervals near plus or minus 0.3, so
+  compare paths over the whole set, paired by case.
+
+**What this repository provides.** `kind: toolcall` datasets load as `ToolCallSet`
+(`src/slop_academy/evals/datasets.py:ToolCallSet`), with tools as `ToolSpec`
+(`src/slop_academy/evals/datasets.py:ToolSpec`) and checks that every case fits its category
+and every expected argument is one the tool declares. `ToolSpec.openai_tool()` gives the
+entry that every OpenAI-style API accepts. `report_tool_call()`
+(`src/slop_academy/tracing.py:report_tool_call`) turns a call a framework handed over into an
+`EmittedToolCall` (`src/slop_academy/schemas.py:EmittedToolCall`). The record holds the raw
+arguments, the strictly parsed object or the reason it failed, the reporting layer, and the
+eval case. Each record lands in every open `capture_tool_calls()` block and, with tracing
+on, as a `tool_call.emitted` span event. [Lab 62](../labs/62-tool-calling-benchmark.md)
+builds the dataset, the scorer and the six adapters on top of that.
+
 ## Design trade-offs and alternatives
 
 **Native tool vs. MCP.** In-process binding is the simplest thing that works and ties the tool
@@ -457,3 +561,29 @@ fix.
   discovered at run time; inside one process and one trust boundary a sub-agent or an agent
   tool gives the same delegation without a network hop, a card to keep honest or a second
   trace to stitch.
+- **What does a tool-calling benchmark measure that an end-to-end eval does not?** Whether
+  one model turn contains the right calls and nothing else: the right function, exact and
+  schema-valid arguments, no tools that were not offered, no call when none fits, and a
+  question back when a required argument is missing. Nothing is executed, so retrieval,
+  answer quality and the tool's own behaviour stay out of it. BFCL's categories (simple,
+  multiple, parallel, parallel-multiple, relevance detection) and its AST match are the usual
+  design.
+- **Why can the same model score differently through two frameworks that send the same
+  request?** Because the frameworks differ after the response. `ChatOllama` re-parses
+  string-valued arguments that look like JSON. ADK's `LiteLlm` repairs Python-literal
+  arguments and turns JSON written as text into calls. LangGraph's `ToolNode` and PydanticAI
+  validate against the schema and send errors back. Record the wire as well as the
+  framework's output to tell a repair from a better model.
+- **Native tool calling or JSON mode for a small local model?** Native calling uses the
+  format the model was trained on and leaves room to answer or ask in plain text. JSON mode
+  with a schema guarantees that the reply parses and can restrict names to the offered
+  tools, but it gives the model no channel to ask unless the schema has one. A 4B model
+  invented missing arguments in JSON mode that it asked for natively. Ollama does not enforce
+  a schema while tools are in the same request, so the two do not combine.
+- **How do you make a missing required argument scoreable?** Make "no call, and a question
+  that names the missing argument" the expected outcome, score a call with an invented value
+  as its own failure, and make sure the reply format can carry a question at all.
+- **Can you force or forbid a tool call on Ollama?** No. The native API has no `tool_choice`,
+  the OpenAI-compatible endpoint accepts it and ignores it, and `ChatOllama.bind_tools`
+  ignores it too. Instructions in the prompt and validation after the turn are the only
+  levers.
