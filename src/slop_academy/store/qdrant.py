@@ -50,6 +50,10 @@ def rebuild_hint(built_with: str | None) -> str:
     return "; ".join([*options[:-1], f"or {options[-1]}"])
 
 
+# What a collection built before a chunking setting existed is taken to have been built with.
+BUILD_DEFAULTS = {"transform": "none"}
+
+
 def point_id(chunk_id: str) -> str:
     return str(uuid.uuid5(_NS, chunk_id))
 
@@ -133,13 +137,14 @@ class VectorStore:
 
     def matches_build(self, embedder: str, chunking: dict, dim: int | None = None) -> bool:
         """Same embedder (name and, when given, vector size), same chunking settings and the
-        same vector config as the collection was built with."""
+        same vector config as the collection was built with. A setting the collection
+        predates counts as its default."""
         meta = self.meta()
         if dim is not None and meta.get("dim") not in (None, dim):
             return False
         return (
             meta.get("embed_model") == embedder
-            and all(meta.get(k) == v for k, v in chunking.items())
+            and all(meta.get(k, BUILD_DEFAULTS.get(k)) == v for k, v in chunking.items())
             and self.built_vectors() == self.vectors.name
         )
 

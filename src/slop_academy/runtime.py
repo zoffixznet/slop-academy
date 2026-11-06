@@ -19,6 +19,7 @@ from .store.embeddings import DenseEncoder, FastEmbedBM25, SparseEncoder, dense_
 from .store.ingest import IngestReport, ingest_documents
 from .store.qdrant import IndexParams, VectorStore, open_client
 from .store.retriever import Retriever
+from .store.transform import chunk_transform
 from .store.vectors import vector_config
 
 if TYPE_CHECKING:
@@ -91,6 +92,7 @@ def run_ingest(rt: Runtime, only: list[str] | None = None) -> tuple[IngestReport
         chunk_size=rt.settings.chunk_size,
         chunk_overlap=rt.settings.chunk_overlap,
         sources=loaded,
+        transform=chunk_transform(rt.settings),
     )
     report.timings = {"load": load_s, **report.timings}
     return report, missing

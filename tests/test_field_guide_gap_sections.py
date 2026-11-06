@@ -1,6 +1,7 @@
 """The sections added to existing field-guide pages for topics the labs did not cover yet: A2A
-in the tool-protocols page, automated red-teaming in the guardrails page, vector index tuning
-and multimodal retrieval in the RAG page, and record-and-replay tests in the evals page.
+in the tool-protocols page, automated red-teaming in the guardrails page, vector index tuning,
+multimodal retrieval and chunk context in the RAG page, and record-and-replay tests in the
+evals page.
 
 Each section sits between the page's "Where this repo uses it" and its gotchas or common
 mistakes, carries its weight in pointers (path and symbol resolution is the whole-guide test's
@@ -64,6 +65,19 @@ SECTIONS = [
         4,
         1,
         [r"diagrams and screenshots", r"cited image"],
+    ),
+    (
+        "rag-and-vector-databases",
+        "Chunk context: contextual retrieval, late chunking and RAPTOR",
+        900,
+        6,
+        2,
+        [
+            r"three ways to give it its document back",
+            r"transform's name",
+            r"late chunking",
+            r"RAPTOR summary",
+        ],
     ),
     (
         "evals",
