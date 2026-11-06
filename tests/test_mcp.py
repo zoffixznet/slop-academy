@@ -165,6 +165,22 @@ def test_the_fallback_search_goes_through_the_server(runtime, monkeypatch):
     assert len(through_server) == _SEARCH_RETRIES + 2
 
 
+def test_the_fallback_search_keeps_the_agents_event_loop_open(runtime):
+    """`run_sync` reuses the thread's loop between the search agent and the structurer, and
+    the model's HTTP client is bound to it: the fallback must not run on a loop of its own."""
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        eng = engine(runtime, lambda messages, info: ModelResponse(parts=[TextPart("x")]))
+        hits = eng._fallback_search(Q)
+        assert hits and [h.chunk.id for h in hits] == [
+            h.chunk.id for h in runtime.retriever.search(Q)
+        ]
+        assert asyncio.get_event_loop() is loop and not loop.is_closed()
+    finally:
+        loop.close()
+
+
 def test_a_blocked_input_never_mounts_or_calls_anything(runtime):
     def fn(messages, info):
         raise AssertionError("the model must not be called")

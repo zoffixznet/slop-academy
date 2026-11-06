@@ -186,4 +186,19 @@ class MCPAgentEngine(PydanticAIEngine):
                 result = await client.call_tool(TOOL_NAME, {"query": query})
             return hits_from_result(result.structured_content)
 
-        return asyncio.run(search())
+        return _agent_loop().run_until_complete(search())
+
+
+def _agent_loop() -> asyncio.AbstractEventLoop:
+    """The loop `run_sync` runs the agent on (the thread's current one, made when there is
+    none). `asyncio.run()` would create and close a loop of its own, and the model's async
+    HTTP client, bound to the first loop, would fail on the next call with "bound to a
+    different event loop"."""
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = None
+    if loop is None or loop.is_closed():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop
