@@ -966,6 +966,8 @@ def _judge_for(s: Settings, enabled: bool):
         return None
     from .llm import pydantic_ai_model
 
+    if s.judge_temperature is not None:  # hold the judge still while SLOP_TEMPERATURE moves
+        s = s.model_copy(update={"temperature": s.judge_temperature})
     return pydantic_ai_model(s.judge, s)
 
 
