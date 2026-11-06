@@ -181,7 +181,12 @@ def test_a_server_collection_is_created_with_the_index_settings():
     assert kind == "create_collection"
     assert kwargs["hnsw_config"] == models.HnswConfigDiff(m=4, ef_construct=32)
     assert kwargs["quantization_config"] == params.quantization_config()
-    assert kwargs["metadata"] == {"embed_model": "fake", "dim": 64}
+    assert kwargs["metadata"] == {
+        "embed_model": "fake",
+        "dim": 64,
+        "vector_config": "hybrid",
+        "legs": [],
+    }
     assert [c[1]["field"] for c in client.calls[1:]] == ["source", "path", "doc_hash"]
 
 

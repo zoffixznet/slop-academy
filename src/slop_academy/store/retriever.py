@@ -6,7 +6,9 @@ touching any engine: a `SourceRouter` picks which sources to search, a `QueryTra
 turns the question into one or more search queries (fused with RRF), a `Reranker`
 reorders each query's candidates, and an `Expander` contributes one more ranked list (a
 graph neighbourhood, a second index) that is fused with the hybrid results. None is set by
-default.
+default. The store's vector config (`store/vectors.py`) can add legs inside the search
+itself: each extra named vector is queried like the dense and sparse ones and its ranking
+joins the fusion, and the config says which legs are fused at all.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from ..logs import get_logger, log_event
 from ..schemas import Chunk, RetrievedChunk
 from .embeddings import DenseEncoder, SparseEncoder
 from .qdrant import VectorStore
+from .vectors import DENSE, SPARSE
 
 log = get_logger("retrieval")
 
@@ -225,20 +228,36 @@ class Retriever:
     def _search(self, query: str, k: int, source: Sources) -> list[RetrievedChunk]:
         if not self._checked:
             self.store.check_embedder(self.dense.name)
+            self.store.check_vector_config()
             self._checked = True
+        config = self.store.vectors
         started = time.perf_counter()
         flt = _both(source_filter(source), self._scope)
+        # The dense leg always runs, fused or not: the refusal floor reads its best score.
         qvec = self.dense.embed_query(query)
         if not self._dim_checked:
             self.store.check_dim(len(qvec))
             self._dim_checked = True
         dense_hits = self.store.dense_search(qvec, self.fetch_k, flt)
-        sparse_hits = self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
+        sparse_hits = (
+            self.store.sparse_search(self.sparse.encode_query(query), self.fetch_k, flt)
+            if config.fused(SPARSE)
+            else []
+        )
+        leg_hits: dict[str, list[tuple[Chunk, float]]] = {}
+        leg_ms: dict[str, int] = {}
+        for leg in config.legs:
+            leg_started = time.perf_counter()
+            leg_hits[leg.name] = self.store.leg_search(
+                leg.name, leg.encode_query(query), self.fetch_k, flt
+            )
+            leg_ms[leg.name] = round((time.perf_counter() - leg_started) * 1000)
 
         chunks: dict[str, Chunk] = {}
         dense_rank: dict[str, int] = {}
         dense_score: dict[str, float] = {}
         sparse_rank: dict[str, int] = {}
+        leg_rank: dict[str, dict[str, int]] = {}
         for i, (c, s) in enumerate(dense_hits, start=1):
             chunks[c.id] = c
             dense_rank[c.id] = i
@@ -246,10 +265,15 @@ class Retriever:
         for i, (c, _) in enumerate(sparse_hits, start=1):
             chunks.setdefault(c.id, c)
             sparse_rank[c.id] = i
+        for name, hits in leg_hits.items():
+            ranks = leg_rank[name] = {}
+            for i, (c, _) in enumerate(hits, start=1):
+                chunks.setdefault(c.id, c)
+                ranks[c.id] = i
 
-        fused = rrf_fuse(
-            {"dense": [c.id for c, _ in dense_hits], "sparse": [c.id for c, _ in sparse_hits]}
-        )
+        rankings = {DENSE: [c.id for c, _ in dense_hits], SPARSE: [c.id for c, _ in sparse_hits]}
+        rankings.update({name: [c.id for c, _ in hits] for name, hits in leg_hits.items()})
+        fused = rrf_fuse({name: ids for name, ids in rankings.items() if config.fused(name)})
         limit = self.fetch_k if self.reranker else k
         results = [
             RetrievedChunk(
@@ -259,6 +283,7 @@ class Retriever:
                 dense_score=dense_score.get(cid),
                 dense_rank=dense_rank.get(cid),
                 sparse_rank=sparse_rank.get(cid),
+                leg_ranks={n: ranks[cid] for n, ranks in leg_rank.items() if cid in ranks},
             )
             for rank, (cid, score) in enumerate(fused[:limit], start=1)
         ]
@@ -276,6 +301,7 @@ class Retriever:
             top=[r.chunk.id for r in results],
             top_dense=max(dense_score.values(), default=0.0),
             ms=round((time.perf_counter() - started) * 1000),
+            **({"leg_ms": leg_ms} if leg_ms else {}),
         )
         return results
 

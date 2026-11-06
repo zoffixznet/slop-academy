@@ -178,6 +178,11 @@ class Settings(BaseSettings):
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"
+    # Which entry of VECTOR_CONFIGS (store/vectors.py) says what the collection stores per
+    # chunk beside the dense and sparse pair, and which legs a search fuses. "hybrid" adds
+    # nothing. The collection records the config it was built with; changing it rebuilds
+    # the index on the next `slop ingest`, like changing the embedder.
+    vector_config: str = "hybrid"
 
     # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
     web_host: str = "127.0.0.1"

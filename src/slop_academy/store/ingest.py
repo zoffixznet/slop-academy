@@ -24,12 +24,12 @@ class IngestReport:
     removed: int = 0
     chunks_written: int = 0
     chunks_deleted: int = 0
-    rebuilt: bool = False  # dropped and rebuilt: the embedder or chunking settings changed
+    rebuilt: bool = False  # dropped and rebuilt: the embedder, chunking or vector config changed
     per_source: dict[str, int] = field(default_factory=dict)
     # Wall-clock seconds per phase: "compare" (check the build settings, read the indexed
-    # hashes, decide what changed and chunk it), "embed" (dense and sparse encoding) and
-    # "write" (deletes and upserts).
-    # `run_ingest` adds "load" (reading and normalising the files).
+    # hashes, decide what changed and chunk it), "embed" (dense and sparse encoding),
+    # "embed:<leg>" for each extra leg of the vector config, and "write" (deletes and
+    # upserts). `run_ingest` adds "load" (reading and normalising the files).
     timings: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -57,7 +57,8 @@ def ingest_documents(
     sources = sources if sources is not None else {d.source for d in docs}
 
     # Chunk ids depend on the chunking settings, and unchanged documents are skipped, so a
-    # change of embedder or chunking has to rebuild the whole collection to take effect.
+    # change of embedder, chunking or vector config (the store's `vectors`) has to rebuild
+    # the whole collection to take effect.
     chunking = {"chunk_size": chunk_size, "chunk_overlap": chunk_overlap}
     # The probe embedding catches a same-named embedder whose vector size changed.
     if store.exists() and not store.matches_build(
@@ -102,14 +103,22 @@ def ingest_documents(
     report.timings["compare"] = _since(started)
     if chunks:
         started = time.perf_counter()
-        dense_vecs = dense.embed_documents([_embed_text(c) for c in chunks])
-        sparse_vecs = sparse.encode_documents([_embed_text(c) for c in chunks])
+        texts = [_embed_text(c) for c in chunks]
+        dense_vecs = dense.embed_documents(texts)
+        sparse_vecs = sparse.encode_documents(texts)
         report.timings["embed"] = _since(started)
+        # Each extra leg of the vector config sees the same text, and is timed on its own,
+        # since a late-interaction or learned sparse model can cost more than the embedder.
+        extra: dict[str, list] = {}
+        for leg in store.vectors.legs:
+            started = time.perf_counter()
+            extra[leg.name] = leg.encode_documents(texts)
+            report.timings[f"embed:{leg.name}"] = _since(started)
         started = time.perf_counter()
         store.ensure(len(dense_vecs[0]), dense.name, chunking)
         if to_delete:
             store.delete_chunks(to_delete)
-        store.upsert(chunks, dense_vecs, sparse_vecs)
+        store.upsert(chunks, dense_vecs, sparse_vecs, extra)
         report.timings["write"] = _since(started)
     elif to_delete and store.exists():
         started = time.perf_counter()

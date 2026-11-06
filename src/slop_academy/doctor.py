@@ -187,7 +187,18 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"built with {built}{size}, but SLOP_EMBED_MODEL is {settings.embed_model} "
             f"({rebuild_hint(meta.get('embed_model'))})",
         )
-    return Check("index embedder", True, f"{built}{size}")
+    vectors = str(meta.get("vector_config") or "hybrid")
+    if vectors != settings.vector_config:
+        return Check(
+            "index embedder",
+            False,
+            f"{built}{size}, built with the {vectors} vector config, but SLOP_VECTOR_CONFIG "
+            f"is {settings.vector_config} (run `slop ingest` to rebuild, or build one index "
+            "per vector config in its own data dir)",
+        )
+    legs = meta.get("legs") or []
+    extra = f" + {', '.join(legs)}" if legs else ""
+    return Check("index embedder", True, f"{built}{size}{extra}")
 
 
 def _store_check(settings: Settings) -> Check:

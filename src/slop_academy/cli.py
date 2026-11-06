@@ -263,9 +263,10 @@ def search(
     for h in hits:
         c = h.chunk
         dense = f"{h.dense_score:.3f}" if h.dense_score is not None else "-"
+        legs = "".join(f" {name}#{rank}" for name, rank in h.leg_ranks.items())
         console.print(
             f"[bold]{h.rank}.[/] [cyan]{c.id}[/] rrf={h.score:.4f} dense={dense} "
-            f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'})"
+            f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'}{legs})"
         )
         console.print(
             f"   [green]{_plain(c.source)}[/]:{_plain(c.locator)}  [dim]{_plain(c.heading)}[/]"

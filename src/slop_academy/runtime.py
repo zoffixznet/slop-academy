@@ -19,6 +19,7 @@ from .store.embeddings import DenseEncoder, FastEmbedBM25, SparseEncoder, dense_
 from .store.ingest import IngestReport, ingest_documents
 from .store.qdrant import IndexParams, VectorStore, open_client
 from .store.retriever import Retriever
+from .store.vectors import vector_config
 
 if TYPE_CHECKING:
     from .engines.base import AnswerCache
@@ -58,7 +59,7 @@ def build_runtime(
     dense = dense or dense_encoder(settings)
     client = client or open_client(settings, create=create_store)
     index = IndexParams.from_settings(settings)
-    store = VectorStore(client, settings.collection_name(), index)
+    store = VectorStore(client, settings.collection_name(), index, vector_config(settings))
     sparse = sparse or FastEmbedBM25()
     retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
     guardrails = Guardrails.from_settings(settings)

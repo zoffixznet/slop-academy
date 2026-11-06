@@ -73,6 +73,19 @@ SECTIONS = [
         6,
         [r"cassette", r"layer", r"exact-match cassette"],
     ),
+    (
+        "rag-and-vector-databases",
+        "Multi-vector and learned sparse retrieval",
+        1000,
+        10,
+        10,
+        [
+            r"late interaction",
+            r"IDF modifier.*SPLADE",
+            r"new kind of vector",
+            r"fused with the pair",
+        ],
+    ),
 ]
 
 

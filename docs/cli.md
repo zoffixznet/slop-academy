@@ -107,7 +107,7 @@ settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
 every engine shares, lab 58) and `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for
 `openai:` models, lab 50); "the retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
-`SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
+`SLOP_VECTOR_CONFIG`, `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER` and `SLOP_GUARD_MODEL`; "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
@@ -317,8 +317,9 @@ slop corpus list
 
 Chunks the fetched documents, embeds them, and writes dense and BM25 sparse vectors to the
 vector store. Ingest is incremental: documents are compared by content hash, so only new and
-changed ones are re-embedded and removed ones are deleted. Changing the embedding model or the
-chunking settings rebuilds the whole index, which needs every indexed source loaded.
+changed ones are re-embedded and removed ones are deleted. Changing the embedding model, the
+chunking settings or the vector config (`SLOP_VECTOR_CONFIG`, the extra vectors a chunk
+carries) rebuilds the whole index, which needs every indexed source loaded.
 
 ```sh
 slop ingest
