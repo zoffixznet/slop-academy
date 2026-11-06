@@ -396,11 +396,6 @@ def classify_error(
     for e in _chain(exc):
         name = type(e).__name__
         msg = str(e).lower()
-        if "does not support thinking" in msg:
-            return ConfigError(
-                f"model {settings.ollama_tag(spec.name)!r} does not support thinking",
-                hint="set SLOP_REASONING=off, or pick a chat model with the thinking capability",
-            )
         if "timeout" in name.lower() or isinstance(e, TimeoutError) or "timed out" in msg:
             return LLMTimeout(f"the model did not answer within {settings.llm_timeout_s:.0f}s")
         if ("not found" in msg and "model" in msg) or "try pulling it first" in msg:
@@ -408,6 +403,11 @@ def classify_error(
                 f"model {settings.ollama_tag(spec.name)!r} is not available in Ollama",
                 hint="run `make models`"
                 + (" and `make models-cpu`" if settings.ollama_device == "cpu" else ""),
+            )
+        if "does not support thinking" in msg:
+            return ConfigError(
+                f"model {settings.ollama_tag(spec.name)!r} does not support thinking",
+                hint="set SLOP_REASONING=off, or pick a chat model with the thinking capability",
             )
         if name in (
             "ConnectError",

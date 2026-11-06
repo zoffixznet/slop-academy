@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from .. import tracing
 from ..errors import ConfigError
+from ..guardrails.checks import redact_pii
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -115,7 +116,6 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
             "engine.answer",
             engine=self.name,
             model=self.settings.chat_model,
-            reasoning=self.settings.reasoning,
             case_id=tracing.current_case_id(),
             question_chars=len(question),
         ) as span:
@@ -138,11 +138,13 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                 ],
                 steps=result.trace,
                 output_tokens=result.usage.output_tokens,
-                # The thinking itself, one entry per model call that returned any: the
-                # framework spans below may not show it (it is not message content).
+                # The thinking mode and the thinking itself, one entry per model call that
+                # returned any (the framework spans may not show it: it is not message
+                # content). PII-redacted like the question, since no guard reads it.
+                reasoning=self.settings.reasoning,
                 thinking_calls=len(result.thinking),
                 thinking_chars=sum(len(t) for t in result.thinking),
-                thinking=result.thinking or None,
+                thinking=[redact_pii(t)[0] for t in result.thinking] or None,
             )
             if result.status == "error":
                 tracing.set_error(span, result.error)
