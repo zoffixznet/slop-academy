@@ -15,15 +15,16 @@ on the OpenAI-compatible endpoint, and your budget.
 
 ## Time and requirements
 
-- About 6 hours hands-on. Unattended GPU time is about 2.5 hours. A thinking call on a 4B
+- About 6 hours hands-on. Unattended GPU time is about 3 hours. A thinking call on a 4B
   model spends 500 to 2,000 tokens before it answers, at roughly 144 tokens/s, so a
   `golden-hard` run with thinking on takes four to five times as long as one with it off.
-  The plan below has eight full `golden-hard` runs and four 60-case `golden` runs.
+  The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
+  `golden` runs.
 - GPU: one chat model at a time. `qwen3:4b` (the hybrid release, about 2.5 GB to download)
   has the same architecture and quantization as the default chat model, so under a derived
   tag with `num_ctx` 8192 it takes the same 3.9 GB. Next to the embedder that is 4.4 GB, inside a
   5 GB budget. It does not fit next to the default chat model, so `ollama stop
-  slop-qwen3-4b-instruct` before you start, and keep the judge on the same tag (see Hints).
+  slop-qwen3-4b-instruct` before you start, and keep the judge on the same tag (see Where to work).
   `qwen3:1.7b` (about 1.4 GB to download) measures about 1.7 GB at `num_ctx` 4096 and 2.2 GB at
   8192, and is a cheaper second subject. `qwen3:8b` does not fit fully on the GPU.
 - Dependencies: none new. The behaviour described here was measured on Ollama 0.32;
