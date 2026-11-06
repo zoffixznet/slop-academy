@@ -47,6 +47,13 @@ def _response_text(response: LlmResponse) -> str:
     return "".join(p.text for p in response.content.parts if p.text and not p.thought)
 
 
+def _thinking_text(response: LlmResponse) -> str:
+    """The thought parts of a model response (LiteLLM's `reasoning_content`), joined."""
+    if response.content is None or not response.content.parts:
+        return ""
+    return "\n".join(p.text for p in response.content.parts if p.text and p.thought)
+
+
 def _strip_code_fence(text: str) -> str:
     """Models sometimes wrap JSON in a markdown fence despite instructions; tolerate it."""
     t = text.strip()
@@ -259,6 +266,7 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         usage = llm_response.usage_metadata
         if usage is not None:
             run.usage.add_tokens(usage.prompt_token_count, usage.candidates_token_count)
+        run.note_thinking(_thinking_text(llm_response))
         text = _response_text(llm_response)
         if not text:
             return None

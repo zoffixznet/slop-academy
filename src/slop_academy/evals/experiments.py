@@ -30,6 +30,7 @@ SETTING_KEYS = (
     "guard_classifier",
     "guard_provider",
     "temperature",
+    "reasoning",
     "num_ctx",
     "output_retries",
     "llm_timeout_s",

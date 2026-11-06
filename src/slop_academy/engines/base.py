@@ -115,6 +115,7 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
             "engine.answer",
             engine=self.name,
             model=self.settings.chat_model,
+            reasoning=self.settings.reasoning,
             case_id=tracing.current_case_id(),
             question_chars=len(question),
         ) as span:
@@ -136,6 +137,12 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                     f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
                 ],
                 steps=result.trace,
+                output_tokens=result.usage.output_tokens,
+                # The thinking itself, one entry per model call that returned any: the
+                # framework spans below may not show it (it is not message content).
+                thinking_calls=len(result.thinking),
+                thinking_chars=sum(len(t) for t in result.thinking),
+                thinking=result.thinking or None,
             )
             if result.status == "error":
                 tracing.set_error(span, result.error)

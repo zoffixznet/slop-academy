@@ -86,6 +86,7 @@ class RunState:
     first_retrieval: list[RetrievedChunk] | None = None
     top_dense: float = 0.0
     clean_question: str = ""
+    thinking: list[str] = field(default_factory=list)
 
     def step(self, name: str) -> None:
         self.trace.append(name)
@@ -106,6 +107,12 @@ class RunState:
         self.tool_log.append(
             ToolCall(tool=tool, args=args, status=status, hits=hits, reason=reason, by=by)
         )
+
+    def note_thinking(self, text: str | None) -> None:
+        """Keep one model call's thinking text for the result's `thinking` (nothing when the
+        call did not think, or its path dropped the text)."""
+        if text and text.strip():
+            self.thinking.append(text)
 
     # -- input --------------------------------------------------------------------------
 
@@ -176,6 +183,7 @@ class RunState:
             tool_log=self.tool_log,
             error=error,
             trace=self.trace,
+            thinking=self.thinking,
         )
         log_event(
             log,

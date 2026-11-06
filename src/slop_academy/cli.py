@@ -390,6 +390,8 @@ def render_result(result, show_context: bool = False) -> None:
     tokens = (
         f", tokens in/out {u.input_tokens}/{u.output_tokens}" if u.input_tokens is not None else ""
     )
+    if result.thinking:
+        tokens += f", thinking {sum(len(t) for t in result.thinking)} chars"
     console.print(
         f"[dim]{u.llm_calls} LLM call(s), {u.tool_calls} tool call(s), {u.retries} retries"
         f"{tokens}, {u.latency_s:.1f}s; path: {' > '.join(result.trace)}[/]"

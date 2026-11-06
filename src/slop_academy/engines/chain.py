@@ -18,7 +18,12 @@ from langchain_core.runnables import (
 )
 
 from ..citations import citation_problems
-from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
+from ..llm import (
+    langchain_chat_model,
+    thinking_from_langchain,
+    translate_errors,
+    usage_from_langchain,
+)
 from ..schemas import Answer, EngineResult, RetrievedChunk
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
@@ -43,7 +48,9 @@ class ChainEngine(Engine):
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
-        llm = model or langchain_chat_model(self.settings.chat, self.settings)
+        llm = model or langchain_chat_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         # include_raw keeps parse errors as data instead of exceptions so they can be fed
         # back on a retry.
         structured = llm.with_structured_output(
@@ -111,6 +118,7 @@ class ChainEngine(Engine):
                 run.usage.llm_calls += 1
                 raw = out.get("raw")
                 run.usage.add_tokens(*usage_from_langchain(raw))
+                run.note_thinking(thinking_from_langchain(raw))
                 parsed: Answer | None = out.get("parsed")
                 if parsed is None:
                     err = out.get("parsing_error")

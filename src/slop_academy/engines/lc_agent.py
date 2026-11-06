@@ -25,7 +25,12 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from ..citations import citation_problems
 from ..guardrails import checks
 from ..guardrails.policy import REFUSAL_BLOCKED, Guardrails
-from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
+from ..llm import (
+    langchain_chat_model,
+    thinking_from_langchain,
+    translate_errors,
+    usage_from_langchain,
+)
 from ..schemas import Answer, EngineResult, RetrievedChunk
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
@@ -140,6 +145,7 @@ class GuardrailMiddleware(AgentMiddleware):
             if isinstance(msg, AIMessage):
                 inp, out = usage_from_langchain(msg)
                 self._run.usage.add_tokens(inp, out)
+                self._run.note_thinking(thinking_from_langchain(msg))
         return response
 
 
@@ -149,7 +155,9 @@ class LCAgentEngine(Engine):
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
-        self.model = model or langchain_chat_model(self.settings.chat, self.settings)
+        self.model = model or langchain_chat_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         self._system_prompt = system_prompt(self.rt.guardrails) + FINAL_STEP_HINT
 
     def _search_docs_tool(self, run: RunState, by: str = "model"):
@@ -235,6 +243,7 @@ class LCAgentEngine(Engine):
         )
         run.usage.llm_calls += 1
         run.usage.add_tokens(*usage_from_langchain(out.get("raw")))
+        run.note_thinking(thinking_from_langchain(out.get("raw")))
         return out.get("parsed")
 
     def answer(self, question: str) -> EngineResult:

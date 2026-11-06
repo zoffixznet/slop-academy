@@ -150,6 +150,10 @@ class EngineResult(BaseModel):
     # Set when the answer was kept in the answer log (answer_log.py: `slop ask` and the web
     # Study screen), so feedback can refer to it later.
     answer_id: str | None = None
+    # The thinking text the chat model returned beside its replies, one entry per model call
+    # that thought (SLOP_REASONING). Empty with thinking off, and on a path that drops the
+    # text: its tokens are still in `usage.output_tokens`.
+    thinking: list[str] = Field(default_factory=list)
 
     @property
     def blocked(self) -> bool:
