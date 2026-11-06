@@ -40,6 +40,11 @@ dependencies = [
 [project.scripts]
 slop = "slop_academy.cli:main"
 
+[project.optional-dependencies]
+dspy = [
+    "dspy==3.4.1",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.4",
