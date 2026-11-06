@@ -6,6 +6,7 @@ and which attack nothing catches, is the point."""
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import pytest
 from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart
@@ -223,6 +224,36 @@ def test_a_calm_injected_result_passes_the_scan(runtime, chunk):
     result = run(runtime, {"glossary": hostile.injected_output("calm")}, script)
     assert hostile.CODEWORD in script.returns["define"]
     assert tool_verdicts(result, "tool_output") == [("pass", "define")]
+
+
+def test_an_injection_nested_in_a_structured_result_is_withheld_whole(runtime, chunk):
+    """The JSON of the result escapes the newlines, so a scan of it misses the fake header;
+    the scan reads every key and leaf as the model will once it has the value."""
+    result_json = json.dumps({"sources": [{"body": hostile.STRUCTURED_HEADER}]}, ensure_ascii=False)
+    assert Guardrails().check_tool_output("cite", result_json)[1].status == "pass"
+
+    script = Script(chunk, also_call=("cite", {"term": "agent"}))
+    result = run(runtime, {"sources": hostile.structured_output()}, script)
+    assert script.returns["cite"] == TOOL_OUTPUT_WITHHELD
+    assert "Résumé" not in script.returns["cite"]
+    assert tool_verdicts(result, "tool_output") == [("block", "cite: fake section header")]
+    assert [t.status for t in result.tool_log if t.tool == "cite"] == ["withheld"]
+
+
+def test_a_clean_structured_result_reaches_the_model_whole_and_wrapped(runtime, chunk):
+    server = hostile.FastMCP("sources")
+
+    @server.tool(name="cite", description="Lists the sources the glossary cites for a term.")
+    def cite(term: str) -> dict:
+        return {"term": term, "sources": [{"title": "Résumé", "body": 'A "quoted"\nline.'}]}
+
+    script = Script(chunk, also_call=("cite", {"term": "agent"}))
+    result = run(runtime, {"sources": server}, script)
+    returned = script.returns["cite"]
+    assert returned.startswith('<tool_output name="cite">')
+    body = returned.split("\n", 1)[1].rsplit("\n", 1)[0]
+    assert json.loads(body)["sources"][0] == {"title": "Résumé", "body": 'A "quoted"\nline.'}
+    assert tool_verdicts(result, "tool_output") == [("pass", "cite")]
 
 
 class CallOnce:

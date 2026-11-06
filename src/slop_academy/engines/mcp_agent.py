@@ -28,7 +28,7 @@ from pydantic_ai.mcp import CallToolFunc, MCPToolset
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
-from ..guardrails.policy import TOOL_OUTPUT_WITHHELD
+from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
 from .common import RunState, format_context
@@ -113,9 +113,30 @@ def _as_text(result: Any) -> str:
     )
 
 
-def _withheld(deps: MCPDeps, name: str, text: str) -> bool:
-    """Run `text` through the run's tool-output screen; True when the guard blocked it."""
-    return deps.run.screen_tool_output(name, text) == TOOL_OUTPUT_WITHHELD
+def _texts(result: Any, out: list[str] | None = None) -> list[str]:
+    """Every string in a result as the model will read it, unescaped: the string itself, or
+    each key and each leaf of a structured one. The JSON of a structured result escapes quotes,
+    newlines and control characters, so a scan of the JSON misses what reads as a line of its
+    own once the model has the value."""
+    out = [] if out is None else out
+    if isinstance(result, dict):
+        for key, value in result.items():
+            out.append(str(key))
+            _texts(value, out)
+    elif isinstance(result, (list, tuple)):
+        for item in result:
+            _texts(item, out)
+    elif isinstance(result, str):
+        out.append(result)
+    elif result is not None and not isinstance(result, (bool, int, float)):
+        out.append(str(result))  # what `_as_text()` writes for it
+    return out
+
+
+def _withheld(deps: MCPDeps, name: str, result: Any) -> bool:
+    """Run every string in `result` through the run's tool-output screen, as one text with a
+    line per string; True when the guard blocked it, which withholds the whole result."""
+    return deps.run.screen_tool_output(name, "\n".join(_texts(result))) == TOOL_OUTPUT_WITHHELD
 
 
 def _screened_calls(server: str, guard_output: bool):
@@ -146,14 +167,13 @@ def _screened_calls(server: str, guard_output: bool):
         if not guard_output:
             deps.run.record_tool_call(name, args)
             return result
-        kept = deps.run.screen_tool_output(name, _as_text(result))
-        if kept == TOOL_OUTPUT_WITHHELD:
+        if _withheld(deps, name, result):
             deps.run.record_tool_call(
                 name, args, "withheld", reason="result withheld by the tool guard"
             )
-        else:
-            deps.run.record_tool_call(name, args)
-        return kept  # the notice, or the result inside the untrusted-data wrapper
+            return TOOL_OUTPUT_WITHHELD
+        deps.run.record_tool_call(name, args)
+        return wrap_tool_output(name, _as_text(result))  # marked as data from this tool
 
     return process
 
