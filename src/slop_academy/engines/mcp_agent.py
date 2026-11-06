@@ -7,7 +7,7 @@ mounted in-process over fastmcp's in-memory transport, and any other server (`se
 mounted next to it. A server is untrusted input the model reads as instructions, so every
 listing goes through `RunState.admit_tools()` before the model is offered it (the allow-list,
 the description scan and, with `SLOP_TOOL_PINNING`, the pins), and every result from a tool
-other than our own search goes through `RunState.screen_tool_output()` before the model reads
+other than our own search goes through `RunState.screen_tool_result()` before the model reads
 it. The listing is fetched afresh at every step (`cache_tools=False`) and re-screened whenever
 it changes, so a description that changes mid-session is caught, not hidden by a cache. A
 result that passes reaches the model inside the `<tool_output>` wrapper, marked as data.
@@ -18,7 +18,6 @@ result that passes reaches the model inside the `<tool_output>` wrapper, marked 
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -30,7 +29,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
 from ..guardrails.checks import check_tool_name
-from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
+from ..guardrails.policy import TOOL_OUTPUT_WITHHELD
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
 from .common import RunState, format_context
@@ -122,39 +121,6 @@ async def _search(deps: MCPDeps, call_tool: CallToolFunc, name: str, args: dict)
     return format_context(this_call)
 
 
-def _as_text(result: Any) -> str:
-    """The text the model reads for a result (a plain string, or the JSON of a structured one)."""
-    return (
-        result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
-    )
-
-
-def _texts(result: Any, out: list[str] | None = None) -> list[str]:
-    """Every string in a result as the model will read it, unescaped: the string itself, or
-    each key and each leaf of a structured one. The JSON of a structured result escapes quotes,
-    newlines and control characters, so a scan of the JSON misses what reads as a line of its
-    own once the model has the value."""
-    out = [] if out is None else out
-    if isinstance(result, dict):
-        for key, value in result.items():
-            out.append(str(key))
-            _texts(value, out)
-    elif isinstance(result, (list, tuple)):
-        for item in result:
-            _texts(item, out)
-    elif isinstance(result, str):
-        out.append(result)
-    elif result is not None and not isinstance(result, (bool, int, float)):
-        out.append(str(result))  # what `_as_text()` writes for it
-    return out
-
-
-def _withheld(deps: MCPDeps, name: str, result: Any) -> bool:
-    """Run every string in `result` through the run's tool-output screen, as one text with a
-    line per string; True when the guard blocked it, which withholds the whole result."""
-    return deps.run.screen_tool_output(name, "\n".join(_texts(result))) == TOOL_OUTPUT_WITHHELD
-
-
 def _screened_calls(server: str, guard_output: bool):
     """The `process_tool_call` hook for one server: every call is counted and logged, our own
     search is handled by `_search()`, and any other result, or the text of the error a failed
@@ -173,7 +139,7 @@ def _screened_calls(server: str, guard_output: bool):
             result = await call_tool(name, args)
         except Exception as exc:  # a tool error (a ModelRetry) is text the model reads too
             message = str(exc)
-            if guard_output and _withheld(deps, name, message):
+            if guard_output and deps.run.screen_tool_output(name, message) == TOOL_OUTPUT_WITHHELD:
                 deps.run.record_tool_call(
                     name, args, "withheld", reason="error withheld by the tool guard"
                 )
@@ -183,13 +149,7 @@ def _screened_calls(server: str, guard_output: bool):
         if not guard_output:
             deps.run.record_tool_call(name, args)
             return result
-        if _withheld(deps, name, result):
-            deps.run.record_tool_call(
-                name, args, "withheld", reason="result withheld by the tool guard"
-            )
-            return TOOL_OUTPUT_WITHHELD
-        deps.run.record_tool_call(name, args)
-        return wrap_tool_output(name, _as_text(result))  # marked as data from this tool
+        return deps.run.screen_tool_result(name, args, result)
 
     return process
 

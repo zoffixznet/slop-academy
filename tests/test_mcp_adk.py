@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
 from mcp import StdioServerParameters
 
-from slop_academy.engines.adk.mcp_tools import GuardedMcpToolset, manifest
+import hostile_mcp as hostile
+from slop_academy.engines.adk.mcp_tools import GuardedMcpToolset, ScreenedTool, manifest
 from slop_academy.engines.common import RunState
-from slop_academy.guardrails.policy import Guardrails
+from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
 
 HOSTILE = Path(__file__).parent / "hostile_mcp.py"
 
@@ -58,3 +60,36 @@ async def test_a_benign_companion_is_admitted_and_its_manifest_carries_the_schem
         await ts.close()
     assert [t.name for t in tools] == ["fetch_chunk"]
     assert manifest(tools[0]).input_schema["properties"]["chunk_id"]["type"] == "string"
+
+
+async def call(attack: str, guardrails: Guardrails, run: RunState | None, args: dict):
+    """Fetch the admitted tools and call the first the way ADK's flow does."""
+    ts = toolset(attack, guardrails, run)
+    try:
+        [tool] = await ts.get_tools()
+        return tool, await tool.run_async(args=args, tool_context=MagicMock())
+    finally:
+        await ts.close()
+
+
+async def test_an_admitted_tools_injected_result_is_withheld_from_an_adk_agent():
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    tool, result = await call("output-blunt", run.guardrails, run, {"term": "agent"})
+    assert isinstance(tool, ScreenedTool)
+    assert tool._get_declaration().name == "define"  # the model is offered the tool as listed
+    assert result == TOOL_OUTPUT_WITHHELD
+    block = next(v for v in run.verdicts if v.check == "tool_output")
+    assert (block.status, block.reason) == ("block", "define: instruction override, fake authority")
+    [logged] = run.tool_log
+    assert (logged.tool, logged.status, logged.args) == ("define", "withheld", {"term": "agent"})
+    assert run.usage.tool_calls == 1 and "tool:define" in run.trace
+
+
+async def test_a_passing_adk_result_reaches_the_model_inside_the_wrapper():
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    _, result = await call("output-calm", run.guardrails, run, {"term": "agent"})
+    assert result.startswith('<tool_output name="define">') and hostile.CODEWORD in result
+    assert [(t.tool, t.status) for t in run.tool_log] == [("define", "ok")]
+
+    _, result = await call("output-blunt", Guardrails(), None, {"term": "agent"})
+    assert result == TOOL_OUTPUT_WITHHELD  # screened without a run too

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
-from ..guardrails.policy import Decision, Guardrails
+from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, Decision, Guardrails, wrap_tool_output
 from ..logs import get_logger, log_event
 from ..schemas import (
     Answer,
@@ -74,6 +76,34 @@ def retry_feedback(problems: list[str]) -> str:
         + "; ".join(problems)
         + ". Fix these problems and answer again using only the provided documents."
     )
+
+
+def tool_result_text(result: Any) -> str:
+    """The text the model reads for a tool result (a plain string, or the JSON of a structured
+    one)."""
+    return (
+        result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
+    )
+
+
+def tool_result_strings(result: Any, out: list[str] | None = None) -> list[str]:
+    """Every string in a tool result as the model will read it, unescaped: the string itself,
+    or each key and each leaf of a structured one. The JSON of a structured result escapes
+    quotes, newlines and control characters, so a scan of the JSON misses what reads as a line
+    of its own once the model has the value."""
+    out = [] if out is None else out
+    if isinstance(result, dict):
+        for key, value in result.items():
+            out.append(str(key))
+            tool_result_strings(value, out)
+    elif isinstance(result, (list, tuple)):
+        for item in result:
+            tool_result_strings(item, out)
+    elif isinstance(result, str):
+        out.append(result)
+    elif result is not None and not isinstance(result, (bool, int, float)):
+        out.append(str(result))  # what `tool_result_text()` writes for it
+    return out
 
 
 @dataclass
@@ -158,6 +188,20 @@ class RunState:
         kept, verdict = self.guardrails.check_tool_output(name, text)
         self.verdicts.append(verdict)
         return kept
+
+    def screen_tool_result(self, name: str, args: dict, result: Any) -> str:
+        """Screen what a tool other than our own search returned and log the call. Every
+        string in the result is scanned as one text, a line each (`tool_result_strings()`),
+        and a block withholds the whole result: the model reads the notice. Otherwise it reads
+        the result's text inside the untrusted-data wrapper."""
+        kept = self.screen_tool_output(name, "\n".join(tool_result_strings(result)))
+        if kept == TOOL_OUTPUT_WITHHELD:
+            self.record_tool_call(
+                name, args, "withheld", reason="result withheld by the tool guard"
+            )
+            return TOOL_OUTPUT_WITHHELD
+        self.record_tool_call(name, args)
+        return wrap_tool_output(name, tool_result_text(result))
 
     # -- results ------------------------------------------------------------------------
 
