@@ -271,7 +271,9 @@ Each of these happened here, in the code or in a review exercise built from a re
 - **A bigger model that thinks.** Swapping `qwen3:8b` in for the 4B instruct model brings a
   thinking model, whose answers start with a reasoning block that breaks structured-output
   parsing unless thinking is turned off; the engines send `think: false` on every path for
-  this reason. Memory is not the only thing a model swap changes.
+  this reason (`SLOP_REASONING=off`, the default). Memory is not the only thing a model swap
+  changes, and thinking tokens fill the same KV cache as everything else
+  ([reasoning models](reasoning-models.md)).
 
 ## How to debug it
 

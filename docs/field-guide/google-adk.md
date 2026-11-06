@@ -135,7 +135,9 @@ a bounded retry, the same guarantee the other engines get some other way.
 `LiteLlm(model=f"ollama_chat/{settings.ollama_tag(spec.name)}", api_base=..., think=False,
 ...)`. The `ollama_chat/` prefix (not `ollama/`) is what routes LiteLLM through Ollama's
 chat-completions-shaped endpoint with correct tool-calling and context handling; `think=False`
-disables Qwen3's thinking mode over that path. The temperature, the timeout, `keep_alive` and
+disables Qwen3's thinking mode over that path. The engine passes `SLOP_REASONING`, so `think`
+can also be `True` or a level, or be left out (see
+[reasoning models](reasoning-models.md#where-this-repo-uses-it)). The temperature, the timeout, `keep_alive` and
 `num_ctx` travel in the `LiteLlm` object too (this path forwards the two Ollama options the
 PydanticAI path cannot). A `google:` model takes a different route: `adk_model()` returns the
 bare model name, ADK talks to Gemini natively, and `build_agent()` passes the temperature and
