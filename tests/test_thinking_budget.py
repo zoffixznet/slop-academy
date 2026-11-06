@@ -257,3 +257,17 @@ def test_the_judge_keeps_its_own_temperature():
     s = _settings(temperature=0.6, judge_temperature=0.1)
     assert _judge_for(s, True).settings["temperature"] == 0.1
     assert _judge_for(_settings(temperature=0.6), True).settings["temperature"] == 0.6
+
+
+def test_the_hybrid_tag_closes_an_empty_think_block_when_thinking_is_off():
+    """qwen3:4b's own template always opens `<think>`, so `think: false` only stopped Ollama
+    from separating the thinking. The derived tag's template closes an empty block instead,
+    as Qwen's template does with enable_thinking=False, and keeps the opened block for on."""
+    from slop_academy.config import checkout_root
+
+    text = (checkout_root() / "ollama" / "optional" / "slop-qwen3-4b.Modelfile").read_text()
+    assert "FROM qwen3:4b\n" in text and "PARAMETER num_ctx 8192" in text
+    assert (
+        "{{ if and $.IsThinkSet (not $.Think) }}<think>\n\n</think>\n\n{{ else }}<think>\n" in text
+    )
+    assert llm.DERIVED_TAG_BASES["slop-qwen3-4b"] == "qwen3:4b"
