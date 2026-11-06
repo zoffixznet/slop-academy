@@ -124,6 +124,11 @@ at work.
   a subprocess up to a microVM, SSRF and the local services a tool could reach, what ADK's code
   executors and PydanticAI's fetch tool actually isolate, and the guard points `search_docs`
   already has.
+- [Prompt optimization](prompt-optimization.md): DSPy signatures, modules and adapters, the
+  optimizers (BootstrapFewShot, MIPROv2, GEPA) and what a compile costs, metrics built from the
+  evals' own scorers, assertions as Refine and BestOfN, what a small local model can absorb
+  from a compiled prompt, the `SLOP_ANSWER_PROMPT` hook that runs one through every engine,
+  and when hand-tuning wins.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.

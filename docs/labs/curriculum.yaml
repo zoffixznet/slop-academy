@@ -47,7 +47,8 @@ tracks:
     why: >-
       Sample sizes, a second eval library, versioned prompts and trajectories, then the judge
       itself under audit: bias, robustness, the screener's grader and simulated candidates,
-      a fine-tuned grader, preference tuning from feedback, and cassettes for model calls.
+      a fine-tuned grader, preference tuning from feedback, cassettes for model calls, and
+      prompts compiled with DSPy.
   - key: safety
     title: Safety
     why: >-
@@ -434,6 +435,13 @@ levels:
         guide: [evals.md, guardrails-and-safety.md]
         reading: [ollama.md, langchain.md, pydantic-ai.md, litellm.md]
         note: Pairs well with lab 20, since a framework bump is what cassettes catch.
+      - lab: 58
+        track: evals
+        hours: {hands_on: 6, gpu: 2.5}
+        after: [19, 33]
+        guide: [prompt-optimization.md, evals.md, judge-statistics.md]
+        reading: [litellm.md]
+        note: Installs DSPy as an optional extra; the compiles run against the same chat model, one call at a time.
 
       - lab: 47
         track: safety

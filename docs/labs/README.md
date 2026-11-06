@@ -127,3 +127,4 @@ lab works on each failure.
 55. [Serve the adk engine as an A2A agent and call it from LangGraph](55-a2a-agent.md)
 56. [Retrieve screenshots and diagrams with a small vision model](56-multimodal-retrieval.md)
 57. [Automated red-teaming, an attacker model against the guards](57-automated-red-teaming.md)
+58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](58-prompt-optimization-dspy.md)

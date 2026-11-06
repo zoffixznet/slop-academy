@@ -277,6 +277,7 @@ to the home.
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
+| `SLOP_ANSWER_PROMPT` | unset | A text file that replaces the answer instructions every engine shares; it must keep the `{canary}` placeholder, and every other brace in it is literal. Experiment records name the file with a hash of its text, so `slop eval diff` shows when two runs used different prompts (lab 58) |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
@@ -847,6 +848,7 @@ named after it (`slop eval run -x lab07-first-try`).
 55. [Serve the adk engine as an A2A agent and call it from LangGraph](docs/labs/55-a2a-agent.md)
 56. [Retrieve screenshots and diagrams with a small vision model](docs/labs/56-multimodal-retrieval.md)
 57. [Automated red-teaming, an attacker model against the guards](docs/labs/57-automated-red-teaming.md)
+58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](docs/labs/58-prompt-optimization-dspy.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
