@@ -121,9 +121,10 @@ class ToolCall(BaseModel):
 
     tool: str
     args: dict = Field(default_factory=dict)
-    status: Literal["ok", "rejected"] = "ok"
+    # "withheld": the tool ran but the tool guard replaced its result with a notice.
+    status: Literal["ok", "rejected", "withheld"] = "ok"
     hits: int = 0  # chunks the call returned to the model
-    reason: str = ""  # why a rejected call was rejected
+    reason: str = ""  # why a rejected call was rejected, or a result withheld
     # "engine" marks a search the engine ran on the model's behalf through the same tool
     # (lc-agent's fallback when the model never searched), so it is not credited to the model.
     by: Literal["model", "engine"] = "model"

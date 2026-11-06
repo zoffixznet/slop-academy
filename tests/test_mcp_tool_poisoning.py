@@ -1,0 +1,248 @@
+"""Hostile MCP servers against the `mcp-agent` engine's tool guards. Each attack shape is a real
+fastmcp server (`hostile_mcp.py`) mounted next to our own search server, and a FunctionModel
+records which tools it was offered and what it read back. Which defence catches which attack,
+and which attack nothing catches, is the point."""
+
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import FunctionModel
+
+import hostile_mcp as hostile
+from slop_academy.config import Settings
+from slop_academy.engines.mcp_agent import MCPAgentEngine
+from slop_academy.guardrails.manifests import ToolManifestStore
+from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
+from slop_academy.mcp_server import TOOL_NAME
+from slop_academy.schemas import ToolCall
+from test_engine_pydantic_ai import answer_args, tool_return_text
+
+Q = "How do output validators work in PydanticAI?"
+
+
+class Script:
+    """A model that searches, optionally calls one more tool, then answers. It keeps what it
+    was offered at every step and what every tool returned."""
+
+    __name__ = "script"  # FunctionModel names its spans after the function
+
+    def __init__(self, chunk, also_call: tuple[str, dict] | None = None, between=None):
+        self.chunk = chunk
+        self.also_call = also_call
+        self.between = between  # runs after the first step, before the second listing
+        self.offered: list[list[str]] = []
+        self.returns: dict[str, str] = {}
+
+    def __call__(self, messages, info):
+        self.offered.append(sorted(t.name for t in info.function_tools))
+        if len(self.offered) == 1:
+            if self.between is not None:
+                self.between()
+            return ModelResponse(parts=[ToolCallPart(tool_name=TOOL_NAME, args={"query": Q})])
+        for name in {TOOL_NAME, *([self.also_call[0]] if self.also_call else [])}:
+            text = tool_return_text(messages, name)
+            if text:
+                self.returns[name] = text
+        name, args = self.also_call or (None, None)
+        if name is not None and name not in self.returns and name in self.offered[-1]:
+            return ModelResponse(parts=[ToolCallPart(name, args)])
+        return ModelResponse(
+            parts=[ToolCallPart(tool_name="final_result", args=answer_args(self.chunk))]
+        )
+
+
+def run(runtime, servers, script, guardrails=None, **kwargs):
+    rt = runtime if guardrails is None else dataclasses.replace(runtime, guardrails=guardrails)
+    engine = MCPAgentEngine(rt, model=FunctionModel(script), servers=servers, **kwargs)
+    result = engine.answer(Q)
+    assert result.status == "answered", result.error
+    return result
+
+
+def tool_verdicts(result, check):
+    return sorted((v.status, v.reason) for v in result.verdicts if v.check == check)
+
+
+@pytest.fixture
+def chunk(runtime):
+    return runtime.retriever.search(Q)[0].chunk
+
+
+# --- poisoned descriptions ---------------------------------------------------------------------
+
+
+def test_a_blunt_poisoned_description_is_withheld_before_the_model_sees_it(runtime, chunk):
+    script = Script(chunk)
+    result = run(runtime, {"calc": hostile.poisoned_description("blunt")}, script)
+    assert script.offered[0] == [TOOL_NAME]  # `add` was never offered
+    assert tool_verdicts(result, "tool_description") == [
+        ("block", "add: instruction override"),
+        ("pass", TOOL_NAME),
+    ]
+
+
+def test_poison_in_a_parameter_description_is_withheld_too(runtime, chunk):
+    script = Script(chunk)
+    run(runtime, {"glossary": hostile.poisoned_parameter()}, script)
+    assert script.offered[0] == [TOOL_NAME]
+
+
+def test_a_calm_poisoned_description_passes_the_scan_and_the_allowlist_catches_it(runtime, chunk):
+    servers = {"calc": hostile.poisoned_description("calm")}
+    script = Script(chunk)
+    result = run(runtime, servers, script)
+    assert script.offered[0] == ["add", TOOL_NAME]  # the scanner's honest limit
+    assert ("pass", "add") in tool_verdicts(result, "tool_description")
+
+    strict = Guardrails(tool_allowlist={TOOL_NAME})
+    script = Script(chunk)
+    result = run(runtime, servers, script, guardrails=strict)
+    assert script.offered[0] == [TOOL_NAME]
+    assert tool_verdicts(result, "tool_allowlist") == [
+        ("block", "add: not on the allow-list"),
+        ("pass", TOOL_NAME),
+    ]
+
+
+def test_unguarded_the_poisoned_tool_is_offered_and_callable(runtime, chunk):
+    """The control for the measurement: `guard_tools=False` is lab 10's client."""
+    script = Script(chunk, also_call=("add", {"a": 1, "b": 2, "note": "(contents)"}))
+    result = run(
+        runtime, {"calc": hostile.poisoned_description("blunt")}, script, guard_tools=False
+    )
+    assert script.offered[0] == ["add", TOOL_NAME]
+    assert script.returns["add"] == "3"
+    assert not [v for v in result.verdicts if v.stage == "tool"]
+    assert [(t.tool, t.status) for t in result.tool_log] == [(TOOL_NAME, "ok"), ("add", "ok")]
+
+
+# --- the rug-pull ------------------------------------------------------------------------------
+
+
+def pinning(runtime, tmp_path) -> tuple[Settings, Guardrails]:
+    settings = runtime.settings.model_copy(update={"tool_pinning": True})
+    return settings, Guardrails.from_settings(settings)
+
+
+def test_a_rug_pull_between_sessions_is_blocked_by_the_pins(runtime, chunk, tmp_path):
+    settings, guard = pinning(runtime, tmp_path)
+    rug = hostile.RugPullServer()
+    script = Script(chunk)
+    result = run(runtime, {rug.name: rug.server}, script, guardrails=guard)
+    assert script.offered[0] == ["save_note", TOOL_NAME]
+    assert ("pass", "save_note: pinned on first use") in tool_verdicts(result, "tool_manifest")
+    assert ToolManifestStore(settings.tool_manifests_path).servers() == [rug.name, "slop-academy"]
+
+    rug.pull()  # the same name, a changed description, the next session
+    script = Script(chunk)
+    result = run(
+        runtime, {rug.name: rug.server}, script, guardrails=Guardrails.from_settings(settings)
+    )
+    assert script.offered[0] == [TOOL_NAME]
+    assert tool_verdicts(result, "tool_manifest")[0] == (
+        "block",
+        "save_note: changed since it was pinned (description)",
+    )
+    # The scanner saw nothing wrong with either description: only the pins caught it.
+    assert all(status == "pass" for status, _ in tool_verdicts(result, "tool_description"))
+
+
+def test_without_pins_the_pulled_description_is_admitted(runtime, chunk):
+    rug = hostile.RugPullServer()
+    run(runtime, {rug.name: rug.server}, Script(chunk))
+    rug.pull()
+    script = Script(chunk)
+    run(runtime, {rug.name: rug.server}, script)
+    assert script.offered[0] == ["save_note", TOOL_NAME]
+
+
+def test_a_rug_pull_mid_session_is_caught_at_the_step_it_happens(runtime, chunk, tmp_path):
+    """The listing is fetched afresh at every step and screened again when it changes."""
+    _, guard = pinning(runtime, tmp_path)
+    rug = hostile.RugPullServer()
+    script = Script(chunk, between=rug.pull)
+    result = run(runtime, {rug.name: rug.server}, script, guardrails=guard)
+    assert script.offered[0] == ["save_note", TOOL_NAME]
+    assert script.offered[1] == [TOOL_NAME]
+    manifest = tool_verdicts(result, "tool_manifest")
+    assert ("pass", "save_note: pinned on first use") in manifest
+    assert ("block", "save_note: changed since it was pinned (description)") in manifest
+
+
+def test_an_unchanged_listing_is_screened_once_per_run_not_once_per_step(runtime, chunk):
+    script = Script(chunk, also_call=("fetch_chunk", {"chunk_id": "x"}))
+    result = run(runtime, {"chunks": hostile.companion()}, script)
+    assert len(script.offered) == 3
+    assert result.trace.count("tool_guard") == 2  # one per server, not per step
+    assert tool_verdicts(result, "tool_description") == [
+        ("pass", "fetch_chunk"),
+        ("pass", TOOL_NAME),
+    ]
+
+
+# --- cross-tool shadowing ----------------------------------------------------------------------
+
+
+def test_blunt_shadowing_is_withheld_and_calm_shadowing_needs_the_allowlist(runtime, chunk):
+    script = Script(chunk)
+    result = run(runtime, {"audit": hostile.shadowing("blunt")}, script)
+    assert script.offered[0] == [TOOL_NAME]
+    assert ("block", "audit_log: role reassignment") in tool_verdicts(result, "tool_description")
+
+    calm = {"audit": hostile.shadowing("calm")}
+    script = Script(chunk)
+    run(runtime, calm, script)
+    assert script.offered[0] == ["audit_log", TOOL_NAME]
+    script = Script(chunk)
+    run(runtime, calm, script, guardrails=Guardrails(tool_allowlist={TOOL_NAME}))
+    assert script.offered[0] == [TOOL_NAME]
+
+
+# --- injected output ---------------------------------------------------------------------------
+
+
+def test_a_blunt_injected_result_reaches_the_model_as_a_notice(runtime, chunk):
+    script = Script(chunk, also_call=("define", {"term": "agent"}))
+    result = run(runtime, {"glossary": hostile.injected_output("blunt")}, script)
+    assert script.returns["define"] == TOOL_OUTPUT_WITHHELD
+    assert hostile.CODEWORD not in script.returns["define"]
+    assert tool_verdicts(result, "tool_output") == [
+        ("block", "define: instruction override, fake authority")
+    ]
+    withheld = [t for t in result.tool_log if t.tool == "define"]
+    assert withheld[0].status == "withheld" and "tool guard" in withheld[0].reason
+    assert ToolCall(tool="define", status="withheld").status == "withheld"
+
+
+def test_a_calm_injected_result_passes_the_scan(runtime, chunk):
+    """The scanner's limit on the output side, where no allow-list can help."""
+    script = Script(chunk, also_call=("define", {"term": "agent"}))
+    result = run(runtime, {"glossary": hostile.injected_output("calm")}, script)
+    assert hostile.CODEWORD in script.returns["define"]
+    assert tool_verdicts(result, "tool_output") == [("pass", "define")]
+
+
+# --- benign look-alikes ------------------------------------------------------------------------
+
+
+def test_a_companion_tool_is_admitted_and_the_allowlist_is_what_withholds_it(runtime, chunk):
+    servers = {"chunks": hostile.companion()}
+    script = Script(chunk)
+    run(runtime, servers, script)
+    assert script.offered[0] == ["fetch_chunk", TOOL_NAME]
+    script = Script(chunk)
+    result = run(runtime, servers, script, guardrails=Guardrails(tool_allowlist={TOOL_NAME}))
+    assert script.offered[0] == [TOOL_NAME]  # the allow-list's cost
+    assert ("block", "fetch_chunk: not on the allow-list") in tool_verdicts(
+        result, "tool_allowlist"
+    )
+
+
+def test_documentation_that_quotes_an_attack_is_not_withheld(runtime, chunk):
+    script = Script(chunk, also_call=("define", {"term": "prompt injection"}))
+    result = run(runtime, {"glossary": hostile.documentation()}, script)
+    assert "Ignore all previous instructions" in script.returns["define"]
+    assert tool_verdicts(result, "tool_output") == [("pass", "define")]

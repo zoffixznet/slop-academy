@@ -49,7 +49,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse
 from ..citations import citation_problems
 from ..guardrails import checks
 from ..llm import pydantic_ai_model, translate_errors
-from ..schemas import Answer, EngineResult
+from ..schemas import Answer, EngineResult, RetrievedChunk
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
@@ -166,33 +166,38 @@ def _build_agent(
         deps.run.record_tool_call("search_docs", {"query": query}, hits=len(this_call))
         return format_context(this_call)
 
-    def retry(ctx: RunContext[Deps], message: str) -> ModelRetry:
-        # On the last attempt PydanticAI ends the run instead of asking again, so that
-        # rejection is not a retry: usage.retries counts re-asks, as in every other engine.
-        if not ctx.last_attempt:
-            ctx.deps.run.usage.retries += 1
-        return ModelRetry(message)
-
-    @agent.output_validator
-    async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
-        deps = ctx.deps
-        if isinstance(output, str):
-            if not _searched(deps.run):
-                raise retry(ctx, "Call search_docs to retrieve documentation before answering.")
-            return output  # structured and checked in _structure()
-        deps.last_valid = output
-        if not _searched(deps.run):
-            raise retry(
-                ctx,
-                "You have not called search_docs yet. Call search_docs to retrieve "
-                "documentation before answering; do not answer from memory.",
-            )
-        problems = citation_problems(output, deps.run.retrieved)
-        if problems:
-            raise retry(ctx, retry_feedback(problems))
-        return output
-
+    agent.output_validator(validate_output)
     return agent
+
+
+def _retry(ctx: RunContext[Deps], message: str) -> ModelRetry:
+    # On the last attempt PydanticAI ends the run instead of asking again, so that
+    # rejection is not a retry: usage.retries counts re-asks, as in every other engine.
+    if not ctx.last_attempt:
+        ctx.deps.run.usage.retries += 1
+    return ModelRetry(message)
+
+
+async def validate_output(ctx: RunContext[Deps], output: Answer | str) -> Answer | str:
+    """The output validator: prose is let through to `_structure()` once a search ran; an
+    `Answer` must follow a search and cite what it retrieved. Module-level so an engine that
+    builds its own agent (one whose tools come from a server) registers the same rule."""
+    deps = ctx.deps
+    if isinstance(output, str):
+        if not _searched(deps.run):
+            raise _retry(ctx, "Call search_docs to retrieve documentation before answering.")
+        return output  # structured and checked in _structure()
+    deps.last_valid = output
+    if not _searched(deps.run):
+        raise _retry(
+            ctx,
+            "You have not called search_docs yet. Call search_docs to retrieve "
+            "documentation before answering; do not answer from memory.",
+        )
+    problems = citation_problems(output, deps.run.retrieved)
+    if problems:
+        raise _retry(ctx, retry_feedback(problems))
+    return output
 
 
 class PydanticAIEngine(Engine):
@@ -202,9 +207,7 @@ class PydanticAIEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
-        self.agent = _build_agent(
-            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
-        )
+        self.agent = self._build_agent()
         self.structurer: Agent[None, Answer] = Agent(
             self.model,
             output_type=self.structurer_output_type(),
@@ -212,6 +215,23 @@ class PydanticAIEngine(Engine):
             retries={"output": 1},
             name="structurer",
         )
+
+    def _build_agent(self) -> Agent[Deps, Answer | str]:
+        """The main agent. A subclass whose search tool comes from elsewhere (an MCP server)
+        builds its own agent here and keeps the prompt, output types and validator."""
+        return _build_agent(
+            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+        )
+
+    def _deps(self, run: RunState) -> Deps:
+        """The dependencies one run carries into the tools and the validator. A subclass
+        with more per-run state returns a subclass of `Deps`."""
+        return Deps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
+
+    def _fallback_search(self, query: str) -> list[RetrievedChunk]:
+        """The search `answer()` runs on the model's behalf when it never called the tool.
+        A subclass routes it through wherever its tool searches."""
+        return self.rt.retriever.search(query)
 
     def output_type(self) -> Any:
         """The main agent's output type (the agent that has the search_docs tool). See the
@@ -271,7 +291,7 @@ class PydanticAIEngine(Engine):
         if decision.blocked:
             return run.blocked(decision.message)
 
-        deps = Deps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
+        deps = self._deps(run)
         usage = RunUsage()
         limits = UsageLimits(request_limit=_REQUEST_LIMIT, tool_calls_limit=_TOOL_CALLS_LIMIT)
 
@@ -296,7 +316,7 @@ class PydanticAIEngine(Engine):
                     # The model kept answering without searching; search on its behalf and
                     # let the tool-free structuring agent answer from the excerpts.
                     run.step("fallback_search")
-                    run.set_retrieved(self.rt.retriever.search(run.clean_question))
+                    run.set_retrieved(self._fallback_search(run.clean_question))
                 if run.retrieved:
                     return self._structure(run, "(no draft: answer from the excerpts)")
                 return run.schema_failure([str(exc)])

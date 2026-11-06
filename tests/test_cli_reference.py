@@ -142,7 +142,7 @@ def test_options_render_with_their_types_choices_and_defaults():
     run = ref.render(by_path["slop eval run"])
     assert "Usage: slop eval run [OPTIONS]" in run
     assert (
-        "| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` |"
+        "| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `mcp-agent` | `chain` |"
         in run
     )
     assert "| `--judge` / `--no-judge` | flag | `--judge` |" in run
