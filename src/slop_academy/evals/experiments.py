@@ -26,6 +26,7 @@ SETTING_KEYS = (
     "chat_model",
     "judge_model",
     "embed_model",
+    "vector_config",
     "guard_model",
     "guard_classifier",
     "guard_provider",

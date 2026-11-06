@@ -39,6 +39,8 @@ class RetrievedChunk(BaseModel):
     dense_score: float | None = None
     dense_rank: int | None = None
     sparse_rank: int | None = None
+    # Rank per extra leg of the vector config (store/vectors.py) that returned the chunk.
+    leg_ranks: dict[str, int] = Field(default_factory=dict)
 
 
 # --- answers -------------------------------------------------------------------
