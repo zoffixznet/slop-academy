@@ -6840,6 +6840,86 @@ questions:
     for the expected effect, and each version run twice to see the noise. Record the chat
     model with the result: prompts are model-specific.
 
+- id: production-technical-03
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    The app's engines can run a Qwen3 model with thinking on. How does one setting reach
+    LangChain, PydanticAI and ADK, what happens to the thinking text, and why can the
+    output token counts mislead you when you compare modes?
+  sources:
+  - source: field-guide
+    path: reasoning-models.md
+    heading: "Reasoning models: thinking modes, budgets, and what thinking costs on a small local model > Where this repo uses it"
+  - source: field-guide
+    path: reasoning-models.md
+    heading: "Reasoning models: thinking modes, budgets, and what thinking costs on a small local model > Common mistakes"
+  rubric:
+  - point: "SLOP_REASONING becomes think on /api/chat, reasoning_effort on /v1"
+    source: 1
+  - point: "The judge and other helpers keep thinking off"
+    source: 1
+  - point: "Thinking kept per call in EngineResult.thinking, thinking_chars on eval rows"
+    source: 1
+  - point: "With a JSON schema format Ollama counted only the answer tokens"
+    source: 1
+  - point: "The default instruct model accepts the flag and never thinks"
+    source: 2
+  model_answer: >-
+    `SLOP_REASONING` is one setting the engines pass to their model factories. LangChain's
+    ChatOllama and ADK's LiteLlm send it as Ollama's `think` field on `/api/chat` (false,
+    true or a level, or nothing for `unset`); PydanticAI sends `reasoning_effort` to the
+    OpenAI-compatible `/v1` endpoint, "none" for off and "medium" for on. The judge, the
+    screener and the other helpers build their models without it, so a comparison of modes
+    has one judge. Each engine keeps the thinking its model returned per call in
+    `EngineResult.thinking`; eval rows record `thinking_chars` and the engine span the
+    redacted text. Ollama has no separate thinking count: without a format `output_tokens`
+    includes the thinking, but with a JSON-schema format, as the chain and langgraph engines
+    send, it counted only the answer, so compare thinking characters and latency across
+    engines. And check the model thinks at all: the default instruct build accepts the flag
+    and never does.
+
+- id: production-design-05
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your team wants to turn on a local model's thinking mode for every question because it
+    "reasons better". You have a 5 GB VRAM budget, a hybrid 4B model and an eval set with
+    comparison, multi-hop and should-refuse questions. How do you decide, and what would you
+    ship?
+  sources:
+  - source: repo
+    path: docs/labs/61-reasoning-mode-control.md
+    heading: "Lab 61: reasoning mode control, and where thinking pays on a small model > Goal"
+  - source: repo
+    path: docs/labs/61-reasoning-mode-control.md
+    heading: "Lab 61: reasoning mode control, and where thinking pays on a small model > Hints"
+  rubric:
+  - point: "Paired runs off, on and budgeted on the same cases and judge"
+    source: 1
+  - point: "Split by question kind: comparisons, multi-hop, should-refuse"
+    source: 2
+  - point: "Watch caps: thinking can exhaust num_predict and fail the schema"
+    source: 2
+  - point: "Temperature is part of the mode; hold the judge fixed"
+    source: 2
+  - point: "Report latency and thinking characters, not only output tokens"
+    source: 2
+  model_answer: >-
+    Measure before deciding. Put the hybrid model under a derived tag that fits the budget,
+    keep the judge on the same weights with thinking off, and run the same cases with
+    thinking off, on, and on under a token budget (stop and continue), through more than
+    one engine. Compare faithfulness, coverage and refusal correctness with paired diffs,
+    split by kind: thinking tends to help comparisons and multi-hop questions whose sources
+    were retrieved, does nothing for retrieval misses, and can talk a small model into
+    answering should-refuse questions. Check that errors did not rise because thinking used
+    up the output cap, treat temperature as part of the mode while holding the judge's
+    fixed, and report latency and thinking characters, since token counts can hide
+    thinking. Then ship what the numbers support: usually thinking off by default with a
+    router or cascade that turns it on for the question kinds where it paid, or a budget.
+
 # -- judge-statistics ---------------------------------------------------------------------------
 
 - id: judge-statistics-recruiter-01

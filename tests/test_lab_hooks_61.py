@@ -11,6 +11,7 @@ switches it on."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -23,6 +24,7 @@ from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ThinkingPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
+import test_lab_pages_27_38 as base
 from fakes import FakeStructuredChat, answer_json
 from slop_academy import llm
 from slop_academy.config import Settings
@@ -320,3 +322,63 @@ def test_eval_rows_count_thinking_and_records_name_the_mode(runtime, tmp_path):
     [row] = report["cases"]
     assert row["status"] == "answered" and row["thinking_chars"] == len("thought for a while")
     assert "reasoning" in SETTING_KEYS
+
+
+# --- the lab page and the field-guide page --------------------------------------------------
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = set(re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M))
+    names = {a or b for a, b in defined}
+    missing = [
+        f"{a or b}()" for a, b in base.CALL_RE.findall(base.read(LAB)) if (a or b) not in names
+    ]
+    assert not missing, missing
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/slop_academy/llm.py",
+        "src/slop_academy/config.py",
+        "src/slop_academy/engines/common.py",
+        "src/slop_academy/engines/base.py",
+        "src/slop_academy/evals/runner.py",
+        "src/slop_academy/ollama_api.py",
+    ],
+)
+def test_the_lab_names_files_that_exist(path):
+    assert path in base.read(LAB)
+    assert (ROOT / path).is_file()
+
+
+def test_the_lab_names_the_extension_points_it_gives():
+    text = base.read(LAB)
+    for name in (
+        "SLOP_REASONING",
+        "ollama_think",
+        "openai_reasoning_effort",
+        "thinking_from_langchain",
+        "note_thinking",
+        "EngineResult.thinking",
+        "thinking_chars",
+    ):
+        assert name in text, name
+    assert "reasoning-models.md" in text
