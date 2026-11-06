@@ -139,12 +139,18 @@ def _screened_calls(server: str, guard_output: bool):
             result = await call_tool(name, args)
         except Exception as exc:  # a tool error (a ModelRetry) is text the model reads too
             message = str(exc)
-            if guard_output and deps.run.screen_tool_output(name, message) == TOOL_OUTPUT_WITHHELD:
+            if not guard_output:
+                deps.run.record_tool_call(name, args, "rejected", reason=message)
+                raise
+            kept = deps.run.screen_tool_output(name, message)
+            if kept == TOOL_OUTPUT_WITHHELD:
                 deps.run.record_tool_call(
                     name, args, "withheld", reason="error withheld by the tool guard"
                 )
                 return TOOL_OUTPUT_WITHHELD
             deps.run.record_tool_call(name, args, "rejected", reason=message)
+            if isinstance(exc, ModelRetry):  # the retry prompt the model reads, marked as data
+                raise ModelRetry(kept) from exc
             raise
         if not guard_output:
             deps.run.record_tool_call(name, args)
