@@ -20,6 +20,7 @@ at work.
   - [Vector index tuning](rag-and-vector-databases.md#vector-index-tuning)
   - [Multimodal retrieval](rag-and-vector-databases.md#multimodal-retrieval)
   - [Multi-vector and learned sparse retrieval](rag-and-vector-databases.md#multi-vector-and-learned-sparse-retrieval)
+  - [Chunk context: contextual retrieval, late chunking and RAPTOR](rag-and-vector-databases.md#chunk-context-contextual-retrieval-late-chunking-and-raptor)
 - [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware, the agent-loop and
   output-mode mistakes made here, and what a cloud provider changes.
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's

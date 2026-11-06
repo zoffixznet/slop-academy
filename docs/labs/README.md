@@ -129,3 +129,4 @@ lab works on each failure.
 57. [Automated red-teaming, an attacker model against the guards](57-automated-red-teaming.md)
 58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](58-prompt-optimization-dspy.md)
 59. [Multi-vector and learned sparse retrieval](59-multi-vector-and-learned-sparse-retrieval.md)
+60. [Chunk context: contextual retrieval, late chunking and RAPTOR](60-chunk-context.md)

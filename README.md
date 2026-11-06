@@ -274,6 +274,8 @@ to the home.
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |
 | `SLOP_TOP_K` / `SLOP_FETCH_K` | `5` / `20` | Chunks given to the model / candidates per retrieval leg before fusion |
 | `SLOP_MIN_DENSE_SCORE` | `0.5` | Below this best-hit similarity, answers are refused |
+| `SLOP_CHUNK_TRANSFORM` | `none` | An ingest stage between chunking and embedding, by name from `CHUNK_TRANSFORMS` in `store/transform.py` (lab 60); part of the index's build settings |
+| `SLOP_VECTOR_CONFIG` | `hybrid` | Extra vectors per chunk beside the dense and BM25 pair, by name from `VECTOR_CONFIGS` in `store/vectors.py` (lab 59); part of the index's build settings |
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
@@ -850,6 +852,7 @@ named after it (`slop eval run -x lab07-first-try`).
 57. [Automated red-teaming, an attacker model against the guards](docs/labs/57-automated-red-teaming.md)
 58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](docs/labs/58-prompt-optimization-dspy.md)
 59. [Multi-vector and learned sparse retrieval](docs/labs/59-multi-vector-and-learned-sparse-retrieval.md)
+60. [Chunk context: contextual retrieval, late chunking and RAPTOR](docs/labs/60-chunk-context.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

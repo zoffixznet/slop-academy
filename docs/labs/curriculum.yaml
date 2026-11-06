@@ -35,7 +35,7 @@ tracks:
     why: >-
       Retrieval beyond the first search: reranking, query rewriting, filters, long context,
       caching, incremental indexing, then GraphRAG, embedding models, index tuning, multi-vector
-      and learned sparse retrieval, images and documents beyond markdown, and citations a reader
+      and learned sparse retrieval, chunk context, images and documents beyond markdown, and citations a reader
       can check.
   - key: agents
     title: Agents
@@ -335,6 +335,13 @@ levels:
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [ollama.md]
         note: Needs a small vision model pulled in Ollama, loaded only while no chat model is.
+      - lab: 60
+        track: rag
+        hours: {hands_on: 6, gpu: 6}
+        after: [1, 39]
+        guide: [rag-and-vector-databases.md, context-engineering.md, evals.md, vram-budget.md]
+        reading: [ollama.md]
+        note: One index per method, built with the chat model over hours; late chunking needs sentence-transformers in its own dependency group.
       - lab: 49
         track: rag
         hours: {hands_on: 5, gpu: 0.5}

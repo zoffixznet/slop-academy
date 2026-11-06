@@ -326,7 +326,7 @@ def test_curriculum_page_lists_labs_in_order_with_links(client, settings):
     assert '<ol class="route" aria-label="Level 2, RAG depth">' in text
     assert 'data-track="rag"' in text and "3 labs, about 8 h hands-on" in text
     assert "2 h hands-on, 0.5 h unattended GPU" in text and "after lab 01" in text
-    assert "RAG and vector databases</a> (55 min)" in text
+    assert "RAG and vector databases</a> (65 min)" in text
     assert 'href="/evals/20260105-000000-chain-golden"' in text and "lab01-chunk-800" in text
     # solution notes stay out of sight until the lab has been attempted
     assert "labs/solutions/01-tune-chunking-and-recall.md" not in text
