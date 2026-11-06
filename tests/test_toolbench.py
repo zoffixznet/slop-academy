@@ -358,3 +358,34 @@ def test_the_harness_rescores_stored_records():
     }
     bench.rescore([rec], ds)
     assert rec["scores"]["correct"] is True and rec["wire_scores"]["correct"] is False
+
+
+ORDER = ToolSpec(
+    name="place_order",
+    description="Order products.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "quantity": {"type": "integer", "minimum": 1, "default": 1},
+            "address": {
+                "type": "object",
+                "properties": {"city": {"type": "string"}, "postcode": {"type": "string"}},
+                "required": ["city", "postcode"],
+            },
+        },
+        "required": ["address"],
+    },
+)
+
+
+@pytest.mark.parametrize("path_name", list(PATHS))
+def test_every_native_path_sends_a_nested_schema_whole(
+    path_name, bench_settings, allow_pydantic_ai
+):
+    """The `ollama` client used to drop every keyword its `Property` model does not declare,
+    so `ChatOllama` sent `address` as a bare object (`keep_ollama_tool_schemas()`)."""
+    fake = FakeOllama(([], "ok"))
+    _run(path_name, bench_settings, fake, tools=[ORDER])
+    sent = fake.requests[0][1]["tools"][0]["function"]["parameters"]
+    assert sent["properties"]["address"] == ORDER.parameters["properties"]["address"]
+    assert sent["properties"]["quantity"]["minimum"] == 1

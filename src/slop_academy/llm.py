@@ -96,11 +96,46 @@ def _async_http_client(settings: Settings):
 # --- LangChain ---------------------------------------------------------------------
 
 
+def keep_ollama_tool_schemas() -> None:
+    """Send tool schemas through the `ollama` client as written.
+
+    The client (0.6) validates every tool into its own `Tool` model before the request goes
+    out, and that model's `Property` declares only `type`, `items`, `description` and `enum`.
+    Every other keyword of a top-level argument is dropped without a word: the `properties`
+    and `required` of a nested object, `default`, `minimum`, `format`. `ChatOllama` sends
+    its tools through that client, so an object argument reached the model as a bare
+    `{"type": "object"}` and the model made up its fields. Letting the model keep the
+    keywords it does not declare sends the schema whole. Safe to call more than once.
+    """
+    from ollama import _types
+    from pydantic import BaseModel
+
+    prop = _types.Tool.Function.Parameters.Property
+    if prop.model_config.get("extra") == "allow":
+        return
+    prop.model_config["extra"] = "allow"
+    # Every model that embeds a Tool (ChatRequest among them) compiled the old Property into
+    # its own validator and serialiser, so rebuild the nested ones first, then the rest.
+    tool = _types.Tool
+    nested = [prop, tool.Function.Parameters, tool.Function, tool]
+    rest = [
+        m
+        for m in vars(_types).values()
+        if isinstance(m, type)
+        and issubclass(m, BaseModel)
+        and m.__module__ == _types.__name__
+        and m not in nested
+    ]
+    for model in [*nested, *rest]:
+        model.model_rebuild(force=True)
+
+
 def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float | None = None):
     temp = settings.temperature if temperature is None else temperature
     if spec.provider == "ollama":
         from langchain_ollama import ChatOllama
 
+        keep_ollama_tool_schemas()
         through = {"transport": _transport} if _transport is not None else {}
         return ChatOllama(
             model=settings.ollama_tag(spec.name),
