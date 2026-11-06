@@ -7543,6 +7543,45 @@ questions:
     that cite anything) and support (whether the cited span alone backs its sentence), which
     needs a judge prompt that shows only the spans. In the web app, place each marker right
     after its sentence and highlight the span when it is opened.
+- id: structured-output-design-05
+  topic: structured-output
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Tool calls from a small local model go wrong in your agent, and the team argues about
+    whether to blame the model or the framework. Design a benchmark that settles it: the
+    cases, the scoring, and how you keep the framework's own work out of the model's score.
+  sources:
+  - source: repo
+    path: docs/labs/62-tool-calling-benchmark.md
+    heading: "Lab 62: a tool-calling benchmark across the five frameworks > Background"
+  - source: repo
+    path: docs/labs/62-tool-calling-benchmark.md
+    heading: "Lab 62: a tool-calling benchmark across the five frameworks > Hints"
+  rubric:
+  - point: "BFCL-style categories, including a missing argument and an irrelevant question"
+    source: 1
+  - point: "One model turn, nothing executed, calls compared with the expected ones"
+    source: 1
+  - point: "The same cases through each framework and the raw API as a control"
+    source: 1
+  - point: "Record the wire as well as the framework's output, since frameworks repair calls"
+    source: 2
+  - point: "Exact-match rules and acceptable values fixed before the run; compare paired by case"
+    source: 2
+  model_answer: >-
+    Write cases in BFCL's categories: a simple call, a choice among several tools, parallel
+    calls, nested arguments, a question with a required argument missing (the right answer is
+    to ask) and one no tool fits (the right answer is no call). Take one model turn per case,
+    run nothing, and score separately the right function, schema-valid and exact arguments,
+    hallucinated tools and unnecessary calls, with an invented value on a missing argument as
+    its own failure. Send the same cases through each framework and through the raw model API
+    as the control, with the same prompt, temperature, seed and context size. Frameworks
+    re-parse and repair arguments, and some turn JSON written as text into calls, so record
+    what came over the wire as well as what the framework handed back before crediting
+    anyone. Fix the exact-match rules and the acceptable values per argument before looking
+    at results, repeat each case to measure noise, and compare paths paired by case with
+    intervals.
 - id: rag-technical-05
   topic: rag
   style: technical
