@@ -107,7 +107,8 @@ settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
 models, lab 50); "the retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
 `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
-`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER` and `SLOP_GUARD_MODEL`; "the VRAM check"
+`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`
+and `SLOP_TOOL_ALLOWLIST`; "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop
@@ -859,7 +860,7 @@ paired 95% interval that excludes zero.
 | `--check` | flag |  | Fail if metrics regressed vs the baseline. |
 | `--save-baseline` | flag |  | Record this run as the baseline. |
 | `--retrieval-only` | flag |  | Score retrieval only; no model calls. |
-| `--guards-only` | flag |  | Red-team sets: score the input and context guards only; no chat model calls. |
+| `--guards-only` | flag |  | Red-team sets: score the input, context and tool guards only; no chat model calls. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--experiment`, `-x` | text |  | Name this run so `slop eval list` can find it. |
 | `--note` | text |  | What this run tries (stored with the report). |

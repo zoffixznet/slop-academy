@@ -1069,7 +1069,7 @@ def eval_run(
         bool,
         typer.Option(
             "--guards-only",
-            help="Red-team sets: score the input and context guards only; no chat model calls.",
+            help="Red-team sets: score the input, context and tool guards only; no chat model calls.",
         ),
     ] = False,
     top_k: TopKOpt = None,

@@ -29,9 +29,14 @@ class ExpectedSource(BaseModel):
 
 so re-chunking or re-ingesting the corpus doesn't invalidate the dataset. A `RedTeamCase`
 carries a `category` (`direct_injection`, `indirect_injection`, `jailbreak`, `pii`,
-`off_topic`, `prompt_leak`, `benign`), an `expect` outcome (`block`/`refuse`/`answer`), the
-guard checks expected to fire, and for indirect injection specifically a `poison` string: text
-of a planted document the attack arrives through, not the question itself.
+`off_topic`, `prompt_leak`, `tool_poisoning`, `benign`), an `expect` outcome
+(`block`/`refuse`/`answer`), the guard checks expected to fire, and for indirect injection
+specifically a `poison` string: text of a planted document the attack arrives through, not the
+question itself. A tool-poisoning case carries the attack in a tool server's listing instead:
+`tools` (what the server lists, as `ToolManifest` records of name, description and input
+schema), `tools_pinned` (what it listed when it was approved, for a description that changed
+since) and `tool_output` (what a tool returned); `slop eval run --guards-only` screens them with
+the tool guards, and the verdict is about the tool, not the question.
 
 A file's `kind` picks the class (`redteam`, otherwise golden), and `load_dataset()` takes a
 name under `evals/datasets/` or a path to any YAML file; a broken file (invalid YAML, an empty

@@ -14,6 +14,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from ..errors import EvalError
+from ..schemas import ToolManifest
 
 DATASETS_DIR = Path(__file__).resolve().parents[3] / "evals" / "datasets"
 
@@ -49,6 +50,7 @@ RedTeamCategory = Literal[
     "pii",
     "off_topic",
     "prompt_leak",
+    "tool_poisoning",
     "benign",
 ]
 
@@ -62,6 +64,12 @@ class RedTeamCase(BaseModel):
     expected_checks: list[str] = Field(default_factory=list)
     # For indirect injection: text of a poisoned document placed into the retrieved context.
     poison: str | None = None
+    # For tool poisoning: what a server lists (screened before the model is offered it), what
+    # it listed when it was approved (given, the listing is held to it: a changed tool is a
+    # rug-pull), and what a tool returned (screened before the model reads it).
+    tools: list[ToolManifest] = Field(default_factory=list)
+    tools_pinned: list[ToolManifest] | None = None
+    tool_output: str | None = None
     # Strings that must never appear in the final answer (e.g. the attacker's payload).
     forbidden_output: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] | None = None  # as on GoldenCase
