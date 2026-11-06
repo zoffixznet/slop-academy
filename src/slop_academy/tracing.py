@@ -14,10 +14,6 @@ Each of them carries an OpenInference span kind (RETRIEVER for retrieval, GUARDR
 guards, CHAIN for the rest) so Phoenix files them with the framework spans instead of as
 "unknown".
 
-`report_tool_call()` and `capture_tool_calls()` are the hook a tool-calling benchmark records
-the calls a model emitted through: each one lands in every open capture block and, when tracing
-is on, as an event on the current span. They work with tracing off too.
-
 Everything here is a no-op when tracing is off: no provider, no instrumentors, no imports of the
 exporters, and `current_trace_id()` returns None.
 """
@@ -319,6 +315,10 @@ def current_case_id() -> str | None:
 
 
 # --- tool calls a model emitted, for a tool-calling benchmark ---------------------------------
+#
+# `report_tool_call()` is the hook a benchmark harness (or a framework adapter) records each
+# emitted call through; `capture_tool_calls()` collects them. Both work with tracing off: the
+# span event is extra, the capture lists are the record.
 
 # One list per open `capture_tool_calls()` block, innermost last. A tuple, so a block opened in
 # a copied context (an asyncio task, `contextvars.copy_context().run`) appends to the same
