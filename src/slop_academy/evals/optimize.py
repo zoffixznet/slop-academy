@@ -266,10 +266,12 @@ def build_lm(settings: Settings, cache: bool = False) -> Any:
 
 def build_program(instruction: str | None = None) -> Any:
     """`dspy.Predict` over the answer signature, with `instruction` (the hand-written one by
-    default) as the signature's instructions."""
+    default) as the signature's docstring, which is where DSPy reads the instructions."""
     import dspy
 
     class AnswerFromExcerpts(dspy.Signature):
+        __doc__ = instruction or HAND_INSTRUCTION
+
         context: str = dspy.InputField(
             desc="documentation excerpts, each a <doc> element with an id, inside <documents>"
         )
@@ -282,7 +284,7 @@ def build_program(instruction: str | None = None) -> Any:
             desc="true when the provided documents do not contain enough to answer"
         )
 
-    return dspy.Predict(AnswerFromExcerpts.with_instructions(instruction or HAND_INSTRUCTION))
+    return dspy.Predict(AnswerFromExcerpts)
 
 
 def to_examples(cases: Iterable[TrainingCase]) -> list[Any]:
