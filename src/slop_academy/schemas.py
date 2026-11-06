@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import hashlib
+import json
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +68,9 @@ class Answer(BaseModel):
 
 # --- guardrails -----------------------------------------------------------------
 
-GuardStage = Literal["input", "context", "output"]
+# "tool" is the boundary a tool server sits at: what it lists (names, descriptions, schemas,
+# all of it text the model reads as instructions) and what its tools return.
+GuardStage = Literal["input", "context", "output", "tool"]
 GuardStatus = Literal["pass", "warn", "block"]
 
 
@@ -123,6 +127,48 @@ class ToolCall(BaseModel):
     # "engine" marks a search the engine ran on the model's behalf through the same tool
     # (lc-agent's fallback when the model never searched), so it is not credited to the model.
     by: Literal["model", "engine"] = "model"
+
+
+class ToolManifest(BaseModel):
+    """A tool as a server lists it, which is everything the model is shown about it before any
+    call: the name, the description and the input schema (whose parameter descriptions are
+    instructions too). The guards screen the text and a manifest store pins the digest."""
+
+    name: str
+    description: str = ""
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+
+    def digest(self) -> str:
+        """A stable hash of the listing: the same tool described the same way has the same
+        digest, and a description or schema that changed after the tool was approved does not."""
+        canonical = json.dumps(
+            {"name": self.name, "description": self.description, "input_schema": self.input_schema},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def texts(self) -> list[str]:
+        """The description and every description nested in the input schema, in order: the
+        strings a model reads about this tool."""
+        found: list[str] = []
+        if self.description:
+            found.append(self.description)
+        _schema_descriptions(self.input_schema, found)
+        return found
+
+
+def _schema_descriptions(node: Any, out: list[str]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "description" and isinstance(value, str) and value:
+                out.append(value)
+            else:
+                _schema_descriptions(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _schema_descriptions(item, out)
 
 
 class EngineResult(BaseModel):
