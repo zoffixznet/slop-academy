@@ -320,6 +320,14 @@ def test_a_plain_tool_error_still_reaches_the_model_as_a_retry(runtime, chunk):
     assert call.status == "rejected" and "unknown term: agent" in call.reason
 
 
+def test_an_injection_nested_in_a_structured_tool_error_is_withheld(runtime, chunk):
+    model = CallOnce(chunk)
+    result = run(runtime, {"glossary": hostile.structured_error()}, model)
+    assert model.seen == [("ToolReturnPart", TOOL_OUTPUT_WITHHELD)]
+    assert tool_verdicts(result, "tool_output") == [("block", "define: fake section header")]
+    assert [t.status for t in result.tool_log if t.tool == "define"] == ["withheld"]
+
+
 def test_a_tool_error_cannot_close_the_wrapper_early(runtime, chunk):
     model = CallOnce(chunk)
     run(runtime, {"glossary": hostile.failing_tool("breakout")}, model)
