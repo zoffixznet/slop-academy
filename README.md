@@ -858,6 +858,7 @@ named after it (`slop eval run -x lab07-first-try`).
 59. [Multi-vector and learned sparse retrieval](docs/labs/59-multi-vector-and-learned-sparse-retrieval.md)
 60. [Chunk context: contextual retrieval, late chunking and RAPTOR](docs/labs/60-chunk-context.md)
 61. [Reasoning mode control, and where thinking pays on a small model](docs/labs/61-reasoning-mode-control.md)
+62. [A tool-calling benchmark across the five frameworks](docs/labs/62-tool-calling-benchmark.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

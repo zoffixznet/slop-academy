@@ -42,7 +42,8 @@ tracks:
     why: >-
       Tools and protocols, memory, context management and human approval across the four
       frameworks, then orchestration, migration, self-critique, tools that run code or
-      browse inside a sandbox, and agents that call each other over A2A.
+      browse inside a sandbox, agents that call each other over A2A, and a tool-calling
+      benchmark across the frameworks.
   - key: evals
     title: Evals
     why: >-
@@ -403,6 +404,13 @@ levels:
         guide: [tool-protocols.md, google-adk.md, multi-agent-orchestration.md]
         reading: [google-adk.md, langgraph.md]
         note: Needs the a2a-sdk package, installed as an optional extra.
+      - lab: 62
+        track: agents
+        hours: {hands_on: 6, gpu: 0.5}
+        after: [26]
+        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md]
+        reading: [ollama.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
+        note: One model turn per case through five frameworks and the raw Ollama API; nothing to install.
 
       - lab: 22
         track: evals

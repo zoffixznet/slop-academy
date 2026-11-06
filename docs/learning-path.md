@@ -501,7 +501,7 @@ topics you were not surprised by.
 
 Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG, embedding
 models, index tuning, multi-vector and learned sparse retrieval, chunk context, images and documents beyond markdown; framework migration,
-self-critique, sandboxed tools and A2A; the judge audited for bias and robustness, fine-tuning
+self-critique, sandboxed tools, A2A and a tool-calling benchmark; the judge audited for bias and robustness, fine-tuning
 and preference tuning, cassettes, a compiled prompt; a fine-tuned guard and automated red-teaming; cloud
 providers, dependency upgrades, inference servers and reasoning mode control. The work that separates running a RAG
 application from owning one. Write each lab up: the approach, the measured difference with
@@ -596,6 +596,8 @@ Read first:
       before labs 52 and 53.
 - [ ] 10 min: [A2A](field-guide/tool-protocols.md#a2a-delegating-to-a-remote-agent) in the tool
       protocols page, before lab 55.
+- [ ] 15 min: [Benchmarking tool calling](field-guide/tool-protocols.md#benchmarking-tool-calling)
+      in the tool protocols page, before lab 62.
 
 Labs, in order:
 
@@ -609,6 +611,8 @@ Labs, in order:
       Builds on lab 52's tool hook; needs headless Chromium (`make browser`).
 - [ ] [Lab 55: serve the adk engine as an A2A agent and call it from LangGraph](labs/55-a2a-agent.md): 5 h hands-on, 0.5 h GPU; after lab 10.
       Needs the a2a-sdk package, installed as an optional extra.
+- [ ] [Lab 62: a tool-calling benchmark across the five frameworks](labs/62-tool-calling-benchmark.md): 6 h hands-on, 0.5 h GPU; after lab 26.
+      One model turn per case through five frameworks and the raw Ollama API; nothing to install.
 
 Exercises:
 
@@ -619,7 +623,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t multi-agent -t langgraph -t adk -t pydantic-ai -q 5 --difficulty advanced`.
 
-**Time:** 29 h of labs plus 6.5 h of unattended GPU time, 1 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 32 h at the keyboard.
+**Time:** 35 h of labs plus 7 h of unattended GPU time, 1.2 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 38.2 h at the keyboard.
 
 ### Evals, Level 3
 
@@ -742,7 +746,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 152 h of labs plus 60.5 h of unattended GPU time, 6.8 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 167.3 h at the keyboard.
+**Level 3 in total:** 158 h of labs plus 61 h of unattended GPU time, 7.1 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 173.6 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -753,7 +757,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
-| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55: 29 h + 6.5 h GPU; 32 h at the keyboard |
+| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57: 12 h + 2.5 h GPU; 12.9 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 6.5 h GPU; 22.3 h at the keyboard |
@@ -773,7 +777,7 @@ table above.
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 320.7 h | 96.5 h | 54 days (about 11 weeks) | 107 evenings (about 25 months) |
+| Everything | 326.9 h | 97 h | 55 days (about 11 weeks) | 109 evenings (about 25 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
