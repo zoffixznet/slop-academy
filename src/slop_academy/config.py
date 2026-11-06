@@ -128,6 +128,9 @@ class Settings(BaseSettings):
     # Which entry of DENSE_PROVIDERS (store/embeddings.py) serves embed_model. Anything other
     # than "ollama" leaves the embedder out of the Ollama model and VRAM checks.
     embed_provider: str = "ollama"
+    # Where the `st` provider runs its checkpoint: "cuda", "cpu", or empty for CUDA when
+    # PyTorch finds a device and the CPU otherwise. Ollama models are placed by Ollama.
+    embed_device: str = ""
     guard_model: str = "slop-llama-guard3"
     # An OpenAI-compatible server (vLLM, llama.cpp's llama-server) for `openai:` models, for
     # example http://127.0.0.1:8000/v1. Set, `openai:<name>` goes there over Chat Completions
@@ -170,6 +173,10 @@ class Settings(BaseSettings):
     # or vectors pooled from a whole-document embedding. "none" skips it. It is one of the
     # index's build settings, so changing it rebuilds the index on the next `slop ingest`.
     chunk_transform: str = "none"
+    # What a search does with the summary nodes a chunk transform indexed beside the leaves
+    # (store/raptor.py): "keep" returns them like any chunk, "expand" replaces a summary hit
+    # with its children before the top-k cut, "hide" searches the leaves only.
+    summary_nodes: Literal["keep", "expand", "hide"] = "keep"
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"

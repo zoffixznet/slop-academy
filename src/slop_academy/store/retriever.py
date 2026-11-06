@@ -132,6 +132,16 @@ def _both(a: models.Filter | None, b: models.Filter | None) -> models.Filter | N
     return models.Filter(must=[a, b])
 
 
+def kind_filter(exclude: tuple[str, ...]) -> models.Filter | None:
+    """A payload filter that leaves out chunks of these kinds (the summary nodes a transform
+    indexed, say). Chunks stored before `kind` existed have no such field and stay in."""
+    if not exclude:
+        return None
+    return models.Filter(
+        must_not=[models.FieldCondition(key="kind", match=models.MatchAny(any=list(exclude)))]
+    )
+
+
 def fuse_results(rankings: list[list[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
     """RRF over several ranked hit lists (one per query), top k, re-ranked from 1. A chunk
     keeps its best dense score across the lists, since the refusal floor reads it."""
@@ -160,6 +170,7 @@ class Retriever:
         query_transform: QueryTransform | None = None,
         router: SourceRouter | None = None,
         expander: Expander | None = None,
+        exclude_kinds: tuple[str, ...] = (),
     ) -> None:
         self.store = store
         self.dense = dense
@@ -170,6 +181,7 @@ class Retriever:
         self.query_transform = query_transform
         self.router = router
         self.expander = expander
+        self.exclude_kinds = exclude_kinds
         self._checked = False
         self._dim_checked = False
         self._scope: models.Filter | None = None
@@ -227,7 +239,7 @@ class Retriever:
             self.store.check_embedder(self.dense.name)
             self._checked = True
         started = time.perf_counter()
-        flt = _both(source_filter(source), self._scope)
+        flt = _both(_both(source_filter(source), self._scope), kind_filter(self.exclude_kinds))
         qvec = self.dense.embed_query(query)
         if not self._dim_checked:
             self.store.check_dim(len(qvec))

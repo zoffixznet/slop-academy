@@ -4,8 +4,8 @@
 stage between chunking and embedding: it can write `Chunk.context` (embedded above the text,
 never quoted), add synthetic nodes beside the leaves (`Chunk.kind`, `Chunk.children`) and
 supply the dense vectors itself. SLOP_CHUNK_TRANSFORM selects one from `CHUNK_TRANSFORMS`, the
-transform's name is one of the collection's build settings, and nothing is registered on
-master, so no answer changes until a lab registers something."""
+transform's name is one of the collection's build settings; the three lab 60 transforms are registered
+(store/contextual.py, store/late.py, store/raptor.py), with their own tests in test_chunk_context.py."""
 
 from __future__ import annotations
 
@@ -253,17 +253,17 @@ def test_the_base_transform_is_the_identity():
 
 def test_the_setting_selects_a_registered_transform(monkeypatch):
     assert Settings().chunk_transform == "none" and chunk_transform(Settings()) is None
-    assert CHUNK_TRANSFORMS == {}
+    assert set(CHUNK_TRANSFORMS) == {"contextual-v1", "late-v1", "raptor-v1"}
     assert "chunk_transform" in SETTING_KEYS
     monkeypatch.setenv("SLOP_CHUNK_TRANSFORM", "ctx-v1")
     with pytest.raises(ConfigError) as exc:
         chunk_transform(Settings())
     assert exc.value.message == "unknown chunk transform 'ctx-v1'"
-    assert exc.value.hint.endswith("(store/transform.py): nothing is registered yet")
+    assert exc.value.hint.endswith("(store/transform.py): contextual-v1, late-v1, raptor-v1")
     monkeypatch.setitem(transform_mod.CHUNK_TRANSFORMS, "ctx-v1", lambda settings: WithContext())
     assert isinstance(chunk_transform(Settings()), WithContext)
     monkeypatch.setenv("SLOP_CHUNK_TRANSFORM", "other")
-    with pytest.raises(ConfigError, match=r"store/transform\.py\): ctx-v1"):
+    with pytest.raises(ConfigError, match=r"store/transform\.py\): contextual-v1, ctx-v1"):
         chunk_transform(Settings())
 
 

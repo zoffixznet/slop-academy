@@ -235,7 +235,15 @@ def _ollama_encoder(settings: Settings) -> DenseEncoder:
     )
 
 
-DENSE_PROVIDERS: dict[str, DenseFactory] = {"ollama": _ollama_encoder}
+def _st_encoder(settings: Settings) -> DenseEncoder:
+    """A sentence-transformers checkpoint in this process (store/late.py, lab 60): the one
+    provider that returns token vectors, which late chunking pools per chunk."""
+    from .late import shared_encoder
+
+    return shared_encoder(settings)
+
+
+DENSE_PROVIDERS: dict[str, DenseFactory] = {"ollama": _ollama_encoder, "st": _st_encoder}
 
 
 def dense_encoder(settings: Settings) -> DenseEncoder:

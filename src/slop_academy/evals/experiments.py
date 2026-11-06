@@ -39,6 +39,7 @@ SETTING_KEYS = (
     "chunk_size",
     "chunk_overlap",
     "chunk_transform",
+    "summary_nodes",
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",

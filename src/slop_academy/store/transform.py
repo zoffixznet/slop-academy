@@ -52,10 +52,36 @@ class ChunkTransform:
 
 TransformFactory = Callable[["Settings"], ChunkTransform]
 
+
+def _contextual(settings: Settings) -> ChunkTransform:
+    from .contextual import contextual_transform
+
+    return contextual_transform(settings)
+
+
+def _late(settings: Settings) -> ChunkTransform:
+    from .late import late_chunking_transform
+
+    return late_chunking_transform(settings)
+
+
+def _raptor(settings: Settings) -> ChunkTransform:
+    from .raptor import raptor_transform
+
+    return raptor_transform(settings)
+
+
 # Registry keyed by SLOP_CHUNK_TRANSFORM. A factory gets the settings, so a transform that
 # calls a model builds it from them, and runs once per `slop ingest`. "none" is not an entry:
-# it means no stage at all.
-CHUNK_TRANSFORMS: dict[str, TransformFactory] = {}
+# it means no stage at all. The three entries are lab 60's: a context line per chunk from the
+# chat model (store/contextual.py), vectors pooled from a whole-document embedding
+# (store/late.py, needs the `st` embedding provider) and a summary tree per document
+# (store/raptor.py). The modules import lazily, so the registry costs nothing to import.
+CHUNK_TRANSFORMS: dict[str, TransformFactory] = {
+    "contextual-v1": _contextual,
+    "late-v1": _late,
+    "raptor-v1": _raptor,
+}
 
 
 def chunk_transform(settings: Settings) -> ChunkTransform | None:

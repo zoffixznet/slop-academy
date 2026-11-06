@@ -18,6 +18,7 @@ from .guardrails.policy import Guardrails
 from .store.embeddings import DenseEncoder, FastEmbedBM25, SparseEncoder, dense_encoder
 from .store.ingest import IngestReport, ingest_documents
 from .store.qdrant import IndexParams, VectorStore, open_client
+from .store.raptor import SUMMARY, SummaryExpander
 from .store.retriever import Retriever
 from .store.transform import chunk_transform
 
@@ -61,7 +62,15 @@ def build_runtime(
     index = IndexParams.from_settings(settings)
     store = VectorStore(client, settings.collection_name(), index)
     sparse = sparse or FastEmbedBM25()
-    retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
+    retriever = Retriever(
+        store,
+        dense,
+        sparse,
+        top_k=settings.top_k,
+        fetch_k=settings.fetch_k,
+        reranker=SummaryExpander(store, dense) if settings.summary_nodes == "expand" else None,
+        exclude_kinds=(SUMMARY,) if settings.summary_nodes == "hide" else (),
+    )
     guardrails = Guardrails.from_settings(settings)
     return Runtime(settings, client, store, dense, sparse, retriever, guardrails)
 
