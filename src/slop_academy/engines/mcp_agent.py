@@ -29,8 +29,8 @@ from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
-from .common import RunState, format_context, system_prompt
-from .pydantic_ai import _SEARCH_RETRIES, SEARCH_FIRST, Deps, PydanticAIEngine, validate_output
+from .common import RunState, format_context
+from .pydantic_ai import Deps, PydanticAIEngine, _build_agent
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -166,17 +166,13 @@ class MCPAgentEngine(PydanticAIEngine):
                 server, process_tool_call=_screened_calls(name, self.guard_tools), cache_tools=False
             )
             toolsets.append(GuardedToolset(toolset, server=name) if self.guard_tools else toolset)
-        agent: Agent[Deps, Answer | str] = Agent(
+        return _build_agent(
             self.model,
-            deps_type=MCPDeps,
-            output_type=self.output_type(),
-            instructions=system_prompt(self.rt.guardrails) + SEARCH_FIRST,
-            retries={"tools": _SEARCH_RETRIES, "output": self.settings.output_retries},
+            self.rt.guardrails,
+            self.settings.output_retries,
+            self.output_type(),
             toolsets=toolsets,
-            name="search_agent",
         )
-        agent.output_validator(validate_output)
-        return agent
 
     def _deps(self, run: RunState) -> Deps:
         return MCPDeps(rt=self.rt, run=run, max_query_chars=self.settings.max_question_chars)
