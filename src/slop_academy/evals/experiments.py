@@ -30,6 +30,7 @@ SETTING_KEYS = (
     "guard_classifier",
     "guard_provider",
     "tool_pinning",
+    "tool_pinning_mode",
     "tool_allowlist",
     "temperature",
     "num_ctx",

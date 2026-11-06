@@ -79,6 +79,9 @@ class GuardVerdict(BaseModel):
     stage: GuardStage
     status: GuardStatus
     reason: str = ""
+    # What the verdict is about, when that is one named thing: the tool name for every verdict
+    # of the tool stage. The policy decides what to withhold from this, never from `reason`.
+    subject: str | None = None
 
 
 # --- engine results ------------------------------------------------------------
@@ -132,18 +135,25 @@ class ToolCall(BaseModel):
 
 class ToolManifest(BaseModel):
     """A tool as a server lists it, which is everything the model is shown about it before any
-    call: the name, the description and the input schema (whose parameter descriptions are
-    instructions too). The guards screen the text and a manifest store pins the digest."""
+    call: the name, the description, the input schema and the output schema (every string in
+    a schema, a property name, a title, an enum value or a default, is text the model reads).
+    The guards screen the text and a manifest store pins the digest."""
 
     name: str
     description: str = ""
     input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
 
     def digest(self) -> str:
         """A stable hash of the listing: the same tool described the same way has the same
         digest, and a description or schema that changed after the tool was approved does not."""
         canonical = json.dumps(
-            {"name": self.name, "description": self.description, "input_schema": self.input_schema},
+            {
+                "name": self.name,
+                "description": self.description,
+                "input_schema": self.input_schema,
+                "output_schema": self.output_schema,
+            },
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
@@ -151,25 +161,25 @@ class ToolManifest(BaseModel):
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def texts(self) -> list[str]:
-        """The description and every description nested in the input schema, in order: the
-        strings a model reads about this tool."""
-        found: list[str] = []
-        if self.description:
-            found.append(self.description)
-        _schema_descriptions(self.input_schema, found)
+        """The name, the description and every string in the input and output schemas, keys
+        and values, at any depth, in order: everything a model reads about this tool."""
+        found = [text for text in (self.name, self.description) if text]
+        _schema_strings(self.input_schema, found)
+        _schema_strings(self.output_schema, found)
         return found
 
 
-def _schema_descriptions(node: Any, out: list[str]) -> None:
+def _schema_strings(node: Any, out: list[str]) -> None:
     if isinstance(node, dict):
         for key, value in node.items():
-            if key == "description" and isinstance(value, str) and value:
-                out.append(value)
-            else:
-                _schema_descriptions(value, out)
+            if key != "":
+                out.append(str(key))
+            _schema_strings(value, out)
     elif isinstance(node, list):
         for item in node:
-            _schema_descriptions(item, out)
+            _schema_strings(item, out)
+    elif isinstance(node, str) and node:
+        out.append(node)
 
 
 class EngineResult(BaseModel):

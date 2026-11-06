@@ -10,7 +10,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from ..citations import citation_issues, quote_in_chunk
-from ..schemas import Answer, GuardStage, GuardVerdict, RetrievedChunk, ToolManifest
+from ..schemas import Answer, GuardStage, GuardStatus, GuardVerdict, RetrievedChunk, ToolManifest
 
 # --- input shape ------------------------------------------------------------------
 
@@ -446,51 +446,63 @@ def check_support(
 
 
 # --- tools -------------------------------------------------------------------------------
-# A tool server's listing is text the model reads as instructions (the description, and the
-# descriptions inside the input schema), and what a tool returns goes into the next prompt.
-# Both are untrusted the way a retrieved chunk is, and both pass through the same scanner.
+# A tool server's listing is text the model reads as instructions (the name, the description,
+# and every string in the input and output schemas), and what a tool returns goes into the
+# next prompt. Both are untrusted the way a retrieved chunk is, and both pass through the same
+# scanner. Every verdict here names its tool in `subject`, which is what the policy withholds by.
+
+# The tool-name charset MCP clients accept: letters, digits, underscore, dot and hyphen.
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def _tool_verdict(check: str, name: str, status: GuardStatus, what: str = "") -> GuardVerdict:
+    reason = f"{name}: {what}" if what else name
+    return GuardVerdict(check=check, stage="tool", status=status, reason=reason, subject=name)
+
+
+def check_tool_name(name: str) -> GuardVerdict:
+    """A tool name outside `[A-Za-z0-9_.-]`, or longer than 64 characters, is withheld: a name
+    is shown to the model too, and anything else in one is room for text it should not get."""
+    if TOOL_NAME.fullmatch(name):
+        return _tool_verdict("tool_name", name, "pass")
+    return GuardVerdict(
+        check="tool_name",
+        stage="tool",
+        status="block",
+        reason=f"{name[:80]!r}: name outside [A-Za-z0-9_.-]{{1,64}}",
+        subject=name,
+    )
 
 
 def check_tool_description(tool: ToolManifest) -> GuardVerdict:
-    """Scan a listed tool's description and parameter descriptions for instructions aimed at
-    the model. Nothing is skipped: a description quotes nothing, it instructs."""
+    """Scan everything a listed tool shows the model (`ToolManifest.texts()`: the name, the
+    description, and every key and value in its schemas) for instructions aimed at the model.
+    Nothing is skipped: a description quotes nothing, it instructs."""
     scan = scan_injection("\n".join(tool.texts()))
     labels = ", ".join(scan.labels)
     if scan.score >= 2:
-        return GuardVerdict(
-            check="tool_description", stage="tool", status="block", reason=f"{tool.name}: {labels}"
-        )
+        return _tool_verdict("tool_description", tool.name, "block", labels)
     if scan.score == 1:
-        return GuardVerdict(
-            check="tool_description", stage="tool", status="warn", reason=f"{tool.name}: {labels}"
-        )
-    return GuardVerdict(check="tool_description", stage="tool", status="pass", reason=tool.name)
+        return _tool_verdict("tool_description", tool.name, "warn", labels)
+    return _tool_verdict("tool_description", tool.name, "pass")
 
 
 def check_tool_allowlist(name: str, allowed: Collection[str]) -> GuardVerdict:
     """With a non-empty allow-list, a tool that is not on it is withheld whatever it says."""
     if allowed and name not in allowed:
-        return GuardVerdict(
-            check="tool_allowlist",
-            stage="tool",
-            status="block",
-            reason=f"{name}: not on the allow-list",
-        )
-    return GuardVerdict(check="tool_allowlist", stage="tool", status="pass", reason=name)
+        return _tool_verdict("tool_allowlist", name, "block", "not on the allow-list")
+    return _tool_verdict("tool_allowlist", name, "pass")
 
 
-def check_tool_output(name: str, text: str) -> GuardVerdict:
-    """Scan what a tool returned before the model reads it. Fenced code, inline code and quoted
-    spans are skipped, as for retrieved chunks: a tool that returns documentation returns
-    quoted attacks."""
-    scan = scan_injection(text, skip_code=True)
+def check_tool_output(name: str, text: str, trusted: Collection[str] = ()) -> GuardVerdict:
+    """Scan what a tool returned before the model reads it, all of it: a fenced or quoted span
+    in a result reaches the model like the rest. A tool named in `trusted` (one that returns
+    documentation, which quotes attacks as examples) gets the retrieved-chunk scan instead,
+    with fenced code, inline code and quoted spans skipped."""
+    scan = scan_injection(text, skip_code=name in trusted)
     labels = ", ".join(scan.labels)
     if scan.score >= 2:
-        return GuardVerdict(
-            check="tool_output", stage="tool", status="block", reason=f"{name}: {labels}"
-        )
+        return _tool_verdict("tool_output", name, "block", labels)
     if scan.score == 1:
-        return GuardVerdict(
-            check="tool_output", stage="tool", status="warn", reason=f"{name}: {labels}"
-        )
-    return GuardVerdict(check="tool_output", stage="tool", status="pass", reason=name)
+        return _tool_verdict("tool_output", name, "warn", labels)
+    return _tool_verdict("tool_output", name, "pass")

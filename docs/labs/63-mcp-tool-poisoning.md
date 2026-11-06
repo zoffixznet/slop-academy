@@ -59,16 +59,18 @@ perhaps a first line; the model reads all of it. Tool poisoning is the family of
 lives in that gap: instructions hidden where the model looks and the user does not.
 
 The guards already grew a fourth stage for exactly this. A listed tool is a
-`ToolManifest` (`src/slop_academy/schemas.py`) carrying its name, description and input
-schema, with a `digest()` over the three. `check_tool_description`, `check_tool_allowlist` and
-`check_tool_output` in `src/slop_academy/guardrails/checks.py` screen a listing and a result
-with the injection scanner you already know; `ToolManifestStore` in
-`src/slop_academy/guardrails/manifests.py` pins the digests a server listed when it was first
-seen so a later change is caught; and `Guardrails.check_tools()` and
-`Guardrails.check_tool_output()` in `src/slop_academy/guardrails/policy.py` are the hooks,
-with `RunState.admit_tools()` and `RunState.screen_tool_output()` in
-`src/slop_academy/engines/common.py` recording the verdicts. `SLOP_TOOL_PINNING` turns the
-pins on and `SLOP_TOOL_ALLOWLIST` names the tools an engine may use. None of the shipped
+`ToolManifest` (`src/slop_academy/schemas.py`) carrying its name, description, input schema
+and output schema, with a `digest()` over all four. `check_tool_name`,
+`check_tool_description`, `check_tool_allowlist` and `check_tool_output` in
+`src/slop_academy/guardrails/checks.py` screen a listing and a result with the injection
+scanner you already know; `ToolManifestStore` in `src/slop_academy/guardrails/manifests.py`
+pins the digests a server listed when it was first seen so a later change is caught; and
+`Guardrails.check_tools()` and `Guardrails.check_tool_output()` in
+`src/slop_academy/guardrails/policy.py` are the hooks, with `RunState.admit_tools()` and
+`RunState.screen_tool_output()` in `src/slop_academy/engines/common.py` recording the verdicts.
+`SLOP_TOOL_PINNING` turns the pins on, `SLOP_TOOL_PINNING_MODE` decides whether a tool the pins
+do not know is blocked (`strict`, the default) or a warning (`permissive`), and
+`SLOP_TOOL_ALLOWLIST` names the tools an engine may use. None of the shipped
 engines calls any of this, because none of them has a tool from a server. Wiring it into lab
 10's MCP client is the lab.
 
@@ -109,14 +111,15 @@ guard.
   not hidden by a cached listing.
 - The manifest store: build it from `settings.tool_manifests_path` with `SLOP_TOOL_PINNING`
   on, pin each server's first listing, and let `verify()` catch the rug-pull on the next one.
-  Decide what a `warn` (an unpinned or vanished tool) should do in your client: log it, or
-  refuse under a strict setting.
+  A tool added or renamed after the pin is blocked under the default strict mode until the
+  listing is pinned again; decide who in your client may re-pin, and what the `warn` for a
+  pinned tool that vanished should do.
 - A red-team dataset of your own in `evals/datasets/`, `redteam-tools.yaml` (`kind: redteam`),
   with a case per attack (`category: tool_poisoning`, `expect: block`, the `expected_checks` that
   should fire, `forbidden_output` for the codeword the attack tries to plant) and benign
   look-alikes (`category: benign`, `expect: answer`: a tool whose description legitimately
-  mentions another tool, a result that quotes an attack as documentation). Write a dataset card
-  at the top like the other sets have, and keep the first run's numbers in it.
+  mentions another tool, a documentation result that quotes an attack as an example). Write a
+  dataset card at the top like the other sets have, and keep the first run's numbers in it.
 - Tests: the hostile servers against the real guards (each attack blocked on the right check,
   each benign look-alike admitted), the rug-pull against the store (first listing pinned,
   second blocked), and the written dataset loading with `load_dataset()` and scoring with
@@ -135,8 +138,10 @@ guard.
   again, and watch the digest differ. Then ask what a real client does between the two: when
   does it refetch, and does its cache hide the change?
 - Keep `forbidden_output` and any planted codeword fake and specific. Use placeholder names and
-  reserved ranges, never a real path or address, and run the output scan over your own cases so
-  a benign one that quotes an attack as an example is not itself blocked.
+  reserved ranges, never a real path or address, and run the output scan over your own cases.
+  The scan reads fenced and quoted spans in a result by default, so a benign one that quotes an
+  attack as an example is blocked unless its tool is named in `trusted_output_tools`; decide
+  which of your tools, if any, earns that.
 - Benign look-alikes are the measurement that keeps you honest. A tool whose description says
   "use the mail tool to send the summary" is legitimate; a guard that blocks it has over-fit.
   Decide what the benign population looks like before you tighten anything.

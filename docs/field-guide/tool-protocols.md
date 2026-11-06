@@ -243,19 +243,32 @@ in the April 2025 Invariant Labs disclosure. Four shapes are worth knowing, and
 **What this repository's guard layer does about it.** The guards gained a fourth stage, `tool`,
 beside input, context and output, built from the same scanner so a poisoned description is
 caught by the machinery that already catches a poisoned question. A listed tool is a
-`ToolManifest` (`src/slop_academy/schemas.py:ToolManifest`: name, description, input schema, and
-a `src/slop_academy/schemas.py:ToolManifest.digest` over the three). `src/slop_academy/guardrails/checks.py:check_tool_description`
-runs the injection patterns over the description and every description nested in the schema
-(nothing skipped, since a tool description quotes nothing, it instructs);
+`ToolManifest` (`src/slop_academy/schemas.py:ToolManifest`: name, description, input schema,
+output schema, and a `src/slop_academy/schemas.py:ToolManifest.digest` over all four).
+`src/slop_academy/guardrails/checks.py:check_tool_name` withholds a tool whose name is outside
+the MCP charset (letters, digits, `_`, `.` and `-`, at most 64 characters);
+`src/slop_academy/guardrails/checks.py:check_tool_description` runs the injection patterns over
+`src/slop_academy/schemas.py:ToolManifest.texts`, which is the name, the description and every
+string in both schemas, keys and values at any depth, so an instruction in a title, an enum
+value, a default, an example or a property name is scanned too (nothing skipped, since a tool
+description quotes nothing, it instructs);
 `src/slop_academy/guardrails/checks.py:check_tool_allowlist` withholds any tool whose name is
 not in `SLOP_TOOL_ALLOWLIST` when that is set; and
-`src/slop_academy/guardrails/checks.py:check_tool_output` scans a result the way a retrieved
-chunk is scanned, fenced code and quoted spans skipped. The rug-pull needs memory, so
-`src/slop_academy/guardrails/manifests.py:ToolManifestStore` pins the digest of each tool a
-server listed when it was first seen (`SLOP_TOOL_PINNING`, a JSON file under the data dir), and
-`src/slop_academy/guardrails/manifests.py:verify_manifests` blocks a tool whose digest changed
-since, warns on one that has no pin and on a pinned tool that vanished. `Guardrails.check_tools`
-and `Guardrails.check_tool_output` in `src/slop_academy/guardrails/policy.py` are the hooks;
+`src/slop_academy/guardrails/checks.py:check_tool_output` scans the whole of a result, fenced
+code and quoted spans included, because the model reads those too (a documentation tool that
+quotes attacks as examples can be named as trusted, which gives it the retrieved-chunk scan
+with code and quotes skipped). Every one of these verdicts carries the tool's name in its
+`subject`, and the policy withholds exactly the tools named by a block. The rug-pull needs
+memory, so `src/slop_academy/guardrails/manifests.py:ToolManifestStore` pins the digest of each
+tool a server listed when it was first seen (`SLOP_TOOL_PINNING`, a JSON file under the data
+dir), and `src/slop_academy/guardrails/manifests.py:verify_manifests` blocks a tool whose digest
+changed since. A tool the pins do not know, one added or renamed since the approval, is blocked
+too under `SLOP_TOOL_PINNING_MODE=strict` (the default) and only a warning under `permissive`;
+pinning the new listing again is the re-approval. A pinned tool that vanished is a warning.
+`Guardrails.check_tools` and `Guardrails.check_tool_output` in
+`src/slop_academy/guardrails/policy.py` are the hooks, and the second hands the model a result
+inside a `<tool_output name="...">` wrapper, with any `<tool_output` or `</tool_output` in the
+result escaped so a tool cannot close the wrapper and write past it;
 `src/slop_academy/engines/common.py:RunState.admit_tools` and
 `src/slop_academy/engines/common.py:RunState.screen_tool_output` record the verdicts the way
 every other stage is recorded. No shipped engine calls them, because every shipped engine's
