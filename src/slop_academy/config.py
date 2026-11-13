@@ -257,6 +257,12 @@ class Settings(BaseSettings):
             ModelSpec(v)
         return v
 
+    @field_validator("answer_prompt", mode="before")
+    @classmethod
+    def _empty_prompt_is_unset(cls, v: object) -> object:
+        # `SLOP_ANSWER_PROMPT=` with nothing after it means the built-in prompt, not Path(".").
+        return None if isinstance(v, str) and not v.strip() else v
+
     @classmethod
     def settings_customise_sources(
         cls,
