@@ -155,8 +155,10 @@ guard.
 ```sh
 slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
 slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "SLOP_TOOL_ALLOWLIST set"
-slop eval run -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"
-slop eval diff <a golden run with the tool guards off> <lab63-golden-clean run>
+slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, tool guards off"
+SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=search_docs \
+  slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"
+slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
 slop eval history -p lab63-
 ```
 
