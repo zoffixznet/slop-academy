@@ -4,6 +4,11 @@ the cache they share, the span finder, the summary expander and the registry ent
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -604,3 +609,101 @@ def test_the_registry_builds_each_transform_under_its_own_name(tmp_path):
         )
         assert built.llm.num_predict in (contextual.MAX_TOKENS, raptor.MAX_TOKENS)
     assert late.NAME == "late-v1"
+
+
+# --- the build script -----------------------------------------------------------------------
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "lab60_build_indexes.sh"
+# Stands in for `uv`: records each command with the settings it ran under, prints the
+# ingest report in $STUB_REPORT, and fails an ingest of a source listed in $STUB_FAIL.
+STUB_UV = """#!/usr/bin/env bash
+echo "$* | $SLOP_COLLECTION $SLOP_CHUNK_TRANSFORM $SLOP_EMBED_PROVIDER $SLOP_SUMMARY_NODES" >>"$STUB_LOG"
+case "$*" in
+  *"slop ingest"*)
+    for src in $STUB_FAIL; do
+      case " $* " in *" -s $src "*) exit 1 ;; esac
+    done
+    echo "$STUB_REPORT"
+    ;;
+esac
+"""
+
+
+def _report(written: int, calls: int = 0) -> str:
+    return json.dumps(
+        {
+            "transform": "contextual-v1",
+            "transform_calls": calls,
+            "chunks_written": written,
+            "collection_chunks": 40,
+            "timings": {"transform": 1.0, "embed": 2.0},
+            "seconds": 3.5,
+        }
+    )
+
+
+def _run_script(tmp_path, *args, report: str = "", fail: str = ""):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    stub = bin_dir / "uv"
+    stub.write_text(STUB_UV)
+    stub.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SLOP_", "LAB60_", "STUB_"))}
+    env.update(
+        PATH=f"{bin_dir}{os.pathsep}{env.get('PATH', '')}",
+        LAB60_OUT=str(tmp_path / "out"),
+        STUB_LOG=str(tmp_path / "calls.log"),
+        STUB_REPORT=report,
+        STUB_FAIL=fail,
+    )
+    return subprocess.run(
+        ["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False
+    )
+
+
+def _calls(tmp_path) -> list[str]:
+    log = tmp_path / "calls.log"
+    lines = log.read_text().splitlines() if log.exists() else []
+    log.unlink(missing_ok=True)
+    return lines
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_the_build_script_counts_a_source_done_only_when_its_ingest_finished(tmp_path):
+    out = tmp_path / "out"
+    failed = _run_script(tmp_path, "ctx", "langchain", report=_report(10, 10), fail="langchain")
+    assert failed.returncode != 0
+    assert not (out / "ingest-ctx-langchain.json").exists()
+    rest = ["pydantic-ai", "adk", "field-guide", "repo"]
+    assert _run_script(tmp_path, "ctx", *rest, report=_report(10, 10)).returncode == 0
+    assert not any("slop eval run" in line for line in _calls(tmp_path))
+    assert _run_script(tmp_path, "ctx", "langchain", report=_report(10, 10)).returncode == 0
+    (evals,) = [line for line in _calls(tmp_path) if "slop eval run" in line]
+    assert "-x lab60-ctx " in evals and "| lab60-ctx contextual-v1 " in evals
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_repeated_ingest_that_wrote_nothing_keeps_the_first_report(tmp_path):
+    out = tmp_path / "out"
+    assert _run_script(tmp_path, "plain", report=_report(25)).returncode == 0
+    assert json.loads((out / "ingest-plain.json").read_text())["chunks_written"] == 25
+    again = _run_script(tmp_path, "plain", report=_report(0))
+    assert again.returncode == 0 and "keeping" in again.stderr
+    assert json.loads((out / "ingest-plain.json").read_text())["chunks_written"] == 25
+    assert len(list((out / "repeats").glob("ingest-plain-*.json"))) == 1
+    assert sorted(p.name for p in out.glob("ingest-plain*.json")) == ["ingest-plain.json"]
+    assert _run_script(tmp_path, "plain", report=_report(3)).returncode == 0
+    assert json.loads((out / "ingest-plain.json").read_text())["chunks_written"] == 3
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_the_build_script_runs_one_answer_run_per_index_with_its_build_settings(tmp_path):
+    assert _run_script(tmp_path, "answer", "late").returncode == 0
+    (run,) = _calls(tmp_path)
+    assert "slop eval run -d golden-hard -e chain -x lab60-late-answers" in run
+    assert run.endswith("| lab60-late late-v1 st ")
+    assert _run_script(tmp_path, "answers", "raptor").returncode == 0
+    plain, tree = _calls(tmp_path)
+    assert "-x lab60-plain-answers" in plain and plain.endswith("|    ")
+    assert "-x lab60-raptor-answers" in tree and tree.endswith("| lab60-raptor raptor-v1  expand")
+    assert _run_script(tmp_path, "answer", "bm25").returncode == 2
