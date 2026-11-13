@@ -464,6 +464,7 @@ def test_diff_results_pairs_cases_and_lists_what_changed():
 
 def test_experiment_record_and_run_directory(tmp_path, settings):
     from slop_academy.evals.experiments import (
+        SETTING_DEFAULTS,
         dataset_version,
         experiment_record,
         read_record,
@@ -486,6 +487,14 @@ def test_experiment_record_and_run_directory(tmp_path, settings):
     assert "experiment: `try-1`: first try" in (out / "report.md").read_text()
     other = experiment_record(settings.model_copy(update={"top_k": 8}), [ds])
     assert settings_differences(record, other) == {"top_k": (5, 8)}
+    # A record from before a setting existed implies its default, so the diff against a
+    # current run shows the one real change, not every setting added since.
+    older = {**record, "settings": dict(record["settings"])}
+    for key in SETTING_DEFAULTS:
+        assert older["settings"].pop(key) == SETTING_DEFAULTS[key]
+    assert settings_differences(older, other) == {"top_k": (5, 8)}
+    changed = experiment_record(settings.model_copy(update={"reasoning": "on"}), [ds])
+    assert settings_differences(older, changed) == {"reasoning": ("off", "on")}
     cmp_dir = write_compare(
         [fake_result("chain", [1.0]), fake_result("adk", [0.5])], tmp_path / "runs", other
     )
