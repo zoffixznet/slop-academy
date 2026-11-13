@@ -489,6 +489,9 @@ def test_the_settings_parse_the_allowlist(monkeypatch):
     s = Settings()
     assert s.tool_allowed() == {"search_docs", "add"} and s.tool_pinning is True
     assert s.tool_manifests_path == s.data_path / "tool-manifests.json"
+    assert s.tool_trusted_output_tools() == set()
+    monkeypatch.setenv("SLOP_TOOL_TRUSTED_OUTPUT", " search_docs ,explain,")
+    assert Settings().tool_trusted_output_tools() == {"search_docs", "explain"}
 
 
 def test_the_pinning_mode_defaults_to_strict(monkeypatch):
@@ -500,7 +503,9 @@ def test_the_pinning_mode_defaults_to_strict(monkeypatch):
         Settings()
 
 
-@pytest.mark.parametrize("key", ["tool_pinning", "tool_pinning_mode", "tool_allowlist"])
+@pytest.mark.parametrize(
+    "key", ["tool_pinning", "tool_pinning_mode", "tool_allowlist", "tool_trusted_output"]
+)
 def test_the_settings_are_part_of_an_experiment_record(key):
     from slop_academy.evals.experiments import SETTING_KEYS
 

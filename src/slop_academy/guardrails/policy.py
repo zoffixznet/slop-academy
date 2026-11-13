@@ -235,6 +235,7 @@ class Guardrails:
             tool_allowlist=settings.tool_allowed(),
             manifests=manifests,
             pinning_mode=settings.tool_pinning_mode,
+            trusted_output_tools=settings.tool_trusted_output_tools(),
         )
 
     # -- input -----------------------------------------------------------------------

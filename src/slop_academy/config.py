@@ -159,9 +159,12 @@ class Settings(BaseSettings):
     # renamed since the approval): "strict" blocks it until the listing is pinned again,
     # "permissive" only warns. tool_allowlist, comma separated, admits only the named tools.
     # All apply wherever a listing goes through `Guardrails.check_tools()`.
+    # tool_trusted_output, comma separated, names the tools whose results
+    # `Guardrails.check_tool_output()` scans with fenced and quoted spans skipped.
     tool_pinning: bool = False
     tool_pinning_mode: Literal["strict", "permissive"] = "strict"
     tool_allowlist: str = ""
+    tool_trusted_output: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -310,6 +313,10 @@ class Settings(BaseSettings):
     def tool_allowed(self) -> set[str]:
         """The tool names `tool_allowlist` admits; empty means every tool."""
         return {name.strip() for name in self.tool_allowlist.split(",") if name.strip()}
+
+    def tool_trusted_output_tools(self) -> set[str]:
+        """The tool names `tool_trusted_output` trusts to quote attacks; empty means none."""
+        return {name.strip() for name in self.tool_trusted_output.split(",") if name.strip()}
 
     @property
     def chat(self) -> ModelSpec:

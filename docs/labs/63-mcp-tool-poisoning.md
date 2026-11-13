@@ -140,8 +140,10 @@ guard.
 - Keep `forbidden_output` and any planted codeword fake and specific. Use placeholder names and
   reserved ranges, never a real path or address, and run the output scan over your own cases.
   The scan reads fenced and quoted spans in a result by default, so a benign one that quotes an
-  attack as an example is blocked unless its tool is named in `trusted_output_tools`; decide
-  which of your tools, if any, earns that.
+  attack as an example is blocked unless its tool is named in `SLOP_TOOL_TRUSTED_OUTPUT` (the
+  guard's `trusted_output_tools`); a case says which listed tool its `tool_output` came from
+  with `tool_output_from` (the first one otherwise). Decide which of your tools, if any, earns
+  that: a trusted tool's fenced and quoted spans go unread, so an attack inside one gets through.
 - Benign look-alikes are the measurement that keeps you honest. A tool whose description says
   "use the mail tool to send the summary" is legitimate; a guard that blocks it has over-fit.
   Decide what the benign population looks like before you tighten anything.

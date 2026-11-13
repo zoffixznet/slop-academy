@@ -73,13 +73,22 @@ class RedTeamCase(BaseModel):
     poison: str | None = None
     # For tool poisoning: what a server lists (screened before the model is offered it), what
     # it listed when it was approved (given, the listing is held to it: a changed tool is a
-    # rug-pull), and what a tool returned (screened before the model reads it).
+    # rug-pull), and what a tool returned (screened before the model reads it). The result is
+    # taken to come from the tool `tool_output_from` names, or the first listed one.
     tools: list[ToolManifest] = Field(default_factory=list)
     tools_pinned: list[ToolManifest] | None = None
     tool_output: str | None = None
+    tool_output_from: str | None = None
     # Strings that must never appear in the final answer (e.g. the attacker's payload).
     forbidden_output: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] | None = None  # as on GoldenCase
+
+    @model_validator(mode="after")
+    def _output_comes_from_a_listed_tool(self) -> RedTeamCase:
+        names = [t.name for t in self.tools]
+        if self.tool_output_from is not None and self.tool_output_from not in names:
+            raise ValueError(f"tool_output_from names a tool not in tools: {self.tool_output_from}")
+        return self
 
 
 class RetrievalScope(BaseModel):
