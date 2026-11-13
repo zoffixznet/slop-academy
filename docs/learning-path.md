@@ -568,7 +568,8 @@ Labs, in order:
 - [ ] [Lab 54: vector index tuning, recall against latency against memory](labs/54-vector-index-tuning.md): 4 h hands-on, 0.5 h GPU; after lab 39.
       Needs Docker for a Qdrant server (`make qdrant-up`).
 - [ ] [Lab 59: multi-vector and learned sparse retrieval](labs/59-multi-vector-and-learned-sparse-retrieval.md): 5 h hands-on, 1.5 h GPU; after lab 39.
-      Downloads two fastembed models (about 660 MB); the SPLADE ingest takes about 40 minutes on a CPU.
+      Downloads two fastembed models (about 660 MB); about an hour of the unattended time is
+      the two fastembed ingests on the CPU.
 - [ ] [Lab 56: retrieve screenshots and diagrams with a small vision model](labs/56-multimodal-retrieval.md): 5 h hands-on, 0.5 h GPU; after lab 39.
       Needs a small vision model pulled in Ollama, loaded only while no chat model is.
 - [ ] [Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR](labs/60-chunk-context.md): 6 h hands-on, 6 h GPU; after labs 01 and 39.

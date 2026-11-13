@@ -331,7 +331,7 @@ levels:
         after: [39]
         guide: [rag-and-vector-databases.md, evals.md, vram-budget.md]
         reading: [qdrant-client.md]
-        note: Downloads two fastembed models (about 660 MB); the SPLADE ingest takes about 40 minutes on a CPU.
+        note: Downloads two fastembed models (about 660 MB); about an hour of the unattended time is the two fastembed ingests on the CPU.
       - lab: 56
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
