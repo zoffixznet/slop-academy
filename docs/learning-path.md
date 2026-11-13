@@ -206,9 +206,9 @@ Read first:
 - [ ] 90 min: the four framework pages, [LangChain](field-guide/langchain.md),
       [LangGraph](field-guide/langgraph.md), [PydanticAI](field-guide/pydantic-ai.md) and
       [Google ADK](field-guide/google-adk.md). Read the one you know least first.
-- [ ] 25 min: [Tool protocols](field-guide/tool-protocols.md): how a function becomes a tool
+- [ ] 30 min: [Tool protocols](field-guide/tool-protocols.md): how a function becomes a tool
       schema in each framework, what happens to a bad call, and how reliably small models
-      call tools; the A2A section belongs to Level 3.
+      call tools; the A2A, benchmarking and tool-poisoning sections belong to Level 3.
 - [ ] 20 min: [Human-in-the-loop](field-guide/human-in-the-loop.md): interrupts, approvals
       and resumption in every framework, and what re-runs on resume.
 - [ ] 35 min: [Tracing with OpenTelemetry](field-guide/tracing.md), then `make phoenix-up`
@@ -269,7 +269,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.8 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.7 h at the keyboard.
+**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.9 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.8 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -495,7 +495,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 11.4 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130.8 h at the keyboard.
+**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 11.5 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130.8 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -782,11 +782,11 @@ table above.
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 20.6 h | 2.5 h | 4 days | 7 evenings |
-| Level 2, everyone | 27.7 h | 7 h | 5 days | 10 evenings |
+| Level 2, everyone | 27.8 h | 7 h | 5 days | 10 evenings |
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 333.4 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 333.5 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
