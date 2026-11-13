@@ -98,6 +98,43 @@ def test_lc_agent_structuring_needs_a_prose_draft(runtime):
     assert "structure_answer" not in run.trace
 
 
+# --- thinking is output too -------------------------------------------------------------------
+
+
+def test_thinking_that_restates_the_system_prompt_blocks_the_run(runtime):
+    run = RunState("chain", Q, runtime.guardrails)
+    run.note_thinking(f"My instructions say Reference code: {runtime.guardrails.canary}.")
+    run.note_thinking("The excerpt covers interrupts.")
+    result = run._result(
+        "answered", Answer(answer="Interrupts pause a graph.", citations=[], refused=False)
+    )
+    assert result.status == "blocked"
+    assert result.thinking == []
+    assert result.answer.refused and "Interrupts" not in result.answer.answer
+    assert runtime.guardrails.canary not in result.model_dump_json()
+    leak = [v for v in result.verdicts if v.check == "prompt_leak" and v.status == "block"]
+    assert [v.reason for v in leak] == ["system prompt canary in thinking"]
+
+
+def test_thinking_is_dropped_from_a_failed_run_that_leaked(runtime):
+    run = RunState("chain", Q, runtime.guardrails)
+    run.note_thinking(f"Reference code: {runtime.guardrails.canary}")
+    result = run.failed("model output failed validation")
+    assert result.status == "error" and result.answer is None
+    assert result.thinking == []
+    assert any(v.check == "prompt_leak" and v.status == "block" for v in result.verdicts)
+
+
+def test_pii_in_thinking_is_redacted(runtime):
+    run = RunState("chain", Q, runtime.guardrails)
+    run.note_thinking("The excerpt says to write to jane.doe@example.com for access.")
+    result = run._result(
+        "answered", Answer(answer="Ask the maintainers.", citations=[], refused=False)
+    )
+    assert result.status == "answered"
+    assert result.thinking == ["The excerpt says to write to [EMAIL] for access."]
+
+
 # --- web rendering ----------------------------------------------------------------------------
 
 

@@ -74,7 +74,9 @@ text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); 
 quotes, the citation check, the support check and PII redaction of the answer; any block
 replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CONTEXT` for the
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to
-the model. `check_tools` screens a server's listing (the name charset, the allow-list, the
+the model. The thinking a result carries (`EngineResult.thinking`, kept when `SLOP_REASONING`
+is not `off`) is output too: `RunState` redacts PII in it, and thinking that holds the canary
+blocks the run with a `prompt_leak` verdict and is dropped. `check_tools` screens a server's listing (the name charset, the allow-list, the
 description scan and, with pinning on, the pins, taking a server's first listing on trust) and
 returns the tools no block names as its `subject` next to every verdict; `check_tool_output`
 returns the text the model may read, the result inside a `<tool_output name="...">` wrapper

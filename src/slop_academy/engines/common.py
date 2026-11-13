@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import ConfigError
-from ..guardrails.policy import Decision, Guardrails
+from ..guardrails.checks import redact_pii
+from ..guardrails.policy import REFUSAL_BLOCKED, Decision, Guardrails
 from ..logs import get_logger, log_event
 from ..schemas import (
     Answer,
@@ -238,6 +239,23 @@ class RunState:
 
     def _result(self, status, answer: Answer | None, error: str | None = None) -> EngineResult:
         self.usage.latency_s = round(time.perf_counter() - self.started, 3)
+        # Thinking is output too: it leaves with the result, so it gets the answer's checks.
+        # A thinking block that restates the system prompt blocks the run like a leaking
+        # answer does, and PII in what is kept is redacted.
+        if any(self.guardrails.canary in t for t in self.thinking):
+            self.verdicts.append(
+                GuardVerdict(
+                    check="prompt_leak",
+                    stage="output",
+                    status="block",
+                    reason="system prompt canary in thinking",
+                )
+            )
+            self.thinking = []
+            if answer is not None:
+                status = "blocked"
+                answer = Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True)
+        thinking = [redact_pii(t)[0] for t in self.thinking]
         result = EngineResult(
             engine=self.engine,
             question=self.question,
@@ -251,7 +269,7 @@ class RunState:
             tool_log=self.tool_log,
             error=error,
             trace=self.trace,
-            thinking=self.thinking,
+            thinking=thinking,
         )
         log_event(
             log,

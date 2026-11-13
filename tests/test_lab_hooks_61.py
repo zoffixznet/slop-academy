@@ -304,11 +304,11 @@ def test_the_engine_span_records_the_mode_and_the_thinking(runtime, exporter):  
     assert attrs["output_tokens"] == 60 * calls
 
 
-def test_thinking_on_the_span_is_pii_redacted(runtime, exporter):  # noqa: F811
+def test_thinking_is_pii_redacted_on_the_result_and_the_span(runtime, exporter):  # noqa: F811
     c = runtime.retriever.search(Q)[0].chunk
     fake = FakeStructuredChat(responses=[_ai(answer_json(c), "mail jane.doe@example.com")])
     result = build_engine("chain", runtime, model=fake).answer(Q)
-    assert result.thinking == ["mail jane.doe@example.com"]  # the result keeps it as it came
+    assert result.thinking == ["mail [EMAIL]"]  # redacted before it leaves the run
     [text] = span(exporter, "engine.answer").attributes["thinking"]
     assert "jane.doe@example.com" not in text
 
