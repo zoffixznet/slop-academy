@@ -509,7 +509,7 @@ levels:
         note: Needs vLLM or llama.cpp's llama-server; one server on the GPU at a time.
       - lab: 61
         track: serving
-        hours: {hands_on: 6, gpu: 3}
+        hours: {hands_on: 6, gpu: 4.5}
         after: [12, 34]
         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
         reading: [ollama.md]

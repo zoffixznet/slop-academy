@@ -15,10 +15,11 @@ on the OpenAI-compatible endpoint, and your budget.
 
 ## Time and requirements
 
-- About 6 hours hands-on. Unattended GPU time is about 3 hours. A thinking call on a 4B
-  model spends 500 to 2,000 tokens before it answers, at roughly 144 tokens/s, so a
-  `golden-hard` run with thinking on takes four to five times as long as one with it off.
-  The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
+- About 6 hours hands-on. Unattended GPU time is about 4.5 hours. A thinking call on a 4B
+  model spends 500 to 2,000 tokens before it answers, at roughly 144 tokens/s, so the
+  generation side runs about four times slower with thinking on. The judge on the same
+  weights takes the same time either way, so a judged `golden-hard` run takes about 40
+  minutes with thinking on against about 25 with it off. The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
   `golden` runs.
 - GPU: one chat model at a time. `qwen3:4b-q4_K_M` (the hybrid release, about 2.6 GB to
   download; plain `qwen3:4b` in the Ollama library is the thinking-only 2507 build)

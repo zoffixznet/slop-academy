@@ -733,7 +733,7 @@ Labs, in order:
 - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 4 h hands-on, 1 h GPU; after lab 15.
 - [ ] [Lab 50: inference serving: vLLM or llama.cpp against Ollama under load](labs/50-inference-serving.md): 6 h hands-on, 2 h GPU; after labs 12 and 18.
       Needs vLLM or llama.cpp's `llama-server`; one server on the GPU at a time.
-- [ ] [Lab 61: reasoning mode control, and where thinking pays on a small model](labs/61-reasoning-mode-control.md): 6 h hands-on, 3 h GPU; after labs 12 and 34.
+- [ ] [Lab 61: reasoning mode control, and where thinking pays on a small model](labs/61-reasoning-mode-control.md): 6 h hands-on, 4.5 h GPU; after labs 12 and 34.
       Needs a hybrid thinking model (`qwen3:4b-q4_K_M`) in place of the default chat model; one chat model on the GPU at a time.
 
 Exercises:
@@ -749,13 +749,13 @@ Screener:
       session, `slop screener -q 8`, and `slop progress`: compare every topic with the score
       from before Level 1, and go back to the labs of the weakest one.
 
-**Time:** 18 h of labs plus 6.5 h of unattended GPU time, 1.1 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 22.3 h at the keyboard.
+**Time:** 18 h of labs plus 8 h of unattended GPU time, 1.1 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 22.3 h at the keyboard.
 
 **Done when:** The core labs and one track's Level 3 part, each written up with the
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 164 h of labs plus 62 h of unattended GPU time, 7.4 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 179.9 h at the keyboard.
+**Level 3 in total:** 164 h of labs plus 63.5 h of unattended GPU time, 7.4 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 179.9 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -769,7 +769,7 @@ a second when the first is done or when a job asks for it.
 | Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63: 18 h + 3.5 h GPU; 19.2 h at the keyboard |
-| Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 6.5 h GPU; 22.3 h at the keyboard |
+| Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
 
 ## Two paces, as examples
 
@@ -786,7 +786,7 @@ table above.
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 333.5 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 333.5 h | 99.5 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
