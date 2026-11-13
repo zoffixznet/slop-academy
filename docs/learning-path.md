@@ -108,9 +108,9 @@ before any claim that something got better.
 
 Read first:
 
-- [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
-      the questions at the end; the sections on vector index tuning and multimodal retrieval
-      belong to Level 3.
+- [ ] 40 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+      the questions at the end; the sections on vector index tuning, multimodal retrieval,
+      multi-vector and learned sparse retrieval, and chunk context belong to Level 3.
 - [ ] 35 min: [LLM evals](field-guide/evals.md): datasets, retrieval metrics, the judge, how
       to read a report and how to calibrate it; record-and-replay tests belong to Level 3.
 - [ ] 15 min: [Judge statistics](field-guide/judge-statistics.md), the sections on intervals,
@@ -186,7 +186,7 @@ Screener:
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
 misses on the red-team sets.
 
-**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 4.6 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 20.4 h at the keyboard.
+**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 4.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 20.6 h at the keyboard.
 
 ## Level 2: practitioner
 
@@ -781,12 +781,12 @@ table above.
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
-| Level 1 | 20.4 h | 2.5 h | 4 days | 7 evenings |
+| Level 1 | 20.6 h | 2.5 h | 4 days | 7 evenings |
 | Level 2, everyone | 27.7 h | 7 h | 5 days | 10 evenings |
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 333.2 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 333.4 h | 98 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
