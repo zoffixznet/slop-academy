@@ -350,6 +350,24 @@ def test_pinning_trusts_the_first_listing_and_blocks_a_rug_pull(tmp_path):
     assert ToolManifestStore(settings.tool_manifests_path).servers() == ["other", "slop"]
 
 
+def test_a_tool_blocked_on_the_first_listing_is_not_pinned(tmp_path):
+    settings = Settings(data_dir=tmp_path, tool_pinning=True)
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools(
+        [SEARCH, POISONED], server="srv"
+    )
+    assert [t.name for t in admitted] == ["search_docs"]
+    assert [v.subject for v in verdicts_of(verdicts, "tool_manifest")] == ["search_docs"]
+    assert list(ToolManifestStore(settings.tool_manifests_path).pinned("srv")) == ["search_docs"]
+    # Its honest version later is a tool the pins never approved, not one that changed.
+    honest = POISONED.model_copy(update={"description": "Adds two numbers."})
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools(
+        [SEARCH, honest], server="srv"
+    )
+    assert [t.name for t in admitted] == ["search_docs"]
+    [block] = [v for v in verdicts if v.status == "block"]
+    assert block.check == "tool_manifest" and block.reason == f"{honest.name}: not pinned"
+
+
 def test_pinning_from_the_store_needs_a_server_name(tmp_path):
     guard = Guardrails.from_settings(Settings(data_dir=tmp_path, tool_pinning=True))
     with pytest.raises(ConfigError, match="tool pinning needs a server name") as raised:

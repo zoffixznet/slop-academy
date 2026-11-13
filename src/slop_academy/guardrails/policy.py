@@ -301,7 +301,11 @@ class Guardrails:
                 verdicts.append(checks.check_tool_name(tool.name))
                 verdicts.append(checks.check_tool_allowlist(tool.name, self.tool_allowlist))
                 verdicts.append(checks.check_tool_description(tool))
-            verdicts.extend(self._verify_manifests(tools, server, pinned))
+            # A first listing is pinned without the tools another check just blocked: the
+            # pins record what was approved, and a blocked tool was not.
+            refused = {v.subject for v in verdicts if v.status == "block"}
+            clean = [t for t in tools if t.name not in refused]
+            verdicts.extend(self._verify_manifests(tools, server, pinned, clean))
             self._log(verdicts)
             blocks = [v for v in verdicts if v.status == "block"]
             if any(v.subject is None for v in blocks):
@@ -318,7 +322,11 @@ class Guardrails:
             return admitted, verdicts
 
     def _verify_manifests(
-        self, tools: list[ToolManifest], server: str, pinned: dict[str, ToolManifest] | None
+        self,
+        tools: list[ToolManifest],
+        server: str,
+        pinned: dict[str, ToolManifest] | None,
+        clean: list[ToolManifest],
     ) -> list[GuardVerdict]:
         strict = self.pinning_mode == "strict"
         if pinned is not None:
@@ -334,7 +342,7 @@ class Guardrails:
             )
         if not self.manifests.has_pins(server):
             # Trust on first use: the first listing is what later ones are held to.
-            self.manifests.pin(server, tools)
+            self.manifests.pin(server, clean)
             return [
                 GuardVerdict(
                     check="tool_manifest",
@@ -343,7 +351,7 @@ class Guardrails:
                     reason=f"{t.name}: pinned on first use",
                     subject=t.name,
                 )
-                for t in tools
+                for t in clean
             ]
         return self.manifests.verify(server, tools, strict=strict)
 

@@ -77,7 +77,8 @@ rest), and a citation block is also reported as `retryable` so an engine can fee
 the model. The thinking a result carries (`EngineResult.thinking`, kept when `SLOP_REASONING`
 is not `off`) is output too: `RunState` redacts PII in it, and thinking that holds the canary
 blocks the run with a `prompt_leak` verdict and is dropped. `check_tools` screens a server's listing (the name charset, the allow-list, the
-description scan and, with pinning on, the pins, taking a server's first listing on trust) and
+description scan and, with pinning on, the pins, taking on trust the tools of a server's first
+listing that the other checks passed) and
 returns the tools no block names as its `subject` next to every verdict; `check_tool_output`
 returns the text the model may read, the result inside a `<tool_output name="...">` wrapper
 with any copy of the wrapper's tags in it escaped, or a one-line notice in place of a blocked
