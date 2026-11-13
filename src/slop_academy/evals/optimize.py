@@ -17,6 +17,7 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -302,7 +303,7 @@ def to_examples(cases: Iterable[TrainingCase]) -> list[Any]:
 
 @dataclass
 class CompileReport:
-    """What a compile cost, from the LM's history: every call DSPy made, with the usage the
+    """What a compile cost, from DSPy's history: every call it made, with the usage the
     server reported, and the wall time."""
 
     optimizer: str
@@ -321,6 +322,24 @@ class CompileReport:
             "seconds": round(self.seconds, 1),
             "settings": self.settings,
         }
+
+
+def calls_since(history: Iterable[dict[str, Any]], since: datetime) -> list[dict[str, Any]]:
+    """The entries of a DSPy history recorded at or after `since`. A compile is costed from
+    the global history (`dspy.clients.base_lm.GLOBAL_HISTORY`), not `lm.history`: MIPROv2
+    proposes instructions through `lm.copy()`, and each copy starts an empty history."""
+    kept = []
+    for entry in history:
+        stamp = entry.get("timestamp")
+        if stamp and datetime.fromisoformat(stamp) >= since:
+            kept.append(entry)
+    return kept
+
+
+def _global_calls_since(since: datetime) -> list[dict[str, Any]]:
+    from dspy.clients.base_lm import GLOBAL_HISTORY
+
+    return calls_since(GLOBAL_HISTORY, since)
 
 
 def compile_report(
@@ -365,7 +384,6 @@ def compile_bootstrap(
     *,
     max_demos: int = 2,
     threshold: float = 0.75,
-    lm: Any = None,
 ) -> tuple[Any, CompileReport]:
     """BootstrapFewShot: the program as its own teacher over the training cases, keeping
     up to `max_demos` traces whose metric reaches `threshold` as demonstrations. No labeled
@@ -373,7 +391,7 @@ def compile_bootstrap(
     import dspy
 
     settings = {"max_demos": max_demos, "threshold": threshold}
-    started = time.perf_counter()
+    started, since = time.perf_counter(), datetime.now()
     optimizer = dspy.BootstrapFewShot(
         metric=make_metric(cases),
         metric_threshold=threshold,
@@ -382,7 +400,7 @@ def compile_bootstrap(
         max_rounds=1,
     )
     compiled = optimizer.compile(program, trainset=to_examples(cases))
-    history = (lm or dspy.settings.lm).history
+    history = _global_calls_since(since)
     return compiled, compile_report(history, started, "BootstrapFewShot", settings)
 
 
@@ -394,7 +412,6 @@ def compile_mipro(
     demos: int = 0,
     auto: str = "light",
     seed: int = 0,
-    lm: Any = None,
 ) -> tuple[Any, CompileReport]:
     """MIPROv2 in `auto` mode with an explicit validation set. `demos=0` optimizes the
     instruction alone (zero-shot); otherwise up to `demos` bootstrapped demonstrations are
@@ -403,7 +420,7 @@ def compile_mipro(
 
     settings = {"demos": demos, "auto": auto, "seed": seed, "train": len(train), "val": len(val)}
     metric = make_metric([*train, *val])
-    started = time.perf_counter()
+    started, since = time.perf_counter(), datetime.now()
     optimizer = dspy.MIPROv2(
         metric=metric,
         auto=auto,
@@ -416,7 +433,7 @@ def compile_mipro(
     compiled = optimizer.compile(
         program, trainset=to_examples(train), valset=to_examples(val), seed=seed
     )
-    history = (lm or dspy.settings.lm).history
+    history = _global_calls_since(since)
     return compiled, compile_report(history, started, "MIPROv2", settings)
 
 

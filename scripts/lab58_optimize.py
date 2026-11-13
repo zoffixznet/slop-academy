@@ -130,21 +130,21 @@ def write_outputs(
 
 
 def cmd_bfs(args: argparse.Namespace) -> None:
-    s, lm = configure_dspy(args)
+    s, _lm = configure_dspy(args)
     cases = load_cases(args)
     compiled, report = opt.compile_bootstrap(
-        opt.build_program(), cases, max_demos=args.demos, threshold=args.threshold, lm=lm
+        opt.build_program(), cases, max_demos=args.demos, threshold=args.threshold
     )
     write_outputs(args, compiled, report, cases, s)
 
 
 def cmd_mipro(args: argparse.Namespace) -> None:
-    s, lm = configure_dspy(args)
+    s, _lm = configure_dspy(args)
     cases = load_cases(args)
     train, val = opt.split_validation(cases, every=args.val_every)
     print(f"train {len(train)}, validation {len(val)}")
     compiled, report = opt.compile_mipro(
-        opt.build_program(), train, val, demos=args.demos, auto=args.auto, seed=args.seed, lm=lm
+        opt.build_program(), train, val, demos=args.demos, auto=args.auto, seed=args.seed
     )
     write_outputs(args, compiled, report, cases, s)
 

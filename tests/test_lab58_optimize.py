@@ -285,6 +285,22 @@ def test_compile_report_sums_the_history():
     assert report.to_dict()["settings"] == {"max_demos": 2} and report.seconds > 0
 
 
+def test_calls_since_keeps_every_entry_from_the_compile_on():
+    # MIPROv2 proposes instructions through copies of the LM, each with an empty history of
+    # its own, so a compile is costed from DSPy's global history by timestamp instead.
+    from datetime import datetime
+
+    history = [
+        {"timestamp": "2026-01-01T09:59:59.900000", "usage": {"prompt_tokens": 7}},
+        {"timestamp": "2026-01-01T10:00:00", "usage": {"prompt_tokens": 100}},
+        {"usage": {"prompt_tokens": 9}},
+        {"timestamp": "2026-01-01T10:05:00.5", "usage": {"prompt_tokens": 50}},
+    ]
+    kept = opt.calls_since(history, datetime(2026, 1, 1, 10, 0, 0))
+    assert [h["usage"]["prompt_tokens"] for h in kept] == [100, 50]
+    assert opt.calls_since([], datetime(2026, 1, 1)) == []
+
+
 def test_the_committed_prompts_keep_the_placeholder_and_name_their_compile():
     root = Path(__file__).resolve().parents[1]
     prompts = sorted((root / "evals" / "prompts").glob("lab58-*.txt"))
