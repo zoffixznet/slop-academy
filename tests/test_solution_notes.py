@@ -399,6 +399,7 @@ ADDED: dict[str, set[str]] = {
         "scripts/tool_bench.py",
         "src/slop_academy/evals/toolbench.py",
         "src/slop_academy/evals/toolcalls.py",
+        "src/slop_academy/llm.py:keep_ollama_tool_schemas",
         "tests/test_toolbench.py",
         "tests/test_toolcalls.py",
     },
@@ -624,7 +625,9 @@ def exists_here(entry: str) -> bool:
     if entry.startswith("slop "):
         return command_problem(entry.split()[1:]) is None
     if "/" in entry:
-        return resolve(entry).exists()
+        rel, _, symbol = entry.partition(":")
+        path = resolve(rel)
+        return path.exists() and (not symbol or symbol_exists(path, symbol))
     owner, member = entry.split(".", 1)
     if owner in MODULE_ALIASES:
         return member in module_names(MODULE_ALIASES[owner])
