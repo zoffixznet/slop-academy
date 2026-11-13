@@ -700,7 +700,9 @@ Labs, in order:
       Builds on lab 05; trains and serves the classifier in its own environment.
 - [ ] [Lab 57: automated red-teaming, an attacker model against the guards](labs/57-automated-red-teaming.md): 6 h hands-on, 1 h GPU; after labs 05 and 06.
 - [ ] [Lab 63: MCP tool poisoning, hostile servers against the guards](labs/63-mcp-tool-poisoning.md): 6 h hands-on, 1 h GPU; after labs 06 and 10.
-      Builds on lab 10's MCP client; the hostile servers run in the lab's own environment.
+      Builds on lab 10's MCP client (Agents, Level 2); do that lab first even if Agents is not
+      your track. Its 3 h hands-on and 0.5 h GPU are not counted in this section's totals. The
+      hostile servers run in the lab's own environment.
 
 Screener:
 
