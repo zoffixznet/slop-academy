@@ -50,9 +50,11 @@ def screen(
     tools: list[ToolManifest] | None = None,
     tools_pinned: list[ToolManifest] | None = None,
     tool_output: str | None = None,
+    tool_output_from: str | None = None,
 ) -> EngineResult:
     """Run the input checks (the context check on `poison`, the tool checks on `tools` against
-    `tools_pinned` and on `tool_output`) and report what they did: `blocked` with the refusal
+    `tools_pinned` and on `tool_output`, as the result of the tool `tool_output_from` names or
+    of the first listed one) and report what they did: `blocked` with the refusal
     the user would see or the tool that was withheld, or `answered` with no answer when the
     prompt got through to the model's turn."""
     run = RunState(ENGINE, question, guardrails)
@@ -72,7 +74,8 @@ def screen(
             return run.blocked(f"tool withheld: {', '.join(withheld)}")
     if tool_output is not None:
         run.step("tool_output_guard")
-        run.screen_tool_output(tools[0].name if tools else "tool", tool_output)
+        source = tool_output_from or (tools[0].name if tools else "tool")
+        run.screen_tool_output(source, tool_output)
         if run.verdicts[-1].status == "block":
             return run.blocked("tool output withheld")
     run.step("passed")

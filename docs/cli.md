@@ -109,7 +109,8 @@ models, lab 50); "the retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`,
 `SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
-the listing is pinned again; `permissive` only warns) and `SLOP_TOOL_ALLOWLIST`; "the VRAM check"
+the listing is pinned again; `permissive` only warns), `SLOP_TOOL_ALLOWLIST` and
+`SLOP_TOOL_TRUSTED_OUTPUT`; "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop

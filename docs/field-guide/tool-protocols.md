@@ -256,7 +256,7 @@ description quotes nothing, it instructs);
 not in `SLOP_TOOL_ALLOWLIST` when that is set; and
 `src/slop_academy/guardrails/checks.py:check_tool_output` scans the whole of a result, fenced
 code and quoted spans included, because the model reads those too (a documentation tool that
-quotes attacks as examples can be named as trusted, which gives it the retrieved-chunk scan
+quotes attacks as examples can be named as trusted in `SLOP_TOOL_TRUSTED_OUTPUT`, which gives it the retrieved-chunk scan
 with code and quotes skipped). Every one of these verdicts carries the tool's name in its
 `subject`, and the policy withholds exactly the tools named by a block. The rug-pull needs
 memory, so `src/slop_academy/guardrails/manifests.py:ToolManifestStore` pins the digest of each

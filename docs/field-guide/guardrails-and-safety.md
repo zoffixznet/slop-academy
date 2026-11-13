@@ -53,7 +53,7 @@ stage, status, reason)`:
   skipped: a description quotes nothing, it instructs), `check_tool_allowlist()` withholds any
   tool not named in `SLOP_TOOL_ALLOWLIST` when that is set, and `check_tool_output()` scans the
   whole of what a tool returned, code and quotes included, unless the tool is named as a
-  trusted documentation tool. Each of these verdicts names its tool in `subject`. A tool is a
+  trusted documentation tool in `SLOP_TOOL_TRUSTED_OUTPUT`. Each of these verdicts names its tool in `subject`. A tool is a
   `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
   of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
   listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
