@@ -21,6 +21,7 @@ import os
 import random
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from qdrant_client import QdrantClient
@@ -92,12 +93,28 @@ EVENT = re.compile(r"event=(\S+)")
 FIELD = re.compile(r"(\w+)=(\"(?:[^\"\\]|\\.)*\"|\[[^\]]*\]|\S+)")
 
 
-def events(settings: Settings, name: str) -> list[dict]:
+def run_window(report: dict) -> tuple[datetime, datetime]:
+    """When a run's events were logged: `created` is stamped as the run ends."""
+    end = datetime.fromisoformat(report["created"])
+    return end - timedelta(seconds=report["duration_s"] + 2), end + timedelta(seconds=1)
+
+
+def events(
+    settings: Settings, name: str, window: tuple[datetime, datetime] | None = None
+) -> list[dict]:
+    """`name` events from the log, optionally only those logged inside `window`."""
     path = settings.logs_dir / "slop.log"
     out = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if f"event={name} " not in line and not line.endswith(f"event={name}"):
             continue
+        if window is not None:
+            try:  # the log's timestamps are local time
+                at = datetime.strptime(line[:23], "%Y-%m-%d %H:%M:%S,%f").astimezone()
+            except ValueError:
+                continue
+            if not window[0] <= at <= window[1]:
+                continue
         fields = {}
         for k, v in FIELD.findall(line.split("event=", 1)[1]):
             try:
@@ -188,7 +205,8 @@ def summaries(settings: Settings, run_id: str) -> None:
     store = VectorStore(client, "lab60-raptor")
     kinds = {c.id: c.kind for c in store.all_chunks()}
     by_query: dict[str, dict] = {}
-    for e in events(settings, "retrieval"):
+    # Only this run's searches: the log also holds every later run on other settings.
+    for e in events(settings, "retrieval", run_window(report)):
         by_query[e["query"]] = e  # the last search for a question wins
     counts: dict[str, list[int]] = {}
     floors: dict[str, list[float]] = {}

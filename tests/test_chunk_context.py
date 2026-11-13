@@ -4,10 +4,12 @@ the cache they share, the span finder, the summary expander and the registry ent
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -707,3 +709,31 @@ def test_the_build_script_runs_one_answer_run_per_index_with_its_build_settings(
     assert "-x lab60-plain-answers" in plain and plain.endswith("|    ")
     assert "-x lab60-raptor-answers" in tree and tree.endswith("| lab60-raptor raptor-v1  expand")
     assert _run_script(tmp_path, "answer", "bm25").returncode == 2
+
+
+def test_the_report_reads_only_the_searches_a_run_made(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "lab60_report", SCRIPT.with_name("lab60_report.py")
+    )
+    report_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report_mod)
+    settings = Settings(data_dir=tmp_path)
+    settings.logs_dir.mkdir(parents=True)
+
+    def line(at: datetime, top: str) -> str:
+        stamp = at.astimezone().strftime("%Y-%m-%d %H:%M:%S,%f")[:23]
+        return f'{stamp} INFO slop.retrieval event=retrieval query="q1" k=5 top=["{top}"]'
+
+    end = datetime(2026, 1, 2, 12, 0, 30, tzinfo=UTC)
+    (settings.logs_dir / "slop.log").write_text(
+        "\n".join(
+            [
+                line(end - timedelta(seconds=60), "before"),
+                line(end - timedelta(seconds=10), "this run"),
+                line(end + timedelta(seconds=20), "a later run"),
+            ]
+        )
+    )
+    window = report_mod.run_window({"created": end.isoformat(), "duration_s": 20.0})
+    assert [e["top"] for e in report_mod.events(settings, "retrieval", window)] == [["this run"]]
+    assert len(report_mod.events(settings, "retrieval")) == 3
