@@ -111,6 +111,8 @@ guard.
   not hidden by a cached listing.
 - The manifest store: build it from `settings.tool_manifests_path` with `SLOP_TOOL_PINNING`
   on, pin each server's first listing, and let `verify()` catch the rug-pull on the next one.
+  Pins are kept per server name, so with pinning on a listing checked without one is a
+  `ConfigError`.
   A tool added or renamed after the pin is blocked under the default strict mode until the
   listing is pinned again; decide who in your client may re-pin, and what the `warn` for a
   pinned tool that vanished should do.

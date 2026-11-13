@@ -325,6 +325,13 @@ class Guardrails:
             return verify_manifests(pinned, tools, strict=strict)
         if self.manifests is None:
             return []
+        if not server:
+            # Unnamed servers would share one set of pins and each fail the other's listing.
+            raise ConfigError(
+                "tool pinning needs a server name",
+                hint="pass server=<name> to check_tools() or admit_tools() when "
+                "SLOP_TOOL_PINNING is on",
+            )
         if not self.manifests.has_pins(server):
             # Trust on first use: the first listing is what later ones are held to.
             self.manifests.pin(server, tools)

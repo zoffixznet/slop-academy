@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from slop_academy import tracing
 from slop_academy.config import Settings
 from slop_academy.engines.common import RunState
+from slop_academy.errors import ConfigError
 from slop_academy.guardrails import checks
 from slop_academy.guardrails.manifests import ToolManifestStore, verify_manifests
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails, wrap_tool_output
@@ -347,6 +348,17 @@ def test_pinning_trusts_the_first_listing_and_blocks_a_rug_pull(tmp_path):
     # A second server is pinned on its own first use, apart from the first.
     assert Guardrails.from_settings(settings).check_tools([SEARCH], server="other")[0] == [SEARCH]
     assert ToolManifestStore(settings.tool_manifests_path).servers() == ["other", "slop"]
+
+
+def test_pinning_from_the_store_needs_a_server_name(tmp_path):
+    guard = Guardrails.from_settings(Settings(data_dir=tmp_path, tool_pinning=True))
+    with pytest.raises(ConfigError, match="tool pinning needs a server name") as raised:
+        guard.check_tools([SEARCH])
+    assert "server=" in raised.value.hint
+    assert ToolManifestStore(tmp_path / "tool-manifests.json").servers() == []
+    # The name only labels the span when nothing is pinned, or the pins are handed in.
+    assert Guardrails().check_tools([SEARCH])[0] == [SEARCH]
+    assert guard.check_tools([SEARCH], pinned={SEARCH.name: SEARCH})[0] == [SEARCH]
 
 
 def test_a_tool_added_after_the_pin_is_blocked_until_it_is_pinned_again(tmp_path):
