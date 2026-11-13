@@ -177,6 +177,10 @@ class Settings(BaseSettings):
     # (store/raptor.py): "keep" returns them like any chunk, "expand" replaces a summary hit
     # with its children before the top-k cut, "hide" searches the leaves only.
     summary_nodes: Literal["keep", "expand", "hide"] = "keep"
+    # A dataset (by name, as `slop eval run -d` takes it) whose retrieval scope bounds the
+    # chunk transform: documents its runs cannot retrieve are indexed untransformed, so a
+    # transform that calls a model spends nothing on them. Empty transforms every document.
+    transform_scope: str = ""
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"

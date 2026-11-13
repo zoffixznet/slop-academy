@@ -23,18 +23,26 @@ out=${LAB60_OUT:-${SLOP_DATA_DIR:-data}/lab60}
 mkdir -p "$out"
 checkpoint=${LAB60_CHECKPOINT:-nomic-ai/nomic-embed-text-v1.5}
 engine=${LAB60_ENGINE:-chain}
+# The two transforms that call the chat model only write for documents golden-hard can
+# retrieve (SLOP_TRANSFORM_SCOPE); the rest go in plain, and the eval's scope filters them out.
+scope=${LAB60_SCOPE-golden-hard}
 sources=(langchain pydantic-ai adk field-guide repo)
 
 ingest() { # <report name> [slop ingest args...]
   local name=$1
   shift
-  uv run slop ingest --json "$@" | tee "$out/ingest-$name.json" | python3 -c '
+  uv run slop ingest --json "$@" >"$out/ingest-$name.json"
+  python3 - "$out/ingest-$name.json" <<'PY'
 import json, sys
-r = json.load(sys.stdin)
+r = json.load(open(sys.argv[1]))
 t = r["timings"]
-print(f"transform={r[\"transform\"]} calls={r[\"transform_calls\"]} written={r[\"chunks_written\"]} "
-      f"collection={r[\"collection_chunks\"]} transform_s={t.get(\"transform\", 0)} embed_s={t.get(\"embed\", 0)} "
-      f"total_s={r[\"seconds\"]}", file=sys.stderr)'
+print(
+    "transform=%s calls=%s written=%s collection=%s transform_s=%s embed_s=%s total_s=%s"
+    % (r["transform"], r["transform_calls"], r["chunks_written"], r["collection_chunks"],
+       t.get("transform", 0), t.get("embed", 0), r["seconds"]),
+    file=sys.stderr,
+)
+PY
 }
 
 retrieval() { # <experiment> <note> [env...]
@@ -55,7 +63,7 @@ case $phase in
     retrieval lab60-late "late chunking, $checkpoint in process, whole-document windows"
     ;;
   ctx)
-    export SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1
+    export SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 SLOP_TRANSFORM_SCOPE=$scope
     todo=("$@")
     [ ${#todo[@]} -eq 0 ] && todo=("${sources[@]}")
     for src in "${todo[@]}"; do
@@ -70,7 +78,7 @@ case $phase in
     fi
     ;;
   raptor)
-    export SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1
+    export SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 SLOP_TRANSFORM_SCOPE=$scope
     ingest raptor
     retrieval lab60-raptor "raptor-v1, summary nodes kept in the results"
     retrieval lab60-raptor-expand "raptor-v1, summary hits replaced by their children" SLOP_SUMMARY_NODES=expand
@@ -80,9 +88,9 @@ case $phase in
     which=${1:?index: ctx, late or raptor}
     uv run slop eval run -d golden-hard -e "$engine" -x lab60-plain-answers --note "$engine, default index"
     case $which in
-      ctx) extra=(SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1) ;;
+      ctx) extra=(SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 "SLOP_TRANSFORM_SCOPE=$scope") ;;
       late) extra=(SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 SLOP_EMBED_PROVIDER=st "SLOP_EMBED_MODEL=$checkpoint") ;;
-      raptor) extra=(SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 SLOP_SUMMARY_NODES=expand) ;;
+      raptor) extra=(SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 "SLOP_TRANSFORM_SCOPE=$scope" SLOP_SUMMARY_NODES=expand) ;;
       *) echo "unknown index $which" >&2; exit 2 ;;
     esac
     env "${extra[@]}" uv run slop eval run -d golden-hard -e "$engine" -x "lab60-$which-answers" --note "$engine, $which index"

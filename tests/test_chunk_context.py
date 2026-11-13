@@ -28,7 +28,7 @@ from slop_academy.store.qdrant import VectorStore
 from slop_academy.store.raptor import RaptorTransform, SummaryExpander, section_key, summary_node
 from slop_academy.store.retriever import Retriever
 from slop_academy.store.spans import Spans
-from slop_academy.store.transform import CHUNK_TRANSFORMS, chunk_transform
+from slop_academy.store.transform import CHUNK_TRANSFORMS, ScopedTransform, chunk_transform
 
 MARKDOWN = """# Output validators
 
@@ -287,6 +287,29 @@ def test_contextual_lines_reach_the_index_through_ingest():
     report = ingest_documents([doc], store, dense, sparse, transform=transform)
     assert (report.transform, report.transform_calls) == ("contextual-v1", n)
     assert all(c.context == "PydanticAI validators page." for c in store.all_chunks())
+
+
+def test_a_scoped_transform_spends_calls_only_on_documents_the_dataset_can_retrieve(tmp_path):
+    store, dense, sparse = _store(), HashEmbedder(), HashingBM25()
+    inside, outside = _doc(), _doc(path="docs/other.md", source="repo")
+    n = len(chunk_document(inside))
+    inner = ContextualTransform(_chat(*["PydanticAI validators page."] * n), ContextCache(), "m")
+    scoped = ScopedTransform(inner, "golden-hard", lambda source, path: source != "repo")
+    report = ingest_documents([inside, outside], store, dense, sparse, transform=scoped)
+    assert (report.transform, report.transform_calls) == ("contextual-v1@golden-hard", n)
+    assert scoped.skipped == 1
+    by_source = {c.source: c.context for c in store.all_chunks()}
+    assert by_source == {"pydantic-ai": "PydanticAI validators page.", "repo": ""}
+    built = chunk_transform(
+        Settings(data_dir=tmp_path, chunk_transform="raptor-v1", transform_scope="golden-hard")
+    )
+    assert isinstance(built, ScopedTransform) and built.name == "raptor-v1@golden-hard"
+    assert built.allows("repo", "src/slop_academy/vram.py")
+    assert not built.allows("repo", "docs/labs/01-first-run.md")
+    with pytest.raises(ConfigError):
+        chunk_transform(
+            Settings(data_dir=tmp_path, chunk_transform="raptor-v1", transform_scope="golden")
+        )
 
 
 # --- late chunking --------------------------------------------------------------------------

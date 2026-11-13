@@ -50,6 +50,36 @@ class ChunkTransform:
         return None
 
 
+class ScopedTransform(ChunkTransform):
+    """`inner` on the documents `allows(source, path)` admits; the rest pass through as the
+    chunker cut them. The scope is part of the name, so changing it rebuilds the index."""
+
+    def __init__(
+        self, inner: ChunkTransform, scope: str, allows: Callable[[str, str], bool]
+    ) -> None:
+        self.inner = inner
+        self.name = f"{inner.name}@{scope}"
+        self.allows = allows
+        self.skipped = 0  # documents left untransformed
+
+    @property
+    def calls(self) -> int:  # type: ignore[override]
+        return self.inner.calls
+
+    def transform(self, doc: Document, chunks: list[Chunk]) -> list[Chunk]:
+        if not self.allows(doc.source, doc.path):
+            self.skipped += 1
+            return chunks
+        return self.inner.transform(doc, chunks)
+
+    def embed(
+        self, doc: Document, chunks: list[Chunk], texts: list[str]
+    ) -> list[list[float]] | None:
+        if not self.allows(doc.source, doc.path):
+            return None
+        return self.inner.embed(doc, chunks, texts)
+
+
 TransformFactory = Callable[["Settings"], ChunkTransform]
 
 
@@ -97,4 +127,15 @@ def chunk_transform(settings: Settings) -> ChunkTransform | None:
             hint=f"SLOP_CHUNK_TRANSFORM is none or a name in CHUNK_TRANSFORMS "
             f"(store/transform.py): {known}",
         )
-    return factory(settings)
+    transform = factory(settings)
+    if not settings.transform_scope:
+        return transform
+    from ..evals.datasets import load_dataset
+
+    dataset = load_dataset(settings.transform_scope)
+    if dataset.retrieval is None:
+        raise ConfigError(
+            f"dataset {settings.transform_scope!r} has no retrieval scope",
+            hint="SLOP_TRANSFORM_SCOPE names a dataset with a `retrieval:` block, or is empty",
+        )
+    return ScopedTransform(transform, dataset.name, dataset.retrieval.allows)
