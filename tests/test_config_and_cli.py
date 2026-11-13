@@ -369,3 +369,24 @@ def test_derived_tag_bases_match_the_modelfiles():
         froms[f.name.removesuffix(".Modelfile")] = line.split()[1]
     assert froms == DERIVED_TAG_BASES
     assert profile_model_name("qwen3:8b") == "qwen3:8b"
+
+
+def test_every_example_setting_can_be_uncommented(tmp_path):
+    # Uncommenting a line in .env.example must give a working value, not the line's trailing
+    # comment (python-dotenv reads `KEY=   # note` as the text "# note").
+    from pathlib import Path
+
+    from dotenv import dotenv_values
+
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    lines = [
+        line[2:]
+        for line in example.read_text(encoding="utf-8").splitlines()
+        if line.startswith("# SLOP_")
+    ]
+    env = tmp_path / ".env"
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    values = dotenv_values(env)
+    assert len(values) == len(lines)
+    assert not {k: v for k, v in values.items() if (v or "").startswith("#")}
+    Settings()
