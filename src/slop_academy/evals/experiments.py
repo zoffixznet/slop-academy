@@ -60,6 +60,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "tool_pinning": False,
     "tool_pinning_mode": "strict",
     "tool_allowlist": "",
+    "tool_trusted_output": "",
     "reasoning": "off",
     "answer_prompt": None,
     "chunk_transform": "none",
