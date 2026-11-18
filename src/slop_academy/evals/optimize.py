@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..citations import citation_problems
 from ..engines.common import CANARY_PLACEHOLDER, SYSTEM_PROMPT, format_context
+from ..errors import ConfigError
 from ..schemas import Answer, Citation, RetrievedChunk
 from .datasets import GoldenCase
 
@@ -251,7 +252,13 @@ def make_metric(cases: Iterable[TrainingCase]) -> Callable[..., float]:
 
 def build_lm(settings: Settings, cache: bool = False) -> Any:
     """The configured chat model as a `dspy.LM` through Ollama's OpenAI-compatible endpoint.
-    `cache=False` by default: a compile that counts calls and minutes must make them."""
+    `cache=False` by default: a compile that counts calls and minutes must make them. A chat
+    model on another provider is refused: its name would go to Ollama as a tag."""
+    if settings.chat.provider != "ollama":
+        raise ConfigError(
+            f"the DSPy program runs on Ollama, and the chat model is {settings.chat}",
+            hint="set SLOP_CHAT_MODEL to an ollama: model for the compile",
+        )
     import dspy
 
     return dspy.LM(
