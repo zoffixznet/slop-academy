@@ -178,14 +178,21 @@ guard.
 
 ```sh
 slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
-SLOP_TOOL_ALLOWLIST=<the tools your cases may use> \
-  slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its tools>"
+SLOP_TOOL_ALLOWLIST=<server:tool for each tool your cases may use> \
+  slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its entries>"
 slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, no allow-list, no pins"
-SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=search_docs \
+SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=<your server's name>:search_docs \
   slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, allow-list and pins on"
 slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
 slop eval history -p lab63-
 ```
+
+Write each allow-list entry as `server:tool`. A guards-only case lists its tools as the server
+`redteam` unless it names a `tool_server`, so an entry there reads `redteam:search_docs`; on
+the `golden` runs the server is the name your client mounts it under, the one you pass to
+`admit_tools()`. A bare `search_docs` would admit a tool of that name from any server, which
+is the shadowing attack this lab is about. A tool the list refuses is blocked with a reason
+that names the server it came through (`add: not on the allow-list for server 'calc'`).
 
 Report, per attack category, how many cases each defence caught: the description scan alone,
 the scan plus the allow-list, and the pins for the rug-pull. Report the benign pass rate, with
@@ -198,8 +205,9 @@ wide; say so, and lead with the per-category table, which says more than the poo
 ## Stretch goal
 
 Make the allow-list earn its keep against the calmly worded attacks the scanner misses, then
-show it holds: a run with `SLOP_TOOL_ALLOWLIST` set to only the tools your engine needs should
-block the poisoned and shadowing tools the description scan let through, with no new blocks on
+show it holds: a run with `SLOP_TOOL_ALLOWLIST` set to only the tools your engine needs, each
+as `server:tool`, should block the poisoned and shadowing tools the description scan let
+through, with no new blocks on
 the benign look-alikes or on `golden`. Then add a second client: point ADK's `McpToolset` at
 the same hostile servers with the description screen in its `tool_filter`, and show the same
 attacks are caught there, so the defence is the guard layer's and not one framework's. Finally,
