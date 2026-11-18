@@ -290,6 +290,16 @@ def test_retrieval_only_run_makes_no_model_calls(runtime, tmp_path):
     assert "none (retrieval only)" in render_run(result)
 
 
+def test_a_retrieval_only_diff_names_the_question_of_each_changed_case(runtime, tmp_path):
+    from slop_academy.evals.report import diff_results
+
+    a = run_eval(runtime, "chain", golden(tmp_path), retrieval_only=True)
+    b = json.loads(json.dumps(a))
+    b["cases"][0]["scores"] = {k: 0.0 for k in b["cases"][0]["scores"]}
+    (change, *_) = diff_results(a, b)["score_changes"]
+    assert change["question"] and change["question"] == a["cases"][0]["question"]
+
+
 def test_synth_drafts_cases_from_chunks(runtime, monkeypatch):
     import json as _json
 

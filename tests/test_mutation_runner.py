@@ -350,6 +350,7 @@ def test_a_retrieval_only_run_scores_cases_with_expected_sources(runtime, tmp_pa
     hits = runtime.retriever.search(Q1)
     assert row == {
         "id": "lg-01",
+        "question": Q1,
         "status": "retrieved",
         "top": [f"{h.chunk.source}:{h.chunk.path} > {h.chunk.heading}" for h in hits],
         "scores": row["scores"],

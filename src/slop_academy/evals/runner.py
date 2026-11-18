@@ -418,6 +418,7 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
     rows = [
         {
             "id": rc.name,
+            "question": rc.inputs,  # `slop eval diff` shows it next to each changed case
             "status": "retrieved",
             "top": [
                 f"{r.chunk.source}:{r.chunk.path} > {r.chunk.heading}" for r in rc.output.retrieved
