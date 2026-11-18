@@ -310,7 +310,7 @@ slop curriculum 1
 ```
 
 Record the baseline. `--retrieval-only` scores retrieval on every golden case (hit@5,
-recall@5, MRR) in seconds, without calling the chat model:
+recall@5, MRR) in under a minute, without calling the chat model:
 
 ```sh
 slop eval run --retrieval-only -x lab01-baseline --note "default chunking, 1200/150"
