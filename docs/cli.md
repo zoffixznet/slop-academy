@@ -112,7 +112,8 @@ retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`,
 `SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
 the listing is pinned again; `permissive` only warns), `SLOP_TOOL_ALLOWLIST` and
-`SLOP_TOOL_TRUSTED_OUTPUT`; "the VRAM check"
+`SLOP_TOOL_TRUSTED_OUTPUT` (in both, `server:tool` binds an entry to the server mounted under
+that name and a bare `tool` matches the name on any server); "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop

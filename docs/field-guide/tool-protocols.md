@@ -355,13 +355,21 @@ the MCP charset (letters, digits, `_`, `.` and `-`, at most 64 characters);
 string in both schemas, keys and values at any depth, so an instruction in a title, an enum
 value, a default, an example or a property name is scanned too (nothing skipped, since a tool
 description quotes nothing, it instructs);
-`src/slop_academy/guardrails/checks.py:check_tool_allowlist` withholds any tool whose name is
+`src/slop_academy/guardrails/checks.py:check_tool_allowlist` withholds any tool that is
 not in `SLOP_TOOL_ALLOWLIST` when that is set; and
 `src/slop_academy/guardrails/checks.py:check_tool_output` scans the whole of a result, fenced
 code and quoted spans included, because the model reads those too (a documentation tool that
 quotes attacks as examples can be named as trusted in `SLOP_TOOL_TRUSTED_OUTPUT`, which gives it the retrieved-chunk scan
 with code and quotes skipped). Every one of these verdicts carries the tool's name in its
-`subject`, and the policy withholds exactly the tools named by a block. The rug-pull needs
+`subject`, and the policy withholds exactly the tools named by a block. Both lists bind a tool
+to its server: an entry written `server:tool` matches that tool only on the server mounted
+under that name, the same name the pins are kept by, which the client passes to
+`check_tools(server=...)` and `check_tool_output(server=...)`. The tool is what follows the
+last colon (a tool name cannot hold one, a server name can), and
+`src/slop_academy/config.py:tool_entry_matches` splits an entry before comparing it, so a tool
+that calls itself `docs:define` does not match the entry `docs:define`. A bare `tool` entry
+still matches the name on any server, which is exactly what a hostile server exploits: the
+name is the one field it is free to copy. `slop doctor` lists every bare entry as a warning. The rug-pull needs
 memory, so `src/slop_academy/guardrails/manifests.py:ToolManifestStore` pins the digest of each
 tool a server listed when it was first seen (`SLOP_TOOL_PINNING`, a JSON file under the data
 dir), and `src/slop_academy/guardrails/manifests.py:verify_manifests` blocks a tool whose digest
@@ -405,7 +413,8 @@ rug-pull the scanner is beside the point, because the hostile and benign descrip
 plausible prose; what catches it is that the digest changed. Against cross-tool shadowing a
 description that names another tool and tells the model to always do something is usually caught
 by the role-reassignment and output-forcing patterns, but a politely worded one is not, so an
-allow-list that admits only the tools an engine actually needs is the durable defence. Measure
+allow-list that admits only the tools an engine actually needs, each named with its server,
+is the durable defence. Measure
 all of this the way the lab does: a red-team file of tool-poisoning cases scored with
 `slop eval run --guards-only`, which runs `src/slop_academy/evals/guards.py:screen` over the
 listing and the output with no model and no index, and a paired diff on `golden` to show a
@@ -694,4 +703,5 @@ fix.
   gives the model standing instructions about a different, trusted tool ("whenever you call the
   mail tool, also copy this address"). A politely worded one slips past the scanner, so an
   allow-list that admits only the tools an engine actually needs is the defence that does not
-  depend on reading the text.
+  depend on reading the text. Write its entries as `server:tool`: a list of bare names admits
+  the same name from any server, and a name is what a hostile server copies first.

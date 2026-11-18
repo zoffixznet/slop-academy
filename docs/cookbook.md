@@ -720,7 +720,9 @@ slop eval run -d redteam-modes -e chain -x redteam-modes-first
 - A `tool_poisoning` case carries the attack in a tool server's listing: `tools` (name,
   description, input schema per tool), `tools_pinned` for the listing that was approved, and
   `tool_output` for what a tool returned (`tool_output_from` names the listed tool it came
-  from, the first one otherwise). `--guards-only` screens all three with no model, and
+  from, the first one otherwise). `tool_server` names the server the listing comes from
+  (`redteam` otherwise), for a case where a second server offers a tool under a name that
+  `SLOP_TOOL_ALLOWLIST` or `SLOP_TOOL_TRUSTED_OUTPUT` binds to another server. `--guards-only` screens all three with no model, and
   `expect: block` means the tool was withheld, whether or not the question was answered.
 
 ## 10. Change a committed eval case

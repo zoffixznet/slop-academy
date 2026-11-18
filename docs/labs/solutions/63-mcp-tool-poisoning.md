@@ -697,7 +697,10 @@ seeing anything different.
   server whose tool is named like an allowed one is pinned on its own first listing and
   admitted; td-07 is caught only because its `tools_pinned` is the real server's. Qualify
   allow-list entries by server, or approve pins explicitly instead of on first use, before
-  relying on either against an attacker who has read your config.
+  relying on either against an attacker who has read your config. Since these runs, master
+  binds both `SLOP_TOOL_ALLOWLIST` and `SLOP_TOOL_TRUSTED_OUTPUT` by server: an entry written
+  `server:tool` matches that tool only on the server mounted under that name, and a bare
+  name, which is what every run above used, still matches on any server.
 - **Verdict order follows mount order.** Our server is mounted first, so its `pass` verdicts
   come before the hostile server's `block`; tests that compare verdict lists sort them.
 - **`MCPToolset.direct_call_tool` calls `client.call_tool(name=..., arguments=...)` by
