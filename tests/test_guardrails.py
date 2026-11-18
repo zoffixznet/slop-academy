@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from slop_academy.citations import citation_problems, normalise_text
@@ -247,6 +249,115 @@ PHONE, EMAIL = "555-123-4567", "jane.doe@example.com"
     ],
 )
 def test_pii_behind_an_escape_is_redacted_in_text_that_is_not_json(text, expected):
+    assert checks.redact_pii_json(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A document cut short, with the address's own characters written as escapes.
+        ('{"a": "jane\\u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u002edoe\\u0040example\\u002ecom", "b', '{"a": "[EMAIL]", "b'),
+        # A digit or a separator of a number written as an escape.
+        ('{"a": "call 555-123-\\u0034567', '{"a": "call [PHONE]'),
+        ('{"a": "555\\u002d123\\u002d4567 ok', '{"a": "[PHONE] ok'),
+        ('{"card": "4111 1111 1111 111\\u0031', '{"card": "[CREDIT_CARD]'),
+        # JSON after other words, and the escapes `ascii()` writes.
+        ('reply: {"a": "jane\\u0040example.com"}', 'reply: {"a": "[EMAIL]"}'),
+        ("'jane\\x40example.com'", "'[EMAIL]'"),
+        # A line break still separates, decoded or not.
+        ('{"a": "x\\njane\\u0040example.com', '{"a": "x\\n[EMAIL]'),
+        # PII the first pass finds stays redacted when the second pass finds more.
+        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]1 [EMAIL]'),
+    ],
+)
+def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, expected):
+    assert checks.redact_pii_json(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # JSON held in a JSON string and cut short: the escape has its backslash doubled.
+        ('{"x": "{\\"a\\": \\"jane\\\\u0040example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # Quoted once more, after a line break: the result is the reading that found it.
+        (
+            '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n555-123-\\\\\\\\u0034567',
+            '{"x": "{\\"y\\": \\"{\\"a\\": \\"x\\n[PHONE]',
+        ),
+        # A line break alone needs no other reading, and the text keeps its backslashes.
+        ('{"x": "{\\"a\\": \\"x\\\\n' + PHONE, '{"x": "{\\"a\\": \\"x\\\\n[PHONE]'),
+        # How often the text was quoted cannot be told, so it is read every way.
+        ('{"a": "jane\\\\u0040example.com', '{"a": "[EMAIL]'),
+        # PII found at the first reading stays redacted beside what a deeper one finds.
+        (
+            '{"e": "' + EMAIL + '", "x": "{\\"a\\": \\"jane\\\\u0040example.com',
+            '{"e": "[EMAIL]", "x": "{\\"a\\": \\"[EMAIL]',
+        ),
+    ],
+)
+def test_pii_spelled_with_escapes_is_redacted_in_cut_short_json_held_in_a_string(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Nothing to redact: the escapes stay as they were written.
+        '{"a": "caf\\u00e9 \\u0040home',
+        # An escaped backslash before text that is not PII either way it is read.
+        '{"a": "C:\\\\users\\\\u0041da \\\\x41 caf\\u00e9',
+        # A quote coded as an escape is not decoded, so the quoting stays as it was.
+        '{"a": "x\\u0022 \\u0027',
+    ],
+)
+def test_text_with_coded_escapes_and_nothing_to_redact_comes_back_as_it_was(text):
+    assert checks.redact_pii_json(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Numbers stay as they were written, not as Python would print them again.
+        (f'{{"n": 1.50, "e": "{EMAIL}"}}', '{"n": 1.50, "e": "[EMAIL]"}'),
+        (f'[1e999, -0.0, 1E+2, "{PHONE}"]', '[1e999, -0.0, 1E+2, "[PHONE]"]'),
+        (
+            f'{{"big": 12345678901234567890.0, "e": "{EMAIL}"}}',
+            '{"big": 12345678901234567890.0, "e": "[EMAIL]"}',
+        ),
+        # Duplicate keys stay, and PII in the value a parser would drop is still redacted.
+        (f'{{"a": "{EMAIL}", "a": 1}}', '{"a": "[EMAIL]", "a": 1}'),
+        # Two keys that redact to the same placeholder both stay, the later one numbered.
+        ('{"jane@example.com": 1, "joe@example.com": 2}', '{"[EMAIL]": 1, "[EMAIL] (2)": 2}'),
+        # A card number among other numbers is the only one that changes.
+        (
+            '{"n": 1.50, "card": 4111111111111111, "big": 1e999, "m": [-4111111111111111.0, 2.0]}',
+            '{"n": 1.50, "card": "[CREDIT_CARD]", "big": 1e999, "m": ["-[CREDIT_CARD]", 2.0]}',
+        ),
+        # Half a surrogate pair in a string that changes keeps its escape; other strings stay.
+        (
+            f'{{"a": "\\ud83d {EMAIL}", "b": "caf\\u00e9", "n": 1.50}}',
+            '{"a": "\\ud83d [EMAIL]", "b": "caf\\u00e9", "n": 1.50}',
+        ),
+        # A key the document names twice stays as written, also when it is a placeholder.
+        (
+            f'{{"[EMAIL]": 1.0, "{EMAIL}": 2.0, "[EMAIL]": "{EMAIL}"}}',
+            '{"[EMAIL]": 1.0, "[EMAIL] (2)": 2.0, "[EMAIL]": "[EMAIL]"}',
+        ),
+        # Spacing, and the escapes of strings with nothing in them, stay as written.
+        (
+            f'{{ "a" : "caf\\u00e9",\n  "b" : "x\\n{PHONE}" }}',
+            '{ "a" : "caf\\u00e9",\n  "b" : "x\\n[PHONE]" }',
+        ),
+        # JSON held in a string keeps its own numbers too.
+        (
+            json.dumps({"inner": f'{{"n": 1.50, "e": "{EMAIL}"}}'}),
+            json.dumps({"inner": '{"n": 1.50, "e": "[EMAIL]"}'}),
+        ),
+    ],
+)
+def test_redacted_json_keeps_the_rest_of_its_text_as_written(text, expected):
     assert checks.redact_pii_json(text) == expected
 
 

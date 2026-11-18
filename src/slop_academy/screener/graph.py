@@ -33,8 +33,9 @@ from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from ..citations import quote_in_chunk
+from ..engines.common import PARSE_ERROR_CHARS, parse_error_detail
 from ..errors import LLMError
-from ..guardrails.checks import check_pii
+from ..guardrails.checks import check_pii, redact_pii_escaped
 from ..llm import langchain_chat_model, translate_errors
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
@@ -317,8 +318,11 @@ def _structured_call(
         raw = out.get("raw")
         parsed = out.get("parsed")
         if parsed is None:
-            err = out.get("parsing_error")
-            problems = [f"output did not match the {schema.__name__} schema ({str(err)[:300]})"]
+            # The parser's message quotes the reply; its structured fields say where and what.
+            detail = redact_pii_escaped(parse_error_detail(out.get("parsing_error")))
+            problems = [
+                f"output did not match the {schema.__name__} schema ({detail[:PARSE_ERROR_CHARS]})"
+            ]
         else:
             last_valid = parsed
             problems = validate(parsed)

@@ -116,7 +116,9 @@ return run.schema_failure(problems)
 
 `run.schema_problem()` names what failed (the field and pydantic's message, or the position of
 a JSON error) without quoting the reply: the parser's own message repeats the rejected text,
-and that text can hold the system prompt or someone's contact details.
+and that text can hold the system prompt or someone's contact details. The screener's
+`_structured_call()` builds its retry feedback, and the error it raises when no attempt
+parses, from the same structured fields (`src/slop_academy/engines/common.py:parse_error_detail`).
 
 `revise()` is a no-op by default; it is the hook lab 38 uses for a self-critique pass on an
 answer that already passed the check.

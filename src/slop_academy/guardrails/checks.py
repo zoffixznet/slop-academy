@@ -372,6 +372,29 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 # character given by its code. Each ends in a letter or digit that would sit right in front
 # of whatever follows it.
 _ESCAPE = re.compile(r"(\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))")
+# An escape that gives a character by its code, or an escaped backslash, which is matched so
+# that the letters after it are not read as an escape of their own.
+_CODE_ESCAPE = re.compile(r"\\(?:\\|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|U([0-9a-fA-F]{8}))")
+
+
+def _decode_code_escapes(text: str) -> str:
+    """`text` with every escape that codes a printable character (`\\u0040` for `@`,
+    `\\u0034` for `4`) replaced by that character. Quotes, backslashes, line breaks and
+    other control characters keep their escapes, so the text still reads as it was quoted."""
+
+    def repl(m: re.Match[str]) -> str:
+        code = m.group(1) or m.group(2) or m.group(3)
+        if code is None or int(code, 16) > 0x10FFFF:
+            return m.group(0)
+        char = chr(int(code, 16))
+        return char if char.isprintable() and char not in "\"'\\" else m.group(0)
+
+    return _CODE_ESCAPE.sub(repl, text)
+
+
+def _redact_between_escapes(text: str) -> str:
+    parts = _ESCAPE.split(text)
+    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
 
 
 def redact_pii_escaped(text: str) -> str:
@@ -383,12 +406,66 @@ def redact_pii_escaped(text: str) -> str:
     `\\u2014`, `\\x0b`). Each stretch between two escapes is redacted on its own, and the
     escapes are put back as they were. No pattern matches a backslash, so text without
     escapes comes out as `redact_pii` leaves it.
+
+    PII can also be written with its own characters as escapes (`jane\\u0040example.com`),
+    which no pattern reads. So the escapes that code a printable character are then decoded
+    and the text is redacted again. Where that second pass finds something, the result keeps
+    those characters decoded; otherwise it keeps every escape as it was written.
+
+    Quoted text can itself sit in a quoted string (JSON held in a JSON string), where every
+    backslash is doubled, and text that is cut short does not say how many times it was
+    quoted. So the text is also read with each doubled backslash as a single one, as often
+    as it has any, and where that finds something the result is that reading, redacted.
     """
-    parts = _ESCAPE.split(text)
-    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
+    clean = _redact_between_escapes(text)
+    decoded = _decode_code_escapes(clean)
+    if decoded != clean:
+        again = _redact_between_escapes(decoded)
+        if again != decoded:
+            clean = again
+    if "\\\\" in clean:
+        inner = clean.replace("\\\\", "\\")
+        again = redact_pii_escaped(inner)
+        if again != inner:
+            return again
+    return clean
 
 
+# What the redaction looks at in JSON text: a string (a key when a colon follows it), a
+# number, and the brackets that open and close an object or a list. Outside its strings JSON
+# holds no quote, so scanning a whole document that parses finds exactly these, in order.
+_JSON_TOKEN = re.compile(
+    r'(?P<string>"[^"\\]*(?:\\.[^"\\]*)*")(?=(?P<key>\s*:)?)'
+    r"|(?P<number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
+    r"|(?P<open>[{\[])|(?P<close>[}\]])",
+    re.S,
+)
 _SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _json_number(literal: str) -> float | int:
+    """The number a JSON literal writes. A float holds about 16 digits, so a longer card
+    number written with a fraction or an exponent (`6892646632628853321.0`) would be checked
+    as other digits than the text holds: a whole number long enough to be a card is read as
+    the int it writes."""
+    if literal.lstrip("-").isdigit():
+        return int(literal)
+    try:
+        exact = Decimal(literal)
+        if 10**12 <= exact.copy_abs() < 10**19 and exact == int(exact):
+            return int(exact)
+    except ArithmeticError:
+        # An exponent too large for a Decimal (`1e99999999999999999999`): nowhere near the
+        # size of a card number.
+        pass
+    return float(literal)
+
+
+def _json_string(value: str) -> str:
+    out = json.dumps(value, ensure_ascii=False)
+    # Half of a surrogate pair, which the document spelled as an escape, cannot be encoded
+    # by whatever stores the result: such a string keeps its escapes.
+    return json.dumps(value) if _SURROGATE.search(out) else out
 
 
 def redact_pii_json(text: str) -> str:
@@ -398,52 +475,65 @@ def redact_pii_json(text: str) -> str:
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
     for, so the result still parses; a string that itself holds JSON is handled the same way,
     and a number whose digits are a card number becomes the placeholder as a string.
+    What changes is written back in place, so the rest of the text stays as it was: the
+    other numbers as they were written (`1.50`, `1e999`), a key named twice, spacing and
+    escapes. A key that redaction would make the same as another key of its object is
+    numbered (`[EMAIL] (2)`), so a parser reading the result drops neither value.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
-    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged, except
-    that an object naming a key twice keeps only the last value, as a parser reading it would.
+    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
     """
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
-    repeated = False
-
-    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
-        nonlocal repeated
-        obj = dict(items)
-        repeated = repeated or len(obj) != len(items)
-        return obj
-
-    def number(literal: str) -> float | int:
-        # A float holds about 16 digits, so a longer card number written with a fraction or
-        # an exponent (`6892646632628853321.0`) would be checked as other digits than the
-        # text holds. A whole number long enough to be a card is read as the int it writes.
-        try:
-            exact = Decimal(literal)
-            if 10**12 <= exact.copy_abs() < 10**19 and exact == int(exact):
-                return int(exact)
-        except ArithmeticError:
-            # An exponent too large for a Decimal (`1e99999999999999999999`): nowhere near
-            # the size of a card number.
-            pass
-        return float(literal)
-
     try:
-        doc = json.loads(text, object_pairs_hook=pairs, parse_float=number)
-        clean = _redact_values(doc, 0)
+        json.loads(text)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of
         # an address or a number as an escape no pattern reads: none of it leaves.
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
-    # An object that names a key twice parses to the last value alone, so the text holds a
-    # value the walk never saw: it is written out again from what was walked.
-    if clean == doc and not repeated:
-        return text
-    out = json.dumps(clean, ensure_ascii=False)
-    # Half of a surrogate pair, which the document spelled as an escape, cannot be encoded
-    # by whatever stores the result: such a document keeps its escapes.
-    return json.dumps(clean) if _SURROGATE.search(out) else out
+    out: list[str] = []
+    pos = 0
+    # One entry per object or list the scan is inside: None for a list, and for an object
+    # its keys as written so far (each with whether redaction changed it) and the last
+    # number given to a key.
+    inside: list[tuple[dict[str, bool], dict[str, int]] | None] = []
+    for m in _JSON_TOKEN.finditer(text):
+        token = m.group()
+        new = None
+        if m.group("open"):
+            # The fixed depth limit, not the parser's, decides what is withheld, so the
+            # outcome does not depend on how deep the caller's stack already is.
+            if len(inside) >= MAX_REDACT_DEPTH:
+                return TOO_DEEP_TO_REDACT
+            inside.append(({}, {}) if token == "{" else None)
+        elif m.group("close"):
+            inside.pop()
+        elif m.group("number"):
+            clean = _redact_number(_json_number(token))
+            if isinstance(clean, str):
+                new = _json_string(clean)
+        else:
+            value = json.loads(token)
+            clean = redact_pii_json(value)
+            if m.group("key") is not None and inside and inside[-1] is not None:
+                keys, taken = inside[-1]
+                # Two keys that are the same only because one was redacted: the later one
+                # is numbered. A key the document itself names twice stays as written.
+                if clean in keys and (clean != value or keys[clean]):
+                    n, base = taken.get(clean, 1), clean
+                    while clean in keys:
+                        n += 1
+                        clean = f"{base} ({n})"
+                    taken[base] = n
+                keys[clean] = clean != value
+            if clean != value:
+                new = _json_string(clean)
+        if new is not None:
+            out += [text[pos : m.start()], new]
+            pos = m.start() + len(token)
+    return "".join(out) + text[pos:] if out else text
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed

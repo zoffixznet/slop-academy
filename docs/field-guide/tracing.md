@@ -351,7 +351,10 @@ Each of these was made here and fixed; the tests named are the ones that now pin
   next call. `src/slop_academy/tracing.py:_framework_pii_redactor` is a span processor that
   runs the guard's `redact_pii()` over the name, every string attribute, event attribute and
   link attribute, and the status description of the framework spans before they are exported
-  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). On the app's own spans it leaves the
+  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). An attribute holding JSON is read
+  string by string and each string that changes is replaced in place, as is a number that
+  spells a card number, so the rest of the attribute (other numbers such as `1.50`,
+  duplicate keys, spacing) reaches the backend as the framework wrote it. On the app's own spans it leaves the
   attributes as the app set them, since guarding those is the app's job, and redacts the
   event and link attributes and the status description, where a raised exception's message
   lands (the engine also redacts the error it records on `engine.answer`). It does not
