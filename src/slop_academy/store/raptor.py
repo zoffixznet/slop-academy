@@ -65,12 +65,21 @@ def section_key(chunk: Chunk) -> str:
     return " > ".join(chunk.heading.split(" > ")[:SECTION_LEVELS])
 
 
-def summary_node(doc: Document, key: str, text: str, children: list[str]) -> Chunk:
+def summary_node(
+    doc: Document, key: str, text: str, children: list[str], page: bool = False
+) -> Chunk:
     """A summary as a chunk: the document's keys, an empty heading, the section named in the
-    context line (so the embedder sees it) and the leaves in `children`."""
-    where = f"{doc.title} > {key}" if key else doc.title
+    context line (so the embedder sees it) and the leaves in `children`. `page` marks the
+    summary of the whole document; a section with an empty key is the untitled top of a page
+    (the chunks above its first heading), which is not the same thing."""
+    if page:
+        context = f"A summary of the whole page {doc.title}."
+    elif key:
+        context = f"A summary of {doc.title} > {key}."
+    else:
+        context = f"A summary of the top of the page {doc.title}."
     return Chunk(
-        id=chunk_id(doc.source, doc.path, f"{SUMMARY}:{key}", text),
+        id=chunk_id(doc.source, doc.path, f"{SUMMARY}:page" if page else f"{SUMMARY}:{key}", text),
         source=doc.source,
         path=doc.path,
         title=doc.title,
@@ -78,7 +87,7 @@ def summary_node(doc: Document, key: str, text: str, children: list[str]) -> Chu
         url=doc.url,
         text=text,
         doc_hash=doc.hash,
-        context=f"A summary of {where}." if key else f"A summary of the whole page {where}.",
+        context=context,
         kind=SUMMARY,
         children=children,
     )
@@ -138,7 +147,7 @@ class RaptorTransform(ChunkTransform):
             )
             text = self._write(doc, "document", prompt)
             if text:
-                nodes.append(summary_node(doc, "", text, [c.id for c in leaves]))
+                nodes.append(summary_node(doc, "", text, [c.id for c in leaves], page=True))
         self.nodes += len(nodes)
         log_event(
             log,

@@ -540,6 +540,29 @@ def test_raptor_leaves_a_one_chunk_document_alone_and_skips_an_empty_summary():
     assert [c.kind for c in transform.transform(full, chunks)] == ["chunk"] * len(chunks)
 
 
+def test_the_untitled_top_of_a_page_is_summarised_as_a_section_not_as_the_page():
+    """Chunks above the first heading share the empty section key. Their summary stands for
+    those chunks only, so its context line must not call it the whole page."""
+    intro = " ".join(f"Sentence {i} of the introduction before any heading." for i in range(12))
+    later = "One paragraph under the first heading, long enough to be a chunk of its own here."
+    doc = _doc(f"{intro}\n\n## Later\n\n{later}\n")
+    chunks = chunk_document(doc, chunk_size=200, chunk_overlap=0)
+    top = [c for c in chunks if section_key(c) == ""]
+    assert len(top) >= 2 and len(top) < len(chunks), "the fixture needs an untitled top"
+    transform = RaptorTransform(_chat("About the top.", "About the page."), ContextCache(), "m")
+    section, page = [c for c in transform.transform(doc, chunks) if c.kind == "summary"]
+    assert section.children == [c.id for c in top]
+    assert section.context == f"A summary of the top of the page {doc.title}."
+    assert page.children == [c.id for c in chunks]
+    assert page.context == f"A summary of the whole page {doc.title}."
+    assert section.id != page.id
+    # The same text under both keys still gives two nodes.
+    assert (
+        summary_node(doc, "", "Same.", ["c1"]).id
+        != summary_node(doc, "", "Same.", ["c1"], page=True).id
+    )
+
+
 def test_the_summary_node_id_depends_on_the_text_and_the_section():
     doc = _doc()
     a = summary_node(doc, "The hook", "Summary A.", ["c1"])
