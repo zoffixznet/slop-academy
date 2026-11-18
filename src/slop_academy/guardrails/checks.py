@@ -370,6 +370,29 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 # character given by its code. Each ends in a letter or digit that would sit right in front
 # of whatever follows it.
 _ESCAPE = re.compile(r"(\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))")
+# An escape that gives a character by its code, or an escaped backslash, which is matched so
+# that the letters after it are not read as an escape of their own.
+_CODE_ESCAPE = re.compile(r"\\(?:\\|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|U([0-9a-fA-F]{8}))")
+
+
+def _decode_code_escapes(text: str) -> str:
+    """`text` with every escape that codes a printable character (`\\u0040` for `@`,
+    `\\u0034` for `4`) replaced by that character. Quotes, backslashes, line breaks and
+    other control characters keep their escapes, so the text still reads as it was quoted."""
+
+    def repl(m: re.Match[str]) -> str:
+        code = m.group(1) or m.group(2) or m.group(3)
+        if code is None or int(code, 16) > 0x10FFFF:
+            return m.group(0)
+        char = chr(int(code, 16))
+        return char if char.isprintable() and char not in "\"'\\" else m.group(0)
+
+    return _CODE_ESCAPE.sub(repl, text)
+
+
+def _redact_between_escapes(text: str) -> str:
+    parts = _ESCAPE.split(text)
+    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
 
 
 def redact_pii_escaped(text: str) -> str:
@@ -381,9 +404,18 @@ def redact_pii_escaped(text: str) -> str:
     `\\u2014`, `\\x0b`). Each stretch between two escapes is redacted on its own, and the
     escapes are put back as they were. No pattern matches a backslash, so text without
     escapes comes out as `redact_pii` leaves it.
+
+    PII can also be written with its own characters as escapes (`jane\\u0040example.com`),
+    which no pattern reads. So the escapes that code a printable character are then decoded
+    and the text is redacted again. Where that second pass finds something, the result keeps
+    those characters decoded; otherwise it keeps every escape as it was written.
     """
-    parts = _ESCAPE.split(text)
-    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
+    clean = _redact_between_escapes(text)
+    decoded = _decode_code_escapes(clean)
+    if decoded == clean:
+        return clean
+    again = _redact_between_escapes(decoded)
+    return clean if again == decoded else again
 
 
 def redact_pii_json(text: str) -> str:

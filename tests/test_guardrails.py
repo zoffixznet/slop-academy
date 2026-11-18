@@ -250,6 +250,44 @@ def test_pii_behind_an_escape_is_redacted_in_text_that_is_not_json(text, expecte
     assert checks.redact_pii_json(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A document cut short, with the address's own characters written as escapes.
+        ('{"a": "jane\\u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u002edoe\\u0040example\\u002ecom", "b', '{"a": "[EMAIL]", "b'),
+        # A digit or a separator of a number written as an escape.
+        ('{"a": "call 555-123-\\u0034567', '{"a": "call [PHONE]'),
+        ('{"a": "555\\u002d123\\u002d4567 ok', '{"a": "[PHONE] ok'),
+        ('{"card": "4111 1111 1111 111\\u0031', '{"card": "[CREDIT_CARD]'),
+        # JSON after other words, and the escapes `ascii()` writes.
+        ('reply: {"a": "jane\\u0040example.com"}', 'reply: {"a": "[EMAIL]"}'),
+        ("'jane\\x40example.com'", "'[EMAIL]'"),
+        # A line break still separates, decoded or not.
+        ('{"a": "x\\njane\\u0040example.com', '{"a": "x\\n[EMAIL]'),
+        # PII the first pass finds stays redacted when the second pass finds more.
+        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]1 [EMAIL]'),
+    ],
+)
+def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, expected):
+    assert checks.redact_pii_json(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Nothing to redact: the escapes stay as they were written.
+        '{"a": "caf\\u00e9 \\u0040home',
+        # An escaped backslash: what follows it is text, not an escape.
+        '{"a": "jane\\\\u0040example.com',
+        # A quote coded as an escape is not decoded, so the quoting stays as it was.
+        '{"a": "x\\u0022 \\u0027',
+    ],
+)
+def test_text_with_coded_escapes_and_nothing_to_redact_comes_back_as_it_was(text):
+    assert checks.redact_pii_json(text) == text
+
+
 def test_json_after_leading_whitespace_is_still_read_as_json():
     import json
 
