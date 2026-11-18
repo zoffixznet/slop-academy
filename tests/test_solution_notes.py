@@ -677,6 +677,11 @@ def test_the_checks_catch_drift():
     assert exists_here("setting:top_k") and not exists_here("setting:no_such_setting")
     assert exists_here("VectorStore.get_chunks") and not exists_here("VectorStore.nope")
     assert exists_here("checks.check_injection") and not exists_here("checks.nope")
+    # A `path:symbol` entry exists once the file defines the symbol, not merely once the file
+    # exists: a function a solution adds to an existing module is caught when it lands.
+    assert exists_here("src/slop_academy/llm.py:langchain_chat_model")
+    assert not exists_here("src/slop_academy/llm.py:no_such_function")
+    assert not exists_here("src/slop_academy/no_such_module.py:langchain_chat_model")
 
 
 def test_a_drifted_note_is_caught(tmp_path):
