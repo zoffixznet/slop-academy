@@ -90,6 +90,10 @@ def ingest_documents(
         store.drop()
         report.rebuilt = True
     existing = store.document_hashes()
+    # Only chunks are stored, so a document too small to give any (an `__init__.py` that
+    # only imports) has no hash in the index and looks new on every run.
+    incremental = bool(existing)
+    new: set[tuple[str, str]] = set()
 
     to_delete: list[str] = []
     todo: list[Document] = []
@@ -105,6 +109,7 @@ def ingest_documents(
             to_delete.extend(prev[1])
         else:
             report.added += 1
+            new.add(key)
         todo.append(d)
 
     for (source, _path), (_h, ids) in existing.items():
@@ -129,6 +134,9 @@ def ingest_documents(
                         f"for {len(cut)} chunks of {d.source}/{d.path}"
                     )
                 supplied.update(zip((c.id for c in cut), vectors, strict=True))
+        if not cut and incremental and (d.source, d.path) in new:
+            report.added -= 1  # nothing to index, and nothing indexed for it before either
+            report.unchanged += 1
         chunks.extend(cut)
     report.timings["compare"] = round(_since(started) - transform_s, 3)
     if transform is not None:
