@@ -528,10 +528,12 @@ process (`sentence-transformers` returns it with `output_value="token_embeddings
 the time of writing, installed in a dependency group of its own as lab 43 does). It needs a
 window that holds the document: `nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take
 8,192 tokens, and longer pages are embedded in overlapping windows. It needs the span map to
-be right: a markdown chunk is a verbatim slice of the page once
-`langchain_text_splitters/markdown.py:MarkdownHeaderTextSplitter` has stripped the headers, so
-`str.find` locates it, and the first check is that a chunk's pooled vector and the same chunk
-embedded alone are close (cosine well above 0.8); near zero means an off-by-one, or the
+be right, and a markdown chunk is not a verbatim slice of the page:
+`langchain_text_splitters/markdown.py:MarkdownHeaderTextSplitter` strips every line, drops the
+heading and blank lines and joins paragraphs with `"  \n"`, so `str.find` misses any chunk
+that crosses a paragraph break, and the span has to be found with the whitespace collapsed
+and mapped back. The first check is that a chunk's pooled vector and the same chunk embedded
+alone are close (cosine well above 0.8); near zero means an off-by-one, or the
 `search_document: ` prefix pooled in. And it needs the same model on the query side: the Ollama
 tag and the Hugging Face checkpoint are the same weights in different runtimes (fp16 GGUF
 against the checkpoint's precision), and whether the two embed a string to the same place is

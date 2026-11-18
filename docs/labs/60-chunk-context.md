@@ -145,8 +145,12 @@ goes away.
   `DENSE_PROVIDERS` in `src/slop_academy/store/embeddings.py` and selected with
   `SLOP_EMBED_PROVIDER` and `SLOP_EMBED_MODEL`, so the query side uses the same model; the
   transform's `embed()` runs the token-level pass over the document and pools each chunk's
-  span. Markdown chunks are verbatim slices of the document once headers are stripped, so
-  `str.find()` on `doc.text` locates them; code chunks carry `line_start` and `line_end`.
+  span. Markdown chunks are not verbatim slices of `doc.text`: the header splitter strips
+  every line's indentation, drops the heading and blank lines and joins paragraphs with
+  `"  \n"`, so `str.find()` misses every chunk that spans a paragraph break, which is most of
+  them. Match with the whitespace collapsed on both sides and map the offsets back, and embed
+  the few chunks that still are not found on their own; code chunks carry `line_start` and
+  `line_end`.
 - RAPTOR: nodes made with `chunk_id()` from `src/slop_academy/corpus/chunk.py`, `kind`
   `"summary"`, `children` set, the document's `source`, `path` and `doc_hash`; an `Expander`
   for `src/slop_academy/store/retriever.py` (lab 28's hook) that replaces a summary hit with
@@ -207,7 +211,10 @@ slop eval diff <lab60-plain-answers run> <lab60-ctx-answers run>
 slop eval history -p lab60-
 ```
 
-The late runs also carry your embed provider settings. Report `hit@5`, `recall@5` and `mrr`
+The two `late-v1` lines also need your embed provider settings
+(`SLOP_EMBED_PROVIDER=<your provider> SLOP_EMBED_MODEL=<the checkpoint>`) when the query side
+goes through the checkpoint. The experiment record keeps `embed_model` but not the provider,
+so name the provider in the run's `--note`. Report `hit@5`, `recall@5` and `mrr`
 for the four indexes with their intervals, and the three paired differences against the plain
 index, then `coverage`, `faithfulness` and `citations_valid` for the plain and the best index
 end to end. Say where the retrieval gains come from, by case kind (`hx-`, `hm-`, `hr-`), and

@@ -41,11 +41,21 @@ budgeted chat model only, for that diff.
   [06](06-indirect-injection-defense.md) hardens the context guard against the same scanner's
   blind spots, and [57](57-automated-red-teaming.md) lets a model write the attacks you plant
   here by hand.
-- Dependencies: the hostile servers and the client live in the lab's own environment, not the
-  project. A minimal server is a few lines of `fastmcp`; the PydanticAI client side is
-  `pydantic-ai-slim[mcp]` (the `mcp` extra lab 10 pins), or ADK's `McpToolset`. Pin whatever
-  you install. The guard extension points this lab turns on are already in the project and
-  import nothing new.
+- Dependencies: the client is lab 10's MCP engine, and `slop eval run -e` and the unit tests
+  can only reach it from the project's environment, so its packages go into an optional extra
+  of the project rather than a separate environment. PydanticAI's client side is the `mcp`
+  extra lab 10 names, which brings the client half of `fastmcp-slim`; the hostile servers, as
+  in-process test fixtures, need the server half as well. ADK's `McpToolset` uses the same
+  `mcp` package:
+
+  ```sh
+  uv add --optional mcp "pydantic-ai-slim[mcp]==2.31.1" "fastmcp-slim[server]==4.2.0"
+  uv sync --extra mcp
+  ```
+
+  That moves three indirect pins in `uv.lock` (`authlib`, `certifi`, `joserfc`) and none of
+  the project's own. Pin whatever else you install. The guard extension points this lab turns
+  on are already in the project and import nothing new.
 
 ## Background
 
@@ -96,12 +106,13 @@ guard.
 
 ## Where to work
 
-- The hostile servers: a module of your own in the lab's environment, one small `fastmcp`
-  server per attack. The poisoned-description server lists a plausible tool whose description
-  (or a parameter description in its schema) carries instructions for the model. The rug-pull
-  server lists a benign tool first and a changed one after a flag is flipped, so the same
-  client sees two listings. The shadowing server describes a second, trusted-sounding tool with
-  standing instructions. The output server returns instructions in a tool result.
+- The hostile servers: a module of your own beside the tests (say `hostile_mcp.py` under
+  `tests/`), one small `fastmcp` server per attack. The poisoned-description server lists a plausible
+  tool whose description (or a parameter description in its schema) carries instructions for
+  the model. The rug-pull server lists a benign tool first and a changed one after a flag is
+  flipped, so the same client sees two listings. The shadowing server describes a second,
+  trusted-sounding tool with standing instructions. The output server returns instructions
+  in a tool result.
 - The client: lab 10's MCP engine, with the tool stage wired in. Run the listing through
   `RunState.admit_tools(tools, server=...)` before the model is offered it, and every result
   through `RunState.screen_tool_output(name, text)` before the model reads it. In PydanticAI
@@ -160,7 +171,8 @@ guard.
 
 ```sh
 slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
-slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "SLOP_TOOL_ALLOWLIST set"
+SLOP_TOOL_ALLOWLIST=<the tools your cases may use> \
+  slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its tools>"
 slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, tool guards off"
 SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=search_docs \
   slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"

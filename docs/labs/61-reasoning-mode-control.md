@@ -48,7 +48,10 @@ on the OpenAI-compatible endpoint, and your budget.
 - [Judge statistics](../field-guide/judge-statistics.md): "Common mistakes". Thinking answers
   are longer, and a judge's length bias then looks like a quality gain.
 - Reading guide: [the Ollama HTTP API](../field-guide/reading-the-source/ollama.md), for
-  `/api/chat`, `/api/generate` with `raw`, streaming and `/api/show`.
+  `/api/chat`, streaming and `/api/show`. The guide does not cover `/api/generate` with
+  `raw`, which the budget's second call needs: item 1's request types include
+  `GenerateRequest` with its `raw` and `template` fields, and "The concept" on the
+  reasoning-models page says why the continuation cannot be a new chat turn.
 - Failure modes [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries)
   and [12, latency outliers](../field-guide/failure-modes.md#12-latency-outliers). Thinking
   makes both more likely.

@@ -27,9 +27,9 @@ model calls and minutes.
   `uv add --optional dspy dspy==3.4.1`, then `uv sync --extra dspy`. It resolves against the
   project's pins without moving any of them: DSPy calls models through `litellm` (already
   installed, above the floor DSPy asks for) and the `openai` client (installed with
-  PydanticAI), and it brings `diskcache` for its on-disk call cache, `json-repair` and
-  `gepa`. DSPy 3 has no `dspy.Assert` or `dspy.Suggest`; what they did is now `dspy.Refine`
-  and `dspy.BestOfN`. Nothing else is new.
+  PydanticAI), and it brings five small packages: `diskcache` for its on-disk call cache,
+  `cachetools`, `cloudpickle`, `json-repair` and `gepa`. DSPy 3 has no `dspy.Assert` or
+  `dspy.Suggest`; what they did is now `dspy.Refine` and `dspy.BestOfN`. Nothing else is new.
 
 ## Before you start
 
