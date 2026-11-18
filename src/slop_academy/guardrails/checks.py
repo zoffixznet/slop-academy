@@ -416,9 +416,14 @@ def redact_pii_json(text: str) -> str:
         # A float holds about 16 digits, so a longer card number written with a fraction or
         # an exponent (`6892646632628853321.0`) would be checked as other digits than the
         # text holds. A whole number long enough to be a card is read as the int it writes.
-        exact = Decimal(literal)
-        if 10**12 <= exact.copy_abs() < 10**19 and exact == exact.to_integral_value():
-            return int(exact)
+        try:
+            exact = Decimal(literal)
+            if 10**12 <= exact.copy_abs() < 10**19 and exact == int(exact):
+                return int(exact)
+        except ArithmeticError:
+            # An exponent too large for a Decimal (`1e99999999999999999999`): nowhere near
+            # the size of a card number.
+            pass
         return float(literal)
 
     try:

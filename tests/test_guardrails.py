@@ -354,6 +354,22 @@ def test_a_long_card_number_written_with_a_fraction_is_read_as_written(text):
     assert checks.redact_pii_json(plain) is plain
 
 
+@pytest.mark.parametrize(
+    "number",
+    ["1e99999999999999999999", "-1e1000000000000000000", "1e-99999999999999999999", "1E+999"],
+)
+def test_a_number_too_large_for_a_decimal_does_not_raise(number):
+    """Card numbers written with a fraction are read as written, and an exponent can be
+    longer than any number type takes. Such text is still JSON, and comes back as it was."""
+    import json
+
+    got = checks.redact_pii_json('{"n": [' + number + ', 1.5], "e": "' + EMAIL + '"}')
+    assert json.loads(got)["e"] == "[EMAIL]"
+    plain = "[" + number + "]"
+    assert checks.redact_pii_json(plain) is plain
+    assert checks.redact_pii_values({"args": plain}) == {"args": plain}
+
+
 def test_numbers_that_are_not_card_numbers_stay_as_they_are():
     import json
 
