@@ -161,6 +161,20 @@ def test_a_model_answer_still_copying_the_reply_after_the_retries_is_not_shown()
     assert out.llm_calls == 1 and out.grade.model_answer.startswith("Hybrid search")
 
 
+def test_a_copied_reply_that_covers_every_point_stands_as_the_model_answer():
+    """Grading a strong answer (a test-retest of the grader feeds it its own model answer)
+    costs no retries, and the model answer it echoes is kept."""
+    strong = "Hybrid search runs dense and sparse queries and fuses them with RRF."
+    grade = _echo_grade(strong).model_copy(update={"score": 5, "covered": [1, 2], "missed": []})
+    chat = StubbornGrader(grade)
+    out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
+    assert out.llm_calls == 1 and out.grade.model_answer == strong
+    # One point missed: the copy is not a strong answer, so it is sent back and then dropped.
+    chat = StubbornGrader(grade.model_copy(update={"score": 3, "covered": [1], "missed": [2]}))
+    out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
+    assert out.llm_calls == 3 and out.grade.model_answer == ""
+
+
 def _bank(path: Path, topic: str, style: str) -> Path:
     path.write_text(
         yaml.safe_dump(
