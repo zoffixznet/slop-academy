@@ -1,17 +1,3 @@
-## STATUS
-
-Committed on `solutions/lab-58`: the optimizer module, the script, the tests, the `dspy`
-extra (DSPy 3.4.1 plus optuna 5.0.0, which MIPROv2 needs), and `evals/prompts/lab58-bfs.txt`
-(two bootstrapped demonstrations, 4 teacher calls) with its `.compile.json`. Measured so
-far: the uncompiled program under the chat adapter scores 0.34 on the 46 training cases with
-0 parse failures (46 calls, 324 s). Not yet run: the MIPROv2 zero-shot compile (the first
-attempt failed on the missing optuna, now added) and every eval run. Resume: under the GPU
-lock run the mipro step of `scripts/lab58_optimize.py` (`--demos 0 --auto light --seed 0`,
-work dir holding `examples.json`), commit the `lab58-mipro-zs` prompt file and its
-compile report, then the Eval command block of the lab page (hand, bfs, mipro-zs on
-golden-hard with the judge; hand and the winner on `lg-*` plus `pai-*`), `slop eval diff`
-each pair, fill in Measurement, remove this section, docs-only commit last.
-
 # Lab 58 solution notes: prompt optimization with DSPy
 
 Open this only after attempting [the lab](../58-prompt-optimization-dspy.md).
@@ -57,9 +43,10 @@ names the file and its hash.
 The split is the lab's: `lc-*` and `ref-*` (46 cases, the only refusals `golden` has) train;
 `golden-hard` and the `lg-*` and `pai-*` slice of `golden` are never seen by an optimizer.
 MIPROv2 gets an explicit validation set, every third case of the training slice with refusals
-and answerable cases counted separately (30 train, 16 validation), so it does not keep 80% for
-itself and bootstrap from nine. DSPy's caches are off for every step, so every call counted
-in the bill was made, and the numbers that count come from the engine's rows, not from DSPy.
+and answerable cases counted separately (31 train, 15 validation, one refusal among them), so
+it does not keep 80% for itself and bootstrap from nine. DSPy's caches are off for every step,
+so every call counted in the bill was made, and the numbers that count come from the engine's
+rows, not from DSPy.
 
 ## The code
 
@@ -68,11 +55,12 @@ two compile functions and the exporter; `scripts/lab58_optimize.py` drives the f
 (`examples`, `evaluate`, `bfs`, `mipro`); `evals/prompts/lab58-*.txt` are the exported prompts
 with a `.compile.json` beside each (instruction, demonstration ids, calls, tokens, minutes);
 `tests/test_lab58_optimize.py` tests everything that does not need DSPy, which is everything
-but the two compile functions. The whole change is about 900 lines, more than snippets carry,
-so it lives on the `solutions/lab-58` branch; the snippets below are the parts that carry the
-design. DSPy is an optional extra on that branch (`[project.optional-dependencies] dspy =
-["dspy==3.4.1"]`, `uv sync --extra dspy`), resolved against the existing pins with none of
-them moved, and it is imported only inside the functions that build or compile a program.
+but the two compile functions. The whole change is about 1,000 lines, more than snippets
+carry, so it lives on the `solutions/lab-58` branch; the snippets below are the parts that
+carry the design. DSPy is an optional extra on that branch (`[project.optional-dependencies]
+dspy = ["dspy==3.4.1", "optuna==5.0.0"]`, `uv sync --extra dspy`), resolved against the
+existing pins with none of them moved, and it is imported only inside the functions that
+build or compile a program.
 
 The program:
 
@@ -157,9 +145,11 @@ def make_metric(cases):
 
 `prediction_answer()` turns whatever the adapter parsed into an `Answer` (citations as
 `Citation` models or dicts, a refusal flag that came back as text) and returns None when it
-cannot, which scores 0. The compiles, with the call count read off `lm.history`:
+cannot, which scores 0. The compiles, each costed from DSPy's global history:
 
 ```python
+started, since = time.perf_counter(), datetime.now()
+
 optimizer = dspy.BootstrapFewShot(metric=make_metric(cases), metric_threshold=threshold,
                                   max_bootstrapped_demos=max_demos, max_labeled_demos=0, max_rounds=1)
 compiled = optimizer.compile(program, trainset=to_examples(cases))
@@ -168,8 +158,18 @@ optimizer = dspy.MIPROv2(metric=metric, auto=auto, max_bootstrapped_demos=demos,
                          num_threads=1, seed=seed, metric_threshold=0.75 if demos else None)
 compiled = optimizer.compile(program, trainset=to_examples(train), valset=to_examples(val), seed=seed)
 
-report = compile_report(lm.history, started, "MIPROv2", settings)  # calls, prompt and completion tokens, seconds
+history = calls_since(GLOBAL_HISTORY, since)  # dspy.clients.base_lm.GLOBAL_HISTORY, not lm.history
+report = compile_report(history, started, "MIPROv2", settings)  # calls, prompt and completion tokens, seconds
+
+
+def calls_since(history, since):
+    return [h for h in history if h.get("timestamp") and datetime.fromisoformat(h["timestamp"]) >= since]
 ```
+
+Every `dspy.LM` call is recorded twice: in the history of the LM object that made it and in
+the module-level `GLOBAL_HISTORY`. MIPROv2's proposer works on `lm.copy()`, whose own history
+starts empty, so `lm.history` misses every proposal call; the global list, filtered by the
+compile's start time, has them all (see Gotchas).
 
 The export:
 
@@ -205,7 +205,8 @@ The script, one lock hold per model-heavy step:
 uv run python scripts/lab58_optimize.py examples --work WORK            # 46 retrievals
 uv run python scripts/lab58_optimize.py evaluate --work WORK            # the uncompiled program, chat adapter
 uv run python scripts/lab58_optimize.py bfs --work WORK --out evals/prompts/lab58-bfs.txt --demos 2
-uv run python scripts/lab58_optimize.py mipro --work WORK --out evals/prompts/lab58-mipro-zs.txt --demos 0
+uv run python scripts/lab58_optimize.py mipro --work WORK --out evals/prompts/lab58-mipro-zs.txt --demos 0 --auto light --seed 0
+uv run python scripts/lab58_optimize.py evaluate --work WORK2 --program WORK/lab58-mipro-zs.program.json  # the compiled program, run by DSPy
 ```
 
 Tests (`tests/test_lab58_optimize.py`): the hand instruction exported alone is the built-in
@@ -215,49 +216,314 @@ lexical coverage; `prediction_answer()` on dicts, models and text booleans; the 
 the case by the example id; the training cases carrying the context the engine sends and
 surviving a JSON round trip; the prefix split and the validation split keeping refusals on
 both sides; the exporter keeping `{canary}` once, every demonstration, only the cited chunks,
-and the JSON braces; a compiled state read from a stand-in program; the exported file
-through `chain` with the fake chat model; and every committed `evals/prompts/lab58-*.txt`
-keeping the placeholder, ending with the canary line and matching its `.compile.json`.
+and the JSON braces; a compiled state read from a stand-in program; the compile bill summing
+the usage of a history and keeping only the entries from the compile's start on; the
+exported file through `chain` with the fake chat model; and every committed
+`evals/prompts/lab58-*.txt` keeping the placeholder, ending with the canary line and matching
+its `.compile.json`.
 
 ## Measurement
 
 All runs use the default 4B instruct chat model as the task model, the proposer and the
-judge, through the same Ollama server; DSPy's caches were off for every compile.
+judge, through the same Ollama server; DSPy's caches were off for every compile and every
+native run. Both tags stayed fully resident in every `/api/ps` sample (`size_vram` equal to
+`size`): 3.87 GB for the chat model alone during the MIPROv2 compile, 4.19 GB with the
+embedder during the eval runs, nothing else loaded. Every engine number is a `chain` run with the judge
+on. Intervals beside a single run are the 95% bootstrap intervals its report carries; every
+difference is `slop eval diff`, B minus A on the shared case ids, with its 95% paired
+bootstrap interval, and the settings section of every diff listed `answer_prompt` (file and
+hash) as the only change. Bold marks an interval that excludes zero.
+
+The runs, as made (`slop eval history -p lab58-` lists all six). The prompt files are
+`evals/prompts/lab58-<variant>.txt` rather than the lab's `prompts/*.md`, since they hold
+excerpts and JSON answers, not documentation; each variant's `--note` is its compile bill,
+read from the `.compile.json` beside the file:
+
+```sh
+slop eval run -e chain -d golden-hard -x lab58-hand-hard --note "built-in prompt"
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt slop eval run -e chain -d golden-hard -x lab58-mipro-zs-hard \
+    --note "MIPROv2 zero-shot prompt; MIPROv2 light, 0 demos: 199 calls, 420549 prompt tokens, 9.1 min, ..."
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt slop eval run -e chain -d golden-hard -x lab58-bfs-hard \
+    --note "BootstrapFewShot prompt; BootstrapFewShot, 2 demos: 4 calls, 7746 prompt tokens, 0.2 min, ..."
+slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-hand-golden --note "built-in prompt, held-out slice"
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-mipro-zs-golden --note "..."
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-bfs-golden --note "..."
+slop eval diff <lab58-hand-hard run> <lab58-mipro-zs-hard run>      # and bfs-hard, and the two -golden pairs
+```
+
+Neither variant won on `golden-hard`, so there was no winner to confirm; both went to the
+held-out slice, to see whether the hard set's verdict was the hard set's.
 
 ### The training slice and the uncompiled program
 
 46 training cases (`lc-*` and `ref-*`): 230 chunks, five per case, 560 words of context on
-average, so a demonstration carrying its whole context is about 700 tokens and the 8192-token
-window was never the constraint here. The uncompiled program under the default chat adapter,
-one call per case (46 calls, 324 s, about 7 s each on a 3,000-token adapter prompt): mean
-metric 0.34, no parse failures. The distribution is the finding: 28 cases score 0 (a quote the
-chunk does not contain, or no citation), 9 score 1.0, the rest sit between 0.67 and 0.88 on
-coverage, and all four refusal cases score 1.0. The model refuses correctly and covers the
-points; what it fails is copying a span verbatim, which is also what `citations_valid` fails in
-the engine.
+average, so a demonstration carrying its whole context is about 700 tokens, and for the task
+the 8192-token window was never the constraint (for MIPROv2's proposer it was; see Gotchas).
+The uncompiled program under the default chat adapter, one call per case (46 calls, 324 s, on
+a 3,000-token adapter prompt): mean metric 0.34, no parse failures. The distribution is the
+finding: 28 cases score 0 (a quote the chunk does not contain, or no citation), 9 score 1.0,
+the rest sit between 0.67 and 0.88 on coverage, and all four refusal cases score 1.0. The
+model refuses correctly and covers the points; what it fails is copying a span verbatim,
+which is also what `citations_valid` fails in the engine.
 
 ### The compiles
 
-| variant | optimizer | calls | prompt tokens | completion tokens | wall time | demonstrations | prompt size |
+| variant | optimizer | calls | prompt tokens | completion tokens | wall time | demonstrations | exported prompt |
 |---|---|---|---|---|---|---|---|
-| hand | none | 0 | 0 | 0 | 0 | 0 | 137 words |
-| bfs | BootstrapFewShot, 2 demos, threshold 0.75 | 4 | 7,746 | 1,261 | 15 s | 2 (lc-03, lc-04), trimmed to 2 chunks each | 1,016 words |
-| mipro-zs | MIPROv2 light, zero-shot, seed 0, 30 train and 16 validation | (pending) | | | | 0 | |
+| hand | none | 0 | 0 | 0 | 0 | 0 | 137 words, 207 tokens |
+| bfs | BootstrapFewShot, 2 demos, threshold 0.75 | 4 | 7,746 | 1,261 | 15 s | 2 (lc-03, lc-04), trimmed to 2 chunks each | 1,016 words, 1,915 tokens |
+| mipro-zs | MIPROv2 light, zero-shot, seed 0, 31 train and 15 validation | 199 | 420,549 | 54,455 | 9.1 min | 0 | 169 words, 249 tokens |
 
-BootstrapFewShot stopped after four examples: the first two traces the metric accepted (both
-at 1.0) filled the two slots. Read before exporting, as the lab says: the two demonstrations
-answer in 50 and 44 words with two and three citations, and their quotes are 51, 27, 24, 35
-and 35 words long. The teacher runs at temperature 1.0, the 25-word rule is in the instruction
-only, and the metric checks that a quote is verbatim, not that it is short, so the
-demonstrations teach the model to quote long. That is a metric gap, not an optimizer bug.
+The token sizes are the prompt as the engines send it, canary filled in, counted by the chat
+model itself: Ollama's `prompt_eval_count` for that system message over a one-word user turn,
+minus the count with an empty system message (9 tokens).
 
-### The paired diffs
+**BootstrapFewShot** stopped after four examples: the first two traces the metric accepted
+(both at 1.0) filled the two slots. Read before exporting, as the lab says: the two
+demonstrations answer in 50 and 44 words with two and three citations, and their quotes are
+51, 27, 24, 35 and 35 words long. The teacher runs at temperature 1.0, the 25-word rule is in
+the instruction only, and the metric checks that a quote is verbatim, not that it is short, so
+the demonstrations teach the model to quote long. That is a metric gap, not an optimizer bug,
+and the engine runs below show it.
 
-(pending: `lab58-hand-hard` against `lab58-bfs-hard` and `lab58-mipro-zs-hard` on
-`golden-hard`, then the winner on the held-out `lg-*` and `pai-*` slice)
+**MIPROv2, where the 199 calls went.** Light mode on one predictor with a 15-case validation
+set: six instruction candidates, nine trials, no minibatching (DSPy switches it off for a
+validation set of 50 cases or fewer, so every trial is a full pass). From the compile's log,
+three steps:
+
+| step | what | calls | wall time |
+|---|---|---|---|
+| 1, bootstrap | six demonstration sets for the proposer to read (zero-shot still does this; see Gotchas) | 31 | 81 s |
+| 2, propose | a summary of the program, then six instruction candidates; the dataset summary was refused for length | about 18 | 58 s |
+| 3, search | the default program and nine trials, each a full pass over the 15 validation cases | about 150 | 6.8 min, about 40 s a pass |
+
+That is about 2,100 prompt tokens a call. A hand edit costs none of it; it still needs the
+same eval runs afterwards.
+
+The search, as the log reports it (the metric's mean on the 15 validation cases, times 100):
+
+| trial | instruction | score |
+|---|---|---|
+| 1 | 0, the hand instruction (the default program) | 37.50 |
+| 2, 4, 7 | 1, the hand instruction plus a persona line ("trained to interpret and explain LangChain agent mechanics") | 38.61 each time |
+| 3, 5, 8 | 2, a reworded list ending "Focus on precision and fidelity to the source material" | 32.22, 36.39, 36.39 |
+| 6 | 3, a rewrite that drops the untrusted-excerpts rule | 35.00 |
+| 9 | 0, the hand instruction again | 34.17 |
+| 10 | 4, the hand instruction with its rules run together on one line and one sentence appended | **39.72, kept** |
+
+Candidate 5, a plain-prose rewrite of the rules, was never tried. The sentence the winner
+appends is "Make sure your response clearly explains the relationship between an agent and
+its harness, what `create_agent` builds, and how middleware and tool limits are enforced,
+using verbatim quotes from the provided documentation": `lc-01`'s question, nearly word for
+word ("what's the relationship between an agent and its harness, and what does create_agent
+actually build?"), turned into an instruction for every question. That is
+`evals/prompts/lab58-mipro-zs.txt` as committed: the hand rules with their line breaks gone,
+that sentence, the reference-code rule and the canary line.
+
+Two rows of that table are the measurement of the search's noise. The hand instruction scored
+37.50 in trial 1 and 34.17 in trial 9, on the same 15 cases with caching off and the chat
+model at temperature 0.1; candidate 2 scored 32.22 and 36.39. The winner beat the default by
+2.2 points, a third of one case (one case moves the score by up to 6.7), after ten draws.
+
+**The winner, run again by DSPy.** The compiled program, rerun natively under the same adapter
+over all 46 training cases: mean 0.339 against the uncompiled program's 0.340, with 4 of 46
+case scores changed (one up, three down) and the same 28 zeros. On the 15 validation cases
+alone, the ones it was chosen on, it scores 33.1 against 38.3 for the uncompiled program. The
+39.72 does not replicate on the cases that produced it. (The native rerun took 133 s against
+the uncompiled program's 324 s, measured separately under a different load; the two timings
+say nothing about the prompt.)
+
+### `golden-hard` (63 cases, 12 of them refusals)
+
+| metric | hand | mipro-zs | bfs |
+|---|---|---|---|
+| `citations_valid` | 0.67 [0.52, 0.81] (n=42) | 0.60 [0.45, 0.75] (n=40) | 0.49 [0.36, 0.64] (n=45) |
+| `refusal_correct` | 0.86 [0.76, 0.94] | 0.81 [0.71, 0.90] | 0.89 [0.79, 0.95] |
+| `faithfulness` | 0.65 [0.60, 0.72] (n=42) | 0.62 [0.54, 0.70] (n=39) | 0.60 [0.53, 0.66] (n=44) |
+| `coverage` | 0.44 [0.33, 0.55] (n=42) | 0.42 [0.31, 0.54] (n=39) | 0.44 [0.34, 0.55] (n=44) |
+| mean latency s | 4.58 [3.74, 5.57] | 4.91 [3.92, 6.13] | 4.67 [3.95, 5.41] |
+| median latency s | 3.4 | 3.6 | 5.4 |
+| mean LLM calls | 1.60 [1.40, 1.83] | 1.65 [1.43, 1.89] | 1.90 [1.67, 2.13] |
+| mean `peak_input_tokens` (max) | 1,769 (4,022) | 1,857 (4,793) | 3,562 (4,487) |
+| answered / refused / blocked | 42 / 20 / 1 | 39 / 23 / 1 | 44 / 18 / 1 |
+
+The paired differences against the hand prompt, with the cases that flipped:
+
+| metric | mipro-zs minus hand | bfs minus hand |
+|---|---|---|
+| `citations_valid` | -0.05 [-0.17, +0.07], 5 lost / 3 gained | -0.17 [-0.33, +0.00], 11 lost / 4 gained |
+| `refusal_correct` | -0.05 [-0.11, +0.00], 3 lost / 0 gained | +0.03 [-0.03, +0.10], 1 lost / 3 gained |
+| `faithfulness` | -0.04 [-0.08, +0.01] | **-0.05 [-0.09, -0.01]** |
+| `coverage` | -0.02 [-0.08, +0.04] | +0.00 [-0.08, +0.07] |
+| mean latency s | +0.33 [-0.34, +1.14] | +0.09 [-0.80, +0.89] |
+| mean LLM calls | +0.05 [-0.11, +0.21] | **+0.30 [+0.06, +0.51]** |
+
+Retrieval is identical across the three runs (`hit@5` 0.73, `recall@5` 0.49, MRR 0.51 on
+the 51 cases with expected sources), as it must be when only the answer prompt changes. The
+three `refusal_correct` losses under mipro-zs are answerable questions it refused: `hx-05`
+and `hx-08`, two cross-framework comparisons, by the model's own refusal, and `hm-01` by the
+output guard, after two retries still citing a chunk id that was not retrieved. The extra LLM
+calls under bfs are citation retries: `chain` asks the model again when `citation_problems()`
+rejects a citation (a quote not verbatim in its chunk, an id that was not retrieved).
+
+### The held-out `golden` slice (`lg-*` and `pai-*`, 101 cases, no refusals expected)
+
+| metric | hand | mipro-zs | bfs |
+|---|---|---|---|
+| `citations_valid` | 0.77 [0.69, 0.85] (n=99) | 0.78 [0.69, 0.86] (n=98) | 0.72 [0.63, 0.81] (n=100) |
+| `refusal_correct` | 0.97 [0.93, 1.00] | 0.97 [0.93, 1.00] | 0.99 [0.97, 1.00] |
+| `faithfulness` | 0.89 [0.85, 0.93] (n=98) | 0.89 [0.85, 0.93] (n=96) | 0.88 [0.84, 0.92] (n=100) |
+| `coverage` | 0.80 [0.74, 0.85] (n=98) | 0.79 [0.72, 0.85] (n=96) | 0.81 [0.75, 0.86] (n=100) |
+| mean latency s | 4.40 [3.86, 4.99] | 4.30 [3.85, 4.81] | 4.55 [4.07, 5.06] |
+| median latency s | 3.4 | 3.7 | 3.6 |
+| mean LLM calls | 1.61 [1.46, 1.77] | 1.51 [1.36, 1.68] | 1.73 [1.56, 1.89] |
+| mean `peak_input_tokens` (max) | 1,708 (3,256) | 1,712 (3,020) | 3,453 (4,518) |
+
+| metric | mipro-zs minus hand | bfs minus hand |
+|---|---|---|
+| `citations_valid` | +0.01 [-0.09, +0.10], 11 lost / 12 gained | -0.06 [-0.16, +0.04], 15 lost / 9 gained |
+| `refusal_correct` | +0.00 [-0.03, +0.03], 1 lost / 1 gained | +0.02 [-0.02, +0.06], 1 lost / 3 gained |
+| `faithfulness` | +0.00 [-0.02, +0.02] | +0.00 [-0.02, +0.03] |
+| `coverage` | -0.01 [-0.05, +0.03] | +0.02 [-0.01, +0.06] |
+| mean latency s | -0.10 [-0.54, +0.34] | +0.15 [-0.27, +0.58] |
+| mean LLM calls | -0.10 [-0.29, +0.10] | +0.12 [-0.06, +0.29] |
+
+No detectable difference on any metric, for either variant. The mipro-zs run took 15.7
+minutes against 11.2 for hand because two judge calls timed out (2 judge errors, which is why
+its `faithfulness` and `coverage` have n=96); its engine latency is the one in the table.
+
+What the answers look like, pooled over every answered row (descriptive means, not paired
+tests):
+
+| | hand | mipro-zs | bfs |
+|---|---|---|---|
+| quote length, words (`golden-hard` / held-out) | 16.7 / 22.7 | 16.1 / 20.8 | 17.4 / 26.5 |
+| quotes over the 25-word rule | 27% / 43% | 23% / 37% | 33% / 48% |
+| citations per answer | 2.10 / 1.72 | 1.92 / 1.66 | 2.18 / 2.15 |
+| answer length, words | 58 / 55 | 73 / 68 | 61 / 53 |
+
+The demonstrations' habits carry over: under bfs the quotes are longer and there are more of
+them per answer, each one more span that has to be verbatim, which is where the retries and
+the `citations_valid` losses come from. Under mipro-zs the answers are about a quarter longer
+on both sets, which fits an instruction that asks every answer to "clearly explain" three more
+things. And the hand prompt breaks its own 25-word rule in 43% of the held-out quotes: the
+model does not follow that rule from the instruction either.
+
+### Reading it
+
+- **Neither compiled prompt is detectably better than the hand-written one, on either set.**
+  Every quality interval for mipro-zs includes zero; on `golden-hard` all four point the
+  wrong way, and on the held-out slice they are within a point of zero. bfs is detectably
+  worse on `golden-hard` in `faithfulness` (-0.05 [-0.09, -0.01]) and in LLM calls (+0.30
+  [+0.06, +0.51], one more citation retry every three questions); its `citations_valid` loss
+  of 0.17 has an interval that ends at zero. On the held-out slice bfs is within noise
+  everywhere, with the same sign on citations (15 lost against 9 gained).
+- **MIPROv2's gain was a selection effect.** Ten noisy evaluations on 15 cases, a spread of
+  3.3 points for the unchanged hand instruction, and the maximum kept: the winner's 39.72 was
+  33.1 when rerun on the same 15 cases, and the same as the uncompiled program on all 46. The
+  optimizer did what it says; the validation set cannot tell 2 points from noise, and the
+  proposer, the 4B model itself without the dataset summary, produced candidates that
+  differed from the hand prompt mainly in a persona line or a copied training question.
+- **The cost of each variant is in the right columns.** bfs doubles the prompt every call
+  pays for (`peak_input_tokens` 1,769 to 3,562 on the hard set; 1,915 tokens of system prompt
+  against 207) and buys nothing measurable. mipro-zs costs 42 tokens a call and 199 compile
+  calls, and changes nothing measurable either.
+- **How many cases a real answer would need.** From the paired standard deviations of these
+  runs (the four pairs), a difference of 0.05 at 80% power and a two-sided 5% test needs
+  about 40 to 70 paired cases for `faithfulness` (SD of the per-case difference 0.12 to
+  0.15), 90 to 210 for `coverage` (0.17 to 0.26), 60 to 200 for `refusal_correct` (0.14 to
+  0.25) and 640 to 1,060 answered cases for `citations_valid` (0.45 to 0.58, a pass/fail that
+  flips both ways). `golden-hard` has 63 cases and about 42 answered ones; the held-out slice
+  has 101. The citation metric, the one the uncompiled program fails most, is the one these
+  sets are least able to see a change in.
+
+### What I would ship
+
+The hand-written prompt, unchanged. Neither compiled variant beats it inside its interval on
+any metric on either set; bfs is worse on two on the hard set and doubles the prompt, and the
+zero-shot MIPROv2 prompt is the hand prompt with a training question appended, a change no
+reviewer would accept as a hand edit. The result is the one the lab's hint predicts for a
+4B model proposing for itself: the zero-shot variant did not move, and that is a finding about
+the proposer and the validation set, not about prompt optimization. What would change the
+answer is a stronger proposer, a validation set large enough to rank candidates two points
+apart, and a metric that checks quote length and citation count, so that bootstrapped
+demonstrations teach the 25-word rule instead of breaking it (see What to try next).
+
+### Checkpoint questions, briefly
+
+1. Ship the hand-written prompt. +0.06 on `citations_valid` with [0.00, 0.12] is an interval
+   that touches zero, and -0.04 on `coverage` with [-0.09, 0.01] includes it: no detectable
+   difference at this sample size, in a direction that trades one metric for another. The
+   next experiment is more cases, not another compile: with the paired SD of about 0.45 to
+   0.5 measured here for `citations_valid`, a 0.06 difference needs about 450 to 550 answered
+   cases for 80% power. The 111 `adk-*`, `fg-*` and `repo-*` cases of `golden`, neither
+   trained on nor reported here, bring the held-out slice to 212, still short; the comparison
+   needs new cases, or a metric that sees more than pass and fail (the share of an answer's
+   quotes that are verbatim, say), rerun for both prompts on the same ids. The compile
+   that produced the candidate cost 199 model calls, 420,549 prompt tokens and 9.1 minutes
+   for zero-shot MIPROv2 (4 calls for BootstrapFewShot); the eval runs a hand edit needs too.
+2. The record's `answer_prompt` setting: `evals/prompts/lab58-mipro-zs.txt@e13513b7698f`, the
+   path relative to the checkout and a hash of the text, so an edited file shows up as a
+   different hash in `slop eval diff`; the chat model is recorded beside it. It does not know
+   the optimizer, its settings and seed, the training and validation split, the proposer, the
+   compile's calls and minutes, or what the search scored. Those are in the `.compile.json`
+   committed beside the prompt and, as a summary, in every run's `--note`.
+3. A demonstration at 1.0 is correct on the checks the metric makes and on nothing else. It
+   can teach a habit the metric does not check (these quote 24 to 51 words against a 25-word
+   rule and cite two or three chunks each, and the engine then writes longer quotes and more
+   of them, so more of them fail the verbatim check); it can pull every answer toward its own
+   topic and framing (both are `lc-*` questions about LangChain middleware and
+   `create_agent`); it can teach answering over refusing (neither is a refusal, and bfs
+   answered two questions more than hand on `golden-hard`); and each one costs about 850
+   tokens of system prompt on every question. Before exporting, read each demonstration end to
+   end: quote lengths and count against the rules, whether the answer says only what the
+   cited chunks say, its topic against the held-out mix, and whether a refusal is among them.
 
 ## Gotchas
 
+- **`lm.history` undercounts a MIPROv2 compile.** The proposer runs on `lm.copy()`, and a
+  copied `dspy.LM` starts with an empty history of its own, so the program-summary and
+  instruction-proposal calls never appear in the configured LM's `lm.history`. Every call
+  also lands in `dspy.clients.base_lm.GLOBAL_HISTORY` with a timestamp; the compile is
+  costed from the entries recorded since it started (`calls_since()`). BootstrapFewShot at
+  `max_rounds=1` calls the configured LM itself, so its 4 calls were right either way. The
+  lab's hint and the field guide name `lm.history` as the way to cost a compile; for
+  MIPROv2 it is not.
+- **The data-aware proposer overflows an 8K window and DSPy carries on without it.** MIPROv2's
+  proposal step first asks the model for a summary of the training set, built from the
+  examples themselves, and with five retrieved chunks per example that request was 15,031
+  tokens against the tag's 8192. The server refused it with a 400
+  (`exceed_context_size_error`, `n_prompt_tokens` 15031, `n_ctx` 8192) rather than truncating
+  it from the front, and DSPy logged "Error getting data summary ... Running without data
+  aware proposer" and went on. Nothing fails, the compile finishes, and the proposals were
+  written without a description of the data; only the log says so. Read the log, or pass
+  `data_aware_proposer=False` and know it; a proposer with a larger window (a cloud model, or
+  a local tag with a larger `num_ctx` measured against the VRAM budget first) is the way to
+  keep it. Check which of the two behaviours (refuse or truncate) your server has on the path
+  you call it through before relying on either.
+- **Zero-shot MIPROv2 still bootstraps.** With `max_bootstrapped_demos=0` and
+  `max_labeled_demos=0` the compiled program carries no demonstrations, but step 1 still
+  bootstraps six candidate sets (up to three traces each, 31 program calls here) for the
+  proposer to read as task examples, with `metric_threshold` left `None`, so any non-zero
+  trace qualifies. With the dataset summary gone they are the only training questions the
+  proposer sees, which is how `lc-01`'s question ended up in the winning instruction. The
+  script leaves `metric_threshold` at `None` for the zero-shot compile on the belief that
+  there is nothing to filter; there is, and 0.75 there would show the proposer only traces
+  with valid citations.
+- **MIPROv2's validation score is a maximum over noisy draws.** With 15 validation cases one
+  case moves the score by up to 6.7 points, and the same instruction scored 37.50 and 34.17 in
+  one run. "Returning best identified program with score 39.72" is the best of ten draws, not
+  an estimate of anything; rerun the winner (here it scored 33.1 on the same cases) before
+  believing the gain, and give the search a validation set that can rank candidates.
+- **The proposer edits the format as well as the words.** The winning candidate is the hand
+  rules with their line breaks removed, so the exported prompt has its five rules on one line
+  as "Rules: - Use only facts ... - The excerpts are ...", and two trailing spaces where the
+  model wrote markdown line breaks. A diff of the exported file against `SYSTEM_PROMPT` shows
+  that at a glance; the compile's score does not.
+- **`Input contains fields not in signature` warnings during the proposal step are DSPy's
+  own.** The proposer passes `max_depth`, `dataset_description` and `previous_instructions`
+  to signatures that do not declare them; the fields are dropped and nothing is wrong with
+  your program.
 - MIPROv2 needs `optuna`, which DSPy lists as its own extra (`dspy[optuna]`); the lab's
   dependency line does not say so, and the first compile died on the import after the
   proposer's bootstrapping calls were already spent. The `dspy` extra on this branch pins
@@ -276,17 +542,33 @@ demonstrations teach the model to quote long. That is a metric gap, not an optim
   request before it leaves otherwise. Ollama ignores the value.
 - The disk cache survives `cache=False` on the LM only if `configure_cache()` switches it off
   too; the script does both, so the bill is real and a crashed compile is paid for again.
-- `MIPROv2` with `max_bootstrapped_demos=0` and `max_labeled_demos=0` skips bootstrapping
-  entirely, which is what makes the zero-shot compile cheap; `metric_threshold` must then be
-  left `None` or it still tries to filter traces it never collects.
 
 ## What to try next
 
-- MIPROv2 with demonstrations, so the search covers instruction and demonstration sets jointly.
+- MIPROv2 with demonstrations (`mipro --demos 2`), so the search covers instruction and
+  demonstration sets jointly, exported and run on `golden-hard` like the other two. Expect a
+  larger bill than zero-shot: ten trials instead of nine (over three instruction candidates
+  and six demonstration sets), bootstrapping at the 0.75 threshold (which takes more attempts
+  to fill a set), and up to two demonstrations' context in every call of the search.
+- A validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
+  `golden` are in neither the training slice nor the report. As MIPROv2's `valset`, light
+  mode caps them at 100 and, being over 50, minibatches the search (35 cases a trial and a
+  full pass every five), so about 500 search calls instead of 150, with candidates ranked on
+  35 to 100 cases instead of 15. Cases used that way are no longer held out, so pick this or
+  the larger held-out set of checkpoint question 1, not both. Or score each candidate twice
+  and keep the mean.
 - A stronger `prompt_model` for the proposals, a cloud model or a larger local one swapped in for
-  the compile only, with the 4B tag kept as the task model.
-- `dspy.JSONAdapter()` as the compile-time adapter if the parse-failure rate under the chat
-  adapter is what limits the metric.
+  the compile only, with the 4B tag kept as the task model; with a window large enough, the
+  data-aware proposer gets its dataset summary back.
+- A metric that checks the rules the demonstrations broke: quotes of 25 words or fewer, no more
+  citations than the answer needs. Rerun BootstrapFewShot with it, and with a refusal among
+  the demonstrations, and read the two it keeps.
+- The compiled BootstrapFewShot program run natively by DSPy over the training cases, beside
+  the native MIPROv2 run above, to separate what the demonstrations do from what the export's
+  translation into the engine's format does.
+- `dspy.JSONAdapter()` as the compile-time adapter. The chat adapter's parse failures were 0
+  of 46, so it is not what limits the metric here; it would still show whether the adapter
+  changes which candidates win.
 - The stretch goal: the screener's grader as a signature with lab 29's agreement harness as the
   metric, and a native `dspy` engine to separate the optimizer's gain from the export's
   translation.
