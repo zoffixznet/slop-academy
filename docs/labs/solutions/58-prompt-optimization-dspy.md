@@ -535,11 +535,13 @@ either.
   proposer, the 4B model itself without the dataset summary, produced candidates that
   differed from the hand prompt mainly in a persona line or a copied training question.
 - **With demonstrations to search, the search found a gain on its own cases that held when
-  drawn again, and it did not transfer.** The demonstration set, not the instruction, moved
-  the validation score, by 16 to 20 points over the default, measured twice; on `golden-hard`
-  the same two demonstrations change nothing detectable. The validation cases are drawn from
-  the training slice, mostly `lc-*` LangChain questions like the demonstrations themselves,
-  and rank demonstration sets for those questions; `golden-hard` asks others. The native
+  drawn again, and nothing detectable carried over to `golden-hard`.** The demonstration set,
+  not the instruction, moved the validation score, by 16 to 20 points over the default,
+  measured twice; on `golden-hard` the same two demonstrations change nothing detectable,
+  though the `citations_valid` interval (-0.18 to +0.26) is wide enough to hold a large gain
+  or a large loss. The validation cases are drawn from the training slice, 14 `lc-*`
+  LangChain questions like `lc-23` and one refusal, and rank demonstration sets for those
+  questions; `golden-hard` asks others. The native
   BootstrapFewShot run points the same way: on the training cases its program leans up
   (+0.11, an interval that includes zero), and its export is no better anywhere else.
 - **The cost of each variant is in the right columns.** bfs doubles the prompt every call
@@ -563,8 +565,8 @@ The hand-written prompt, unchanged. No compiled variant beats it inside its inte
 metric on any set it ran on; bfs is worse on two on the hard set and doubles the prompt, the
 zero-shot MIPROv2 prompt is the hand prompt with a training question appended, a change no
 reviewer would accept as a hand edit, and MIPROv2 with demonstrations is the hand prompt
-plus two worked examples that cost 2,400 tokens on every question and move nothing on the
-hard set. The result is the one the lab's hint predicts for a
+plus two worked examples that cost 2,400 tokens on every question and move nothing
+detectable on the hard set. The result is the one the lab's hint predicts for a
 4B model proposing for itself: the zero-shot variant did not move, and that is a finding about
 the proposer and the validation set, not about prompt optimization. What would change the
 answer is a stronger proposer, a validation set large enough to rank candidates two points
@@ -701,8 +703,8 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
 ## What to try next
 
 - The mipro-fs prompt on the held-out slice (`--case 'lg-*' --case 'pai-*'`), for the same
-  two-set comparison as the other two variants; with no gain on `golden-hard` there was no
-  winner to confirm, which is why it has none.
+  two-set comparison as the other two variants; it was run on `golden-hard` only, so its
+  column in the held-out tables is missing.
 - A validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
   `golden` are in neither the training slice nor the report. As MIPROv2's `valset`, light mode
   caps them at 100 and, being over 50, minibatches the search (35 cases a trial and a full pass
