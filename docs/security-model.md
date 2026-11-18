@@ -99,7 +99,8 @@ redaction patterns do not know; the model repeated it in its answer.
   besides the answer gets the same two checks, canary and PII, in
   `src/slop_academy/engines/common.py:RunState._result`: the thinking, a failed run's error
   and the arguments of the model's tool calls. A reply that failed to parse is never quoted in
-  the error (`src/slop_academy/engines/common.py:RunState.schema_problem`).
+  the error (`src/slop_academy/engines/common.py:RunState.schema_problem`), nor in the
+  screener's (`src/slop_academy/screener/graph.py:_structured_call`).
 - `src/slop_academy/screener/graph.py:grade_answer` redacts a screener answer before it goes
   into the grading prompt.
 
