@@ -3,10 +3,10 @@
 ## Goal
 
 Do the monthly refresh: read the changelogs, bump `google-adk`, `langgraph`, `langchain`,
-`pydantic-ai` and the OpenInference instrumentors (and `opentelemetry-sdk` once
-`google-adk` allows it), resolve the `litellm` / `openai` constraint as the first puzzle,
-run the whole suite, and prove with a named experiment and `slop eval diff` that nothing
-regressed.
+`pydantic-ai`, `litellm` and the OpenInference instrumentors (and `opentelemetry-sdk` as far
+as `google-adk` allows it), find the constraints that hold a pin back, including the one the
+resolver never checks, run the whole suite, and prove with a named experiment and
+`slop eval diff` that nothing regressed.
 
 ## Before you start
 
@@ -45,22 +45,31 @@ regressed.
 
 ## Background
 
-`pyproject.toml` pins every framework exactly (`google-adk==2.9.1`, `langgraph==1.2.11`,
-`langgraph-checkpoint-sqlite==3.1.1`, `langchain==1.4.1`, `langchain-core==1.6.3`,
-`langchain-ollama==1.1.0`, `pydantic-ai-slim[openai]==2.31.1`, `pydantic-evals==2.31.1`,
-`litellm==1.101.0`, `opentelemetry-sdk==1.42.1` and the four
+`pyproject.toml` pins every framework exactly (`google-adk==2.14.1`, `langgraph==1.2.22`,
+`langgraph-checkpoint-sqlite==3.1.3`, `langchain==1.5.1`, `langchain-core==1.8.3`,
+`langchain-ollama==1.1.0`, `pydantic-ai-slim[openai]==2.70.0`, `pydantic-evals==2.70.0`,
+`litellm==1.110.0`, `opentelemetry-sdk==1.45.2` and the four
 `openinference-instrumentation-*` packages), `uv.lock` holds the resolution, and
-`make install` is `uv sync`. The installed packages' own constraints are the puzzle:
-`litellm` 1.101.0 requires `openai>=2.20,<3` (1.106.2 still does), `google-adk` 2.9.1
-requires `opentelemetry-api` and `opentelemetry-sdk` between 1.39 and 1.42.1, `langchain`
-1.4.1 requires `langgraph>=1.2.11,<1.3` and `langchain-core<2`. The newest `pydantic-ai`
-wants an `openai` that `litellm` does not accept yet, which is what blocks a plain bump;
+`make install` is `uv sync`. The installed packages' own constraints are the puzzle.
+`google-adk` 2.14.1 requires `opentelemetry-api` and `opentelemetry-sdk` between 1.39 and
+1.45.2 and `google-genai<3`; `langchain` 1.5.1 requires `langgraph>=1.2.12,<1.3` and
+`langchain-core>=1.8,<2`; `litellm` 1.110.0 requires `openai>=2.20,<4` and
+`pydantic-ai-slim[openai]` 2.70.0 requires `openai>=3.31,<4`. Those two overlap now. Until
+`litellm` 1.108 they did not: every `litellm` release capped `openai` below 3 while every
+`pydantic-ai` from 2.32 on required 3 or newer, which held `pydantic-ai` at 2.31.1, because
 PydanticAI's Ollama path (`OllamaModel`, `OllamaProvider`, `OpenAIChatModelSettings` in
-`src/slop_academy/llm.py`) runs on the `openai` package too, so the choice is: wait for
-`litellm`, pin `openai` to the last 2.x and bump `pydantic-ai` only as far as the resolver
-allows, or split the extras so the ADK engine's LiteLLM path and the PydanticAI path stop
-sharing a constraint. `uv lock --upgrade-package <name>` tells you which, in its
-resolution error.
+`src/slop_academy/llm.py`) runs on the `openai` package and the ADK engine's runs on
+`litellm`. Re-check that pair first; it is the one that has blocked a refresh before.
+
+Then read the constraint the resolver never sees. `google-adk`'s optional extras (`extensions`,
+`all`, `test`) declare `litellm>=1.84,<1.106.3`, the range ADK's `LiteLlm` wrapper is tested
+against, but this project installs `litellm` on its own, not through an ADK extra, so `uv lock`
+never checks that range and a `litellm` outside it resolves without a word. Decide whether that
+is acceptable and what would prove it: the offline tool-carrying test in
+`tests/test_adk_idioms.py` and `make smoke`'s ADK case are the two checks that run `LiteLlm`
+itself. `uv lock --upgrade-package <name>` tells you what blocks a move, in its resolution
+error, and the PyPI metadata (`requires_dist`, with the `extra ==` lines kept) tells you what
+it never will.
 
 The code that depends on version-specific behaviour is marked. `langgraph_rag.py` relies on
 `context_schema` and `langgraph.runtime.Runtime` (its docstring calls this the 1.x way);
@@ -143,8 +152,9 @@ instead of a blank terminal. Then try `requires-python = ">=3.13"`.
 
 ## Checkpoint questions
 
-1. Which constraint blocks a plain `pydantic-ai` bump today, which packages share the
-   constrained dependency, and what are the three ways out?
+1. Which constraint held `pydantic-ai` back until `litellm` 1.108, which packages share the
+   constrained dependency, and what were the three ways out? Which constraint in the current
+   set does the resolver never check, and how would you know it had been broken?
 2. Why must the before-arm run from a clean tree at the committed pins, and which fields of
    the experiment record would betray a mistake there?
 3. What does `slop eval diff` pair when both records are comparisons, and why is a red-team
