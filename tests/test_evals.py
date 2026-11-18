@@ -464,6 +464,7 @@ def test_diff_results_pairs_cases_and_lists_what_changed():
 
 def test_experiment_record_and_run_directory(tmp_path, settings):
     from slop_academy.evals.experiments import (
+        SETTING_DEFAULTS,
         dataset_version,
         experiment_record,
         read_record,
@@ -486,10 +487,53 @@ def test_experiment_record_and_run_directory(tmp_path, settings):
     assert "experiment: `try-1`: first try" in (out / "report.md").read_text()
     other = experiment_record(settings.model_copy(update={"top_k": 8}), [ds])
     assert settings_differences(record, other) == {"top_k": (5, 8)}
+    # A record from before a setting existed implies its default, so the diff against a
+    # current run shows the one real change, not every setting added since.
+    older = {**record, "settings": dict(record["settings"])}
+    for key in SETTING_DEFAULTS:
+        assert older["settings"].pop(key) == SETTING_DEFAULTS[key]
+    assert settings_differences(older, other) == {"top_k": (5, 8)}
+    changed = experiment_record(settings.model_copy(update={"reasoning": "on"}), [ds])
+    assert settings_differences(older, changed) == {"reasoning": ("off", "on")}
     cmp_dir = write_compare(
         [fake_result("chain", [1.0]), fake_result("adk", [0.5])], tmp_path / "runs", other
     )
     assert (cmp_dir / "compare.md").exists() and read_record(cmp_dir) == other
+
+
+# The settings experiment records have held since records began. Every key added to
+# SETTING_KEYS after these needs a SETTING_DEFAULTS entry, or `slop eval diff` against a
+# record written before it lists the new key as a change.
+FIRST_RECORD_KEYS = {
+    "chat_model",
+    "judge_model",
+    "embed_model",
+    "guard_model",
+    "guard_classifier",
+    "temperature",
+    "num_ctx",
+    "output_retries",
+    "llm_timeout_s",
+    "top_k",
+    "fetch_k",
+    "min_dense_score",
+    "chunk_size",
+    "chunk_overlap",
+    "max_question_chars",
+    "bootstrap_resamples",
+    "bootstrap_seed",
+}
+
+
+def test_every_setting_added_since_the_first_records_has_a_default_for_them():
+    from slop_academy.evals.experiments import SETTING_DEFAULTS, SETTING_KEYS
+
+    added = set(SETTING_KEYS) - FIRST_RECORD_KEYS
+    assert added == set(SETTING_DEFAULTS), (
+        "a key added to SETTING_KEYS needs a SETTING_DEFAULTS entry (the value a record written "
+        f"before it implies): missing {sorted(added - set(SETTING_DEFAULTS))}, "
+        f"not in SETTING_KEYS {sorted(set(SETTING_DEFAULTS) - added)}"
+    )
 
 
 def test_write_run_keeps_any_label_and_dataset_name_inside_the_runs_dir(tmp_path):

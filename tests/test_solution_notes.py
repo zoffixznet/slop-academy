@@ -405,6 +405,7 @@ ADDED: dict[str, set[str]] = {
         "scripts/tool_bench.py",
         "src/slop_academy/evals/toolbench.py",
         "src/slop_academy/evals/toolcalls.py",
+        "src/slop_academy/llm.py:keep_ollama_tool_schemas",
         "tests/test_toolbench.py",
         "tests/test_toolcalls.py",
     },
@@ -630,7 +631,9 @@ def exists_here(entry: str) -> bool:
     if entry.startswith("slop "):
         return command_problem(entry.split()[1:]) is None
     if "/" in entry:
-        return resolve(entry).exists()
+        rel, _, symbol = entry.partition(":")
+        path = resolve(rel)
+        return path.exists() and (not symbol or symbol_exists(path, symbol))
     owner, member = entry.split(".", 1)
     if owner in MODULE_ALIASES:
         return member in module_names(MODULE_ALIASES[owner])
@@ -680,6 +683,11 @@ def test_the_checks_catch_drift():
     assert exists_here("setting:top_k") and not exists_here("setting:no_such_setting")
     assert exists_here("VectorStore.get_chunks") and not exists_here("VectorStore.nope")
     assert exists_here("checks.check_injection") and not exists_here("checks.nope")
+    # A `path:symbol` entry exists once the file defines the symbol, not merely once the file
+    # exists: a function a solution adds to an existing module is caught when it lands.
+    assert exists_here("src/slop_academy/llm.py:langchain_chat_model")
+    assert not exists_here("src/slop_academy/llm.py:no_such_function")
+    assert not exists_here("src/slop_academy/no_such_module.py:langchain_chat_model")
 
 
 def test_a_drifted_note_is_caught(tmp_path):

@@ -51,6 +51,21 @@ SETTING_KEYS = (
     "bootstrap_seed",
 )
 
+# What a record written before a setting existed implies for it: the behaviour every run had
+# then. Without these, `slop eval diff` against an older run lists each newer setting as a
+# change and buries the one that matters.
+SETTING_DEFAULTS: dict[str, Any] = {
+    "vector_config": "hybrid",
+    "guard_provider": "ollama",
+    "tool_pinning": False,
+    "tool_pinning_mode": "strict",
+    "tool_allowlist": "",
+    "tool_trusted_output": "",
+    "reasoning": "off",
+    "answer_prompt": None,
+    "chunk_transform": "none",
+}
+
 
 def git_state(root: Path | None = None) -> dict[str, Any]:
     """`{"commit": sha, "dirty": bool}`, or `{"commit": None, "dirty": None}` outside a repo."""
@@ -182,7 +197,12 @@ def read_record(run_dir: Path) -> dict[str, Any] | None:
 
 
 def settings_differences(a: dict[str, Any] | None, b: dict[str, Any] | None) -> dict[str, tuple]:
-    """`{setting: (a, b)}` for every effective setting that differs between two records."""
+    """`{setting: (a, b)}` for every effective setting that differs between two records. A
+    setting a record lacks counts as its `SETTING_DEFAULTS` value, if it has one."""
     sa = (a or {}).get("settings") or {}
     sb = (b or {}).get("settings") or {}
-    return {k: (sa.get(k), sb.get(k)) for k in sorted(set(sa) | set(sb)) if sa.get(k) != sb.get(k)}
+    pairs = {
+        k: (sa.get(k, SETTING_DEFAULTS.get(k)), sb.get(k, SETTING_DEFAULTS.get(k)))
+        for k in sorted(set(sa) | set(sb))
+    }
+    return {k: (va, vb) for k, (va, vb) in pairs.items() if va != vb}

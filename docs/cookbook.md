@@ -1627,7 +1627,8 @@ def test_a_negative_value_is_refused(monkeypatch):
   `Settings()` directly (the test fixtures reset the cache).
 - A setting that changes results belongs in `SETTING_KEYS` in
   `src/slop_academy/evals/experiments.py`, so experiment records store it and `slop eval diff`
-  lists it when two runs differ.
+  lists it when two runs differ. Give it a `SETTING_DEFAULTS` entry too, the value runs had
+  before the setting existed, or a diff against an older run lists it as a change.
 - The container stack passes settings through `docker-compose.yml`; `docs/deploying.md`
   documents those, and a test checks the two agree.
 

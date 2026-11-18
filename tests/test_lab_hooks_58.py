@@ -100,6 +100,20 @@ def test_the_setting_reads_the_environment_and_a_relative_dotenv_path(tmp_path, 
     assert Settings().answer_prompt == path
 
 
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_setting_means_the_built_in_prompt(tmp_path, monkeypatch, value):
+    # An empty value, in the environment or in .env, must not name the current directory as
+    # the prompt file.
+    monkeypatch.setenv("SLOP_ANSWER_PROMPT", value)
+    settings = Settings(data_dir=tmp_path / "data")
+    assert settings.answer_prompt is None
+    assert answer_prompt_template(settings) == SYSTEM_PROMPT
+    assert answer_prompt_version(settings) is None
+    monkeypatch.delenv("SLOP_ANSWER_PROMPT")
+    (tmp_path / ".env").write_text("SLOP_ANSWER_PROMPT=\n", encoding="utf-8")
+    assert Settings().answer_prompt is None
+
+
 def test_a_prompt_file_fills_the_canary_and_keeps_other_braces(runtime, tmp_path):
     text = 'Reply as {"answer": str, "citations": [...], "refused": bool}.\nCode: {canary}\n'
     settings = Settings(data_dir=tmp_path / "data", answer_prompt=prompt_file(tmp_path, text))
