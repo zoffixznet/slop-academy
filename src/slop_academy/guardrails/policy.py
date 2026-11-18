@@ -294,7 +294,10 @@ class Guardrails:
         allow-list, the description scan, and the pins when there are any (`pinned` stands in
         for the store, for a check against a listing approved elsewhere). Returns the tools no
         check blocked, and every verdict; a withheld tool is the `subject` of a block. A block
-        with no subject withholds every tool, since it cannot say which one it is about."""
+        with no subject withholds every tool, since it cannot say which one it is about. A
+        server's first listing is pinned without the tools a check blocked, so one of those
+        admitted later (a wider allow-list, a rewritten description) is a tool the pins do
+        not know."""
         with tracing.span("guard.tools", listed=len(tools), server=server) as span:
             verdicts: list[GuardVerdict] = []
             for tool in tools:
@@ -302,9 +305,10 @@ class Guardrails:
                 verdicts.append(checks.check_tool_allowlist(tool.name, self.tool_allowlist))
                 verdicts.append(checks.check_tool_description(tool))
             # A first listing is pinned without the tools another check just blocked: the
-            # pins record what was approved, and a blocked tool was not.
+            # pins record what was approved, and a blocked tool was not. A block that names
+            # no tool withholds them all, so nothing is pinned.
             refused = {v.subject for v in verdicts if v.status == "block"}
-            clean = [t for t in tools if t.name not in refused]
+            clean = [] if None in refused else [t for t in tools if t.name not in refused]
             verdicts.extend(self._verify_manifests(tools, server, pinned, clean))
             self._log(verdicts)
             blocks = [v for v in verdicts if v.status == "block"]

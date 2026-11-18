@@ -368,6 +368,19 @@ def test_a_tool_blocked_on_the_first_listing_is_not_pinned(tmp_path):
     assert block.check == "tool_manifest" and block.reason == f"{honest.name}: not pinned"
 
 
+def test_a_block_that_names_no_tool_pins_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        checks,
+        "check_tool_description",
+        lambda tool: GuardVerdict(check="tool_description", stage="tool", status="block"),
+    )
+    settings = Settings(data_dir=tmp_path, tool_pinning=True)
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools([SEARCH], server="srv")
+    assert admitted == [] and verdicts_of(verdicts, "tool_manifest") == []
+    store = ToolManifestStore(settings.tool_manifests_path)
+    assert store.has_pins("srv") and store.pinned("srv") == {}
+
+
 def test_pinning_from_the_store_needs_a_server_name(tmp_path):
     guard = Guardrails.from_settings(Settings(data_dir=tmp_path, tool_pinning=True))
     with pytest.raises(ConfigError, match="tool pinning needs a server name") as raised:

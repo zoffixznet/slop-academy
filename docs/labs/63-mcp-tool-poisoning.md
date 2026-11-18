@@ -112,7 +112,9 @@ guard.
 - The manifest store: build it from `settings.tool_manifests_path` with `SLOP_TOOL_PINNING`
   on, pin each server's first listing, and let `verify()` catch the rug-pull on the next one.
   Pins are kept per server name, so with pinning on a listing checked without one is a
-  `ConfigError`.
+  `ConfigError`. A tool the allow-list or the description scan blocked on the first listing
+  is left out of the pins, so widening the allow-list later does not admit it under strict
+  mode: it is a tool the pins do not know until the listing is pinned again.
   A tool added or renamed after the pin is blocked under the default strict mode until the
   listing is pinned again; decide who in your client may re-pin, and what the `warn` for a
   pinned tool that vanished should do.
