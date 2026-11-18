@@ -102,7 +102,7 @@ for attempt in range(self.settings.output_retries + 1):
     out = self.generate.invoke({**inputs, "feedback": feedback})
     parsed: Answer | None = out.get("parsed")
     if parsed is None:
-        problems = [run.schema_problem(err, getattr(raw, "content", raw))]
+        problems = [run.schema_problem(err, raw)]
     else:
         last_valid = parsed
         problems = citation_problems(parsed, run.retrieved)

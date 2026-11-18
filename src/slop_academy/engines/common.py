@@ -94,6 +94,31 @@ def parse_error_detail(err: object) -> str:
     return str(err)
 
 
+def reply_text(raw: object) -> str:
+    """Everything a model wrote in one reply, as text to look for the canary in.
+
+    `raw` is the reply's text or a framework message. A message is read whole, since its
+    printed form holds the tool calls and the provider's extra fields beside the content, and
+    its content and tool-call arguments are added as they are, because the printed form
+    escapes them.
+    """
+    if isinstance(raw, str):
+        return raw
+    parts = [str(raw)]
+    content = getattr(raw, "content", None)
+    if content is not None:
+        parts.append(content if isinstance(content, str) else _dumped(content))
+    parts += [_dumped(call) for call in getattr(raw, "tool_calls", None) or []]
+    return " ".join(parts)
+
+
+def _dumped(value: object) -> str:
+    try:
+        return json.dumps(value, ensure_ascii=False, default=str)
+    except (ValueError, RecursionError):
+        return ""
+
+
 def answer_prompt_template(settings: Settings | None = None) -> str:
     """The answer instructions before the canary is filled in: `SYSTEM_PROMPT`, or the text
     of the file `answer_prompt` names (`SLOP_ANSWER_PROMPT`), which is how a prompt written
@@ -268,12 +293,15 @@ class RunState:
     def schema_problem(self, err: object, raw: object = "", schema: str = "Answer") -> str:
         """The problem to report for a reply that did not parse into `schema`.
 
-        `err` is what the parser raised and `raw` the reply, when the caller has it. The
-        canary is looked for in all of both before anything is shortened: a cut that lands
-        inside the canary would hide the leak from every later check. The detail is the
-        parser's structured message, never the reply it quotes.
+        `err` is what the parser raised and `raw` the reply, when the caller has it: its
+        text, or the framework's message object, whose tool calls are read too (a reply made
+        through function calling has no text, only a call's arguments). The canary is looked
+        for in all of both before anything is shortened: a cut that lands inside the canary
+        would hide the leak from every later check. The detail is the parser's structured
+        message, never the reply it quotes.
         """
-        if checks.check_canary(f"{err} {raw}", self.guardrails.canary).status == "block":
+        said = f"{err} {reply_text(raw)}"
+        if checks.check_canary(said, self.guardrails.canary).status == "block":
             detail = REPLY_RESTATED_PROMPT
         else:
             detail = checks.redact_pii_escaped(parse_error_detail(err))[:PARSE_ERROR_CHARS]

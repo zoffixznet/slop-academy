@@ -122,7 +122,7 @@ class ChainEngine(Engine):
                 parsed: Answer | None = out.get("parsed")
                 if parsed is None:
                     err = out.get("parsing_error")
-                    problems = [run.schema_problem(err, getattr(raw, "content", raw))]
+                    problems = [run.schema_problem(err, raw)]
                 else:
                     last_valid = parsed
                     problems = citation_problems(parsed, run.retrieved)
