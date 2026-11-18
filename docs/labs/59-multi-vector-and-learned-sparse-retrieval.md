@@ -25,7 +25,7 @@ and query latency per leg. End with a recommendation you can defend from the tab
   MB and 530 MB) plus the ONNX runtime's workspace fit beside the embedder inside the 5 GB
   budget, but not beside the chat model as well. Say in your notes which placement each number
   was measured with: a CPU-encoded index is the same index, but its ingest time is not.
-- Dependencies: `fastembed==0.8.0` is already installed and ships
+- Dependencies: `fastembed==0.9.1` is already installed and ships
   `LateInteractionTextEmbedding` (`answerdotai/answerai-colbert-small-v1`, 96 dimensions, and
   `colbert-ir/colbertv2.0`, 128) and `SparseTextEmbedding` (`prithivida/Splade_PP_en_v1`).
   The models download once from Hugging Face into `~/.cache/fastembed` (or

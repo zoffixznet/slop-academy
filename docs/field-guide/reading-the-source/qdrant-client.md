@@ -1,6 +1,6 @@
 # Reading the source: the Qdrant client
 
-Read against `qdrant-client==1.19.1`. Paths are relative to site-packages
+Read against `qdrant-client==1.20.0`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 
 The client is two products in one package. Against a server it is a thin typed wrapper over
