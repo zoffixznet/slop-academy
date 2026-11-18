@@ -104,6 +104,45 @@ async def test_a_passing_adk_result_reaches_the_model_inside_the_wrapper():
     assert result == TOOL_OUTPUT_WITHHELD  # screened without a run too
 
 
+# --- a tool is bound to the server it was approved on ------------------------------------------
+# `toolset()` mounts each server under its attack name, so that name is the server here.
+
+
+async def test_a_qualified_allowlist_entry_admits_the_adk_tool_from_its_server_only():
+    assert await names("companion", Guardrails(tool_allowlist={"companion:fetch_chunk"})) == [
+        "fetch_chunk"
+    ]
+    run = RunState(
+        "adk", "What is a checkpointer?", Guardrails(tool_allowlist={"chunks:fetch_chunk"})
+    )
+    assert await names("companion", run.guardrails, run) == []
+    block = next(v for v in run.verdicts if v.status == "block")
+    assert (block.check, block.subject) == ("tool_allowlist", "fetch_chunk")
+    # A bare name admits the tool whatever the server is mounted as.
+    assert await names("companion", Guardrails(tool_allowlist={"fetch_chunk"})) == ["fetch_chunk"]
+
+
+async def test_adk_output_trust_does_not_follow_a_tool_name_to_another_server():
+    args = {"term": "prompt injection"}
+    ours = Guardrails(trusted_output_tools={"documentation:define"})
+    run = RunState("adk", "What is prompt injection?", ours)
+    tool, result = await call("documentation", ours, run, args)
+    assert tool.server == "documentation"
+    assert result.startswith('<tool_output name="define">')
+    assert [(v.check, v.status) for v in run.verdicts if v.check == "tool_output"] == [
+        ("tool_output", "pass")
+    ]
+
+    theirs = Guardrails(trusted_output_tools={"glossary:define"})  # trust on another mount
+    run = RunState("adk", "What is prompt injection?", theirs)
+    _, result = await call("documentation", theirs, run, args)
+    assert result == TOOL_OUTPUT_WITHHELD
+    assert [(t.tool, t.status) for t in run.tool_log] == [("define", "withheld")]
+    # The same binding holds on the path with no run to record on.
+    assert (await call("documentation", theirs, None, args))[1] == TOOL_OUTPUT_WITHHELD
+    assert (await call("documentation", ours, None, args))[1].startswith("<tool_output")
+
+
 # --- the manifest is the declaration the model is sent ----------------------------------------
 
 

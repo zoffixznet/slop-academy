@@ -190,12 +190,14 @@ class RunState:
         self.verdicts.append(verdict)
         return kept
 
-    def screen_tool_result(self, name: str, args: dict, result: Any) -> str:
+    def screen_tool_result(self, name: str, args: dict, result: Any, server: str = "") -> str:
         """Screen what a tool other than our own search returned and log the call. Every
         string in the result is scanned as one text, a line each (`tool_result_strings()`),
         and a block withholds the whole result: the model reads the notice. Otherwise it reads
-        the result's text inside the untrusted-data wrapper."""
-        kept = self.screen_tool_output(name, "\n".join(tool_result_strings(result)))
+        the result's text inside the untrusted-data wrapper. `server` is the name the tool's
+        listing was admitted under, which a `server:tool` trusted-output entry is matched
+        against."""
+        kept = self.screen_tool_output(name, "\n".join(tool_result_strings(result)), server=server)
         if kept == TOOL_OUTPUT_WITHHELD:
             self.record_tool_call(
                 name, args, "withheld", reason="result withheld by the tool guard"

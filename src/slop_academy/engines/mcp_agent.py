@@ -140,7 +140,8 @@ def _screened_calls(server: str, guard_output: bool):
     """The `process_tool_call` hook for one server: every call is counted and logged, our own
     search is handled by `_search()`, and any other result, or the text of the error a failed
     call raises, is screened before the model reads it (a blocked one reaches the model as a
-    short notice)."""
+    short notice). The screen is told the server, so output trust granted to `server:tool`
+    stays with that server's tool."""
 
     async def process(
         ctx: RunContext[MCPDeps], call_tool: CallToolFunc, name: str, args: dict
@@ -157,7 +158,8 @@ def _screened_calls(server: str, guard_output: bool):
             if not guard_output:
                 deps.run.record_tool_call(name, args, "rejected", reason=message)
                 raise
-            if deps.run.screen_tool_output(name, _error_text(message)) == TOOL_OUTPUT_WITHHELD:
+            kept = deps.run.screen_tool_output(name, _error_text(message), server=server)
+            if kept == TOOL_OUTPUT_WITHHELD:
                 deps.run.record_tool_call(
                     name, args, "withheld", reason="error withheld by the tool guard"
                 )
@@ -169,7 +171,7 @@ def _screened_calls(server: str, guard_output: bool):
         if not guard_output:
             deps.run.record_tool_call(name, args)
             return result
-        return deps.run.screen_tool_result(name, args, result)
+        return deps.run.screen_tool_result(name, args, result, server=server)
 
     return process
 

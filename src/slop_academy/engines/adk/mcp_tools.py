@@ -105,9 +105,17 @@ def _unreadable(name: str, problem: str) -> GuardVerdict:
 
 class ScreenedTool(BaseTool):
     """An admitted MCP tool whose result goes through the tool-output screen before the model
-    reads it. The declaration, the confirmation check and the call are the wrapped tool's."""
+    reads it. The declaration, the confirmation check and the call are the wrapped tool's.
+    `server` is the name the toolset is mounted under: the screen matches a `server:tool`
+    trusted-output entry against it."""
 
-    def __init__(self, tool: BaseTool, guardrails: Guardrails, run: RunState | None = None) -> None:
+    def __init__(
+        self,
+        tool: BaseTool,
+        guardrails: Guardrails,
+        run: RunState | None = None,
+        server: str = "",
+    ) -> None:
         super().__init__(
             name=tool.name,
             description=tool.description,
@@ -118,6 +126,7 @@ class ScreenedTool(BaseTool):
         self.tool = tool
         self.guardrails = guardrails
         self.run = run
+        self.server = server
 
     def _get_declaration(self) -> types.FunctionDeclaration | None:
         return self.tool._get_declaration()
@@ -132,7 +141,7 @@ class ScreenedTool(BaseTool):
         if run is None:
             result = await self.tool.run_async(args=args, tool_context=tool_context)
             text = "\n".join(tool_result_strings(result))
-            kept, _ = self.guardrails.check_tool_output(self.name, text)
+            kept, _ = self.guardrails.check_tool_output(self.name, text, server=self.server)
             if kept == TOOL_OUTPUT_WITHHELD:
                 return TOOL_OUTPUT_WITHHELD
             return wrap_tool_output(self.name, tool_result_text(result))
@@ -143,7 +152,7 @@ class ScreenedTool(BaseTool):
         except Exception as exc:
             run.record_tool_call(self.name, args, "rejected", reason=str(exc))
             raise
-        return run.screen_tool_result(self.name, args, result)
+        return run.screen_tool_result(self.name, args, result, server=self.server)
 
 
 class GuardedMcpToolset(McpToolset):
@@ -177,4 +186,8 @@ class GuardedMcpToolset(McpToolset):
                 log.warning("tool withheld: %s", verdict.reason)
             admitted, _ = self.guardrails.check_tools(manifests, server=self.server)
         names = {m.name for m in admitted}
-        return [ScreenedTool(t, self.guardrails, self.run) for t in tools if t.name in names]
+        return [
+            ScreenedTool(t, self.guardrails, self.run, self.server)
+            for t in tools
+            if t.name in names
+        ]
