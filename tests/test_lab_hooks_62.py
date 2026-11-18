@@ -493,7 +493,7 @@ def test_the_field_guide_section_and_its_questions():
     for name in ("BFCL", "parallel", "elevance detection", "AST", "JSON mode", "tool_choice"):
         assert name in body, name
     # Versions, so a reader knows which code the table describes.
-    for version in ("langchain-ollama 1.1.0", "LangGraph 1.2.11", "PydanticAI 2.31.1",
+    for version in ("langchain-ollama 1.1.0", "LangGraph 1.2.22", "PydanticAI 2.31.1",
                     "LiteLLM 1.101.0", "ADK 2.9.1"):  # fmt: skip
         assert version in body, version
     assert len(re.findall(r"`src/slop_academy/[\w/]+\.py:\w+`", body)) >= 4
@@ -509,7 +509,7 @@ def test_the_field_guide_section_and_its_questions():
 
 def test_the_versions_the_section_quotes_are_the_pinned_ones():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    for pin in ("langchain-ollama==1.1.0", "langgraph==1.2.11", "pydantic-ai-slim[openai]==2.31.1",
+    for pin in ("langchain-ollama==1.1.0", "langgraph==1.2.22", "pydantic-ai-slim[openai]==2.31.1",
                 "litellm==1.101.0", "google-adk==2.9.1"):  # fmt: skip
         assert f'"{pin}"' in pyproject, pin
 

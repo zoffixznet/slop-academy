@@ -1,7 +1,7 @@
 # Reading the source: LangChain
 
-Read against `langchain==1.4.1`, `langchain-core==1.6.3`, `langchain-ollama==1.1.0` and
-`langchain-text-splitters==1.1.2`. Paths are relative to site-packages
+Read against `langchain==1.5.1`, `langchain-core==1.8.3`, `langchain-ollama==1.1.0` and
+`langchain-text-splitters==1.1.3`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 
 LangChain is now three layers with different reading value. `langchain_core` holds the

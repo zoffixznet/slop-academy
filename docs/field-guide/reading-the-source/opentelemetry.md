@@ -2,8 +2,8 @@
 
 Read against `opentelemetry-api==1.42.1`, `opentelemetry-sdk==1.42.1`,
 `opentelemetry-exporter-otlp-proto-http==1.42.1`, `opentelemetry-instrumentation==0.63b1`,
-`openinference-instrumentation==0.1.71`, `openinference-semantic-conventions==0.1.41`,
-`openinference-instrumentation-langchain==0.1.79`,
+`openinference-instrumentation==0.1.79`, `openinference-semantic-conventions==0.1.46`,
+`openinference-instrumentation-langchain==0.1.87`,
 `openinference-instrumentation-google-adk==0.1.28`,
 `openinference-instrumentation-litellm==0.1.50` and
 `openinference-instrumentation-pydantic-ai==0.1.30`. Paths are relative to site-packages
