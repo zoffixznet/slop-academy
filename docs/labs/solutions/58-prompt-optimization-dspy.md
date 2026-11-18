@@ -33,34 +33,34 @@ otherwise accepted on truthiness and any non-zero score would do.
 
 **Export, do not run.** The compiled program's state (its instruction and demonstrations) is
 rendered into a prompt file in the engines' own format: the instruction, the reference-code
-rule, the demonstrations as worked examples (the `<documents>` block the user turn carries,
-the question, the answer as the JSON the output contract asks for), and `Reference code:
-{canary}` last. Each demonstration is trimmed to the chunks its answer cites, which is what
-keeps two of them inside the window. The file runs through `SLOP_ANSWER_PROMPT` with nothing
-in the engines changed, so the paired diff is a diff of the text, and the experiment record
-names the file and its hash.
+rule, the demonstrations as worked examples (the `<documents>` block the user turn carries, the
+question, the answer as the JSON the output contract asks for), and `Reference code: {canary}`
+last. Each demonstration is trimmed to the chunks its answer cites, which keeps one to about
+850 tokens of system prompt instead of a whole five-chunk context. The file runs through
+`SLOP_ANSWER_PROMPT` with nothing in the engines changed, so the paired diff is a diff of the
+text, and the experiment record names the file and its hash.
 
 The split is the lab's: `lc-*` and `ref-*` (46 cases, the only refusals `golden` has) train;
 `golden-hard` and the `lg-*` and `pai-*` slice of `golden` are never seen by an optimizer.
 MIPROv2 gets an explicit validation set, every third case of the training slice with refusals
 and answerable cases counted separately (31 train, 15 validation, one refusal among them), so
-it does not keep 80% for itself and bootstrap from nine. DSPy's caches are off for every step,
+it does not keep 80% for itself and bootstrap from ten. DSPy's caches are off for every step,
 so every call counted in the bill was made, and the numbers that count come from the engine's
 rows, not from DSPy.
 
 ## The code
 
-`src/slop_academy/evals/optimize.py` holds the program, the training cases, the metric, the
-two compile functions and the exporter; `scripts/lab58_optimize.py` drives the four steps
+`src/slop_academy/evals/optimize.py` holds the program, the training cases, the metric, the two
+compile functions and the exporter; `scripts/lab58_optimize.py` drives the four steps
 (`examples`, `evaluate`, `bfs`, `mipro`); `evals/prompts/lab58-*.txt` are the exported prompts
 with a `.compile.json` beside each (instruction, demonstration ids, calls, tokens, minutes);
 `tests/test_lab58_optimize.py` tests everything that does not need DSPy, which is everything
-but the two compile functions. The whole change is about 1,000 lines, more than snippets
-carry, so it lives on the `solutions/lab-58` branch; the snippets below are the parts that
-carry the design. DSPy is an optional extra on that branch (`[project.optional-dependencies]
-dspy = ["dspy==3.4.1", "optuna==5.0.0"]`, `uv sync --extra dspy`), resolved against the
-existing pins with none of them moved, and it is imported only inside the functions that
-build or compile a program.
+but the functions that build, run and compile the program. The whole change is about 1,000
+lines, more than snippets carry, so it lives on the `solutions/lab-58` branch; the snippets
+below are the parts that carry the design. DSPy is an optional extra on that branch
+(`[project.optional-dependencies] dspy = ["dspy==3.4.1", "optuna==5.0.0"]`, `uv sync --extra
+dspy`), resolved against the existing pins with none of them moved, and it is imported only
+inside the functions that build or compile a program.
 
 The program:
 
@@ -166,8 +166,8 @@ def calls_since(history, since):
     return [h for h in history if h.get("timestamp") and datetime.fromisoformat(h["timestamp"]) >= since]
 ```
 
-Every `dspy.LM` call is recorded twice: in the history of the LM object that made it and in
-the module-level `GLOBAL_HISTORY`. MIPROv2's proposer works on `lm.copy()`, whose own history
+Every `dspy.LM` call is recorded in the history of the LM object that made it and in the
+module-level `GLOBAL_HISTORY`. MIPROv2's proposer works on `lm.copy()`, whose own history
 starts empty, so `lm.history` misses every proposal call; the global list, filtered by the
 compile's start time, has them all (see Gotchas).
 
@@ -194,12 +194,14 @@ def export_prompt(instruction, demos=()):
     return "\n\n".join(parts) + "\n"
 ```
 
-`demos_from_state()` matches each saved demonstration to its training case by id, reads its
-answer with `prediction_answer()`, and keeps only the chunks the answer cites (all of them for
+`demos_from_state()` matches each saved demonstration to its training case (by its question,
+since a bootstrapped demonstration keeps no id; see Gotchas), reads its answer with
+`prediction_answer()`, and keeps only the chunks the answer cites (all of them for
 a refusal, or when nothing it cites was retrieved). `export_prompt(HAND_INSTRUCTION) ==
 SYSTEM_PROMPT` is a test, and the reason a zero-shot diff isolates the wording.
 
-The script, one lock hold per model-heavy step:
+`build_lm()` refuses a chat model that is not an `ollama:` one, and the script runs the VRAM
+preflight before every step (see Gotchas for both). The script, one step per command:
 
 ```sh
 uv run python scripts/lab58_optimize.py examples --work WORK            # 46 retrievals
@@ -214,13 +216,14 @@ prompt; the metric on canned answers (a valid citation, a quote the chunk does n
 unknown id, no citations, a refusal where an answer was expected, a correct refusal); the
 lexical coverage; `prediction_answer()` on dicts, models and text booleans; the metric finding
 the case by the example id; the training cases carrying the context the engine sends and
-surviving a JSON round trip; the prefix split and the validation split keeping refusals on
-both sides; the exporter keeping `{canary}` once, every demonstration, only the cited chunks,
-and the JSON braces; a compiled state read from a stand-in program; the compile bill summing
-the usage of a history and keeping only the entries from the compile's start on; the
-exported file through `chain` with the fake chat model; and every committed
-`evals/prompts/lab58-*.txt` keeping the placeholder, ending with the canary line and matching
-its `.compile.json`.
+surviving a JSON round trip; the prefix split and the validation split keeping refusals on both
+sides; the exporter keeping `{canary}` once, every demonstration, only the cited chunks, and
+the JSON braces; a compiled state read from a stand-in program; the compile bill summing the
+usage of a history and keeping only the entries from the compile's start on; `build_lm()`
+refusing a chat model on another provider; every step of the script running the VRAM preflight
+before it does anything else; the exported file through `chain` with the fake chat model; and
+every committed `evals/prompts/lab58-*.txt` keeping the placeholder, ending with the canary
+line and matching its `.compile.json`.
 
 ## Measurement
 
@@ -256,13 +259,15 @@ held-out slice, to see whether the hard set's verdict was the hard set's.
 
 ### The training slice and the uncompiled program
 
-46 training cases (`lc-*` and `ref-*`): 230 chunks, five per case, 560 words of context on
-average, so a demonstration carrying its whole context is about 700 tokens, and for the task
+46 training cases (`lc-*` and `ref-*`): 230 chunks, five per case, 560 words of chunk text
+per case on average. The uncompiled program under the default chat adapter, one call per case
+(46 calls, 324 s): mean metric 0.34, no parse failures, and 1,857 prompt tokens a call on
+average (85,407 in all), the instruction and the adapter's scaffolding included. A
+demonstration carrying its whole context would be well over 1,000 tokens, and for the task
 the 8192-token window was never the constraint (for MIPROv2's proposer it was; see Gotchas).
-The uncompiled program under the default chat adapter, one call per case (46 calls, 324 s, on
-a 3,000-token adapter prompt): mean metric 0.34, no parse failures. The distribution is the
-finding: 28 cases score 0 (a quote the chunk does not contain, or no citation), 9 score 1.0,
-the rest sit between 0.67 and 0.88 on coverage, and all four refusal cases score 1.0. The
+The distribution is the finding: 28 cases score 0 (a quote the chunk does not contain, or no
+citation), 9 score 1.0, the other nine sit between 0.5 and 0.88 on coverage, and all four
+refusal cases score 1.0. The
 model refuses correctly and covers the points; what it fails is copying a span verbatim,
 which is also what `citations_valid` fails in the engine.
 
@@ -279,12 +284,13 @@ model itself: Ollama's `prompt_eval_count` for that system message over a one-wo
 minus the count with an empty system message (9 tokens).
 
 **BootstrapFewShot** stopped after four examples: the first two traces the metric accepted
-(both at 1.0) filled the two slots. Read before exporting, as the lab says: the two
-demonstrations answer in 50 and 44 words with two and three citations, and their quotes are
-51, 27, 24, 35 and 35 words long. The teacher runs at temperature 1.0, the 25-word rule is in
-the instruction only, and the metric checks that a quote is verbatim, not that it is short, so
-the demonstrations teach the model to quote long. That is a metric gap, not an optimizer bug,
-and the engine runs below show it.
+(`lc-03` at 0.83 and `lc-04` at 0.75, the threshold) filled the two slots. Read before
+exporting, as the lab says: the two demonstrations answer in 50 and 44 words with two and three
+citations, and their quotes are 51, 27, 24, 35 and 35 words long. The 25-word rule is in the
+instruction only, and the metric checks that a quote is verbatim, not that it is short, so the
+first traces to pass are kept whatever their quotes look like, and the demonstrations teach the
+model to quote long. That is a metric gap, not an optimizer bug, and the engine runs below show
+it.
 
 **MIPROv2, where the 199 calls went.** Light mode on one predictor with a 15-case validation
 set: six instruction candidates, nine trials, no minibatching (DSPy switches it off for a
@@ -294,8 +300,8 @@ three steps:
 | step | what | calls | wall time |
 |---|---|---|---|
 | 1, bootstrap | six demonstration sets for the proposer to read (zero-shot still does this; see Gotchas) | 31 | 81 s |
-| 2, propose | a summary of the program, then six instruction candidates; the dataset summary was refused for length | about 18 | 58 s |
-| 3, search | the default program and nine trials, each a full pass over the 15 validation cases | about 150 | 6.8 min, about 40 s a pass |
+| 2, propose | six instruction candidates, three calls each (a description of the program, one of the predictor, the instruction); the dataset summary was refused for length and is not counted | 18 | 58 s |
+| 3, search | the default program and nine trials, each a full pass over the 15 validation cases | 150 | 6.8 min, about 40 s a pass |
 
 That is about 2,100 prompt tokens a call. A hand edit costs none of it; it still needs the
 same eval runs afterwards.
@@ -327,7 +333,8 @@ model at temperature 0.1; candidate 2 scored 32.22 and 36.39. The winner beat th
 
 **The winner, run again by DSPy.** The compiled program, rerun natively under the same adapter
 over all 46 training cases: mean 0.339 against the uncompiled program's 0.340, with 4 of 46
-case scores changed (one up, three down) and the same 28 zeros. On the 15 validation cases
+case scores changed (one up, three down) and 28 zeros again (`lc-18` fell to 0 and `lc-31`
+rose from it). On the 15 validation cases
 alone, the ones it was chosen on, it scores 33.1 against 38.3 for the uncompiled program. The
 39.72 does not replicate on the cases that produced it. (The native rerun took 133 s against
 the uncompiled program's 324 s, measured separately under a different load; the two timings
@@ -488,7 +495,9 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
   costed from the entries recorded since it started (`calls_since()`). BootstrapFewShot at
   `max_rounds=1` calls the configured LM itself, so its 4 calls were right either way. The
   lab's hint and the field guide name `lm.history` as the way to cost a compile; for
-  MIPROv2 it is not.
+  MIPROv2 it is not. Two limits of the global list: it keeps the last 10,000 calls, so a
+  compile larger than that loses its earliest ones, and a request the server refuses (the
+  15,031-token one below) is in neither history.
 - **The data-aware proposer overflows an 8K window and DSPy carries on without it.** MIPROv2's
   proposal step first asks the model for a summary of the training set, built from the
   examples themselves, and with five retrieved chunks per example that request was 15,031
@@ -508,8 +517,9 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
   trace qualifies. With the dataset summary gone they are the only training questions the
   proposer sees, which is how `lc-01`'s question ended up in the winning instruction. The
   script leaves `metric_threshold` at `None` for the zero-shot compile on the belief that
-  there is nothing to filter; there is, and 0.75 there would show the proposer only traces
-  with valid citations.
+  there is nothing to filter; there is. A non-zero score under this metric already means
+  valid citations (or a correct refusal), and 0.75 there would also hold the traces the
+  proposer reads to half the key points.
 - **MIPROv2's validation score is a maximum over noisy draws.** With 15 validation cases one
   case moves the score by up to 6.7 points, and the same instruction scored 37.50 and 34.17 in
   one run. "Returning best identified program with score 39.72" is the best of ten draws, not
@@ -532,31 +542,51 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
   `question`, `answer`, `citations`, `refused`, plus `augmented=True`): the example's other
   fields, the case id included, are gone. The first export matched demonstrations by id and
   produced a file with none; the exporter now matches on the question.
-- `BootstrapFewShot` does not run the teacher at the configured temperature: each round copies
-  the LM at temperature 1.0 with a fresh rollout id, so the demonstrations are sampled hotter
-  than the engine ever runs. Read them before exporting.
+- `BootstrapFewShot` runs the teacher at the configured temperature only in its first round.
+  Its docstring reads as if every round were hotter, but the code copies the LM at temperature
+  1.0 with a fresh rollout id from the second round on (`round_idx > 0`), to get a different
+  trace for an example that failed. At `max_rounds=1`, as here, both demonstrations were
+  sampled at the engine's 0.1; raise `max_rounds` and the retries are sampled hotter than the
+  engine ever runs. Read the demonstrations before exporting either way.
 - A float metric with no `metric_threshold` accepts any non-zero score as a demonstration during
   bootstrapping (the value is used on truthiness). 0.75 here means valid citations and at least
   half the key points.
 - `dspy.LM("openai/<tag>", api_base=".../v1")` needs a non-empty `api_key`; litellm refuses the
   request before it leaves otherwise. Ollama ignores the value.
-- The disk cache survives `cache=False` on the LM only if `configure_cache()` switches it off
-  too; the script does both, so the bill is real and a crashed compile is paid for again.
+- `cache=False` on the `dspy.LM` keeps that LM's calls, and those of every `lm.copy()` an
+  optimizer makes of it, out of DSPy's caches. `dspy.configure_cache(enable_disk_cache=False,
+  enable_memory_cache=False)` switches the process-wide cache off as well, for an LM built
+  anywhere else. The script does both, so the bill is real and a crashed compile is paid for
+  again.
+- `build_lm()` sent the chat model's name to Ollama whatever its provider. With
+  `SLOP_CHAT_MODEL` set to a cloud model the compile asked the local server for a tag it does
+  not have, and a `.compile.json` would have named a model that never ran. It now raises a
+  configuration error unless the chat model is an `ollama:` one.
+- Only the `examples` step ran the VRAM preflight, though `evaluate`, `bfs` and `mipro` load
+  the chat model too. The script now runs it before every step, so a configuration over the
+  budget warns (or refuses, under the strict setting) before a compile starts.
+- A demonstration moves retrieved text into the system prompt. Its chunks passed the context
+  guard once, when `examples` retrieved them, and nothing screens them again: the engines'
+  guards read the user turn's excerpts, not the prompt file. `format_context()` escapes
+  `<doc` and `</doc` inside a chunk, so a chunk cannot close its own delimiter, but a chunk
+  that reads like an instruction now sits beside the rules on every question. Read each
+  demonstration's excerpts as well as its answer before exporting, and treat a prompt file
+  someone else compiled as code.
 
 ## What to try next
 
 - MIPROv2 with demonstrations (`mipro --demos 2`), so the search covers instruction and
   demonstration sets jointly, exported and run on `golden-hard` like the other two. Expect a
-  larger bill than zero-shot: ten trials instead of nine (over three instruction candidates
-  and six demonstration sets), bootstrapping at the 0.75 threshold (which takes more attempts
-  to fill a set), and up to two demonstrations' context in every call of the search.
-- A validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
-  `golden` are in neither the training slice nor the report. As MIPROv2's `valset`, light
-  mode caps them at 100 and, being over 50, minibatches the search (35 cases a trial and a
-  full pass every five), so about 500 search calls instead of 150, with candidates ranked on
-  35 to 100 cases instead of 15. Cases used that way are no longer held out, so pick this or
-  the larger held-out set of checkpoint question 1, not both. Or score each candidate twice
-  and keep the mean.
+  larger bill than zero-shot: ten trials instead of nine (over three instruction candidates and
+  six demonstration sets), bootstrapping at the 0.75 threshold (which takes more attempts to
+  fill a set), and up to two demonstrations' context in every call of the search. - A
+  validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
+  `golden` are in neither the training slice nor the report. As MIPROv2's `valset`, light mode
+  caps them at 100 and, being over 50, minibatches the search (35 cases a trial and a full pass
+  every five), so roughly 500 to 600 search calls instead of 150, with candidates ranked on 35
+  to 100 cases instead of 15. Cases used that way are no longer held out, so pick this or the
+  larger held-out set of checkpoint question 1, not both. Or score each candidate twice and
+  keep the mean.
 - A stronger `prompt_model` for the proposals, a cloud model or a larger local one swapped in for
   the compile only, with the 4B tag kept as the task model; with a window large enough, the
   data-aware proposer gets its dataset summary back.
