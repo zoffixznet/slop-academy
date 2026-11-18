@@ -83,7 +83,7 @@ citation) is a fallback so the engine still has something to hand the output gua
 than nothing.
 
 `src/slop_academy/llm.py`'s `pydantic_ai_model()` builds the Ollama model (PydanticAI
-2.31.1, installed as `pydantic-ai-slim`):
+2.70.0, installed as `pydantic-ai-slim`):
 `OllamaModel(tag, provider=OllamaProvider(base_url=.../v1), profile=..., settings=...)`,
 with `openai_reasoning_effort="none"` to disable Qwen3's thinking mode over the
 OpenAI-compatible endpoint (see Gotchas; the engine passes `SLOP_REASONING`, which can also

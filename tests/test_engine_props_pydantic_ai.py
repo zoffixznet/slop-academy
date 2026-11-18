@@ -22,11 +22,11 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
+    is_retry,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
@@ -133,9 +133,26 @@ def cited(chunk, text: str = "An answer grounded in the docs.") -> dict:
     }
 
 
+RETRY_FENCE = "<pyai:retry_feedback>"
+
+
 def parts(messages: list[ModelMessage], kind: type) -> list:
     return [
         p for m in messages if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, kind)
+    ]
+
+
+def retries(messages: list[ModelMessage]) -> list:
+    """The retry prompts the model was sent. A retry that answers a tool call is that call's
+    return part with `outcome='retried'`. One that answers no call is stored as a
+    `RetryFeedbackPart`, which the model's `prepare_messages` turns into a user prompt fenced
+    in `<pyai:retry_feedback>` before a `FunctionModel` sees it."""
+    return [
+        p
+        for m in messages
+        if isinstance(m, ModelRequest)
+        for p in m.parts
+        if is_retry(p) or (isinstance(p, UserPromptPart) and RETRY_FENCE in str(p.content))
     ]
 
 
@@ -197,9 +214,9 @@ def test_retry_prompt_names_the_problem_and_the_valid_ids(runtime):
     result = engine(rt, script).answer(Q)
 
     assert result.status == "answered"
-    retries = parts(script.main_messages[2], RetryPromptPart)
-    assert len(retries) == 1
-    feedback = str(retries[0].content)
+    sent = retries(script.main_messages[2])
+    assert len(sent) == 1
+    feedback = str(sent[0].content)
     assert "doesnotexist" in feedback and chunk.id in feedback
 
 
@@ -247,7 +264,7 @@ def test_rejected_search_query_never_reaches_the_retriever(runtime, bad_query, r
     assert second.status == "ok" and second.hits > 0
     # Every attempt is counted, rejected or not.
     assert result.usage.tool_calls == 2
-    retry = parts(script.main_messages[1], RetryPromptPart)
+    retry = retries(script.main_messages[1])
     assert retry and "search query rejected" in str(retry[0].content)
 
 
@@ -304,7 +321,7 @@ def test_tool_arguments_failing_the_schema_never_reach_the_tool(runtime, args):
     assert result.status == "answered", result.error
     # PydanticAI's own argument validation answered the bad call with a retry prompt; the
     # tool body (and its counters) never saw it.
-    assert parts(script.main_messages[1], RetryPromptPart)
+    assert retries(script.main_messages[1])
     assert [t.args for t in result.tool_log] == [{"query": Q}]
     assert result.usage.tool_calls == 1
     assert rt.retriever.queries == [Q]
@@ -326,7 +343,7 @@ def test_model_that_never_searches_gets_a_fallback_search(runtime, output_retrie
     # One prose answer per allowed attempt, each pushed back towards the tool.
     assert script.main_calls == output_retries + 1
     for messages in script.main_messages[1:]:
-        assert "Call search_docs" in str(parts(messages, RetryPromptPart)[-1].content)
+        assert "Call search_docs" in str(retries(messages)[-1].content)
     assert rt.retriever.queries == [Q]
     assert result.status == "answered", result.error
     assert result.answer.citations[0].chunk_id == chunk.id
@@ -498,9 +515,7 @@ def test_output_modes_without_str_still_push_the_model_to_search(runtime, cls):
     assert result.status == "answered", result.error
     assert result.usage.tool_calls == 1
     assert result.usage.retries == 1
-    assert "You have not called search_docs" in str(
-        parts(script.main_messages[1], RetryPromptPart)[0].content
-    )
+    assert "You have not called search_docs" in str(retries(script.main_messages[1])[0].content)
 
 
 def test_prose_from_a_tool_only_agent_is_retried_not_structured(runtime):
@@ -666,7 +681,7 @@ def test_prose_after_only_rejected_searches_is_pushed_back_to_search(runtime):
 
     assert result.status == "answered", result.error
     assert script.structurer_calls == 0
-    assert "Call search_docs" in str(parts(script.main_messages[2], RetryPromptPart)[-1].content)
+    assert "Call search_docs" in str(retries(script.main_messages[2])[-1].content)
     assert [t.status for t in result.tool_log] == ["rejected", "ok"]
 
 
@@ -678,7 +693,7 @@ def test_answer_after_only_rejected_searches_is_pushed_back_to_search(runtime):
     result = engine(rt, script).answer(Q)
 
     assert result.status == "answered", result.error
-    feedback = str(parts(script.main_messages[2], RetryPromptPart)[-1].content)
+    feedback = str(retries(script.main_messages[2])[-1].content)
     assert "You have not called search_docs" in feedback
 
 

@@ -1,7 +1,7 @@
 # Reading the source: the Ollama HTTP API as the installed clients use it
 
-Read against `ollama==0.6.2`, `langchain-ollama==1.1.0`, `openai==2.54.0`,
-`pydantic-ai-slim==2.31.1`, `litellm==1.110.0` and `httpx==0.28.1`. Paths are relative to
+Read against `ollama==0.6.2`, `langchain-ollama==1.1.0`, `openai==3.55.1`,
+`pydantic-ai-slim==2.70.0`, `litellm==1.110.0`, `httpx==0.28.1` and `httpx2==2.13.0`. Paths are relative to
 site-packages (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 The Ollama server is a Go program and is not in `.venv`; its behaviour below is what the
 clients' code and Ollama's API documentation agree on. Ask your server what it is with
@@ -83,7 +83,7 @@ with `stream_options.include_usage`.
    Ollama-wide overrides: `openai_chat_thinking_field="reasoning"`, no strict tool
    definitions, JSON-schema output supported. `OllamaModel` only adjusts the profile for
    Ollama Cloud; everything else is `OpenAIChatModel`.
-6. `pydantic_ai/models/openai.py`, `OpenAIChatModel._completions_create` and
+6. `pydantic_ai/models/openai/_chat_model.py`, `OpenAIChatModel._completions_create` and
    `_translate_thinking`.
    Where `openai_reasoning_effort` becomes `reasoning_effort`, where a native output schema
    becomes `response_format`, where `tool_choice` is computed (and sent, though Ollama's
@@ -94,7 +94,8 @@ with `stream_options.include_usage`.
    (`DEFAULT_MAX_RETRIES`), with exponential backoff from `INITIAL_RETRY_DELAY` capped at
    `MAX_RETRY_DELAY`. Against a local server that is overloaded or out of memory, a retry
    repeats the expensive part. `openai/_streaming.py` is the SSE parser the `/v1` stream goes
-   through.
+   through. The 3.x SDK sends through `httpx2`, a separate package from the `httpx` the other
+   clients here use, so an `httpx` transport or event hook does not see its requests.
 8. `litellm/llms/ollama/chat/transformation.py`, `OllamaChatConfig.map_openai_params` and
    `transform_request`.
    The third translation of the same intent: `max_tokens` to `num_predict`, a JSON-schema

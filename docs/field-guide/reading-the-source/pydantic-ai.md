@@ -1,6 +1,6 @@
 # Reading the source: PydanticAI
 
-Read against `pydantic-ai-slim==2.31.1` and `pydantic-graph==2.31.1` (the version numbers
+Read against `pydantic-ai-slim==2.70.0` and `pydantic-graph==2.70.0` (the version numbers
 move together). Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`). The
 package is large (a hundred thousand lines, mostly provider adapters and optional features);
@@ -14,9 +14,11 @@ graph with four nodes (`UserPromptNode -> ModelRequestNode -> CallToolsNode -> .
 iterates it. State lives in `GraphAgentState` (the message history, usage, retry counters,
 the step number), and everything a node needs that is not state (the model, the toolset, the
 output schema, your `deps`) lives in `GraphAgentDeps`. A `ModelRetry` raised by a tool or an
-output validator is not an error: it becomes a `RetryPromptPart` in the next request, so the
-model sees what went wrong and tries again, until the per-tool or output retry budget runs
-out and `UnexpectedModelBehavior` is raised.
+output validator is not an error: it becomes a retry in the next request (the tool call's own
+`ToolReturnPart` with `outcome='retried'`, or a `RetryFeedbackPart` when the retry answers no
+call), so the model sees what went wrong and tries again, until the per-tool or output retry
+budget runs out and `UnexpectedModelBehavior` is raised. Both parts replace `RetryPromptPart`,
+which is deprecated and was both at once.
 
 ## Reading order
 
@@ -75,18 +77,24 @@ out and `UnexpectedModelBehavior` is raised.
    text output). `prepare_request` and `customize_request_parameters` are where a model
    adapts tool schemas to what the provider accepts. `infer_model` parses strings like
    `"openai:gpt-..."` into a provider and a model class.
-8. `pydantic_ai/models/ollama.py`, then `pydantic_ai/models/openai.py`, `OpenAIChatModel`.
-   `OllamaModel` is about fifty lines: a subclass of `OpenAIChatModel` that talks to Ollama's
-   OpenAI-compatible endpoint; its docstring explains when `NativeOutput` is enforced by
-   grammar-constrained decoding and when it is not. In `OpenAIChatModel`, read
+8. `pydantic_ai/models/ollama.py`, then `pydantic_ai/models/openai/_chat_model.py`,
+   `OpenAIChatModel` (the OpenAI adapter is now a package; `pydantic_ai/models/openai/__init__.py`
+   re-exports its classes).
+   `OllamaModel` is under a hundred lines: a subclass of `OpenAIChatModel` that talks to
+   Ollama's OpenAI-compatible endpoint; its docstring explains when `NativeOutput` is enforced
+   by grammar-constrained decoding and when it is not. In `OpenAIChatModel`, read
    `_completions_create` (tools, `tool_choice` from `_get_tool_choice`, and `response_format`
-   built from the output object for native output), `_map_messages` (how
-   `RetryPromptPart` and `ToolReturnPart` become OpenAI messages), and `_process_response`.
+   built from the output object for native output), `_map_messages` (how a `ToolReturnPart`,
+   a retried one included, becomes an OpenAI `tool` message), and `_process_response`. A
+   `RetryFeedbackPart` never reaches `_map_messages` as itself: `Model.prepare_messages`
+   (`pydantic_ai/models/__init__.py`) first turns it into a user prompt fenced in
+   `<pyai:retry_feedback>` that says it is automated feedback, not the user.
    `pydantic_ai/providers/ollama.py` is the client and profile side.
 9. `pydantic_ai/messages.py`.
-   Skim for the part types: `SystemPromptPart`, `UserPromptPart`, `ToolReturnPart`,
-   `RetryPromptPart` (and `model_response_str()`, the text the model actually sees on a
-   retry),
+   Skim for the part types: `SystemPromptPart`, `UserPromptPart`, `ToolReturnPart` (its
+   `outcome`, and `model_response_str()`, the text the model sees for a tool result or a
+   retried call), `RetryFeedbackPart` (and its `model_response()`, the fenced text the model
+   sees on a retry that answers no call), `is_retry`, which finds both,
    `TextPart`, `ToolCallPart`, `ThinkingPart`. Message history is plain data, serialisable
    with `ModelMessagesTypeAdapter`.
 10. `pydantic_ai/usage.py`, `RunUsage` and `UsageLimits`.
@@ -122,7 +130,8 @@ async with agent.iter("question", deps=deps) as run:
 ```
 
 Use `FunctionModel` to return first a tool call, then text that fails the output validator,
-then valid output, and watch the `RetryPromptPart` appear in `run.ctx.state.message_history`.
+then valid output, and watch the retry part appear in `run.ctx.state.message_history`
+(`is_retry(part)` picks it out).
 
 ## Where this repo meets it
 

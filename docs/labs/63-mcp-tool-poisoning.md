@@ -49,12 +49,13 @@ budgeted chat model only, for that diff.
   `mcp` package:
 
   ```sh
-  uv add --optional mcp "pydantic-ai-slim[mcp]==2.31.1" "fastmcp-slim[server]==4.1.3"
+  uv add --optional mcp "pydantic-ai-slim[mcp]==2.70.0" "fastmcp-slim[server]==4.1.3"
   uv sync --extra mcp
   ```
 
-  These are the versions lab 10 pins. They move one indirect pin in `uv.lock` (`certifi`) and
-  none of the project's own. If your lab 10 work already put `pydantic-ai-slim[mcp,openai]`
+  `pydantic-ai-slim` has to be the version `pyproject.toml` already pins, and `fastmcp-slim`
+  is the version lab 10's solution uses. They add packages to `uv.lock` and move none of the
+  pins already in it. If your lab 10 work already put `pydantic-ai-slim[mcp,openai]`
   and `fastmcp-slim[server]` in the project's dependencies, skip this step: a second pin
   of the same package at another version does not resolve beside the first. Pin whatever
   else you install. The guard extension points this lab turns

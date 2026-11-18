@@ -102,7 +102,7 @@ error status) and keeps none of it. Each engine reads it this way:
   `src/slop_academy/llm.py:thinking_from_langchain`. ChatOllama (`langchain-ollama` (1.1.0))
   fills it only when its own `reasoning` is set, so with `unset` the text is lost even though
   the model thought.
-- The PydanticAI engine reads the `ThinkingPart`s that `pydantic-ai-slim` (2.31.1) builds
+- The PydanticAI engine reads the `ThinkingPart`s that `pydantic-ai-slim` (2.70.0) builds
   from the `/v1` reply's `reasoning` field (`src/slop_academy/engines/pydantic_ai.py:_note_prompts`).
 - The ADK engine reads the parts marked `thought=True`, which `google-adk` (2.14.1) builds from
   LiteLLM's `reasoning_content`, in its `after_model_callback`

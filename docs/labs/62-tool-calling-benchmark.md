@@ -86,7 +86,7 @@ request and reads the response its own way:
 - The wire differs. `ChatOllama` (langchain-ollama 1.1.0, which LangGraph shares) and
   LiteLLM's `ollama_chat/` provider (LiteLLM 1.110.0, under ADK 2.14.1's `LiteLlm`) call
   Ollama's native `/api/chat`. There the arguments come back as a JSON object. PydanticAI
-  2.31.1 calls the OpenAI-compatible `/v1/chat/completions`, where they come back as a JSON
+  2.70.0 calls the OpenAI-compatible `/v1/chat/completions`, where they come back as a JSON
   string.
 - The parsing differs. `ChatOllama` re-parses string values that look like JSON objects or
   arrays into structures. ADK's `LiteLlm` repairs Python-literal arguments, and when the

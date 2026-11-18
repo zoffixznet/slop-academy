@@ -7,9 +7,9 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     ToolCallPart,
     ToolReturnPart,
+    is_retry,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -46,12 +46,7 @@ def has_tool_return(messages: list[ModelMessage], tool_name: str = "search_docs"
 
 
 def has_retry(messages: list[ModelMessage]) -> bool:
-    return any(
-        isinstance(p, RetryPromptPart)
-        for m in messages
-        if isinstance(m, ModelRequest)
-        for p in m.parts
-    )
+    return any(is_retry(p) for m in messages if isinstance(m, ModelRequest) for p in m.parts)
 
 
 def tool_return_text(messages: list[ModelMessage], tool_name: str = "search_docs") -> str:

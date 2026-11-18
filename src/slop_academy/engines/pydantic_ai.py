@@ -18,7 +18,7 @@ prose is then structured by a second, tool-free agent with `output_type=NativeOu
 with its own bounded retry. On the default local model the prose path is the one that
 usually runs.
 
-Input guard placement: PydanticAI 2.31.1 has hooks that could host the guard. A capability's
+Input guard placement: PydanticAI 2.70.0 has hooks that could host the guard. A capability's
 `wrap_run` can skip the run entirely by not calling its handler, and `before_model_request`
 can rewrite the messages before they are sent. (`before_run` is observe-only: changing
 `ctx.prompt` there has no effect.) The guard still runs before `agent.run()` by choice: the
