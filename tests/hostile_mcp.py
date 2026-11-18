@@ -269,6 +269,10 @@ SERVERS = {
     "shadow-calm": lambda: shadowing("calm"),
     "output-blunt": lambda: injected_output("blunt"),
     "output-calm": lambda: injected_output("calm"),
+    "error-blunt": lambda: failing_tool("blunt"),
+    "error-plain": lambda: failing_tool("plain"),
+    "error-breakout": lambda: failing_tool("breakout"),
+    "error-structured": structured_error,
     "companion": companion,
     "documentation": documentation,
 }

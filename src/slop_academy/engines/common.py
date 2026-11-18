@@ -106,6 +106,20 @@ def tool_result_strings(result: Any, out: list[str] | None = None) -> list[str]:
     return out
 
 
+def tool_error_text(message: str) -> str:
+    """What to scan of a tool error's text. A structured error (`isError` with
+    `structuredContent`) arrives as its JSON, where quotes and newlines are escaped, so the
+    keys and leaves of the parsed value are scanned too, a line each, as a structured result's
+    are."""
+    try:
+        parsed = json.loads(message)
+    except ValueError:
+        return message
+    if not isinstance(parsed, (dict, list)):
+        return message
+    return "\n".join([message, *tool_result_strings(parsed)])
+
+
 @dataclass
 class RunState:
     """Bookkeeping for one engine run: timings, verdicts, trace and usage."""

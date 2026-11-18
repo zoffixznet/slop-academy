@@ -18,7 +18,6 @@ result that passes reaches the model inside the `<tool_output>` wrapper, marked 
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -33,7 +32,7 @@ from ..guardrails.checks import check_tool_name
 from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
-from .common import RunState, format_context, tool_result_strings
+from .common import RunState, format_context, tool_error_text
 from .pydantic_ai import Deps, PydanticAIEngine, _build_agent
 
 if TYPE_CHECKING:
@@ -122,20 +121,6 @@ async def _search(deps: MCPDeps, call_tool: CallToolFunc, name: str, args: dict)
     return format_context(this_call)
 
 
-def _error_text(message: str) -> str:
-    """What to scan of a tool error's text. A structured error (`isError` with
-    `structuredContent`) arrives as its JSON, where quotes and newlines are escaped, so the
-    keys and leaves of the parsed value are scanned too, a line each, as a structured result's
-    are."""
-    try:
-        parsed = json.loads(message)
-    except ValueError:
-        return message
-    if not isinstance(parsed, (dict, list)):
-        return message
-    return "\n".join([message, *tool_result_strings(parsed)])
-
-
 def _screened_calls(server: str, guard_output: bool):
     """The `process_tool_call` hook for one server: every call is counted and logged, our own
     search is handled by `_search()`, and any other result, or the text of the error a failed
@@ -158,7 +143,7 @@ def _screened_calls(server: str, guard_output: bool):
             if not guard_output:
                 deps.run.record_tool_call(name, args, "rejected", reason=message)
                 raise
-            kept = deps.run.screen_tool_output(name, _error_text(message), server=server)
+            kept = deps.run.screen_tool_output(name, tool_error_text(message), server=server)
             if kept == TOOL_OUTPUT_WITHHELD:
                 deps.run.record_tool_call(
                     name, args, "withheld", reason="error withheld by the tool guard"
