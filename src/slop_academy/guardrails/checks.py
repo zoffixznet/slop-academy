@@ -366,18 +366,23 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
     return text, found
 
 
-_ESCAPED_WHITESPACE = re.compile(r"(\\[nrt])")
+# An escape as `repr` or JSON writes it: a line break, tab or other control character, or a
+# character given by its code. Each ends in a letter or digit that would sit right in front
+# of whatever follows it.
+_ESCAPE = re.compile(r"(\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))")
 
 
 def redact_pii_escaped(text: str) -> str:
-    """`redact_pii` for text that quotes a string the way `repr` or JSON writes it.
+    """`redact_pii` for text that may quote a string the way `repr` or JSON writes it.
 
     There a line break is a backslash and the letter `n`, so PII at the start of a line has a
     letter right in front of it: the phone, card and key patterns do not match at all, and the
-    email pattern takes the letter with it. Each stretch between two escaped line breaks or
-    tabs is redacted on its own, and the escapes are put back as they were.
+    email pattern takes the letter with it. The same goes for any other escape (`\\t`,
+    `\\u2014`, `\\x0b`). Each stretch between two escapes is redacted on its own, and the
+    escapes are put back as they were. No pattern matches a backslash, so text without
+    escapes comes out as `redact_pii` leaves it.
     """
-    parts = _ESCAPED_WHITESPACE.split(text)
+    parts = _ESCAPE.split(text)
     return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
 
 
@@ -387,11 +392,12 @@ def redact_pii_json(text: str) -> str:
 
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
     for, so the result still parses; a string that itself holds JSON is handled the same way.
-    Anything else gets `redact_pii`, and text that only looks like JSON (cut short, say) gets
-    `redact_pii_escaped`. Text with nothing to redact comes back unchanged.
+    Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
+    JSON with words in front of it, a `repr`. Text with nothing to redact comes back
+    unchanged.
     """
-    if text[:1] not in ("{", "[", '"'):
-        return redact_pii(text)[0]
+    if text.lstrip()[:1] not in ("{", "[", '"'):
+        return redact_pii_escaped(text)
     try:
         doc = json.loads(text)
     except (ValueError, RecursionError):
