@@ -28,7 +28,13 @@ from ...guardrails import checks
 from ...guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
 from ...logs import get_logger
 from ...schemas import GuardVerdict, ToolManifest
-from ..common import tool_error_text, tool_result_strings, tool_result_text
+from ..common import (
+    TOOL_ERROR_WITHHELD,
+    tool_error_leak,
+    tool_error_text,
+    tool_result_strings,
+    tool_result_text,
+)
 
 if TYPE_CHECKING:
     from google.adk.agents.readonly_context import ReadonlyContext
@@ -39,11 +45,6 @@ if TYPE_CHECKING:
     from ..common import RunState
 
 log = get_logger("guard")
-
-# What the model reads in place of a tool error that quoted the system prompt's canary.
-TOOL_ERROR_WITHHELD = "(tool error withheld: it restated the system prompt)"
-# What the tool log says of that call: the error's own text does not leave the run.
-ERROR_RESTATED_PROMPT = "error withheld: it restated the system prompt"
 
 
 def manifest(tool: BaseTool) -> ToolManifest:
@@ -172,40 +173,19 @@ class ScreenedTool(BaseTool):
         return wrap_tool_output(self.name, tool_result_text(result))
 
     def _screen_error(self, args: dict[str, Any], message: str, scan: str) -> str | None:
-        """Screen a failed call's error and log the call. Returns the notice the model reads in
-        place of an error that was withheld, or None when the error may be shown (the caller
-        hands it over inside the untrusted-data wrapper). `message` is the error as the log
-        keeps it, `scan` every string of it as the model would read them. An error that quotes
-        the system prompt's canary is withheld from the model and from the log; any other goes
-        through the tool-output screen, under the server the tool is mounted as."""
-        run = self.run
-        leak = checks.check_canary(scan, self.guardrails.canary)
-        if leak.status == "block":
-            verdict = GuardVerdict(
-                check="prompt_leak",
-                stage="tool",
-                status="block",
-                reason=f"{self.name}: system prompt canary in tool error",
-                subject=self.name,
-            )
-            log.warning("tool error withheld: %s", verdict.reason)
-            if run is not None:
-                run.verdicts.append(verdict)
-                run.record_tool_call(self.name, args, "withheld", reason=ERROR_RESTATED_PROMPT)
+        """Screen a failed call's error and log the call (`RunState.screen_tool_error()`, the
+        one the `mcp-agent` engine runs too). Returns the notice the model reads in place of an
+        error that was withheld, or None when the error may be shown (the caller hands it over
+        inside the untrusted-data wrapper). `message` is the error as the log keeps it, `scan`
+        every string of it as the model would read them. Without a run the same checks apply
+        and the verdicts are only logged."""
+        if self.run is not None:
+            return self.run.screen_tool_error(self.name, args, message, scan, server=self.server)
+        if checks.check_canary(scan, self.guardrails.canary).status == "block":
+            log.warning("tool error withheld: %s", tool_error_leak(self.name).reason)
             return TOOL_ERROR_WITHHELD
-        if run is not None:
-            kept = run.screen_tool_output(self.name, scan, server=self.server)
-        else:
-            kept, _ = self.guardrails.check_tool_output(self.name, scan, server=self.server)
-        if kept == TOOL_OUTPUT_WITHHELD:
-            if run is not None:
-                run.record_tool_call(
-                    self.name, args, "withheld", reason="error withheld by the tool guard"
-                )
-            return TOOL_OUTPUT_WITHHELD
-        if run is not None:
-            run.record_tool_call(self.name, args, "rejected", reason=message)
-        return None
+        kept, _ = self.guardrails.check_tool_output(self.name, scan, server=self.server)
+        return TOOL_OUTPUT_WITHHELD if kept == TOOL_OUTPUT_WITHHELD else None
 
 
 def failed_result(result: Any) -> bool:

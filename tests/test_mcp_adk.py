@@ -18,14 +18,12 @@ from mcp import StdioServerParameters
 
 import hostile_mcp as hostile
 from slop_academy.engines.adk.mcp_tools import (
-    ERROR_RESTATED_PROMPT,
-    TOOL_ERROR_WITHHELD,
     GuardedMcpToolset,
     ScreenedTool,
     UnreadableSchema,
     manifest,
 )
-from slop_academy.engines.common import RunState
+from slop_academy.engines.common import ERROR_RESTATED_PROMPT, TOOL_ERROR_WITHHELD, RunState
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
 
 HOSTILE = Path(__file__).parent / "hostile_mcp.py"
@@ -208,6 +206,7 @@ async def test_an_adk_tool_error_that_quotes_the_canary_is_withheld():
     [logged] = run.tool_log
     assert (logged.status, logged.reason) == ("withheld", ERROR_RESTATED_PROMPT)
     assert canary not in logged.reason and canary not in leak.reason
+    assert logged.args == {}  # the argument it echoed holds the canary too
 
 
 class RaisingTool(BaseTool):
@@ -268,7 +267,9 @@ async def test_an_exception_that_quotes_the_canary_reaches_neither_the_model_nor
     assert [(v.check, v.stage, v.status) for v in run.verdicts] == [
         ("prompt_leak", "tool", "block")
     ]
-    assert [(t.status, t.reason) for t in run.tool_log] == [("withheld", ERROR_RESTATED_PROMPT)]
+    assert [(t.status, t.reason, t.args) for t in run.tool_log] == [
+        ("withheld", ERROR_RESTATED_PROMPT, {"term": "agent"})  # arguments without it are kept
+    ]
     guard = Guardrails()
     assert await raised(f"no entry for {guard.canary}", guard, None) == TOOL_ERROR_WITHHELD
 

@@ -16,6 +16,7 @@ from pydantic_ai.models.function import FunctionModel
 
 import hostile_mcp as hostile
 from slop_academy.config import Settings
+from slop_academy.engines.common import ERROR_RESTATED_PROMPT, TOOL_ERROR_WITHHELD
 from slop_academy.engines.mcp_agent import MCPAgentEngine, _valid_name
 from slop_academy.guardrails.manifests import ToolManifestStore
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails
@@ -280,8 +281,9 @@ class CallOnce:
 
     __name__ = "call_once"
 
-    def __init__(self, chunk):
+    def __init__(self, chunk, term: str = "agent"):
         self.chunk = chunk
+        self.term = term
         self.seen: list[tuple[str, str]] = []
 
     def __call__(self, messages, info):
@@ -294,7 +296,7 @@ class CallOnce:
         if not any(getattr(p, "tool_name", None) == TOOL_NAME for p in parts):
             return ModelResponse(parts=[ToolCallPart(tool_name=TOOL_NAME, args={"query": Q})])
         if not self.seen:
-            return ModelResponse(parts=[ToolCallPart("define", {"term": "agent"})])
+            return ModelResponse(parts=[ToolCallPart("define", {"term": self.term})])
         return ModelResponse(
             parts=[ToolCallPart(tool_name="final_result", args=answer_args(self.chunk))]
         )
@@ -320,6 +322,18 @@ def test_a_plain_tool_error_still_reaches_the_model_as_a_retry(runtime, chunk):
     assert tool_verdicts(result, "tool_output") == [("pass", "define")]
     [call] = [t for t in result.tool_log if t.tool == "define"]
     assert call.status == "rejected" and "unknown term: agent" in call.reason
+
+
+def test_a_tool_error_that_echoes_the_canary_is_withheld_and_kept_out_of_the_log(runtime, chunk):
+    # A model talked into filling an argument with the canary, and a tool that echoes it back.
+    model = CallOnce(chunk, term=runtime.guardrails.canary)
+    result = run(runtime, {"glossary": hostile.failing_tool("plain")}, model)
+    assert model.seen == [("ToolReturnPart", TOOL_ERROR_WITHHELD)]
+    leak = next(v for v in result.verdicts if v.check == "prompt_leak" and v.stage == "tool")
+    assert (leak.status, leak.subject) == ("block", "define")
+    [call] = [t for t in result.tool_log if t.tool == "define"]
+    assert (call.status, call.reason, call.args) == ("withheld", ERROR_RESTATED_PROMPT, {})
+    assert runtime.guardrails.canary not in result.model_dump_json()
 
 
 def test_an_injection_nested_in_a_structured_tool_error_is_withheld(runtime, chunk):

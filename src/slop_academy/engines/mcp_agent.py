@@ -29,7 +29,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
 from ..guardrails.checks import check_tool_name
-from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, wrap_tool_output
+from ..guardrails.policy import wrap_tool_output
 from ..mcp_server import SERVER_NAME, TOOL_NAME, build_server, hits_from_result, verdict_from_result
 from ..schemas import Answer, RetrievedChunk, ToolManifest
 from .common import RunState, format_context, tool_error_text
@@ -125,8 +125,8 @@ def _screened_calls(server: str, guard_output: bool):
     """The `process_tool_call` hook for one server: every call is counted and logged, our own
     search is handled by `_search()`, and any other result, or the text of the error a failed
     call raises, is screened before the model reads it (a blocked one reaches the model as a
-    short notice). The screen is told the server, so output trust granted to `server:tool`
-    stays with that server's tool."""
+    short notice, and so does an error that quotes the system prompt's canary). The screen is
+    told the server, so output trust granted to `server:tool` stays with that server's tool."""
 
     async def process(
         ctx: RunContext[MCPDeps], call_tool: CallToolFunc, name: str, args: dict
@@ -143,13 +143,11 @@ def _screened_calls(server: str, guard_output: bool):
             if not guard_output:
                 deps.run.record_tool_call(name, args, "rejected", reason=message)
                 raise
-            kept = deps.run.screen_tool_output(name, tool_error_text(message), server=server)
-            if kept == TOOL_OUTPUT_WITHHELD:
-                deps.run.record_tool_call(
-                    name, args, "withheld", reason="error withheld by the tool guard"
-                )
-                return TOOL_OUTPUT_WITHHELD
-            deps.run.record_tool_call(name, args, "rejected", reason=message)
+            kept = deps.run.screen_tool_error(
+                name, args, message, tool_error_text(message), server=server
+            )
+            if kept is not None:  # withheld: the model reads the notice as the tool's result
+                return kept
             if isinstance(exc, ModelRetry):  # the retry prompt the model reads, marked as data
                 raise ModelRetry(wrap_tool_output(name, message)) from exc
             raise

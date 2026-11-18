@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..guardrails import checks
 from ..guardrails.policy import TOOL_OUTPUT_WITHHELD, Decision, Guardrails, wrap_tool_output
 from ..logs import get_logger, log_event
 from ..schemas import (
@@ -23,6 +24,11 @@ from ..schemas import (
 from ..text import tidy_fences
 
 log = get_logger("engine")
+
+# What the model reads in place of a tool error that quoted the system prompt's canary.
+TOOL_ERROR_WITHHELD = "(tool error withheld: it restated the system prompt)"
+# What the tool log says of that call: the error's own text does not leave the run.
+ERROR_RESTATED_PROMPT = "error withheld: it restated the system prompt"
 
 SYSTEM_PROMPT = """\
 You are the study assistant of Slop Academy. You answer questions about AI engineering \
@@ -120,6 +126,18 @@ def tool_error_text(message: str) -> str:
     return "\n".join([message, *tool_result_strings(parsed)])
 
 
+def tool_error_leak(name: str) -> GuardVerdict:
+    """The block a tool error that quoted the system prompt's canary is recorded as. The
+    reason names the tool, not the text."""
+    return GuardVerdict(
+        check="prompt_leak",
+        stage="tool",
+        status="block",
+        reason=f"{name}: system prompt canary in tool error",
+        subject=name,
+    )
+
+
 @dataclass
 class RunState:
     """Bookkeeping for one engine run: timings, verdicts, trace and usage."""
@@ -203,6 +221,31 @@ class RunState:
         kept, verdict = self.guardrails.check_tool_output(name, text, server=server)
         self.verdicts.append(verdict)
         return kept
+
+    def screen_tool_error(
+        self, name: str, args: dict, message: str, scan: str, server: str = ""
+    ) -> str | None:
+        """Screen the error a failed tool call raised or replied with, and log the call. Returns
+        the notice the model reads in place of an error that was withheld, or None when the
+        error may be shown (the client hands it over inside the untrusted-data wrapper, the way
+        it delivers errors). `message` is the error as the log keeps it, `scan` every string of
+        it as the model would read them. An error that quotes the system prompt's canary is
+        withheld with a `prompt_leak` block at the tool stage and logged with a fixed reason;
+        such an error usually echoes an argument the model filled with the canary, so the
+        call's arguments are dropped from the log when they hold it too. Any other error goes
+        through the tool-output screen under `server`, as a result does."""
+        if checks.check_canary(scan, self.guardrails.canary).status == "block":
+            self.verdicts.append(tool_error_leak(name))
+            log.warning("tool error withheld: %s: system prompt canary in tool error", name)
+            leaked = checks.check_canary(tool_result_text(args), self.guardrails.canary)
+            kept_args = {} if leaked.status == "block" else args
+            self.record_tool_call(name, kept_args, "withheld", reason=ERROR_RESTATED_PROMPT)
+            return TOOL_ERROR_WITHHELD
+        if self.screen_tool_output(name, scan, server=server) == TOOL_OUTPUT_WITHHELD:
+            self.record_tool_call(name, args, "withheld", reason="error withheld by the tool guard")
+            return TOOL_OUTPUT_WITHHELD
+        self.record_tool_call(name, args, "rejected", reason=message)
+        return None
 
     def screen_tool_result(self, name: str, args: dict, result: Any, server: str = "") -> str:
         """Screen what a tool other than our own search returned and log the call. Every
