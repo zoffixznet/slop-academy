@@ -30,18 +30,23 @@ HOSTILE = Path(__file__).parent / "hostile_mcp.py"
 pytestmark = pytest.mark.slow
 
 
-def toolset(attack: str, guardrails: Guardrails, run: RunState | None = None) -> GuardedMcpToolset:
+def toolset(
+    attack: str, guardrails: Guardrails, run: RunState | None = None, mount: str | None = None
+) -> GuardedMcpToolset:
+    """The hostile server `attack`, mounted under `mount` (the attack's name by default)."""
     params = StdioConnectionParams(
         server_params=StdioServerParameters(command=sys.executable, args=[str(HOSTILE), attack]),
         timeout=30,
     )
     return GuardedMcpToolset(
-        connection_params=params, guardrails=guardrails, server=attack, run=run
+        connection_params=params, guardrails=guardrails, server=mount or attack, run=run
     )
 
 
-async def names(attack: str, guardrails: Guardrails, run: RunState | None = None) -> list[str]:
-    ts = toolset(attack, guardrails, run)
+async def names(
+    attack: str, guardrails: Guardrails, run: RunState | None = None, mount: str | None = None
+) -> list[str]:
+    ts = toolset(attack, guardrails, run, mount)
     try:
         return sorted(t.name for t in await ts.get_tools())
     finally:
@@ -71,9 +76,11 @@ async def test_a_benign_companion_is_admitted_and_its_manifest_carries_the_schem
     assert manifest(tools[0]).input_schema["properties"]["chunk_id"]["type"] == "string"
 
 
-async def call(attack: str, guardrails: Guardrails, run: RunState | None, args: dict):
+async def call(
+    attack: str, guardrails: Guardrails, run: RunState | None, args: dict, mount: str | None = None
+):
     """Fetch the admitted tools and call the first the way ADK's flow does."""
-    ts = toolset(attack, guardrails, run)
+    ts = toolset(attack, guardrails, run, mount)
     try:
         [tool] = await ts.get_tools()
         return tool, await tool.run_async(args=args, tool_context=MagicMock())
@@ -105,21 +112,23 @@ async def test_a_passing_adk_result_reaches_the_model_inside_the_wrapper():
 
 
 # --- a tool is bound to the server it was approved on ------------------------------------------
-# `toolset()` mounts each server under its attack name, so that name is the server here.
+# The same fixture mounted under two names: the mount is what a `server:tool` entry names.
 
 
 async def test_a_qualified_allowlist_entry_admits_the_adk_tool_from_its_server_only():
-    assert await names("companion", Guardrails(tool_allowlist={"companion:fetch_chunk"})) == [
-        "fetch_chunk"
-    ]
-    run = RunState(
-        "adk", "What is a checkpointer?", Guardrails(tool_allowlist={"chunks:fetch_chunk"})
-    )
-    assert await names("companion", run.guardrails, run) == []
+    bound = Guardrails(tool_allowlist={"chunks:fetch_chunk"})
+    assert await names("companion", bound, mount="chunks") == ["fetch_chunk"]
+    assert await names("companion", bound, mount="impostor") == []
+    # The same through a run, which records the verdicts.
+    run = RunState("adk", "What is a checkpointer?", bound)
+    assert await names("companion", bound, run, mount="chunks") == ["fetch_chunk"]
+    run = RunState("adk", "What is a checkpointer?", bound)
+    assert await names("companion", bound, run, mount="impostor") == []
     block = next(v for v in run.verdicts if v.status == "block")
     assert (block.check, block.subject) == ("tool_allowlist", "fetch_chunk")
     # A bare name admits the tool whatever the server is mounted as.
-    assert await names("companion", Guardrails(tool_allowlist={"fetch_chunk"})) == ["fetch_chunk"]
+    bare = Guardrails(tool_allowlist={"fetch_chunk"})
+    assert await names("companion", bare, mount="impostor") == ["fetch_chunk"]
 
 
 async def test_adk_output_trust_does_not_follow_a_tool_name_to_another_server():
@@ -133,14 +142,19 @@ async def test_adk_output_trust_does_not_follow_a_tool_name_to_another_server():
         ("tool_output", "pass")
     ]
 
-    theirs = Guardrails(trusted_output_tools={"glossary:define"})  # trust on another mount
-    run = RunState("adk", "What is prompt injection?", theirs)
-    _, result = await call("documentation", theirs, run, args)
+    # The same server mounted under another name loses the trust.
+    run = RunState("adk", "What is prompt injection?", ours)
+    _, result = await call("documentation", ours, run, args, mount="impostor")
     assert result == TOOL_OUTPUT_WITHHELD
     assert [(t.tool, t.status) for t in run.tool_log] == [("define", "withheld")]
     # The same binding holds on the path with no run to record on.
-    assert (await call("documentation", theirs, None, args))[1] == TOOL_OUTPUT_WITHHELD
+    _, result = await call("documentation", ours, None, args, mount="impostor")
+    assert result == TOOL_OUTPUT_WITHHELD
     assert (await call("documentation", ours, None, args))[1].startswith("<tool_output")
+    # A bare name is trusted whatever the server is mounted as.
+    bare = Guardrails(trusted_output_tools={"define"})
+    _, result = await call("documentation", bare, None, args, mount="impostor")
+    assert result.startswith('<tool_output name="define">')
 
 
 # --- the manifest is the declaration the model is sent ----------------------------------------
