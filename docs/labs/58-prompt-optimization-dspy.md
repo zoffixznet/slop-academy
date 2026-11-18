@@ -227,3 +227,7 @@ and diff it against both the exported prompt in `chain` and the hand-written one
 3. BootstrapFewShot kept a demonstration because it scored 1.0 under your metric. Name two
    ways such a demonstration can still make the engine worse on new questions, and say what
    you would read by hand before exporting it.
+
+---
+
+Solution notes: [solutions/58-prompt-optimization-dspy.md](solutions/58-prompt-optimization-dspy.md). Open them only after attempting the lab.
