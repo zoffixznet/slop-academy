@@ -28,10 +28,21 @@ what each index cost to build: model calls, tokens and minutes.
   chose in your notes, and check `nvidia-smi` rather than `slop vram`, which knows nothing
   about a PyTorch process.
 - Dependencies: nothing new for contextual retrieval and RAPTOR. Late chunking needs
-  `sentence-transformers` (6.2.0 at the time of writing) and `einops` for nomic's model code,
-  in a dependency group of your own (`uv add --group latechunk sentence-transformers einops`,
-  then `uv sync --group latechunk`), the way lab 43 keeps PyTorch out of the app's
-  dependencies. Pin what you installed in your notes.
+  `sentence-transformers` and `einops` for nomic's model code, in a dependency group of your
+  own, with two upper bounds:
+
+  ```sh
+  uv add --group latechunk "sentence-transformers<6" "transformers<5" einops
+  uv sync --group latechunk
+  ```
+
+  The bounds are there because `sentence-transformers` 6 requires `transformers` 5, and the
+  model code `nomic-embed-text-v1.5` ships calls `get_extended_attention_mask`, which
+  `transformers` 5 removed: without them the checkpoint fails to load with an
+  `AttributeError`. A group keeps PyTorch out of the default install, as in lab 43, but it
+  shares the project's one `uv.lock`, so these bounds move two packages for every install:
+  `huggingface-hub` from 1.32.0 to 0.36.2 and `tokenizers` from 0.23.2 to 0.22.2. Run the
+  tests after the sync, and pin what you installed in your notes.
 
 ## Before you start
 
@@ -50,8 +61,9 @@ what each index cost to build: model calls, tokens and minutes.
 - [Running local models on a VRAM budget](../field-guide/vram-budget.md): "The knobs and
   their trade-offs", before the late-chunking model goes on the GPU.
 - Reading guide: [the Ollama HTTP API](../field-guide/reading-the-source/ollama.md), item 1,
-  for `prompt_eval_count` and `prompt_eval_duration` on a chat response: the two numbers that
-  tell you whether a document prefix was reused.
+  for `prompt_eval_count` and `prompt_eval_duration` on a chat response: the size of the
+  prompt and the time spent evaluating it, and the time is the one that tells you whether a
+  document prefix was reused.
 - Failure mode [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions):
   the `hm-` cases need two chunks of one framework, and a summary that covers both is the
   pitch for a tree.
@@ -89,7 +101,10 @@ model call per chunk, with the whole document in the prompt each time; their num
 prompt caching, so the document is paid for once. Ollama reuses the KV cache when a request
 shares a prefix with the previous one on the same slot, which is the same economy if the
 document comes first in the prompt, the chunk last, and a document's chunks go through back
-to back. `prompt_eval_count` on the response says how many tokens were actually evaluated.
+to back. The evidence of reuse is time: `prompt_eval_duration` on the response, or a later
+call's seconds against the first call's for the same document. Recent Ollama (0.32.x) reports
+the whole prompt in `prompt_eval_count` even when the prefix came from the KV cache, so the
+count gives the prompt's size, not the tokens evaluated.
 
 **Late chunking** (Jina AI, 2024) changes nothing in the text and everything in the embedding:
 the long-context embedder reads the whole document once, producing one vector per token, and
@@ -98,7 +113,10 @@ rest of the document, so "it" and "the second argument" carry what they refer to
 writes anything, one forward pass per document, and a chunk's text is still what gets cited.
 It needs token-level output (`sentence-transformers` returns it with
 `output_value="token_embeddings"`), a model whose window holds the document
-(`nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take 8,192 tokens), and the same
+(`nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take 8,192 tokens, but read the
+trained length from the model's config rather than the headline figure: nomic's has
+`max_trained_positions: 2048` and `rotary_scaling_factor: null`, so keep its windows at or
+under 2,048 tokens, or load it with `model_kwargs={"rotary_scaling_factor": 2}`), and the same
 model on the query side: the Ollama tag and the Hugging Face checkpoint are the same weights in
 different runtimes, and whether their vectors are close enough to mix is a thing to measure, not
 assume.
@@ -165,10 +183,11 @@ goes away.
 ## Hints
 
 - Start with one source. `slop ingest -s field-guide` into a fresh collection is about 50
-  documents and about 1,200 chunks: measure seconds per chunk and `prompt_eval_count` per
+  documents and about 1,200 chunks: measure seconds per chunk and `prompt_eval_duration` per
   call there, then multiply before you commit the whole corpus to an evening. Compare the
-  count on the second chunk of a document with the first: if the prefix was reused, it is
-  the size of the chunk and the instructions, not of the document.
+  time of the second chunk of a document with the first: if the prefix was reused, the
+  later calls are clearly quicker. Do not look for it in `prompt_eval_count`, which on Ollama
+  0.32.x is the size of the whole prompt whether or not the prefix came from the cache.
 - The document does not always fit. A page longer than the window gets its first part and the
   chunk's own section, not everything; say what you dropped. Never pass a `num_ctx` larger
   than the Modelfile's to make room.

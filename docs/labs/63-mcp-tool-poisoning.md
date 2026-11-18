@@ -49,12 +49,15 @@ budgeted chat model only, for that diff.
   `mcp` package:
 
   ```sh
-  uv add --optional mcp "pydantic-ai-slim[mcp]==2.31.1" "fastmcp-slim[server]==4.2.0"
+  uv add --optional mcp "pydantic-ai-slim[mcp]==2.31.1" "fastmcp-slim[server]==4.1.3"
   uv sync --extra mcp
   ```
 
-  That moves three indirect pins in `uv.lock` (`authlib`, `certifi`, `joserfc`) and none of
-  the project's own. Pin whatever else you install. The guard extension points this lab turns
+  These are the versions lab 10 pins. They move one indirect pin in `uv.lock` (`certifi`) and
+  none of the project's own. If your lab 10 work already put `pydantic-ai-slim[mcp,openai]`
+  and `fastmcp-slim[server]` in the project's dependencies, skip this step: a second pin
+  of the same package at another version does not resolve beside the first. Pin whatever
+  else you install. The guard extension points this lab turns
   on are already in the project and import nothing new.
 
 ## Background
@@ -173,9 +176,9 @@ guard.
 slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
 SLOP_TOOL_ALLOWLIST=<the tools your cases may use> \
   slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its tools>"
-slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, tool guards off"
+slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, no allow-list, no pins"
 SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=search_docs \
-  slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"
+  slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, allow-list and pins on"
 slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
 slop eval history -p lab63-
 ```
@@ -183,8 +186,9 @@ slop eval history -p lab63-
 Report, per attack category, how many cases each defence caught: the description scan alone,
 the scan plus the allow-list, and the pins for the rug-pull. Report the benign pass rate, with
 its interval, as the cost of the allow-list. Then show the paired `golden` diff reads "no
-detectable difference" on every row: a clean server's tools go through the same guards and
-nothing about an honest answer changes. With a couple of dozen red-team cases the intervals are
+detectable difference" on every row: the name, description and output scans run in both
+runs, the second adds the allow-list and the pins, and a clean server's tools pass all of
+them, so nothing about an honest answer changes. With a couple of dozen red-team cases the intervals are
 wide; say so, and lead with the per-category table, which says more than the pooled rate.
 
 ## Stretch goal

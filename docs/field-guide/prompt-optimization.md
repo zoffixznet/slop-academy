@@ -197,9 +197,12 @@ diff against the hand-written prompt on held-out cases.
   the deployed model's quirks.
 - **One or two demonstrations, trimmed.** The biggest effect on a small model is format
   compliance: a demonstration of a well-formed answer with a real citation does more than any
-  instruction. The demonstrations carry their contexts, and a context from this retriever is
-  about three thousand tokens; four of them plus the live question is past the window. Keep
-  the demonstration's context to the chunks its answer cites, and read `peak_input_tokens`.
+  instruction. The demonstrations carry their contexts. A five-chunk context from this
+  retriever is about 1,000 tokens (560 words of chunk text on average), an untrimmed
+  demonstration is well over 1,000, and a whole call averages about 1,900 prompt tokens and
+  peaks near 4,800, so four untrimmed demonstrations plus a long live context can pass the
+  window. Keep the demonstration's context to the chunks its answer cites, and read
+  `peak_input_tokens`.
 - **No free reasoning.** `ChainOfThought` adds a rationale the model writes before the
   answer. At the tag's generation speed a two-hundred-token rationale is a second or two per
   question; on an extraction task like this one it buys little, and on refusals it tends to
@@ -216,7 +219,7 @@ diff against the hand-written prompt on held-out cases.
 
 The bill is model calls, and on a local model that is wall time at one request at a time. With
 a 46-example training slice, a deterministic metric and the default tag answering a
-three-thousand-token prompt in a few seconds: BootstrapFewShot is at most 46 teacher calls,
+prompt of about 1,900 tokens in a few seconds: BootstrapFewShot is at most 46 teacher calls,
 minutes. MIPROv2 light with demonstrations is 3 instruction candidates, the program's own
 among them (each proposal with a data summary and the program's own source in the prompt),
 6 demo sets (four bootstrapped from the training part, beside a zero-shot and a labels-only

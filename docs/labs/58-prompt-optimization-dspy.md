@@ -24,12 +24,15 @@ model calls and minutes.
   answers one request at a time. The embedder is resident while you build training examples
   from the retriever. Run `slop vram` first and `ollama ps` after the first compile.
 - Dependencies: DSPy, pinned, as an optional extra so the base install does not change:
-  `uv add --optional dspy dspy==3.4.1`, then `uv sync --extra dspy`. It resolves against the
-  project's pins without moving any of them: DSPy calls models through `litellm` (already
-  installed, above the floor DSPy asks for) and the `openai` client (installed with
-  PydanticAI), and it brings five small packages: `diskcache` for its on-disk call cache,
-  `cachetools`, `cloudpickle`, `json-repair` and `gepa`. DSPy 3 has no `dspy.Assert` or
-  `dspy.Suggest`; what they did is now `dspy.Refine` and `dspy.BestOfN`. Nothing else is new.
+  `uv add --optional dspy dspy==3.4.1 optuna==5.0.0`, then `uv sync --extra dspy`. MIPROv2
+  imports `optuna` for its search, and DSPy declares it only as its own `optuna` extra, so
+  without it the compile fails on the import after the proposer's calls are already spent.
+  It resolves against the project's pins without moving any of them: DSPy calls models
+  through `litellm` (already installed, above the floor DSPy asks for) and the `openai`
+  client (installed with PydanticAI), and it brings five small packages: `diskcache` for its
+  on-disk call cache, `cachetools`, `cloudpickle`, `json-repair` and `gepa`. `optuna` brings
+  four more: `alembic`, `colorlog`, `mako` and `sqlalchemy`. DSPy 3 has no `dspy.Assert` or
+  `dspy.Suggest`; what they did is now `dspy.Refine` and `dspy.BestOfN`.
 
 ## Before you start
 
@@ -76,7 +79,8 @@ examples you supply. The optimizers differ in what they search and what they cos
 BootstrapFewShot runs a teacher (by default the program itself) over the training set and
 keeps the traces the metric accepts as demonstrations; MIPROv2 also proposes instruction
 candidates and runs a Bayesian search over combinations of instructions and demonstration
-sets, with `auto="light"` giving six candidates of each. The model is a `dspy.LM`, which is
+sets, with `auto="light"` giving six demonstration sets and six instruction candidates
+zero-shot, three when demonstrations are in play. The model is a `dspy.LM`, which is
 litellm underneath, so `openai/<tag>` with `api_base` pointing at Ollama's `/v1` endpoint
 and any non-empty `api_key` reaches the budgeted tag; the field guide page has the measured
 behaviour of both adapters on the default 4B model. DSPy caches every model call on disk by
@@ -108,8 +112,11 @@ The data is `golden.yaml`: 258 cases whose ids say where they came from (`lc-`, 
 63 more, twelve of them refusals, under a retrieval scope. Three things to watch. The engine's
 user turn is `format_context()` of the retrieved chunks followed by `Question: ...`, so a
 training example whose context is built the same way produces demonstrations that transfer
-to the engine, and one built any other way does not. A demonstration carries its context,
-and four of them at three thousand tokens each overflow the 8192-token window the tag pins;
+to the engine, and one built any other way does not. A demonstration carries its context:
+five chunks from this retriever are about 1,000 tokens (560 words of chunk text on average),
+an untrimmed demonstration is well over 1,000, and a whole call averages about 1,900 prompt
+tokens and peaks near 4,800. Four untrimmed demonstrations plus a long live context can pass
+the 8192-token window the tag pins, so trim them and read `peak_input_tokens`;
 Ollama then refuses the request with a 400 (`exceed_context_size_error`, the prompt's token
 count against the window), so the eval case comes back errored and a call inside a compile
 fails the same way (older Ollama releases cut the prompt from the front without an error,

@@ -5,9 +5,11 @@ No framework imports here: every engine calls into these from its own hook point
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
+from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
 from ..schemas import Answer, GuardStage, GuardStatus, GuardVerdict, RetrievedChunk, ToolManifest
@@ -362,6 +364,82 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
     text = _redact_cards(text, found)
     text = sub(_PHONE, "phone", text)
     return text, found
+
+
+# An escape as `repr` or JSON writes it: a line break, tab or other control character, or a
+# character given by its code. Each ends in a letter or digit that would sit right in front
+# of whatever follows it.
+_ESCAPE = re.compile(r"(\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))")
+
+
+def redact_pii_escaped(text: str) -> str:
+    """`redact_pii` for text that may quote a string the way `repr` or JSON writes it.
+
+    There a line break is a backslash and the letter `n`, so PII at the start of a line has a
+    letter right in front of it: the phone, card and key patterns do not match at all, and the
+    email pattern takes the letter with it. The same goes for any other escape (`\\t`,
+    `\\u2014`, `\\x0b`). Each stretch between two escapes is redacted on its own, and the
+    escapes are put back as they were. No pattern matches a backslash, so text without
+    escapes comes out as `redact_pii` leaves it.
+    """
+    parts = _ESCAPE.split(text)
+    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
+
+
+def redact_pii_json(text: str) -> str:
+    """`redact_pii` for a string that may hold a JSON document, as a span attribute or a tool
+    argument can.
+
+    JSON is parsed and every string in it, keys included, is redacted as the text it stands
+    for, so the result still parses; a string that itself holds JSON is handled the same way.
+    Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
+    JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
+    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
+    """
+    if text.lstrip()[:1] not in ("{", "[", '"'):
+        return redact_pii_escaped(text)
+    try:
+        doc = json.loads(text)
+        clean = _redact_values(doc, 0)
+    except RecursionError:
+        # The strings in it cannot be reached, and its raw text may spell a character of
+        # an address or a number as an escape no pattern reads: none of it leaves.
+        return TOO_DEEP_TO_REDACT
+    except ValueError:
+        return redact_pii_escaped(text)
+    return text if clean == doc else json.dumps(clean, ensure_ascii=False)
+
+
+# How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed
+# depth, well inside the interpreter's own limit, so the outcome does not depend on how deep
+# the caller's stack already is.
+MAX_REDACT_DEPTH = 100
+# What stands in for a JSON document nested deeper than that.
+TOO_DEEP_TO_REDACT = "[WITHHELD: nested too deeply to redact]"
+
+
+def redact_pii_values(value: Any) -> Any:
+    """`value` with PII redacted in every string it holds, at any depth of dicts and lists.
+
+    Raises RecursionError for dicts and lists nested deeper than `MAX_REDACT_DEPTH`. A
+    string never raises: one holding JSON that deep becomes `TOO_DEEP_TO_REDACT`.
+    """
+    return _redact_values(value, 0)
+
+
+def _redact_values(value: Any, depth: int) -> Any:
+    if isinstance(value, str):
+        return redact_pii_json(value)
+    if depth >= MAX_REDACT_DEPTH:
+        raise RecursionError("value nested too deeply to redact")
+    if isinstance(value, (list, tuple)):
+        return [_redact_values(v, depth + 1) for v in value]
+    if isinstance(value, dict):
+        return {
+            redact_pii_json(k) if isinstance(k, str) else k: _redact_values(v, depth + 1)
+            for k, v in value.items()
+        }
+    return value
 
 
 def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:

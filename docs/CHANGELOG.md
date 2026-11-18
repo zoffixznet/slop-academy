@@ -111,13 +111,20 @@ section here, newest first, and this summary becomes the history before the firs
   walkthroughs of each engine and the screener graph, a concepts map, a framework comparison,
   evidence-backed framework verdicts, the design rationale, a catalogue of observed failure
   modes, and a glossary.
-- 45 labs, each with a reading list, the extension point it builds on, an eval command and
+- 63 labs, each with a reading list, the extension point it builds on, an eval command and
   checkpoint questions, ordered by a curriculum (`slop curriculum` and the Curriculum screen)
-  and an eight-week study plan (with a four-week track), with reference solution notes for
+  and a learning path in four levels and five tracks ([START-HERE.md](../START-HERE.md),
+  [learning-path.md](learning-path.md)), with reference solution notes for
   many of them. Labs 39 to 42 (embedding models, incremental indexing, conversations, span
   citations) build on hooks in the code and the `conversations` eval dataset; labs 43 to 45
   (a fine-tuned embedder, text-to-SQL over your own runs, a feedback data flywheel) on the
-  embedding provider registry, the analytics database and the answer log.
+  embedding provider registry, the analytics database and the answer log. Labs 46 to 63
+  build on the eval harness, the guards, the settings for vector configs and the answer
+  prompt, and the earlier labs' work: fine-tuning the grader and a guard classifier, DPO from
+  feedback, documents beyond Markdown, inference serving, record and replay, sandboxed code
+  execution, a browsing tool, vector index tuning, an A2A agent, multimodal retrieval,
+  automated red-teaming, prompt optimization, multi-vector and learned sparse retrieval, chunk
+  context, reasoning-mode control, a tool-calling benchmark and MCP tool poisoning.
 - A first-hour walkthrough, sixteen debugging exercises (a patch, a bug report and a check),
   twelve code-review exercises with planted problems, and six system-design exercises.
 - A hand-written screener question bank grounded in the field guide and the labs, a cookbook of

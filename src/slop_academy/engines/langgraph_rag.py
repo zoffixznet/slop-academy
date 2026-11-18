@@ -294,7 +294,7 @@ class LangGraphEngine(Engine):
         schema_problems: list[str] = []
         if parsed is None:
             err = out.get("parsing_error")
-            schema_problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+            schema_problems = [run.schema_problem(err, raw)]
         return {
             "answer": parsed,
             "schema_problems": schema_problems,

@@ -220,3 +220,79 @@ def test_card_after_another_number_is_still_redacted(text, kept):
     assert found == ["credit_card"]
     assert redacted.startswith(kept + "[CREDIT_CARD]")
     assert "1111 1111" not in redacted and "0000 0004" not in redacted
+
+
+PHONE, EMAIL = "555-123-4567", "jane.doe@example.com"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Quoted text that is not a JSON document: a repr, JSON after other words.
+        (repr(f"Call me:\n{PHONE}"), "'Call me:\\n[PHONE]'"),
+        (
+            'Failed to parse {"a": "x\\n' + PHONE + "\\n" + EMAIL + '"}',
+            'Failed to parse {"a": "x\\n[PHONE]\\n[EMAIL]"}',
+        ),
+        # Escapes other than a line break, in a document cut short.
+        ('{"a": "x\\u2014' + PHONE, '{"a": "x\\u2014[PHONE]'),
+        ('{"a": "x\\u000a' + EMAIL, '{"a": "x\\u000a[EMAIL]'),
+        ('{"a": "x\\f' + PHONE, '{"a": "x\\f[PHONE]'),
+        ('{"a": "x\\b' + PHONE, '{"a": "x\\b[PHONE]'),
+        (repr(f"x\x0b{PHONE}\x00{PHONE}"), "'x\\x0b[PHONE]\\x00[PHONE]'"),
+        ("'x\\U0001f600" + PHONE + "'", "'x\\U0001f600[PHONE]'"),
+        # Text with no escapes is redacted as before.
+        (f"mail {EMAIL} or call {PHONE}", "mail [EMAIL] or call [PHONE]"),
+        ("nothing to hide in C:\\new\\folder", "nothing to hide in C:\\new\\folder"),
+    ],
+)
+def test_pii_behind_an_escape_is_redacted_in_text_that_is_not_json(text, expected):
+    assert checks.redact_pii_json(text) == expected
+
+
+def test_json_after_leading_whitespace_is_still_read_as_json():
+    import json
+
+    doc = {"a": f"x\n{PHONE}", "b": [f"y\t{EMAIL}"]}
+    for lead in (" ", "\n", "\t  "):
+        got = checks.redact_pii_json(lead + json.dumps(doc))
+        assert json.loads(got) == {"a": "x\n[PHONE]", "b": ["y\t[EMAIL]"]}
+
+
+@pytest.mark.parametrize("depth", [checks.MAX_REDACT_DEPTH + 1, 150, 990, 5000, 200_000])
+def test_json_nested_too_deeply_is_withheld_whole_instead_of_raising(depth):
+    """A reply can hold any number of brackets. Whether the parser or the walk gives up
+    first, nothing may be raised (an error here would end the span or the run), and the raw
+    text may not leave either: it can spell part of an address or a number as an escape,
+    which no pattern reads."""
+    import json
+
+    for inner in (
+        json.dumps(f"x\n{PHONE}"),
+        '"jane\\u002edoe\\u0040example.com \\u0035' + PHONE[1:] + '"',
+    ):
+        text = "[" * depth + inner + "]" * depth
+        assert checks.redact_pii_json(text) == checks.TOO_DEEP_TO_REDACT
+        # The same document one level down, as a string inside a JSON attribute.
+        got = checks.redact_pii_values([json.dumps({"reply": text, "n": 1}), 7])
+        assert json.loads(got[0]) == {"reply": checks.TOO_DEEP_TO_REDACT, "n": 1}
+        assert got[1] == 7
+
+
+def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
+    depth = checks.MAX_REDACT_DEPTH
+    inner = '"jane\\u002edoe\\u0040example.com \\u0035' + PHONE[1:] + '"'
+    got = checks.redact_pii_json("[" * depth + inner + "]" * depth)
+    assert got == "[" * depth + '"[EMAIL] [PHONE]"' + "]" * depth
+    # One with nothing to redact comes back as it was.
+    plain = "[" * depth + '"ok"' + "]" * depth
+    assert checks.redact_pii_json(plain) is plain
+
+
+def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
+    value: list = [PHONE]
+    for _ in range(checks.MAX_REDACT_DEPTH - 1):
+        value = [value]
+    assert PHONE not in str(checks.redact_pii_values(value))
+    with pytest.raises(RecursionError):
+        checks.redact_pii_values([value])

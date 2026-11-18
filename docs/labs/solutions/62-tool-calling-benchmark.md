@@ -473,3 +473,8 @@ run directory names, so the experiment names are given in brackets.
   undeclared keywords. `keep_ollama_tool_schemas()` reaches into a private module.
 - A pydantic `args_schema` built from each JSON Schema for the LangGraph stubs, so the
   `ToolNode` row shows what real validation would have caught.
+
+## Changelog
+
+- 2026-11-18: the tool-schema fix is named by its symbol,
+  `src/slop_academy/llm.py:keep_ollama_tool_schemas`. No figure changed.

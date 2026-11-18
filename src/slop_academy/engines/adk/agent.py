@@ -356,7 +356,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
             try:
                 answer = Answer.model_validate_json(_strip_code_fence(node_input))
             except (ValidationError, ValueError) as exc:
-                problems = [f"output did not match the Answer schema ({str(exc)[:300]})"]
+                problems = [run.schema_problem(exc, node_input)]
             else:
                 problems = citation_problems(answer, run.retrieved)
 

@@ -4,10 +4,10 @@ Open this only after attempting [the lab](../63-mcp-tool-poisoning.md).
 
 ## Approach
 
-The lab says the hostile servers and the client live in the lab's own environment. They live
-in the project on the solution branch instead, for one reason: the client this lab attacks is
-lab 10's, and nothing of lab 10's code survived on any branch (its notes carry the snippets).
-Rebuilding it inside the project means `slop eval run -e mcp-agent` works, the unit tests run
+As the lab says, the client and the hostile servers live in the project. The client this lab
+attacks is lab 10's, and nothing of lab 10's code survived on any branch (its notes carry the
+snippets), so the branch rebuilds it, as main dependencies rather than the optional extra the
+lab suggests. Having it inside the project means `slop eval run -e mcp-agent` works, the unit tests run
 real fastmcp servers through the real engine with no network, and the golden diff the lab asks
 for is a normal paired run. The two dependencies lab 10 pinned are the whole cost.
 
@@ -755,3 +755,10 @@ seeing anything different.
 - The same attacks over HTTP and over a real subprocess (the stdio entry point in
   `tests/hostile_mcp.py` is one end of that), to check that nothing in the in-memory transport,
   which hands the client the server's own `Tool` objects, hides a difference a wire would show.
+
+## Changelog
+
+- 2026-11-18: pins are kept per server and taken on first use, and an unpinned tool under
+  strict mode is a `block` where the notes said `warn`; a trusted-output run
+  (`lab63-guards-trusted`) was added with its intervals; the opening now agrees with the lab
+  page that the client and the hostile servers live in the project.

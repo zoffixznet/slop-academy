@@ -703,7 +703,8 @@ Labs, in order:
 - [ ] [Lab 63: MCP tool poisoning, hostile servers against the guards](labs/63-mcp-tool-poisoning.md): 6 h hands-on, 1 h GPU; after labs 06 and 10.
       Builds on lab 10's MCP client (Agents, Level 2); do that lab first even if Agents is not
       your track. Its 3 h hands-on and 0.5 h GPU are not counted in this section's totals. The
-      hostile servers run in the lab's own environment.
+      MCP packages go into an optional `mcp` extra of the project, and the hostile servers are
+      in-process test fixtures under `tests/`.
 
 Screener:
 

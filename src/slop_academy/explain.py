@@ -682,9 +682,7 @@ def explain(
                 run.usage.add_tokens(*usage_from_langchain(raw))
                 parsed = out.get("parsed")
                 if parsed is None:
-                    problems = [
-                        f"output did not match the Answer schema ({str(out.get('parsing_error'))[:300]})"
-                    ]
+                    problems = [run.schema_problem(out.get("parsing_error"), raw)]
                 else:
                     best = parsed
                     problems = citation_problems(parsed, run.retrieved)

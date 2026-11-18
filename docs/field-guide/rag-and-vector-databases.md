@@ -499,10 +499,12 @@ KV cache of the last prompt on each parallel slot and reuses the longest shared 
 document goes first in the prompt, the instructions and the chunk last, a document's chunks go
 through back to back, and nothing else (a `slop study` session, an eval) talks to the model
 in between. The response (`ChatResponse` in the `ollama` package's `_types.py`) reports
-`prompt_eval_count`, the tokens actually evaluated, which
-`langchain_ollama/chat_models.py:ChatOllama` passes through in `response_metadata`: on the
-second chunk of a document it should be the size of the chunk and the instructions, not of
-the document. Pages longer than the window (72 of 462 here) get a
+`prompt_eval_count` and `prompt_eval_duration`, which
+`langchain_ollama/chat_models.py:ChatOllama` passes through in `response_metadata`. The
+duration is the evidence of reuse: on a document's second chunk it should be clearly shorter
+than on the first. Recent Ollama (0.32.x) reports the full prompt in `prompt_eval_count` even
+when the prefix came from the KV cache, so the count is the prompt's size, not the tokens
+evaluated. Pages longer than the window get a
 window, the first part of the page plus the chunk's own section, and the notes say what was
 dropped; a per-request `num_ctx` above the Modelfile's is not the answer, because the KV cache
 grows with it and the budget does not.
@@ -524,10 +526,14 @@ mean over its token span, and those tokens attended to the rest of the document 
 were pooled. No model writes anything, one forward pass per document, and what gets cited is
 still the chunk. The requirements are what make it a lab rather than a setting. It needs
 token-level output, which Ollama's `/api/embed` does not return, so the encoder runs in
-process (`sentence-transformers` returns it with `output_value="token_embeddings"`; 6.2.0 at
-the time of writing, installed in a dependency group of its own as lab 43 does). It needs a
+process (`sentence-transformers` returns it with `output_value="token_embeddings"`; in a
+dependency group of its own with `"sentence-transformers<6"` and `"transformers<5"`, since
+nomic's model code does not load on `transformers` 5). It needs a
 window that holds the document: `nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take
-8,192 tokens, and longer pages are embedded in overlapping windows. It needs the span map to
+8,192 tokens, and longer pages are embedded in overlapping windows. Read the trained length
+from the config, though: nomic's has `max_trained_positions: 2048` and
+`rotary_scaling_factor: null`, so keep windows at or under 2,048 tokens or load it with
+`model_kwargs={"rotary_scaling_factor": 2}`. It needs the span map to
 be right, and a markdown chunk is not a verbatim slice of the page:
 `langchain_text_splitters/markdown.py:MarkdownHeaderTextSplitter` strips every line, drops the
 heading and blank lines and joins paragraphs with `"  \n"`, so `str.find` misses any chunk
@@ -549,7 +555,7 @@ question whose answer is spread across a section finds the section's summary. In
 summary is a `Chunk` with `kind` `"summary"`, its `children` set, and the document's `source`,
 `path` and `doc_hash`, which is what makes it a synthetic node the ingest keeps in step with
 the document. Per document the tree is cheap: the chunks under one heading become a section
-summary and the sections a page summary, about 4,600 sections and 462 pages here, minus the
+summary and the sections a page summary, about 4,600 sections and 488 pages here, minus the
 sections that are one chunk long and have nothing to summarize. Across documents it is the
 paper's design and the lab's stretch: a Gaussian mixture over a UMAP projection of the leaf
 vectors, or k-means, then summaries of clusters that mix pages. Two consequences are easy to

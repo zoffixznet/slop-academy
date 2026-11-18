@@ -63,7 +63,8 @@ def _anchor_paths(values: dict, home: Path) -> dict:
     """A relative path written in a config file is relative to that file, i.e. the home."""
     for key in ANCHORED_PATHS:
         raw = values.get(key)
-        if raw and not Path(str(raw)).expanduser().is_absolute():
+        # A blank value is no path at all: it is left for the settings to read as unset.
+        if raw and str(raw).strip() and not Path(str(raw)).expanduser().is_absolute():
             values[key] = home / str(raw)
     return values
 

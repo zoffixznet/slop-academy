@@ -181,6 +181,9 @@ def _framework_pii_redactor() -> Any:
     once the reply is back, so what it redacts in the result is still raw on those spans.
     This applies the same `redact_pii` to the name, every string attribute, event attribute
     and link attribute, and the status description of a span the app did not open itself.
+    The frameworks also record the messages as JSON (`input.value`, `output.value`), where a
+    line break is an escape and would hide whatever starts the line, so an attribute holding
+    JSON is redacted string by string and written back as JSON.
 
     The app's own spans keep their attributes as the app set them: guarding a value before it
     goes on a span is the app's job. Their event attributes (a recorded exception's message),
@@ -193,14 +196,11 @@ def _framework_pii_redactor() -> Any:
     from opentelemetry.sdk.trace import Event, SpanProcessor
     from opentelemetry.trace import Link, Status
 
-    from .guardrails.checks import redact_pii
+    from .guardrails.checks import redact_pii_values
 
     def redact(value: Any) -> Any:
-        if isinstance(value, str):
-            return redact_pii(value)[0]
-        if isinstance(value, (list, tuple)):
-            return [redact(v) for v in value]
-        return value
+        # An attribute is a string, a number or a sequence of those; a string may hold JSON.
+        return redact_pii_values(value)
 
     def redact_all(attributes: Any) -> dict[str, Any]:
         return {k: redact(v) for k, v in (attributes or {}).items()}

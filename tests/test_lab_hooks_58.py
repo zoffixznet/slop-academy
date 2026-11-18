@@ -110,7 +110,11 @@ def test_an_empty_setting_means_the_built_in_prompt(tmp_path, monkeypatch, value
     assert answer_prompt_template(settings) == SYSTEM_PROMPT
     assert answer_prompt_version(settings) is None
     monkeypatch.delenv("SLOP_ANSWER_PROMPT")
-    (tmp_path / ".env").write_text("SLOP_ANSWER_PROMPT=\n", encoding="utf-8")
+    # Quoted, so a value of spaces survives the .env parser and reaches the settings.
+    (tmp_path / ".env").write_text(f'SLOP_ANSWER_PROMPT="{value}"\n', encoding="utf-8")
+    assert Settings().answer_prompt is None
+    (tmp_path / ".env").unlink()
+    (tmp_path / "slop.toml").write_text(f'answer_prompt = "{value}"\n', encoding="utf-8")
     assert Settings().answer_prompt is None
 
 
