@@ -233,41 +233,42 @@ def _ai(payload, thinking: str) -> AIMessage:
     )
 
 
-def _thinking_fake(engine_name: str, runtime):
+def _thinking_fake(engine_name: str, runtime, thought: str | None = None):
     """A scripted model for `engine_name` that answers Q with one valid citation and returns
-    thinking text with every reply: "t1", "t2", ... in call order."""
+    thinking text with every reply: "t1", "t2", ... in call order, or `thought` every time."""
     c = runtime.retriever.search(Q)[0].chunk
+    t1, t2 = (thought, thought) if thought else ("t1", "t2")
     if engine_name == "chain":
-        return FakeStructuredChat(responses=[_ai(answer_json(c), "t1")])
+        return FakeStructuredChat(responses=[_ai(answer_json(c), t1)])
     if engine_name == "langgraph":
         return FakeStructuredChat(
-            responses=[_ai({"relevant_ids": [c.id]}, "t1"), _ai(answer_json(c), "t2")]
+            responses=[_ai({"relevant_ids": [c.id]}, t1), _ai(answer_json(c), t2)]
         )
     if engine_name == "lc-agent":
         calls = [search_call(Q), answer_call(c)]
         for i, m in enumerate(calls, 1):
-            m.additional_kwargs["reasoning_content"] = f"t{i}"
+            m.additional_kwargs["reasoning_content"] = (t1, t2)[i - 1]
         return FakeToolCallingChat(responses=calls)
     if engine_name == "adk":
         final = LlmResponse(
             content=types.Content(
                 role="model",
                 parts=[
-                    types.Part(text="t2", thought=True),
+                    types.Part(text=t2, thought=True),
                     types.Part(text=json.dumps(answer_json(c))),
                 ],
             )
         )
         first = fc("search_docs", {"query": Q})
-        first.content.parts.insert(0, types.Part(text="t1", thought=True))
+        first.content.parts.insert(0, types.Part(text=t1, thought=True))
         return ScriptedAdkModel(model="fake-adk", script=[first, final])
 
     def fn(messages, info):
         if not has_tool_return(messages):
             call = ToolCallPart(tool_name="search_docs", args={"query": Q})
-            return ModelResponse(parts=[ThinkingPart(content="t1"), call])
+            return ModelResponse(parts=[ThinkingPart(content=t1), call])
         call = ToolCallPart(tool_name="final_result", args=answer_args(c))
-        return ModelResponse(parts=[ThinkingPart(content="t2"), call])
+        return ModelResponse(parts=[ThinkingPart(content=t2), call])
 
     return FunctionModel(fn)
 

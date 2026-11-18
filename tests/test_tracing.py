@@ -271,3 +271,43 @@ def test_a_failed_project_lookup_is_retried_after_a_pause(monkeypatch):
     assert tracing.phoenix_trace_url(s, "ab").endswith("/traces/ab")
     assert len(calls) == 3  # the found id is kept
     tracing.forget_project_ids()
+
+
+@pytest.mark.parametrize("engine_name", ["chain", "langgraph", "lc-agent", "pydantic-ai", "adk"])
+def test_raw_pii_in_the_thinking_never_reaches_a_span(runtime, engine_name):
+    """The frameworks record the reply before the output guard reads it, thinking included,
+    and the agentic ones record it again as input to the next call."""
+    from test_lab_hooks_61 import _thinking_fake
+
+    email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
+    thought = f"The excerpt says to write to {email} with the key {key}."
+    fake = _thinking_fake(engine_name, runtime, thought)
+    exp = SnapshotExporter()
+    tracing.configure_tracing(Settings(), exporter=exp)
+    try:
+        result = build_engine(engine_name, runtime, model=fake).answer(Q)
+    finally:
+        tracing.shutdown_tracing()
+    assert result.status == "answered", result.error
+    assert result.thinking[0] == "The excerpt says to write to [EMAIL] with the key [API_KEY]."
+    # The thinking is on the framework spans, with the same redaction as on the result.
+    values = [str(v) for attrs in exp.snapshots.values() for v in attrs.values()]
+    assert sum("write to [EMAIL] with the key [API_KEY]" in v for v in values) > 1
+    assert not [v for v in values if email in v or key in v]
+
+
+def test_pii_in_a_framework_span_event_is_redacted(exporter):
+    from opentelemetry.trace import get_tracer
+
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    with tracer.start_as_current_span("llm", attributes={"n": 3, "tags": ["a@example.com"]}) as s:
+        s.add_event("exception", {"exception.message": "bad reply: mail jane.doe@example.com"})
+    with tracing.span("app", note="jane.doe@example.com"):
+        pass
+    got = span(exporter, "llm")
+    assert got.attributes["n"] == 3 and list(got.attributes["tags"]) == ["[EMAIL]"]
+    assert got.events[0].attributes["exception.message"] == "bad reply: mail [EMAIL]"
+    # The app's own spans are written from guarded values and are left as they are.
+    assert span(exporter, "app").attributes["note"] == "jane.doe@example.com"

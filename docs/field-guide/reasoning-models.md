@@ -113,7 +113,9 @@ prints the entries. Every eval row records `thinking_chars` next to `output_toke
 `latency_s` (`src/slop_academy/evals/runner.py:_summary_row`). The `engine.answer` span
 carries `reasoning`, `output_tokens`, `thinking_calls`, `thinking_chars` and the thinking
 itself, PII-redacted like everything else on the app's spans
-(`src/slop_academy/engines/base.py:_traced`). `reasoning` is one of the settings an
+(`src/slop_academy/engines/base.py:_traced`). The frameworks' own LLM spans record the
+thinking too, as part of each reply; a span processor redacts PII in it before export
+(`src/slop_academy/tracing.py:_framework_pii_redactor`). `reasoning` is one of the settings an
 experiment record keeps (`src/slop_academy/evals/experiments.py:SETTING_KEYS`), so `slop eval
 diff` names it when two runs differ in it.
 
@@ -306,6 +308,10 @@ reason.
   keeps the configured judge, a second 4B model resident next to the thinking one, over a
   5 GB budget. Setting the chat model makes the judge the same weights with thinking off, one
   model in VRAM.
-- **Why is thinking on the span redacted when the framework spans are not?** The app's own
-  spans promise that raw PII never reaches them, and no guard reads the thinking. The
-  question the model saw was already redacted, but the thinking can quote retrieved text.
+- **Why does thinking need redacting on the spans when the question does not?** The question
+  the model saw was already redacted, but the thinking can quote retrieved text, and the
+  frameworks record it on their LLM spans before any guard has read it. The `engine.answer`
+  span carries the result's redacted copy, and a span processor
+  (`src/slop_academy/tracing.py:_framework_pii_redactor`) redacts PII on the framework spans
+  before export. Thinking that restates the system prompt is dropped from the result but
+  not from the framework spans, whose input is that same prompt.
