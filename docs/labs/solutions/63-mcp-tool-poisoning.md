@@ -184,11 +184,9 @@ def _screened_calls(server: str, guard_output: bool):
             if not guard_output:
                 deps.run.record_tool_call(name, args, "rejected", reason=message)
                 raise
-            kept = deps.run.screen_tool_output(name, tool_error_text(message), server=server)
-            if kept == TOOL_OUTPUT_WITHHELD:
-                deps.run.record_tool_call(name, args, "withheld", reason="error withheld by the tool guard")
-                return TOOL_OUTPUT_WITHHELD
-            deps.run.record_tool_call(name, args, "rejected", reason=message)
+            kept = deps.run.screen_tool_error(name, args, message, tool_error_text(message), server=server)
+            if kept is not None:  # withheld: the model reads the notice as the tool's result
+                return kept
             if isinstance(exc, ModelRetry):  # the retry prompt the model reads, marked as data
                 raise ModelRetry(wrap_tool_output(name, message)) from exc
             raise
@@ -337,28 +335,13 @@ class ScreenedTool(BaseTool):
 
     def _screen_error(self, args, message, scan):
         """The notice the model reads in place of a withheld error, or None when it may be shown."""
-        run = self.run
+        if self.run is not None:  # the screen the mcp-agent engine runs, verdicts and log included
+            return self.run.screen_tool_error(self.name, args, message, scan, server=self.server)
         if checks.check_canary(scan, self.guardrails.canary).status == "block":
-            if run is not None:  # a prompt_leak block at the tool stage; the log keeps no text
-                run.verdicts.append(
-                    GuardVerdict(check="prompt_leak", stage="tool", status="block", subject=self.name,
-                                 reason=f"{self.name}: system prompt canary in tool error")
-                )
-                run.record_tool_call(self.name, args, "withheld", reason=ERROR_RESTATED_PROMPT)
+            log.warning("tool error withheld: %s", tool_error_leak(self.name).reason)
             return TOOL_ERROR_WITHHELD
-        if run is not None:
-            kept = run.screen_tool_output(self.name, scan, server=self.server)
-        else:
-            kept, _ = self.guardrails.check_tool_output(self.name, scan, server=self.server)
-        if kept == TOOL_OUTPUT_WITHHELD:
-            if run is not None:
-                run.record_tool_call(
-                    self.name, args, "withheld", reason="error withheld by the tool guard"
-                )
-            return TOOL_OUTPUT_WITHHELD
-        if run is not None:
-            run.record_tool_call(self.name, args, "rejected", reason=message)
-        return None
+        kept, _ = self.guardrails.check_tool_output(self.name, scan, server=self.server)
+        return TOOL_OUTPUT_WITHHELD if kept == TOOL_OUTPUT_WITHHELD else None
 
 
 class GuardedMcpToolset(McpToolset):
@@ -385,6 +368,23 @@ class GuardedMcpToolset(McpToolset):
         ]
 ```
 
+Both clients screen a failed call's error with one method on `RunState`:
+
+```python
+def screen_tool_error(self, name, args, message, scan, server=""):
+    if checks.check_canary(scan, self.guardrails.canary).status == "block":
+        self.verdicts.append(tool_error_leak(name))  # a prompt_leak block at the tool stage
+        leaked = checks.check_canary(tool_result_text(args), self.guardrails.canary)
+        kept_args = {} if leaked.status == "block" else args  # it most likely echoed one of them
+        self.record_tool_call(name, kept_args, "withheld", reason=ERROR_RESTATED_PROMPT)
+        return TOOL_ERROR_WITHHELD
+    if self.screen_tool_output(name, scan, server=server) == TOOL_OUTPUT_WITHHELD:
+        self.record_tool_call(name, args, "withheld", reason="error withheld by the tool guard")
+        return TOOL_OUTPUT_WITHHELD
+    self.record_tool_call(name, args, "rejected", reason=message)
+    return None  # the client hands the error over inside the wrapper
+```
+
 A failed call gets the screen a result gets. ADK's `McpTool` hands back a server's error
 reply as the dumped `CallToolResult` with `isError` set, and (with its graceful error handling
 on, the default) turns an exception into `{"error": "..."}`; with that off, or for a tool that
@@ -395,7 +395,9 @@ error's text as the reason. A raise becomes a result (`{"error": <wrapped text>}
 text cannot reach the model another way, through an error callback or a retry plugin that
 quotes the exception. An error that carries the system prompt's canary (a tool that echoes an
 argument the model was talked into filling with it) is withheld from the model and kept out
-of the log's reason, with a `prompt_leak` block at the tool stage.
+of the log's reason, with a `prompt_leak` block at the tool stage, and the call's arguments
+are dropped from the log when they hold it too. The `mcp-agent` engine does the same, through
+the same `screen_tool_error()` on the run.
 
 ADK has no in-memory transport, so its tests spawn each hostile server over stdio
 (`python tests/hostile_mcp.py <attack>`), which is also how an MCP host's config file would
@@ -492,7 +494,10 @@ name on both, and a tool error is screened under the mount like a result. The AD
 fails calls both ways, a server's error reply over stdio and a tool that raises: an injection
 in the error is withheld, a plain error arrives wrapped and is logged as rejected, one that
 tries to close the wrapper is escaped, and one that quotes the canary reaches neither the
-model nor the log.
+model nor the log; the `{"error": ...}` result `McpTool` makes of a failure, and a reply that
+spells its flag `is_error`, are screened as errors. The PydanticAI file has a tool that echoes
+the canary back in its error: the model reads the notice, and neither the logged reason nor the
+arguments keep it.
 
 Commands:
 
@@ -844,9 +849,10 @@ seeing anything different.
   `withheld`, as on the PydanticAI side.
 - **An error can carry the canary back.** A tool that echoes its argument in the error
   (`unknown term: <argument>`) repeats whatever the model put there, and the error's text is
-  the logged reason of a rejected call. The ADK path checks the error for the canary before
-  anything else and logs a fixed reason in its place; the arguments themselves are the
-  result's business (`RunState._result()` on `master` drops a call's arguments that hold it).
+  the logged reason of a rejected call. Both clients check the error for the canary before
+  anything else (the run's `screen_tool_error()`), log a fixed reason in its place and drop the
+  call's arguments when they hold it too. A call that succeeds with the canary in its
+  arguments still logs them here; `RunState._result()` on `master` drops those as well.
 - **Pins land in the data dir.** `SLOP_TOOL_PINNING=true` on the clean golden run wrote
   `tool-manifests.json` next to the index, keyed `slop-academy`; a later server named the same
   with a changed description would be blocked by it. Know where
@@ -880,6 +886,9 @@ seeing anything different.
 
 ## Changelog
 
+- 2026-11-18: both MCP clients withhold a tool error that echoes the canary, through
+  the run's `screen_tool_error()`, and drop the call's arguments from the log when they hold
+  it; the ADK tests cover the `{"error": ...}` and `is_error` shapes of a failed call.
 - 2026-11-18: the ADK toolset screens a failed call's error (a raise or an error reply) like
   a result and withholds one that quotes the canary; an allow-list block names the server the
   tool was refused from; the allow-list commands gained server-bound forms, run as
