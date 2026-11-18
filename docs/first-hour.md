@@ -243,7 +243,8 @@ The grade comes back in this order:
 - `score: N/5` and a one-line verdict,
 - `covered:` the rubric points you hit (`+`) and `missed:` the ones you did not (`-`), each
   with a `[n]` marker pointing at a source,
-- `model answer:` a reference answer, then `sources:` the cited chunks with their quotes,
+- `model answer:` a reference answer, then `sources:` the chunks the rubric points and the
+  model answer rest on, with the quote the grader copied from a chunk when it cited one,
 - `grader notes:` last.
 
 Sometimes the grader has a follow-up question. It comes right after the grade, tagged
