@@ -183,7 +183,8 @@ def _framework_pii_redactor() -> Any:
     and link attribute, and the status description of a span the app did not open itself.
     The frameworks also record the messages as JSON (`input.value`, `output.value`), where a
     line break is an escape and would hide whatever starts the line, so an attribute holding
-    JSON is redacted string by string and written back as JSON.
+    JSON is redacted string by string, each string that changes written back in place: the
+    attribute still parses, with its numbers, keys and spacing as the framework wrote them.
 
     The app's own spans keep their attributes as the app set them: guarding a value before it
     goes on a span is the app's job. Their event attributes (a recorded exception's message),

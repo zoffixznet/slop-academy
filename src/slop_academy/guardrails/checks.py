@@ -418,12 +418,19 @@ def redact_pii_escaped(text: str) -> str:
     return clean if again == decoded else again
 
 
+# A string in JSON text, keys included. Outside its strings JSON holds no quote, so scanning
+# a whole document that parses finds exactly its strings, in order.
+_JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
+
+
 def redact_pii_json(text: str) -> str:
     """`redact_pii` for a string that may hold a JSON document, as a span attribute or a tool
     argument can.
 
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
     for, so the result still parses; a string that itself holds JSON is handled the same way.
+    A string that changes is written back in place, so the rest of the text stays as it was:
+    numbers as they were written (`1.50`, `1e999`), duplicate keys, spacing and escapes.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
     by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
@@ -431,15 +438,42 @@ def redact_pii_json(text: str) -> str:
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
     try:
-        doc = json.loads(text)
-        clean = _redact_values(doc, 0)
+        # The fixed depth limit, not the parser's, decides what is withheld, so the outcome
+        # does not depend on how deep the caller's stack already is.
+        _within_depth(json.loads(text), 0)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of
         # an address or a number as an escape no pattern reads: none of it leaves.
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
-    return text if clean == doc else json.dumps(clean, ensure_ascii=False)
+    changed = False
+
+    def repl(m: re.Match[str]) -> str:
+        nonlocal changed
+        value = json.loads(m.group(0))
+        clean = redact_pii_json(value)
+        if clean == value:
+            return m.group(0)
+        changed = True
+        return json.dumps(clean, ensure_ascii=False)
+
+    out = _JSON_STRING.sub(repl, text)
+    return out if changed else text
+
+
+def _within_depth(value: Any, depth: int) -> None:
+    """Raise RecursionError where `_redact_values` would: at a value other than a string
+    nested `MAX_REDACT_DEPTH` deep."""
+    if isinstance(value, str):
+        return
+    if depth >= MAX_REDACT_DEPTH:
+        raise RecursionError("value nested too deeply to redact")
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        for v in value:
+            _within_depth(v, depth + 1)
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed

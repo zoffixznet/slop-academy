@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from slop_academy.citations import citation_problems, normalise_text
@@ -286,6 +288,36 @@ def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, 
 )
 def test_text_with_coded_escapes_and_nothing_to_redact_comes_back_as_it_was(text):
     assert checks.redact_pii_json(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Numbers stay as they were written, not as Python would print them again.
+        (f'{{"n": 1.50, "e": "{EMAIL}"}}', '{"n": 1.50, "e": "[EMAIL]"}'),
+        (f'[1e999, -0.0, 1E+2, "{PHONE}"]', '[1e999, -0.0, 1E+2, "[PHONE]"]'),
+        (
+            f'{{"big": 12345678901234567890.0, "e": "{EMAIL}"}}',
+            '{"big": 12345678901234567890.0, "e": "[EMAIL]"}',
+        ),
+        # Duplicate keys stay, and PII in the value a parser would drop is still redacted.
+        (f'{{"a": "{EMAIL}", "a": 1}}', '{"a": "[EMAIL]", "a": 1}'),
+        # Two keys that redact to the same placeholder both stay.
+        ('{"jane@example.com": 1, "joe@example.com": 2}', '{"[EMAIL]": 1, "[EMAIL]": 2}'),
+        # Spacing, and the escapes of strings with nothing in them, stay as written.
+        (
+            f'{{ "a" : "caf\\u00e9",\n  "b" : "x\\n{PHONE}" }}',
+            '{ "a" : "caf\\u00e9",\n  "b" : "x\\n[PHONE]" }',
+        ),
+        # JSON held in a string keeps its own numbers too.
+        (
+            json.dumps({"inner": f'{{"n": 1.50, "e": "{EMAIL}"}}'}),
+            json.dumps({"inner": '{"n": 1.50, "e": "[EMAIL]"}'}),
+        ),
+    ],
+)
+def test_redacted_json_keeps_the_rest_of_its_text_as_written(text, expected):
+    assert checks.redact_pii_json(text) == expected
 
 
 def test_json_after_leading_whitespace_is_still_read_as_json():
