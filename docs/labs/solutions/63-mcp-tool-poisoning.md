@@ -690,11 +690,12 @@ seeing anything different.
   the tool through `server._local_provider.remove_tool()` and registers it again; re-adding
   without removing logs "Component already exists" and does replace it, but relying on that is
   worse.
-- **ADK keeps the SDK tool as `McpTool._mcp_tool`.** There is no public attribute for the input
-  schema on the wrapped tool in ADK 2.9.1, so the manifest reads the private one (with a
-  fallback to a public `mcp_tool` should one appear); the parameter-description attack is
-  invisible without it. ADK also caches the listing per toolset, so the pins see one listing
-  per session there.
+- **ADK wraps the SDK tool in `McpTool`.** ADK 2.9.1 exposes it as the public
+  `McpTool.raw_mcp_tool`, which the manifest reads, with the private `_mcp_tool` as the
+  fallback for builds without the property. The wrapper has no schema attribute of its own, so
+  the SDK tool supplies any schema the declaration leaves out (the declaration ADK builds
+  without its JSON-schema feature carries no response schema). ADK also caches the listing per
+  toolset, so the pins see one listing per session there.
 - **The ADK manifest read less than ADK sends.** It took the name, the description and the
   input schema off the SDK tool, while `McpTool._get_declaration()` sends the model the
   response schema too, so an instruction in an output schema (`poisoned_output_schema()`) was
