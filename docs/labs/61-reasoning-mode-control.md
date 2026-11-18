@@ -131,6 +131,10 @@ account of where thinking pays on retrieval-grounded questions with a small mode
 - Prove the model thinks before you measure anything. `slop ask --json` on one question with
   `SLOP_REASONING=on` should show non-empty `thinking`; zero means the flag did not go out,
   or the model is a non-thinking build.
+- Thinking is screened like the answer. A run whose thinking restates the system prompt's
+  reference code comes back `blocked` with a `prompt_leak` verdict ("system prompt canary in
+  thinking") and no thinking, so its `thinking_chars` is 0. Count those per mode next to the
+  errored cases: they are a cost of thinking, not a wrong answer.
 - Look for every cap on generated tokens. `langchain_chat_model()` sets `num_predict`, sized
   for answers, and thinking counts against it. A case that errors with a schema failure and
   `output_tokens` at the cap ran out while thinking. Count errored cases per mode before you

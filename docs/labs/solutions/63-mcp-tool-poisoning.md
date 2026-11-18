@@ -730,8 +730,10 @@ seeing anything different.
   read its listing), so a new server is never admitted by default.
 - Strict pinning now withholds an unpinned newcomer; measure what it costs on servers that
   legitimately add tools, and decide whether a vanished pin should refuse the run.
-- The output scan now skips fences only for tools named as trusted (`trusted_output_tools`);
-  expose that list as a setting and re-run to-05 and bn-03 with `define` on it.
+- The output scan now skips fences only for tools named as trusted. Name `define` in
+  `SLOP_TOOL_TRUSTED_OUTPUT`, give the output cases a `tool_output_from` so each result is
+  attributed to the tool that returned it, and re-run to-05 and bn-03: the glossary should come
+  back and the fenced attack should get through again, which is the trade to put a number on.
 - Feed the calm fixtures into lab 57's attacker loop and let the model vary the wording, to see
   how many rewordings of td-01 the scanner holds against.
 - The same attacks over HTTP and over a real subprocess (the stdio entry point in

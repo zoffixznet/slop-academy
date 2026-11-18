@@ -94,7 +94,8 @@ cloud or OpenAI-compatible model the setting does not reach the model. The facto
 **The thinking is kept.** Each engine reads the thinking its model returned and adds it to
 the run with `src/slop_academy/engines/common.py:RunState.note_thinking`, one entry per model
 call that thought. The result carries the entries as `EngineResult.thinking` (in
-`src/slop_academy/schemas.py:EngineResult`):
+`src/slop_academy/schemas.py:EngineResult`), screened like the answer: PII is redacted, and a
+run whose thinking restates the system prompt's canary is blocked and keeps none of it:
 
 - LangChain engines read `additional_kwargs["reasoning_content"]` with
   `src/slop_academy/llm.py:thinking_from_langchain`. ChatOllama (`langchain-ollama` (1.1.0))

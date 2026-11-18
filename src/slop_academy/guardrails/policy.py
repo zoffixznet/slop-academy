@@ -235,6 +235,7 @@ class Guardrails:
             tool_allowlist=settings.tool_allowed(),
             manifests=manifests,
             pinning_mode=settings.tool_pinning_mode,
+            trusted_output_tools=settings.tool_trusted_output_tools(),
         )
 
     # -- input -----------------------------------------------------------------------
@@ -293,14 +294,22 @@ class Guardrails:
         allow-list, the description scan, and the pins when there are any (`pinned` stands in
         for the store, for a check against a listing approved elsewhere). Returns the tools no
         check blocked, and every verdict; a withheld tool is the `subject` of a block. A block
-        with no subject withholds every tool, since it cannot say which one it is about."""
+        with no subject withholds every tool, since it cannot say which one it is about. A
+        server's first listing is pinned without the tools a check blocked, so one of those
+        admitted later (a wider allow-list, a rewritten description) is a tool the pins do
+        not know."""
         with tracing.span("guard.tools", listed=len(tools), server=server) as span:
             verdicts: list[GuardVerdict] = []
             for tool in tools:
                 verdicts.append(checks.check_tool_name(tool.name))
                 verdicts.append(checks.check_tool_allowlist(tool.name, self.tool_allowlist))
                 verdicts.append(checks.check_tool_description(tool))
-            verdicts.extend(self._verify_manifests(tools, server, pinned))
+            # A first listing is pinned without the tools another check just blocked: the
+            # pins record what was approved, and a blocked tool was not. A block that names
+            # no tool withholds them all, so nothing is pinned.
+            refused = {v.subject for v in verdicts if v.status == "block"}
+            clean = [] if None in refused else [t for t in tools if t.name not in refused]
+            verdicts.extend(self._verify_manifests(tools, server, pinned, clean))
             self._log(verdicts)
             blocks = [v for v in verdicts if v.status == "block"]
             if any(v.subject is None for v in blocks):
@@ -317,16 +326,27 @@ class Guardrails:
             return admitted, verdicts
 
     def _verify_manifests(
-        self, tools: list[ToolManifest], server: str, pinned: dict[str, ToolManifest] | None
+        self,
+        tools: list[ToolManifest],
+        server: str,
+        pinned: dict[str, ToolManifest] | None,
+        clean: list[ToolManifest],
     ) -> list[GuardVerdict]:
         strict = self.pinning_mode == "strict"
         if pinned is not None:
             return verify_manifests(pinned, tools, strict=strict)
         if self.manifests is None:
             return []
+        if not server:
+            # Unnamed servers would share one set of pins and each fail the other's listing.
+            raise ConfigError(
+                "tool pinning needs a server name",
+                hint="pass server=<name> to check_tools() or admit_tools() when "
+                "SLOP_TOOL_PINNING is on",
+            )
         if not self.manifests.has_pins(server):
             # Trust on first use: the first listing is what later ones are held to.
-            self.manifests.pin(server, tools)
+            self.manifests.pin(server, clean)
             return [
                 GuardVerdict(
                     check="tool_manifest",
@@ -335,7 +355,7 @@ class Guardrails:
                     reason=f"{t.name}: pinned on first use",
                     subject=t.name,
                 )
-                for t in tools
+                for t in clean
             ]
         return self.manifests.verify(server, tools, strict=strict)
 

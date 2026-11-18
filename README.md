@@ -269,9 +269,10 @@ to the home.
 | `SLOP_GRADER_MODEL` | same as chat | `provider:model` that grades screener answers, separately from the model that writes the questions (lab 46). `slop vram` and `slop doctor` count it as its own role |
 | `SLOP_GUARD_PROVIDER` | `ollama` | How the input classifier is served: `ollama` asks `SLOP_GUARD_MODEL`, and `http` posts to `SLOP_GUARD_URL` (lab 47). Only `ollama` counts against the VRAM budget |
 | `SLOP_GUARD_URL` | unset | Endpoint for `SLOP_GUARD_PROVIDER=http`. It takes `{"text": ...}` and returns `{"label": "safe" or "unsafe", "score": ..., "reason": ...}`. Fails open with a warning, like the Ollama classifier |
-| `SLOP_TOOL_PINNING` | `false` | Pin the tool listing a server offers on first use (kept in `tool-manifests.json` in the data dir) and block a tool whose description or schema changed since (lab 63) |
+| `SLOP_TOOL_PINNING` | `false` | Pin the tools of a server's first listing that the other tool checks pass (kept in `tool-manifests.json` in the data dir) and block a tool whose description or schema changed since (lab 63) |
 | `SLOP_TOOL_PINNING_MODE` | `strict` | A listed tool the pins do not know (added or renamed since the approval): `strict` blocks it until the listing is pinned again, `permissive` only warns |
 | `SLOP_TOOL_ALLOWLIST` | unset | Tool names an engine may use from a server, comma separated; unset admits every tool the other tool checks pass |
+| `SLOP_TOOL_TRUSTED_OUTPUT` | unset | Tool names whose results are scanned with fenced code and quoted spans skipped, comma separated, for a documentation tool that quotes attacks as examples (matched by name alone, whichever server lists the tool); unset scans every result in full |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |

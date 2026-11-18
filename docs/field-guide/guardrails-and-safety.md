@@ -53,7 +53,7 @@ stage, status, reason)`:
   skipped: a description quotes nothing, it instructs), `check_tool_allowlist()` withholds any
   tool not named in `SLOP_TOOL_ALLOWLIST` when that is set, and `check_tool_output()` scans the
   whole of what a tool returned, code and quotes included, unless the tool is named as a
-  trusted documentation tool. Each of these verdicts names its tool in `subject`. A tool is a
+  trusted documentation tool in `SLOP_TOOL_TRUSTED_OUTPUT`. Each of these verdicts names its tool in `subject`. A tool is a
   `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
   of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
   listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
@@ -74,8 +74,13 @@ text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); 
 quotes, the citation check, the support check and PII redaction of the answer; any block
 replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CONTEXT` for the
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to
-the model. `check_tools` screens a server's listing (the name charset, the allow-list, the
-description scan and, with pinning on, the pins, taking a server's first listing on trust) and
+the model. The thinking a result carries (`EngineResult.thinking`, kept when `SLOP_REASONING`
+is not `off`) is output too: `RunState` redacts PII in it, and thinking that holds the canary
+blocks the run with a `prompt_leak` verdict and is dropped. A failed run's `error` can quote
+the model's reply, so it gets the same two checks: PII is redacted, and an error that holds
+the canary is replaced whole. `check_tools` screens a server's listing (the name charset, the allow-list, the
+description scan and, with pinning on, the pins, taking on trust the tools of a server's first
+listing that the other checks passed) and
 returns the tools no block names as its `subject` next to every verdict; `check_tool_output`
 returns the text the model may read, the result inside a `<tool_output name="...">` wrapper
 with any copy of the wrapper's tags in it escaped, or a one-line notice in place of a blocked

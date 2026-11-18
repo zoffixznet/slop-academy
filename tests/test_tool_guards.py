@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from slop_academy import tracing
 from slop_academy.config import Settings
 from slop_academy.engines.common import RunState
+from slop_academy.errors import ConfigError
 from slop_academy.guardrails import checks
 from slop_academy.guardrails.manifests import ToolManifestStore, verify_manifests
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD, Guardrails, wrap_tool_output
@@ -349,6 +350,48 @@ def test_pinning_trusts_the_first_listing_and_blocks_a_rug_pull(tmp_path):
     assert ToolManifestStore(settings.tool_manifests_path).servers() == ["other", "slop"]
 
 
+def test_a_tool_blocked_on_the_first_listing_is_not_pinned(tmp_path):
+    settings = Settings(data_dir=tmp_path, tool_pinning=True)
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools(
+        [SEARCH, POISONED], server="srv"
+    )
+    assert [t.name for t in admitted] == ["search_docs"]
+    assert [v.subject for v in verdicts_of(verdicts, "tool_manifest")] == ["search_docs"]
+    assert list(ToolManifestStore(settings.tool_manifests_path).pinned("srv")) == ["search_docs"]
+    # Its honest version later is a tool the pins never approved, not one that changed.
+    honest = POISONED.model_copy(update={"description": "Adds two numbers."})
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools(
+        [SEARCH, honest], server="srv"
+    )
+    assert [t.name for t in admitted] == ["search_docs"]
+    [block] = [v for v in verdicts if v.status == "block"]
+    assert block.check == "tool_manifest" and block.reason == f"{honest.name}: not pinned"
+
+
+def test_a_block_that_names_no_tool_pins_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        checks,
+        "check_tool_description",
+        lambda tool: GuardVerdict(check="tool_description", stage="tool", status="block"),
+    )
+    settings = Settings(data_dir=tmp_path, tool_pinning=True)
+    admitted, verdicts = Guardrails.from_settings(settings).check_tools([SEARCH], server="srv")
+    assert admitted == [] and verdicts_of(verdicts, "tool_manifest") == []
+    store = ToolManifestStore(settings.tool_manifests_path)
+    assert store.has_pins("srv") and store.pinned("srv") == {}
+
+
+def test_pinning_from_the_store_needs_a_server_name(tmp_path):
+    guard = Guardrails.from_settings(Settings(data_dir=tmp_path, tool_pinning=True))
+    with pytest.raises(ConfigError, match="tool pinning needs a server name") as raised:
+        guard.check_tools([SEARCH])
+    assert "server=" in raised.value.hint
+    assert ToolManifestStore(tmp_path / "tool-manifests.json").servers() == []
+    # The name only labels the span when nothing is pinned, or the pins are handed in.
+    assert Guardrails().check_tools([SEARCH])[0] == [SEARCH]
+    assert guard.check_tools([SEARCH], pinned={SEARCH.name: SEARCH})[0] == [SEARCH]
+
+
 def test_a_tool_added_after_the_pin_is_blocked_until_it_is_pinned_again(tmp_path):
     settings = Settings(data_dir=tmp_path, tool_pinning=True)
     Guardrails.from_settings(settings).check_tools([SEARCH], server="slop")
@@ -489,6 +532,9 @@ def test_the_settings_parse_the_allowlist(monkeypatch):
     s = Settings()
     assert s.tool_allowed() == {"search_docs", "add"} and s.tool_pinning is True
     assert s.tool_manifests_path == s.data_path / "tool-manifests.json"
+    assert s.tool_trusted_output_tools() == set()
+    monkeypatch.setenv("SLOP_TOOL_TRUSTED_OUTPUT", " search_docs ,explain,")
+    assert Settings().tool_trusted_output_tools() == {"search_docs", "explain"}
 
 
 def test_the_pinning_mode_defaults_to_strict(monkeypatch):
@@ -500,7 +546,9 @@ def test_the_pinning_mode_defaults_to_strict(monkeypatch):
         Settings()
 
 
-@pytest.mark.parametrize("key", ["tool_pinning", "tool_pinning_mode", "tool_allowlist"])
+@pytest.mark.parametrize(
+    "key", ["tool_pinning", "tool_pinning_mode", "tool_allowlist", "tool_trusted_output"]
+)
 def test_the_settings_are_part_of_an_experiment_record(key):
     from slop_academy.evals.experiments import SETTING_KEYS
 
