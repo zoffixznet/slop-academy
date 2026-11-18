@@ -257,3 +257,27 @@ def test_json_after_leading_whitespace_is_still_read_as_json():
     for lead in (" ", "\n", "\t  "):
         got = checks.redact_pii_json(lead + json.dumps(doc))
         assert json.loads(got) == {"a": "x\n[PHONE]", "b": ["y\t[EMAIL]"]}
+
+
+@pytest.mark.parametrize("depth", [checks.MAX_REDACT_DEPTH - 1, 150, 990, 5000, 200_000])
+def test_json_nested_too_deeply_is_redacted_as_text_instead_of_raising(depth):
+    """A reply can hold any number of brackets. Whether the parser or the walk gives up
+    first, the text must come back redacted: an error here would end the span or the run."""
+    import json
+
+    inner = json.dumps(f"x\n{PHONE}")
+    text = "[" * depth + inner + "]" * depth
+    assert PHONE not in checks.redact_pii_json(text)
+    # The same document one level down, as a string inside a JSON attribute.
+    got = checks.redact_pii_values([json.dumps({"reply": text}), 7])
+    assert PHONE not in got[0] and got[1] == 7
+    assert "[PHONE]" in got[0]
+
+
+def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
+    value: list = [PHONE]
+    for _ in range(checks.MAX_REDACT_DEPTH - 1):
+        value = [value]
+    assert PHONE not in str(checks.redact_pii_values(value))
+    with pytest.raises(RecursionError):
+        checks.redact_pii_values([value])

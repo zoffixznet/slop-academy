@@ -66,6 +66,8 @@ ERROR_WITHHELD = "model output failed validation and was withheld: it restated t
 REPLY_RESTATED_PROMPT = "the reply restated the system prompt"
 # What a tool call's reason says once its arguments were dropped for holding the canary.
 TOOL_CALL_WITHHELD = "arguments withheld: they restated the system prompt"
+# What a tool call's reason says once its arguments were dropped unchecked.
+TOOL_ARGS_UNREADABLE = "arguments withheld: they are nested too deeply to check"
 # How much of a parser's own message a schema problem quotes.
 PARSE_ERROR_CHARS = 300
 
@@ -329,7 +331,15 @@ class RunState:
                 )
         tool_log: list[ToolCall] = []
         for call in self.tool_log:
-            said = json.dumps(call.args, ensure_ascii=False, default=str) + " " + call.reason
+            try:
+                said = json.dumps(call.args, ensure_ascii=False, default=str)
+                args = checks.redact_pii_values(call.args)
+            except (ValueError, RecursionError):
+                # Nested too deeply to read (or looping back on itself): what cannot be
+                # checked does not leave.
+                said, args = "", {}
+                call = call.model_copy(update={"args": {}, "reason": TOOL_ARGS_UNREADABLE})
+            said += " " + call.reason
             if checks.check_canary(said, self.guardrails.canary).status == "block":
                 self.verdicts.append(
                     GuardVerdict(
@@ -339,6 +349,7 @@ class RunState:
                         reason="system prompt canary in tool call",
                     )
                 )
+                args = {}
                 call = call.model_copy(update={"args": {}, "reason": TOOL_CALL_WITHHELD})
                 if answer is not None:
                     status = "blocked"
@@ -346,7 +357,7 @@ class RunState:
             tool_log.append(
                 call.model_copy(
                     update={
-                        "args": checks.redact_pii_values(call.args),
+                        "args": args,
                         "reason": checks.redact_pii_escaped(call.reason),
                     }
                 )

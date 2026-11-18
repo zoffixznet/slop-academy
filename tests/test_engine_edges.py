@@ -19,6 +19,7 @@ from slop_academy.engines.adk import engine as adk_engine
 from slop_academy.engines.common import (
     ERROR_WITHHELD,
     REPLY_RESTATED_PROMPT,
+    TOOL_ARGS_UNREADABLE,
     TOOL_CALL_WITHHELD,
     RunState,
 )
@@ -256,6 +257,27 @@ def test_pii_in_tool_call_arguments_is_redacted(runtime):
     call = result.tool_log[0]
     assert call.args == {"query": "mail [EMAIL]", "filters": [{"note": "call\n[PHONE]"}], "k": 5}
     assert call.reason == "looks like [PHONE]"
+
+
+def test_tool_call_arguments_nested_too_deeply_are_withheld(runtime):
+    """ADK records a rejected call's arguments as the model wrote them, at any depth. What
+    cannot be walked cannot be checked, so it is dropped, and the run still ends normally."""
+    canary = runtime.guardrails.canary
+    for depth in (150, 5000):
+        nested: object = f"call 555-123-4567 about {canary}"
+        for _ in range(depth):
+            nested = [nested]
+        run = RunState("adk", Q, runtime.guardrails)
+        run.record_tool_call("search_docs", {"query": nested}, "rejected", reason="not a string")
+        run.record_tool_call("search_docs", {"query": "tracing"}, hits=2)
+        result = run._result("answered", Answer(answer="Fine.", citations=[], refused=False))
+        assert result.status == "answered"
+        assert [(t.args, t.reason) for t in result.tool_log] == [
+            ({}, TOOL_ARGS_UNREADABLE),
+            ({"query": "tracing"}, ""),
+        ]
+        dumped = result.model_dump_json()
+        assert canary not in dumped and "555-123-4567" not in dumped
 
 
 def test_pii_in_an_error_is_redacted(runtime):
