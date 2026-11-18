@@ -244,9 +244,10 @@ The field guide in `docs/field-guide/` walks through each row in detail.
 ## Configuration
 
 Settings come from environment variables (prefix `SLOP_`), then a `.env` file, then a
-`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults,
-except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`, which are read from the environment only, and
-the two screener bank settings, which the table below covers.
+`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults
+(an example value where the default is unset), except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`,
+which are read from the environment only, and the two screener bank settings, which the table
+below covers.
 
 `.env`, `slop.toml` and the default data dir live in the app's home directory, so `slop` behaves
 the same from any working directory. The home is `SLOP_HOME` if set; otherwise the checkout root
