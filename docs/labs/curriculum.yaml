@@ -486,7 +486,8 @@ levels:
         hours: {hands_on: 6, gpu: 1}
         after: [6, 10]
         guide: [tool-protocols.md, guardrails-and-safety.md, evals.md]
-        note: Builds on lab 10's MCP client (Agents, Level 2); the hostile servers run in the lab's own environment.
+        reading: [pydantic-ai.md, google-adk.md]
+        note: Builds on lab 10's MCP client (Agents, Level 2); the MCP packages go into an optional `mcp` extra of the project, and the hostile servers are in-process test fixtures under tests/.
 
       - lab: 17
         track: serving
