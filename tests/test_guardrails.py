@@ -363,6 +363,14 @@ def test_keys_that_redact_to_the_same_text_keep_all_their_values():
     assert sorted(checks.redact_pii_values(many).values()) == list(range(20_000))
 
 
+def test_a_card_number_used_as_a_dict_key_is_redacted():
+    """A dict built in code can be keyed by a number, which spells the same digits."""
+    got = checks.redact_pii_values({"args": [{CARD: "x", 42: "z"}, {float(CARD): "y"}]})
+    assert got == {"args": [{"[CREDIT_CARD]": "x", 42: "z"}, {"[CREDIT_CARD]": "y"}]}
+    got = checks.redact_pii_values({CARD: 1, "[CREDIT_CARD]": 2, -CARD: 3, True: 4})
+    assert got == {"[CREDIT_CARD]": 1, "[CREDIT_CARD] (2)": 2, "-[CREDIT_CARD]": 3, True: 4}
+
+
 def test_redacted_json_with_half_a_surrogate_pair_can_still_be_encoded():
     """A reply can spell one half of a pair as an escape. Written back as the character
     itself, the redacted document could not be stored as UTF-8 at all."""

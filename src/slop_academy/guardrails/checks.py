@@ -475,7 +475,9 @@ def _redact_values(value: Any, depth: int) -> Any:
         out: dict[Any, Any] = {}
         taken: dict[str, int] = {}
         for k, v in value.items():
-            key = redact_pii_json(k) if isinstance(k, str) else k
+            # A key is a string after JSON is parsed, but a dict built in code can use a
+            # number, which is the same digits a JSON key would quote.
+            key = _redact_values(k, depth) if isinstance(k, (str, int, float)) else k
             if key in out:
                 # Two keys that redact to the same text: the later one is numbered, so
                 # neither value is dropped.
