@@ -359,15 +359,16 @@ class RunState:
                 )
         tool_log: list[ToolCall] = []
         for call in self.tool_log:
+            # The canary is looked for in the arguments as the model wrote them, which can be
+            # read far deeper than the redaction follows.
+            said = f"{_dumped(call.args)} {call.reason}"
             try:
-                said = json.dumps(call.args, ensure_ascii=False, default=str)
                 args = checks.redact_pii_values(call.args)
             except (ValueError, RecursionError):
-                # Nested too deeply to read (or looping back on itself): what cannot be
+                # Nested too deeply to redact (or looping back on itself): what cannot be
                 # checked does not leave.
-                said, args = "", {}
+                args = {}
                 call = call.model_copy(update={"args": {}, "reason": TOOL_ARGS_UNREADABLE})
-            said += " " + call.reason
             if checks.check_canary(said, self.guardrails.canary).status == "block":
                 self.verdicts.append(
                     GuardVerdict(

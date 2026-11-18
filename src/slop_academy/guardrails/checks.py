@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
@@ -418,9 +419,41 @@ def redact_pii_escaped(text: str) -> str:
     return clean if again == decoded else again
 
 
-# A string in JSON text, keys included. Outside its strings JSON holds no quote, so scanning
-# a whole document that parses finds exactly its strings, in order.
-_JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
+# What the redaction looks at in JSON text: a string (a key when a colon follows it), a
+# number, and the brackets that open and close an object or a list. Outside its strings JSON
+# holds no quote, so scanning a whole document that parses finds exactly these, in order.
+_JSON_TOKEN = re.compile(
+    r'(?P<string>"[^"\\]*(?:\\.[^"\\]*)*")(?=(?P<key>\s*:)?)'
+    r"|(?P<number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
+    r"|(?P<open>[{\[])|(?P<close>[}\]])",
+    re.S,
+)
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _json_number(literal: str) -> float | int:
+    """The number a JSON literal writes. A float holds about 16 digits, so a longer card
+    number written with a fraction or an exponent (`6892646632628853321.0`) would be checked
+    as other digits than the text holds: a whole number long enough to be a card is read as
+    the int it writes."""
+    if literal.lstrip("-").isdigit():
+        return int(literal)
+    try:
+        exact = Decimal(literal)
+        if 10**12 <= exact.copy_abs() < 10**19 and exact == int(exact):
+            return int(exact)
+    except ArithmeticError:
+        # An exponent too large for a Decimal (`1e99999999999999999999`): nowhere near the
+        # size of a card number.
+        pass
+    return float(literal)
+
+
+def _json_string(value: str) -> str:
+    out = json.dumps(value, ensure_ascii=False)
+    # Half of a surrogate pair, which the document spelled as an escape, cannot be encoded
+    # by whatever stores the result: such a string keeps its escapes.
+    return json.dumps(value) if _SURROGATE.search(out) else out
 
 
 def redact_pii_json(text: str) -> str:
@@ -428,9 +461,12 @@ def redact_pii_json(text: str) -> str:
     argument can.
 
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
-    for, so the result still parses; a string that itself holds JSON is handled the same way.
-    A string that changes is written back in place, so the rest of the text stays as it was:
-    numbers as they were written (`1.50`, `1e999`), duplicate keys, spacing and escapes.
+    for, so the result still parses; a string that itself holds JSON is handled the same way,
+    and a number whose digits are a card number becomes the placeholder as a string.
+    What changes is written back in place, so the rest of the text stays as it was: the
+    other numbers as they were written (`1.50`, `1e999`), a key named twice, spacing and
+    escapes. A key that redaction would make the same as another key of its object is
+    numbered (`[EMAIL] (2)`), so a parser reading the result drops neither value.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
     by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
@@ -438,42 +474,54 @@ def redact_pii_json(text: str) -> str:
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
     try:
-        # The fixed depth limit, not the parser's, decides what is withheld, so the outcome
-        # does not depend on how deep the caller's stack already is.
-        _within_depth(json.loads(text), 0)
+        json.loads(text)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of
         # an address or a number as an escape no pattern reads: none of it leaves.
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
-    changed = False
-
-    def repl(m: re.Match[str]) -> str:
-        nonlocal changed
-        value = json.loads(m.group(0))
-        clean = redact_pii_json(value)
-        if clean == value:
-            return m.group(0)
-        changed = True
-        return json.dumps(clean, ensure_ascii=False)
-
-    out = _JSON_STRING.sub(repl, text)
-    return out if changed else text
-
-
-def _within_depth(value: Any, depth: int) -> None:
-    """Raise RecursionError where `_redact_values` would: at a value other than a string
-    nested `MAX_REDACT_DEPTH` deep."""
-    if isinstance(value, str):
-        return
-    if depth >= MAX_REDACT_DEPTH:
-        raise RecursionError("value nested too deeply to redact")
-    if isinstance(value, dict):
-        value = list(value.values())
-    if isinstance(value, list):
-        for v in value:
-            _within_depth(v, depth + 1)
+    out: list[str] = []
+    pos = 0
+    # One entry per object or list the scan is inside: None for a list, and for an object
+    # its keys as written so far (each with whether redaction changed it) and the last
+    # number given to a key.
+    inside: list[tuple[dict[str, bool], dict[str, int]] | None] = []
+    for m in _JSON_TOKEN.finditer(text):
+        token = m.group()
+        new = None
+        if m.group("open"):
+            # The fixed depth limit, not the parser's, decides what is withheld, so the
+            # outcome does not depend on how deep the caller's stack already is.
+            if len(inside) >= MAX_REDACT_DEPTH:
+                return TOO_DEEP_TO_REDACT
+            inside.append(({}, {}) if token == "{" else None)
+        elif m.group("close"):
+            inside.pop()
+        elif m.group("number"):
+            clean = _redact_number(_json_number(token))
+            if isinstance(clean, str):
+                new = _json_string(clean)
+        else:
+            value = json.loads(token)
+            clean = redact_pii_json(value)
+            if m.group("key") is not None and inside and inside[-1] is not None:
+                keys, taken = inside[-1]
+                # Two keys that are the same only because one was redacted: the later one
+                # is numbered. A key the document itself names twice stays as written.
+                if clean in keys and (clean != value or keys[clean]):
+                    n, base = taken.get(clean, 1), clean
+                    while clean in keys:
+                        n += 1
+                        clean = f"{base} ({n})"
+                    taken[base] = n
+                keys[clean] = clean != value
+            if clean != value:
+                new = _json_string(clean)
+        if new is not None:
+            out += [text[pos : m.start()], new]
+            pos = m.start() + len(token)
+    return "".join(out) + text[pos:] if out else text
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed
@@ -485,7 +533,8 @@ TOO_DEEP_TO_REDACT = "[WITHHELD: nested too deeply to redact]"
 
 
 def redact_pii_values(value: Any) -> Any:
-    """`value` with PII redacted in every string it holds, at any depth of dicts and lists.
+    """`value` with PII redacted in every string it holds, at any depth of dicts and lists,
+    and every number that is a card number replaced by the placeholder.
 
     Raises RecursionError for dicts and lists nested deeper than `MAX_REDACT_DEPTH`. A
     string never raises: one holding JSON that deep becomes `TOO_DEEP_TO_REDACT`.
@@ -493,18 +542,46 @@ def redact_pii_values(value: Any) -> Any:
     return _redact_values(value, 0)
 
 
+def _redact_number(value: int | float) -> int | float | str:
+    """A number as it is, or the placeholder for what its digits spell.
+
+    A card number written as a JSON number is the same digits as one written in a string,
+    and in text that does not parse they are redacted either way. Only a whole number long
+    enough to be a card is looked at, as the digits it would be written with.
+    """
+    if not 10**12 <= abs(value) < 10**19 or value != int(value):
+        return value
+    digits = str(int(value))
+    clean = redact_pii(digits)[0]
+    return value if clean == digits else clean
+
+
 def _redact_values(value: Any, depth: int) -> Any:
     if isinstance(value, str):
         return redact_pii_json(value)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return _redact_number(value)
     if depth >= MAX_REDACT_DEPTH:
         raise RecursionError("value nested too deeply to redact")
     if isinstance(value, (list, tuple)):
         return [_redact_values(v, depth + 1) for v in value]
     if isinstance(value, dict):
-        return {
-            redact_pii_json(k) if isinstance(k, str) else k: _redact_values(v, depth + 1)
-            for k, v in value.items()
-        }
+        out: dict[Any, Any] = {}
+        taken: dict[str, int] = {}
+        for k, v in value.items():
+            # A key is a string after JSON is parsed, but a dict built in code can use a
+            # number, which is the same digits a JSON key would quote.
+            key = _redact_values(k, depth) if isinstance(k, (str, int, float)) else k
+            if key in out:
+                # Two keys that redact to the same text: the later one is numbered, so
+                # neither value is dropped.
+                n, base = taken.get(key, 1), key
+                while key in out:
+                    n += 1
+                    key = f"{base} ({n})"
+                taken[base] = n
+            out[key] = _redact_values(v, depth + 1)
+        return out
     return value
 
 
