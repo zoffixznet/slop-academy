@@ -160,11 +160,11 @@ goes away.
 
 ## Hints
 
-- Start with one source. `slop ingest -s field-guide` into a fresh collection is 42 documents
-  and about 900 chunks: measure seconds per chunk and `prompt_eval_count` per call there, then
-  multiply before you commit the whole corpus to an evening. Compare the count on the second
-  chunk of a document with the first: if the prefix was reused, it is the size of the chunk
-  and the instructions, not of the document.
+- Start with one source. `slop ingest -s field-guide` into a fresh collection is about 50
+  documents and about 1,200 chunks: measure seconds per chunk and `prompt_eval_count` per
+  call there, then multiply before you commit the whole corpus to an evening. Compare the
+  count on the second chunk of a document with the first: if the prefix was reused, it is
+  the size of the chunk and the instructions, not of the document.
 - The document does not always fit. A page longer than the window gets its first part and the
   chunk's own section, not everything; say what you dropped. Never pass a `num_ctx` larger
   than the Modelfile's to make room.
