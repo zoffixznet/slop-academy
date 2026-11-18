@@ -258,6 +258,7 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     # The feedback card: verdict next to the score, rubric points with citation chips that
     # open the cited chunk, grader notes collapsed, and no raw chunk ids anywhere in the prose.
     assert "Solid and specific." in page and '<details class="more" data-notes>' in page
+    assert "<summary>Model answer</summary>" in page
     assert 'aria-controls="fb1-src-1"' in page and 'id="fb1-src-1"' in page
     assert "<mark>" in page and "chunk_id" not in page
     assert (
@@ -267,6 +268,47 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     topics = client.get("/api/progress").json()["topics"]
     assert sum(t["attempts"] for t in topics.values() if t) == 1
     assert client.get("/screener/does-not-exist").status_code == 404
+
+
+def test_a_grade_without_a_model_answer_has_no_model_answer_fold(client, runtime, monkeypatch):
+    """A grader that only ever copies the reply into model_answer ends up with none to show."""
+    from fakes import FakeStructuredChat, ai
+    from slop_academy.screener.topics import get_topic
+
+    monkeypatch.setattr(
+        "slop_academy.screener.progress.weighted_topic_choice",
+        lambda stats, rng, topics=None: "langgraph",
+    )
+    topic = get_topic("langgraph")
+    top = runtime.retriever.search(topic.hint, source=topic.source)[0].chunk
+    question = {
+        "topic": "langgraph",
+        "style": "recruiter",
+        "prompt": "Tell me about a time you paused a graph for a human.",
+        "rubric": [{"point": "interrupt() pauses", "chunk_id": top.id}],
+    }
+    echo = {
+        "score": 0,
+        "summary": "Nothing useful.",
+        "covered": [],
+        "missed": [1],
+        "feedback": "No mechanism named.",
+        "model_answer": "No idea.",
+        "citations": [],
+        "follow_up": None,
+    }
+    chat = FakeStructuredChat(responses=[ai(question), ai(echo), ai(echo), ai(echo)])
+    monkeypatch.setattr("slop_academy.screener.graph.langchain_chat_model", lambda *a, **k: chat)
+    started = client.post(
+        "/api/screener/sessions", json={"questions": 1, "styles": ["recruiter"]}
+    ).json()
+    sid = started["session_id"]
+    assert wait(client, started["job"]["id"])["status"] == "done"
+    answered = client.post(f"/api/screener/sessions/{sid}/answer", json={"text": "No idea."}).json()
+    assert wait(client, answered["job"]["id"])["status"] == "done"
+    page = client.get(f"/screener/{sid}").text
+    assert "Session complete" in page and "Nothing useful." in page
+    assert "Model answer" not in page
 
 
 def test_evals_pages_show_reports_and_baseline_diff(client, settings, monkeypatch):

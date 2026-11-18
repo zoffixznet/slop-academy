@@ -37,17 +37,22 @@ COMPOSE         := docker compose -f docker-compose.yml \
 help: ## List every target
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-deps: ## Check system tools (git, curl, make); print and run the apt-get line if any are missing
-	@missing=""; \
+deps: ## Check system tools (git, curl, make, uv, Ollama); on Linux, print and run the apt-get line for missing ones
+	@missing=""; os=$$(uname -s 2>/dev/null); \
 	for tool in git curl make; do command -v $$tool >/dev/null 2>&1 || missing="$$missing $$tool"; done; \
 	command -v uv >/dev/null 2>&1 || echo "uv is missing. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"; \
-	command -v ollama >/dev/null 2>&1 || echo "Ollama is missing. Install it with: curl -fsSL https://ollama.com/install.sh | sh"; \
-	if [ -n "$$missing" ]; then \
+	if command -v ollama >/dev/null 2>&1; then :; \
+	elif [ "$$os" = Darwin ]; then echo "Ollama is missing. Install the app from https://ollama.com/download"; \
+	else echo "Ollama is missing. Install it with: curl -fsSL https://ollama.com/install.sh | sh"; fi; \
+	if [ -z "$$missing" ]; then \
+		echo "System tools present: git curl make"; \
+	elif [ "$$os" = Darwin ]; then \
+		echo "Missing system packages:$$missing"; \
+		echo "Install them with: xcode-select --install (or brew install$$missing)"; \
+	else \
 		echo "Missing system packages:$$missing"; \
 		echo "sudo apt-get install -y$$missing"; \
 		if [ -z "$(DRY_RUN)" ]; then sudo apt-get install -y $$missing; fi; \
-	else \
-		echo "System tools present: git curl make"; \
 	fi
 
 install: ## Create the virtualenv and install pinned dependencies (uv sync)

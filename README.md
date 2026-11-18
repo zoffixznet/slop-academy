@@ -925,7 +925,7 @@ every target:
 
 | Target | What it does |
 |---|---|
-| `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; reports missing uv or Ollama with their install commands |
+| `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; on macOS it prints the `xcode-select` and `brew` commands instead and installs nothing. Reports missing uv or Ollama with their install commands |
 | `make install` | `uv sync`: the virtualenv with pinned dependencies |
 | `make install-cli` / `make uninstall-cli` | Links (or unlinks) `$PREFIX/bin/slop` to `./slop`; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
 | `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |

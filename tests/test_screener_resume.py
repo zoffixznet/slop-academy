@@ -68,6 +68,15 @@ def test_read_answers_text_and_yaml(tmp_path):
     assert _read_answers(yml) == ["one", "2"]
 
 
+def test_the_answers_file_help_names_both_formats():
+    """`slop screener --help` is where a scripted run starts, so it says what the file holds."""
+    import typer
+
+    screener = typer.main.get_command(app).commands["screener"]
+    (help_text,) = [p.help for p in screener.params if p.name == "answers_file"]
+    assert all(s in help_text for s in (".yaml", ".yml", ".json", "only ---"))
+
+
 def test_scripted_session_out_of_answers_then_resumed(screener_cli, tmp_path):
     one = tmp_path / "one.txt"
     one.write_text("my first answer\n")

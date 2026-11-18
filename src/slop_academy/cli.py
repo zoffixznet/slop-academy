@@ -10,7 +10,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
-from rich.table import Table
+from rich.table import Column, Table
 
 from .config import Settings, get_settings
 from .engines.base import REGISTRY
@@ -612,6 +612,8 @@ def study(engine: EngineOpt = DEFAULT_ENGINE) -> None:
             if line == "/context":
                 if last:
                     render_result(last, show_context=True)
+                else:
+                    console.print("no answer yet: ask a question, then /context lists its chunks")
                 continue
             try:
                 last = current.answer(line)
@@ -654,7 +656,12 @@ def screener(
         int, typer.Option("--questions", "-q", help="Questions in a new session.")
     ] = 3,
     answers_file: Annotated[
-        Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
+        Path | None,
+        typer.Option(
+            "--answers-file",
+            help="Scripted answers instead of typing them: a .yaml, .yml or .json list, or any "
+            "other file with the answers separated by lines holding only ---.",
+        ),
     ] = None,
     list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
     topic: Annotated[
@@ -926,7 +933,7 @@ def _print_lab(lab) -> None:
     if lab.solution and lab.status != "not-started":
         console.print(f"notes:   docs/{lab.solution}", highlight=False)
     if lab.experiments:
-        table = Table("experiment", "run", "created", "engine", "dataset")
+        table = Table(*_name_columns("experiment", "run"), "created", "engine", "dataset")
         for e in lab.experiments:
             table.add_row(
                 e.name,
@@ -1184,6 +1191,12 @@ def eval_run(
     report_judge_failures([result])
 
 
+def _name_columns(*headers: str) -> list[Column]:
+    """Table columns for names the reader types back into a command: shown in full, folded
+    onto more lines when the terminal is narrow, never shortened with an ellipsis."""
+    return [Column(h, overflow="fold") for h in headers]
+
+
 @eval_app.command(
     "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
 )
@@ -1205,7 +1218,17 @@ def eval_list(
     if not runs:
         console.print("no eval runs yet (try `slop eval run -n 5`)")
         return
-    table = Table("run", "experiment", "created", "engine", "model", "dataset", "cases", "headline")
+    # Run and experiment names are what `slop eval diff` and `slop eval history -p` take, so
+    # a narrow terminal folds them onto more lines instead of cutting them short.
+    table = Table(
+        *_name_columns("run", "experiment"),
+        "created",
+        "engine",
+        "model",
+        "dataset",
+        "cases",
+        "headline",
+    )
     for r in runs:
         exp = (r.experiment or "-") + (f" ({r.note})" if r.note else "")
         if r.dirty:
