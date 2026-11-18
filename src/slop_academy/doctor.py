@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import Settings, cloud_keys_present
+from .config import Settings, bare_tool_entries, cloud_keys_present
 from .errors import SlopError
 from .ollama_api import OllamaClient
 
@@ -105,6 +105,9 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     if guard is not None:
         checks.append(guard)
 
+    # Tool lists that name a tool without its server.
+    checks.extend(_tool_binding_checks(settings))
+
     # Vector store.
     if check_store:
         store = _store_check(settings)
@@ -116,6 +119,31 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():
         checks.append(Check(key, present, "set" if present else "not set (optional)", False))
+    return checks
+
+
+def _tool_binding_checks(settings: Settings) -> list[Check]:
+    """A warning for each tool list with a bare tool name in it. `server:tool` matches the
+    tool on the server mounted under that name; a bare name matches it on any server, so a
+    second server that lists a tool of that name is allowed, or trusted, along with the
+    first. Nothing is reported for a list that is unset."""
+    lists = (
+        ("tool allow-list", "SLOP_TOOL_ALLOWLIST", settings.tool_allowed()),
+        ("tool trusted output", "SLOP_TOOL_TRUSTED_OUTPUT", settings.tool_trusted_output_tools()),
+    )
+    checks = []
+    for name, key, entries in lists:
+        if not entries:
+            continue
+        bare = bare_tool_entries(entries)
+        if bare:
+            detail = (
+                f"{key}: {', '.join(bare)} matched by name on any server; "
+                f"write <server>:{bare[0]} to bind it to one"
+            )
+        else:
+            detail = f"{key}: every entry names its server"
+        checks.append(Check(name, not bare, detail, False))
     return checks
 
 
