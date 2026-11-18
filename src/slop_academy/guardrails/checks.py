@@ -393,15 +393,19 @@ def redact_pii_json(text: str) -> str:
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
     for, so the result still parses; a string that itself holds JSON is handled the same way.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
-    JSON with words in front of it, a `repr`, and JSON nested too deeply to walk. Text with
-    nothing to redact comes back unchanged.
+    JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
+    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
     """
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
     try:
         doc = json.loads(text)
         clean = _redact_values(doc, 0)
-    except (ValueError, RecursionError):
+    except RecursionError:
+        # The strings in it cannot be reached, and its raw text may spell a character of
+        # an address or a number as an escape no pattern reads: none of it leaves.
+        return TOO_DEEP_TO_REDACT
+    except ValueError:
         return redact_pii_escaped(text)
     return text if clean == doc else json.dumps(clean, ensure_ascii=False)
 
@@ -410,13 +414,15 @@ def redact_pii_json(text: str) -> str:
 # depth, well inside the interpreter's own limit, so the outcome does not depend on how deep
 # the caller's stack already is.
 MAX_REDACT_DEPTH = 100
+# What stands in for a JSON document nested deeper than that.
+TOO_DEEP_TO_REDACT = "[WITHHELD: nested too deeply to redact]"
 
 
 def redact_pii_values(value: Any) -> Any:
     """`value` with PII redacted in every string it holds, at any depth of dicts and lists.
 
     Raises RecursionError for dicts and lists nested deeper than `MAX_REDACT_DEPTH`. A
-    string never raises: one holding JSON that deep is redacted as plain text instead.
+    string never raises: one holding JSON that deep becomes `TOO_DEEP_TO_REDACT`.
     """
     return _redact_values(value, 0)
 
