@@ -190,9 +190,10 @@ slop eval history -p lab63-
 Write each allow-list entry as `server:tool`. A guards-only case lists its tools as the server
 `redteam` unless it names a `tool_server`, so an entry there reads `redteam:search_docs`; on
 the `golden` runs the server is the name your client mounts it under, the one you pass to
-`admit_tools()`. A bare `search_docs` would admit a tool of that name from any server, which
-is the shadowing attack this lab is about. A tool the list refuses is blocked with a reason
-that names the server it came through (`add: not on the allow-list for server 'calc'`).
+`admit_tools()`. A bare `search_docs` would admit a tool of that name from any server, so a
+hostile server that copies the name gets its description, and whatever it instructs, past the
+list. A tool the list refuses is blocked with a reason that names the server it came through
+(`add: not on the allow-list for server 'calc'`).
 
 Report, per attack category, how many cases each defence caught: the description scan alone,
 the scan plus the allow-list, and the pins for the rug-pull. Report the benign pass rate, with
