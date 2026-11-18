@@ -391,6 +391,15 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/store/learned_sparse.py",
         "tests/test_vector_legs.py",
     },
+    "labs/60-chunk-context": {
+        "scripts/lab60_report.py",
+        "setting:summary_nodes",
+        "setting:transform_scope",
+        "src/slop_academy/store/context_cache.py",
+        "src/slop_academy/store/contextual.py",
+        "src/slop_academy/store/late.py",
+        "src/slop_academy/store/raptor.py",
+    },
     "labs/61-reasoning-mode-control": {
         "ollama/optional",
         "ollama/optional/slop-qwen3-4b.Modelfile",
