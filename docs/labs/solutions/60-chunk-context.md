@@ -269,9 +269,13 @@ first by seconds and by prompt tokens, from the cache rows in call order, with O
 counter beside them), `lines -n 30` (context lines beside their chunks), `runtimes` (the
 Ollama tag against the checkpoint), `pooled -n 40` (stored late vectors against the same
 chunks embedded alone; `--by-position` samples each band of start positions in the window
-separately) and `summaries <run>` (summary nodes in the top k per case kind, from the
-searches logged during that run only, so a later run on other settings cannot overwrite
-them). The hand-run equivalents are the lab's own commands:
+separately), `fixture` (the same comparison on the fixture corpus, with no index), `pooling
+-n 40` (what `encode()` pools: its vector against the mean of the token embeddings, every row
+and the content tokens alone) and `summaries <run>` (summary nodes in the top k per case kind,
+from the searches logged during that run only, so a later run on other settings cannot
+overwrite them). `scripts/lab60_transformers5.py` runs outside the project's environment and
+tries the checkpoint on `sentence-transformers` 6 (see Gotchas). The hand-run equivalents are
+the lab's own commands:
 
 ```sh
 export SLOP_DATA_DIR=<a data dir with corpus/ linked>
@@ -385,8 +389,10 @@ Not the runtime: `lab60_report.py runtimes` gives a cosine of 1.0000 between the
 and the checkpoint for a document, a query and a line of code, so moving the dense side to
 `st:nomic-ai/nomic-embed-text-v1.5` changes nothing by itself. The pooling does. Over 40
 random chunks, `pooled` put the stored vectors at a median cosine of 0.65 (0.47 to 0.83) from
-the same chunks embedded alone, against 0.78 to 0.97 on a short fixture document. By where
-the chunk starts in its window (`pooled -n 40 --by-position`):
+the same chunks embedded alone, against 0.80 to 0.96 (median 0.90) over the 37 chunks of the
+fixture corpus, whose seven documents of about 300 to 2,200 characters are one short window
+each (`lab60_report.py fixture`). By where the chunk starts in its window (`pooled -n 40
+--by-position`):
 
 | chunk starts at token | chunks | cosine to the chunk alone, median (p10 to p90) |
 |---|---|---|
@@ -524,6 +530,42 @@ many children one summary may put into the top k.
    one a user would agree with; the cost, as the `hx-` rows show, is that the children of one
    summary can push everything else out.
 
+### The fixture, pooling and transformers 5 checks
+
+The output behind three figures above (the fixture cosines, the content-token cosine and the
+transformers 5 failure), on the GPU in half precision; the first two in the `latechunk` group
+(sentence-transformers 5.7.0, transformers 4.57.6), the third outside it:
+
+```text
+$ uv run python scripts/lab60_report.py fixture
+langchain/lcel.md (2085 characters, 6 chunks): cosine 0.835 to 0.960
+langgraph/graphs.md (1741 characters, 6 chunks): cosine 0.876 to 0.950
+pydantic-ai/agents.md (2020 characters, 7 chunks): cosine 0.853 to 0.953
+adk/workflows.md (1634 characters, 5 chunks): cosine 0.874 to 0.956
+guide/community-notes.md (294 characters, 2 chunks): cosine 0.938 to 0.950
+guide/rag-evals-guardrails.md (2171 characters, 8 chunks): cosine 0.802 to 0.900
+code/ranking.py (1762 characters, 3 chunks): cosine 0.900 to 0.936
+37 chunks: cosine min 0.802, median 0.896, max 0.960
+
+$ uv run python scripts/lab60_report.py pooling -n 40 \
+    --text "The second argument is the value the model returned." \
+    --text "PydanticAI output validators: the second argument is the value the model returned."
+40 of 8836 chunks, 59 to 441 tokens: every row cosine 1.0000 to 1.0000; content tokens 0.9999 to 1.0000, median 1.0000
+16 tokens: every row 1.0000, content tokens 0.9987: The second argument is the value the model returned.
+25 tokens: every row 1.0000, content tokens 0.9994: PydanticAI output validators: the second argument is the val
+
+$ uv run --isolated --no-project --with "sentence-transformers>=6" --with einops \
+    python scripts/lab60_transformers5.py
+torch 2.15.0+cu132, transformers 5.23.0, sentence-transformers 6.3.0
+loaded on cuda
+failed at encode: AttributeError: 'NomicBertModel' object has no attribute 'get_extended_attention_mask'
+  transformer.py:1692 forward: model_output = model_method(**filtered_kwargs)
+  modeling_hf_nomic_bert.py:1914 forward: attention_mask = self.get_extended_attention_mask(attention_mask, hidden_states.shape[:-1])
+  module.py:1976 __getattr__: raise AttributeError(
+```
+
+sentence-transformers 6.2.0 on the same transformers fails at the same line.
+
 ## Gotchas
 
 - **The checkpoint was trained on 2,048 positions.** `nomic-ai/nomic-embed-text-v1.5` reads up
@@ -611,11 +653,14 @@ many children one summary may put into the top k.
   the `<document>`, `<chunk>` and `<section>` delimiters in the two prompts are not escaped
   the way `format_context()` escapes `<doc>`. `expand` and `hide` keep model-written text
   out of the answer prompt altogether.
-- **The checkpoint's model code does not load on transformers 5.** `sentence-transformers`
+- **The checkpoint's model code does not run on transformers 5.** `sentence-transformers`
   6.2.0 (the version the lab names) requires transformers 5, and nomic's remote code
-  (`modeling_hf_nomic_bert.py`) calls `get_extended_attention_mask()`, which transformers 5
-  removed: loading fails with an `AttributeError` after the download. The group pins
-  `sentence-transformers<6` and `transformers<5` (5.7.0 and 4.57.6 resolved), which load it.
+  (`modeling_hf_nomic_bert.py`) calls `get_extended_attention_mask()` in its `forward()`,
+  which transformers 5 removed. The checkpoint loads; the first `encode()` fails with
+  `AttributeError: 'NomicBertModel' object has no attribute 'get_extended_attention_mask'`
+  (sentence-transformers 6.2.0 and 6.3.0 on transformers 5.23.0,
+  `scripts/lab60_transformers5.py`). The group pins
+  `sentence-transformers<6` and `transformers<5` (5.7.0 and 4.57.6 resolved), which run it.
   `trust_remote_code=True` is still needed (see the Gotcha above on what that runs), and
   `einops` is imported by that code.
 - **Chunks are not verbatim slices.** `str.find()` of a chunk in its document found 2,468 of
@@ -631,7 +676,9 @@ many children one summary may put into the top k.
   a Pooling module and no Normalize, so the vector is unit length only because the encoder
   passes `normalize_embeddings=True`. The mean of `output_value="token_embeddings"` over all
   rows reproduces `encode()` to a cosine of 1.0000, and over the content tokens alone to
-  0.9988. The span pooling skips the specials (they
+  0.9999 or closer on 40 random chunks of 59 to 441 tokens (`lab60_report.py pooling -n 40`);
+  the two special tokens weigh enough to show only in a sentence-length text, 0.9987 for a
+  16-token one. The span pooling skips the specials (they
   belong to the window, not the chunk); the check that matters is the stored vector against
   the chunk embedded alone, which `lab60_report.py pooled` prints.
 - **A context line does not change the chunk id.** Ids hash the source, path, heading and
