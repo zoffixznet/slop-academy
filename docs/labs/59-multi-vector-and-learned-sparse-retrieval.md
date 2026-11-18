@@ -29,9 +29,22 @@ and query latency per leg. End with a recommendation you can defend from the tab
   `LateInteractionTextEmbedding` (`answerdotai/answerai-colbert-small-v1`, 96 dimensions, and
   `colbert-ir/colbertv2.0`, 128) and `SparseTextEmbedding` (`prithivida/Splade_PP_en_v1`).
   The models download once from Hugging Face into `~/.cache/fastembed` (or
-  `FASTEMBED_CACHE_PATH`). Nothing goes into the main dependency list; `fastembed-gpu` (it
-  replaces `onnxruntime` with the CUDA build and needs a CUDA toolkit) goes into an optional
-  extra or a separate environment if you try the GPU.
+  `FASTEMBED_CACHE_PATH`) when you pass the cache dir the way `FastEmbedBM25` does; a model
+  built without one uses fastembed's own default under the system temp dir, which is cleared
+  on reboot. Nothing goes into the main dependency list. `fastembed-gpu` cannot go into an
+  optional extra: it installs beside `fastembed` and `onnxruntime` rather than replacing them,
+  and ONNX Runtime's CPU and CUDA packages both provide the `onnxruntime` module, so only one
+  of them may be in an environment. To try the GPU, build a separate environment from the
+  lock and swap the two packages there, then run `.venv-gpu/bin/slop` from the checkout:
+
+  ```sh
+  uv venv .venv-gpu
+  uv pip install --python .venv-gpu -r <(uv export --frozen --no-dev --no-hashes)
+  uv pip uninstall --python .venv-gpu fastembed onnxruntime
+  uv pip install --python .venv-gpu fastembed-gpu==0.8.0
+  ```
+
+  The CUDA build of ONNX Runtime needs the CUDA and cuDNN libraries it was built against.
 
 ## Before you start
 
@@ -139,7 +152,8 @@ against the hybrid baseline on the same case ids.
   `SLOP_CHUNK_SIZE` would change that silently.
 - fastembed pads every ColBERT query to 32 tokens with `[MASK]` on purpose (query
   augmentation; `MIN_QUERY_LENGTH` in `fastembed/late_interaction/colbert.py`). Leave it. A
-  query that is shorter is not cheaper, and a longer one is truncated at the same limit.
+  query that is shorter is not cheaper, and a longer one is kept up to the 512-token limit
+  documents have.
 - `Modifier.NONE` for SPLADE, `Modifier.IDF` for BM25. Applying IDF to learned weights
   double-counts rarity; check the first few `leg_search()` scores by hand against a dot product
   of the two sparse vectors.
