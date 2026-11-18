@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import ConfigError
-from ..guardrails.checks import redact_pii
+from ..guardrails import checks
 from ..guardrails.policy import REFUSAL_BLOCKED, Decision, Guardrails
 from ..logs import get_logger, log_event
 from ..schemas import (
@@ -56,6 +56,8 @@ ANSWER_FORMAT_HINT = (
 # The one placeholder an answer prompt has to keep: the output guard's prompt-leak check
 # looks for the reference code it fills in.
 CANARY_PLACEHOLDER = "{canary}"
+# What a failed run reports in place of an error that quoted the system prompt.
+ERROR_WITHHELD = "model output failed validation and was withheld: it restated the system prompt"
 
 
 def answer_prompt_template(settings: Settings | None = None) -> str:
@@ -230,19 +232,28 @@ class RunState:
         return self._result("refused" if out.answer.refused else "answered", out.answer)
 
     def schema_failure(self, problems: list[str]) -> EngineResult:
+        reason, _ = self._screen_error("; ".join(problems))
         self.verdicts.append(
-            GuardVerdict(check="schema", stage="output", status="block", reason="; ".join(problems))
+            GuardVerdict(check="schema", stage="output", status="block", reason=reason)
         )
         return self.failed(
             f"model output failed validation after {self.usage.retries} retries: {problems[-1]}"
         )
 
+    def _screen_error(self, text: str) -> tuple[str, bool]:
+        """An error message as it may leave the run, and whether it quoted the system prompt:
+        a leaking one is replaced whole, and PII in any other is redacted."""
+        if checks.check_canary(text, self.guardrails.canary).status == "block":
+            return ERROR_WITHHELD, True
+        return checks.redact_pii(text)[0], False
+
     def _result(self, status, answer: Answer | None, error: str | None = None) -> EngineResult:
         self.usage.latency_s = round(time.perf_counter() - self.started, 3)
         # Thinking is output too: it leaves with the result, so it gets the answer's checks.
         # A thinking block that restates the system prompt blocks the run like a leaking
-        # answer does, and PII in what is kept is redacted.
-        if any(self.guardrails.canary in t for t in self.thinking):
+        # answer does, and PII in what is kept is redacted. A failed run's error can quote
+        # the model's reply, so it is held to the same two checks.
+        if checks.check_canary(" ".join(self.thinking), self.guardrails.canary).status == "block":
             self.verdicts.append(
                 GuardVerdict(
                     check="prompt_leak",
@@ -255,7 +266,18 @@ class RunState:
             if answer is not None:
                 status = "blocked"
                 answer = Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True)
-        thinking = [redact_pii(t)[0] for t in self.thinking]
+        thinking = [checks.redact_pii(t)[0] for t in self.thinking]
+        if error is not None:
+            error, leaked = self._screen_error(error)
+            if leaked:
+                self.verdicts.append(
+                    GuardVerdict(
+                        check="prompt_leak",
+                        stage="output",
+                        status="block",
+                        reason="system prompt canary in error",
+                    )
+                )
         result = EngineResult(
             engine=self.engine,
             question=self.question,

@@ -76,7 +76,9 @@ replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CO
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to
 the model. The thinking a result carries (`EngineResult.thinking`, kept when `SLOP_REASONING`
 is not `off`) is output too: `RunState` redacts PII in it, and thinking that holds the canary
-blocks the run with a `prompt_leak` verdict and is dropped. `check_tools` screens a server's listing (the name charset, the allow-list, the
+blocks the run with a `prompt_leak` verdict and is dropped. A failed run's `error` can quote
+the model's reply, so it gets the same two checks: PII is redacted, and an error that holds
+the canary is replaced whole. `check_tools` screens a server's listing (the name charset, the allow-list, the
 description scan and, with pinning on, the pins, taking on trust the tools of a server's first
 listing that the other checks passed) and
 returns the tools no block names as its `subject` next to every verdict; `check_tool_output`

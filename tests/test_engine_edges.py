@@ -12,8 +12,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from slop_academy.engines.adk import agent as adk_agent
 from slop_academy.engines.adk import engine as adk_engine
-from slop_academy.engines.common import RunState
+from slop_academy.engines.common import ERROR_WITHHELD, RunState
 from slop_academy.engines.lc_agent import GuardrailMiddleware
+from slop_academy.guardrails.policy import Guardrails
 from slop_academy.schemas import Answer, Citation, EngineResult, Usage
 from slop_academy.web.render import compare_analysis, highlight
 from test_engine_adk import engine as adk_engine_with
@@ -133,6 +134,36 @@ def test_pii_in_thinking_is_redacted(runtime):
     )
     assert result.status == "answered"
     assert result.thinking == ["The excerpt says to write to [EMAIL] for access."]
+
+
+def test_an_error_that_quotes_the_system_prompt_is_withheld(runtime):
+    canary = runtime.guardrails.canary
+    run = RunState("chain", Q, runtime.guardrails)
+    result = run.schema_failure(
+        [f"output did not match the Answer schema (Reference code: {canary})"]
+    )
+    assert result.status == "error" and result.error == ERROR_WITHHELD
+    assert canary not in result.model_dump_json()
+    leak = [v for v in result.verdicts if v.check == "prompt_leak" and v.status == "block"]
+    assert [v.reason for v in leak] == ["system prompt canary in error"]
+
+
+def test_pii_in_an_error_is_redacted(runtime):
+    run = RunState("chain", Q, runtime.guardrails)
+    result = run.failed("output did not match the Answer schema (write to jane.doe@example.com)")
+    assert result.error == "output did not match the Answer schema (write to [EMAIL])"
+    assert not any(v.check == "prompt_leak" for v in result.verdicts)
+
+
+def test_a_guard_with_no_canary_blocks_nothing_for_thinking(runtime):
+    guard = Guardrails()
+    guard.canary = ""
+    run = RunState("chain", Q, guard)
+    run.note_thinking("The excerpt covers interrupts.")
+    result = run._result(
+        "answered", Answer(answer="Interrupts pause a graph.", citations=[], refused=False)
+    )
+    assert result.status == "answered" and result.thinking == ["The excerpt covers interrupts."]
 
 
 # --- web rendering ----------------------------------------------------------------------------
