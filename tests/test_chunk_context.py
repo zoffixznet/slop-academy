@@ -737,3 +737,38 @@ def test_the_report_reads_only_the_searches_a_run_made(tmp_path):
     window = report_mod.run_window({"created": end.isoformat(), "duration_s": 20.0})
     assert [e["top"] for e in report_mod.events(settings, "retrieval", window)] == [["this run"]]
     assert len(report_mod.events(settings, "retrieval")) == 3
+
+
+def test_the_prefix_report_reads_reuse_from_call_times_not_the_token_counter(tmp_path, capsys):
+    spec = importlib.util.spec_from_file_location(
+        "lab60_report", SCRIPT.with_name("lab60_report.py")
+    )
+    report_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report_mod)
+    settings = Settings(data_dir=tmp_path)
+    settings.logs_dir.mkdir(parents=True)
+    (settings.logs_dir / "slop.log").write_text("")
+    model = str(settings.chat)
+    cache = ContextCache(report_mod.cache_path(settings))
+    calls = {  # in call order; the counter reports the whole prompt on every call
+        "kept": [(2000, 1.0), (2050, 0.5), (1980, 0.6)],
+        "again": [(1000, 0.5), (1010, 0.52)],
+        "single": [(900, 0.4)],
+    }
+    for doc, rows in calls.items():
+        for i, (tokens, seconds) in enumerate(rows):
+            cache.put(
+                "contextual-v1", model, doc, f"c{i}", Written("line", False, tokens, 40, seconds)
+            )
+    cache.put("raptor-v1", model, "kept", "summary", Written("s", False, 9000, 200, 9.0))
+
+    docs = report_mod.calls_by_document(cache, "contextual-v1", model)
+    cache.close()
+    assert docs["kept"] == calls["kept"] and set(docs) == set(calls)
+    timed = report_mod.timed_reuse(docs)
+    assert timed["documents"] == 2 and timed["faster"] == 1
+    assert timed["time"] == pytest.approx((0.55 + 1.04) / 2)
+
+    report_mod.prefix(settings)
+    out = capsys.readouterr().out
+    assert "documents with 2+ calls: 2;" in out and "at least a fifth faster in 1 of 2" in out

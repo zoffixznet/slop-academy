@@ -1,7 +1,7 @@
 """Lab 60: what each index cost, and the checks the lab asks for before the metrics.
 
     uv run python scripts/lab60_report.py costs        # calls, tokens, minutes, size per index
-    uv run python scripts/lab60_report.py prefix       # was the document prefix reused?
+    uv run python scripts/lab60_report.py prefix       # was the document evaluated once?
     uv run python scripts/lab60_report.py lines -n 30  # context lines next to their chunks
     uv run python scripts/lab60_report.py runtimes     # Ollama tag against the checkpoint
     uv run python scripts/lab60_report.py pooled -n 20 # pooled vectors against chunks alone
@@ -20,6 +20,7 @@ import math
 import os
 import random
 import re
+import statistics
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -125,12 +126,60 @@ def events(
     return out
 
 
+def calls_by_document(
+    cache: ContextCache, transform: str, model: str
+) -> dict[str, list[tuple[int, float]]]:
+    """(prompt tokens, seconds) of every call per document, in the order the calls were made:
+    a row is written as its call returns, so rowid order is call order."""
+    docs: dict[str, list[tuple[int, float]]] = {}
+    for doc_hash, tokens, seconds in cache.conn.execute(
+        "SELECT doc_hash, prompt_tokens, seconds FROM written"
+        " WHERE transform = ? AND model = ? ORDER BY rowid",
+        (transform, model),
+    ):
+        docs.setdefault(doc_hash, []).append((tokens, seconds))
+    return docs
+
+
+def timed_reuse(docs: dict[str, list[tuple[int, float]]]) -> dict[str, float]:
+    """Per document with 2+ calls, the median later call's seconds and prompt tokens as
+    fractions of the first call's. Later calls as long as the first but clearly faster mean
+    the server kept the document's evaluation; as slow means it evaluated it again."""
+    times, tokens = [], []
+    for calls in docs.values():
+        (first_tokens, first_s), later = calls[0], calls[1:]
+        if not later or first_tokens <= 0 or first_s <= 0:
+            continue
+        times.append(statistics.median(s for _, s in later) / first_s)
+        tokens.append(statistics.median(t for t, _ in later) / first_tokens)
+    return {
+        "documents": len(times),
+        "time": statistics.median(times) if times else 0.0,
+        "tokens": statistics.median(tokens) if tokens else 0.0,
+        "faster": sum(1 for r in times if r < 0.8),
+    }
+
+
 def prefix(settings: Settings) -> None:
-    """Prompt tokens on the first call of a document against the largest later one: a later
-    call near the first means the server evaluated the document again."""
+    """Was the document evaluated once per document or once per chunk? Read from the call
+    times in the cache. Ollama's prompt_eval_count is printed too, but it can count a prefix
+    the server took from its KV cache, so a later call reporting as many tokens as the first
+    does not by itself mean the document was evaluated again."""
+    cache = ContextCache(cache_path(settings))
+    timed = timed_reuse(calls_by_document(cache, INDEXES["ctx"][1], str(settings.chat)))
+    cache.close()
+    n = timed["documents"]
+    print(
+        f"documents with 2+ calls: {n}; by time, a later call takes {timed['time']:.2f} of the "
+        f"first call's seconds for {timed['tokens']:.2f} of its prompt tokens (medians per "
+        f"document); at least a fifth faster in {timed['faster']} of {n}"
+    )
     docs = [e for e in events(settings, "context.document") if e.get("calls", 0) >= 2]
     reused = sum(1 for e in docs if e["later_prompt_tokens"] < 0.5 * e["first_prompt_tokens"])
-    print(f"documents with 2+ calls: {len(docs)}; prefix reused (later < half of first): {reused}")
+    print(
+        f"by prompt_eval_count: largest later call under half the first in {reused} of "
+        f"{len(docs)} (the counter includes cached tokens on servers that report the whole prompt)"
+    )
     firsts = sorted(e["first_prompt_tokens"] for e in docs)
     laters = sorted(e["later_prompt_tokens"] for e in docs)
     if docs:
