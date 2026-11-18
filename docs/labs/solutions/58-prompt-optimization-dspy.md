@@ -100,8 +100,9 @@ def build_lm(settings, cache=False):
     )
 ```
 
-The training cases and the examples (the case id is the only non-input field, so the chunks
-never travel inside a `dspy.Example` and never land in a saved program):
+The training cases and the examples (only the case id travels beside the inputs, so the
+metric looks the structured chunks up in `TrainingCase`; the formatted context is an input,
+and every bootstrapped demonstration saves it with the program):
 
 ```python
 def build_training_cases(rt, cases):
@@ -493,11 +494,10 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
   instruction-proposal calls never appear in the configured LM's `lm.history`. Every call
   also lands in `dspy.clients.base_lm.GLOBAL_HISTORY` with a timestamp; the compile is
   costed from the entries recorded since it started (`calls_since()`). BootstrapFewShot at
-  `max_rounds=1` calls the configured LM itself, so its 4 calls were right either way. The
-  lab's hint and the field guide name `lm.history` as the way to cost a compile; for
-  MIPROv2 it is not. Two limits of the global list: it keeps the last 10,000 calls, so a
-  compile larger than that loses its earliest ones, and a request the server refuses (the
-  15,031-token one below) is in neither history.
+  `max_rounds=1` calls the configured LM itself, so its 4 calls were right either way. Two
+  limits of the global list: it keeps the last 10,000 calls, so a compile larger than that
+  loses its earliest ones, and a request the server refuses (the 15,031-token one below) is
+  in neither history.
 - **The data-aware proposer overflows an 8K window and DSPy carries on without it.** MIPROv2's
   proposal step first asks the model for a summary of the training set, built from the
   examples themselves, and with five retrieved chunks per example that request was 15,031
@@ -579,8 +579,8 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
   demonstration sets jointly, exported and run on `golden-hard` like the other two. Expect a
   larger bill than zero-shot: ten trials instead of nine (over three instruction candidates and
   six demonstration sets), bootstrapping at the 0.75 threshold (which takes more attempts to
-  fill a set), and up to two demonstrations' context in every call of the search. - A
-  validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
+  fill a set), and up to two demonstrations' context in every call of the search.
+- A validation set that can rank candidates: the 111 `adk-*`, `fg-*` and `repo-*` cases of
   `golden` are in neither the training slice nor the report. As MIPROv2's `valset`, light mode
   caps them at 100 and, being over 50, minibatches the search (35 cases a trial and a full pass
   every five), so roughly 500 to 600 search calls instead of 150, with candidates ranked on 35
