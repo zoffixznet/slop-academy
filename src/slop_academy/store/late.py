@@ -38,6 +38,13 @@ MAX_SEQ_LENGTH = 8192
 # Characters of the document before a window's first chunk, when the window does not start
 # at the top of the document: left context for the first chunks of a later window.
 LEAD_CHARS = 2_000
+# Checkpoints whose model code lives in their repository rather than in transformers, and may
+# therefore run it when they load (`trust_remote_code`). That is Python from the model hub
+# executed with this process's rights, so it is on for the names read and listed here and off
+# for every other value of SLOP_EMBED_MODEL.
+REMOTE_CODE_CHECKPOINTS = frozenset(
+    {"nomic-ai/nomic-embed-text-v1", "nomic-ai/nomic-embed-text-v1.5"}
+)
 
 
 class SentenceTransformerEncoder:
@@ -63,9 +70,21 @@ class SentenceTransformerEncoder:
         kwargs: dict[str, Any] = {}
         if self.device.startswith("cuda"):
             kwargs["model_kwargs"] = {"torch_dtype": torch.float16}
-        self._model = SentenceTransformer(
-            model, device=self.device, trust_remote_code=True, **kwargs
-        )
+        try:
+            self._model = SentenceTransformer(
+                model,
+                device=self.device,
+                trust_remote_code=model in REMOTE_CODE_CHECKPOINTS,
+                **kwargs,
+            )
+        except ValueError as exc:
+            if "trust_remote_code" not in str(exc):
+                raise
+            raise ConfigError(
+                f"{model} needs code from its repository to load",
+                hint="read that code, then add the checkpoint to REMOTE_CODE_CHECKPOINTS in "
+                "store/late.py: loading it runs that code on this computer",
+            ) from exc
         self._model.max_seq_length = max_seq_length
         self.max_seq_length = max_seq_length
         self.model = model

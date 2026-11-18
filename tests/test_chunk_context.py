@@ -477,6 +477,43 @@ def test_the_st_provider_is_registered_and_late_chunking_needs_it(tmp_path):
         chunk_transform(Settings(data_dir=tmp_path, chunk_transform="late-v1"))
 
 
+def test_only_listed_checkpoints_may_run_code_from_their_repository(monkeypatch):
+    """`trust_remote_code` runs Python from the checkpoint's repository at load time, so the
+    encoder passes it only for the checkpoints listed in the module, and says what to do
+    when another one asks for it."""
+    import sys
+    import types
+
+    loaded: list[tuple[str, dict]] = []
+
+    class FakeST:
+        def __init__(self, model, **kwargs):
+            if model == "org/needs-code" and not kwargs.get("trust_remote_code"):
+                raise ValueError(
+                    "Loading org/needs-code requires you to execute the "
+                    "configuration file in that repo. Set trust_remote_code=True"
+                )
+            loaded.append((model, kwargs))
+
+    torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: False), float16="fp16"
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", types.SimpleNamespace(SentenceTransformer=FakeST)
+    )
+    assert "nomic-ai/nomic-embed-text-v1.5" in late.REMOTE_CODE_CHECKPOINTS
+    late.SentenceTransformerEncoder("nomic-ai/nomic-embed-text-v1.5")
+    late.SentenceTransformerEncoder("org/plain-bert")
+    assert [(m, k["trust_remote_code"]) for m, k in loaded] == [
+        ("nomic-ai/nomic-embed-text-v1.5", True),
+        ("org/plain-bert", False),
+    ]
+    with pytest.raises(ConfigError, match="org/needs-code needs code from its repository") as exc:
+        late.SentenceTransformerEncoder("org/needs-code")
+    assert "REMOTE_CODE_CHECKPOINTS" in exc.value.hint
+
+
 # --- RAPTOR ---------------------------------------------------------------------------------
 
 
