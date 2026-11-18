@@ -6,11 +6,14 @@
     uv run python scripts/lab60_report.py runtimes     # Ollama tag against the checkpoint
     uv run python scripts/lab60_report.py pooled -n 20 # pooled vectors against chunks alone
     uv run python scripts/lab60_report.py pooled -n 40 --by-position  # ... by window position
+    uv run python scripts/lab60_report.py fixture      # the same check on the fixture corpus
+    uv run python scripts/lab60_report.py pooling -n 40  # what encode() pools, special tokens
     uv run python scripts/lab60_report.py summaries <run id>  # summary nodes in the top k
 
 Reads the ingest reports scripts/lab60_build_indexes.sh keeps under $LAB60_OUT, the cache
-(chunk-context.sqlite), the log file and the collections in SLOP_DATA_DIR. `runtimes` and
-`pooled` load the in-process checkpoint (and `runtimes` calls Ollama); the rest is CPU work.
+(chunk-context.sqlite), the log file and the collections in SLOP_DATA_DIR. `runtimes`,
+`pooled`, `fixture` and `pooling` load the in-process checkpoint (and `runtimes` calls
+Ollama); `fixture` and `pooling` need no index. The rest is CPU work.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ INDEXES = {
 }
 NOMIC_TAG = "slop-nomic-embed-text"
 CHECKPOINT = "nomic-ai/nomic-embed-text-v1.5"
+FIXTURE_MANIFEST = Path(__file__).resolve().parents[1] / "tests/fixtures/corpus/sources.yaml"
 
 
 def out_dir(settings: Settings) -> Path:
@@ -304,6 +308,90 @@ def pooled(settings: Settings, n: int, seed: int, by_position: bool = False) -> 
         )
 
 
+def pooled_against_alone(
+    encoder, transform, doc, chunk_size: int, chunk_overlap: int
+) -> list[float]:
+    """Cosine of each chunk's late-chunked vector to the same chunk embedded alone."""
+    from slop_academy.corpus.chunk import chunk_document
+
+    chunks = chunk_document(doc, chunk_size, chunk_overlap)
+    texts = [_embed_text(c) for c in chunks]
+    pooled_vectors = transform.embed(doc, chunks, texts)
+    alone = encoder.embed_documents(texts)
+    return [cosine(p, a) for p, a in zip(pooled_vectors, alone, strict=True)]
+
+
+def fixture(settings: Settings) -> None:
+    """`pooled` on the fixture corpus (tests/fixtures/corpus): documents of a few hundred to
+    about two thousand characters, each one window, so no chunk is far from its context."""
+    from slop_academy.corpus.load import load_source
+    from slop_academy.corpus.manifest import load_manifest
+    from slop_academy.store.late import LateChunkingTransform, SentenceTransformerEncoder
+
+    local = SentenceTransformerEncoder(CHECKPOINT, settings.embed_device)
+    transform = LateChunkingTransform(local)
+    manifest = load_manifest(FIXTURE_MANIFEST)
+    every: list[float] = []
+    for source in manifest.sources:
+        for doc in load_source(manifest, source, settings.corpus_dir):
+            values = pooled_against_alone(
+                local, transform, doc, settings.chunk_size, settings.chunk_overlap
+            )
+            every += values
+            print(
+                f"{doc.source}/{doc.path} ({len(doc.text)} characters, {len(values)} chunks): "
+                f"cosine {min(values):.3f} to {max(values):.3f}"
+            )
+    every.sort()
+    print(
+        f"{len(every)} chunks: cosine min {every[0]:.3f}, median {every[len(every) // 2]:.3f}, "
+        f"max {every[-1]:.3f}"
+    )
+
+
+def pooling_cosines(encoder, text: str) -> tuple[int, float, float]:
+    """`text` embedded the usual way against the mean of its token embeddings, over every
+    row and over the content tokens alone (the special tokens have empty offsets): the
+    token count and the two cosines."""
+    whole = encoder.embed_documents([text])[0]
+    offsets, vectors = encoder.token_embeddings(encoder.doc_prefix + text)
+    content = [i for i, (a, b) in enumerate(offsets) if b > a]
+    every_row = vectors.mean(axis=0).tolist()
+    content_rows = vectors[content].mean(axis=0).tolist()
+    return len(offsets), cosine(every_row, whole), cosine(content_rows, whole)
+
+
+def pooling(settings: Settings, n: int, seed: int, texts: list[str]) -> None:
+    """What `encode()` pools for the checkpoint, on n random chunks of the corpus and on any
+    `--text` given: the special tokens weigh most in a short text."""
+    from slop_academy.corpus.chunk import chunk_document
+    from slop_academy.corpus.load import load_source
+    from slop_academy.corpus.manifest import load_manifest
+    from slop_academy.store.late import SentenceTransformerEncoder
+
+    local = SentenceTransformerEncoder(CHECKPOINT, settings.embed_device)
+    manifest = load_manifest()
+    chunks = [
+        c
+        for source in manifest.sources
+        for doc in load_source(manifest, source, settings.corpus_dir)
+        for c in chunk_document(doc, settings.chunk_size, settings.chunk_overlap)
+    ]
+    sample = random.Random(seed).sample(chunks, n)
+    rows = [pooling_cosines(local, _embed_text(c)) for c in sample]
+    tokens = sorted(r[0] for r in rows)
+    every_row = sorted(r[1] for r in rows)
+    content = sorted(r[2] for r in rows)
+    print(
+        f"{n} of {len(chunks)} chunks, {tokens[0]} to {tokens[-1]} tokens: every row cosine "
+        f"{every_row[0]:.4f} to {every_row[-1]:.4f}; content tokens {content[0]:.4f} to "
+        f"{content[-1]:.4f}, median {content[len(content) // 2]:.4f}"
+    )
+    for text in texts:
+        count, a, b = pooling_cosines(local, text)
+        print(f"{count} tokens: every row {a:.4f}, content tokens {b:.4f}: {text[:60]}")
+
+
 def summaries(settings: Settings, run_id: str) -> None:
     """How many summary nodes the run's top k held, per case kind, from the retrieval log."""
     from slop_academy.evals.datasets import load_dataset
@@ -350,6 +438,11 @@ def main(argv: list[str]) -> None:
     p.add_argument("-n", type=int, default=20)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--by-position", action="store_true", help="n chunks per window position band")
+    sub.add_parser("fixture")
+    p = sub.add_parser("pooling")
+    p.add_argument("-n", type=int, default=40)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--text", action="append", default=[], help="also check this text")
     p = sub.add_parser("summaries")
     p.add_argument("run_id")
     args = parser.parse_args(argv)
@@ -364,6 +457,10 @@ def main(argv: list[str]) -> None:
         runtimes(settings)
     elif args.command == "pooled":
         pooled(settings, args.n, args.seed, args.by_position)
+    elif args.command == "fixture":
+        fixture(settings)
+    elif args.command == "pooling":
+        pooling(settings, args.n, args.seed, args.text)
     elif args.command == "summaries":
         summaries(settings, args.run_id)
 

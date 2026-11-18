@@ -872,3 +872,49 @@ def test_the_pooled_report_places_each_chunk_where_its_window_pass_saw_it():
     assert report_mod.start_tokens(enc, doc, chunks) == {"c1": 2, "c2": 12}
     enc.max_seq_length = 24  # 21 document tokens a window: each chunk gets its own pass
     assert report_mod.start_tokens(enc, doc, chunks) == {"c1": 2, "c2": 2}
+
+
+def _report_module():
+    spec = importlib.util.spec_from_file_location(
+        "lab60_report", SCRIPT.with_name("lab60_report.py")
+    )
+    report_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report_mod)
+    return report_mod
+
+
+class MeanPoolingEncoder(FakeTokenEncoder):
+    """Embeds a text as the mean of every token row, special tokens included, the way
+    sentence-transformers pools nomic's checkpoint; the special tokens carry a vector."""
+
+    def token_embeddings(self, text: str):
+        offsets, vectors = super().token_embeddings(text)
+        vectors[[i for i, (a, b) in enumerate(offsets) if b == a]] = self._vec("[SPECIAL]")
+        return offsets, vectors
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        out = []
+        for t in texts:
+            mean = self.token_embeddings(self.doc_prefix + t)[1].mean(axis=0)
+            out.append((mean / np.linalg.norm(mean)).tolist())
+        return out
+
+
+def test_the_pooling_report_tells_every_row_from_the_content_tokens():
+    report_mod = _report_module()
+    count, every_row, content = report_mod.pooling_cosines(MeanPoolingEncoder(), "a b c")
+    assert count == 6  # [CLS], the prefix's one token, three words, [SEP]
+    assert every_row == pytest.approx(1.0)
+    assert content < 0.99
+    # The longer the text, the less the two special rows weigh.
+    long_text = " ".join(f"w{i}" for i in range(40))
+    assert report_mod.pooling_cosines(MeanPoolingEncoder(), long_text)[2] > content
+
+
+def test_the_fixture_report_compares_every_chunk_of_a_document():
+    report_mod = _report_module()
+    enc = FakeTokenEncoder()
+    doc = _doc()
+    values = report_mod.pooled_against_alone(enc, LateChunkingTransform(enc), doc, 200, 0)
+    assert len(values) == len(chunk_document(doc, chunk_size=200, chunk_overlap=0)) > 1
+    assert all(-1.0 <= v <= 1.0 for v in values)
