@@ -40,8 +40,9 @@ repeated compile is free and a latency measured through DSPy on a warm cache is 
 which is not the whole bill of a compile: MIPROv2 writes its instruction proposals through
 `lm.copy()`, and a copy starts with an empty history of its own. DSPy's global history
 (`dspy.clients.base_lm.GLOBAL_HISTORY`, the last 10,000 calls of every LM, copies included,
-which `dspy.inspect_history()` prints from) has them all, so cost a compile by what that list
-gained while it ran; a callback registered with `dspy.configure(callbacks=[...])` (a
+which `dspy.inspect_history()` prints from) has every call that got an answer (a request the
+server refused is in neither history), so cost a compile by what that list gained while it
+ran; a callback registered with `dspy.configure(callbacks=[...])` (a
 `dspy.utils.callback.BaseCallback` with `on_lm_start` or `on_lm_end`) sees every call too.
 
 ### Adapters: how a signature becomes a prompt
