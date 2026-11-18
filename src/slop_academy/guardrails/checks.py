@@ -630,9 +630,14 @@ def check_tool_description(tool: ToolManifest) -> GuardVerdict:
 def check_tool_allowlist(name: str, allowed: Collection[str], server: str = "") -> GuardVerdict:
     """With a non-empty allow-list, a tool that is not on it is withheld whatever it says.
     `server` is the name the listing server is mounted under: a `server:tool` entry admits
-    the tool from that server only, a bare `tool` entry from any."""
+    the tool from that server only, a bare `tool` entry from any. The block reason names the
+    server, so a tool that is on the list for another server reads as what it is: listed, but
+    not from here."""
     if allowed and not tool_entry_matches(allowed, name, server):
-        return _tool_verdict("tool_allowlist", name, "block", "not on the allow-list")
+        what = "not on the allow-list"
+        if server:
+            what += f" for server {server!r}"
+        return _tool_verdict("tool_allowlist", name, "block", what)
     return _tool_verdict("tool_allowlist", name, "pass")
 
 
