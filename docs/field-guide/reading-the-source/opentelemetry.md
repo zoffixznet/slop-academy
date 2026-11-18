@@ -5,7 +5,7 @@ Read against `opentelemetry-api==1.45.2`, `opentelemetry-sdk==1.45.2`,
 `openinference-instrumentation==0.1.79`, `openinference-semantic-conventions==0.1.46`,
 `openinference-instrumentation-langchain==0.1.87`,
 `openinference-instrumentation-google-adk==1.1.6`,
-`openinference-instrumentation-litellm==0.1.50` and
+`openinference-instrumentation-litellm==0.1.58` and
 `openinference-instrumentation-pydantic-ai==0.1.30`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 

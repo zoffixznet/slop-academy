@@ -1,7 +1,7 @@
 # Reading the source: the Ollama HTTP API as the installed clients use it
 
 Read against `ollama==0.6.2`, `langchain-ollama==1.1.0`, `openai==2.54.0`,
-`pydantic-ai-slim==2.31.1`, `litellm==1.101.0` and `httpx==0.28.1`. Paths are relative to
+`pydantic-ai-slim==2.31.1`, `litellm==1.110.0` and `httpx==0.28.1`. Paths are relative to
 site-packages (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 The Ollama server is a Go program and is not in `.venv`; its behaviour below is what the
 clients' code and Ollama's API documentation agree on. Ask your server what it is with

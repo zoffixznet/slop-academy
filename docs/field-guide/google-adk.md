@@ -323,7 +323,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   prompted-JSON-plus-validate design from a workaround into a choice to re-measure (lab 21).
 - **Other providers through LiteLLM.** `LiteLlm(model=f"{provider}/{name}")` is the generic
   path; LiteLLM keeps its own `num_retries`, timeout and fallback settings, so a retry policy
-  (lab 18) has to count that layer. The exact `litellm==1.101.0` pin and the lockfile are there
+  (lab 18) has to count that layer. The exact `litellm==1.110.0` pin and the lockfile are there
   for the supply-chain reason in [guardrails-and-safety.md](guardrails-and-safety.md).
 - **Budgets and timeouts.** `RunConfig(max_llm_calls=...)` per run, `ADK_MAX_LLM_CALLS` for a
   process-wide default, the model's own timeout for a hung call. A token budget is not an ADK
