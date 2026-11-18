@@ -429,10 +429,10 @@ easier set, with less room for it to help.
   weights and thinking off, it produced no valid verdict after two retries on 14 to 19 of
   about 50 answered cases per run (the instruct judge's baselines have none), so every
   faithfulness and coverage figure here rests on 25 to 38 cases and the paired ones on 21 to 28.
-  Its scores also run higher than the instruct judge's (`chain` off: coverage 0.78 against the
-  baseline's 0.38 on the same set with the instruct model answering and judging), so compare
-  only within this lab's runs. A judge on other weights would be better, but a second 4B model
-  does not fit the 5 GB budget.
+  Its scores also run higher than the instruct judge's (`chain` off on `golden-hard`: coverage
+  0.78 against 0.41 in the committed baseline, `chain/golden-hard/63` in `evals/baseline.json`,
+  where the instruct model answers and judges), so compare only within this lab's runs. A judge
+  on other weights would be better, but a second 4B model does not fit the 5 GB budget.
 - **No output cap on the PydanticAI path.** `langchain_chat_model()` sets `num_predict`; the
   PydanticAI model sends no `max_tokens`, so a call that keeps thinking runs until
   `SLOP_LLM_TIMEOUT_S` (two `LLMTimeout` cases at 120 s). The budget transport covers only the
