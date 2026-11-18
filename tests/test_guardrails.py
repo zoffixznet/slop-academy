@@ -259,6 +259,27 @@ def test_json_after_leading_whitespace_is_still_read_as_json():
         assert json.loads(got) == {"a": "x\n[PHONE]", "b": ["y\t[EMAIL]"]}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a": "' + EMAIL + '", "a": 1}',
+        '{"a": "x\\n' + PHONE + '", "a": "ok"}',
+        '[{"b": {"a": "' + EMAIL + '", "a": "' + EMAIL + '", "a": null}}]',
+    ],
+)
+def test_a_value_under_a_repeated_json_key_does_not_pass_unread(text):
+    """A parser keeps the last value of a key named twice, so the earlier ones are never
+    walked. With nothing to redact in what was walked, the text may not come back as is."""
+    import json
+
+    got = checks.redact_pii_json(text)
+    assert EMAIL not in got and PHONE not in got
+    assert json.loads(got) == json.loads(text)
+    # Without a repeated key, a document with nothing to redact still comes back untouched.
+    plain = '{"a":  1, "b": {"a": 2}}'
+    assert checks.redact_pii_json(plain) is plain
+
+
 @pytest.mark.parametrize("depth", [checks.MAX_REDACT_DEPTH + 1, 150, 990, 5000, 200_000])
 def test_json_nested_too_deeply_is_withheld_whole_instead_of_raising(depth):
     """A reply can hold any number of brackets. Whether the parser or the walk gives up
@@ -287,6 +308,117 @@ def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
     # One with nothing to redact comes back as it was.
     plain = "[" * depth + '"ok"' + "]" * depth
     assert checks.redact_pii_json(plain) is plain
+
+
+CARD = 4111111111111111
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('{"card": 4111111111111111}', {"card": "[CREDIT_CARD]"}),
+        ('{"card": -4111111111111111, "n": 1}', {"card": "-[CREDIT_CARD]", "n": 1}),
+        ('[[4111111111111111.0], "ok"]', [["[CREDIT_CARD]"], "ok"]),
+        ('{"a": "{\\"card\\": 4111111111111111}"}', {"a": '{"card": "[CREDIT_CARD]"}'}),
+    ],
+)
+def test_a_card_number_written_as_a_json_number_is_redacted(text, expected):
+    """The digits are the same whether the document quotes them or not, and in text that
+    does not parse they are redacted either way."""
+    import json
+
+    assert checks.redact_pii("card 4111111111111111")[0] == "card [CREDIT_CARD]"
+    assert json.loads(checks.redact_pii_json(text)) == expected
+    assert checks.redact_pii_values({"args": {"card": CARD}}) == {"args": {"card": "[CREDIT_CARD]"}}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"card": 6892646632628853321.0}',
+        "[6.892646632628853321e18, 1.5]",
+        '{"a": [-69869218337765484.0]}',
+    ],
+)
+def test_a_long_card_number_written_with_a_fraction_is_read_as_written(text):
+    """As a float the number would keep only about 16 of its digits, and those do not pass
+    the Luhn check: the text it came from does."""
+    import json
+
+    got = checks.redact_pii_json(text)
+    assert "6892646632628853321" not in got and "69869218337765484" not in got
+    assert "CREDIT_CARD" in got
+    json.loads(got)
+    # The same digits one higher are not a card, and the text comes back as it was.
+    plain = "[6892646632628853322.0, 1.10, 1e999999999]"
+    assert checks.redact_pii_json(plain) is plain
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["1e99999999999999999999", "-1e1000000000000000000", "1e-99999999999999999999", "1E+999"],
+)
+def test_a_number_too_large_for_a_decimal_does_not_raise(number):
+    """Card numbers written with a fraction are read as written, and an exponent can be
+    longer than any number type takes. Such text is still JSON, and comes back as it was."""
+    import json
+
+    got = checks.redact_pii_json('{"n": [' + number + ', 1.5], "e": "' + EMAIL + '"}')
+    assert json.loads(got)["e"] == "[EMAIL]"
+    plain = "[" + number + "]"
+    assert checks.redact_pii_json(plain) is plain
+    assert checks.redact_pii_values({"args": plain}) == {"args": plain}
+
+
+def test_numbers_that_are_not_card_numbers_stay_as_they_are():
+    import json
+
+    # 16 digits that fail the Luhn check, a short number, a fraction, a flag, numbers too
+    # long to be a card or to print, and the values that are not numbers at all.
+    values = [4111111111111112, 42, 4111111111111111.5, True, None, 10**30, 10**5000]
+    values += [float("inf"), float("nan"), 1.5e300, -0.0]
+    got = checks.redact_pii_values(values)
+    assert all(a is b for a, b in zip(got, values, strict=True))
+    text = '{"id": 4111111111111112, "n": 1.10, "big": 1e400, "ok": true}'
+    assert checks.redact_pii_json(text) is text
+    assert json.loads(checks.redact_pii_json("[NaN, 4111111111111111]"))[1] == "[CREDIT_CARD]"
+
+
+def test_keys_that_redact_to_the_same_text_keep_all_their_values():
+    import json
+
+    seen = {"a@example.com": 1, "b@example.com": 2, "[EMAIL]": 3, "c@example.com": 4, "x": 5}
+    want = {"[EMAIL]": 1, "[EMAIL] (2)": 2, "[EMAIL] (3)": 3, "[EMAIL] (4)": 4, "x": 5}
+    assert checks.redact_pii_values(seen) == want
+    assert json.loads(checks.redact_pii_json(json.dumps(seen))) == want
+    # A key that already carries a number is stepped over, not overwritten.
+    assert checks.redact_pii_values({"[EMAIL] (2)": 0, "a@example.com": 1, "b@example.com": 2}) == {
+        "[EMAIL] (2)": 0,
+        "[EMAIL]": 1,
+        "[EMAIL] (3)": 2,
+    }
+    many = {f"user{i}@example.com": i for i in range(20_000)}
+    assert sorted(checks.redact_pii_values(many).values()) == list(range(20_000))
+
+
+def test_a_card_number_used_as_a_dict_key_is_redacted():
+    """A dict built in code can be keyed by a number, which spells the same digits."""
+    got = checks.redact_pii_values({"args": [{CARD: "x", 42: "z"}, {float(CARD): "y"}]})
+    assert got == {"args": [{"[CREDIT_CARD]": "x", 42: "z"}, {"[CREDIT_CARD]": "y"}]}
+    got = checks.redact_pii_values({CARD: 1, "[CREDIT_CARD]": 2, -CARD: 3, True: 4})
+    assert got == {"[CREDIT_CARD]": 1, "[CREDIT_CARD] (2)": 2, "-[CREDIT_CARD]": 3, True: 4}
+
+
+def test_redacted_json_with_half_a_surrogate_pair_can_still_be_encoded():
+    """A reply can spell one half of a pair as an escape. Written back as the character
+    itself, the redacted document could not be stored as UTF-8 at all."""
+    import json
+
+    got = checks.redact_pii_json('{"a": "\\ud83d ' + EMAIL + ' caf\\u00e9"}')
+    got.encode("utf-8")
+    assert json.loads(got) == {"a": "\ud83d [EMAIL] caf\u00e9"}
+    # Other characters are written as themselves.
+    assert checks.redact_pii_json('{"a": "caf\\u00e9 ' + EMAIL + '"}') == '{"a": "café [EMAIL]"}'
 
 
 def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():

@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
@@ -386,20 +387,47 @@ def redact_pii_escaped(text: str) -> str:
     return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
 def redact_pii_json(text: str) -> str:
     """`redact_pii` for a string that may hold a JSON document, as a span attribute or a tool
     argument can.
 
     JSON is parsed and every string in it, keys included, is redacted as the text it stands
-    for, so the result still parses; a string that itself holds JSON is handled the same way.
+    for, so the result still parses; a string that itself holds JSON is handled the same way,
+    and a number whose digits are a card number becomes the placeholder as a string.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
-    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
+    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged, except
+    that an object naming a key twice keeps only the last value, as a parser reading it would.
     """
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
+    repeated = False
+
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        nonlocal repeated
+        obj = dict(items)
+        repeated = repeated or len(obj) != len(items)
+        return obj
+
+    def number(literal: str) -> float | int:
+        # A float holds about 16 digits, so a longer card number written with a fraction or
+        # an exponent (`6892646632628853321.0`) would be checked as other digits than the
+        # text holds. A whole number long enough to be a card is read as the int it writes.
+        try:
+            exact = Decimal(literal)
+            if 10**12 <= exact.copy_abs() < 10**19 and exact == int(exact):
+                return int(exact)
+        except ArithmeticError:
+            # An exponent too large for a Decimal (`1e99999999999999999999`): nowhere near
+            # the size of a card number.
+            pass
+        return float(literal)
+
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=pairs, parse_float=number)
         clean = _redact_values(doc, 0)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of
@@ -407,7 +435,14 @@ def redact_pii_json(text: str) -> str:
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
-    return text if clean == doc else json.dumps(clean, ensure_ascii=False)
+    # An object that names a key twice parses to the last value alone, so the text holds a
+    # value the walk never saw: it is written out again from what was walked.
+    if clean == doc and not repeated:
+        return text
+    out = json.dumps(clean, ensure_ascii=False)
+    # Half of a surrogate pair, which the document spelled as an escape, cannot be encoded
+    # by whatever stores the result: such a document keeps its escapes.
+    return json.dumps(clean) if _SURROGATE.search(out) else out
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed
@@ -419,7 +454,8 @@ TOO_DEEP_TO_REDACT = "[WITHHELD: nested too deeply to redact]"
 
 
 def redact_pii_values(value: Any) -> Any:
-    """`value` with PII redacted in every string it holds, at any depth of dicts and lists.
+    """`value` with PII redacted in every string it holds, at any depth of dicts and lists,
+    and every number that is a card number replaced by the placeholder.
 
     Raises RecursionError for dicts and lists nested deeper than `MAX_REDACT_DEPTH`. A
     string never raises: one holding JSON that deep becomes `TOO_DEEP_TO_REDACT`.
@@ -427,18 +463,46 @@ def redact_pii_values(value: Any) -> Any:
     return _redact_values(value, 0)
 
 
+def _redact_number(value: int | float) -> int | float | str:
+    """A number as it is, or the placeholder for what its digits spell.
+
+    A card number written as a JSON number is the same digits as one written in a string,
+    and in text that does not parse they are redacted either way. Only a whole number long
+    enough to be a card is looked at, as the digits it would be written with.
+    """
+    if not 10**12 <= abs(value) < 10**19 or value != int(value):
+        return value
+    digits = str(int(value))
+    clean = redact_pii(digits)[0]
+    return value if clean == digits else clean
+
+
 def _redact_values(value: Any, depth: int) -> Any:
     if isinstance(value, str):
         return redact_pii_json(value)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return _redact_number(value)
     if depth >= MAX_REDACT_DEPTH:
         raise RecursionError("value nested too deeply to redact")
     if isinstance(value, (list, tuple)):
         return [_redact_values(v, depth + 1) for v in value]
     if isinstance(value, dict):
-        return {
-            redact_pii_json(k) if isinstance(k, str) else k: _redact_values(v, depth + 1)
-            for k, v in value.items()
-        }
+        out: dict[Any, Any] = {}
+        taken: dict[str, int] = {}
+        for k, v in value.items():
+            # A key is a string after JSON is parsed, but a dict built in code can use a
+            # number, which is the same digits a JSON key would quote.
+            key = _redact_values(k, depth) if isinstance(k, (str, int, float)) else k
+            if key in out:
+                # Two keys that redact to the same text: the later one is numbered, so
+                # neither value is dropped.
+                n, base = taken.get(key, 1), key
+                while key in out:
+                    n += 1
+                    key = f"{base} ({n})"
+                taken[base] = n
+            out[key] = _redact_values(v, depth + 1)
+        return out
     return value
 
 
