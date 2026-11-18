@@ -358,6 +358,7 @@ def test_a_retrieval_only_run_scores_cases_with_expected_sources(runtime, tmp_pa
         "latency_s": 0.0,
         "llm_calls": 0,
         "tool_calls": 0,
+        "retries": 0,
     }
     assert set(row["scores"]) >= {"mrr"}
     summary = result["summary"]

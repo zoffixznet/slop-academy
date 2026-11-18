@@ -428,6 +428,7 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
             "latency_s": 0.0,
             "llm_calls": 0,
             "tool_calls": 0,
+            "retries": 0,
         }
         for rc in report.cases
     ]

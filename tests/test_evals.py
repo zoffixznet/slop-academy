@@ -296,8 +296,11 @@ def test_a_retrieval_only_diff_names_the_question_of_each_changed_case(runtime, 
     a = run_eval(runtime, "chain", golden(tmp_path), retrieval_only=True)
     b = json.loads(json.dumps(a))
     b["cases"][0]["scores"] = {k: 0.0 for k in b["cases"][0]["scores"]}
-    (change, *_) = diff_results(a, b)["score_changes"]
+    diff = diff_results(a, b)
+    (change, *_) = diff["score_changes"]
     assert change["question"] and change["question"] == a["cases"][0]["question"]
+    # Every metric row pairs the shared case, the cost ones included.
+    assert not [m for m in diff["metrics"] if m["verdict"].startswith("not comparable")]
 
 
 def test_synth_drafts_cases_from_chunks(runtime, monkeypatch):
