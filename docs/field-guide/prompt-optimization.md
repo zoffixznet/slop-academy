@@ -72,7 +72,7 @@ add its own frame instead.
 | `dspy.LabeledFewShot` | Takes `k` (16 by default) training examples as demonstrations, as they are | No model calls |
 | `dspy.BootstrapFewShot` | Runs a teacher (the program itself unless you pass one) over the training set, keeps the traces the metric accepts, and puts up to `max_bootstrapped_demos` (4) of them plus up to `max_labeled_demos` (16) raw examples in the prompt | About one program call per training example, plus a metric call each |
 | `dspy.BootstrapFewShotWithRandomSearch` | The same, then `num_candidate_programs` (16) random demonstration subsets, each evaluated on the validation set, which is the training set when you pass none | Nineteen full evaluations (three baselines, then the sixteen subsets) |
-| `dspy.MIPROv2` | Instruction candidates (proposed by `prompt_model`, which defaults to the task model, from a summary of the data and the program) and bootstrapped demo sets, then a Bayesian search over their combinations | `auto="light"` is 6 candidates of each, `"medium"` 12, `"heavy"` 18; trials run on minibatches of 35 with a full validation pass every 5 trials |
+| `dspy.MIPROv2` | Instruction candidates (proposed by `prompt_model`, which defaults to the task model, from a summary of the data and the program) and bootstrapped demo sets, then a Bayesian search over their combinations | `auto="light"` is 6 demo sets and 6 instruction candidates zero-shot (3 when demonstrations are in play), `"medium"` 12, `"heavy"` 18; it samples up to 100, 300 or 1,000 validation cases, and only above 50 do trials run on minibatches of 35 with a full validation pass every 5 trials; at 50 or fewer every trial is a full pass |
 | `dspy.GEPA` | Instruction text, edited by a reflection model that reads the failing examples together with textual feedback from the metric, keeping a Pareto front of candidates | Bounded by `max_metric_calls` or `max_full_evals`, or `auto`; needs a `reflection_lm` strong enough to write better instructions than the task model would |
 | `dspy.BootstrapFinetune` | Not the prompt: it turns bootstrapped traces into training data and fine-tunes the weights | A fine-tuning run, the road lab 46 walks by hand |
 
@@ -80,11 +80,15 @@ Two MIPROv2 details that decide the bill. The number of trials is derived from t
 count and the number of things being optimized (`max(2 * variables * log2(candidates),
 1.5 * candidates)`, with one variable per predictor and two when demonstrations are in
 play), so light mode on a single-predictor program is 9 trials zero-shot and 10 with
-demonstrations, each a minibatch of up to 35 program calls, plus the full validation passes.
+demonstrations. Under `auto` a trial is a minibatch of 35 program calls, with a full
+validation pass every 5 trials, only when the validation set has more than 50 cases; at 50 or
+fewer minibatching is off and every trial is a full validation pass.
 And given a training set alone it keeps 80% of it (up to 1,000 examples) as its own
 validation set and bootstraps from the rest; pass `valset=` yourself or a 46-case training
-set compiles from ten. With `max_bootstrapped_demos=0` and `max_labeled_demos=0` it runs
-zero-shot and optimizes the instruction alone. The old `requires_permission_to_run`
+set compiles from ten. With `max_bootstrapped_demos=0` and `max_labeled_demos=0` the
+compiled program carries no demonstrations and only the instruction is searched, but the
+compile still bootstraps its demo sets (up to three traces each) for the proposer to read,
+so zero-shot does not skip the bootstrapping calls. The old `requires_permission_to_run`
 confirmation is gone in 3.x; passing it as `True` is an error.
 
 ### Metrics
@@ -212,9 +216,11 @@ diff against the hand-written prompt on held-out cases.
 The bill is model calls, and on a local model that is wall time at one request at a time. With
 a 46-example training slice, a deterministic metric and the default tag answering a
 three-thousand-token prompt in a few seconds: BootstrapFewShot is at most 46 teacher calls,
-minutes. MIPROv2 light with demonstrations is 6 proposal rounds (each with a data summary
-and the program's own source in the prompt), 6 bootstrapping passes over the training part,
-10 trials of up to 35 calls each, and full validation passes on top: several hundred calls,
+minutes. MIPROv2 light with demonstrations is 3 instruction candidates, the program's own
+among them (each proposal with a data summary and the program's own source in the prompt),
+6 demo sets (four bootstrapped from the training part, beside a zero-shot and a labels-only
+set), and 10 trials, each a full pass over the 36 validation cases, since that is under
+light mode's minibatch threshold of 50: several hundred calls,
 somewhere between half an hour and an hour and a half. A judge in the metric multiplies
 every one of those by two. GEPA spends whatever `max_metric_calls` allows. Against that, a
 hand edit costs one eval run; what the optimizer buys is not fewer calls but a search you
@@ -343,8 +349,11 @@ read what they wrote before it ships.
   loop because it is a model call per metric call and the optimizer would run it hundreds of
   times; it scores the final held-out run instead.
 - **What does MIPROv2 light mode cost, roughly, on one predictor?** Six instruction
-  candidates and six demonstration sets, then 9 or 10 trials of up to 35 program calls each
-  with a full validation pass every five, plus the proposal and bootstrapping calls: several
+  candidates zero-shot (three with demonstrations) and six demonstration sets, bootstrapped
+  even for a zero-shot compile because the proposer reads them, then 9 or 10 trials: a
+  minibatch of 35 program calls with a full validation pass every five when the validation
+  set has more than 50 cases, a full pass every trial at 50 or fewer, plus the proposal and
+  bootstrapping calls: several
   hundred model calls, which on a local model answering one request at a time is between
   half an hour and an hour and a half.
 - **Why pass a `valset` explicitly?** Without one MIPROv2 keeps 80% of the training set for
