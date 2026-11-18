@@ -458,10 +458,10 @@ puts `title > heading` above the text, and that is the whole context the dense a
 vector get: not the page's opening paragraph, not the definitions two sections up, not which
 of two frameworks a comparison chunk is about when the heading is "Resuming". Pronouns and bare
 references ("the second argument", "this callback") embed as nothing in particular. The
-default corpus makes the size of it concrete: 462 documents cut into about 8,300 chunks of
-around 720 characters, with the median page at about 9,500 characters and 72 pages longer
-than the chat model's 8K window. Three published methods restore the context, and the ingest
-pipeline has one hook for all three.
+default corpus makes the size of it concrete: about 8,700 chunks of around 720 characters,
+with the median page at about 9,500 characters and 72 pages longer than the chat model's 8K
+window. Three published methods restore the context, and the ingest pipeline has one hook for
+all three.
 
 **The hook.** `src/slop_academy/store/transform.py:ChunkTransform` is a stage between
 chunking and embedding. `src/slop_academy/store/ingest.py:ingest_documents` hands it each new

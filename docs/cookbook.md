@@ -1547,9 +1547,9 @@ what it covers, like the entries around it, and give it a place in the learning 
 --- a/docs/learning-path.md
 +++ b/docs/learning-path.md
 @@
- - [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
-       the questions at the end; the sections on vector index tuning and multimodal retrieval
-       belong to Level 3.
+ - [ ] 40 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+       the questions at the end; the sections on vector index tuning, multimodal retrieval,
+       multi-vector and learned sparse retrieval, and chunk context belong to Level 3.
 +- [ ] 5 min: [Embedding models](field-guide/embedding-models.md): what changes when the
 +      encoder does.
 ```
