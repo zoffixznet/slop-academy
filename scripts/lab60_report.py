@@ -5,6 +5,7 @@
     uv run python scripts/lab60_report.py lines -n 30  # context lines next to their chunks
     uv run python scripts/lab60_report.py runtimes     # Ollama tag against the checkpoint
     uv run python scripts/lab60_report.py pooled -n 20 # pooled vectors against chunks alone
+    uv run python scripts/lab60_report.py pooled -n 40 --by-position  # ... by window position
     uv run python scripts/lab60_report.py summaries <run id>  # summary nodes in the top k
 
 Reads the ingest reports scripts/lab60_build_indexes.sh keeps under $LAB60_OUT, the cache
@@ -225,23 +226,82 @@ def runtimes(settings: Settings) -> None:
         print(f"document cosine {cosine(a, b):.4f}, query cosine {cosine(qa, qb):.4f}: {t[:60]}")
 
 
-def pooled(settings: Settings, n: int, seed: int) -> None:
-    """Stored late-chunked vectors against the same chunks embedded alone by the checkpoint."""
+# Where a chunk starts in its window, in tokens: the checkpoint was trained on 2,048.
+POSITION_BUCKETS = ((0, 512), (512, 2048), (2048, 4096), (4096, 8192))
+
+
+def start_tokens(encoder, doc, chunks) -> dict[str, int]:
+    """Chunk id -> the token its span starts at in the pass late-v1 pooled it from (the
+    special token and the document prefix counted): the position the model saw it at."""
+    import bisect
+
+    from slop_academy.store.late import LateChunkingTransform, windows
+    from slop_academy.store.spans import Spans
+
+    transform = LateChunkingTransform(encoder)
+    spans = Spans(doc)
+    found = [spans.find(c) if c.kind == "chunk" else None for c in chunks]
+    offsets = encoder.offsets(doc.text)
+    starts = [a for a, _ in offsets]
+    lead = 1 + len(encoder.offsets(encoder.doc_prefix))
+    out = {}
+    for window_start, _, members in windows(
+        found, offsets, transform.max_tokens, transform.lead_chars
+    ):
+        first = bisect.bisect_left(starts, window_start)
+        for i in members:
+            out[chunks[i].id] = bisect.bisect_left(starts, found[i][0]) - first + lead
+    return out
+
+
+def pooled(settings: Settings, n: int, seed: int, by_position: bool = False) -> None:
+    """Stored late-chunked vectors against the same chunks embedded alone by the checkpoint;
+    with `by_position`, n chunks from each band of start positions in their window."""
     from slop_academy.store.late import SentenceTransformerEncoder
     from slop_academy.store.qdrant import point_id
 
     client = QdrantClient(path=str(settings.qdrant_dir))
     store = VectorStore(client, "lab60-late")
     rng = random.Random(seed)
-    sample = rng.sample(store.all_chunks(), n)
-    points = client.retrieve("lab60-late", ids=[point_id(c.id) for c in sample], with_vectors=True)
-    stored = {p.payload["id"]: p.vector["dense"] for p in points}
     local = SentenceTransformerEncoder(CHECKPOINT, settings.embed_device)
-    alone = local.embed_documents([_embed_text(c) for c in sample])
-    values = sorted(cosine(stored[c.id], v) for c, v in zip(sample, alone, strict=True))
-    print(
-        f"{n} chunks: cosine min {values[0]:.3f}, median {values[len(values) // 2]:.3f}, max {values[-1]:.3f}"
-    )
+
+    def compare(sample: list) -> list[float]:
+        points = client.retrieve(
+            "lab60-late", ids=[point_id(c.id) for c in sample], with_vectors=True
+        )
+        stored = {p.payload["id"]: p.vector["dense"] for p in points}
+        alone = local.embed_documents([_embed_text(c) for c in sample])
+        return sorted(cosine(stored[c.id], v) for c, v in zip(sample, alone, strict=True))
+
+    chunks = store.all_chunks()
+    if not by_position:
+        values = compare(rng.sample(chunks, n))
+        print(
+            f"{n} chunks: cosine min {values[0]:.3f}, median {values[len(values) // 2]:.3f}, "
+            f"max {values[-1]:.3f}"
+        )
+        return
+    from slop_academy.corpus.chunk import chunk_document
+    from slop_academy.corpus.load import load_source
+    from slop_academy.corpus.manifest import load_manifest
+
+    manifest = load_manifest()
+    positions: dict[str, int] = {}
+    for source in manifest.sources:
+        for doc in load_source(manifest, source, settings.corpus_dir):
+            cut = chunk_document(doc, settings.chunk_size, settings.chunk_overlap)
+            positions.update(start_tokens(local, doc, cut))
+    by_id = {c.id: c for c in chunks}
+    for lo, hi in POSITION_BUCKETS:
+        ids = sorted(i for i, at in positions.items() if lo <= at < hi and i in by_id)
+        if not ids:
+            continue
+        values = compare([by_id[i] for i in rng.sample(ids, min(n, len(ids)))])
+        k = len(values)
+        print(
+            f"starting at tokens {lo}-{hi - 1}: {len(ids)} chunks, {k} sampled: cosine median "
+            f"{values[k // 2]:.3f}, p10 {values[k // 10]:.3f}, p90 {values[9 * k // 10]:.3f}"
+        )
 
 
 def summaries(settings: Settings, run_id: str) -> None:
@@ -289,6 +349,7 @@ def main(argv: list[str]) -> None:
     p = sub.add_parser("pooled")
     p.add_argument("-n", type=int, default=20)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--by-position", action="store_true", help="n chunks per window position band")
     p = sub.add_parser("summaries")
     p.add_argument("run_id")
     args = parser.parse_args(argv)
@@ -302,7 +363,7 @@ def main(argv: list[str]) -> None:
     elif args.command == "runtimes":
         runtimes(settings)
     elif args.command == "pooled":
-        pooled(settings, args.n, args.seed)
+        pooled(settings, args.n, args.seed, args.by_position)
     elif args.command == "summaries":
         summaries(settings, args.run_id)
 

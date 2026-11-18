@@ -772,3 +772,22 @@ def test_the_prefix_report_reads_reuse_from_call_times_not_the_token_counter(tmp
     report_mod.prefix(settings)
     out = capsys.readouterr().out
     assert "documents with 2+ calls: 2;" in out and "at least a fifth faster in 1 of 2" in out
+
+
+def test_the_pooled_report_places_each_chunk_where_its_window_pass_saw_it():
+    spec = importlib.util.spec_from_file_location(
+        "lab60_report", SCRIPT.with_name("lab60_report.py")
+    )
+    report_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report_mod)
+    enc = FakeTokenEncoder()
+    doc = Document("a", "p.md", "P", None, " ".join(f"w{i}" for i in range(50)))
+    chunks = [
+        Chunk(id="c1", source="a", path="p.md", text=" ".join(f"w{i}" for i in range(0, 10))),
+        Chunk(id="c2", source="a", path="p.md", text=" ".join(f"w{i}" for i in range(10, 25))),
+        Chunk(id="s", source="a", path="p.md", text="A summary.", kind="summary"),
+    ]
+    # One pass: [CLS], the prefix's one token, then the document; nodes have no position.
+    assert report_mod.start_tokens(enc, doc, chunks) == {"c1": 2, "c2": 12}
+    enc.max_seq_length = 24  # 21 document tokens a window: each chunk gets its own pass
+    assert report_mod.start_tokens(enc, doc, chunks) == {"c1": 2, "c2": 2}
