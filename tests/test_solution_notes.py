@@ -393,6 +393,7 @@ ADDED: dict[str, set[str]] = {
     },
     "labs/60-chunk-context": {
         "scripts/lab60_report.py",
+        "scripts/lab60_transformers5.py",
         "setting:summary_nodes",
         "setting:transform_scope",
         "src/slop_academy/store/context_cache.py",
