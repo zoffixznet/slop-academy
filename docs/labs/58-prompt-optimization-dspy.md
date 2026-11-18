@@ -110,8 +110,10 @@ user turn is `format_context()` of the retrieved chunks followed by `Question: .
 training example whose context is built the same way produces demonstrations that transfer
 to the engine, and one built any other way does not. A demonstration carries its context,
 and four of them at three thousand tokens each overflow the 8192-token window the tag pins;
-Ollama then truncates the prompt from the front without an error, and the first thing to go
-is your instruction. And the optimizer's internal score is on its own validation split with
+Ollama then refuses the request with a 400 (`exceed_context_size_error`, the prompt's token
+count against the window), so the eval case comes back errored and a call inside a compile
+fails the same way (older Ollama releases cut the prompt from the front without an error,
+and the first thing to go was your instruction). And the optimizer's internal score is on its own validation split with
 DSPy's adapter; the number that counts is the engine's, on cases the optimizer never saw.
 
 ## Where to work

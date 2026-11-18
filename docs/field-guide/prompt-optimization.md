@@ -167,8 +167,12 @@ built from `src/slop_academy/evals/judge.py:judge_prompt` and
 
 **The model and the numbers.** The LM is the configured tag (`SLOP_CHAT_MODEL`, through
 `Settings.ollama_tag()`) at Ollama's `/v1` endpoint, which takes no `num_ctx`: the derived
-tag's Modelfile fixes the window at 8192, and a prompt past it is truncated from the front
-with no error. `src/slop_academy/schemas.py:Usage` records `peak_input_tokens`, the largest
+tag's Modelfile fixes the window at 8192, and a request past it fails with a 400 whose body
+is an `exceed_context_size_error` naming `n_prompt_tokens` and `n_ctx` (older Ollama
+releases cut the prompt from the front instead, without an error). DSPy raises it on that
+call: inside an evaluation the example scores zero until `max_errors` is reached, and
+MIPROv2's dataset summary, the request most likely to overflow, logs "Error getting data
+summary" and proposes without it. `src/slop_academy/schemas.py:Usage` records `peak_input_tokens`, the largest
 single prompt of a run, on every eval row; with `latency s` and `LLM calls` in the summary,
 those are the cost columns a compiled prompt is judged on beside its quality.
 
@@ -252,8 +256,11 @@ have written, after a few hundred calls.
   reports no latency. Switch the caches off for anything you time, and measure prompt size
   and latency through the engine's own rows.
 - **Demonstrations that overflow the window.** The prompt the engine sends is the file plus
-  the live `<documents>` block; Ollama truncates from the front without a word, and the first
-  thing to go is the instruction. `peak_input_tokens` on the row tells you.
+  the live `<documents>` block; past the window Ollama refuses the request with a 400, so the
+  case comes back errored, its error carrying `exceed_context_size_error` with the prompt's
+  token count and the window, and the summary counts it under errors (older Ollama releases
+  cut the front of the prompt without a word, the instruction first). `peak_input_tokens` on
+  the rows that did run tells you how close the others came.
 - **A metric that does not check the quotes.** Scored on prose alone, the compiled prompt
   learns confident answers with quotes the chunks do not contain, which the output guard
   then drops (`output/citations:warn`) or refuses on. Use `citation_problems` as the
