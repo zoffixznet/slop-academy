@@ -41,7 +41,7 @@ and query latency per leg. End with a recommendation you can defend from the tab
   uv venv .venv-gpu
   uv pip install --python .venv-gpu -r <(uv export --frozen --no-dev --no-hashes)
   uv pip uninstall --python .venv-gpu fastembed onnxruntime
-  uv pip install --python .venv-gpu fastembed-gpu==0.8.0
+  uv pip install --python .venv-gpu fastembed-gpu==0.9.1
   ```
 
   The CUDA build of ONNX Runtime needs the CUDA and cuDNN libraries it was built against.
