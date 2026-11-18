@@ -258,7 +258,7 @@ through different code on the way in and out, so record which layer you read:
 |---|---|---|---|---|
 | Raw `/api/chat` (Ollama 0.32) | native | a JSON object | `message.tool_calls` | nothing; text Ollama's template parser could not turn into a call stays in `content` |
 | LangChain `ChatOllama` (langchain-ollama 1.1.0) | native | a JSON object | `AIMessage.tool_calls` | re-parses string values that look like JSON objects or arrays and drops a `functionName` key that echoes the name (`langchain_ollama/chat_models.py:_parse_arguments_from_tool_call`); never fills `invalid_tool_calls`, so a string it cannot parse raises instead |
-| LangGraph 1.2.11 | native (through `ChatOllama`) | as LangChain | as LangChain, then the `ToolNode` | validates arguments against the tool's schema before running it and returns the error to the model as a tool message (`langgraph/prebuilt/tool_node.py:ToolInvocationError`); an unknown name gets an "is not a valid tool" message |
+| LangGraph 1.2.11 | native (through `ChatOllama`) | as LangChain | as LangChain, then the `ToolNode` | rejects an unknown name with an "is not a valid tool" tool message (`langgraph/prebuilt/tool_node.py:ToolNode._validate_tool_call`); validates arguments only when the tool's `args_schema` is a pydantic model (`langchain_core/tools/base.py:BaseTool._parse_input`), returning the error to the model as a tool message (`langgraph/prebuilt/tool_node.py:ToolInvocationError`); a tool whose `args_schema` is a JSON Schema dict (a `StructuredTool` built from a dataset or an MCP listing) runs with whatever arguments it is given |
 | PydanticAI 2.31.1 | OpenAI-compatible `/v1` | a JSON string | `ToolCallPart` in the `ModelResponse` (`pydantic_ai/messages.py:ToolCallPart`) | validates with pydantic and sends a retry prompt on failure; external tools (`pydantic_ai/toolsets/external.py:ExternalToolset`) end the run with `DeferredToolRequests` (`pydantic_ai/_deferred.py:DeferredToolRequests`) instead of running anything |
 | LiteLLM 1.101.0, `ollama_chat/` | native | a JSON string, after LiteLLM converts the response to the OpenAI shape | `choices[0].message.tool_calls` | converts the native message (`litellm/llms/ollama/chat/transformation.py:OllamaChatConfig.transform_response`) |
 | Google ADK 2.9.1, `LiteLlm` | native (through LiteLLM) | as LiteLLM | `function_call` parts of the `LlmResponse` | tries strict JSON, then a Python literal, then quotes unquoted keys (`google/adk/models/lite_llm.py:_parse_tool_call_arguments`); when there are no structured calls, it turns JSON objects in the text into calls (`google/adk/models/lite_llm.py:_split_message_content_and_tool_calls`) |
@@ -663,9 +663,10 @@ fix.
 - **Why can the same model score differently through two frameworks that send the same
   request?** Because the frameworks differ after the response. `ChatOllama` re-parses
   string-valued arguments that look like JSON. ADK's `LiteLlm` repairs Python-literal
-  arguments and turns JSON written as text into calls. LangGraph's `ToolNode` and PydanticAI
-  validate against the schema and send errors back. Record the wire as well as the
-  framework's output to tell a repair from a better model.
+  arguments and turns JSON written as text into calls. PydanticAI validates against the
+  schema and sends errors back; LangGraph's `ToolNode` does so only for a pydantic
+  `args_schema`, not a JSON Schema dict. Record the wire as well as the framework's output
+  to tell a repair from a better model.
 - **Native tool calling or JSON mode for a small local model?** Native calling uses the
   format the model was trained on and leaves room to answer or ask in plain text. JSON mode
   with a schema guarantees that the reply parses and can restrict names to the offered
