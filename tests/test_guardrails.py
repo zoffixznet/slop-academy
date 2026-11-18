@@ -276,12 +276,38 @@ def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, 
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # JSON held in a JSON string and cut short: the escape has its backslash doubled.
+        ('{"x": "{\\"a\\": \\"jane\\\\u0040example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # Quoted once more, after a line break: the result is the reading that found it.
+        (
+            '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n555-123-\\\\\\\\u0034567',
+            '{"x": "{\\"y\\": \\"{\\"a\\": \\"x\\n[PHONE]',
+        ),
+        # A line break alone needs no other reading, and the text keeps its backslashes.
+        ('{"x": "{\\"a\\": \\"x\\\\n' + PHONE, '{"x": "{\\"a\\": \\"x\\\\n[PHONE]'),
+        # How often the text was quoted cannot be told, so it is read every way.
+        ('{"a": "jane\\\\u0040example.com', '{"a": "[EMAIL]'),
+        # PII found at the first reading stays redacted beside what a deeper one finds.
+        (
+            '{"e": "' + EMAIL + '", "x": "{\\"a\\": \\"jane\\\\u0040example.com',
+            '{"e": "[EMAIL]", "x": "{\\"a\\": \\"[EMAIL]',
+        ),
+    ],
+)
+def test_pii_spelled_with_escapes_is_redacted_in_cut_short_json_held_in_a_string(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
     "text",
     [
         # Nothing to redact: the escapes stay as they were written.
         '{"a": "caf\\u00e9 \\u0040home',
-        # An escaped backslash: what follows it is text, not an escape.
-        '{"a": "jane\\\\u0040example.com',
+        # An escaped backslash before text that is not PII either way it is read.
+        '{"a": "C:\\\\users\\\\u0041da \\\\x41 caf\\u00e9',
         # A quote coded as an escape is not decoded, so the quoting stays as it was.
         '{"a": "x\\u0022 \\u0027',
     ],

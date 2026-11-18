@@ -410,13 +410,24 @@ def redact_pii_escaped(text: str) -> str:
     which no pattern reads. So the escapes that code a printable character are then decoded
     and the text is redacted again. Where that second pass finds something, the result keeps
     those characters decoded; otherwise it keeps every escape as it was written.
+
+    Quoted text can itself sit in a quoted string (JSON held in a JSON string), where every
+    backslash is doubled, and text that is cut short does not say how many times it was
+    quoted. So the text is also read with each doubled backslash as a single one, as often
+    as it has any, and where that finds something the result is that reading, redacted.
     """
     clean = _redact_between_escapes(text)
     decoded = _decode_code_escapes(clean)
-    if decoded == clean:
-        return clean
-    again = _redact_between_escapes(decoded)
-    return clean if again == decoded else again
+    if decoded != clean:
+        again = _redact_between_escapes(decoded)
+        if again != decoded:
+            clean = again
+    if "\\\\" in clean:
+        inner = clean.replace("\\\\", "\\")
+        again = redact_pii_escaped(inner)
+        if again != inner:
+            return again
+    return clean
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a
