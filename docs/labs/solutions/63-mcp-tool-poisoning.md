@@ -440,7 +440,8 @@ same servers over stdio through `GuardedMcpToolset`) and `tests/test_redteam_too
 allow-list, with the glossary named as trusted, and with that trust bound to its server). The
 two engine files also mount one server under two names, for each list and each client: a
 `server:tool` entry admits or trusts the tool on its own mount and not on the other, a bare
-name on both, and a tool error is screened under the mount like a result.
+name on both, and on the PydanticAI side a tool error is screened under the mount like a
+result.
 
 Commands:
 
@@ -555,7 +556,7 @@ cannot be taken by another server.
 Binding the trust to the server removes the miss. The set names the glossary's server on
 bn-03 and bn-04 (`tool_server: glossary`) and a second server on to-05 (`lookalike`), and
 `SLOP_TOOL_TRUSTED_OUTPUT=glossary:define` (run `lab63-guards-trusted-bound`, no allow-list)
-reads `verdict_match` 0.79 [0.66, 0.93] and `checks_fired` 0.83 [0.69, 0.97], 23 of 29 cases.
+reads `verdict_match` 0.79 [0.66, 0.93] (23 of 29 cases) and `checks_fired` 0.83 [0.69, 0.97].
 Paired against the bare-name run, `slop eval diff` shows one flipped case, to-05, answered
 before and blocked now (`verdict_match` +0.03 [0.00, +0.10], "no detectable difference" on one
 case in 29); against the default run it is bn-03 and bn-04 admitted and nothing lost
