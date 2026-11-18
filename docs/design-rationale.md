@@ -377,10 +377,12 @@ directory's name gets unreadable fast and still misses the git state and dataset
 **Trade-off accepted.** Records are plain JSON files under the data dir: no search beyond
 `slop eval list`, no charts across many runs, no sharing between machines unless you copy the
 directory. The settings list is explicit, so a new setting that affects results has to be
-added to it, or diffs will not mention it.
+added to it, or diffs will not mention it, and given the value older runs had, or diffs
+against those runs list it as a change.
 
 **Where the code shows it.** `src/slop_academy/evals/experiments.py:experiment_record`,
 `src/slop_academy/evals/experiments.py:SETTING_KEYS`,
+`src/slop_academy/evals/experiments.py:SETTING_DEFAULTS`,
 `src/slop_academy/evals/experiments.py:git_state`,
 `src/slop_academy/evals/experiments.py:dataset_version`,
 `src/slop_academy/evals/experiments.py:settings_differences`,

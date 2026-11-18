@@ -973,7 +973,8 @@ A paired comparison of two runs on the cases they share: for each metric the dif
 95% interval and a verdict, the deterministic checks that flipped between the runs, status
 changes (answered to refused and so on), the cases whose score on a metric moved by 0.25 or
 more, the cases where the engine took a different path, and the settings that differ between
-the two experiment records.
+the two experiment records. A setting a record from an older version lacks counts as the
+value runs had before the setting existed, so only real changes are listed.
 
 ```sh
 slop eval diff 20261001-090000-chain-golden 20261001-093000-chain-golden
