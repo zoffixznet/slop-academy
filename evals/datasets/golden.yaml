@@ -3768,7 +3768,7 @@ cases:
     the agent runs. After the agent, validate parses its final text as JSON against the Answer schema and runs the
     same citation_problems() check every other engine uses, then routes to "retry" (back into the agent with the
     problem as feedback, bounded by settings.output_retries) or "done". Success and a spent retry budget share "done"
-    because ADK 2.9.1 rejects two routes from one node to the same target; finalize then returns whatever engine.final
+    because ADK 2.14.1 rejects two routes from one node to the same target; finalize then returns whatever engine.final
     the terminal node (refuse or validate) set.'
 - id: fg-17
   topic: langgraph
@@ -4132,7 +4132,7 @@ cases:
     a .pth file, which Python runs automatically on every interpreter startup rather than on import, so simply having
     the package installed executed it. The lesson for AI stacks with their many fast-moving dependencies is to pin
     exact versions, not ranges, for every package that can run code and to rely on a lockfile with hashes (Slop
-    Academy pins litellm==1.101.0 and commits uv.lock) rather than trusting that the newest release of an already-trusted
+    Academy pins litellm==1.110.0 and commits uv.lock) rather than trusting that the newest release of an already-trusted
     package is safe to auto-upgrade into.
 - id: fg-38
   topic: rag
@@ -4192,18 +4192,19 @@ cases:
     path: google-adk.md
     heading: Google ADK > Where this repo uses it > `output_schema` was deliberately left unset
   key_points:
-  - in ADK 2.9.1 output_schema and tools can be combined, and LiteLlm reports output_schema_and_tools=True, so ADK
-    would send the schema with the request
-  - Ollama does not enforce a JSON schema while tools are in the request, so the schema would promise more than
-    the model delivers
+  - in ADK 2.14.1 LiteLlm reports output_schema_and_tools=False for an Ollama model, so a schema on the agent would
+    make ADK inject a synthetic "set model response" tool and the answer would hinge on a second tool round
+  - with True ADK would send the schema with the request, but Ollama does not enforce a JSON schema while tools are
+    in the request, so the schema would promise more than the model delivers
   - instead the agent is prompted for the exact JSON shape (ANSWER_FORMAT_HINT) and the Workflow's validate node
     parses and checks it with a bounded retry
-  reference_answer: In ADK 2.9.1 output_schema and tools can be combined on one agent, and LiteLlm reports output_schema_and_tools=True,
-    so ADK would simply send the schema with the request. But Ollama does not enforce a JSON schema while tools
-    are in the request (the same limit the PydanticAI engine works around), so the schema would promise more than
-    the model delivers. Instead the agent is prompted for the exact JSON shape (ANSWER_FORMAT_HINT from engines/common.py)
-    and the Workflow's validate node parses and checks it explicitly with a bounded retry. (For a model reporting
-    False, the plain BaseLlm default, ADK would inject a synthetic "set model response" tool instead.)
+  reference_answer: ADK asks the model whether one request can carry output_schema and tools. In ADK 2.14.1 LiteLlm
+    answers per provider and reports output_schema_and_tools=False for an Ollama model, so a schema on the agent would
+    make ADK inject a synthetic "set model response" tool beside search_docs and the answer would hinge on a second
+    tool round. With True, ADK would send the schema with the request, but Ollama does not enforce a JSON schema while
+    tools are in the request (the same limit the PydanticAI engine works around), so the schema would promise more
+    than the model delivers. Under either answer the agent is prompted for the exact JSON shape (ANSWER_FORMAT_HINT
+    from engines/common.py) and the Workflow's validate node parses and checks it explicitly with a bounded retry.
 - id: fg-42
   topic: rag
   question: How does Slop Academy chunk its markdown corpus, and how are chunk ids kept stable across re-ingests?
