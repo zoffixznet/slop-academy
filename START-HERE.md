@@ -115,10 +115,12 @@ solution first turns a lab into a tutorial, and tutorials do not stick.
 
 ```sh
 make setup       # installs, pulls the models, fetches the docs, builds the index: up to an hour of downloads
-./slop doctor    # every line should say ok
+./slop doctor    # every required check should say ok
 ```
 
-`./slop` is the course's command; `make install-cli` lets you type `slop` instead.
+`--` in the doctor's status column marks an optional check, such as a cloud API key you have
+not set; only `FAIL` needs fixing. `./slop` is the course's command; `make install-cli` lets
+you type `slop` instead.
 
 **Second, Level 0.** Do [your first hour](docs/first-hour.md). It walks you through asking
 a question and reading every line of the answer, looking at what retrieval returned, comparing
