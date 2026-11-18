@@ -22,6 +22,8 @@ import sys
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from types import UnionType
+from typing import Union, get_args, get_origin
 
 from rich.text import Text
 from typer.core import TyperArgument, TyperGroup
@@ -98,14 +100,26 @@ def usage(c: Command) -> str:
 
 
 def value_kind(p) -> str:
+    """What the option takes, from the type Typer derived for it (`type_descriptor`: the
+    annotation, its choices, whether it is a path)."""
     if getattr(p, "is_flag", False):
         return "flag"
-    choices = getattr(p.type, "choices", None)
-    if choices:
-        return ", ".join(f"`{_value(c)}`" for c in choices)
-    return {"int": "integer", "float": "number", "path": "path", "boolean": "flag"}.get(
-        p.type.name, "text"
-    )
+    kind = p.type_descriptor
+    if kind.choices:
+        return ", ".join(f"`{_value(c)}`" for c in kind.choices)
+    if kind.is_path:
+        return "path"
+    return {int: "integer", float: "number", bool: "flag"}.get(_element(kind.annotation), "text")
+
+
+def _element(annotation):
+    """The type a value is parsed as: `int` for `int | None` and for `list[int]`."""
+    if get_origin(annotation) in (Union, UnionType):
+        rest = [a for a in get_args(annotation) if a is not type(None)]
+        annotation = rest[0] if len(rest) == 1 else annotation
+    if get_origin(annotation) is list:
+        annotation = get_args(annotation)[0]
+    return annotation
 
 
 def _value(v) -> str:

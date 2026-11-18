@@ -1,6 +1,6 @@
 # Reading the source: FastAPI and Starlette as the web app uses them
 
-Read against `fastapi==0.141.1`, `starlette==1.6.0`, `anyio==4.15.1`, `uvicorn==0.53.0` and
+Read against `fastapi==0.165.0`, `starlette==1.6.0`, `anyio==4.15.1`, `uvicorn==0.54.0` and
 `httpx==0.28.1`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 
