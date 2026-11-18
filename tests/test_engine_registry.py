@@ -166,3 +166,38 @@ def test_an_error_result_marks_the_engine_span_failed(runtime):
     assert spans[0].attributes["status"] == "error" and spans[0].attributes["engine"] == "echo"
     assert result.trace_id == format(spans[0].context.trace_id, "032x")
     assert ok.trace_id == format(spans[1].context.trace_id, "032x")
+
+
+def test_the_engine_span_records_the_error_redacted(runtime, monkeypatch):
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from slop_academy import tracing
+    from slop_academy.config import Settings
+
+    class MailingEngine(EchoEngine):
+        def answer(self, question: str) -> EngineResult:
+            return EngineResult(
+                engine=self.name,
+                question=question,
+                status="error",
+                error="could not send to jane.doe@example.com",
+            )
+
+    recorded: list[str | None] = []
+    set_error = tracing.set_error
+
+    def record(s, description):
+        recorded.append(description)
+        set_error(s, description)
+
+    monkeypatch.setattr(tracing, "set_error", record)
+    exporter = InMemorySpanExporter()
+    tracing.configure_tracing(Settings(), exporter=exporter)
+    try:
+        result = MailingEngine(runtime).answer("q?")
+    finally:
+        tracing.shutdown_tracing()
+    assert recorded == ["could not send to [EMAIL]"]
+    (got,) = [s for s in exporter.get_finished_spans() if s.name == "engine.answer"]
+    assert got.status.description == "could not send to [EMAIL]"
+    assert result.error == "could not send to jane.doe@example.com"  # the result is the engine's

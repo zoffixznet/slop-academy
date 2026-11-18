@@ -179,13 +179,19 @@ def _framework_pii_redactor() -> Any:
     The frameworks record each model call as it happens: the reply, any thinking that came
     with it, and the messages of the next call, which repeat both. The output guard only runs
     once the reply is back, so what it redacts in the result is still raw on those spans.
-    This applies the same `redact_pii` to every string attribute and event attribute of a
-    span the app did not open itself (the app's own spans carry guarded values already).
+    This applies the same `redact_pii` to the name, every string attribute, event attribute
+    and link attribute, and the status description of a span the app did not open itself.
+
+    The app's own spans keep their attributes as the app set them: guarding a value before it
+    goes on a span is the app's job. Their event attributes (a recorded exception's message),
+    link attributes and status description come from exception text the app never chose, so
+    those are redacted on every span.
 
     The system prompt, canary included, stays: it is part of the request each LLM span
     records, so withholding a reply that repeats it would hide nothing.
     """
     from opentelemetry.sdk.trace import Event, SpanProcessor
+    from opentelemetry.trace import Link, Status
 
     from .guardrails.checks import redact_pii
 
@@ -196,20 +202,27 @@ def _framework_pii_redactor() -> Any:
             return [redact(v) for v in value]
         return value
 
+    def redact_all(attributes: Any) -> dict[str, Any]:
+        return {k: redact(v) for k, v in (attributes or {}).items()}
+
     class FrameworkPiiRedactor(SpanProcessor):
         def on_end(self, span: Any) -> None:
             scope = span.instrumentation_scope
-            if scope is not None and scope.name == SERVICE_NAME:
-                return
-            if span.attributes:
-                span._attributes = {k: redact(v) for k, v in span.attributes.items()}
+            if scope is None or scope.name != SERVICE_NAME:
+                span._name = redact(span.name)
+                if span.attributes:
+                    span._attributes = redact_all(span.attributes)
             if any(e.attributes for e in span.events):
                 span._events = [
-                    Event(
-                        e.name, {k: redact(v) for k, v in (e.attributes or {}).items()}, e.timestamp
-                    )
-                    for e in span.events
+                    Event(e.name, redact_all(e.attributes), e.timestamp) for e in span.events
                 ]
+            if any(link.attributes for link in span.links):
+                span._links = tuple(
+                    Link(link.context, redact_all(link.attributes)) for link in span.links
+                )
+            status = span.status
+            if status.description:
+                span._status = Status(status.status_code, redact(status.description))
 
     return FrameworkPiiRedactor()
 

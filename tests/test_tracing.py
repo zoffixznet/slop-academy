@@ -311,3 +311,50 @@ def test_pii_in_a_framework_span_event_is_redacted(exporter):
     assert got.events[0].attributes["exception.message"] == "bad reply: mail [EMAIL]"
     # The app's own spans are written from guarded values and are left as they are.
     assert span(exporter, "app").attributes["note"] == "jane.doe@example.com"
+
+
+def test_a_framework_span_name_status_and_links_are_redacted(exporter):
+    from opentelemetry.trace import Link, StatusCode, get_tracer
+
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    with tracing.span("app.parent") as parent:
+        ctx = parent.get_span_context()
+    link = Link(ctx, {"from": "jane.doe@example.com"})
+    with (
+        pytest.raises(ValueError),
+        tracer.start_as_current_span("tool jane.doe@example.com", links=[link]),
+    ):
+        raise ValueError("no such mailbox: jane.doe@example.com")
+    got = span(exporter, "tool [EMAIL]")
+    assert got.status.status_code == StatusCode.ERROR
+    assert got.status.description == "ValueError: no such mailbox: [EMAIL]"
+    assert got.events[0].attributes["exception.message"] == "no such mailbox: [EMAIL]"
+    assert got.links[0].attributes["from"] == "[EMAIL]"
+    assert got.links[0].context.span_id == ctx.span_id
+
+
+def test_an_app_span_keeps_its_attributes_but_not_raw_exception_text(exporter):
+    """The app guards what it puts on its own spans (review exercise 11 plants a raw question
+    there, which the export must not hide); an exception's message is text it never chose."""
+    from opentelemetry.trace import Link, get_tracer
+
+    app_tracer = get_tracer(tracing.SERVICE_NAME, tracer_provider=tracing._provider)
+    with tracing.span("app.parent") as parent:
+        ctx = parent.get_span_context()
+    with (
+        pytest.raises(ValueError),
+        app_tracer.start_as_current_span(
+            "app.child",
+            attributes={"note": "jane.doe@example.com"},
+            links=[Link(ctx, {"from": "jane.doe@example.com"})],
+        ),
+    ):
+        raise ValueError("no such mailbox: jane.doe@example.com")
+    got = span(exporter, "app.child")
+    assert got.attributes["note"] == "jane.doe@example.com"
+    assert got.status.description == "ValueError: no such mailbox: [EMAIL]"
+    assert got.events[0].attributes["exception.message"] == "no such mailbox: [EMAIL]"
+    assert "jane.doe@example.com" not in got.events[0].attributes["exception.stacktrace"]
+    assert got.links[0].attributes["from"] == "[EMAIL]"

@@ -347,12 +347,15 @@ Each of these was made here and fixed; the tests named are the ones that now pin
   second measure: the instrumentors record each reply, and any thinking that came with it,
   before the output guard has read it, and an agent loop records both again as input to the
   next call. `src/slop_academy/tracing.py:_framework_pii_redactor` is a span processor that
-  runs the guard's `redact_pii()` over every string attribute and event attribute of the
-  framework spans before they are exported
-  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). It does not withhold the system
-  prompt: the prompt, canary included, is the input of every LLM span, so a backend that
-  holds traces holds the prompt. A span attribute is a record in another system; treat it
-  like a log line.
+  runs the guard's `redact_pii()` over the name, every string attribute, event attribute and
+  link attribute, and the status description of the framework spans before they are exported
+  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). On the app's own spans it leaves the
+  attributes as the app set them, since guarding those is the app's job, and redacts the
+  event and link attributes and the status description, where a raised exception's message
+  lands (the engine also redacts the error it records on `engine.answer`). It does not
+  withhold the system prompt: the prompt, canary included, is the input of every LLM span, so
+  a backend that holds traces holds the prompt. A span attribute is a record in another
+  system; treat it like a log line.
 - **Opening a network connection at import time.** Importing LiteLLM's instrumentor imports
   LiteLLM, which fetches its model price table unless `LITELLM_LOCAL_MODEL_COST_MAP` is set.
   Tracing must never add a connection the app would not otherwise make; the environment
