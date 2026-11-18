@@ -612,6 +612,8 @@ def study(engine: EngineOpt = DEFAULT_ENGINE) -> None:
             if line == "/context":
                 if last:
                     render_result(last, show_context=True)
+                else:
+                    console.print("no answer yet: ask a question, then /context lists its chunks")
                 continue
             try:
                 last = current.answer(line)

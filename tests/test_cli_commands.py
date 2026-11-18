@@ -346,6 +346,7 @@ def test_study_commands_survive_errors_and_end_on_eof(on_runtime, monkeypatch):
     out = res.output
     assert out.count("Commands: /engine NAME") == 2  # banner plus /help
     assert "switched to langgraph" in out
+    assert out.count("no answer yet: ask a question") == 1  # /context before any answer
     assert "error: the model returned malformed output" in out
     assert "answered via chain" in out
     assert "1. c1 langgraph:how-tos/interrupts.md" in out  # /context after an answer
