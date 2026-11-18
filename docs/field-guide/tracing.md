@@ -292,7 +292,9 @@ What changes when traces come from many users and go to a shared backend:
   keep the span and the token counts and drop the text; the app's own spans already carry
   lengths and ids rather than text, the agentic engines hand the frameworks the redacted
   question, and a span processor redacts PII in what the framework spans recorded of the
-  model's replies, so raw PII never reaches a span
+  model's replies, so PII in a format `redact_pii` knows is redacted before any span is
+  exported (formats it has no pattern for still reach the spans; see the residual risk in the
+  [security model](../security-model.md))
   (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span` and
   `test_raw_pii_in_the_thinking_never_reaches_a_span`).
 - **Context propagation.** One process means one trace; with a gateway, the app and a model
