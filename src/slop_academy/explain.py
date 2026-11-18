@@ -683,7 +683,7 @@ def explain(
                 parsed = out.get("parsed")
                 if parsed is None:
                     problems = [
-                        f"output did not match the Answer schema ({str(out.get('parsing_error'))[:300]})"
+                        run.schema_problem(out.get("parsing_error"), getattr(raw, "content", raw))
                     ]
                 else:
                     best = parsed

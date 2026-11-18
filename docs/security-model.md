@@ -93,7 +93,13 @@ redaction patterns do not know; the model repeated it in its answer.
   LangChain agent and `src/slop_academy/engines/langgraph_rag.py:_in_state` for the LangGraph
   engine, whose node outputs the tracer records. A model's reply and thinking are recorded
   by the framework spans before the output guard reads them, so
-  `src/slop_academy/tracing.py:_framework_pii_redactor` redacts those spans before export.
+  `src/slop_academy/tracing.py:_framework_pii_redactor` redacts those spans before export,
+  reading an attribute that holds JSON string by string
+  (`src/slop_academy/guardrails/checks.py:redact_pii_json`). What leaves in the result
+  besides the answer gets the same two checks, canary and PII, in
+  `src/slop_academy/engines/common.py:RunState._result`: the thinking, a failed run's error
+  and the arguments of the model's tool calls. A reply that failed to parse is never quoted in
+  the error (`src/slop_academy/engines/common.py:RunState.schema_problem`).
 - `src/slop_academy/screener/graph.py:grade_answer` redacts a screener answer before it goes
   into the grading prompt.
 

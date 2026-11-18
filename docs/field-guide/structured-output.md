@@ -102,7 +102,7 @@ for attempt in range(self.settings.output_retries + 1):
     out = self.generate.invoke({**inputs, "feedback": feedback})
     parsed: Answer | None = out.get("parsed")
     if parsed is None:
-        problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+        problems = [run.schema_problem(err, getattr(raw, "content", raw))]
     else:
         last_valid = parsed
         problems = citation_problems(parsed, run.retrieved)
@@ -113,6 +113,10 @@ if last_valid is not None:
     return run.finish(last_valid)
 return run.schema_failure(problems)
 ```
+
+`run.schema_problem()` names what failed (the field and pydantic's message, or the position of
+a JSON error) without quoting the reply: the parser's own message repeats the rejected text,
+and that text can hold the system prompt or someone's contact details.
 
 `revise()` is a no-op by default; it is the hook lab 38 uses for a self-critique pass on an
 answer that already passed the check.

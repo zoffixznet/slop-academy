@@ -5,9 +5,11 @@ No framework imports here: every engine calls into these from its own hook point
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
+from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
 from ..schemas import Answer, GuardStage, GuardStatus, GuardVerdict, RetrievedChunk, ToolManifest
@@ -362,6 +364,54 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
     text = _redact_cards(text, found)
     text = sub(_PHONE, "phone", text)
     return text, found
+
+
+_ESCAPED_WHITESPACE = re.compile(r"(\\[nrt])")
+
+
+def redact_pii_escaped(text: str) -> str:
+    """`redact_pii` for text that quotes a string the way `repr` or JSON writes it.
+
+    There a line break is a backslash and the letter `n`, so PII at the start of a line has a
+    letter right in front of it: the phone, card and key patterns do not match at all, and the
+    email pattern takes the letter with it. Each stretch between two escaped line breaks or
+    tabs is redacted on its own, and the escapes are put back as they were.
+    """
+    parts = _ESCAPED_WHITESPACE.split(text)
+    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
+
+
+def redact_pii_json(text: str) -> str:
+    """`redact_pii` for a string that may hold a JSON document, as a span attribute or a tool
+    argument can.
+
+    JSON is parsed and every string in it, keys included, is redacted as the text it stands
+    for, so the result still parses; a string that itself holds JSON is handled the same way.
+    Anything else gets `redact_pii`, and text that only looks like JSON (cut short, say) gets
+    `redact_pii_escaped`. Text with nothing to redact comes back unchanged.
+    """
+    if text[:1] not in ("{", "[", '"'):
+        return redact_pii(text)[0]
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        return redact_pii_escaped(text)
+    clean = redact_pii_values(doc)
+    return text if clean == doc else json.dumps(clean, ensure_ascii=False)
+
+
+def redact_pii_values(value: Any) -> Any:
+    """`value` with PII redacted in every string it holds, at any depth of dicts and lists."""
+    if isinstance(value, str):
+        return redact_pii_json(value)
+    if isinstance(value, (list, tuple)):
+        return [redact_pii_values(v) for v in value]
+    if isinstance(value, dict):
+        return {
+            redact_pii_json(k) if isinstance(k, str) else k: redact_pii_values(v)
+            for k, v in value.items()
+        }
+    return value
 
 
 def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:

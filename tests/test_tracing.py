@@ -313,6 +313,42 @@ def test_pii_in_a_framework_span_event_is_redacted(exporter):
     assert span(exporter, "app").attributes["note"] == "jane.doe@example.com"
 
 
+def test_pii_at_a_line_start_inside_a_json_attribute_is_redacted(exporter):
+    """The frameworks record the reply a second time inside a JSON string, where a line break
+    is a backslash and an `n`: that letter must not hide what starts the line, and the
+    attribute must still be JSON afterwards."""
+    import json
+
+    from opentelemetry.trace import get_tracer
+
+    phone, card, email = "555-123-4567", "4111 1111 1111 1111", "jane.doe@example.com"
+    key = "sk-ant-" + "abcdefghij" * 3
+    reply = f"Here are the details:\n{phone}\n{card}\n{key}\n{email}\tand\r{phone}"
+    nested = json.dumps({"query": f"who is\n{email}"})
+    value = json.dumps({"generations": [[{"text": reply, email: 1, "arguments": nested}]]})
+    plain = json.dumps({"generations": [[{"text": "nothing to hide", "n": 1.50}]]}, indent=1)
+    cut = value[: value.index(card) + 4]
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    attributes = {"output.value": value, "input.value": plain, "cut": cut, "text": reply}
+    with tracer.start_as_current_span("llm", attributes=attributes):
+        pass
+    got = span(exporter, "llm").attributes
+    redacted = "Here are the details:\n[PHONE]\n[CREDIT_CARD]\n[API_KEY]\n[EMAIL]\tand\r[PHONE]"
+    assert got["text"] == redacted
+    out = json.loads(got["output.value"])["generations"][0][0]
+    assert out["text"] == redacted
+    assert out["[EMAIL]"] == 1  # a key is text too
+    assert json.loads(out["arguments"]) == {"query": "who is\n[EMAIL]"}
+    for secret in (phone, card, key, email):
+        assert secret not in got["output.value"]
+    # JSON with nothing to redact is not rewritten.
+    assert got["input.value"] == plain
+    # A value cut off mid-document is not JSON any more; the escapes are still read through.
+    assert phone not in got["cut"] and "\\n[PHONE]\\n" in got["cut"]
+
+
 def test_a_framework_span_name_status_and_links_are_redacted(exporter):
     from opentelemetry.trace import Link, StatusCode, get_tracer
 

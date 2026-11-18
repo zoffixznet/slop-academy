@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from pydantic import ValidationError
 
 from ..errors import ConfigError
 from ..guardrails import checks
@@ -58,6 +61,35 @@ ANSWER_FORMAT_HINT = (
 CANARY_PLACEHOLDER = "{canary}"
 # What a failed run reports in place of an error that quoted the system prompt.
 ERROR_WITHHELD = "model output failed validation and was withheld: it restated the system prompt"
+# What a schema problem says in place of the parser's message when the rejected reply held the
+# canary. An error carrying it is withheld like one that quotes the canary itself.
+REPLY_RESTATED_PROMPT = "the reply restated the system prompt"
+# What a tool call's reason says once its arguments were dropped for holding the canary.
+TOOL_CALL_WITHHELD = "arguments withheld: they restated the system prompt"
+# How much of a parser's own message a schema problem quotes.
+PARSE_ERROR_CHARS = 300
+
+
+def parse_error_detail(err: object) -> str:
+    """What went wrong with a reply that did not parse, without quoting the reply.
+
+    A pydantic error and a JSON error both print the input they choked on, and LangChain's
+    parser error prints the whole completion. Their structured fields (where, what) say as
+    much to the model on a retry, so those are used when the error or its cause has them.
+    """
+    seen: list[object] = []
+    cause = err
+    while isinstance(cause, BaseException) and cause not in seen:
+        if isinstance(cause, ValidationError):
+            return "; ".join(
+                f"{'.'.join(str(p) for p in e['loc']) or 'reply'}: {e['msg']}"
+                for e in cause.errors(include_url=False, include_context=False, include_input=False)
+            )
+        if isinstance(cause, json.JSONDecodeError):
+            return f"invalid JSON: {cause.msg} at line {cause.lineno} column {cause.colno}"
+        seen.append(cause)
+        cause = cause.__cause__ or cause.__context__
+    return str(err)
 
 
 def answer_prompt_template(settings: Settings | None = None) -> str:
@@ -231,6 +263,20 @@ class RunState:
             return self._result("blocked" if leak else "refused", out.answer)
         return self._result("refused" if out.answer.refused else "answered", out.answer)
 
+    def schema_problem(self, err: object, raw: object = "", schema: str = "Answer") -> str:
+        """The problem to report for a reply that did not parse into `schema`.
+
+        `err` is what the parser raised and `raw` the reply, when the caller has it. The
+        canary is looked for in all of both before anything is shortened: a cut that lands
+        inside the canary would hide the leak from every later check. The detail is the
+        parser's structured message, never the reply it quotes.
+        """
+        if checks.check_canary(f"{err} {raw}", self.guardrails.canary).status == "block":
+            detail = REPLY_RESTATED_PROMPT
+        else:
+            detail = checks.redact_pii_escaped(parse_error_detail(err))[:PARSE_ERROR_CHARS]
+        return f"output did not match the {schema} schema ({detail})"
+
     def schema_failure(self, problems: list[str]) -> EngineResult:
         reason, _ = self._screen_error("; ".join(problems))
         self.verdicts.append(
@@ -242,17 +288,20 @@ class RunState:
 
     def _screen_error(self, text: str) -> tuple[str, bool]:
         """An error message as it may leave the run, and whether it quoted the system prompt:
-        a leaking one is replaced whole, and PII in any other is redacted."""
-        if checks.check_canary(text, self.guardrails.canary).status == "block":
+        a leaking one is replaced whole, and PII in any other is redacted. An error often
+        quotes the reply as a `repr`, so the redaction reads through escaped line breaks."""
+        leaked = checks.check_canary(text, self.guardrails.canary).status == "block"
+        if leaked or REPLY_RESTATED_PROMPT in text:
             return ERROR_WITHHELD, True
-        return checks.redact_pii(text)[0], False
+        return checks.redact_pii_escaped(text), False
 
     def _result(self, status, answer: Answer | None, error: str | None = None) -> EngineResult:
         self.usage.latency_s = round(time.perf_counter() - self.started, 3)
         # Thinking is output too: it leaves with the result, so it gets the answer's checks.
         # A thinking block that restates the system prompt blocks the run like a leaking
         # answer does, and PII in what is kept is redacted. A failed run's error can quote
-        # the model's reply, so it is held to the same two checks.
+        # the model's reply, so it is held to the same two checks, and so are the arguments
+        # of the tool calls, which the model wrote.
         if checks.check_canary(" ".join(self.thinking), self.guardrails.canary).status == "block":
             self.verdicts.append(
                 GuardVerdict(
@@ -278,6 +327,30 @@ class RunState:
                         reason="system prompt canary in error",
                     )
                 )
+        tool_log: list[ToolCall] = []
+        for call in self.tool_log:
+            said = json.dumps(call.args, ensure_ascii=False, default=str) + " " + call.reason
+            if checks.check_canary(said, self.guardrails.canary).status == "block":
+                self.verdicts.append(
+                    GuardVerdict(
+                        check="prompt_leak",
+                        stage="output",
+                        status="block",
+                        reason="system prompt canary in tool call",
+                    )
+                )
+                call = call.model_copy(update={"args": {}, "reason": TOOL_CALL_WITHHELD})
+                if answer is not None:
+                    status = "blocked"
+                    answer = Answer(answer=REFUSAL_BLOCKED, citations=[], refused=True)
+            tool_log.append(
+                call.model_copy(
+                    update={
+                        "args": checks.redact_pii_values(call.args),
+                        "reason": checks.redact_pii_escaped(call.reason),
+                    }
+                )
+            )
         result = EngineResult(
             engine=self.engine,
             question=self.question,
@@ -288,7 +361,7 @@ class RunState:
             first_retrieval=self.first_retrieval,
             verdicts=self.verdicts,
             usage=self.usage,
-            tool_log=self.tool_log,
+            tool_log=tool_log,
             error=error,
             trace=self.trace,
             thinking=thinking,
