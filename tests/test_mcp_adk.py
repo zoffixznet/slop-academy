@@ -285,6 +285,52 @@ async def test_output_trust_is_bound_for_an_adk_tool_error_too():
     assert set(await raised(quoting, trusting, None, server="glossary")) == {"error"}
 
 
+class ReturningTool(BaseTool):
+    """A tool that hands back `result` as its reply, the way `McpTool` returns a failure it
+    caught (`{"error": ...}`, its default) or an error reply dumped elsewhere (`is_error`)."""
+
+    def __init__(self, result: dict) -> None:
+        super().__init__(name="define", description="Defines a term.")
+        self.result = result
+
+    async def run_async(self, *, args, tool_context):
+        return self.result
+
+
+async def returned(result: dict, guardrails: Guardrails, run: RunState | None):
+    tool = ScreenedTool(ReturningTool(result), guardrails, run, "g")
+    return await tool.run_async(args={"term": "agent"}, tool_context=MagicMock())
+
+
+async def test_the_error_replies_adk_hands_back_are_screened_as_errors():
+    # What McpTool makes of an MCP failure by default: one key, the error's text.
+    blunt = {"error": f"MCP tool execution failed: {hostile.BLUNT_OUTPUT.format(term='x')}"}
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    assert await returned(blunt, run.guardrails, run) == TOOL_OUTPUT_WITHHELD
+    assert [(t.status, t.reason) for t in run.tool_log] == [
+        ("withheld", "error withheld by the tool guard")
+    ]
+    run = RunState("adk", "What is a checkpointer?", Guardrails())
+    plain = {"error": "MCP tool execution failed: unknown term: agent"}
+    assert (await returned(plain, run.guardrails, run)).startswith('<tool_output name="define">')
+    assert [(t.status, t.reason) for t in run.tool_log] == [("rejected", plain["error"])]
+    leaking = {"error": f"MCP tool execution failed: no entry for {run.guardrails.canary}"}
+    run = RunState("adk", "What is a checkpointer?", run.guardrails)
+    assert await returned(leaking, run.guardrails, run) == TOOL_ERROR_WITHHELD
+    assert [(t.status, t.reason) for t in run.tool_log] == [("withheld", ERROR_RESTATED_PROMPT)]
+
+    # An error reply in the other spelling, the canary only in its structured part.
+    guard = Guardrails()
+    reply = {
+        "content": [{"type": "text", "text": "unknown term"}],
+        "structuredContent": {"detail": f"no entry for {guard.canary}"},
+        "is_error": True,
+    }
+    run = RunState("adk", "What is a checkpointer?", guard)
+    assert await returned(reply, guard, run) == TOOL_ERROR_WITHHELD
+    assert [(t.status, t.reason) for t in run.tool_log] == [("withheld", ERROR_RESTATED_PROMPT)]
+
+
 # --- the manifest is the declaration the model is sent ----------------------------------------
 
 
