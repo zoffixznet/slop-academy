@@ -51,7 +51,8 @@ on the OpenAI-compatible endpoint, and your budget.
   `/api/chat`, streaming and `/api/show`. The guide does not cover `/api/generate` with
   `raw`, which the budget's second call needs: item 1's request types include
   `GenerateRequest` with its `raw` and `template` fields, and "The concept" on the
-  reasoning-models page says why the continuation cannot be a new chat turn.
+  [reasoning-models page](../field-guide/reasoning-models.md) says why the continuation cannot
+  be a new chat turn.
 - Failure modes [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries)
   and [12, latency outliers](../field-guide/failure-modes.md#12-latency-outliers). Thinking
   makes both more likely.
