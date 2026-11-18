@@ -7,20 +7,20 @@ Open this only after attempting [the lab](../61-reasoning-mode-control.md).
 Three pieces, each kept as small as the measurement needs.
 
 The hybrid model under a budgeted tag, outside `make models`, and on the right base. The lab
-says `qwen3:4b`, but in the Ollama library that tag resolves to Qwen3-4B-Thinking-2507, a
-thinking-only build: `ollama show` lists `general.finetune: Thinking`, its template always
-opens `<think>`, and `think: false` (or `reasoning_effort: "none"`) only stops Ollama from
-separating the thinking, so the model thinks into the answer. The original hybrid release is
-`qwen3:4b-q4_K_M` (2.6 GB, no finetune in its model info, and the template that closes an
-empty think block when thinking is off, like `qwen3:1.7b` and `qwen3:8b`). The tag is built
-on that. Its Modelfile lives in `ollama/optional/` (the convention lab 34's solution uses),
-where `make models` does not see it, so nobody downloads 2.6 GB for one lab; `slop-qwen3-4b`
-still gets an entry in `DERIVED_TAG_BASES`, because without it the PydanticAI path picks a
-profile by tag name and an unknown `slop-` name gets no Qwen profile. The tag-sync test now
-reads `ollama/optional/*.Modelfile` too. Same `num_ctx 8192` and `num_gpu 99` as the default
-chat model; `ollama ps` showed 4.0 GB, 4.3 GB with the embedder. The base model ships the
-sampling Qwen recommends for thinking (`temperature 0.6`, `top_k 20`, `top_p 0.95`); the
-engines send `SLOP_TEMPERATURE`, which overrides only the temperature.
+names `qwen3:4b-q4_K_M` because plain `qwen3:4b` in the Ollama library resolves to
+Qwen3-4B-Thinking-2507, a thinking-only build: `ollama show` lists `general.finetune:
+Thinking`, its template always opens `<think>`, and `think: false` (or `reasoning_effort:
+"none"`) only stops Ollama from separating the thinking, so the model thinks into the answer.
+`qwen3:4b-q4_K_M` is the original hybrid release (2.6 GB, no finetune in its model info, and
+the template that closes an empty think block when thinking is off, like `qwen3:1.7b` and
+`qwen3:8b`). The tag is built on that. Its Modelfile lives in `ollama/optional/` (the
+convention lab 34's solution uses), where `make models` does not see it, so nobody downloads
+2.6 GB for one lab; `slop-qwen3-4b` still gets an entry in `DERIVED_TAG_BASES`, because without
+it the PydanticAI path picks a profile by tag name and an unknown `slop-` name gets no Qwen
+profile. The tag-sync test now reads `ollama/optional/*.Modelfile` too. Same `num_ctx 8192` and
+`num_gpu 99` as the default chat model; `ollama ps` showed 4.0 GB, 4.3 GB with the embedder.
+The base model ships the sampling Qwen recommends for thinking (`temperature 0.6`, `top_k 20`,
+`top_p 0.95`); the engines send `SLOP_TEMPERATURE`, which overrides only the temperature.
 
 A thinking budget as an HTTP transport, not an engine. `ThinkingBudgetTransport` sits under
 ChatOllama and turns each `/api/chat` request that asks for thinking into the two budgeted
@@ -423,17 +423,16 @@ easier set, with less room for it to help.
   empty think block for off did not help either: the 2507 thinking model is trained to reason
   and wrote the same reasoning after `</think>`. Check `general.finetune` in `ollama show
   --verbose` (or `/api/show`'s `model_info`) before measuring anything. The hybrid release is
-  `qwen3:4b-q4_K_M`; `qwen3:1.7b` and `qwen3:8b` are still hybrid. The lab page and the
-  reasoning-models guide said `qwen3:4b`; both are corrected on the branch (a separate commit
-  to port).
+  `qwen3:4b-q4_K_M`; `qwen3:1.7b` and `qwen3:8b` are still hybrid. That is why the lab page
+  and the reasoning-models guide name `qwen3:4b-q4_K_M`.
 - **The hybrid 4B is a weaker judge than the instruct build.** With the judge on the same
   weights and thinking off, it produced no valid verdict after two retries on 14 to 19 of
   about 50 answered cases per run (the instruct judge's baselines have none), so every
   faithfulness and coverage figure here rests on 25 to 38 cases and the paired ones on 21 to 28.
-  Its scores also run higher than the instruct judge's (`chain` off: coverage 0.78 against the
-  baseline's 0.38 on the same set with the instruct model answering and judging), so compare
-  only within this lab's runs. A judge on other weights would be better, but a second 4B model
-  does not fit the 5 GB budget.
+  Its scores also run higher than the instruct judge's (`chain` off on `golden-hard`: coverage
+  0.78 against 0.41 in the committed baseline, `chain/golden-hard/63` in `evals/baseline.json`,
+  where the instruct model answers and judges), so compare only within this lab's runs. A judge
+  on other weights would be better, but a second 4B model does not fit the 5 GB budget.
 - **No output cap on the PydanticAI path.** `langchain_chat_model()` sets `num_predict`; the
   PydanticAI model sends no `max_tokens`, so a call that keeps thinking runs until
   `SLOP_LLM_TIMEOUT_S` (two `LLMTimeout` cases at 120 s). The budget transport covers only the

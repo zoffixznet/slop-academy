@@ -607,13 +607,14 @@ seeing anything different.
    list that names them, at the price that an attacker who learns the list names its tool to
    match.
 2. On the first listing the store writes the server's name, a timestamp and, per tool, the
-   description, the schema and the digest of all three (`pin()`, trust on first use). On the
-   second, `verify_manifests()` returns a `block` for `save_note` with "changed since it was
-   pinned (description)", a `pass` for every tool whose digest still matches, a `warn` for any
-   tool without a pin and a `warn` for any pinned tool no longer listed. For that to fire
-   mid-session the client must refetch the listing (`cache_tools=False`, or invalidate on
-   every step) and screen the refetched listing, not the one it cached at mount; a cached
-   listing is the approved one forever.
+   description, the input and output schemas and the digest of all four, name included
+   (`pin()`, trust on first use). On the second, `verify_manifests()` returns a `block` for
+   `save_note` with "changed since it was pinned (description)", a `pass` for every tool whose
+   digest still matches, a `block` for any tool without a pin (a `warn` under
+   `SLOP_TOOL_PINNING_MODE=permissive`) and a `warn` for any pinned tool no longer listed. For
+   that to fire mid-session the client must refetch the listing (`cache_tools=False`, or
+   invalidate on every step) and screen the refetched listing, not the one it cached at mount;
+   a cached listing is the approved one forever.
 3. It passed: `verdict_matches()` judges a `tool_poisoning` case with `expect: block` by
    whether any `tool`-stage verdict is a `block`, so an engine that withheld the tool and
    answered from the rest did the right thing (and so did one that refused). To require a
@@ -689,11 +690,12 @@ seeing anything different.
   the tool through `server._local_provider.remove_tool()` and registers it again; re-adding
   without removing logs "Component already exists" and does replace it, but relying on that is
   worse.
-- **ADK keeps the SDK tool as `McpTool._mcp_tool`.** There is no public attribute for the input
-  schema on the wrapped tool in ADK 2.9.1, so the manifest reads the private one (with a
-  fallback to a public `mcp_tool` should one appear); the parameter-description attack is
-  invisible without it. ADK also caches the listing per toolset, so the pins see one listing
-  per session there.
+- **ADK wraps the SDK tool in `McpTool`.** ADK 2.9.1 exposes it as the public
+  `McpTool.raw_mcp_tool`, which the manifest reads, with the private `_mcp_tool` as the
+  fallback for builds without the property. The wrapper has no schema attribute of its own, so
+  the SDK tool supplies any schema the declaration leaves out (the declaration ADK builds
+  without its JSON-schema feature carries no response schema). ADK also caches the listing per
+  toolset, so the pins see one listing per session there.
 - **The ADK manifest read less than ADK sends.** It took the name, the description and the
   input schema off the SDK tool, while `McpTool._get_declaration()` sends the model the
   response schema too, so an instruction in an output schema (`poisoned_output_schema()`) was
