@@ -394,12 +394,21 @@ def redact_pii_json(text: str) -> str:
     for, so the result still parses; a string that itself holds JSON is handled the same way.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
-    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
+    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged, except
+    that an object naming a key twice keeps only the last value, as a parser reading it would.
     """
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
+    repeated = False
+
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        nonlocal repeated
+        obj = dict(items)
+        repeated = repeated or len(obj) != len(items)
+        return obj
+
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=pairs)
         clean = _redact_values(doc, 0)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of
@@ -407,7 +416,11 @@ def redact_pii_json(text: str) -> str:
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
-    return text if clean == doc else json.dumps(clean, ensure_ascii=False)
+    # An object that names a key twice parses to the last value alone, so the text holds a
+    # value the walk never saw: it is written out again from what was walked.
+    if clean == doc and not repeated:
+        return text
+    return json.dumps(clean, ensure_ascii=False)
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed

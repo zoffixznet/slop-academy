@@ -259,6 +259,27 @@ def test_json_after_leading_whitespace_is_still_read_as_json():
         assert json.loads(got) == {"a": "x\n[PHONE]", "b": ["y\t[EMAIL]"]}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a": "' + EMAIL + '", "a": 1}',
+        '{"a": "x\\n' + PHONE + '", "a": "ok"}',
+        '[{"b": {"a": "' + EMAIL + '", "a": "' + EMAIL + '", "a": null}}]',
+    ],
+)
+def test_a_value_under_a_repeated_json_key_does_not_pass_unread(text):
+    """A parser keeps the last value of a key named twice, so the earlier ones are never
+    walked. With nothing to redact in what was walked, the text may not come back as is."""
+    import json
+
+    got = checks.redact_pii_json(text)
+    assert EMAIL not in got and PHONE not in got
+    assert json.loads(got) == json.loads(text)
+    # Without a repeated key, a document with nothing to redact still comes back untouched.
+    plain = '{"a":  1, "b": {"a": 2}}'
+    assert checks.redact_pii_json(plain) is plain
+
+
 @pytest.mark.parametrize("depth", [checks.MAX_REDACT_DEPTH + 1, 150, 990, 5000, 200_000])
 def test_json_nested_too_deeply_is_withheld_whole_instead_of_raising(depth):
     """A reply can hold any number of brackets. Whether the parser or the walk gives up
