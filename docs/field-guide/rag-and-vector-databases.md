@@ -457,9 +457,9 @@ index" is a common and legitimate finding.
 puts `title > heading` above the text, and that is the whole context the dense and the sparse
 vector get: not the page's opening paragraph, not the definitions two sections up, not which
 of two frameworks a comparison chunk is about when the heading is "Resuming". Pronouns and bare
-references ("the second argument", "this callback") embed as nothing in particular. Lab
-60's count of the corpus makes the size of it concrete: 462 documents, about 8,300 chunks of
-around 720 characters, the median page about 9,500 characters and 72 pages longer than the
+references ("the second argument", "this callback") embed as nothing in particular. A count
+made when lab 60 was written makes the size of it concrete: 462 documents, about 8,300 chunks
+of around 720 characters, the median page about 9,500 characters and 72 pages longer than the
 chat model's 8K window (it has grown since). Three published methods restore the context, and
 the ingest pipeline has one hook for all three.
 
