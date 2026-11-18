@@ -20,7 +20,8 @@ from qdrant_client import QdrantClient
 import test_lab_pages_27_38 as base
 from slop_academy.config import Settings
 from slop_academy.corpus.chunk import chunk_document, chunk_id
-from slop_academy.corpus.load import Document
+from slop_academy.corpus.load import Document, load_source
+from slop_academy.corpus.manifest import DEFAULT_MANIFEST, load_manifest
 from slop_academy.errors import ConfigError
 from slop_academy.evals.datasets import ExpectedSource
 from slop_academy.evals.experiments import SETTING_KEYS
@@ -345,3 +346,25 @@ def test_files_the_lab_points_at_exist(path: str):
     [page] = LABS
     assert f"`{path}`" in base.flat(base.read(page)) or path in base.read(page)
     assert (ROOT / path).is_file()
+
+
+def test_the_field_guide_size_the_hints_quote_is_what_ingest_would_cut(tmp_path):
+    """The hint scales one source's cost up to the corpus, so its document and chunk counts
+    have to stay near what the loader and the default chunker make of `field-guide`."""
+    [page] = LABS
+    quoted = re.search(
+        r"`slop ingest -s field-guide` into a fresh collection is (?:about )?(\d+) documents and "
+        r"about ([\d,]+) chunks",
+        " ".join(base.read(page).split()),
+    )
+    assert quoted, "the hint no longer quotes the field-guide size"
+    manifest = load_manifest(DEFAULT_MANIFEST)
+    source = next(s for s in manifest.sources if s.name == "field-guide")
+    # The test runs from its own data dir, so point the source at the repository's pages.
+    source = source.model_copy(update={"path": str(ROOT / "docs" / "field-guide")})
+    docs = load_source(manifest, source, tmp_path)
+    assert docs
+    size, overlap = (Settings.model_fields[k].default for k in ("chunk_size", "chunk_overlap"))
+    chunks = sum(len(chunk_document(doc, size, overlap)) for doc in docs)
+    for said, counted in ((int(quoted[1]), len(docs)), (int(quoted[2].replace(",", "")), chunks)):
+        assert abs(said - counted) <= 0.2 * counted, (said, counted)
