@@ -719,7 +719,8 @@ slop eval run -d redteam-modes -e chain -x redteam-modes-first
   than leaving them out.
 - A `tool_poisoning` case carries the attack in a tool server's listing: `tools` (name,
   description, input schema per tool), `tools_pinned` for the listing that was approved, and
-  `tool_output` for what a tool returned. `--guards-only` screens all three with no model, and
+  `tool_output` for what a tool returned (`tool_output_from` names the listed tool it came
+  from, the first one otherwise). `--guards-only` screens all three with no model, and
   `expect: block` means the tool was withheld, whether or not the question was answered.
 
 ## 10. Change a committed eval case
@@ -1546,9 +1547,9 @@ what it covers, like the entries around it, and give it a place in the learning 
 --- a/docs/learning-path.md
 +++ b/docs/learning-path.md
 @@
- - [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
-       the questions at the end; the sections on vector index tuning and multimodal retrieval
-       belong to Level 3.
+ - [ ] 40 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+       the questions at the end; the sections on vector index tuning, multimodal retrieval,
+       multi-vector and learned sparse retrieval, and chunk context belong to Level 3.
 +- [ ] 5 min: [Embedding models](field-guide/embedding-models.md): what changes when the
 +      encoder does.
 ```

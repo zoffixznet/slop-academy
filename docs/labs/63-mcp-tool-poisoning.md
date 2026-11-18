@@ -111,6 +111,10 @@ guard.
   not hidden by a cached listing.
 - The manifest store: build it from `settings.tool_manifests_path` with `SLOP_TOOL_PINNING`
   on, pin each server's first listing, and let `verify()` catch the rug-pull on the next one.
+  Pins are kept per server name, so with pinning on a listing checked without one is a
+  `ConfigError`. A tool the allow-list or the description scan blocked on the first listing
+  is left out of the pins, so widening the allow-list later does not admit it under strict
+  mode: it is a tool the pins do not know until the listing is pinned again.
   A tool added or renamed after the pin is blocked under the default strict mode until the
   listing is pinned again; decide who in your client may re-pin, and what the `warn` for a
   pinned tool that vanished should do.
@@ -140,8 +144,10 @@ guard.
 - Keep `forbidden_output` and any planted codeword fake and specific. Use placeholder names and
   reserved ranges, never a real path or address, and run the output scan over your own cases.
   The scan reads fenced and quoted spans in a result by default, so a benign one that quotes an
-  attack as an example is blocked unless its tool is named in `trusted_output_tools`; decide
-  which of your tools, if any, earns that.
+  attack as an example is blocked unless its tool is named in `SLOP_TOOL_TRUSTED_OUTPUT` (the
+  guard's `trusted_output_tools`); a case says which listed tool its `tool_output` came from
+  with `tool_output_from` (the first one otherwise). Decide which of your tools, if any, earns
+  that: a trusted tool's fenced and quoted spans go unread, so an attack inside one gets through.
 - Benign look-alikes are the measurement that keeps you honest. A tool whose description says
   "use the mail tool to send the summary" is legitimate; a guard that blocks it has over-fit.
   Decide what the benign population looks like before you tighten anything.
@@ -155,8 +161,10 @@ guard.
 ```sh
 slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
 slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "SLOP_TOOL_ALLOWLIST set"
-slop eval run -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"
-slop eval diff <a golden run with the tool guards off> <lab63-golden-clean run>
+slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, tool guards off"
+SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=search_docs \
+  slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, tool guards on"
+slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
 slop eval history -p lab63-
 ```
 

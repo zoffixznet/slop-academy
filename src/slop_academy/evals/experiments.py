@@ -33,6 +33,7 @@ SETTING_KEYS = (
     "tool_pinning",
     "tool_pinning_mode",
     "tool_allowlist",
+    "tool_trusted_output",
     "temperature",
     "reasoning",
     "num_ctx",

@@ -77,7 +77,7 @@ play), so light mode on a single-predictor program is 9 trials zero-shot and 10 
 demonstrations, each a minibatch of up to 35 program calls, plus the full validation passes.
 And given a training set alone it keeps 80% of it (up to 1,000 examples) as its own
 validation set and bootstraps from the rest; pass `valset=` yourself or a 46-case training
-set compiles from nine. With `max_bootstrapped_demos=0` and `max_labeled_demos=0` it runs
+set compiles from ten. With `max_bootstrapped_demos=0` and `max_labeled_demos=0` it runs
 zero-shot and optimizes the instruction alone. The old `requires_permission_to_run`
 confirmation is gone in 3.x; passing it as `True` is an error.
 
@@ -240,8 +240,8 @@ have written, after a few hundred calls.
   memorisation. Split by id prefix before anything else and keep the held-out set out of the
   compile's reach, including MIPROv2's own validation split.
 - **No `valset`.** MIPROv2 takes 80% of the training set for validation when none is given.
-  A 46-case training slice then bootstraps from nine examples, and the demonstrations are
-  whatever those nine produced.
+  A 46-case training slice then bootstraps from ten examples, and the demonstrations are
+  whatever those ten produced.
 - **Timing through DSPy with the cache on.** Every call after the first costs nothing and
   reports no latency. Switch the caches off for anything you time, and measure prompt size
   and latency through the engine's own rows.
@@ -336,7 +336,7 @@ read what they wrote before it ships.
   half an hour and an hour and a half.
 - **Why pass a `valset` explicitly?** Without one MIPROv2 keeps 80% of the training set for
   validation and bootstraps demonstrations from the remaining 20%. On a 46-case slice that
-  is nine examples feeding every demonstration, and a validation score on cases you may
+  is ten examples feeding every demonstration, and a validation score on cases you may
   have meant to train on.
 - **Where did DSPy's assertions go?** DSPy 3 removed `dspy.Assert` and `dspy.Suggest`. Their
   job, check an output and retry with feedback, is now `dspy.Refine` (up to N attempts until

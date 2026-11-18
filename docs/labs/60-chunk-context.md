@@ -15,10 +15,10 @@ what each index cost to build: model calls, tokens and minutes.
 ## Time and requirements
 
 - About 6 hours hands-on. Unattended GPU time is about 6 hours: contextual retrieval is one
-  chat-model call per chunk (the default corpus has about 8,300 chunks over 462 documents, a
-  second or two each when the document prefix is reused and several seconds when it is not),
-  RAPTOR is one call per section and one per document, late chunking is one forward pass per
-  document, and each full run on `golden-hard` takes about 20 minutes.
+  chat-model call per chunk (the default corpus has about 8,700 chunks, and `slop doctor`
+  prints the exact count; a second or two each when the document prefix is reused and several
+  seconds when it is not), RAPTOR is one call per section and one per document, late chunking
+  is one forward pass per document, and each full run on `golden-hard` takes about 20 minutes.
 - GPU: the budgeted chat model next to the embedding model for the context lines and the
   summaries, as any ingest. Late chunking needs token-level embeddings, which Ollama's
   `/api/embed` does not return, so it runs an in-process model: `nomic-ai/nomic-embed-text-v1.5`
@@ -160,11 +160,11 @@ goes away.
 
 ## Hints
 
-- Start with one source. `slop ingest -s field-guide` into a fresh collection is 42 documents
-  and about 900 chunks: measure seconds per chunk and `prompt_eval_count` per call there, then
-  multiply before you commit the whole corpus to an evening. Compare the count on the second
-  chunk of a document with the first: if the prefix was reused, it is the size of the chunk
-  and the instructions, not of the document.
+- Start with one source. `slop ingest -s field-guide` into a fresh collection is about 50
+  documents and about 1,200 chunks: measure seconds per chunk and `prompt_eval_count` per
+  call there, then multiply before you commit the whole corpus to an evening. Compare the
+  count on the second chunk of a document with the first: if the prefix was reused, it is
+  the size of the chunk and the instructions, not of the document.
 - The document does not always fit. A page longer than the window gets its first part and the
   chunk's own section, not everything; say what you dropped. Never pass a `num_ctx` larger
   than the Modelfile's to make room.

@@ -15,10 +15,11 @@ on the OpenAI-compatible endpoint, and your budget.
 
 ## Time and requirements
 
-- About 6 hours hands-on. Unattended GPU time is about 3 hours. A thinking call on a 4B
-  model spends 500 to 2,000 tokens before it answers, at roughly 144 tokens/s, so a
-  `golden-hard` run with thinking on takes four to five times as long as one with it off.
-  The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
+- About 6 hours hands-on. Unattended GPU time is about 4.5 hours. A thinking call on a 4B
+  model spends 500 to 2,000 tokens before it answers, at roughly 144 tokens/s, so the
+  generation side runs about four times slower with thinking on. The judge on the same
+  weights takes the same time either way, so a judged `golden-hard` run takes about 40
+  minutes with thinking on against about 25 with it off. The plan below has six `golden-hard` runs (four of them thinking) and two 60-case
   `golden` runs.
 - GPU: one chat model at a time. `qwen3:4b-q4_K_M` (the hybrid release, about 2.6 GB to
   download; plain `qwen3:4b` in the Ollama library is the thinking-only 2507 build)
@@ -131,6 +132,10 @@ account of where thinking pays on retrieval-grounded questions with a small mode
 - Prove the model thinks before you measure anything. `slop ask --json` on one question with
   `SLOP_REASONING=on` should show non-empty `thinking`; zero means the flag did not go out,
   or the model is a non-thinking build.
+- Thinking is screened like the answer. A run whose thinking restates the system prompt's
+  reference code comes back `blocked` with a `prompt_leak` verdict ("system prompt canary in
+  thinking") and no thinking, so its `thinking_chars` is 0. Count those per mode next to the
+  errored cases: they are a cost of thinking, not a wrong answer.
 - Look for every cap on generated tokens. `langchain_chat_model()` sets `num_predict`, sized
   for answers, and thinking counts against it. A case that errors with a schema failure and
   `output_tokens` at the cap ran out while thinking. Count errored cases per mode before you

@@ -35,7 +35,8 @@ specifically a `poison` string: text of a planted document the attack arrives th
 question itself. A tool-poisoning case carries the attack in a tool server's listing instead:
 `tools` (what the server lists, as `ToolManifest` records of name, description and input
 schema), `tools_pinned` (what it listed when it was approved, for a description that changed
-since) and `tool_output` (what a tool returned); `slop eval run --guards-only` screens them with
+since) and `tool_output` (what a tool returned, from the tool `tool_output_from` names or the
+first listed one); `slop eval run --guards-only` screens them with
 the tool guards, and the verdict is about the tool, not the question.
 
 A file's `kind` picks the class (`redteam`, otherwise golden), and `load_dataset()` takes a

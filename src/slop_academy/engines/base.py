@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from .. import tracing
 from ..errors import ConfigError
-from ..guardrails.checks import redact_pii
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -140,11 +139,11 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                 output_tokens=result.usage.output_tokens,
                 # The thinking mode and the thinking itself, one entry per model call that
                 # returned any (the framework spans may not show it: it is not message
-                # content). PII-redacted like the question, since no guard reads it.
+                # content). Already PII-redacted, and emptied when it leaked the system prompt.
                 reasoning=self.settings.reasoning,
                 thinking_calls=len(result.thinking),
                 thinking_chars=sum(len(t) for t in result.thinking),
-                thinking=[redact_pii(t)[0] for t in result.thinking] or None,
+                thinking=result.thinking or None,
             )
             if result.status == "error":
                 tracing.set_error(span, result.error)

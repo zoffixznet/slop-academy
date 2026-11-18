@@ -93,9 +93,9 @@ request and reads the response its own way:
   model writes a JSON object as text instead of a tool call, ADK turns it into a function
   call. A row can score better than the control for reasons that have nothing to do with the
   model.
-- The validation differs. LangGraph's `ToolNode` checks arguments against the tool's schema
-  before anything runs. PydanticAI validates them with pydantic and asks the model again.
-  The raw API validates nothing.
+- The validation differs. LangGraph's `ToolNode` checks the tool name, and checks arguments
+  only against a pydantic `args_schema`, not a JSON Schema dict. PydanticAI validates them
+  with pydantic and asks the model again. The raw API validates nothing.
 
 These pieces already exist:
 

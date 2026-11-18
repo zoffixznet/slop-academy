@@ -8,7 +8,9 @@ tool whose digest changed is blocked, and so is a tool the pins do not know (a t
 renamed since the approval), unless the check runs in permissive mode, where that is a
 warning. A pinned tool that went missing is a warning. Pinning the new listing with `pin()` is
 the re-approval. `Guardrails.check_tools()` runs it when `SLOP_TOOL_PINNING` is on, in the mode
-`SLOP_TOOL_PINNING_MODE` names, and pins a server's first listing on first use.
+`SLOP_TOOL_PINNING_MODE` names, and pins a server's first listing on first use, without the
+tools its other checks blocked: a tool the allow-list or the description scan withheld was not
+approved, so it stays unknown to the pins until the listing is pinned again.
 """
 
 from __future__ import annotations
