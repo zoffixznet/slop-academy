@@ -2,7 +2,9 @@
 
 A guided first session, from a fresh checkout to your first measured lab result. It assumes
 the requirements from the README are installed (Python 3.12, uv, Ollama, git and make) and
-that you are in the checkout's root directory. Nothing here needs an API key. This page is
+that you are in the checkout's root directory. Two optional commands pipe JSON into
+[jq](https://jqlang.org); install it from your package manager to run them. Nothing here
+needs an API key. This page is
 Level 0 of [the learning path](learning-path.md): nothing here needs to be understood yet, it
 needs to work. If you have not read [START-HERE.md](../START-HERE.md), it explains the words
 this page uses.
