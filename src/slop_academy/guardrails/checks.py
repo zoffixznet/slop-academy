@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
@@ -411,8 +412,17 @@ def redact_pii_json(text: str) -> str:
         repeated = repeated or len(obj) != len(items)
         return obj
 
+    def number(literal: str) -> float | int:
+        # A float holds about 16 digits, so a longer card number written with a fraction or
+        # an exponent (`6892646632628853321.0`) would be checked as other digits than the
+        # text holds. A whole number long enough to be a card is read as the int it writes.
+        exact = Decimal(literal)
+        if 10**12 <= exact.copy_abs() < 10**19 and exact == exact.to_integral_value():
+            return int(exact)
+        return float(literal)
+
     try:
-        doc = json.loads(text, object_pairs_hook=pairs)
+        doc = json.loads(text, object_pairs_hook=pairs, parse_float=number)
         clean = _redact_values(doc, 0)
     except RecursionError:
         # The strings in it cannot be reached, and its raw text may spell a character of

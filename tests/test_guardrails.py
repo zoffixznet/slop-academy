@@ -332,6 +332,28 @@ def test_a_card_number_written_as_a_json_number_is_redacted(text, expected):
     assert checks.redact_pii_values({"args": {"card": CARD}}) == {"args": {"card": "[CREDIT_CARD]"}}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"card": 6892646632628853321.0}',
+        "[6.892646632628853321e18, 1.5]",
+        '{"a": [-69869218337765484.0]}',
+    ],
+)
+def test_a_long_card_number_written_with_a_fraction_is_read_as_written(text):
+    """As a float the number would keep only about 16 of its digits, and those do not pass
+    the Luhn check: the text it came from does."""
+    import json
+
+    got = checks.redact_pii_json(text)
+    assert "6892646632628853321" not in got and "69869218337765484" not in got
+    assert "CREDIT_CARD" in got
+    json.loads(got)
+    # The same digits one higher are not a card, and the text comes back as it was.
+    plain = "[6892646632628853322.0, 1.10, 1e999999999]"
+    assert checks.redact_pii_json(plain) is plain
+
+
 def test_numbers_that_are_not_card_numbers_stay_as_they_are():
     import json
 
