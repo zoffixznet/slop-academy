@@ -244,3 +244,7 @@ whether the gains add or overlap.
 3. A summary node is at rank 1 for an `hm-` case whose two expected chunks are its children.
    With and without an expander, what do `hit@5`, `recall@5` and the citation check report,
    and which of those readings is the one a user would agree with?
+
+---
+
+Solution notes: [solutions/60-chunk-context.md](solutions/60-chunk-context.md). Open them only after attempting the lab.
