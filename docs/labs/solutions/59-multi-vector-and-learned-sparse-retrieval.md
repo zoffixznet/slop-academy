@@ -12,12 +12,12 @@ Each is a `VectorLeg` that loads its model on first use. The configs registered 
 BM25 pair, `colbert-only` and `splade-only` search the leg alone, `colbert-dense` and
 `splade-dense` put the leg in BM25's place, and `all` fuses all four rankings.
 
-The index built under `all` serves every one of those configs. That needed one change to the
-extension point: the store compared the config's *name* with the name the collection was built
-under, so `colbert-only` could not search the `colbert` index the lab's own hint says it
-should. A search now needs its config's legs present in the collection (`legs` in the
-collection metadata), and an ingest still rebuilds unless the legs match exactly, since it
-would write fewer vectors than the points have. So the measurement is one encoding pass over
+The index built under `all` serves every one of those configs. That rests on a rule the
+extension point gained: the store used to compare the config's *name* with the name the
+collection was built under, so `colbert-only` could not search the `colbert` index the lab's
+own hint says it should. A search now needs its config's legs present in the collection (`legs`
+in the collection metadata), and an ingest still rebuilds unless the legs match exactly, since
+it would write fewer vectors than the points have. So the measurement is one encoding pass over
 the corpus and eight experiment names on one index, with the hybrid baseline on its own index
 built the ordinary way.
 
@@ -371,16 +371,16 @@ expansion and ColBERT's phrase matching have their published wins; `golden-hard`
 
 ## Gotchas
 
-- **The extension point compared config names, not legs.** `check_vector_config()` and
-  `matches_build()` as the lab shipped them compared `vector_config` in the collection metadata
-  with the config's name, so `colbert-only` could not search the `colbert` index even though
-  the lab's hint says one ingest serves both. The fix here: `VectorConfig.searchable_on()`
-  (every leg the config queries is in the collection's `legs`), `VectorStore.built_legs()`,
-  `check_vector_config()` naming the missing legs, `matches_build()` comparing leg sets,
-  the same rule in `doctor._index_embedder_check()`, and two tests in
-  `tests/test_lab_hooks_59.py` turned round to match (the refusal now runs from a hybrid index
-  to a config with legs). A collection may hold more legs than a config fuses; an ingest still
-  rebuilds unless the leg sets are equal. Port these together.
+- **The extension point once compared config names, not legs.** `check_vector_config()` and
+  `matches_build()` as the lab first shipped them compared `vector_config` in the collection
+  metadata with the config's name, so `colbert-only` could not search the `colbert` index even
+  though the lab's hint says one ingest serves both. The store now has the rule:
+  `VectorConfig.searchable_on()` (every leg the config queries is in the collection's `legs`),
+  `VectorStore.built_legs()`, `check_vector_config()` naming the missing legs,
+  `matches_build()` comparing leg sets, the same rule in `doctor._index_embedder_check()`, and
+  two tests in `tests/test_lab_hooks_59.py` turned round to match (the refusal now runs from a
+  hybrid index to a config with legs). A collection may hold more legs than a config fuses; an
+  ingest still rebuilds unless the leg sets are equal.
 - **Half a gigabyte is the arithmetic, not the index.** The embedded store persists each point
   as a pickled `PointStruct`, whose multivector is a list of lists of Python floats (about nine
   bytes per float in the pickle), and loads it back with `np.array(vector)`, which makes
