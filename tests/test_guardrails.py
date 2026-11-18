@@ -310,6 +310,42 @@ def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
     assert checks.redact_pii_json(plain) is plain
 
 
+CARD = 4111111111111111
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('{"card": 4111111111111111}', {"card": "[CREDIT_CARD]"}),
+        ('{"card": -4111111111111111, "n": 1}', {"card": "-[CREDIT_CARD]", "n": 1}),
+        ('[[4111111111111111.0], "ok"]', [["[CREDIT_CARD]"], "ok"]),
+        ('{"a": "{\\"card\\": 4111111111111111}"}', {"a": '{"card": "[CREDIT_CARD]"}'}),
+    ],
+)
+def test_a_card_number_written_as_a_json_number_is_redacted(text, expected):
+    """The digits are the same whether the document quotes them or not, and in text that
+    does not parse they are redacted either way."""
+    import json
+
+    assert checks.redact_pii("card 4111111111111111")[0] == "card [CREDIT_CARD]"
+    assert json.loads(checks.redact_pii_json(text)) == expected
+    assert checks.redact_pii_values({"args": {"card": CARD}}) == {"args": {"card": "[CREDIT_CARD]"}}
+
+
+def test_numbers_that_are_not_card_numbers_stay_as_they_are():
+    import json
+
+    # 16 digits that fail the Luhn check, a short number, a fraction, a flag, numbers too
+    # long to be a card or to print, and the values that are not numbers at all.
+    values = [4111111111111112, 42, 4111111111111111.5, True, None, 10**30, 10**5000]
+    values += [float("inf"), float("nan"), 1.5e300, -0.0]
+    got = checks.redact_pii_values(values)
+    assert all(a is b for a, b in zip(got, values, strict=True))
+    text = '{"id": 4111111111111112, "n": 1.10, "big": 1e400, "ok": true}'
+    assert checks.redact_pii_json(text) is text
+    assert json.loads(checks.redact_pii_json("[NaN, 4111111111111111]"))[1] == "[CREDIT_CARD]"
+
+
 def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
     value: list = [PHONE]
     for _ in range(checks.MAX_REDACT_DEPTH - 1):
