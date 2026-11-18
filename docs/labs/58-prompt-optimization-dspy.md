@@ -147,7 +147,7 @@ DSPy's adapter; the number that counts is the engine's, on cases the optimizer n
 - Split before you compile. Train on `lc-*` and `ref-*` (46 cases, and the only refusals
   `golden` has); hold out `golden-hard` and the rest of `golden`. Never report on a case the
   optimizer saw. Pass `valset=` yourself: given a trainset alone, MIPROv2 takes 80% of it for
-  validation and bootstraps from the nine cases left.
+  validation and bootstraps from the ten cases left.
 - Build the context the engine builds, and only that. Then read one bootstrapped
   demonstration end to end: the context it carries is what the engine will send in its
   system prompt on every question from then on.

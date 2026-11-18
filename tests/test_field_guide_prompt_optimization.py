@@ -129,6 +129,27 @@ def test_the_page_quotes_no_version_pin_of_an_uninstalled_package():
     assert not re.search(r"`dspy==", text())
 
 
+COUNT_WORDS = {8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+_WORDS = "|".join(COUNT_WORDS.values())
+LEFT_RE = re.compile(rf"\b({_WORDS}) (?:examples|cases left|produced)\b|compiles from ({_WORDS})\b")
+
+
+def test_the_bootstrap_count_without_a_valset_matches_the_training_slice():
+    """Given a trainset alone, MIPROv2 in DSPy 3.4.1 keeps `int(len(trainset) * 0.8)` for
+    validation (`MIPROv2._set_and_validate_datasets`) and bootstraps from what is left. The
+    page and the lab quote that remainder for the lab's `lc-*` plus `ref-*` slice."""
+    golden = (ROOT / "evals" / "datasets" / "golden.yaml").read_text(encoding="utf-8")
+    ids = re.findall(r"^- id: (\S+)", golden, re.M)
+    size = sum(1 for case in ids if case.startswith(("lc-", "ref-")))
+    left = COUNT_WORDS[size - int(size * 0.8)]
+    lab = next(LABS.glob("58-*.md")).read_text(encoding="utf-8")
+    for body in (text(), lab):
+        flat = " ".join(body.split())
+        assert f"{size}-case" in flat or f"{size} cases" in flat
+        said = {a or b for a, b in LEFT_RE.findall(flat)}
+        assert said == {left}, said
+
+
 # -- what the page states about the hook ------------------------------------------------------
 
 
