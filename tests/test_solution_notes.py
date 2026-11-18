@@ -379,6 +379,12 @@ ADDED: dict[str, set[str]] = {
         "tests/test_attack.py",
         "tests/test_guardrails_lab57.py",
     },
+    "labs/58-prompt-optimization-dspy": {
+        "evals/prompts/lab58-mipro-zs.txt",
+        "scripts/lab58_optimize.py",
+        "src/slop_academy/evals/optimize.py",
+        "tests/test_lab58_optimize.py",
+    },
     "labs/59-multi-vector-and-learned-sparse-retrieval": {
         "scripts/lab59_legs.py",
         "src/slop_academy/store/late_interaction.py",
