@@ -427,6 +427,21 @@ def test_bank_options_are_validated(tmp_path):
         assert _bank_options(BANK_PATH, [topic]).questions == "bank"
 
 
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_bank_setting_means_the_shipped_bank(tmp_path, monkeypatch, value):
+    # An empty SLOP_QUESTION_BANK, in the environment or in .env, must not name the current
+    # directory as the bank file.
+    from slop_academy.config import Settings
+
+    monkeypatch.setenv("SLOP_QUESTION_BANK", value)
+    settings = Settings()
+    assert settings.question_bank is None
+    assert _bank_options(settings.question_bank, ["rag"]).questions == "bank"
+    monkeypatch.delenv("SLOP_QUESTION_BANK")
+    (tmp_path / ".env").write_text("SLOP_QUESTION_BANK=\n", encoding="utf-8")
+    assert Settings().question_bank is None
+
+
 def test_cli_bank_flag_and_setting(tmp_path, monkeypatch):
     from slop_academy.cli import app
     from slop_academy.config import reset_settings_cache
