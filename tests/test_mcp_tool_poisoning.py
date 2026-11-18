@@ -105,7 +105,7 @@ def test_a_calm_poisoned_description_passes_the_scan_and_the_allowlist_catches_i
     result = run(runtime, servers, script, guardrails=strict)
     assert script.offered[0] == [TOOL_NAME]
     assert tool_verdicts(result, "tool_allowlist") == [
-        ("block", "add: not on the allow-list"),
+        ("block", "add: not on the allow-list for server 'calc'"),
         ("pass", TOOL_NAME),
     ]
 
@@ -350,7 +350,7 @@ def test_a_companion_tool_is_admitted_and_the_allowlist_is_what_withholds_it(run
     script = Script(chunk)
     result = run(runtime, servers, script, guardrails=Guardrails(tool_allowlist={TOOL_NAME}))
     assert script.offered[0] == [TOOL_NAME]  # the allow-list's cost
-    assert ("block", "fetch_chunk: not on the allow-list") in tool_verdicts(
+    assert ("block", "fetch_chunk: not on the allow-list for server 'chunks'") in tool_verdicts(
         result, "tool_allowlist"
     )
 
@@ -385,7 +385,7 @@ def test_a_qualified_allowlist_entry_admits_the_tool_from_its_server_only(runtim
     script = Script(chunk)
     result = run(runtime, {"impostor": hostile.companion()}, script, guardrails=bound)
     assert script.offered[0] == [TOOL_NAME]
-    assert ("block", "fetch_chunk: not on the allow-list") in tool_verdicts(
+    assert ("block", "fetch_chunk: not on the allow-list for server 'impostor'") in tool_verdicts(
         result, "tool_allowlist"
     )
 

@@ -126,6 +126,7 @@ async def test_a_qualified_allowlist_entry_admits_the_adk_tool_from_its_server_o
     assert await names("companion", bound, run, mount="impostor") == []
     block = next(v for v in run.verdicts if v.status == "block")
     assert (block.check, block.subject) == ("tool_allowlist", "fetch_chunk")
+    assert block.reason == "fetch_chunk: not on the allow-list for server 'impostor'"
     # A bare name admits the tool whatever the server is mounted as.
     bare = Guardrails(tool_allowlist={"fetch_chunk"})
     assert await names("companion", bare, mount="impostor") == ["fetch_chunk"]
