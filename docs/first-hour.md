@@ -352,7 +352,7 @@ Mark the lab and put the index back when you are done exploring:
 
 ```sh
 slop curriculum 1 --set attempted
-sed -i '/^SLOP_CHUNK_SIZE=800$/d' .env && slop ingest
+sed -i.bak '/^SLOP_CHUNK_SIZE=800$/d' .env && rm .env.bak && slop ingest
 ```
 
 The rest of the lab (confirming the generation side with `slop eval run -e chain -n 15`, and
