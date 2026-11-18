@@ -247,7 +247,8 @@ The grade comes back in this order:
 - `grader notes:` last.
 
 Sometimes the grader has a follow-up question. It comes right after the grade, tagged
-`follow-up`, and you answer it at the same prompt.
+`follow-up`, and you answer it at the same prompt. Your reply is saved with that grade rather
+than scored on its own, so the session moves straight on to the next question.
 
 The session ends with a summary and the mean score. Ctrl-C at any point saves the session;
 `slop screener --list` shows saved sessions and `slop screener --resume ID` continues one.
