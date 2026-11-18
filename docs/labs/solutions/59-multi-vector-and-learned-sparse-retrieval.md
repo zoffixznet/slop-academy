@@ -426,3 +426,9 @@ expansion and ColBERT's phrase matching have their published wins; `golden-hard`
 - Weighted fusion: RRF gives every leg one vote, so `all` lets two learned legs outvote the
   pair. A per-leg weight on the reciprocal rank, or dropping the weakest leg per dataset, is
   the cheap next experiment on the same index.
+
+## Changelog
+
+- 2026-11-18: the rule that a search needs its config's legs in the collection is described
+  as part of the store, where it now lives, instead of as a change to carry over from the
+  branch. No figure changed.

@@ -471,3 +471,10 @@ easier set, with less room for it to help.
   judged-case count back to 63.
 - Two more runs of thinking on at 0.1 to settle whether the coverage gain was noise; with this
   judge, that is about 40 minutes of GPU each.
+
+## Changelog
+
+- 2026-11-18: the notes say why the lab names `qwen3:4b-q4_K_M` instead of describing a
+  correction to the lab page still to come, and the baseline coverage the thinking judge is
+  compared with is the committed one (0.41, `chain/golden-hard/63` in `evals/baseline.json`)
+  instead of 0.38.
