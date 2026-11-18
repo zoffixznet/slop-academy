@@ -35,7 +35,6 @@ EXAMPLES = "examples.json"
 
 def cmd_examples(args: argparse.Namespace) -> None:
     s = settings()
-    vram_preflight(s)
     ds = load_dataset(args.dataset)
     train, _held = opt.split_cases(ds.cases, tuple(args.prefix))
     started = time.perf_counter()
@@ -194,6 +193,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "examples" and args.prefix is None:
         args.prefix = list(opt.TRAIN_PREFIXES)
     args.work.mkdir(parents=True, exist_ok=True)
+    vram_preflight(settings())  # every step loads a model: the embedder or the chat model
     args.func(args)
 
 

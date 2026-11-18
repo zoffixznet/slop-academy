@@ -313,3 +313,38 @@ def test_the_committed_prompts_keep_the_placeholder_and_name_their_compile():
         from slop_academy.guardrails.policy import Guardrails
 
         assert "{canary}" not in system_prompt(Guardrails(canary="SLOP-x"), settings)
+
+
+def test_build_lm_refuses_a_chat_model_ollama_does_not_serve(tmp_path):
+    # The program runs on Ollama's OpenAI-compatible endpoint. A chat model configured for
+    # another provider would be sent there under a tag the server does not have, and the
+    # compile report would name a model that never ran.
+    from slop_academy.errors import ConfigError
+
+    settings = Settings(data_dir=tmp_path, chat_model="anthropic:claude-sonnet-4-5")
+    with pytest.raises(ConfigError, match="ollama"):
+        opt.build_lm(settings)
+
+
+def _load_script():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "lab58_optimize.py"
+    spec = importlib.util.spec_from_file_location("lab58_optimize_script", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("command", ["examples", "evaluate", "bfs", "mipro"])
+def test_every_step_of_the_script_checks_the_vram_budget_first(command, tmp_path, monkeypatch):
+    script = _load_script()
+    order = []
+    monkeypatch.setattr(script, "settings", lambda: "the settings")
+    monkeypatch.setattr(script, "vram_preflight", lambda s: order.append(("preflight", s)))
+    monkeypatch.setattr(script, f"cmd_{command}", lambda args: order.append(("run", command)))
+    argv = [command, "--work", str(tmp_path / "work")]
+    if command in ("bfs", "mipro"):
+        argv += ["--out", str(tmp_path / "prompt.txt")]
+    script.main(argv)
+    assert order == [("preflight", "the settings"), ("run", command)]
