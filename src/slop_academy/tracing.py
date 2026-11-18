@@ -137,6 +137,7 @@ def _instrument_frameworks(provider: Any) -> None:
 
     provider.add_span_processor(OpenInferenceSpanProcessor())
     provider.add_span_processor(_nested_token_count_stripper())
+    provider.add_span_processor(_framework_pii_redactor())
     Agent.instrument_all(InstrumentationSettings(tracer_provider=provider))
     for cls in (LangChainInstrumentor, GoogleADKInstrumentor, LiteLLMInstrumentor):
         inst = cls()
@@ -170,6 +171,47 @@ def _nested_token_count_stripper() -> Any:
             }
 
     return NestedTokenCountStripper()
+
+
+def _framework_pii_redactor() -> Any:
+    """A span processor that redacts PII in the text the framework spans carry.
+
+    The frameworks record each model call as it happens: the reply, any thinking that came
+    with it, and the messages of the next call, which repeat both. The output guard only runs
+    once the reply is back, so what it redacts in the result is still raw on those spans.
+    This applies the same `redact_pii` to every string attribute and event attribute of a
+    span the app did not open itself (the app's own spans carry guarded values already).
+
+    The system prompt, canary included, stays: it is part of the request each LLM span
+    records, so withholding a reply that repeats it would hide nothing.
+    """
+    from opentelemetry.sdk.trace import Event, SpanProcessor
+
+    from .guardrails.checks import redact_pii
+
+    def redact(value: Any) -> Any:
+        if isinstance(value, str):
+            return redact_pii(value)[0]
+        if isinstance(value, (list, tuple)):
+            return [redact(v) for v in value]
+        return value
+
+    class FrameworkPiiRedactor(SpanProcessor):
+        def on_end(self, span: Any) -> None:
+            scope = span.instrumentation_scope
+            if scope is not None and scope.name == SERVICE_NAME:
+                return
+            if span.attributes:
+                span._attributes = {k: redact(v) for k, v in span.attributes.items()}
+            if any(e.attributes for e in span.events):
+                span._events = [
+                    Event(
+                        e.name, {k: redact(v) for k, v in (e.attributes or {}).items()}, e.timestamp
+                    )
+                    for e in span.events
+                ]
+
+    return FrameworkPiiRedactor()
 
 
 def shutdown_tracing() -> None:

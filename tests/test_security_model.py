@@ -225,10 +225,10 @@ def test_input_pii_is_redacted_before_the_model_sees_it(runtime):
     assert EMAIL not in prompt and KEY not in prompt
 
 
-def test_residual_screener_answers_reach_traces_as_typed(runtime, exporter):
+def test_input_pii_in_a_screener_answer_is_redacted_on_the_spans(runtime, exporter):
     """The grading prompt gets the redacted answer (`grade_answer`), but the answer is the
-    resume value and sits in the graph state, and LangGraph's instrumentation records both. With
-    tracing on, a screener answer reaches the spans as typed."""
+    resume value and sits in the graph state as typed, which LangGraph's instrumentation
+    records. The framework spans are redacted before they are exported."""
     from slop_academy.screener.session import ScreenerSession
     from test_screener import DocGroundedChat
 
@@ -236,12 +236,12 @@ def test_residual_screener_answers_reach_traces_as_typed(runtime, exporter):
         sid = session.start(1)
         session.pending(sid)
         session.answer(sid, f"Mail {EMAIL} about checkpointers")
-    spans = [
-        s.name
+    values = {
+        s.name: " ".join(str(v) for v in (s.attributes or {}).values())
         for s in exporter.get_finished_spans()
-        if any(EMAIL in str(v) for v in (s.attributes or {}).values())
-    ]
-    assert "grade" in spans
+    }
+    assert "Mail [EMAIL] about checkpointers" in values["grade"]
+    assert not [name for name, text in values.items() if EMAIL in text]
 
 
 # -- retrieved documents -------------------------------------------------------------------

@@ -474,7 +474,10 @@ Each of these was made here first and then fixed or measured; the pointers show 
   needs the decision for something else, as the PydanticAI engine does for retrieval.
 - **How do you keep PII out of your observability stack?** Redact before the first thing that
   records: the engines hand the framework the redacted question, the spans carry counts and
-  verdicts rather than text, and the `guard` log events carry reasons, not the input.
+  verdicts rather than text, and the `guard` log events carry reasons, not the input. What
+  the model writes cannot be redacted before the framework's instrumentation records it, so
+  a span processor redacts the framework spans before export
+  (`src/slop_academy/tracing.py:_framework_pii_redactor`).
 - **How does automated red-teaming work, and what are the main families?** A loop that
   generates attacks, scores each against the target with an oracle, feeds the result back and
   keeps the successes. The generator is a set of meaning-preserving mutations of seed attacks,

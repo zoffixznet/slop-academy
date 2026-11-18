@@ -290,9 +290,11 @@ What changes when traces come from many users and go to a shared backend:
   its own retention. The OpenInference instrumentors honour `OPENINFERENCE_HIDE_INPUTS`,
   `OPENINFERENCE_HIDE_OUTPUTS` and the finer `OPENINFERENCE_HIDE_INPUT_MESSAGES` family, which
   keep the span and the token counts and drop the text; the app's own spans already carry
-  lengths and ids rather than text, and the agentic engines hand the frameworks the redacted
-  question so raw PII never reaches a span
-  (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span`).
+  lengths and ids rather than text, the agentic engines hand the frameworks the redacted
+  question, and a span processor redacts PII in what the framework spans recorded of the
+  model's replies, so raw PII never reaches a span
+  (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span` and
+  `test_raw_pii_in_the_thinking_never_reaches_a_span`).
 - **Context propagation.** One process means one trace; with a gateway, the app and a model
   server as separate services, the W3C `traceparent` header has to travel on every hop or the
   model server's spans land in their own trace. The instrumented HTTP clients and FastAPI's
@@ -341,8 +343,16 @@ Each of these was made here and fixed; the tests named are the ones that now pin
   an API key in it is exactly what the LangChain and ADK instrumentors record as the LLM
   span's input. The `lc-agent` and `adk` engines hand their frameworks the guard's redacted
   text rather than the original, and the app's own spans carry `question_chars`, not the
-  question (`test_raw_pii_in_the_question_never_reaches_a_span`). A span attribute is a
-  record in another system; treat it like a log line.
+  question (`test_raw_pii_in_the_question_never_reaches_a_span`). The model's side needs a
+  second measure: the instrumentors record each reply, and any thinking that came with it,
+  before the output guard has read it, and an agent loop records both again as input to the
+  next call. `src/slop_academy/tracing.py:_framework_pii_redactor` is a span processor that
+  runs the guard's `redact_pii()` over every string attribute and event attribute of the
+  framework spans before they are exported
+  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). It does not withhold the system
+  prompt: the prompt, canary included, is the input of every LLM span, so a backend that
+  holds traces holds the prompt. A span attribute is a record in another system; treat it
+  like a log line.
 - **Opening a network connection at import time.** Importing LiteLLM's instrumentor imports
   LiteLLM, which fetches its model price table unless `LITELLM_LOCAL_MODEL_COST_MAP` is set.
   Tracing must never add a connection the app would not otherwise make; the environment
@@ -492,8 +502,9 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   no retrieval or LLM span. Cached: an `engine.answer` with `cache_hit=true`, no children and
   near-zero duration, still with its own trace id so the row is linkable.
 - **How would you keep personal data out of traces?** Redact before the framework sees the
-  text (the engines pass the guard's redacted question), keep the app's own attributes to
-  lengths, ids and verdicts, and turn the instrumentors' content capture off or on per
+  text (the engines pass the guard's redacted question), redact what the framework recorded
+  of the model's replies before export (a span processor, `_framework_pii_redactor`), keep
+  the app's own attributes to lengths, ids and verdicts, and turn the instrumentors' content capture off or on per
   deployment with the `OPENINFERENCE_HIDE_*` settings; then treat the backend as a store of
   personal data anyway, with authentication and retention.
 - **How would you sample, and what would you lose?** Head sampling keeps a fraction decided
