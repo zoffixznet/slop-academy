@@ -575,3 +575,27 @@ def test_the_tool_node_checks_arguments_only_against_a_pydantic_schema():
     assert "LangGraph's `ToolNode` does so only for a pydantic" in " ".join(page.split())
     lab = " ".join(base.read(LAB).split())
     assert "checks arguments only against a pydantic `args_schema`" in lab
+
+
+def test_chat_ollama_keeps_a_string_it_cannot_parse_and_raises_only_on_the_payload():
+    """The `ChatOllama` row: a string value that parses into an object or array is replaced,
+    any other string stays as sent, and only a whole `arguments` string that does not parse
+    raises; nothing goes to `invalid_tool_calls`."""
+    from langchain_core.exceptions import OutputParserException
+    from langchain_ollama.chat_models import _parse_arguments_from_tool_call
+
+    values = {"tags": "{'a': 1}", "note": "not json {", "count": "42"}
+    raw = {"function": {"name": "f", "arguments": values}}
+    assert _parse_arguments_from_tool_call(raw) == {
+        "tags": {"a": 1},
+        "note": "not json {",
+        "count": "42",
+    }
+    with pytest.raises(OutputParserException):
+        _parse_arguments_from_tool_call({"function": {"name": "f", "arguments": "not json {"}})
+    row = next(
+        line
+        for line in base.read(GUIDE / "tool-protocols.md").splitlines()
+        if line.startswith("| LangChain `ChatOllama`")
+    )
+    assert "keeps any other string unchanged" in row and "raises instead" not in row
