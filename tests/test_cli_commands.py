@@ -412,6 +412,36 @@ def test_eval_list_empty_and_dirty(tmp_path, monkeypatch):
     assert "lab05-x (try) dirty" in res.output and "hit@5=0.50" in res.output
 
 
+def column(output: str, index: int) -> str:
+    """One column of a boxed table's body rows, the cells joined back together."""
+    rows = [line.split("│") for line in output.splitlines() if line.startswith("│")]
+    return "".join(cells[index + 1].strip() for cells in rows if len(cells) > index + 1)
+
+
+def test_eval_list_shows_whole_run_names_on_a_narrow_terminal(monkeypatch):
+    """`slop eval diff` takes the names `slop eval list` prints, so on an 80-column terminal
+    they fold onto more lines instead of ending in an ellipsis."""
+    run = SimpleNamespace(
+        name="20261118-221006-retrieval@k5-golden",
+        experiment="lab01-chunk800",
+        note="chunk_size 800",
+        dirty=False,
+        created="2026-11-18T22:10:06",
+        labels=["retrieval@k5"],
+        models=[],
+        datasets=["golden"],
+        cases=254,
+        kind="eval",
+        headline={"retrieval@k5/golden": {"hit@5": 0.89}},
+    )
+    monkeypatch.setattr(cli, "console", Console(width=80))
+    monkeypatch.setattr("slop_academy.services.list_eval_runs", lambda s: [run])
+    res = invoke("eval", "list")
+    assert res.exit_code == 0 and "…" not in column(res.output, 0)
+    assert column(res.output, 0) == run.name
+    assert column(res.output, 1).startswith("lab01-chunk800")
+
+
 def test_eval_diff_warns_when_the_dataset_changed(monkeypatch):
     out = {"diffs": [], "settings_changed": {}, "dataset_changed": ["golden"]}
     monkeypatch.setattr("slop_academy.services.diff_eval_runs", lambda s, a, b: out)

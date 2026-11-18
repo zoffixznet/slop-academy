@@ -422,6 +422,9 @@ def test_cli_lists_shows_and_sets(settings):
     assert "time:    6 h hands-on, 1 h unattended GPU" in res.output
     assert "after:   lab 15" in res.output
     assert "lab07-adk-workflow" in res.output
+    # The run name is shown whole, for `slop eval diff`, even where the table is narrow.
+    runs = [ln.split("│")[2].strip() for ln in res.output.splitlines() if ln.startswith("│")]
+    assert "".join(runs) == "20260105-000000-chain-golden"
     assert "docs/labs/07-adk-workflow-screener.md" in res.output
     assert "docs/field-guide/human-in-the-loop.md (20 min)" in res.output
     res = runner.invoke(cli_app, ["curriculum", "7", "--json"])
