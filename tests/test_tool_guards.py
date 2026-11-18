@@ -221,6 +221,20 @@ def test_the_allowlist_withholds_tools_by_name_and_an_empty_one_admits_any():
     assert verdict.reason == "add: not on the allow-list"
 
 
+def test_an_allowlist_block_names_the_server_the_tool_came_through():
+    # On the list, but for another server: the reason says which server it was refused from.
+    verdict = checks.check_tool_allowlist("add", {"calc:add"}, "impostor")
+    assert (verdict.status, verdict.subject) == ("block", "add")
+    assert verdict.reason == "add: not on the allow-list for server 'impostor'"
+    assert checks.check_tool_allowlist("add", {"calc:add"}, "calc").reason == "add"
+    # Through the policy and a run, where the verdict is what the user is shown.
+    guard = Guardrails(tool_allowlist={"calc:add"})
+    tool = ToolManifest(name="add", description="Adds two numbers.")
+    admitted, verdicts = guard.check_tools([tool], server="impostor")
+    assert admitted == []
+    assert "add: not on the allow-list for server 'impostor'" in [v.reason for v in verdicts]
+
+
 def test_tool_output_is_scanned_whole():
     assert (
         checks.check_tool_output("t", "The checkpointer saves state after every step.").status
