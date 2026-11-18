@@ -1,24 +1,5 @@
 # Lab 60 solution notes: chunk context: contextual retrieval, late chunking and RAPTOR
 
-## STATUS
-
-Paused before the measurements. Done: the three transforms, the `st` embedding provider, the
-summary expander and the `SLOP_SUMMARY_NODES` setting, the span finder, the cache, the build
-and report scripts, their tests (`tests/test_chunk_context.py`, 20 tests), and the Approach,
-The code, Gotchas and What to try next sections below. The full suite is green on this branch
-except the two curriculum and learning-path tests that need the lab's lines in the shared
-files (the integrator applies them). The late-chunking path was checked end to end on the CPU
-with the real checkpoint (pooled against alone: cosine 0.78 to 0.97 on a fixture).
-
-Remaining: the GPU phases of `scripts/lab60_build_indexes.sh` (`plain`, `late`, `ctx` for
-every source, `raptor`, `answers <best>`), which were queued on the shared GPU lock and had
-not started when the budget ran out; then `scripts/lab60_report.py costs|prefix|lines|
-runtimes|pooled|summaries`, the paired `slop eval diff` runs, and the Measurement section
-(the four indexes' `hit@5`, `recall@5` and `mrr` with intervals, the three paired diffs, the
-end-to-end pair, the cost table, where the gains come from by case kind, whether the `hn-`
-cases stayed refused). Then remove this section and make the notes the last, docs-only
-commit.
-
 Open this only after attempting [the lab](../60-chunk-context.md).
 
 ## Approach
@@ -50,7 +31,8 @@ so the index records a name the Ollama tag can never match and `check_embedder()
 mix them. The transform refuses to build unless `SLOP_EMBED_PROVIDER=st`, and the provider's
 encoder and the transform share one loaded model. A document is tokenized once to size the
 windows; each window runs from 2,000 characters before its first chunk to the end of its last
-and holds at most 8,186 document tokens; a chunk's vector is the unit-length mean of the
+and holds at most 8,186 document tokens (four times the length the checkpoint was trained on,
+which is what sank it: see Measurement); a chunk's vector is the unit-length mean of the
 token vectors inside its span. Spans come from `Spans.find()`, which matches the chunk's text
 against the document with all whitespace collapsed, because the markdown splitter strips
 indentation and rewraps lines, so a verbatim `str.find()` only finds 28% of the chunks.
@@ -251,13 +233,28 @@ factories, so importing the registry still costs nothing.
 ### Scripts and commands
 
 `scripts/lab60_build_indexes.sh <phase>` builds one index per phase and runs its retrieval
-eval (`plain`, `late`, `ctx [source...]`, `raptor` with the three `SLOP_SUMMARY_NODES` runs,
-`answers <index>` for the end-to-end pair), keeping each `slop ingest --json` report under
-`$LAB60_OUT`. `scripts/lab60_report.py` reads those reports, the cache and the log: `costs`
-(the table below), `prefix` (was the document reused), `lines -n 30` (context lines beside
-their chunks), `runtimes` (the Ollama tag against the checkpoint), `pooled` (stored vectors
-against the same chunks embedded alone) and `summaries <run>` (summary nodes in the top k
-per case kind). The hand-run equivalents are the lab's own commands:
+eval: `plain`, `late`, `ctx [source...]` (one `slop ingest -s` per source, the run once every
+source is in), `raptor` (then the three `SLOP_SUMMARY_NODES` runs), `answer <index>` (one
+end-to-end run on `plain`, `ctx`, `late` or `raptor` with that index's build settings) and
+`answers <index>` (`answer plain`, then `answer <index>`). The two transforms that call the
+chat model run under `SLOP_TRANSFORM_SCOPE=golden-hard`: a `ScopedTransform` hands them only
+the documents the dataset's retrieval scope reaches and passes the rest through as the
+chunker cut them, which the eval's own scope filter keeps out of every search, so the calls
+go only where the measurement looks. The scope is part of the transform's name
+(`contextual-v1@golden-hard`), so changing it rebuilds. Each `slop ingest --json` report
+lands under `$LAB60_OUT` only once its ingest finished (a failed source leaves no report, so
+`ctx` never counts it as done), and a repeat that wrote nothing goes under `repeats/` and
+leaves the first report, the one with the build's cost, in place.
+
+`scripts/lab60_report.py` reads those reports, the cache and the log: `costs` (the table
+below), `prefix` (was each document evaluated once: every document's later calls against its
+first by seconds and by prompt tokens, from the cache rows in call order, with Ollama's
+counter beside them), `lines -n 30` (context lines beside their chunks), `runtimes` (the
+Ollama tag against the checkpoint), `pooled -n 40` (stored late vectors against the same
+chunks embedded alone; `--by-position` samples each band of start positions in the window
+separately) and `summaries <run>` (summary nodes in the top k per case kind, from the
+searches logged during that run only, so a later run on other settings cannot overwrite
+them). The hand-run equivalents are the lab's own commands:
 
 ```sh
 export SLOP_DATA_DIR=<a data dir with corpus/ linked>
@@ -276,12 +273,282 @@ SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 SLOP_SUMMARY_NODES=e
 slop eval diff <lab60-plain run> <lab60-ctx run>
 ```
 
+Add `SLOP_TRANSFORM_SCOPE=golden-hard` to the `lab60-ctx` and `lab60-raptor` lines to spend
+the model calls only where the eval looks, as the script does.
+
 ## Measurement
 
-Not yet measured: see STATUS.
+All four indexes live in one data dir over the same corpus: 488 documents, 8,836 chunks
+(1,200 characters with a 150-character overlap), a BM25 vector and a `nomic-embed-text` dense
+vector per point, both over the embedded text (so the context line is in both of ctx's), the
+dense one from the Ollama tag for plain, ctx and raptor and from the same weights in process
+for late. The two transforms that call the chat model were scoped to `golden-hard`: they wrote
+for the 328 documents and 6,252 chunks the dataset's retrieval scope reaches, and the other
+2,584 chunks went in as the chunker cut them, outside every search the eval makes. Late
+chunking covered all 8,836.
+
+Where it ran: the chat and embedding tags fully on the GPU in every Ollama phase (`/api/ps`
+showed `size_vram` equal to `size` in every snapshot, 3.87 GB and 0.32 GB). Late chunking ran
+the checkpoint in process on the GPU with fp16 weights and the Ollama models stopped;
+`nvidia-smi` showed the PyTorch process at 1,026 MiB at most while building and 574 MiB for
+the query side during its eval run. Versions: Ollama 0.32.11, torch 2.15.0,
+sentence-transformers 5.7.0, transformers 4.57.6, einops 0.8.2, qdrant-client 1.19.1.
+
+### Cost
+
+| index | transform | model calls | prompt tokens (as counted) | output tokens | transform min | embed min | ingest min, wall clock | points | on disk |
+|---|---|---|---|---|---|---|---|---|---|
+| plain | none | 0 | 0 | 0 | - | 1.2 | 1.6 | 8,836 | 85 MB |
+| ctx | `contextual-v1@golden-hard` | 6,252 | 18,370,802 | 330,619 | 72.9 | 1.0 | 74.4 (five ingests) | 8,836 | 87 MB |
+| late | `late-v1` | none (562 forward passes) | - | - | 0.7 | 0.0 | 1.1 | 8,836 | 85 MB |
+| raptor | `raptor-v1@golden-hard` | 1,292 | 1,279,868 | 217,792 | 35.2 | 1.0 | 36.7 | 10,128 | 98 MB |
+
+Calls and tokens are the cache's sums (`lab60_report.py costs`), minutes the ingest reports'
+`timings`; every build ran once from start to finish, so the two agree (the cache holds 72.0
+and 35.0 model minutes). Late chunking's whole cost is in `transform`: 560 windows plus two
+batches for the 6 chunks whose span was not found, 39 seconds; `embed` is those 6 chunks. Per
+call, a context line took a median of 2,838 prompt tokens, 52 output tokens and 0.67 s; a
+section summary 694, 156 and 1.47 s; a page summary 1,028, 210 and 1.92 s (999 section and
+293 page summaries over 315 documents, none rejected). For the whole corpus the ctx row
+would be about 1.4 times as large: some 8,800 calls and 100 minutes.
+
+Was the document prefix reused? Yes, by time. In the 315 documents with two or more calls, a
+later call took a median of 0.58 of the first call's seconds for 1.03 of its prompt tokens,
+and in 300 of the 315 the later calls were at least a fifth faster (`lab60_report.py
+prefix`). With the output tokens taken off at the 8 to 9 ms each they cost, a first call
+spends about 0.28 s per thousand prompt tokens and a later one about 0.06 s: the server
+evaluates the chunk and the instructions, not the document again. Ollama's counter cannot
+show it: `prompt_eval_count` reported the whole prompt on every call (no document's later
+calls fell under half its first), so the prompt tokens above are prompt sizes, about four
+times what was evaluated (see Gotchas). The checks rejected 886 of the 6,252 context lines
+(14%), 885 of them for being longer than their chunk.
+
+### Retrieval
+
+`golden-hard`, retrieval only, the 51 cases with expected sources, top-k 5, fetch-k 20; every
+row paired with `slop eval diff` against `lab60-plain` (B minus A, 95% paired bootstrap
+intervals). The settings section of each diff listed only the transform, its scope,
+`summary_nodes` and, for late, the embedding model. Baseline `lab60-plain`: hit@5 0.745
+[0.627, 0.863], recall@5 0.510 [0.412, 0.608], MRR 0.514 [0.408, 0.624].
+
+| experiment | index | hit@5 | recall@5 | MRR | cases gained / lost (hit@5) |
+|---|---|---|---|---|---|
+| `lab60-ctx` | context lines | 0.726 (-0.02 [-0.10, +0.06]) | 0.490 (-0.02 [-0.08, +0.04]) | 0.506 (-0.01 [-0.08, +0.07]) | 2 / 3 |
+| `lab60-late` | late chunking | **0.608 (-0.14 [-0.25, -0.02])** | **0.402 (-0.11 [-0.21, -0.01])** | **0.310 (-0.20 [-0.32, -0.09])** | 2 / 9 |
+| `lab60-raptor` | tree, summaries kept | 0.647 (-0.10 [-0.20, 0.00]) | **0.392 (-0.12 [-0.19, -0.05])** | **0.398 (-0.12 [-0.19, -0.05])** | 1 / 6 |
+| `lab60-raptor-expand` | tree, summaries expanded | 0.647 (-0.10 [-0.22, +0.02]) | **0.412 (-0.10 [-0.19, -0.01])** | 0.438 (-0.08 [-0.16, +0.01]) | 2 / 7 |
+| `lab60-raptor-hide` | tree, summaries hidden | 0.745 (0.00 [0.00, 0.00]) | 0.500 (-0.01 [-0.03, 0.00]) | 0.523 (+0.01 [-0.01, +0.04]) | 0 / 0 |
+
+Bold marks an interval that excludes zero; the `keep` row's hit@5 interval ends at zero and
+the diff calls it no detectable difference. Each retrieval run took 0.2 to 0.4 minutes, 0.7
+with `expand` (one filtered dense search per summary hit).
+
+By case kind, B minus A over that kind's cases, with intervals from the same paired
+bootstrap over the subset (15 to 20 cases, so one case moves an end by 0.05 to 0.07):
+
+| index | `hx-` (20) recall@5 | `hx-` MRR | `hm-` (15) recall@5 | `hm-` MRR | `hr-` (16) recall@5 | `hr-` MRR |
+|---|---|---|---|---|---|---|
+| plain (values) | 0.55 | 0.53 | 0.50 | 0.57 | 0.47 | 0.44 |
+| ctx | **-0.10 [-0.20, -0.03]** | -0.06 [-0.20, +0.08] | +0.03 [-0.07, +0.13] | +0.10 [0.00, +0.20] | +0.03 [-0.06, +0.16] | -0.05 [-0.18, +0.08] |
+| late | -0.12 [-0.28, +0.03] | -0.15 [-0.35, +0.04] | -0.13 [-0.30, +0.03] | **-0.33 [-0.48, -0.18]** | -0.06 [-0.25, +0.09] | -0.15 [-0.34, +0.06] |
+| raptor keep | -0.10 [-0.23, 0.00] | -0.11 [-0.25, +0.03] | -0.13 [-0.30, 0.00] | -0.10 [-0.23, 0.00] | **-0.12 [-0.22, -0.03]** | **-0.13 [-0.22, -0.06]** |
+| raptor expand | **-0.20 [-0.33, -0.07]** | -0.11 [-0.25, +0.04] | -0.07 [-0.23, +0.07] | -0.10 [-0.23, 0.00] | 0.00 [-0.16, +0.19] | -0.02 [-0.20, +0.19] |
+
+Hit@5 gained / lost per kind (`hx-`, `hm-`, `hr-`): ctx 0/2, 0/0, 2/1; late 1/2, 0/4 (`hm-`
+hit@5 -0.27 [-0.53, -0.07]), 1/3; raptor keep 1/1, 0/2, 0/3; expand 1/3, 0/2, 1/2. With
+`keep`, 41 of the 51 cases had a summary in their top 5 (19 of 20 `hx-`, 15 of 16 `hr-`, 7 of 15 `hm-`; 90 of the
+255 slots); with `expand`, none (`lab60_report.py summaries`).
+
+### Why late chunking lost
+
+Not the runtime: `lab60_report.py runtimes` gives a cosine of 1.0000 between the Ollama tag
+and the checkpoint for a document, a query and a line of code, so moving the dense side to
+`st:nomic-ai/nomic-embed-text-v1.5` changes nothing by itself. The pooling does. Over 40
+random chunks, `pooled` put the stored vectors at a median cosine of 0.65 (0.47 to 0.83) from
+the same chunks embedded alone, against 0.78 to 0.97 on a short fixture document. By where
+the chunk starts in its window (`pooled -n 40 --by-position`):
+
+| chunk starts at token | chunks | cosine to the chunk alone, median (p10 to p90) |
+|---|---|---|
+| 0 to 511 | 1,639 | 0.864 (0.632 to 0.958) |
+| 512 to 2,047 | 2,899 | 0.747 (0.590 to 0.813) |
+| 2,048 to 4,095 | 2,297 | 0.649 (0.575 to 0.731) |
+| 4,096 to 8,191 | 1,980 | 0.627 (0.566 to 0.678) |
+
+The checkpoint's config says `max_trained_positions: 2048` and `rotary_scaling_factor:
+null`, and the windows ran to 8,186 tokens: 307 of the 488 documents are longer than 2,048
+tokens and hold 91% of the corpus's tokens, so about half the chunks were pooled from
+positions the model never saw in training, and in a long window every token attends over
+them. A check by hand on five single-window documents of 6,000 to 8,186 tokens (164 chunks),
+repooled with `LateChunkingTransform` over a `SentenceTransformerEncoder(...,
+max_seq_length=2048)`, and over the checkpoint loaded with
+`model_kwargs={"rotary_scaling_factor": 2}` (the model card's setting for long inputs):
+
+| pooled from | starts 0 to 511 | 512 to 2,047 | 2,048 to 4,095 | 4,096 to 8,191 |
+|---|---|---|---|---|
+| one window of up to 8,186 tokens (as built) | 0.688 | 0.652 | 0.611 | 0.620 |
+| windows of up to 2,048 tokens | 0.880 | 0.830 | 0.823 | 0.823 |
+| one window, rotary scaling 2 | 0.817 | 0.778 | 0.766 | 0.743 |
+
+A cosine to the chunk alone is not a quality score (late chunking is meant to move the
+vector), but here the drift follows the position, not the content: the same chunks pooled
+from 2,048-token windows, with less context, stay at 0.82 or more wherever they start. And
+the `hm-` cases, which need one particular section of a long page, are where it lost most. The late row above therefore measures late chunking with windows four times the
+trained length, not late chunking; the rebuild with 2,048-token windows takes about a minute
+of GPU time and was not measured for these notes.
+
+### End to end
+
+The chain engine on all 63 `golden-hard` cases, the judge being the chat model, on the plain
+index, on ctx (the best retrieval run apart from `hide`, which is the plain index, ranked by
+recall@5, then MRR, then hit@5) and on the tree with `expand` (the second).
+
+| experiment | coverage | faithfulness | citations_valid | refusal_correct | latency s | LLM calls | minutes |
+|---|---|---|---|---|---|---|---|
+| `lab60-plain-answers` | 0.393 [0.286, 0.500] | 0.637 [0.571, 0.714] | 0.548 [0.405, 0.691] | 0.857 [0.762, 0.936] | 4.62 | 1.76 | 6.9 |
+| `lab60-ctx-answers` | 0.440 [0.337, 0.543] | 0.625 [0.549, 0.701] | 0.674 [0.543, 0.804] | 0.921 [0.857, 0.984] | 4.71 | 1.68 | 7.2 |
+| `lab60-raptor-answers` (`expand`) | 0.45 [0.32, 0.58] | 0.61 [0.54, 0.69] | 0.62 [0.45, 0.79] | 0.65 [0.52, 0.78] | 3.99 | 1.41 | 5.6 |
+
+| `slop eval diff` against plain | coverage | faithfulness | citations_valid | refusal_correct | LLM calls |
+|---|---|---|---|---|---|
+| ctx | +0.07 [-0.01, +0.16] | 0.00 [-0.07, +0.07] | +0.12 [-0.10, +0.31] | **+0.06 [+0.02, +0.13]** | -0.08 [-0.30, +0.13] |
+| raptor `expand` | +0.02 [-0.11, +0.16] | -0.07 [-0.14, 0.00] | +0.07 [-0.14, +0.32] | **-0.21 [-0.32, -0.10]** | **-0.35 [-0.60, -0.11]** |
+
+The judge scores exist only for answered cases, so each diff compares the cases both runs
+answered: that is why plain's coverage reads 0.39 against ctx and 0.43 against raptor, and
+why the raptor run's coverage looks as good as plain's while it answered 29 of the 51
+answerable cases, presumably the easier ones. Counting a refused answerable case as zero
+coverage, over all 51: plain 0.32, ctx 0.40 (+0.07 [+0.01, +0.16]), raptor 0.25 (-0.07
+[-0.17, +0.03]). That reading was chosen after seeing the runs and is one of many comparisons
+on the same cases; take the ctx interval as a reason to re-run, not as a result.
+
+The `hn-` cases stayed refused: in all three runs 11 of the 12 were refused and the twelfth
+(`hn-12`, about AutoGen) was blocked by the input guard's topic check, `refusal_correct` 12 of
+12 each time. The answerable cases moved instead. Plain refused 9 of the 20 `hx-` cases; ctx
+refused 5, answering `hx-04`, `hx-09`, `hx-13` and `hx-16`. The context line never reaches
+the answer prompt (`format_context()` shows the chunk's text), so the change came from what
+was retrieved: each of the four had a different top 5 (one to three of five chunks shared),
+two of them gained the second framework, and across the run only 3 of 63 cases kept the
+same top 5, far more churn than the retrieval means show. The raptor run refused 16 `hx-`
+cases, plus 3 `hm-` and 3 `hr-`: expanding a summary puts its children into the top k (a
+section summary has a median of 3 and up to 45, a page summary a median of 14), so one
+section can fill it. The `hx-` top 5 held 2.1 documents and
+1.55 sources on average against 3.3 and 1.85 on plain, and the model, short of one of the two
+frameworks, said so (`hx-01`: "The provided documents do not mention Google ADK"). The lower
+LLM-call count is the same thing: a refusal needs no retry.
+
+### Reading it
+
+- **Contextual retrieval: no detectable difference in retrieval, and one end-to-end gain
+  inside wide intervals.** hit@5, recall@5 and MRR are within 0.02 of plain with intervals
+  across zero, two cases gained and three lost. By kind the signs disagree (`hm-` MRR +0.10
+  with an interval that touches zero, `hx-` recall -0.10 with one that just excludes it), and
+  nine per-kind comparisons per index make one stray interval likely. End to end, the one
+  interval clear of zero is `refusal_correct` (+0.06 [+0.02, +0.13], four `hx-` cases
+  answered instead of refused); coverage and citations lean the same way within noise.
+  There is no repeat of the plain run, and the chain samples at temperature 0.1, so part of
+  those four flips may be noise between runs. Cost: 6,252 calls, 73 minutes of chat model,
+  2.4 MB more on disk.
+- **Late chunking as built: worse on every metric**, intervals clear of zero, most on `hm-`
+  (MRR -0.33, hit@5 -0.27), for 39 seconds of GPU time. The cause is the window length, not
+  the method, as above.
+- **RAPTOR per document: worse kept, worse expanded, nothing hidden.** Kept, the summaries
+  took 90 of 255 top-5 slots and score nothing for a case that names a heading (a summary's
+  heading is empty), so recall@5 and MRR fall by 0.12. Expanded, the slots go back to leaves
+  but from one section at a time, so `hx-` recall falls by 0.20 and the answers refuse 22
+  of the 51 answerable cases against plain's 9. Hidden, it is the plain index within 0.01
+  (two cases moved, through BM25's collection-wide IDF; see Gotchas), for 35 model minutes
+  and 13 MB.
+
+### What I would ship
+
+The plain index. None of the three beats it on retrieval, and the one end-to-end interval
+clear of zero (ctx's refusals) is one metric of a dozen in a pair that was run once, while
+ctx's coverage and citations straddle zero; the lab's rule is not to promote a method on
+that. Contextual retrieval is the one worth a second look: no retrieval loss, an end-to-end
+gain in refusals, and a cost that is paid once per document version (the cache keys on the document hash, so a
+re-ingest after an edit pays only for the changed documents), about 100 minutes of the local
+chat model for the whole corpus. The re-test it needs is a larger hard set and two runs of
+each index end to end, so the run-to-run flips are measured rather than guessed. Late
+chunking gets no verdict until it is rebuilt with windows inside the trained length; at a
+minute per build it is the cheapest experiment in the lab. The per-document tree does not
+pay on this corpus: the `hx-` cases need two documents, and a summary of one document is one
+document. That is the stretch goal's cross-document tree, with an expander that caps how
+many children one summary may put into the top k.
+
+### Checkpoint questions, briefly
+
+1. The line is embedded above the text in both legs, so the dense vector moves towards
+   LangGraph interrupt questions and BM25 indexes "LangGraph" and "interrupt" as the chunk's
+   own terms: the chunk starts ranking for the wrong framework's questions and less for its
+   own. The citation check does not see it, because the answer prompt shows only the chunk's
+   text, so a quote from the PydanticAI chunk stays verbatim and valid inside a LangGraph
+   answer. The first place it shows is `lab60_report.py lines`, before any metric: here 209
+   of the 862 lines on the project's own source credited it to LangChain, LangGraph, ADK or
+   PydanticAI, and the `hr-` metrics did not move detectably either way.
+2. Nothing fails until the first search (an ingest under `late-v1` with the Ollama tag would
+   refuse sooner, since the transform needs the `st` provider). The collection's metadata
+   records the embedder as
+   `st:nomic-ai/nomic-embed-text-v1.5`, and the first search compares it with the configured
+   embedder's name (`slop-nomic-embed-text`) in `check_embedder()` and raises `StoreMismatch`
+   before embedding the query. The vectors themselves would be compatible (cosine 1.0000
+   between the two runtimes on the same text), but the index only knows the name, and that
+   is what makes it refuse; `slop doctor` reports the same mismatch.
+3. Without an expander, the summary takes rank 1 and scores nothing, because its heading is
+   empty and an `hm-` case names headings; hit@5 and recall@5 count only whichever children
+   made the other four slots, and a citation of the summary quotes model-written text that
+   the check accepts as verbatim. With the expander, the summary is replaced by its children
+   ranked by their own similarity, both expected chunks are in the top 5, hit@5 and
+   recall@5 are 1, and the citations point at the documentation. The expanded reading is the
+   one a user would agree with; the cost, as the `hx-` rows show, is that the children of one
+   summary can push everything else out.
 
 ## Gotchas
 
+- **The checkpoint was trained on 2,048 positions.** `nomic-ai/nomic-embed-text-v1.5` reads up
+  to 8,192 tokens, but its config says `max_trained_positions: 2048` with
+  `rotary_scaling_factor: null`, and sentence-transformers loads it that way, so past 2,048 the
+  rotary positions are extrapolated. The 8,186-token windows pooled half the chunks from there,
+  at a median cosine of 0.63 from their own text against 0.86 near the start of a window, and
+  the index lost 0.20 of MRR. Cap the window at 2,048 tokens (`max_seq_length`) or load the
+  model with `model_kwargs={"rotary_scaling_factor": 2}`; the first recovers more (0.82 to 0.88
+  at every position in the check above). Read a long-context embedder's trained length from
+  its config, not from the headline context length.
+- **`prompt_eval_count` counts the cached prefix.** On the Ollama version used (0.32.11) the
+  counter reported the whole prompt on every call, served from the KV cache or not, so "the
+  later calls report fewer tokens" never fires and the cost table's prompt tokens are prompt
+  sizes, not tokens evaluated. The evidence of reuse is the time: later calls at 0.58 of the
+  first call's seconds for the same prompt size. `lab60_report.py prefix` reads it from the
+  cache rows in call order; its first version read the counter and reported no reuse at all.
+- **An expanded summary crowds out everything else.** The expander swaps a summary hit for
+  all of its children, and 318 of the 983 section summaries have five or more, so one hit can
+  fill the top 5 from one section. For a question about two frameworks that leaves one of them
+  out, and the model refuses rather than guess: 16 of the 20 `hx-` cases end to end. Cap the
+  children one summary may contribute (two, or the summary's own slot and the next), or
+  interleave them with the leaves that were already there.
+- **"Longer than the chunk" rejects the chunks that need a line most.** The 886 rejected lines
+  belonged to chunks of a median 166 characters (the accepted ones, 816), and 841 of the
+  1,103 chunks under 300 characters lost their line. A heading and one sentence, or a
+  two-line function, is exactly where a line saying which framework and page it is from
+  matters. Compare the line with a fixed cap (300 characters, or two sentences) instead.
+- **Model-written context names the framework, not the project.** Of the 862 lines on the
+  project's own source, 376 name the project and 209 name only LangChain, LangGraph, ADK or
+  PydanticAI ("from the ADK (Agent Development Kit) framework, specifically the agent.py
+  file in the web/slop_study/ directory" for `src/slop_academy/engines/adk/agent.py`, which
+  is the wrong file as well). The prompt carries the document and the chunk but never says
+  which corpus the document belongs to; put the source's name and the path in the system
+  message. The `hr-` metrics did not move detectably either way, so only reading the lines
+  catches it.
+- **Hiding the summaries is not quite the plain index.** Qdrant computes BM25's IDF over the
+  whole collection, summaries included, so `hide` moved two cases (`hx-10` recall, `hm-03`
+  MRR) while searching the same leaves. Compare a synthetic-node index against the plain one,
+  not against itself with the nodes hidden.
+- **Overlapping chunks and the window floor.** A window used to start where the previous one's
+  last chunk ended, which put the first chunk of 15 of the 72 later windows partly before its
+  window (the chunker's 150-character overlap): its head was never encoded and the document
+  prefix's tokens were pooled into its vector. `windows()` now starts a window at its first
+  chunk when that chunk starts earlier. The late index measured above was built before the
+  fix; 15 of 8,836 chunks is too few to move a metric.
 - **The checkpoint's model code does not load on transformers 5.** `sentence-transformers`
   6.2.0 (the version the lab names) requires transformers 5, and nomic's remote code
   (`modeling_hf_nomic_bert.py`) calls `get_extended_attention_mask()`, which transformers 5
@@ -322,6 +589,20 @@ Not yet measured: see STATUS.
 
 ## What to try next
 
+- Late chunking inside the trained length: rebuild `lab60-late` with 2,048-token windows
+  (`MAX_SEQ_LENGTH` in `store/late.py` is a constant today; make it a setting that is part of
+  the transform's name) and, separately, with `rotary_scaling_factor=2` at 8,192, about a
+  minute of GPU time each, then the same retrieval run and diff, and
+  `pooled --by-position` to see the drift gone. Then the late index end to end
+  (`lab60_build_indexes.sh answer late`), the one index without an answer run.
+- Two runs of `lab60-plain-answers` before reading any end-to-end flip as an effect: at
+  temperature 0.1 some statuses will flip between runs of the same index, and the four `hx-`
+  cases ctx gained should be compared with that count.
+- An expander that caps the children one summary may put into the top k (two, or its own slot
+  and the next), measured on the `hx-` cases end to end, where `expand` refused 16 of 20.
+- Context lines with the corpus named in the system message and a fixed length cap instead of
+  the chunk-length check (see Gotchas). It is a new prompt, so a new transform name and all
+  6,252 calls again; read 30 lines with `lab60_report.py lines` before paying for the rest.
 - Cross-document trees (the stretch): k-means over a source's leaf vectors, one summary per
   cluster, recurse, index every level; the `hx-` cases are the ones that need it.
 - Context lines plus late chunking in one transform (`transform()` writes the line,
