@@ -2,6 +2,12 @@
 
 Open this only after attempting [the lab](../20-dependency-refresh.md).
 
+The first sections walk through the October 2026 refresh, from the pins the lab started from
+then (`google-adk` 2.9.1, `langgraph` 1.2.11, `langchain` 1.4.1, `pydantic-ai-slim` 2.31.1,
+`litellm` 1.101.0). The project's pins have since moved past them, so read those versions as
+a worked example of the method; [The November refresh](#the-november-refresh) lists the move
+to the pins in `pyproject.toml` now and what it broke.
+
 ## Approach
 
 Start from what PyPI says, not from the changelogs. For every pin in `pyproject.toml`, fetch
@@ -288,6 +294,124 @@ framework moved the most (`adk`). If
 you run the comparison, pair the two `compare` records with `slop eval diff` exactly as the
 lab shows; it adds `langgraph`, `pydantic-ai` and `lc-agent` and the red team.
 
+## The November refresh
+
+A month later the same map moved every framework pin, and nothing was blocked:
+
+| pin | was | moved to |
+|---|---|---|
+| `google-adk` | 2.9.1 | 2.14.1 |
+| `langgraph` | 1.2.11 | 1.2.22 |
+| `langgraph-checkpoint-sqlite` | 3.1.1 | 3.1.3 |
+| `langchain` | 1.4.1 | 1.5.1 |
+| `langchain-core` | 1.6.3 | 1.8.3 |
+| `langchain-text-splitters` | 1.1.2 | 1.1.3 |
+| `pydantic-ai-slim[openai]`, `pydantic-evals` | 2.31.1 | 2.70.0 |
+| `litellm` | 1.101.0 | 1.110.0 |
+| `openai` (indirect) | 2.54.0 | 3.55.1 |
+| `opentelemetry-sdk`, `-exporter-otlp-proto-http` | 1.42.1 | 1.45.2 |
+| `openinference-instrumentation-*` | 0.1.79, 0.1.28, 0.1.30, 0.1.50 | 0.1.87, 1.1.6, 0.1.37, 0.1.58 (langchain, google-adk, pydantic-ai, litellm) |
+| `qdrant-client` | 1.19.1 | 1.20.0 |
+| `fastembed` | 0.8.0 | 0.9.1 |
+| `fastapi`, `uvicorn`, `typer`, `markdown-it-py` | 0.141.1, 0.53.0, 0.27.2, 4.2.0 | 0.165.0, 0.54.0, 0.29.2, 4.3.0 |
+| `langchain-ollama`, `langchain-qdrant`, `jinja2` | | already latest |
+
+The first puzzle was gone: `litellm` 1.108.0 widened its `openai` requirement to `<4`, and
+`google-adk` 2.14.1 caps OpenTelemetry at 1.45.2, which was the newest release. Six commits, one
+family each: LangGraph and LangChain; ADK with OpenTelemetry and the ADK instrumentor (they
+have to move together); LiteLLM; PydanticAI with `openai`; Qdrant and fastembed; the web and
+CLI pins. What broke, and where it was fixed:
+
+- **PydanticAI's retry parts.** `RetryPromptPart` is deprecated. A retry that answers a tool
+  call is now that call's `ToolReturnPart` with `outcome='retried'`, and one that answers no
+  call is a `RetryFeedbackPart`, which `Model.prepare_messages` renders for the model as a user
+  prompt fenced in `<pyai:retry_feedback>`. The engine never looked at retry parts, but nineteen
+  `FunctionModel` tests did, to decide when the scripted model had been asked again; they now
+  use `is_retry()` and the fence (`tests/test_engine_props_pydantic_ai.py`). The model sees
+  different retry text, which is a reason to diff the `pydantic-ai` engine below.
+- **PydanticAI's instructions.** An agent's registered instructions are now
+  `SourcedInstruction` objects, so the lab 58 test that read the private list reads the
+  instructions off the requests instead.
+- **Typer without Click.** Typer 0.29 has its own parameter classes with no Click `type`, so
+  `scripts/cli_reference.py` crashed; it now reads Typer's type descriptor, and `docs/cli.md`
+  regenerates unchanged.
+- **ADK's capability answer.** `LiteLlm.capabilities` reports `output_schema_and_tools=False`
+  for an Ollama model (2.9.1 said `True`). The engine sets no `output_schema`, so nothing
+  changed at runtime; a test now pins both facts and the comment says what a schema would
+  bring (a synthetic `set_model_response` tool).
+- **Moved modules.** ADK's tool execution lives under `flows/llm_flows/tools/`, its
+  output-schema processor in `prompt/_schema.py`, `RemoteA2aAgent` in `a2a/agent/`; PydanticAI's
+  OpenAI adapter is a package; the OTLP exporter's retry loop is in a shared HTTP client and
+  retries 429, 502, 503 and 504 (it used to retry 408 and every 5xx, not 429); LiteLLM's
+  `Router` decides retries in a native core. `tests/test_reading_guides.py` and the field-guide
+  pointer checks failed on every one, which is what sent the guides back to the source.
+- **The ADK trace.** Under ADK 2.14.1 and the 1.x instrumentor the trace gains ADK's own
+  `invoke_workflow` span and an `invoke_node` span per function node, carrying the node's input
+  and output, and `execute_tool` sits beside `call_llm` instead of under it.
+- **A test for the LiteLLM regression of October.**
+  `tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool` sends a
+  tool-carrying request through the production `LiteLlm` to a fake transport. It fails on
+  1.106.2 with the `mcp` import and passes on 1.110.0; the plain-chat test beside it passes on
+  both, which is the whole point of it.
+
+Two things the resolver accepted and the suite did not complain about still deserve a line in
+the commit message. `google-adk`'s `extensions`, `all` and `test` extras declare
+`litellm>=1.84,<1.106.3`: the range ADK tests its wrapper against. This project installs
+`litellm` itself, so `uv lock` never checks that range, and 1.110.0 is outside it; the
+tool-carrying test and `make smoke`'s ADK case are what stand in for ADK's own tests. And
+PydanticAI warns that an `httpx.AsyncClient` passed to an OpenAI-compatible provider, which
+`model_transport()` does, stops working in PydanticAI 3, where only `httpx2` clients are
+accepted; the record-and-replay transport has to move to `httpx2` before that bump.
+
+The `Qdrant/bm25` sparse vectors are identical under fastembed 0.8.0 and 0.9.1 (80 golden
+questions encoded as queries and 80 reference answers as documents), so the existing index
+still matches its queries. The lab extras still resolve beside the new pins without moving
+any of them: DSPy 3.4.1 and the newer 3.5.0 (lab 58), `a2a-sdk` 1.3.0 (lab 55), the PDF
+extra (lab 49), lab 63's MCP extra once its `pydantic-ai-slim` matches the main pin, and lab
+60's late-chunking group, which moves `huggingface-hub` and `tokenizers` down exactly as it
+did before the refresh.
+
+The measurement, on a smaller sample than October's because the model server was shared: the
+first 20 golden cases through `chain`, `adk` and `pydantic-ai`, each before-arm from a second
+worktree at the pre-bump commit and each after-arm from a clean worktree at the last bump
+commit (all six records say `dirty: false`, none lists settings that differ, `errored` is 0
+everywhere):
+
+```sh
+slop eval run -e chain -n 20 -x fr-before-chain --note "framework refresh before-arm"
+slop eval run -e chain -n 20 -x fr-after-chain --note "framework refresh after-arm"
+slop eval diff 20261118-222524-chain-golden 20261118-222808-chain-golden
+# the same pair for -e adk and -e pydantic-ai
+```
+
+| metric | `chain` B minus A | `adk` B minus A | `pydantic-ai` B minus A |
+|---|---|---|---|
+| citations ok | +0.05 [+0.00, +0.16] | +0.11 [+0.00, +0.26] | -0.15 [-0.35, +0.05] |
+| coverage | +0.07 [-0.04, +0.18] | +0.03 [-0.11, +0.17] | +0.03 [-0.03, +0.09] |
+| faithful | +0.04 [-0.01, +0.09] | +0.03 [-0.03, +0.08] | -0.04 [-0.09, +0.00] |
+| hit@5 | +0.00 [+0.00, +0.00] | +0.00 [+0.00, +0.00] | -0.05 [-0.15, +0.00] |
+| MRR | +0.00 [+0.00, +0.00] | +0.00 [+0.00, +0.00] | -0.01 [-0.03, +0.00] |
+| refusal ok | +0.00 | +0.00 | +0.00 |
+| schema ok | +0.00 | +0.00 | +0.00 |
+| latency s | -0.98 [-2.62, +0.18] | -0.17 [-0.44, +0.15] | +2.25 [+0.26, +4.36], B worse |
+| LLM calls | +0.05 [-0.10, +0.20] | -0.05 [-0.15, +0.00] | +0.35 [-0.05, +0.80] |
+
+`chain` and `adk` read as no change: identical retrieval for every case (both engines search
+the question itself), one and two citation checks flipped, all of them to pass, and a dozen
+judge scores moved by 0.25 or more in both directions, the judge's usual noise. Note that the
+judge is a PydanticAI agent, so it moved with the bump too; the retrieval rows are the only ones
+no framework touches.
+
+`pydantic-ai` is the one row to chase. Its latency is worse by a detectable 2.25 s, and the path
+changes say why: in 6 of 20 cases the after-arm made more `structure_answer` attempts (the
+engine's own citation retry around the tool-free structuring agent), against 3 cases with
+fewer; four citation checks flipped to fail and one to pass. Retrieval moved a little because
+this engine's model writes its own search queries. Twenty cases cannot say whether the
+structuring agent got worse or this sample was unlucky. The next step is a larger paired run
+and, before that, the structurer's request recorded under both versions with
+`model_transport()` (`src/slop_academy/llm.py:model_transport`), comparing the
+`response_format` it sends and the retry text the model sees.
+
 ## Gotchas
 
 - LiteLLM wraps whatever goes wrong inside `completion()`, an `ImportError` included, in
@@ -348,5 +472,7 @@ lab shows; it adds `langgraph`, `pydantic-ai` and `lc-agent` and the red team.
 
 ## Changelog
 
+- 2026-11-18: the opening paragraph and [The November refresh](#the-november-refresh) describe
+  the move from the October starting pins to the ones `pyproject.toml` has now.
 - 2026-10-22: the `requires-python` bound quoted in the next steps is the one `pyproject.toml`
   has (`>=3.12,<3.13`).
