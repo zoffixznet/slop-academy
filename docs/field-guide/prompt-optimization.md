@@ -36,7 +36,13 @@ makes it the default for every module. Two things about the LM are easy to miss.
 every call on disk by default, under `~/.dspy_cache` or `DSPY_CACHEDIR`, with a memory cache
 in front (`dspy.configure_cache()` switches either off, or `cache=False` on the LM), so a
 repeated compile is free and a latency measured through DSPy on a warm cache is zero. And
-`lm.history` keeps every request with its usage counts, which is how you cost a compile.
+`lm.history` keeps the requests made through that one LM object with their usage counts,
+which is not the whole bill of a compile: MIPROv2 writes its instruction proposals through
+`lm.copy()`, and a copy starts with an empty history of its own. DSPy's global history
+(`dspy.clients.base_lm.GLOBAL_HISTORY`, the last 10,000 calls of every LM, copies included,
+which `dspy.inspect_history()` prints from) has them all, so cost a compile by what that list
+gained while it ran; a callback registered with `dspy.configure(callbacks=[...])` (a
+`dspy.utils.callback.BaseCallback` with `on_lm_start` or `on_lm_end`) sees every call too.
 
 ### Adapters: how a signature becomes a prompt
 

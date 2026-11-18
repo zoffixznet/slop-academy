@@ -163,7 +163,10 @@ DSPy's adapter; the number that counts is the engine's, on cases the optimizer n
   fails `citations_valid` and gets dropped; a refusal on an answerable question fails
   `refusal_correct`. A metric that scores the answer text alone teaches the model to write
   nice prose with invented quotes.
-- Count the compile. `lm.history` holds every call DSPy made with its token usage; record the
+- Count the compile. `lm.history` holds only the calls made through that LM object, and
+  MIPROv2 proposes its instructions through copies of it (`lm.copy()`, each with an empty
+  history), so count from DSPy's global history (what `dspy.inspect_history()` prints from)
+  or with a callback registered through `dspy.configure(callbacks=[...])`. Record the
   number of calls, the wall time and the optimizer's settings and seed in the run's `--note`,
   because the experiment record cannot see them.
 - A 4B model proposing instructions for a 4B model writes short, generic ones. If the

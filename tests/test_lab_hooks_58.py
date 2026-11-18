@@ -279,6 +279,7 @@ def test_call_forms_in_the_lab_are_defined():
         "MIPROv2",
         "Evaluate",
         "configure_cache",
+        "copy",
     }
     missing = []
     for a, b in base.CALL_RE.findall(base.read(LAB)):
