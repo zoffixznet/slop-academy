@@ -23,7 +23,8 @@ document once and each later call costs the chunk and the instructions. A docume
 than 10,000 characters does not fit beside the chunk in the 8K window, so it goes in as its
 head plus a 5,000-character window around the chunk, with the cut marked; the head is still
 a shared prefix. The log records the first call's `prompt_eval_count` and the largest later
-one per document, which is the check the lab asks for.
+one per document, which is the check the lab asks for; on the Ollama version used that
+counter did not show the reuse and the call times did (see Measurement).
 
 Late chunking runs the embedder in process and makes the query side use the same weights.
 `SentenceTransformerEncoder` is the `st` entry of `DENSE_PROVIDERS`, named `st:<checkpoint>`,
@@ -136,7 +137,8 @@ class SentenceTransformerEncoder:            # DENSE_PROVIDERS["st"]
     def __init__(self, model, device="", max_seq_length=8192, batch_size=16):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         kwargs = {"model_kwargs": {"torch_dtype": torch.float16}} if self.device.startswith("cuda") else {}
-        self._model = SentenceTransformer(model, device=self.device, trust_remote_code=True, **kwargs)
+        self._model = SentenceTransformer(model, device=self.device, **kwargs,
+                                          trust_remote_code=model in REMOTE_CODE_CHECKPOINTS)
         self._model.max_seq_length = max_seq_length
         self.name = f"st:{model}"
         self.doc_prefix, self.query_prefix = prefixes_for(model)   # "search_document: ", "search_query: "
@@ -177,9 +179,17 @@ def late_chunking_transform(settings):
 
 The dependency group, with the pins that worked (see Gotchas for why not the versions the
 lab names): `uv add --group latechunk "sentence-transformers<6" "transformers<5" einops`,
-which resolved to sentence-transformers 5.7.0, transformers 4.57.6, einops 0.8.2 and the
-PyTorch the lock already carried (2.15.0, CUDA build). `uv sync --group latechunk` installs
-it; the app's own dependencies are untouched.
+which resolved to sentence-transformers 5.7.0, transformers 4.57.6, einops 0.8.2 and
+PyTorch 2.15.0 with its CUDA wheels: 33 packages the lock did not have. `uv sync --group
+latechunk` installs them. The group is not free for the rest of the app, though: a lock
+holds one version of each package, and `transformers<5` needs an older `huggingface-hub`
+and `tokenizers` than the app had, so both moved back for every install on the branch (see
+Gotchas).
+
+`REMOTE_CODE_CHECKPOINTS` in `store/late.py` lists the checkpoints that may run model code
+from their repository (the two nomic ones). Any other `SLOP_EMBED_MODEL` loads with
+`trust_remote_code=False`, and one that asks for it stops with a `ConfigError` naming the
+list.
 
 ### The tree and the expander (`store/raptor.py`)
 
@@ -189,12 +199,17 @@ def section_key(chunk):
         return chunk.heading.split(".", 1)[0]
     return " > ".join(chunk.heading.split(" > ")[:2])
 
-def summary_node(doc, key, text, children):
-    where = f"{doc.title} > {key}" if key else doc.title
-    return Chunk(id=chunk_id(doc.source, doc.path, f"summary:{key}", text), source=doc.source,
+def summary_node(doc, key, text, children, page=False):
+    if page:
+        context = f"A summary of the whole page {doc.title}."
+    elif key:
+        context = f"A summary of {doc.title} > {key}."
+    else:                                   # the chunks above the first heading
+        context = f"A summary of the top of the page {doc.title}."
+    seed = "summary:page" if page else f"summary:{key}"
+    return Chunk(id=chunk_id(doc.source, doc.path, seed, text), source=doc.source,
                  path=doc.path, title=doc.title, heading="", url=doc.url, text=text,
-                 doc_hash=doc.hash, kind="summary", children=children,
-                 context=f"A summary of {where}." if key else f"A summary of the whole page {where}.")
+                 doc_hash=doc.hash, kind="summary", children=children, context=context)
 
 class SummaryExpander:                      # Retriever(reranker=...)
     def rerank(self, query, candidates):
@@ -222,8 +237,10 @@ when the page has more than one section, one page summary from the section summa
 excerpts of the single-chunk sections (`DOCUMENT_PROMPT`). Inputs are cut at 16,000
 characters. An empty answer adds no node and is cached as rejected.
 
-Settings (`config.py`): `summary_nodes: Literal["keep", "expand", "hide"] = "keep"` (in
-`SETTING_KEYS`, so a diff lists it) and `embed_device: str = ""` for the `st` provider.
+Settings (`config.py`): `summary_nodes: Literal["keep", "expand", "hide"] = "keep"` and
+`transform_scope: str = ""` (both in `SETTING_KEYS`, so a diff lists them, and a diff
+against a run recorded before the branch shows them as `None -> 'keep'` and `None -> ''`)
+and `embed_device: str = ""` for the `st` provider.
 `build_runtime()` passes `reranker=SummaryExpander(store, dense)` for `expand` and
 `exclude_kinds=("summary",)` for `hide`; `Retriever` grew that keyword and applies it as a
 `must_not` filter on `kind` in `_search()`, which leaves chunks indexed before the field
@@ -306,7 +323,8 @@ sentence-transformers 5.7.0, transformers 4.57.6, einops 0.8.2, qdrant-client 1.
 Calls and tokens are the cache's sums (`lab60_report.py costs`), minutes the ingest reports'
 `timings`; every build ran once from start to finish, so the two agree (the cache holds 72.0
 and 35.0 model minutes). Late chunking's whole cost is in `transform`: 560 windows plus two
-batches for the 6 chunks whose span was not found, 39 seconds; `embed` is those 6 chunks. Per
+batches for the 6 chunks whose span was not found, 39 seconds; its `embed` (0.9 s) is the
+BM25 vectors alone, since the transform supplied every dense one. Per
 call, a context line took a median of 2,838 prompt tokens, 52 output tokens and 0.67 s; a
 section summary 694, 156 and 1.47 s; a page summary 1,028, 210 and 1.92 s (999 section and
 293 page summaries over 315 documents, none rejected). For the whole corpus the ctx row
@@ -343,8 +361,10 @@ Bold marks an interval that excludes zero; the `keep` row's hit@5 interval ends 
 the diff calls it no detectable difference. Each retrieval run took 0.2 to 0.4 minutes, 0.7
 with `expand` (one filtered dense search per summary hit).
 
-By case kind, B minus A over that kind's cases, with intervals from the same paired
-bootstrap over the subset (15 to 20 cases, so one case moves an end by 0.05 to 0.07):
+By case kind, B minus A over that kind's cases. `slop eval diff` has no per-kind view, so
+these come from the two reports' per-case scores with a paired bootstrap of the same kind
+(2,000 resamples, 95%) over the subset: 15 to 20 cases, so one case moves an end by 0.05 to
+0.07 and another seed moves it by a few hundredths:
 
 | index | `hx-` (20) recall@5 | `hx-` MRR | `hm-` (15) recall@5 | `hm-` MRR | `hr-` (16) recall@5 | `hr-` MRR |
 |---|---|---|---|---|---|---|
@@ -427,11 +447,12 @@ The `hn-` cases stayed refused: in all three runs 11 of the 12 were refused and 
 12 each time. The answerable cases moved instead. Plain refused 9 of the 20 `hx-` cases; ctx
 refused 5, answering `hx-04`, `hx-09`, `hx-13` and `hx-16`. The context line never reaches
 the answer prompt (`format_context()` shows the chunk's text), so the change came from what
-was retrieved: each of the four had a different top 5 (one to three of five chunks shared),
-two of them gained the second framework, and across the run only 3 of 63 cases kept the
-same top 5, far more churn than the retrieval means show. The raptor run refused 16 `hx-`
+was retrieved: each of the four had a different top 5 (three or four of five chunks
+shared), two of them gained the second framework, and across the run only 3 of 63 cases
+kept the same top 5 in the same order (8 the same five chunks), far more churn than the
+retrieval means show. The raptor run refused 16 `hx-`
 cases, plus 3 `hm-` and 3 `hr-`: expanding a summary puts its children into the top k (a
-section summary has a median of 3 and up to 45, a page summary a median of 14), so one
+section summary has a median of 3 and up to 45, a page summary a median of 15), so one
 section can fill it. The `hx-` top 5 held 2.1 documents and
 1.55 sources on average against 3.3 and 1.85 on plain, and the model, short of one of the two
 frameworks, said so (`hx-01`: "The provided documents do not mention Google ADK"). The lower
@@ -521,7 +542,7 @@ many children one summary may put into the top k.
   first call's seconds for the same prompt size. `lab60_report.py prefix` reads it from the
   cache rows in call order; its first version read the counter and reported no reuse at all.
 - **An expanded summary crowds out everything else.** The expander swaps a summary hit for
-  all of its children, and 318 of the 983 section summaries have five or more, so one hit can
+  all of its children, and 318 of the 999 section summaries have five or more, so one hit can
   fill the top 5 from one section. For a question about two frameworks that leaves one of them
   out, and the model refuses rather than guess: 16 of the 20 `hx-` cases end to end. Cap the
   children one summary may contribute (two, or the summary's own slot and the next), or
@@ -542,30 +563,75 @@ many children one summary may put into the top k.
 - **Hiding the summaries is not quite the plain index.** Qdrant computes BM25's IDF over the
   whole collection, summaries included, so `hide` moved two cases (`hx-10` recall, `hm-03`
   MRR) while searching the same leaves. Compare a synthetic-node index against the plain one,
-  not against itself with the nodes hidden.
+  not against itself with the nodes hidden. qdrant-client 1.19 can scope the statistics to a
+  filter (`SearchParams(idf=models.IdfCorpusParams(corpus=<filter>))`); `hide` does not pass
+  it, and it was not tried here.
 - **Overlapping chunks and the window floor.** A window used to start where the previous one's
   last chunk ended, which put the first chunk of 15 of the 72 later windows partly before its
   window (the chunker's 150-character overlap): its head was never encoded and the document
   prefix's tokens were pooled into its vector. `windows()` now starts a window at its first
   chunk when that chunk starts earlier. The late index measured above was built before the
   fix; 15 of 8,836 chunks is too few to move a metric.
+- **The output cap cuts summaries mid-sentence.** `MAX_TOKENS = 220` stopped 148 of the 1,292
+  summaries at exactly 220 output tokens: 118 of the 293 page summaries (their median is
+  210) and 30 of the 999 section ones, and 132 summaries do not end in a full stop. Nothing
+  flags it: a cut summary is not empty, so it is indexed, and with `keep` it can be cited.
+  The prompt asks a page summary for four to six sentences, which this model does not fit
+  into 220 tokens four times in ten; raise the cap or ask for fewer sentences, and check
+  `done_reason` in `response_metadata` (`length` means cut). 39 of the 6,252 context lines hit their cap of 96 the same way.
+- **The untitled top of a page was labelled as the whole page.** Chunks above the first
+  heading share the empty section key, and `summary_node()` wrote "A summary of the whole
+  page" for any empty key, so 16 section summaries carried the page summary's context line
+  (15 of them beside a real page summary of the same document). The function now takes
+  `page=True` for the page node and says "the top of the page" for the other. The tree
+  measured above was built before the fix; 16 of 1,292 nodes is too few to move a metric,
+  and the counts in these notes tell the two apart by the cache key.
+- **`trust_remote_code` runs code from the model hub.** nomic's checkpoint has no model class
+  in transformers; its `config.json` points (`auto_map`) at Python in a second repository,
+  `nomic-ai/nomic-bert-2048`, which is downloaded and executed at load time with the
+  process's rights, at whatever revision is current. The encoder first passed
+  `trust_remote_code=True` for any `SLOP_EMBED_MODEL`, so a typo or a copied model name
+  would have run that repository's code too. It is now limited to
+  `REMOTE_CODE_CHECKPOINTS`; read the code before adding a name, and pin `revision` and
+  `code_revision` if the index has to be reproducible.
+- **The dependency group moves two of the app's own packages.** uv locks one version of each
+  package for the whole project. `transformers<5` needs `huggingface-hub<1` and an older
+  `tokenizers`, so adding the group moved `huggingface-hub` from 1.32.0 to 0.36.2 and
+  `tokenizers` from 0.23.2 to 0.22.2 in `uv.lock`, for a plain `uv sync` as well. fastembed
+  (the BM25 side of every index) uses both; all four indexes here were built and searched
+  on the older pair and the test suite passes on it, but it is a change to the default
+  install, and one reason the code stays on the branch.
+- **What a document can do at ingest time.** Both writers put document text into a chat
+  prompt, so a page that carries instructions can steer its own context line or summary.
+  A context line reaches only the embedded text (it can make that page's chunks rank for
+  other questions, within the length check), never the answer prompt. A summary does reach
+  it: with `keep` it is a retrieved chunk, the citation check accepts a quote from it as
+  verbatim, and the only screen is the one every chunk gets when it is retrieved
+  (`check_context_injection()` over the chunk's text). Nothing scans either at ingest, and
+  the `<document>`, `<chunk>` and `<section>` delimiters in the two prompts are not escaped
+  the way `format_context()` escapes `<doc>`. `expand` and `hide` keep model-written text
+  out of the answer prompt altogether.
 - **The checkpoint's model code does not load on transformers 5.** `sentence-transformers`
   6.2.0 (the version the lab names) requires transformers 5, and nomic's remote code
   (`modeling_hf_nomic_bert.py`) calls `get_extended_attention_mask()`, which transformers 5
   removed: loading fails with an `AttributeError` after the download. The group pins
   `sentence-transformers<6` and `transformers<5` (5.7.0 and 4.57.6 resolved), which load it.
-  `trust_remote_code=True` is still needed, and `einops` is imported by that code.
-- **Chunks are not verbatim slices.** `str.find()` of a markdown chunk in its document found
-  2,425 of 8,791 chunks: `MarkdownHeaderTextSplitter` strips every line's indentation (code
-  blocks included) and joins lines with two trailing spaces, and the size splitter rewraps.
-  Matching with all whitespace collapsed finds 8,785; the six left are tables whose tabs the
-  splitter removed. Code chunks have line ranges, but `chunk_python()` strips leading blank
-  lines from a window without moving `line_start`, so 377 of them do not match their line
-  range exactly either; the collapsed match covers them too.
+  `trust_remote_code=True` is still needed (see the Gotcha above on what that runs), and
+  `einops` is imported by that code.
+- **Chunks are not verbatim slices.** `str.find()` of a chunk in its document found 2,468 of
+  the 8,836 chunks: all 1,210 code chunks but only 1,258 of the 7,626 markdown ones.
+  `MarkdownHeaderTextSplitter` strips every line's indentation (code blocks included) and
+  joins lines with two trailing spaces, and the size splitter rewraps. Matching with all
+  whitespace collapsed finds 8,830; the six left are tables whose tabs the splitter removed.
+  Code chunks have line ranges, but `chunk_python()` strips the blank lines at either end of
+  a window without moving `line_start` or `line_end`, so 318 of them are not exactly the
+  text of their line range; the collapsed match covers them too.
 - **What sentence-transformers pools.** For this checkpoint `encode()` is the mean over every
-  token including `[CLS]` and `[SEP]`, then normalisation: the mean of
-  `output_value="token_embeddings"` over all rows reproduces `encode()` to a cosine of 1.0000,
-  and over the content tokens alone to 0.9988. The span pooling skips the specials (they
+  token including `[CLS]` and `[SEP]`. The checkpoint's `modules.json` has a Transformer and
+  a Pooling module and no Normalize, so the vector is unit length only because the encoder
+  passes `normalize_embeddings=True`. The mean of `output_value="token_embeddings"` over all
+  rows reproduces `encode()` to a cosine of 1.0000, and over the content tokens alone to
+  0.9988. The span pooling skips the specials (they
   belong to the window, not the chunk); the check that matters is the stored vector against
   the chunk embedded alone, which `lab60_report.py pooled` prints.
 - **A context line does not change the chunk id.** Ids hash the source, path, heading and
@@ -573,8 +639,10 @@ many children one summary may put into the top k.
   the index; the name (`contextual-v1`) is part of the build settings and is the only thing
   that forces the rebuild. Change the name with the prompt, and the cache keys on it too.
 - **`num_predict` is set on the model, not per call.** `ChatOllama.invoke(..., options=...)`
-  replaces the whole options block (the Modelfile's context and the temperature with it), so
-  the writer assigns `llm.num_predict` after `langchain_chat_model()` built the model.
+  replaces the whole options block the client builds from its own fields (the temperature,
+  and `SLOP_NUM_CTX` when it is set, go with it; the Modelfile's own parameters stay, they
+  live on the server), so the writer assigns `llm.num_predict` after `langchain_chat_model()`
+  built the model.
 - **Summary nodes and the refusal floor.** A summary carries the document's keys and an empty
   heading; `ExpectedSource.matches()` compares the heading by prefix, so a summary at rank 1
   scores nothing for a case that names a heading, and scores for a case that names only the
@@ -603,6 +671,9 @@ many children one summary may put into the top k.
 - Context lines with the corpus named in the system message and a fixed length cap instead of
   the chunk-length check (see Gotchas). It is a new prompt, so a new transform name and all
   6,252 calls again; read 30 lines with `lab60_report.py lines` before paying for the rest.
+- Summaries that finish: a cap of 320 tokens (or three to four sentences in the prompt) under
+  a new transform name, counting `done_reason == "length"` per build, since 40% of the page
+  summaries here stop mid-sentence.
 - Cross-document trees (the stretch): k-means over a source's leaf vectors, one summary per
   cluster, recurse, index every level; the `hx-` cases are the ones that need it.
 - Context lines plus late chunking in one transform (`transform()` writes the line,
