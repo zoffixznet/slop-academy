@@ -654,7 +654,12 @@ def screener(
         int, typer.Option("--questions", "-q", help="Questions in a new session.")
     ] = 3,
     answers_file: Annotated[
-        Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
+        Path | None,
+        typer.Option(
+            "--answers-file",
+            help="Scripted answers instead of typing them: a .yaml, .yml or .json list, or any "
+            "other file with the answers separated by lines holding only ---.",
+        ),
     ] = None,
     list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
     topic: Annotated[

@@ -668,7 +668,7 @@ Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume
 |---|---|---|---|
 | `--resume`, `-r` | text |  | Continue a saved session. |
 | `--questions`, `-q` | integer | `3` | Questions in a new session. |
-| `--answers-file` | path |  | Scripted answers instead of typing them. |
+| `--answers-file` | path |  | Scripted answers instead of typing them: a .yaml, .yml or .json list, or any other file with the answers separated by lines holding only ---. |
 | `--list` | flag |  | List saved sessions. |
 | `--topic`, `-t` | text |  | Only these topics (repeatable). Default: all. |
 | `--style`, `-s` | text |  | Only these question styles (repeatable): recruiter, technical, debugging, design, code-reading. Default: all. |
