@@ -297,10 +297,11 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         before_tool_callback=before_tool_callback,
         after_model_callback=after_model_callback,
         # output_schema is deliberately not set here. LiteLlm reports
-        # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
-        # but Ollama does not enforce a JSON schema while tools are in the request, so the
-        # schema would promise more than the model delivers. (A test fake can report the same
-        # capability by overriding BaseLlm.capabilities.) And with output_schema set, the
+        # output_schema_and_tools=False for an Ollama model, so ADK would add a synthetic
+        # "set model response" tool beside search_docs and the answer would hinge on a second
+        # tool round; a model reporting True would get the schema sent alongside the tools,
+        # which Ollama does not enforce while tools are in the request. (A test fake can pick
+        # either path by overriding BaseLlm.capabilities.) And with output_schema set, the
         # agent node itself validates the final reply against it and raises on a mismatch,
         # which fails the whole run instead of looping back. Prompting for the JSON shape
         # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,

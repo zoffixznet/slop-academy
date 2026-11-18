@@ -84,7 +84,7 @@ The same weights behave differently behind different frameworks, because each on
 request and reads the response its own way:
 
 - The wire differs. `ChatOllama` (langchain-ollama 1.1.0, which LangGraph shares) and
-  LiteLLM's `ollama_chat/` provider (LiteLLM 1.101.0, under ADK 2.9.1's `LiteLlm`) call
+  LiteLLM's `ollama_chat/` provider (LiteLLM 1.101.0, under ADK 2.14.1's `LiteLlm`) call
   Ollama's native `/api/chat`. There the arguments come back as a JSON object. PydanticAI
   2.31.1 calls the OpenAI-compatible `/v1/chat/completions`, where they come back as a JSON
   string.

@@ -1,10 +1,10 @@
 # Reading the source: OpenTelemetry and the OpenInference instrumentors
 
-Read against `opentelemetry-api==1.42.1`, `opentelemetry-sdk==1.42.1`,
-`opentelemetry-exporter-otlp-proto-http==1.42.1`, `opentelemetry-instrumentation==0.63b1`,
+Read against `opentelemetry-api==1.45.2`, `opentelemetry-sdk==1.45.2`,
+`opentelemetry-exporter-otlp-proto-http==1.45.2`, `opentelemetry-instrumentation==0.66b2`,
 `openinference-instrumentation==0.1.79`, `openinference-semantic-conventions==0.1.46`,
 `openinference-instrumentation-langchain==0.1.87`,
-`openinference-instrumentation-google-adk==0.1.28`,
+`openinference-instrumentation-google-adk==1.1.6`,
 `openinference-instrumentation-litellm==0.1.50` and
 `openinference-instrumentation-pydantic-ai==0.1.30`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
@@ -83,16 +83,20 @@ proxy and nothing else in the process is traced by accident.
 6. `opentelemetry/sdk/trace/export/in_memory_span_exporter.py`.
    A few dozen lines, and the tool the repository's tracing tests use: `get_finished_spans`
    after a run, with a `SimpleSpanProcessor` so the spans are there the moment they end.
-7. `opentelemetry/exporter/otlp/proto/http/trace_exporter/__init__.py`.
-   Endpoint resolution in `__init__` (an explicit `endpoint` is used as given;
-   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is used as given; the generic
-   `OTEL_EXPORTER_OTLP_ENDPOINT` gets `/v1/traces` appended by `_append_trace_path`), headers
-   and compression from the environment, a `requests.Session`. `export` retries up to
-   `_MAX_RETRYS` times with exponential backoff and jitter, but never beyond `timeout`
-   seconds from the start of the call. A connection error is retryable, and so are the
-   responses `_is_retryable` accepts in
-   `opentelemetry/exporter/otlp/proto/http/_common/__init__.py` (408 and 5xx, not 429).
-   `_export` retries a dropped keep-alive connection once on its own.
+7. `opentelemetry/exporter/otlp/proto/http/trace_exporter/__init__.py`, then
+   `opentelemetry/exporter/otlp/proto/http/_common/__init__.py` and
+   `opentelemetry/exporter/otlp/common/http.py`.
+   `OTLPSpanExporter.__init__` only resolves settings and hands the sending to a shared
+   client. Endpoint resolution is `_resolve_endpoint` in the second file (an explicit
+   `endpoint` is used as given; `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is used as given; the
+   generic `OTEL_EXPORTER_OTLP_ENDPOINT` gets `/v1/traces` appended); headers, compression
+   and the timeout come from the environment too, and `_build_transport` wraps a
+   `requests.Session`. The retry policy lives in the third file, `_OTLPHTTPClient.export`:
+   up to `_MAX_RETRIES` attempts with exponential backoff and jitter, but never beyond
+   `timeout` seconds from the start of the call. A connection error is retryable, and so are
+   the statuses `_is_retryable` accepts (429, 502, 503 and 504, with a `Retry-After` header
+   honoured in place of the backoff); any other failure ends the export at once. `_submit`
+   retries a dropped keep-alive connection once on its own.
 8. `opentelemetry/sdk/resources/__init__.py`, `Resource.create`.
    Detectors, then `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME`, merged with the
    attributes you pass. The resource is per provider, not per span, which is why the Phoenix
@@ -127,15 +131,20 @@ proxy and nothing else in the process is traced by accident.
     `openinference/instrumentation/google_adk/_wrappers.py`.
     `Runner.run_async` and `BaseAgent.run_async` are wrapped with `_RunnerRunAsync` and
     `_BaseAgentRunAsync`, which return proxy async generators that hold a current span across
-    every `yield` and take the output from the final-response event. ADK's own
+    every `yield` and take the output from the final-response event, and
+    `NodeRunner._execute_node` with `_NodeRunnerExecuteNode`, which writes a workflow node's
+    input and output onto the `invoke_node` span ADK opened for it. ADK's own
     `trace_call_llm` and `trace_tool_call` are replaced (`_TraceCallLlm` writes LLM attributes
-    onto the span ADK already opened, once per streamed chunk, with the bookkeeping its
-    docstring explains), and `_disable_existing_tracers` swaps ADK's own tracers: the runner
-    module's `tracer` becomes a `_PassthroughTracer`, and on ADK 1.32+ (the pinned 2.9.1 has
-    no `base_agent.tracer` to patch) the shared `google.adk.telemetry.tracing.tracer` and the
-    merged-tool-span module binding become a `_SelectiveExecuteToolTracer`, which emits
-    OpenInference spans for `execute_tool *` and `compact_events *` and passes everything
-    else through, so the agent and LLM work is not reported twice.
+    onto the `call_llm` span, once per streamed chunk, with the bookkeeping its docstring
+    explains; from ADK 2.13 the instrumentor also replaces `_start_call_llm_span`, so that
+    span is always opened), and `_disable_existing_tracers` swaps ADK's own tracers: the
+    runner module's `tracer` becomes a `_PassthroughTracer`, and the shared
+    `google.adk.telemetry.tracing.tracer`, the merged-tool-span module binding and the
+    workflow-span module's binding become a `_SelectiveExecuteToolTracer`, which emits
+    OpenInference spans for `execute_tool *`, `compact_events *`, `invoke_workflow *` and
+    `invoke_node *` and passes everything else through, so the agent and LLM work is not
+    reported twice. `_patch_record_invocation` drops the `invoke_workflow` span ADK opens
+    for a root that is a plain agent; a `Workflow` root, as in this repository, keeps it.
 13. `openinference/instrumentation/litellm/__init__.py`, `LiteLLMInstrumentor._instrument` and
     `_acompletion_wrapper`.
     `setattr(litellm, "acompletion", wrapper)`: the module attribute is replaced, so code that

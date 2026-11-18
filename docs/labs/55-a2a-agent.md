@@ -22,7 +22,7 @@ retrieval metrics drop to nothing.
 - Dependency: `a2a-sdk[http-server]==1.3.0`. It is light (an HTTP server and protobuf types),
   but it is not a dependency of the app, so add it as an optional extra rather than to the main
   list: `uv add --optional a2a "a2a-sdk[http-server]==1.3.0"`, then `uv sync --extra a2a`.
-  ADK 2.9.1 accepts both the 0.3 and 1.x lines of the SDK
+  ADK 2.14.1 accepts both the 0.3 and 1.x lines of the SDK
   (`google/adk/a2a/_compat.py` picks one at import time). Check which one you got before you
   copy an example from the web, because the types changed from pydantic models to protobuf
   messages between them.

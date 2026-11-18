@@ -104,7 +104,7 @@ error status) and keeps none of it. Each engine reads it this way:
   the model thought.
 - The PydanticAI engine reads the `ThinkingPart`s that `pydantic-ai-slim` (2.31.1) builds
   from the `/v1` reply's `reasoning` field (`src/slop_academy/engines/pydantic_ai.py:_note_prompts`).
-- The ADK engine reads the parts marked `thought=True`, which `google-adk` (2.9.1) builds from
+- The ADK engine reads the parts marked `thought=True`, which `google-adk` (2.14.1) builds from
   LiteLLM's `reasoning_content`, in its `after_model_callback`
   (`src/slop_academy/engines/adk/agent.py:_thinking_text`). `_response_text()` already skipped
   those parts, so a thought is never parsed as the answer.
