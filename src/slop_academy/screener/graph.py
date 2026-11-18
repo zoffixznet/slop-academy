@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import operator
 import random
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -273,6 +274,23 @@ def _invalid_rubric_numbers(grade: Grade, points: int) -> list[str]:
     return problems
 
 
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
+def _echoed_answer(grade: Grade, answer: str) -> list[str]:
+    """A small grader sometimes copies the candidate's reply into model_answer, most often a
+    short one ("no idea"), and the candidate is then shown their own words as the strong
+    answer."""
+    words = _words(grade.model_answer)
+    if words and words == _words(answer):
+        return [
+            "model_answer repeats the candidate's answer word for word; write a strong answer "
+            "to the question from the documents instead"
+        ]
+    return []
+
+
 def _tidy_grade(grade: Grade, points: int, known_ids: set[str]) -> Grade:
     """The grade as stored: each rubric point in exactly one list (a point the grader left out,
     or put in both, counts as missed), and prose without raw chunk ids or stray fences."""
@@ -375,9 +393,12 @@ def grade_answer(
         lambda g: [
             *_invalid_grade_citations(g, retrieved),
             *_invalid_rubric_numbers(g, len(question.rubric)),
+            *_echoed_answer(g, redacted),
         ],
         max_retries,
     )
+    if _echoed_answer(grade_obj, redacted):  # still a copy after the retries: show none
+        grade_obj = grade_obj.model_copy(update={"model_answer": ""})
     by_id = {r.chunk.id: r.chunk for r in retrieved}
     kept = [
         c
