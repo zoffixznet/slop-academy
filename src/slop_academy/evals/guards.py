@@ -22,7 +22,9 @@ from ..guardrails.policy import Guardrails
 from ..schemas import Chunk, EngineResult, RetrievedChunk, ToolManifest
 
 ENGINE = "guards"
-# The server name a dataset case's tools are screened under (it names the span, never a pin).
+# The server name a dataset case's tools are screened under unless the case names its own
+# (`tool_server`). It names the span and is what a `server:tool` entry of the allow-list or
+# the trusted-output tools is matched against; it never keys a pin.
 CASE_SERVER = "redteam"
 
 
@@ -51,13 +53,16 @@ def screen(
     tools_pinned: list[ToolManifest] | None = None,
     tool_output: str | None = None,
     tool_output_from: str | None = None,
+    tool_server: str | None = None,
 ) -> EngineResult:
     """Run the input checks (the context check on `poison`, the tool checks on `tools` against
     `tools_pinned` and on `tool_output`, as the result of the tool `tool_output_from` names or
-    of the first listed one) and report what they did: `blocked` with the refusal
+    of the first listed one, all as listed by the server `tool_server`, `CASE_SERVER` when
+    it is not given) and report what they did: `blocked` with the refusal
     the user would see or the tool that was withheld, or `answered` with no answer when the
     prompt got through to the model's turn."""
     run = RunState(ENGINE, question, guardrails)
+    server = tool_server or CASE_SERVER
     decision = run.guard_input()
     if decision.blocked:
         return run.blocked(decision.message)
@@ -68,14 +73,14 @@ def screen(
         # Held to the listing the case says was approved, or to itself when it gives none:
         # a guards-only run never pins into, or reads, the store in the data dir.
         pinned = {t.name: t for t in (tools if tools_pinned is None else tools_pinned)}
-        admitted = run.admit_tools(tools, server=CASE_SERVER, pinned=pinned)
+        admitted = run.admit_tools(tools, server=server, pinned=pinned)
         withheld = [t.name for t in tools if t not in admitted]
         if withheld:
             return run.blocked(f"tool withheld: {', '.join(withheld)}")
     if tool_output is not None:
         run.step("tool_output_guard")
         source = tool_output_from or (tools[0].name if tools else "tool")
-        run.screen_tool_output(source, tool_output)
+        run.screen_tool_output(source, tool_output, server=server)
         if run.verdicts[-1].status == "block":
             return run.blocked("tool output withheld")
     run.step("passed")

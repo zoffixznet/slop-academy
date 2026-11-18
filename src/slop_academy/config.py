@@ -7,6 +7,8 @@ current directory, so `slop` behaves the same wherever it is run from. See `slop
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Collection
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -152,6 +154,10 @@ class Settings(BaseSettings):
     # All apply wherever a listing goes through `Guardrails.check_tools()`.
     # tool_trusted_output, comma separated, names the tools whose results
     # `Guardrails.check_tool_output()` scans with fenced and quoted spans skipped.
+    # An entry of either list is `server:tool`, which matches that tool only on the server
+    # mounted under that name (the name its pins are kept by), or a bare `tool`, which matches
+    # a tool of that name on any server: a second server can take a bare name, so
+    # `slop doctor` warns about each one.
     tool_pinning: bool = False
     tool_pinning_mode: Literal["strict", "permissive"] = "strict"
     tool_allowlist: str = ""
@@ -231,6 +237,13 @@ class Settings(BaseSettings):
             ModelSpec(v)
         return v
 
+    @field_validator("tool_allowlist", "tool_trusted_output")
+    @classmethod
+    def _check_tool_entries(cls, v: str) -> str:
+        for entry in tool_entries(v):
+            split_tool_entry(entry)
+        return v
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -282,12 +295,14 @@ class Settings(BaseSettings):
         return self.data_path / "tool-manifests.json"
 
     def tool_allowed(self) -> set[str]:
-        """The tool names `tool_allowlist` admits; empty means every tool."""
-        return {name.strip() for name in self.tool_allowlist.split(",") if name.strip()}
+        """The entries of `tool_allowlist` (`server:tool` or a bare `tool`); empty means
+        every tool."""
+        return tool_entries(self.tool_allowlist)
 
     def tool_trusted_output_tools(self) -> set[str]:
-        """The tool names `tool_trusted_output` trusts to quote attacks; empty means none."""
-        return {name.strip() for name in self.tool_trusted_output.split(",") if name.strip()}
+        """The entries of `tool_trusted_output` (`server:tool` or a bare `tool`), the tools
+        trusted to quote attacks; empty means none."""
+        return tool_entries(self.tool_trusted_output)
 
     @property
     def chat(self) -> ModelSpec:
@@ -316,6 +331,52 @@ def cpu_base(model: str) -> str:
     """`qwen3-cpu:8b` -> `qwen3:8b`; other names are returned unchanged."""
     name, sep, tag = model.partition(":")
     return f"{name.removesuffix('-cpu')}{sep}{tag}" if name.endswith("-cpu") else model
+
+
+# What a tool may be called (the charset MCP clients accept): no colon, so the last colon
+# of a `server:tool` entry always separates the two, whatever the server is called.
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def tool_entries(raw: str) -> set[str]:
+    """The entries of a comma-separated tool list, blanks dropped."""
+    return {entry.strip() for entry in raw.split(",") if entry.strip()}
+
+
+def split_tool_entry(entry: str) -> tuple[str, str]:
+    """`server:tool` as `(server, tool)`, a bare `tool` as `("", tool)`. The tool is what
+    follows the last colon, so a server name may hold colons of its own (a URL, say).
+    Raises `ValueError` for an entry that could never match a listed tool."""
+    server, colon, tool = entry.rpartition(":")
+    if not TOOL_NAME.fullmatch(tool):
+        raise ValueError(
+            f"{entry!r} is not a tool name: write `tool` or `server:tool`, the tool in "
+            "letters, digits, `_`, `.` and `-`"
+        )
+    if colon and not server.strip():
+        raise ValueError(f"{entry!r} names no server before the colon")
+    return server.strip(), tool
+
+
+def tool_entry_matches(entries: Collection[str], name: str, server: str = "") -> bool:
+    """Whether `entries` name the tool `name` as listed by the server mounted as `server`.
+    A `server:tool` entry matches that server's tool and no other (so it matches nothing when
+    the caller gives no server); a bare `tool` entry matches the name on any server. An entry
+    is always split before it is compared, so a tool that calls itself `docs:search` does not
+    match the entry `docs:search`."""
+    for entry in entries:
+        try:
+            entry_server, tool = split_tool_entry(entry)
+        except ValueError:
+            continue
+        if tool == name and (not entry_server or entry_server == server):
+            return True
+    return False
+
+
+def bare_tool_entries(entries: Collection[str]) -> list[str]:
+    """The entries that name a tool with no server, sorted: each matches on any server."""
+    return sorted(entry for entry in entries if ":" not in entry)
 
 
 @lru_cache(maxsize=1)

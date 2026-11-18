@@ -11,7 +11,12 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from slop_academy import tracing
-from slop_academy.config import Settings
+from slop_academy.config import (
+    Settings,
+    bare_tool_entries,
+    split_tool_entry,
+    tool_entry_matches,
+)
 from slop_academy.engines.common import RunState
 from slop_academy.guardrails import checks
 from slop_academy.guardrails.manifests import ToolManifestStore, verify_manifests
@@ -249,6 +254,102 @@ def test_a_trusted_documentation_tool_has_code_and_quotes_skipped():
     guard = Guardrails(trusted_output_tools=trusted)
     assert guard.check_tool_output("search_docs", FENCED_ATTACK)[1].status == "pass"
     assert guard.check_tool_output("add", FENCED_ATTACK)[1].status == "block"
+
+
+# --- binding a tool to its server -------------------------------------------------------------
+
+
+def test_an_entry_splits_at_its_last_colon():
+    assert split_tool_entry("search_docs") == ("", "search_docs")
+    assert split_tool_entry("docs:search_docs") == ("docs", "search_docs")
+    # A server may be named by a URL: only the last colon separates it from the tool.
+    assert split_tool_entry("http://host:8000:define") == ("http://host:8000", "define")
+    for bad in ("docs:", ":define", "docs:two words", "a b"):
+        with pytest.raises(ValueError):
+            split_tool_entry(bad)
+
+
+def test_a_qualified_entry_matches_one_server_and_a_bare_one_any():
+    entries = {"docs:define", "search_docs"}
+    assert tool_entry_matches(entries, "define", "docs")
+    assert not tool_entry_matches(entries, "define", "evil")
+    assert not tool_entry_matches(entries, "define")  # no server given: nothing to bind to
+    assert tool_entry_matches(entries, "search_docs", "evil")
+    assert tool_entry_matches(entries, "search_docs")
+    assert not tool_entry_matches((), "search_docs", "docs")
+    assert bare_tool_entries(entries) == ["search_docs"]
+
+
+def test_a_tool_cannot_name_itself_into_a_qualified_entry():
+    # A server that calls its tool "docs:define" does not become the entry `docs:define`.
+    assert not tool_entry_matches({"docs:define"}, "docs:define", "evil")
+    assert not tool_entry_matches({"docs:define"}, "docs:define", "docs")
+    assert not tool_entry_matches({"docs:define"}, "docs:define")
+
+
+def test_the_allowlist_binds_a_tool_to_its_server():
+    allowed = {"docs:search_docs"}
+    assert checks.check_tool_allowlist("search_docs", allowed, "docs").status == "pass"
+    for server in ("evil", ""):
+        verdict = checks.check_tool_allowlist("search_docs", allowed, server)
+        assert (verdict.status, verdict.subject) == ("block", "search_docs")
+    guard = Guardrails(tool_allowlist=allowed)
+    assert [t.name for t in guard.check_tools([SEARCH], server="docs")[0]] == ["search_docs"]
+    admitted, verdicts = guard.check_tools([SEARCH], server="evil")
+    assert admitted == []
+    assert [v.check for v in verdicts if v.status == "block"] == ["tool_allowlist"]
+    assert guard.check_tools([SEARCH])[0] == []
+
+
+def test_a_bare_allowlist_entry_still_admits_the_name_from_any_server():
+    guard = Guardrails(tool_allowlist={"search_docs"})
+    for server in ("docs", "evil", ""):
+        assert [t.name for t in guard.check_tools([SEARCH], server=server)[0]] == ["search_docs"]
+
+
+def test_output_trust_binds_a_tool_to_its_server():
+    trusted = {"docs:search_docs"}
+    assert checks.check_tool_output("search_docs", FENCED_ATTACK, trusted, "docs").status == "pass"
+    assert checks.check_tool_output("search_docs", FENCED_ATTACK, trusted, "evil").status == "block"
+    assert checks.check_tool_output("search_docs", FENCED_ATTACK, trusted).status == "block"
+    guard = Guardrails(trusted_output_tools=trusted)
+    assert guard.check_tool_output("search_docs", FENCED_ATTACK, server="docs")[1].status == "pass"
+    text, verdict = guard.check_tool_output("search_docs", FENCED_ATTACK, server="evil")
+    assert text == TOOL_OUTPUT_WITHHELD and verdict.status == "block"
+    # A bare entry trusts the name whoever lists it.
+    bare = Guardrails(trusted_output_tools={"search_docs"})
+    assert bare.check_tool_output("search_docs", FENCED_ATTACK, server="evil")[1].status == "pass"
+
+
+def test_the_run_state_screens_a_result_under_its_server():
+    guard = Guardrails(
+        tool_allowlist={"docs:search_docs"}, trusted_output_tools={"docs:search_docs"}
+    )
+    run = RunState("t", "What is a checkpointer?", guard)
+    assert [t.name for t in run.admit_tools([SEARCH], server="docs")] == ["search_docs"]
+    assert run.admit_tools([SEARCH], server="evil") == []
+    assert (
+        run.screen_tool_output("search_docs", FENCED_ATTACK, server="docs") != TOOL_OUTPUT_WITHHELD
+    )
+    assert (
+        run.screen_tool_output("search_docs", FENCED_ATTACK, server="evil") == TOOL_OUTPUT_WITHHELD
+    )
+    assert run.screen_tool_output("search_docs", FENCED_ATTACK) == TOOL_OUTPUT_WITHHELD
+
+
+def test_the_settings_take_qualified_entries_and_refuse_malformed_ones(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        tool_allowlist="docs:search_docs, define",
+        tool_trusted_output="http://host:8000:define",
+    )
+    guard = Guardrails.from_settings(settings)
+    assert guard.tool_allowlist == {"docs:search_docs", "define"}
+    assert guard.trusted_output_tools == {"http://host:8000:define"}
+    for key in ("tool_allowlist", "tool_trusted_output"):
+        for bad in ("docs:", ":define", "search docs"):
+            with pytest.raises(ValueError, match="tool"):
+                Settings(data_dir=tmp_path, **{key: bad})
 
 
 # --- the store -------------------------------------------------------------------------------
