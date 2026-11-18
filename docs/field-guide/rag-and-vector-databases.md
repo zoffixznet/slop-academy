@@ -228,9 +228,9 @@ in the background). [Lab 54](../labs/54-vector-index-tuning.md) measures recall,
 memory across them on the real index. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
 not apply to it.
 
-**The scale question.** The default corpus is about 8,700 chunks (lab 54 counted 8731; lab 39
-counted 8311 before the later pages and labs were added). At 768 float32 values each that is 27 MB
-of vectors; `int8` would make it about 7 MB, one-bit binary under 1 MB, and an HNSW graph at
+**The scale question.** The default corpus is about 9,000 chunks (lab 54's index held 8731;
+lab 39 counted 8311 before the later pages and labs were added). At 768 float32 values each
+that is 27 MB of vectors; `int8` would make it about 7 MB, one-bit binary under 1 MB, and an HNSW graph at
 `m=16` adds roughly another megabyte of links. A brute-force pass over 27 MB is a few
 milliseconds of a retrieval lab 39 timed at around 120 ms per query. At
 this size an approximate index is a solution looking for a problem, and a server may not even
@@ -394,7 +394,7 @@ candidate, and it rejects an empty multivector or an empty sub-vector at write t
 over the token vectors and can keep the originals on disk and quantize them; the embedded
 store does none of that and scans.
 
-**What they cost on this corpus.** Measured on a sample of the default corpus (about 8,700
+**What they cost on this corpus.** Measured on a sample of the default corpus (about 9,000
 chunks of 1,200 characters with their heading path) on one CPU, one process, so take the
 times as rough: the small ColBERT produces about 160 token vectors per chunk (the longest
 about 320), 60 KB in float32 against 3 KB for the 768-dimensional dense vector, and encodes a
@@ -457,11 +457,11 @@ index" is a common and legitimate finding.
 puts `title > heading` above the text, and that is the whole context the dense and the sparse
 vector get: not the page's opening paragraph, not the definitions two sections up, not which
 of two frameworks a comparison chunk is about when the heading is "Resuming". Pronouns and bare
-references ("the second argument", "this callback") embed as nothing in particular. The
-default corpus makes the size of it concrete: about 8,700 chunks of around 720 characters,
-with the median page at about 9,500 characters and 72 pages longer than the chat model's 8K
-window. Three published methods restore the context, and the ingest pipeline has one hook for
-all three.
+references ("the second argument", "this callback") embed as nothing in particular. Lab
+60's count of the corpus makes the size of it concrete: 462 documents, about 8,300 chunks of
+around 720 characters, the median page about 9,500 characters and 72 pages longer than the
+chat model's 8K window (it has grown since). Three published methods restore the context, and
+the ingest pipeline has one hook for all three.
 
 **The hook.** `src/slop_academy/store/transform.py:ChunkTransform` is a stage between
 chunking and embedding. `src/slop_academy/store/ingest.py:ingest_documents` hands it each new
@@ -853,7 +853,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   Oversampling pulls extra candidates with the compressed vectors and rescoring re-ranks them
   with the originals, which recovers most of the loss as long as the originals are in RAM.
 - **At what scale does index tuning matter for this project?** Not at the default corpus: about
-  8,700 vectors of 768 floats are 27 MB, a scan of them takes milliseconds, and a server may
+  9,000 vectors of 768 floats are 27 MB, a scan of them takes milliseconds, and a server may
   not even build an index below its `indexing_threshold`. It matters at hundreds of thousands
   to millions of vectors, or when RAM rather than latency is the limit.
 - **How would you make diagrams and screenshots retrievable from a text question?** Caption

@@ -15,9 +15,9 @@ and query latency per leg. End with a recommendation you can defend from the tab
 ## Time and requirements
 
 - About 5 hours hands-on. Unattended time is about 1.5 hours in total, mostly CPU: with
-  fastembed's default ONNX runtime on the CPU, the small ColBERT encodes the 8,700-chunk
-  corpus in roughly 10 minutes and SPLADE++ in roughly 40, one process each, so plan the six
-  indexes around something else. About half an hour of it is GPU: the Ollama embedder at
+  fastembed's default ONNX runtime on the CPU, the small ColBERT encodes the default corpus
+  (about 9,000 chunks) in roughly 10 minutes and SPLADE++ in roughly 40, one process each, so
+  plan the six indexes around something else. About half an hour of it is GPU: the Ollama embedder at
   each ingest and for the query side of every retrieval-only run.
 - GPU: the budgeted embedding model only. Retrieval-only evals never load the chat model. The
   two fastembed models run on the CPU unless you install the GPU build in the lab's own

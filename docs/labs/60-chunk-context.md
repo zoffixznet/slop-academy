@@ -15,7 +15,7 @@ what each index cost to build: model calls, tokens and minutes.
 ## Time and requirements
 
 - About 6 hours hands-on. Unattended GPU time is about 6 hours: contextual retrieval is one
-  chat-model call per chunk (the default corpus has about 8,700 chunks, and `slop doctor`
+  chat-model call per chunk (the default corpus has about 9,000 chunks, and `slop doctor`
   prints the exact count; a second or two each when the document prefix is reused and several
   seconds when it is not), RAPTOR is one call per section and one per document, late chunking
   is one forward pass per document, and each full run on `golden-hard` takes about 20 minutes.
@@ -82,7 +82,7 @@ what each index cost to build: model calls, tokens and minutes.
 
 The default chunker (`chunk_document()` in `src/slop_academy/corpus/chunk.py`) splits markdown
 by heading and then by size, 1,200 characters with 150 of overlap; the chunks in the default
-index average about 720 characters, around 180 tokens. `_embed_text()` in
+index average about 760 characters, around 190 tokens. `_embed_text()` in
 `src/slop_academy/store/ingest.py` puts `title > heading` above the text before the dense
 and the sparse encoder see it, and that is the whole context a chunk carries. A paragraph in
 the middle of PydanticAI's page on output validators that says "the second argument is the
