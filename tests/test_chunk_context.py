@@ -396,6 +396,27 @@ def test_windows_group_chunks_in_document_order_within_the_token_budget():
     assert windows([None, None], offsets, 12) == []
 
 
+def test_a_window_starts_no_later_than_its_first_chunk_when_chunks_overlap():
+    text = " ".join(f"w{i}" for i in range(30))
+    enc = FakeTokenEncoder()
+    offsets = enc.offsets(text)
+    # The chunker's overlap: the second chunk starts five tokens before the first one ends.
+    spans = [(offsets[0][0], offsets[14][1]), (offsets[10][0], offsets[29][1])]
+    first, second = windows(spans, offsets, max_tokens=20, lead_chars=5)
+    assert first == (0, spans[0][1], [0])
+    assert second == (spans[1][0], spans[1][1], [1])  # not the first window's end
+    vectors = LateChunkingTransform(enc, lead_chars=5).embed(
+        Document("a", "p.md", "P", None, text),
+        [
+            Chunk(id=f"c{i}", source="a", path="p.md", text=text[a:b])
+            for i, (a, b) in enumerate(spans)
+        ],
+        ["", ""],
+    )
+    expected = np.mean([enc._vec(f"w{i}") for i in range(10, 30)], axis=0)
+    assert vectors[1] == pytest.approx((expected / np.linalg.norm(expected)).tolist())
+
+
 def test_late_chunking_pools_each_chunk_from_the_document_pass_and_falls_back_for_nodes():
     doc = Document("a", "p.md", "P", None, " ".join(f"w{i}" for i in range(50)))
     chunks = [

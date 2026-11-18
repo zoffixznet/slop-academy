@@ -144,8 +144,9 @@ def windows(
 ) -> list[tuple[int, int, list[int]]]:
     """Group the chunks (by index into `spans`, in document order) into `(start, end,
     indexes)` character windows of at most `max_tokens` tokens of the document. A window runs
-    from `lead_chars` before its first chunk (never before the previous window's last chunk)
-    to the end of its last chunk. A chunk alone too long for a window is kept on its own and
+    from `lead_chars` before its first chunk (never before the previous window's last chunk
+    ends, unless the first chunk starts earlier: overlapping chunks keep their head) to the
+    end of its last chunk. A chunk alone too long for a window is kept on its own and
     truncated by the encoder."""
     starts = [a for a, _ in offsets]
     ends = [b for _, b in offsets]
@@ -160,7 +161,7 @@ def windows(
     while i < len(order):
         first = spans[order[i]]
         assert first is not None
-        window_start = max(floor, first[0] - lead_chars)
+        window_start = min(first[0], max(floor, first[0] - lead_chars))
         window_end = first[1]
         members = [order[i]]
         i += 1
