@@ -371,8 +371,8 @@ extra (lab 49), lab 63's MCP extra once its `pydantic-ai-slim` matches the main 
 60's late-chunking group, which moves `huggingface-hub` and `tokenizers` down exactly as it
 did before the refresh.
 
-The measurement, on a smaller sample than October's because the model server was shared: the
-first 20 golden cases through `chain`, `adk` and `pydantic-ai`, each before-arm from a second
+The measurement, on a smaller sample than October's, so only a large shift shows: the first
+20 golden cases through `chain`, `adk` and `pydantic-ai`, each before-arm from a second
 worktree at the pre-bump commit and each after-arm from a clean worktree at the last bump
 commit (all six records say `dirty: false`, none lists settings that differ, `errored` is 0
 everywhere):
