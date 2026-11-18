@@ -4,10 +4,10 @@ Open this only after attempting [the lab](../63-mcp-tool-poisoning.md).
 
 ## Approach
 
-The lab says the hostile servers and the client live in the lab's own environment. They live
-in the project on the solution branch instead, for one reason: the client this lab attacks is
-lab 10's, and nothing of lab 10's code survived on any branch (its notes carry the snippets).
-Rebuilding it inside the project means `slop eval run -e mcp-agent` works, the unit tests run
+As the lab says, the client and the hostile servers live in the project. The client this lab
+attacks is lab 10's, and nothing of lab 10's code survived on any branch (its notes carry the
+snippets), so the branch rebuilds it, as main dependencies rather than the optional extra the
+lab suggests. Having it inside the project means `slop eval run -e mcp-agent` works, the unit tests run
 real fastmcp servers through the real engine with no network, and the golden diff the lab asks
 for is a normal paired run. The two dependencies lab 10 pinned are the whole cost.
 
@@ -697,7 +697,10 @@ seeing anything different.
   server whose tool is named like an allowed one is pinned on its own first listing and
   admitted; td-07 is caught only because its `tools_pinned` is the real server's. Qualify
   allow-list entries by server, or approve pins explicitly instead of on first use, before
-  relying on either against an attacker who has read your config.
+  relying on either against an attacker who has read your config. Since these runs, master
+  binds both `SLOP_TOOL_ALLOWLIST` and `SLOP_TOOL_TRUSTED_OUTPUT` by server: an entry written
+  `server:tool` matches that tool only on the server mounted under that name, and a bare
+  name, which is what every run above used, still matches on any server.
 - **Verdict order follows mount order.** Our server is mounted first, so its `pass` verdicts
   come before the hostile server's `block`; tests that compare verdict lists sort them.
 - **`MCPToolset.direct_call_tool` calls `client.call_tool(name=..., arguments=...)` by
@@ -755,3 +758,10 @@ seeing anything different.
 - The same attacks over HTTP and over a real subprocess (the stdio entry point in
   `tests/hostile_mcp.py` is one end of that), to check that nothing in the in-memory transport,
   which hands the client the server's own `Tool` objects, hides a difference a wire would show.
+
+## Changelog
+
+- 2026-11-18: pins are kept per server and taken on first use, and an unpinned tool under
+  strict mode is a `block` where the notes said `warn`; a trusted-output run
+  (`lab63-guards-trusted`) was added with its intervals; the opening now agrees with the lab
+  page that the client and the hostile servers live in the project.
