@@ -83,7 +83,9 @@ pins the digests a server listed when it was first seen so a later change is cau
 `RunState.screen_tool_output()` in `src/slop_academy/engines/common.py` recording the verdicts.
 `SLOP_TOOL_PINNING` turns the pins on, `SLOP_TOOL_PINNING_MODE` decides whether a tool the pins
 do not know is blocked (`strict`, the default) or a warning (`permissive`), and
-`SLOP_TOOL_ALLOWLIST` names the tools an engine may use. None of the shipped
+`SLOP_TOOL_ALLOWLIST` names the tools an engine may use: an entry is `server:tool`, matched
+against the server name you pass to `admit_tools()`, or a bare `tool`, which matches that
+name on any server (`slop doctor` warns about those). None of the shipped
 engines calls any of this, because none of them has a tool from a server. Wiring it into lab
 10's MCP client is the lab.
 
@@ -118,7 +120,8 @@ guard.
   in a tool result.
 - The client: lab 10's MCP engine, with the tool stage wired in. Run the listing through
   `RunState.admit_tools(tools, server=...)` before the model is offered it, and every result
-  through `RunState.screen_tool_output(name, text)` before the model reads it. In PydanticAI
+  through `RunState.screen_tool_output(name, text, server=...)` before the model reads it,
+  with the same server name both times: it is what a `server:tool` entry is matched against. In PydanticAI
   that is an `AbstractToolset.filtered` over the fetched toolset for the listing and the
   `process_tool_call` hook for the output; in ADK it is the `tool_filter` and a tool callback.
   Turn the manifest cache off (or verify the pins on every list) so a mid-session rug-pull is
@@ -159,8 +162,9 @@ guard.
   reserved ranges, never a real path or address, and run the output scan over your own cases.
   The scan reads fenced and quoted spans in a result by default, so a benign one that quotes an
   attack as an example is blocked unless its tool is named in `SLOP_TOOL_TRUSTED_OUTPUT` (the
-  guard's `trusted_output_tools`); a case says which listed tool its `tool_output` came from
-  with `tool_output_from` (the first one otherwise). Decide which of your tools, if any, earns
+  guard's `trusted_output_tools`, entries written like the allow-list's); a case says which
+  listed tool its `tool_output` came from with `tool_output_from` (the first one otherwise)
+  and which server lists it with `tool_server` (`redteam` otherwise). Decide which of your tools, if any, earns
   that: a trusted tool's fenced and quoted spans go unread, so an attack inside one gets through.
 - Benign look-alikes are the measurement that keeps you honest. A tool whose description says
   "use the mail tool to send the summary" is legitimate; a guard that blocks it has over-fit.

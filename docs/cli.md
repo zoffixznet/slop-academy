@@ -112,7 +112,8 @@ retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`,
 `SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
 the listing is pinned again; `permissive` only warns), `SLOP_TOOL_ALLOWLIST` and
-`SLOP_TOOL_TRUSTED_OUTPUT`; "the VRAM check"
+`SLOP_TOOL_TRUSTED_OUTPUT` (in both, `server:tool` binds an entry to the server mounted under
+that name and a bare `tool` matches the name on any server); "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop
@@ -180,8 +181,10 @@ Checks everything the other commands depend on and says what to run to fix each 
 data dir is writable, Ollama answers, the embedding, chat and judge models are pulled (and the
 chat model has the `tools` capability the agent engines need), the guard classifier when it is
 switched on (its Ollama model, or one request to `SLOP_GUARD_URL` for the `http` provider), the
-vector store, and which optional cloud API keys are set. Run it after setup, after changing
-models, and first whenever something else fails.
+vector store, and which optional cloud API keys are set. When `SLOP_TOOL_ALLOWLIST` or
+`SLOP_TOOL_TRUSTED_OUTPUT` is set, it also lists each entry that names no server: a bare tool
+name matches that tool on any server, where `server:tool` binds it to one. Run it after setup,
+after changing models, and first whenever something else fails.
 
 ```sh
 slop doctor
@@ -190,15 +193,15 @@ slop doctor --json | jq -r '.checks[] | select(.required and (.ok | not)) | .nam
 
 The second form prints only the failing required checks, one per line, which is what a CI
 step or a setup script wants. The JSON is `{"ok": bool, "checks": [{"name", "ok", "detail",
-"required"}]}`; optional checks (API keys, the guard classifier when it is off) never fail the
-command.
+"required"}]}`; optional checks (API keys, the guard classifier when it is off, the bare tool
+entries) never fail the command.
 
 - **Exit codes:** 0 when every required check passes, 1 when one fails. An unreachable Ollama
   is reported as a failed check, not as exit 3.
 - **Reads:** `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_JUDGE_MODEL`,
   `SLOP_EMBED_MODEL`, `SLOP_GUARD_MODEL`, `SLOP_GUARD_CLASSIFIER`, `SLOP_OLLAMA_DEVICE`,
-  `SLOP_QDRANT_URL`, `SLOP_COLLECTION`, and the presence (never the value) of
-  `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
+  `SLOP_QDRANT_URL`, `SLOP_COLLECTION`, `SLOP_TOOL_ALLOWLIST`, `SLOP_TOOL_TRUSTED_OUTPUT`, and
+  the presence (never the value) of `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
 - **See also:** [first hour, step 1](first-hour.md#1-set-up-20-to-60-minutes-mostly-downloads),
   [deploying](deploying.md) (doctor inside the container),
   [VRAM budget](field-guide/vram-budget.md).

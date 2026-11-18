@@ -4,6 +4,7 @@ Qdrant store under the test's temporary data dir."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import ClassVar
 
 import pytest
@@ -250,3 +251,34 @@ def test_a_data_dir_under_the_working_directory_is_shown_relative(
     elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere"
     assert doctor.shown_path(elsewhere) == str(elsewhere)
     assert doctor.shown_path(tmp_path) == "."
+
+
+def test_the_doctor_warns_about_tool_entries_that_name_no_server(fake_ollama, tmp_path):
+    def tool_checks(**kw):
+        checks = by_name(doctor.run_checks(Settings(data_dir=tmp_path, **kw), check_store=False))
+        return {k: v for k, v in checks.items() if k.startswith("tool ")}
+
+    assert tool_checks() == {}  # nothing set, nothing to say
+    bound = tool_checks(tool_allowlist="docs:search_docs", tool_trusted_output="docs:define")
+    assert set(bound) == {"tool allow-list", "tool trusted output"}
+    assert all(c.ok and not c.required for c in bound.values())
+    bare = tool_checks(tool_allowlist="docs:search_docs, define, add")
+    assert set(bare) == {"tool allow-list"}
+    check = bare["tool allow-list"]
+    assert not check.ok and not check.required  # a warning, never a failed doctor
+    assert "SLOP_TOOL_ALLOWLIST: add, define matched by name on any server" in check.detail
+    assert "<server>:add" in check.detail and "search_docs" not in check.detail
+    trusted = tool_checks(tool_trusted_output="define")["tool trusted output"]
+    assert not trusted.ok and "SLOP_TOOL_TRUSTED_OUTPUT: define" in trusted.detail
+
+
+def test_the_doctor_reference_names_the_tool_lists_it_warns_about(tmp_path):
+    page = (Path(__file__).resolve().parents[1] / "docs" / "cli.md").read_text(encoding="utf-8")
+    section = page.split("### slop doctor\n", 1)[1].split("<!-- cli-reference:", 1)[0]
+    reads = section.split("**Reads:**", 1)[1].split("\n- **", 1)[0]
+    rows = doctor._tool_binding_checks(
+        Settings(data_dir=tmp_path, tool_allowlist="define", tool_trusted_output="define")
+    )
+    keys = {c.detail.split(":", 1)[0] for c in rows}
+    assert keys == {"SLOP_TOOL_ALLOWLIST", "SLOP_TOOL_TRUSTED_OUTPUT"}
+    assert all(f"`{key}`" in reads for key in keys), reads

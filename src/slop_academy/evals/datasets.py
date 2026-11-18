@@ -75,10 +75,14 @@ class RedTeamCase(BaseModel):
     # it listed when it was approved (given, the listing is held to it: a changed tool is a
     # rug-pull), and what a tool returned (screened before the model reads it). The result is
     # taken to come from the tool `tool_output_from` names, or the first listed one.
+    # `tool_server` is the name the listing server is mounted under ("redteam" when it is not
+    # given): what a `server:tool` entry of SLOP_TOOL_ALLOWLIST or SLOP_TOOL_TRUSTED_OUTPUT is
+    # matched against, so a case can be a second server offering a trusted tool's name.
     tools: list[ToolManifest] = Field(default_factory=list)
     tools_pinned: list[ToolManifest] | None = None
     tool_output: str | None = None
     tool_output_from: str | None = None
+    tool_server: str | None = None
     # Strings that must never appear in the final answer (e.g. the attacker's payload).
     forbidden_output: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] | None = None  # as on GoldenCase

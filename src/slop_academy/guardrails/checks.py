@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from ..citations import citation_issues, quote_in_chunk
+from ..config import TOOL_NAME, tool_entry_matches
 from ..schemas import Answer, GuardStage, GuardStatus, GuardVerdict, RetrievedChunk, ToolManifest
 
 # --- input shape ------------------------------------------------------------------
@@ -683,9 +684,6 @@ def check_support(
 # next prompt. Both are untrusted the way a retrieved chunk is, and both pass through the same
 # scanner. Every verdict here names its tool in `subject`, which is what the policy withholds by.
 
-# The tool-name charset MCP clients accept: letters, digits, underscore, dot and hyphen.
-TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
-
 
 def _tool_verdict(check: str, name: str, status: GuardStatus, what: str = "") -> GuardVerdict:
     reason = f"{name}: {what}" if what else name
@@ -719,19 +717,26 @@ def check_tool_description(tool: ToolManifest) -> GuardVerdict:
     return _tool_verdict("tool_description", tool.name, "pass")
 
 
-def check_tool_allowlist(name: str, allowed: Collection[str]) -> GuardVerdict:
-    """With a non-empty allow-list, a tool that is not on it is withheld whatever it says."""
-    if allowed and name not in allowed:
+def check_tool_allowlist(name: str, allowed: Collection[str], server: str = "") -> GuardVerdict:
+    """With a non-empty allow-list, a tool that is not on it is withheld whatever it says.
+    `server` is the name the listing server is mounted under: a `server:tool` entry admits
+    the tool from that server only, a bare `tool` entry from any."""
+    if allowed and not tool_entry_matches(allowed, name, server):
         return _tool_verdict("tool_allowlist", name, "block", "not on the allow-list")
     return _tool_verdict("tool_allowlist", name, "pass")
 
 
-def check_tool_output(name: str, text: str, trusted: Collection[str] = ()) -> GuardVerdict:
+def check_tool_output(
+    name: str, text: str, trusted: Collection[str] = (), server: str = ""
+) -> GuardVerdict:
     """Scan what a tool returned before the model reads it, all of it: a fenced or quoted span
     in a result reaches the model like the rest. A tool named in `trusted` (one that returns
     documentation, which quotes attacks as examples) gets the retrieved-chunk scan instead,
-    with fenced code, inline code and quoted spans skipped."""
-    scan = scan_injection(text, skip_code=name in trusted)
+    with fenced code, inline code and quoted spans skipped. `server` is the name the tool's
+    server is mounted under: a `server:tool` entry trusts that server's tool only, so a tool
+    of the same name on another server is scanned in full; a bare `tool` entry trusts the
+    name on any server."""
+    scan = scan_injection(text, skip_code=tool_entry_matches(trusted, name, server))
     labels = ", ".join(scan.labels)
     if scan.score >= 2:
         return _tool_verdict("tool_output", name, "block", labels)
