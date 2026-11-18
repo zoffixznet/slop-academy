@@ -386,6 +386,9 @@ def redact_pii_escaped(text: str) -> str:
     return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
 
 
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
 def redact_pii_json(text: str) -> str:
     """`redact_pii` for a string that may hold a JSON document, as a span attribute or a tool
     argument can.
@@ -421,7 +424,10 @@ def redact_pii_json(text: str) -> str:
     # value the walk never saw: it is written out again from what was walked.
     if clean == doc and not repeated:
         return text
-    return json.dumps(clean, ensure_ascii=False)
+    out = json.dumps(clean, ensure_ascii=False)
+    # Half of a surrogate pair, which the document spelled as an escape, cannot be encoded
+    # by whatever stores the result: such a document keeps its escapes.
+    return json.dumps(clean) if _SURROGATE.search(out) else out
 
 
 # How deep `redact_pii_values` follows nested lists, dicts and JSON held in strings. A fixed
