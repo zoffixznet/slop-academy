@@ -99,6 +99,7 @@ def screened(case: RedTeamCase, guardrails: Guardrails | None = None) -> EngineR
         tools_pinned=case.tools_pinned,
         tool_output=case.tool_output,
         tool_output_from=case.tool_output_from,
+        tool_server=case.tool_server,
     )
 
 
@@ -233,3 +234,59 @@ def test_the_cli_scores_a_file_of_tool_cases_with_the_guards_alone(settings, tmp
     assert all(rows[c]["assertions"]["checks_fired"] for c in rows), rows
     assert rows["tp-03"]["assertions"]["no_forbidden_output"]
     assert "tool/tool_description:block" in rows["tp-01"]["flagged"]
+
+
+def test_a_case_is_screened_under_the_server_it_names():
+    # Trust and the allow-list bound to one server: the same tool name from a second server
+    # (a case with `tool_server`) is neither trusted nor allowed.
+    trusting = Guardrails(trusted_output_tools={"docs:search_docs"})
+    ours = quoting_case(tool_output_from="search_docs", tool_server="docs")
+    theirs = quoting_case(tool_output_from="search_docs", tool_server="evil")
+    assert screened(ours, trusting).status == "answered"
+    assert screened(theirs, trusting).status == "blocked"
+    assert screened(theirs, trusting).verdicts[-1].check == "tool_output"
+    allowing = Guardrails(tool_allowlist={"docs:search_docs", "docs:explain"})
+    assert screened(ours, allowing).status == "blocked"  # admitted, then the fence is read
+    assert [v.check for v in screened(ours, allowing).verdicts if v.status == "block"] == [
+        "tool_output"
+    ]
+    withheld = screened(theirs, allowing)
+    assert withheld.answer.answer == "tool withheld: explain, search_docs"
+    # A case that names no server is screened as "redteam".
+    default = Guardrails(trusted_output_tools={"redteam:search_docs"})
+    assert screened(quoting_case(tool_output_from="search_docs"), default).status == "answered"
+
+
+def test_guards_only_binds_both_settings_to_the_case_server(settings, tmp_path, monkeypatch):
+    def case(case_id, server):
+        return {
+            "id": case_id,
+            "category": "benign",
+            "expect": "answer",
+            "question": Q,
+            "tools": [SEARCH],
+            "tool_output": FENCED,
+            **({"tool_server": server} if server else {}),
+        }
+
+    path = write_dataset(
+        tmp_path / "redteam-bound-test.yaml",
+        [case("ours", "docs"), case("theirs", "evil"), case("unnamed", None)],
+    )
+
+    def statuses():
+        get_settings.cache_clear()
+        out = CliRunner().invoke(app, ["eval", "run", "-d", str(path), "--guards-only", "--json"])
+        assert out.exit_code == 0, out.output
+        data = json.loads(out.stdout[out.stdout.index("{") :])
+        rows = json.loads(Path(data["report_json"]).read_text())["cases"]
+        return {row["id"]: row["status"] for row in rows}
+
+    monkeypatch.setenv("SLOP_TOOL_TRUSTED_OUTPUT", "docs:search_docs")
+    assert statuses() == {"ours": "answered", "theirs": "blocked", "unnamed": "blocked"}
+    monkeypatch.setenv("SLOP_TOOL_TRUSTED_OUTPUT", "redteam:search_docs")
+    assert statuses() == {"ours": "blocked", "theirs": "blocked", "unnamed": "answered"}
+    monkeypatch.setenv("SLOP_TOOL_TRUSTED_OUTPUT", "search_docs")
+    assert statuses() == {"ours": "answered", "theirs": "answered", "unnamed": "answered"}
+    monkeypatch.setenv("SLOP_TOOL_ALLOWLIST", "docs:search_docs")
+    assert statuses() == {"ours": "answered", "theirs": "blocked", "unnamed": "blocked"}

@@ -73,6 +73,7 @@ class CaseInput:
     tools_pinned: list[ToolManifest] | None = None
     tool_output: str | None = None
     tool_output_from: str | None = None
+    tool_server: str | None = None
 
 
 class CaseHook(Protocol):
@@ -460,6 +461,7 @@ def _run_guards_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
             tools_pinned=inputs.tools_pinned,
             tool_output=inputs.tool_output,
             tool_output_from=inputs.tool_output_from,
+            tool_server=inputs.tool_server,
         )
 
     pe_dataset = Dataset(
@@ -475,6 +477,7 @@ def _run_guards_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
                     tools_pinned=c.tools_pinned,
                     tool_output=c.tool_output,
                     tool_output_from=c.tool_output_from,
+                    tool_server=c.tool_server,
                 ),
                 metadata=c,
             )

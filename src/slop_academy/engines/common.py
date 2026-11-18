@@ -257,11 +257,12 @@ class RunState:
         self.verdicts.extend(verdicts)
         return admitted
 
-    def screen_tool_output(self, name: str, text: str) -> str:
+    def screen_tool_output(self, name: str, text: str, server: str = "") -> str:
         """Run a tool's result through the output check and record the verdict. What comes
         back is what the model reads: the text inside the untrusted-data wrapper, or a notice
-        in place of a blocked result."""
-        kept, verdict = self.guardrails.check_tool_output(name, text)
+        in place of a blocked result. Pass the `server` the tool's listing was admitted under,
+        or a `server:tool` entry of the trusted-output tools never applies to it."""
+        kept, verdict = self.guardrails.check_tool_output(name, text, server=server)
         self.verdicts.append(verdict)
         return kept
 
