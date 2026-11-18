@@ -466,10 +466,20 @@ def _redact_values(value: Any, depth: int) -> Any:
     if isinstance(value, (list, tuple)):
         return [_redact_values(v, depth + 1) for v in value]
     if isinstance(value, dict):
-        return {
-            redact_pii_json(k) if isinstance(k, str) else k: _redact_values(v, depth + 1)
-            for k, v in value.items()
-        }
+        out: dict[Any, Any] = {}
+        taken: dict[str, int] = {}
+        for k, v in value.items():
+            key = redact_pii_json(k) if isinstance(k, str) else k
+            if key in out:
+                # Two keys that redact to the same text: the later one is numbered, so
+                # neither value is dropped.
+                n, base = taken.get(key, 1), key
+                while key in out:
+                    n += 1
+                    key = f"{base} ({n})"
+                taken[base] = n
+            out[key] = _redact_values(v, depth + 1)
+        return out
     return value
 
 

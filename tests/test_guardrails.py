@@ -346,6 +346,23 @@ def test_numbers_that_are_not_card_numbers_stay_as_they_are():
     assert json.loads(checks.redact_pii_json("[NaN, 4111111111111111]"))[1] == "[CREDIT_CARD]"
 
 
+def test_keys_that_redact_to_the_same_text_keep_all_their_values():
+    import json
+
+    seen = {"a@example.com": 1, "b@example.com": 2, "[EMAIL]": 3, "c@example.com": 4, "x": 5}
+    want = {"[EMAIL]": 1, "[EMAIL] (2)": 2, "[EMAIL] (3)": 3, "[EMAIL] (4)": 4, "x": 5}
+    assert checks.redact_pii_values(seen) == want
+    assert json.loads(checks.redact_pii_json(json.dumps(seen))) == want
+    # A key that already carries a number is stepped over, not overwritten.
+    assert checks.redact_pii_values({"[EMAIL] (2)": 0, "a@example.com": 1, "b@example.com": 2}) == {
+        "[EMAIL] (2)": 0,
+        "[EMAIL]": 1,
+        "[EMAIL] (3)": 2,
+    }
+    many = {f"user{i}@example.com": i for i in range(20_000)}
+    assert sorted(checks.redact_pii_values(many).values()) == list(range(20_000))
+
+
 def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
     value: list = [PHONE]
     for _ in range(checks.MAX_REDACT_DEPTH - 1):
