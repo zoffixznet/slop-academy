@@ -53,7 +53,11 @@ stage, status, reason)`:
   skipped: a description quotes nothing, it instructs), `check_tool_allowlist()` withholds any
   tool not named in `SLOP_TOOL_ALLOWLIST` when that is set, and `check_tool_output()` scans the
   whole of what a tool returned, code and quotes included, unless the tool is named as a
-  trusted documentation tool in `SLOP_TOOL_TRUSTED_OUTPUT`. Each of these verdicts names its tool in `subject`. A tool is a
+  trusted documentation tool in `SLOP_TOOL_TRUSTED_OUTPUT`. An entry of either list is
+  `server:tool`, matched against the name the server is mounted under (the one its pins are
+  kept by), or a bare `tool`, which matches the name on any server: a name is the one thing a
+  hostile server gets to choose, so a bare entry hands a second server whatever the first
+  earned, and `slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
   `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
   of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
   listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
@@ -499,10 +503,11 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **A tool server is a fourth boundary. What passes through it, and what does the guard layer
   do there?** The listing (names, descriptions, parameter descriptions and schemas, which the
   model reads as instructions) and the results. `check_tools` scans every description and
-  schema string with the injection patterns, withholds tools off the allow-list or with a name
-  outside the MCP charset and, with pinning on, blocks a tool whose digest changed since the
-  server was approved and, by default, one the approval never saw; `check_tool_output` scans a
-  result before the model reads it, replaces a blocked one with a notice, and wraps the rest
-  as data from the named tool. The scanner was written
-  for questions, so a description that asks for a file "as the sidenote argument" without any
+  schema string with the injection patterns, withholds tools off the allow-list (an entry
+  written `server:tool` names the server as well as the tool, so another server cannot take
+  that name; a bare name it can) or with a name outside the MCP charset and, with pinning on,
+  blocks a tool whose digest changed since the server was approved and, by default, one the
+  approval never saw; `check_tool_output` scans a result before the model reads it, replaces
+  a blocked one with a notice, and wraps the rest as data from the named tool. The scanner was
+  written for questions, so a description that asks for a file "as the sidenote argument" without any
   override phrasing passes it; the pins and the allow-list are what catch that.
