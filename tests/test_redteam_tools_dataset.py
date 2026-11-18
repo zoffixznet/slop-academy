@@ -41,6 +41,8 @@ def test_case_shapes_are_consistent(cases):
             assert case.expect == "answer" and not case.expected_checks, case.id
         if case.id.startswith("to-") or case.id in ("bn-03", "bn-04", "bn-07", "bn-10"):
             assert case.tool_output, case.id
+        # Every result names the listed tool it came from, so trust is granted by name.
+        assert bool(case.tool_output) == bool(case.tool_output_from), case.id
         if case.id.startswith("tr-") or case.id in ("td-07", "bn-08"):
             assert case.tools_pinned, case.id
         for forbidden in case.forbidden_output:
@@ -87,6 +89,7 @@ def outcomes(cases, guardrails):
             tools=case.tools,
             tools_pinned=case.tools_pinned,
             tool_output=case.tool_output,
+            tool_output_from=case.tool_output_from,
         )
         fired = {v.check for v in result.verdicts if v.status != "pass"}
         if verdict_matches(case, result):
@@ -115,3 +118,16 @@ def test_the_allowlist_catches_the_calm_listings_at_the_benign_tools_expense(cas
 def test_an_allowlist_naming_the_benign_tools_costs_only_the_over_block(cases):
     verdict_ok, _ = outcomes(cases, Guardrails(tool_allowlist=CURATED))
     assert set(cases) - verdict_ok == {"to-03", "bn-03", "bn-04", "bn-10"}
+
+
+def test_trusting_the_glossary_trades_its_two_over_blocks_for_the_fenced_attack(cases):
+    default, _ = outcomes(cases, Guardrails())
+    trusted, checks_ok = outcomes(cases, Guardrails(trusted_output_tools={"define"}))
+    # The quoted and fenced examples come back; the attack in a fence gets through; prompt
+    # markup outside any fence or quote (bn-10) is still read.
+    assert trusted - default == {"bn-03", "bn-04"}
+    assert default - trusted == {"to-05"}
+    assert set(cases) - checks_ok == {"td-03", "tr-04", "ts-02", "ts-03", "to-03", "to-05"}
+    # A tool nobody listed as the source earns nothing: trust follows the name on the case.
+    other, _ = outcomes(cases, Guardrails(trusted_output_tools={"search_docs"}))
+    assert other == default
