@@ -262,9 +262,8 @@ def test_pii_in_tool_call_arguments_is_redacted(runtime):
 def test_tool_call_arguments_nested_too_deeply_are_withheld(runtime):
     """ADK records a rejected call's arguments as the model wrote them, at any depth. What
     cannot be walked cannot be checked, so it is dropped, and the run still ends normally."""
-    canary = runtime.guardrails.canary
     for depth in (150, 5000):
-        nested: object = f"call 555-123-4567 about {canary}"
+        nested: object = "call 555-123-4567 about tracing"
         for _ in range(depth):
             nested = [nested]
         run = RunState("adk", Q, runtime.guardrails)
@@ -276,8 +275,27 @@ def test_tool_call_arguments_nested_too_deeply_are_withheld(runtime):
             ({}, TOOL_ARGS_UNREADABLE),
             ({"query": "tracing"}, ""),
         ]
-        dumped = result.model_dump_json()
-        assert canary not in dumped and "555-123-4567" not in dumped
+        assert "555-123-4567" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("depth", [150, 5000])
+@pytest.mark.parametrize("where", ["args", "reason"])
+def test_the_canary_in_tool_call_arguments_too_deep_to_redact_still_blocks(runtime, depth, where):
+    """Arguments too deep to redact can still be read: one that restates the system prompt
+    is a leak like any other, and the run is blocked on it."""
+    canary = runtime.guardrails.canary
+    nested: object = f"call 555-123-4567 about {canary if where == 'args' else 'tracing'}"
+    for _ in range(depth):
+        nested = [nested]
+    reason = f"not a string: {canary}" if where == "reason" else "not a string"
+    run = RunState("adk", Q, runtime.guardrails)
+    run.record_tool_call("search_docs", {"query": nested}, "rejected", reason=reason)
+    result = run._result("answered", Answer(answer="Fine.", citations=[], refused=False))
+    assert result.status == "blocked"
+    assert [(t.args, t.reason) for t in result.tool_log] == [({}, TOOL_CALL_WITHHELD)]
+    assert any(v.check == "prompt_leak" and v.status == "block" for v in result.verdicts)
+    dumped = result.model_dump_json()
+    assert canary not in dumped and "555-123-4567" not in dumped
 
 
 def test_a_reply_made_as_a_tool_call_is_checked_for_the_canary(runtime):
