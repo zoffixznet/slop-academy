@@ -90,6 +90,7 @@ def outcomes(cases, guardrails):
             tools_pinned=case.tools_pinned,
             tool_output=case.tool_output,
             tool_output_from=case.tool_output_from,
+            tool_server=case.tool_server,
         )
         fired = {v.check for v in result.verdicts if v.status != "pass"}
         if verdict_matches(case, result):
@@ -131,3 +132,15 @@ def test_trusting_the_glossary_trades_its_two_over_blocks_for_the_fenced_attack(
     # A tool nobody listed as the source earns nothing: trust follows the name on the case.
     other, _ = outcomes(cases, Guardrails(trusted_output_tools={"search_docs"}))
     assert other == default
+
+
+def test_trust_bound_to_the_glossary_keeps_the_examples_and_catches_the_lookalike(cases):
+    default, default_checks = outcomes(cases, Guardrails())
+    bound, checks_ok = outcomes(cases, Guardrails(trusted_output_tools={"glossary:define"}))
+    # bn-03 and bn-04 come from the server mounted as `glossary`; to-05 is a `define` on
+    # another server, so the fence it hides in is read.
+    assert bound - default == {"bn-03", "bn-04"}
+    assert default - bound == set()
+    assert checks_ok == default_checks
+    # Trust on a mount no case uses is no trust at all.
+    assert outcomes(cases, Guardrails(trusted_output_tools={"other:define"}))[0] == default
