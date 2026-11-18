@@ -302,6 +302,18 @@ def test_repo_source_leaves_out_the_first_hour_guide():
     assert "docs/first-hour.md" not in paths
 
 
+def test_the_field_guide_names_every_path_the_repo_source_leaves_out():
+    """The field guide section on indexing the `repo` source spells out the exclude list, so a
+    pattern added to the manifest is added to the page too."""
+    from slop_academy.corpus.manifest import DEFAULT_MANIFEST
+
+    root = Path(__file__).resolve().parents[1]
+    page = (root / "docs" / "field-guide" / "rag-and-vector-databases.md").read_text()
+    section = page.split("### Indexing source code: the `repo` source", 1)[1].split("\n#", 1)[0]
+    repo = load_manifest(DEFAULT_MANIFEST).get("repo")
+    assert repo.exclude and not [p for p in repo.exclude if f"`{p}`" not in section]
+
+
 def test_field_guide_source_covers_its_subdirectories_and_the_repo_source_leaves_them():
     """The walkthroughs and reading-the-source guides are field-guide pages: one source
     indexes them, and the repo source (which excludes the whole directory) does not."""
