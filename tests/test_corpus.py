@@ -288,6 +288,20 @@ def test_repo_source_never_indexes_solution_notes():
     assert not [p for p in paths if "/solutions/" in p]
 
 
+def test_repo_source_leaves_out_the_first_hour_guide():
+    """The guide prints sample answers to its own example questions; indexed, it would be
+    the top hit for them and the first answer a newcomer sees would quote the sample."""
+    import slop_academy.corpus.manifest as m
+    from slop_academy.corpus.load import iter_source_files
+    from slop_academy.corpus.manifest import local_source_dir
+
+    manifest = load_manifest(m.DEFAULT_MANIFEST)
+    repo = manifest.get("repo")
+    paths = {rel for _, rel in iter_source_files(local_source_dir(manifest, repo), repo)}
+    assert "docs/learning-path.md" in paths
+    assert "docs/first-hour.md" not in paths
+
+
 def test_field_guide_source_covers_its_subdirectories_and_the_repo_source_leaves_them():
     """The walkthroughs and reading-the-source guides are field-guide pages: one source
     indexes them, and the repo source (which excludes the whole directory) does not."""
