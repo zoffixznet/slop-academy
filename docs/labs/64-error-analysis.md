@@ -252,3 +252,7 @@ cannot fail that way.
 3. The fix removes most of the top category on the 100 rows you read, but the held-out diff
    on its metric contains zero. Give two explanations and the measurement that tells them
    apart.
+
+---
+
+Solution notes: [solutions/64-error-analysis.md](solutions/64-error-analysis.md). Open them only after attempting the lab.
