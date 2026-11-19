@@ -156,6 +156,7 @@ def test_case_numbers_cover_what_the_lab_page_asks_for():
     assert n["tool_calls"] == 3 and n["file_tool_calls"] == 2 and n["repeats"] == 1
     assert n["citations_valid"] == 1.0 and n["peak_input_tokens"] == 4100
     assert n["step_limit"] == 0.0 and n["floor_refused"] == 0.0
+    assert n["answered"] == 1.0 and n["coverage_all"] == n["coverage"] == 0.5
     assert case.labels == {"cited_from": "files"}
 
     stopped = _row(status="error", error="usage limit exceeded: 12 model calls")
@@ -164,7 +165,9 @@ def test_case_numbers_cover_what_the_lab_page_asks_for():
         status="refused",
         verdicts=[{"check": "grounding", "stage": "output", "status": "block"}],
     )
-    assert lab69.case_numbers(floored, expected, None).numbers["floor_refused"] == 1.0
+    floored_numbers = lab69.case_numbers(floored, expected, None).numbers
+    assert floored_numbers["floor_refused"] == 1.0
+    assert floored_numbers["coverage_all"] == 0.0 and floored_numbers["answered"] == 0.0
 
 
 def test_an_answer_is_stale_when_it_states_only_the_old_value():
@@ -181,7 +184,10 @@ def test_the_table_pairs_every_run_with_the_base():
     b = [lab69.Case("hr-01", {"coverage": 1.0}), lab69.Case("hx-01", {"coverage": 1.0})]
     out = lab69.table([("index", a), ("files", b)], base_index=0)
     rows = out.splitlines()
-    assert rows[2].startswith("| index | 2 | 0.50")
-    assert rows[4].startswith("| paired diff vs index | 2 | 0.50")
+    head = [c.strip() for c in rows[0].split("|")]
+    col = head.index("coverage")
+    assert [c.strip() for c in rows[2].split("|")][col].startswith("0.50 [")
+    assert rows[4].startswith("| paired diff vs index | 2 |")
+    assert [c.strip() for c in rows[4].split("|")][col].startswith("0.50 [")
     inside, rest = lab69.split(b, "hr-")
     assert [c.id for c in inside] == ["hr-01"] and [c.id for c in rest] == ["hx-01"]

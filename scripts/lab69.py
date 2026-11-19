@@ -10,8 +10,9 @@ checkout, never the fetched sources in the data directory; run no `slop ingest` 
 `check-index` opens the vector store, so it needs the index lock like any eval run.
 
 `report` reads each run's `report.json` (a run directory, its report, or an id under
-`<data dir>/runs`) and prints a row per run: the report's coverage, faithfulness and
-citation validity; the file-level recall of the expected sources among what the run read;
+`<data dir>/runs`) and prints a row per run: the share answered; coverage over every
+answerable case (`coverage_all`, an unanswered one counting 0) and the report's coverage,
+faithfulness and citation validity, which the judge scores on answered cases only; the file-level recall of the expected sources among what the run read;
 files read and tool calls per question, repeated calls, peak input tokens and latency; the
 share of runs stopped by the model-call limit and of answers the grounding floor refused;
 for the freshness set, the share of answers that state the old value; and for a run that
@@ -214,6 +215,10 @@ def case_numbers(row: dict, expected: set[tuple[str, str]] | None, fresh: dict |
     for metric in ("coverage", "faithfulness"):
         if scores.get(metric) is not None:
             n[metric] = float(scores[metric])
+    if expected:
+        # The judge scores answered cases only; a refusal or a failure on a case the corpus
+        # answers covers nothing, which is what an arm that rarely answers needs counted.
+        n["coverage_all"] = n.get("coverage", 0.0) if n["answered"] else 0.0
     if asserts.get("citations_valid") is not None:
         n["citations_valid"] = float(asserts["citations_valid"])
     if row.get("peak_input_tokens") is not None:
@@ -262,6 +267,8 @@ def cases_of(report: dict) -> list[Case]:
 
 
 COLUMNS = [
+    ("answered", 2),
+    ("coverage_all", 2),
     ("coverage", 2),
     ("faithfulness", 2),
     ("citations_valid", 2),
