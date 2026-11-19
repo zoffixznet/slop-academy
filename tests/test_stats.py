@@ -7,7 +7,9 @@ import pytest
 from slop_academy.evals.stats import (
     Interval,
     bootstrap_mean,
+    cohen_kappa,
     fmt_interval,
+    kappa_interval,
     paired_bootstrap,
     unpaired_bootstrap,
     verdict,
@@ -86,3 +88,68 @@ def test_verdict_wording_and_direction():
     assert verdict(None) == "not comparable (no shared cases)"
     assert fmt_interval(0.7188, [0.56, 0.86]) == "0.72 [0.56, 0.86]"
     assert fmt_interval(0.5, None) == "0.50" and fmt_interval(None, None) == "-"
+
+
+def test_kappa_is_one_for_perfect_agreement():
+    a = ["pass", "fail", "fail", "pass", "fail"]
+    k = cohen_kappa(a, a)
+    assert k.kappa == pytest.approx(1.0)
+    assert k.observed == 1.0 and k.n == 5
+
+
+def test_kappa_is_zero_when_agreement_is_what_the_label_rates_give():
+    # Rater a says yes on half, rater b on half, and they agree on exactly half: p_o = p_e.
+    a = [True, True, False, False]
+    b = [True, False, True, False]
+    k = cohen_kappa(a, b)
+    assert k.observed == 0.5 and k.expected == 0.5
+    assert k.kappa == pytest.approx(0.0)
+
+
+def test_kappa_below_zero_for_systematic_disagreement():
+    assert cohen_kappa([True, False] * 5, [False, True] * 5).kappa == pytest.approx(-1.0)
+
+
+def test_kappa_matches_a_hand_computed_table():
+    # 2x2 table: both yes 20, a-only 5, b-only 10, both no 15 (n=50).
+    a = [1] * 20 + [1] * 5 + [0] * 10 + [0] * 15
+    b = [1] * 20 + [0] * 5 + [1] * 10 + [0] * 15
+    p_o = 35 / 50
+    p_e = (25 / 50) * (30 / 50) + (25 / 50) * (20 / 50)
+    k = cohen_kappa(a, b)
+    assert k.kappa == pytest.approx((p_o - p_e) / (1 - p_e))
+
+
+def test_kappa_is_undefined_when_both_raters_always_say_no():
+    k = cohen_kappa([False] * 30, [False] * 30)
+    assert k.kappa is None
+    assert k.observed == 1.0 and k.expected == 1.0
+    assert kappa_interval([False] * 30, [False] * 30) is None
+
+
+def test_high_raw_agreement_can_hide_a_low_kappa_on_a_rare_label():
+    # 30 rows, each rater says yes twice, never on the same row: 26/30 raw agreement.
+    a = [True, True] + [False] * 28
+    b = [False, False, True, True] + [False] * 26
+    k = cohen_kappa(a, b)
+    assert k.observed == pytest.approx(26 / 30)
+    assert k.kappa < 0
+
+
+def test_kappa_rejects_unequal_lengths_and_no_items():
+    with pytest.raises(ValueError):
+        cohen_kappa([True], [True, False])
+    with pytest.raises(ValueError):
+        cohen_kappa([], [])
+
+
+def test_kappa_interval_brackets_the_point_and_is_reproducible():
+    rng = random.Random(3)
+    a = [rng.random() < 0.4 for _ in range(60)]
+    b = [x if rng.random() < 0.8 else not x for x in a]
+    ci = kappa_interval(a, b, resamples=500, seed=1)
+    assert ci is not None
+    assert ci.lo <= ci.mean <= ci.hi
+    assert ci.mean == pytest.approx(cohen_kappa(a, b).kappa)
+    assert kappa_interval(a, b, resamples=500, seed=1) == ci
+    assert kappa_interval(a, a, resamples=200).as_list() == [1.0, 1.0]

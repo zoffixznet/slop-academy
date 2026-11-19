@@ -116,6 +116,88 @@ def unpaired_bootstrap(
     )
 
 
+@dataclass(frozen=True)
+class Agreement:
+    """Two raters' labels on the same items. `kappa` is None when chance agreement is 1 (both
+    raters gave one and the same label to every item): there is nothing for chance correction
+    to measure, so report `observed` instead."""
+
+    kappa: float | None
+    observed: float  # share of items both raters labelled alike
+    expected: float  # share they would agree on by chance, from each rater's own label rates
+    n: int
+
+
+def _agreement_codes(a: np.ndarray, b: np.ndarray, k: int) -> Agreement:
+    n = len(a)
+    observed = float(np.mean(a == b))
+    pa = np.bincount(a, minlength=k) / n
+    pb = np.bincount(b, minlength=k) / n
+    expected = float(np.dot(pa, pb))
+    if expected >= 1.0 - 1e-12:
+        return Agreement(kappa=None, observed=observed, expected=expected, n=n)
+    return Agreement(
+        kappa=(observed - expected) / (1.0 - expected),
+        observed=observed,
+        expected=expected,
+        n=n,
+    )
+
+
+def _encode(a: Sequence[object], b: Sequence[object]) -> tuple[np.ndarray, np.ndarray, int]:
+    if len(a) != len(b):
+        raise ValueError(f"the two raters labelled {len(a)} and {len(b)} items")
+    codes: dict[object, int] = {}
+    xa = np.asarray([codes.setdefault(v, len(codes)) for v in a], dtype=int)
+    xb = np.asarray([codes.setdefault(v, len(codes)) for v in b], dtype=int)
+    return xa, xb, max(len(codes), 1)
+
+
+def cohen_kappa(a: Sequence[object], b: Sequence[object]) -> Agreement:
+    """Cohen's kappa for two raters over the same items, in the same order: observed agreement
+    corrected for the agreement their label rates alone would produce,
+    `(p_o - p_e) / (1 - p_e)`. 1 is perfect agreement, 0 is what chance gives, below 0 is
+    worse than chance. Labels are any hashable values (`"pass"`/`"fail"`, True/False)."""
+    if not a:
+        raise ValueError("kappa needs at least one item")
+    xa, xb, k = _encode(a, b)
+    return _agreement_codes(xa, xb, k)
+
+
+def kappa_interval(
+    a: Sequence[object],
+    b: Sequence[object],
+    resamples: int = DEFAULT_RESAMPLES,
+    seed: int = DEFAULT_SEED,
+    confidence: float = CONFIDENCE,
+) -> Interval | None:
+    """Cohen's kappa with a percentile-bootstrap interval over the items (each resample draws
+    items, keeping both raters' labels on an item together). None when kappa is undefined on
+    the full set. Resamples where it is undefined (every drawn item labelled alike by both)
+    are dropped; with a rare label that happens often, which is itself a sign the interval is
+    not worth much."""
+    point = cohen_kappa(a, b)
+    if point.kappa is None:
+        return None
+    xa, xb, k = _encode(a, b)
+    n = len(xa)
+    if resamples <= 0 or n == 1:
+        return Interval(mean=point.kappa, lo=point.kappa, hi=point.kappa, n=n)
+    rng = np.random.default_rng(seed)
+    kappas = []
+    for idx in rng.integers(0, n, size=(resamples, n)):
+        value = _agreement_codes(xa[idx], xb[idx], k).kappa
+        if value is not None:
+            kappas.append(value)
+    if not kappas:
+        return Interval(mean=point.kappa, lo=point.kappa, hi=point.kappa, n=n)
+    tail = (1.0 - confidence) / 2.0 * 100.0
+    lo, hi = np.percentile(np.asarray(kappas), [tail, 100.0 - tail])
+    return Interval(
+        mean=point.kappa, lo=float(min(lo, point.kappa)), hi=float(max(hi, point.kappa)), n=n
+    )
+
+
 def verdict(delta: Interval | None, higher_is_better: bool = True, label: str = "B") -> str:
     """Plain-language reading of a difference interval."""
     if delta is None:

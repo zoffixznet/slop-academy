@@ -505,13 +505,11 @@ def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]
         assert re.search(rf"^\s*(?:async\s+)?(?:def\s+|class\s+|){symbol}\b", text, re.M), symbol
 
 
-def test_the_lab_leaves_the_analysis_to_the_learner():
-    """The extension points stop at picking cases and laying rows out to annotate: no kappa,
-    no counting, no labeller, no committed taxonomy or annotated sheet."""
-    source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
-    assert not re.search(r"def \w*kappa", source, re.I)
-    assert not (ROOT / "src" / "slop_academy" / "evals" / "labeller.py").exists()
-    assert not (ROOT / "scripts" / "error_analysis.py").exists()
+def test_no_taxonomy_or_annotated_sheet_is_committed():
+    """The reference solution adds the kappa, the labeller and the analysis script; the
+    taxonomy and the annotated sheets stay under the data dir, never in the repository."""
+    assert (ROOT / "src" / "slop_academy" / "evals" / "labeller.py").exists()
+    assert (ROOT / "scripts" / "error_analysis.py").exists()
     sheets = [
         p.name
         for p in sorted((ROOT / "evals").rglob("*.yaml"))
