@@ -46,6 +46,17 @@ SEARCH_TOOL = ToolSpec(
     },
 )
 
+# Part 1's system prompt tells the model to answer directly when no offered tool fits, which is
+# the opposite of what a search tool needs. This one keeps its other rules and says when to
+# search instead.
+SEARCH_SYSTEM_PROMPT = """\
+You are an assistant that can call tools. Only some of the tools are offered now; search_tools \
+finds the others. Call a tool only when one of the offered tools fits the request and every \
+required argument is stated in the request. If a required value is missing, do not guess it: \
+ask the user for it. If the request needs a tool and none of the offered tools fits, call \
+search_tools with what that tool should do. If the request needs no tool, answer directly \
+without calling one. When the request needs several calls, make all of them now."""
+
 
 @dataclass
 class Padded:

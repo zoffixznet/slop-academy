@@ -14,6 +14,7 @@ import pytest
 from slop_academy.evals.datasets import ToolCallSet, ToolSpec, load_dataset
 from slop_academy.evals.toolbench import PATHS
 from slop_academy.evals.toolsearch import (
+    SEARCH_SYSTEM_PROMPT,
     SEARCH_TOOL,
     ToolIndex,
     expected_tools,
@@ -297,6 +298,11 @@ def test_the_harness_offers_each_variant_and_scores_against_what_was_offered():
     top = bench.offers(case, ds, pool, [100], 1, retrieve=3, search=True, index=index)
     assert top[0].variant == "top3+search@100" and len(top[0].tools) == 3
     assert top[0].tools[0].name == "get_weather" and len(top[0].universe) == 100
+    prompted = bench.offers(
+        case, ds, pool, [100], 1, retrieve=3, search=True, index=index, search_prompt=True
+    )
+    assert prompted[0].variant == "top3+search+prompt@100"
+    assert [t.name for t in prompted[0].tools] == [t.name for t in top[0].tools]
 
     scoring = ds.model_copy(update={"tools": [*ds.tools, *pool]})
     scored = bench.scored_case(case, scoring, ["get_weather", "get_air_quality"])
@@ -370,8 +376,10 @@ def test_the_harness_runs_a_search_case_end_to_end_through_a_fake_server(setting
         [("search_tools", {"query": "parcel"})],
         [("track_package", {"tracking_number": "1Z999AA10123456784"})],
     ]
+    systems = []
 
     def handle(request):
+        systems.append(json.loads(request.content)["messages"][0]["content"])
         message = {"role": "assistant", "content": ""}
         message["tool_calls"] = [{"function": {"name": n, "arguments": a}} for n, a in turns.pop(0)]
         return httpx.Response(200, json={"message": message, "prompt_eval_count": 9, "done": True})
@@ -385,3 +393,44 @@ def test_the_harness_runs_a_search_case_end_to_end_through_a_fake_server(setting
     assert [c.name for c in calls] == ["track_package"] and response.error == ""
     assert outcome.turns == 2 and "track_package" in [t.name for t in outcome.offered]
     assert json.loads(json.dumps(outcome.queries)) == ["parcel"]
+    assert systems == [bench.SYSTEM_PROMPT] * 2
+
+
+def test_the_search_prompt_says_when_to_search_and_keeps_part_1s_rules(settings):
+    from slop_academy.evals.toolbench import SYSTEM_PROMPT
+
+    assert "If no offered tool fits, answer directly" in SYSTEM_PROMPT  # why it is needed
+    assert "none of the offered tools fits, call search_tools" in SEARCH_SYSTEM_PROMPT
+    assert "If a required value is missing, do not guess it" in SEARCH_SYSTEM_PROMPT
+    assert "needs no tool, answer directly" in SEARCH_SYSTEM_PROMPT
+
+    bench = _script()
+    ds = load_dataset("toolcall")
+    pool = load_dataset("toolpool").tools
+    case = next(c for c in ds.cases if c.id == "tc-irrelevant-01")
+    index = ToolIndex([*ds.tools, *pool], FakeEncoder())
+    offer = bench.offers(
+        case, ds, pool, [100], 1, retrieve=2, search=True, index=index, search_prompt=True
+    )[0]
+    bodies = []
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        message = {"role": "assistant", "content": "No tool needed."}
+        return httpx.Response(200, json={"message": message, "prompt_eval_count": 9, "done": True})
+
+    runner = PATHS["raw"](
+        settings.model_copy(update={"ollama_base_url": "http://ollama.invalid:11434"}),
+        1,
+        transport=httpx.MockTransport(handle),
+    )
+    calls, response, _, outcome = bench._run_offer(runner, case, offer, "native", index)
+    assert calls == [] and response.reply == "No tool needed." and outcome.turns == 1
+    assert bodies[0]["messages"][0]["content"] == SEARCH_SYSTEM_PROMPT
+    assert "search_tools" in [t["function"]["name"] for t in bodies[0]["tools"]]
+
+
+def test_the_search_prompt_needs_the_search_tool():
+    bench = _script()
+    with pytest.raises(SystemExit, match="--search-prompt goes with --search-tool"):
+        bench.main(["--pool", "toolpool", "--tools", "100", "--retrieve", "5", "--search-prompt"])

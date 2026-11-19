@@ -49,6 +49,7 @@ from slop_academy.evals.toolcalls import (
     score_response,
 )
 from slop_academy.evals.toolsearch import (
+    SEARCH_SYSTEM_PROMPT,
     SEARCH_TOOL,
     SearchOutcome,
     ToolIndex,
@@ -94,7 +95,8 @@ def _sizes(text: str) -> list[int]:
 class Offer:
     """What one case is offered in one variant of a run."""
 
-    variant: str  # "case" (part 1), "n=50", "none", "top5@100", "top5+search@100"
+    # "case" (part 1), "n=50", "none", "top5@100", "top5+search@100", "top5+search+prompt@100"
+    variant: str
     tools: list[ToolSpec]
     universe: list[str] = field(default_factory=list)  # the padded list retrieval chose from
     positions: dict[str, int] = field(default_factory=dict)
@@ -109,9 +111,11 @@ def offers(
     retrieve: int = 0,
     search: bool = False,
     index: ToolIndex | None = None,
+    search_prompt: bool = False,
 ) -> list[Offer]:
     """The variants one case runs in: its own tools (no sizes), no tools at all (size 0), or
-    padded to each size; with `retrieve`, the top-k of each padded list instead."""
+    padded to each size; with `retrieve`, the top-k of each padded list instead. `search_prompt`
+    marks a search variant that runs with `SEARCH_SYSTEM_PROMPT` instead of part 1's."""
     own = ds.tools_for(case)
     if not sizes:
         return [Offer("case", own)]
@@ -126,7 +130,8 @@ def offers(
             continue
         assert index is not None
         top = index.top_k(case.question, retrieve, among=padded.names)
-        label = f"top{retrieve}{'+search' if search else ''}@{n}"
+        extra = ("+search" if search else "") + ("+prompt" if search_prompt else "")
+        label = f"top{retrieve}{extra}@{n}"
         out.append(Offer(label, top, universe=padded.names, positions=padded.positions))
     return out
 
@@ -164,6 +169,8 @@ def run(args: argparse.Namespace) -> Path:
         raise SystemExit("--retrieve and --search-tool take one --tools size, the pool to search")
     if args.search_tool and (paths != ["raw"] or styles != ["native"] or not args.retrieve):
         raise SystemExit("--search-tool runs on --paths raw --styles native with --retrieve")
+    if args.search_prompt and not args.search_tool:
+        raise SystemExit("--search-prompt goes with --search-tool")
     scoring = ds.model_copy(update={"tools": [*ds.tools, *pool, SEARCH_TOOL]}) if pool else ds
     cases = ds.cases
     if args.ids:
@@ -195,7 +202,15 @@ def run(args: argparse.Namespace) -> Path:
         for repeat in range(args.first_repeat, args.first_repeat + args.repeats):
             for case in cases:
                 for offer in offers(
-                    case, ds, pool, sizes, args.seed, args.retrieve, args.search_tool, index
+                    case,
+                    ds,
+                    pool,
+                    sizes,
+                    args.seed,
+                    args.retrieve,
+                    args.search_tool,
+                    index,
+                    args.search_prompt,
                 ):
                     for p in paths:
                         for style in styles:
@@ -235,13 +250,14 @@ def _run_offer(
         among = [n for n in offer.universe if n not in set(exclude)]
         return index.top_k(query, k, among=among)
 
+    system = SEARCH_SYSTEM_PROMPT if "+prompt" in offer.variant else SYSTEM_PROMPT
     start = time.perf_counter()
     outcome = None
     with capture_tool_calls() as captured:
         try:
             outcome = search_turn(
                 _search_chat(runner),
-                [{"role": "system", "content": SYSTEM_PROMPT},
+                [{"role": "system", "content": system},
                  {"role": "user", "content": case.question}],
                 offer.tools,
                 search,
@@ -738,6 +754,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     many.add_argument("--retrieve", type=int, default=0, help="offer the top K of the pool")
     many.add_argument(
         "--search-tool", action="store_true", help="with --retrieve: add a search_tools turn"
+    )
+    many.add_argument(
+        "--search-prompt",
+        action="store_true",
+        help="with --search-tool: a system prompt that says when to search (part 1's says to "
+        "answer directly when no offered tool fits)",
     )
     many.add_argument("--twice", action="store_true", help="send each request again straight after")
     many.add_argument("--at", type=int, default=50, help="tool count for the position table")
