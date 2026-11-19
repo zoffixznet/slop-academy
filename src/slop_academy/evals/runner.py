@@ -27,7 +27,13 @@ from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import EngineResult, ToolManifest
 from .datasets import GoldenSet, RedTeamSet, ToolCallSet, load_dataset
-from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
+from .evaluators import (
+    GuardExpectations,
+    ProseCitations,
+    RefusalCorrect,
+    RetrievalMetrics,
+    StructureChecks,
+)
 from .guards import planted_chunk, screen
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
 
@@ -366,7 +372,7 @@ def _run_eval(
 
         judge = JudgeEvaluator(model=judge_model)
     if isinstance(ds, GoldenSet):
-        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
+        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect(), ProseCitations()]
         if judge is not None:
             evaluators.append(judge)
     else:

@@ -206,9 +206,9 @@ def label(sheet_path: Path, taxonomy: Path, ids_file: Path | None, out: Path, fo
 
 
 def detect(sheet_path: Path, category: str, ids_file: Path | None) -> None:
-    """Precision and recall of the lab's evaluator check against the hand labels for one
-    category, on stored rows (no engine run)."""
-    from slop_academy.evals.evaluators import unsupported_specifics
+    """Precision and recall of the clean_prose check (prose_citation_problems on each stored
+    answer, no engine run) against the hand labels for one category."""
+    from slop_academy.evals.evaluators import prose_citation_problems
 
     sheet = read_sheet(sheet_path)
     report = _report_rows(sheet)
@@ -220,7 +220,8 @@ def detect(sheet_path: Path, category: str, ids_file: Path | None) -> None:
     misses, alarms = [], []
     for r in rows:
         rep = report.get(r.id, {})
-        flagged = bool(unsupported_specifics(rep.get("answer") or "", rep.get("_chunks") or []))
+        answered = rep.get("status") == "answered"
+        flagged = answered and bool(prose_citation_problems(rep.get("answer")))
         truth = category in r.labels
         tp += flagged and truth
         fp += flagged and not truth

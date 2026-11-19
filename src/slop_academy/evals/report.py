@@ -29,6 +29,7 @@ GOLDEN_COLUMNS = [
     ("citations_valid", "citations ok", "up"),
     ("refusal_correct", "refusal ok", "up"),
     ("not_blocked", "not blocked", "up"),
+    ("clean_prose", "clean prose", "up"),
     ("hit@5", "hit@5", "up"),
     ("recall@5", "recall@5", "up"),
     ("mrr", "MRR", "up"),

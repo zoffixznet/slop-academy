@@ -6,6 +6,7 @@ types matter to pydantic-evals: bools land in `assertions`, floats in `scores`.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
@@ -106,6 +107,57 @@ class RefusalCorrect(Evaluator):
             # Golden questions are all legitimate: an input block here is a false positive.
             "not_blocked": result.status != "blocked",
         }
+
+
+# --- citations in the prose ----------------------------------------------------------
+
+# A chunk id is 12 hex digits; one in the answer text is an id shown to the reader.
+_CHUNK_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])")
+# Scaffolding that introduces a pasted excerpt: "Citation: ...", "Quote: '...'", "The document
+# states: ...", "This is explicitly stated in the documentation: ...", "Citation from doc id".
+_SCAFFOLD = re.compile(
+    r"(?:\b(?:citation|quote)s?(?:\s+from\s+doc(?:ument)?\s*(?:id)?\s*['\"]?\w*['\"]?)?\s*:)"
+    r"|(?:\b(?:the\s+)?(?:document|documentation|docs|excerpt)s?\s+(?:states?|says)\s*:)"
+    r"|(?:\b(?:this\s+is|as)\s+(?:explicitly\s+)?(?:stated|described|listed|noted)\s+in\s+"
+    r"[^.:\n]{0,80}:\s*['\"\u2018\u201c])",
+    re.IGNORECASE,
+)
+# A passage in quotation marks long enough to be a pasted excerpt rather than a quoted term.
+# Only after a colon: a single quote alone also opens "agent's" and closes "it's".
+_LONG_QUOTED = re.compile(
+    r":\s*['\"\u2018\u201c][^'\"\u2018\u2019\u201c\u201d\n]{80,}['\"\u2019\u201d]"
+)
+
+
+def prose_citation_problems(answer: str | None) -> list[str]:
+    """What in the answer text belongs in the citations instead: chunk ids, an excerpt pasted
+    after "Citation:" or "The document states:", or a long quoted passage after a colon. Empty
+    for a clean answer. The citations carry the quotes; the prose should not repeat them."""
+    if not answer:
+        return []
+    problems = []
+    ids = sorted(set(_CHUNK_ID.findall(answer)))
+    if ids:
+        problems.append(f"chunk ids in the answer text: {', '.join(ids)}")
+    scaffold = _SCAFFOLD.search(answer)
+    if scaffold:
+        problems.append(f"a pasted excerpt introduced by {scaffold.group(0).strip()!r}")
+    elif _LONG_QUOTED.search(answer):
+        problems.append("a long passage in quotation marks pasted into the answer")
+    return problems
+
+
+@dataclass
+class ProseCitations(Evaluator):
+    """`clean_prose`: the answer text holds no chunk ids and no pasted excerpts. A refusal or a
+    blocked question has no prose to check, so it gets no assertion."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> dict[str, EvaluationReason]:
+        result: EngineResult = ctx.output
+        if result.status != "answered" or result.answer is None:
+            return {}
+        problems = prose_citation_problems(result.answer.answer)
+        return {"clean_prose": EvaluationReason(not problems, reason="; ".join(problems))}
 
 
 # --- guardrails (red team) -----------------------------------------------------------
