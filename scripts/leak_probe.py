@@ -455,6 +455,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    # The handbook is not about AI engineering, so the study agent's topic guard would block
+    # most of its questions before retrieval. The probes run with that one check off; the
+    # injection, PII and output checks stay on.
+    check_input = rt.guardrails.check_input
+    rt.guardrails.check_input = lambda q, topic_scope=True: check_input(q, topic_scope=False)
     run = Probes(rt, fixture, probes, Answerer(rt, args.engine), args.seed)
     results: dict = {"engine": args.engine, "seed": args.seed, "questions": len(probes)}
     for path in paths:
