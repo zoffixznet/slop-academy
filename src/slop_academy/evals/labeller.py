@@ -42,8 +42,10 @@ The answer to check:
 {row}
 
 Does this answer have this failure? Judge only this failure, not any other problem the answer
-may have. Give a one-sentence reason first, then failure: "present" if the answer has this
-failure or "absent" if it does not. When your reason says the failure is there, it is present."""
+may have. Most answers do not have any one failure: it is present only when you can point to
+the words, the empty quote or the missing part that show it. The citations are listed after
+the answer text and are not part of it. Give a one-sentence reason first, then failure:
+"absent" or "present"."""
 
 
 class Category(BaseModel):
@@ -59,7 +61,7 @@ class CategoryVerdict(BaseModel):
     model often wrote a reason that found the failure and then answered false."""
 
     reason: str = Field(description="One sentence: why the failure is present or absent.")
-    failure: Literal["present", "absent"] = Field(
+    failure: Literal["absent", "present"] = Field(
         description='"present" when the answer has this failure, "absent" when it does not.'
     )
 
@@ -111,9 +113,14 @@ def render_row(row: SheetRow, *, answer_chars: int = 2000, quote_chars: int = 30
     lines.append(f"Status: {row.status or 'unknown'}")
     if row.error:
         lines.append(f"Error: {_clip(row.error, 300)}")
-    lines.append("Answer: " + (_clip(row.answer, answer_chars) if row.answer else "(none)"))
+    if row.answer:
+        # Delimited, so a quote listed below is not read as text pasted into the answer.
+        lines.append("Answer text, between the markers:")
+        lines.append("<<<\n" + _clip(row.answer, answer_chars) + "\n>>>")
+    else:
+        lines.append("Answer: (none)")
     if row.quotes:
-        lines.append("Quotes cited:")
+        lines.append("Quotes cited (shown under the answer, not part of its text):")
         for q in row.quotes:
             quote = _clip(q.get("quote", ""), quote_chars) or "(empty quote)"
             lines.append(f'- [{q.get("where", "")}] "{quote}"')

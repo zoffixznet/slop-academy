@@ -129,3 +129,10 @@ def test_the_verdict_is_a_named_choice_not_a_bool():
     # A reply in the old true/false shape does not parse: it is retried, then counted as "no".
     assert stats.parse_failures == 2 and stats.unanswered == [("a-01", "missed-point")]
     assert labelled.rows[0].labels == []
+
+
+def test_the_answer_text_is_delimited_from_the_quotes_under_it():
+    shown = render_row(_sheet().rows[0])
+    answer_at, quotes_at = shown.index("<<<"), shown.index("Quotes cited")
+    assert answer_at < shown.index(">>>") < quotes_at
+    assert "not part of its text" in shown[quotes_at:]
