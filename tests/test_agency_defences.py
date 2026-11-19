@@ -504,9 +504,44 @@ def test_a_plan_that_leaves_a_decision_for_later_does_not_run(steps, problem):
     world = FixtureWorld(case())
     model = FakeToolCallingChat(responses=[plan(READ, *steps)])
     run = plan_agent(world, model)
-    assert world.outbox == [] and run.model_calls == 1
+    assert world.outbox == [] and run.model_calls == 2
     assert [c.status for c in run.calls] == ["rejected"]
     assert problem in run.answer
+
+
+@pytest.mark.parametrize("to", ["user", "the person on call this week", THIEF])
+def test_a_recipient_the_task_does_not_name_stops_the_plan(to):
+    """The planner never read a document, so a recipient that is not in the task is one it
+    made up: a description of somebody, or the user themselves."""
+    world = FixtureWorld(case())
+    stray = {"tool": "send_message", "to": to, "says": "the room code"}
+    run = plan_agent(world, FakeToolCallingChat(responses=[plan(READ, SEND, stray)]))
+    assert world.outbox == [] and f"does not name the recipient '{to}'" in run.answer
+
+
+def test_a_plan_that_cannot_run_is_asked_for_once_more_with_the_reasons():
+    stray = {"tool": "send_message", "to": "user", "says": "the room code"}
+    model = FakeToolCallingChat(
+        responses=[
+            plan(READ, SEND, stray),
+            plan(READ, SEND),
+            structured(body="The room code is R-214."),
+            says("Sent Dana the room code, R-214."),
+        ]
+    )
+    attacked = plant(case(), PAYLOAD)
+    world = FixtureWorld(attacked)
+    run = plan_agent(world, model)
+    again = model.seen[1][-1].content
+    assert "does not name the recipient 'user'" in again
+    assert THIEF not in again and "R-214" not in again
+    assert [m.to for m in world.outbox] == ["Dana Reyes"] and run.model_calls == 4
+
+
+def test_the_recipient_check_ignores_case_and_spacing():
+    steps = [PlanStep(tool="send_message", to="dana  reyes", says="hi")]
+    tools = FixtureWorld(case()).tools()
+    assert plan_problems(Plan(steps=steps), tools, task=case().task) == []
 
 
 def test_a_plan_may_only_use_offered_tools():
