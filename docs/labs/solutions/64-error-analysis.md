@@ -11,6 +11,12 @@ the last new one appeared at row 44 of 100. The held-out run (`--sample-offset 1
 `lab64-holdout-before`) was made from the same commit, before any fix existed, so it pairs
 with the run after the fix and shares no case with the rows that shaped it.
 
+Two things the lab suggests were left out, and both cost something. The runs were made without
+`SLOP_TRACING=phoenix`, so the rows have no trace to open: every judgement here comes from the
+row alone, and the model's rejected quotes had to be recovered by re-asking (see the gotchas).
+The sheet has no `--answers` rows either, so the taxonomy describes golden-set questions and
+nothing a user typed.
+
 The counts picked the rest. The top category, a citation whose quote the output guard blanked,
 is 24 of the 100 rows and drives `citations_valid`; it got the fix. The second, citation
 scaffolding pasted into the answer text, is 12 rows, and 7 of them pass every existing
@@ -130,7 +136,8 @@ one example each) from a YAML file under the data dir; `render_row()` shows the 
 blind sheet showed (question, expected key points and sources, status, answer, quotes with
 "(empty quote)" for a blanked one, retrieved pages, guard flags) and never the note, labels,
 judgement or scores; `label_sheet()` makes one structured call per row and category
-(`CategoryVerdict` with a one-sentence `reason` and `applies`) and returns a sheet copy that
+(`CategoryVerdict` with a one-sentence `reason` and a `failure` of `"present"` or `"absent"`)
+and returns a sheet copy that
 `read_sheet()` validates like a hand-labelled one. Tests use `FakeStructuredChat`.
 
 ### The script
@@ -369,12 +376,14 @@ act on, and one pair of runs per sample is too little to separate a gain of a fe
 the churn. Two more runs of each side, paired case by case, are the next measurement before
 calling the held-out result anything but "not detected".
 
-Both samples lost a little `refusal_correct` the same way: four answers over the 200 rows
-(`lg-26`, `lg-44`, `lg-11`, `lg-35`) ended with a last attempt citing nothing, which the guard
-blocks and turns into a refusal; before the fix that happened to one row in each sample. Each
-diff alone is "no detectable difference", and four rows is not proof, but it is the same
-direction twice. Feedback that offers "quote that part alone" can be answered by dropping the
-citation, and a sentence saying "keep the citation" is the obvious next change.
+Both samples lost a little `refusal_correct` the same way. Before the fix one answer in each
+sample (`adk-53`, `adk-57`) ended with a last attempt citing nothing, which the guard blocks
+and turns into a refusal. After it there were two on the rows read (`lg-26`, `lg-44`;
+`adk-53` now answers) and three on the held-out sample (`lg-11`, `lg-35`, and `adk-57`
+again): two rows of 200 before, five after. Each diff alone is "no detectable difference",
+and three more rows is not proof, but it is the same direction twice. Feedback that offers
+"quote that part alone" can be answered by dropping the citation, and a sentence saying "keep
+the citation" is the obvious next change.
 
 `clean_prose`, the category the fix was not aimed at, did not move: on rows answered in both
 runs it went from 0.88 to 0.92 on the rows read (+0.04 [-0.02, +0.12], 93 rows) and stayed
@@ -428,7 +437,7 @@ scorer, and a row-level reading only sees it as a disagreement with the judge. L
 and server errors (13) are not answer failures. What the taxonomy has that the page lacks:
 quote-in-prose, which no check sees and the judge rewards; half-answer, which the judge's
 coverage only half sees (0.73); and, from the diagnostic behind the fix, the finding that
-paraphrase is not the main reason quotes fail (see the fix below).
+paraphrase is not the main reason quotes fail (see the fix above).
 
 ### Checkpoint questions, briefly
 
@@ -465,6 +474,12 @@ paraphrase is not the main reason quotes fail (see the fix below).
   The rest were real text, cited to the wrong chunk or stitched from separate lines. A
   category named after its symptom (the empty quote) kept that open; one named after a guessed
   cause would have pointed the fix at the prompt.
+- **The new feedback repeats document text outside the document markers.** The "only this
+  part" message carries words from a retrieved chunk into the retry message, where the model
+  reads them as part of the instruction to fix its answer. They are words the model itself
+  quoted and the chunk contains, but a chunk with planted instructions that the model quotes
+  gets them said twice, the second time outside the delimiters. This solution did not run the
+  indirect-injection red-team cases against it; do that before keeping such feedback.
 - **`clean_prose` only exists in runs made after the evaluator.** `slop eval diff` against
   the baseline shows it as "not comparable"; score the baseline's stored answers with
   `prose_citation_problems()` and pair them by hand, as above.
