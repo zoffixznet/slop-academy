@@ -37,6 +37,7 @@ examples use `slop`.
   [eval history](#slop-eval-history), [eval diff](#slop-eval-diff),
   [eval sheet](#slop-eval-sheet), [eval synth](#slop-eval-synth), [compare](#slop-compare)
 - Web: [serve](#slop-serve)
+- Lab tools: [token](#slop-token), [proxy](#slop-proxy)
 
 ## Conventions
 
@@ -162,6 +163,8 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop curriculum`](#slop-curriculum) | The labs in recommended order, your status on each, and the experiments named after them. |
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
+| [`slop token`](#slop-token) | Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab. |
+| [`slop proxy`](#slop-proxy) | Forward each HTTP request to the next replica in turn, with no session affinity. |
 | [`slop corpus`](#slop-corpus) | Fetch and inspect documentation sources. |
 | [`slop eval`](#slop-eval) | Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline. |
 
@@ -1255,5 +1258,117 @@ Examples from `slop serve --help`:
 slop serve
 slop serve --port 9000
 SLOP_WEB_PORT=9000 slop serve
+```
+<!-- /cli-reference -->
+
+## Lab tools
+
+Two stand-ins for infrastructure a lab needs and the repository does not otherwise run:
+an authorization server that issues access tokens, and a load balancer. Lab 10's remote part
+uses both to test an MCP server it puts behind Streamable HTTP.
+
+### slop token
+
+Mints a signed access token (a JWT, RS256) from a local issuer, the way an OAuth authorization
+server would after a client asked for a token for one resource and some scopes. The first run
+creates the issuer's key pair in `<data dir>/auth` (`issuer-private.pem`, readable by you only,
+`issuer-public.pem` and `jwks.json`); a resource server validates tokens with the public key or
+the key set. The token carries `iss` (`https://issuer.slop.localhost` unless `--issuer` says
+otherwise), `sub`, `client_id`, `aud` (from `--audience`), a space-separated `scope`, `iat`,
+`exp` and `jti`, with `typ: at+jwt` in the header. Without `--audience` it has no `aud` claim,
+and the command says so on stderr.
+
+```sh
+slop token -a http://127.0.0.1:8430/mcp -s docs:search
+slop token -a http://127.0.0.1:8430/mcp -s docs:search --json | jq .claims
+slop token -a http://other.example/mcp -s docs:search
+slop token -a http://127.0.0.1:8430/mcp -s docs:search --untrusted-key
+slop token --public-key > issuer-public.pem
+```
+
+The last three lines make tokens a server must refuse: one for another resource, one signed by
+a key the issuer never published (under the published key's id, so only the signature check
+catches it), and `--expired`, `--issuer` and leaving out `-s` give the expired, wrong-issuer and
+missing-scope cases. Deleting `issuer-private.pem` rotates the key: every token signed before
+then stops verifying.
+
+- **Exit codes:** 0; 2 for a lifetime that is not positive, an unreadable key file, or
+  `--public-key` with `--jwks`.
+- **Reads:** `SLOP_DATA_DIR`.
+- **See also:** [lab 10, part 2](labs/10-mcp-search-docs.md),
+  [remote MCP in the tool-protocols page](field-guide/tool-protocols.md#remote-mcp-streamable-http-and-authorization).
+
+<!-- cli-reference: slop token -->
+```text
+Usage: slop token [OPTIONS]
+```
+
+Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab.
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--audience`, `-a` | text |  | The resource the token is for (the MCP server's URL); none leaves `aud` out. |
+| `--scope`, `-s` | text |  | A scope to grant (repeat for more); none grants none. Repeatable. |
+| `--ttl` | integer | `300` | Lifetime in seconds. |
+| `--subject` | text | `lab-client` | The `sub` claim. |
+| `--client-id` | text | `slop-lab` | The `client_id` claim. |
+| `--issuer` | text |  | Put another `iss` in this token (a wrong-issuer test). |
+| `--expired` | flag |  | Back-date the token so it has already run out. |
+| `--untrusted-key` | flag |  | Sign with a throwaway key the issuer never published. |
+| `--public-key` | flag |  | Print the issuer's public key (PEM) instead. |
+| `--jwks` | flag |  | Print the issuer's public key set (JWKS) instead. |
+| `--json` | flag |  | Machine-readable JSON output. |
+
+Examples from `slop token --help`:
+
+```sh
+slop token --audience http://127.0.0.1:8430/mcp --scope docs:search
+slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired
+slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json
+slop token --public-key
+```
+<!-- /cli-reference -->
+
+### slop proxy
+
+A round-robin reverse proxy on `http://127.0.0.1:8430`: each request goes to the next upstream
+in the order given, with its method, path, query, body and end-to-end headers, whatever session
+id or token it carries. Responses stream back unbuffered with an `X-Upstream` header naming the
+replica that answered. Nothing is retried, so a replica that is down costs exactly the requests
+sent to it (a 502 each). `GET /_proxy/stats` returns the requests, failures and status codes
+per upstream, and the counts are printed when the proxy stops.
+
+```sh
+slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+curl -s http://127.0.0.1:8430/_proxy/stats | jq .
+```
+
+- **Exit codes:** 0 when stopped with Ctrl-C; 2 for an upstream that is not an http(s) URL with
+  a host, has a query, or is listed twice.
+- **Reads:** nothing beyond the settings every command reads.
+- **See also:** [lab 10, part 2](labs/10-mcp-search-docs.md),
+  [remote MCP in the tool-protocols page](field-guide/tool-protocols.md#remote-mcp-streamable-http-and-authorization).
+
+<!-- cli-reference: slop proxy -->
+```text
+Usage: slop proxy [OPTIONS] UPSTREAMS...
+```
+
+Forward each HTTP request to the next replica in turn, with no session affinity.
+
+| Argument | Required | Help |
+|---|---|---|
+| `UPSTREAMS` | yes | Base URLs of the replicas, in the order to cycle through. |
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--host` | text | `127.0.0.1` | Interface to bind. |
+| `--port`, `-p` | integer | `8430` | Port. |
+
+Examples from `slop proxy --help`:
+
+```sh
+slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000
 ```
 <!-- /cli-reference -->
