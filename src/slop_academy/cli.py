@@ -1719,6 +1719,74 @@ def token(
 
 @app.command(
     epilog=examples(
+        "slop mcp",
+        "slop mcp --http --port 8431 --resource http://127.0.0.1:8430/mcp",
+        "slop mcp --http --port 8432 --resource http://127.0.0.1:8430/mcp --stateless",
+    )
+)
+def mcp(
+    http: Annotated[
+        bool, typer.Option("--http", help="Serve Streamable HTTP with token checks, not stdio.")
+    ] = False,
+    host: Annotated[
+        str, typer.Option("--host", help="Interface to bind (HTTP).", show_default=True)
+    ] = "127.0.0.1",
+    port: Annotated[
+        int, typer.Option("--port", "-p", help="Port (HTTP).", show_default=True)
+    ] = 8421,
+    resource: Annotated[
+        str | None,
+        typer.Option(
+            "--resource",
+            help="The canonical URI clients use and tokens must name in `aud` (behind a proxy, "
+            "the proxy's URL with /mcp). Default: this replica's own http://HOST:PORT/mcp.",
+        ),
+    ] = None,
+    stateless: Annotated[
+        bool,
+        typer.Option("--stateless", help="Give handshake-era clients no session (HTTP)."),
+    ] = False,
+    allow_origin: Annotated[
+        list[str] | None,
+        typer.Option("--allow-origin", help="A browser origin to serve (repeat); none by default."),
+    ] = None,
+) -> None:
+    """Serve search_docs as an MCP server: stdio by default (for clients that spawn it), or
+    Streamable HTTP as an OAuth resource server that needs a scoped token from `slop token`."""
+    from .runtime import build_runtime
+
+    s = settings()
+    with build_runtime(s) as rt:
+        rt.store.require()
+        if not http:
+            from .mcp_server import build_server
+
+            build_server(rt).run(transport="stdio", show_banner=False)
+            return
+        import uvicorn
+
+        from .issuer import JWKS_FILE
+        from .mcp_http import HttpConfig, build_http_app, default_hosts, load_key_set
+
+        uri = resource or f"http://{host}:{port}/mcp"
+        config = HttpConfig(
+            resource=uri,
+            stateless=stateless,
+            allowed_hosts=default_hosts(host, port, uri),
+            allowed_origins=frozenset(allow_origin or ()),
+        )
+        keys = load_key_set(s.auth_dir / JWKS_FILE)
+        app_ = build_http_app(rt, config, keys)
+        err.print(
+            f"MCP over HTTP on http://{host}:{port}{config.path} for resource {uri} "
+            f"({'stateless' if stateless else 'stateful'}; metadata at {config.metadata_path})",
+            highlight=False,
+        )
+        uvicorn.run(app_, host=host, port=port, log_level="warning")
+
+
+@app.command(
+    epilog=examples(
         "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432",
         "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000",
     )

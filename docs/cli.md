@@ -164,6 +164,7 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
 | [`slop token`](#slop-token) | Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab. |
+| [`slop mcp`](#slop-mcp) | Serve search_docs as an MCP server: stdio by default (for clients that spawn it), or Streamable HTTP as an OAuth resource server that needs a scoped token from `slop token`. |
 | [`slop proxy`](#slop-proxy) | Forward each HTTP request to the next replica in turn, with no session affinity. |
 | [`slop corpus`](#slop-corpus) | Fetch and inspect documentation sources. |
 | [`slop eval`](#slop-eval) | Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline. |
@@ -1370,5 +1371,57 @@ Examples from `slop proxy --help`:
 ```sh
 slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
 slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000
+```
+<!-- /cli-reference -->
+
+### slop mcp
+
+Serves `search_docs` (and `check_query`, the input guards on their own) as an MCP server.
+Without `--http` it speaks stdio, for a client that spawns it; nothing else is printed to
+stdout. With `--http` it serves Streamable HTTP at the path of `--resource` as an OAuth resource
+server: every request to the endpoint needs a bearer token from `slop token` whose `aud` is the
+`--resource` URI and whose `iss` is the local issuer, a tool call needs that tool's scope
+(`docs:search`, `guard:check`), a foreign `Host` gets 421 and a foreign `Origin` 403. The
+Protected Resource Metadata is at `/.well-known/oauth-protected-resource/mcp`, and
+`/_mcp/stats` counts searches and refusals by check. Behind `slop proxy`, give every replica the
+proxy's URI as `--resource`.
+
+```sh
+slop token --public-key > /dev/null
+slop mcp --http --port 8431 --resource http://127.0.0.1:8430/mcp
+curl -si -X POST http://127.0.0.1:8431/mcp
+```
+
+The `curl` comes back 401 with `WWW-Authenticate: Bearer resource_metadata="..."`.
+
+- **Exit codes:** 0; 2 when the index is missing or the issuer's key set has not been created.
+- **Reads:** `SLOP_DATA_DIR` (the key set in `auth/jwks.json`), `SLOP_QDRANT_URL` (two
+  replicas need the Qdrant server: the embedded index admits one process).
+- **See also:** [lab 10, part 2](labs/10-mcp-search-docs.md), [`slop token`](#slop-token),
+  [`slop proxy`](#slop-proxy).
+
+<!-- cli-reference: slop mcp -->
+```text
+Usage: slop mcp [OPTIONS]
+```
+
+Serve search_docs as an MCP server: stdio by default (for clients that spawn it), or
+Streamable HTTP as an OAuth resource server that needs a scoped token from `slop token`.
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--http` | flag |  | Serve Streamable HTTP with token checks, not stdio. |
+| `--host` | text | `127.0.0.1` | Interface to bind (HTTP). |
+| `--port`, `-p` | integer | `8421` | Port (HTTP). |
+| `--resource` | text |  | The canonical URI clients use and tokens must name in `aud` (behind a proxy, the proxy's URL with /mcp). Default: this replica's own http://HOST:PORT/mcp. |
+| `--stateless` | flag |  | Give handshake-era clients no session (HTTP). |
+| `--allow-origin` | text |  | A browser origin to serve (repeat); none by default. Repeatable. |
+
+Examples from `slop mcp --help`:
+
+```sh
+slop mcp
+slop mcp --http --port 8431 --resource http://127.0.0.1:8430/mcp
+slop mcp --http --port 8432 --resource http://127.0.0.1:8430/mcp --stateless
 ```
 <!-- /cli-reference -->

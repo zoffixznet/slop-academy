@@ -72,7 +72,6 @@ ADDS: dict[str, set[str]] = {
     "docs/exercises/review/05-concurrent-eval-cases.md": {"slop eval run --jobs"},
     "docs/exercises/review/09-delete-eval-runs.md": {"slop eval rm"},
     "docs/exercises/review/solutions/09-delete-eval-runs.md": {"slop eval rm"},
-    "docs/labs/10-mcp-search-docs.md": {"slop mcp"},
     "docs/labs/13-multi-agent-orchestration.md": {"engine:lg-multi", "engine:adk-multi"},
     "docs/labs/21-structured-output-modes.md": {
         "engine:chain-fc",

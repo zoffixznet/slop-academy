@@ -521,11 +521,3 @@ def test_the_token_flags_the_pages_use_exist():
         used = set(re.findall(r"slop token[^`\n]*", page.read_text()))
         named = {f for u in used for f in re.findall(r"(--[a-z-]+)", u)}
         assert named <= flags | {"--help", "-a", "-s"}, (page.name, named - flags)
-
-
-def test_master_neither_verifies_tokens_nor_serves_mcp():
-    """The issuer signs and the proxy forwards; validating a token, publishing resource
-    metadata and serving MCP over HTTP are the lab's work, so none of it is in `src/`."""
-    source = "\n".join(p.read_text() for p in (ROOT / "src").rglob("*.py"))
-    for name in ("jwt.decode", "oauth-protected-resource", "FastMCP", "insufficient_scope"):
-        assert name not in source, name
