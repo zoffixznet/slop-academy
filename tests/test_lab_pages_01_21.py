@@ -93,6 +93,48 @@ def test_lab_20_starts_from_its_tag_not_from_master():
     assert background.lstrip().startswith("At `lab-20-start`, `pyproject.toml` pins")
 
 
+PIN_RE = re.compile(r"([a-z0-9-]+(?:\[[a-z]+\])?)==([0-9][0-9.]*)")
+
+
+def pins_at(ref: str) -> dict[str, str] | None:
+    """The exact pins `pyproject.toml` carries at a git ref, or None when the ref is not here
+    (a clone without the tag, or a source tree without git)."""
+    import subprocess
+
+    try:
+        shown = subprocess.run(
+            ["git", "show", f"{ref}:pyproject.toml"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return dict(PIN_RE.findall(shown.stdout)) if shown.returncode == 0 else None
+
+
+def test_pins_at_reads_a_ref_and_reports_a_missing_one():
+    assert pins_at("no-such-ref-anywhere") is None
+    head = pins_at("HEAD")
+    if head is None:
+        pytest.skip("not a git checkout")
+    assert head == dict(PIN_RE.findall((ROOT / "pyproject.toml").read_text(encoding="utf-8")))
+
+
+def test_lab_20_background_quotes_the_pins_its_tag_carries():
+    """The page promises that the pins in its background are the ones at `lab-20-start`. Where
+    the tag exists, every `name==version` the background quotes must be that commit's pin, so a
+    tag put on the wrong commit (one after the pins moved) fails here."""
+    tagged = pins_at("lab-20-start")
+    if tagged is None:
+        pytest.skip("no lab-20-start tag in this clone")
+    background = section(read(ROOT / "docs" / "labs" / "20-dependency-refresh.md"), "Background")
+    quoted = PIN_RE.findall(background.lstrip().split("\n\n", 1)[0])
+    assert len(quoted) >= 10
+    assert {name: tagged.get(name) for name, _ in quoted} == dict(quoted)
+
+
 def test_lab_20_runs_the_second_tree_with_its_own_launcher():
     """`make install-cli` links `slop` to the checkout it ran in, and the launcher runs that
     checkout's environment from any directory. In a second tree at the tag the linked command
