@@ -655,6 +655,12 @@ def test_octal_and_braced_escapes_are_decoded_in_text_that_does_not_parse(text, 
         ("call 555&#45;123&#x2d;4567", "call [PHONE]"),
         ("card &#52;111 1111 1111 1111", "card [CREDIT_CARD]"),
         ("card 4111&#32;1111&#32;1111&#32;1111", "card [CREDIT_CARD]"),
+        # A name HTML lets go without its ";" is read as browsers read it, also when more
+        # letters follow it.
+        ("jos&eacutesmith@example.com", "[EMAIL]"),
+        ("jane@ex&eacuteample.com", "[EMAIL]"),
+        ("caf&eacute jane&#64;example.com", "caf&eacute [EMAIL]"),
+        ("jane&commatexample.com", "jane&commatexample.com"),
         # Every other reference stays as it was written, also right next to what changes.
         ("&lt;jane&#64;example.com&gt; &amp; caf&eacute;", "&lt;[EMAIL]&gt; &amp; caf&eacute;"),
         ("AT&amp;T &copy; 2024, &#169; &#9731;", "AT&amp;T &copy; 2024, &#169; &#9731;"),

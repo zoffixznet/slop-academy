@@ -13,6 +13,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from html.entities import html5
 from typing import Any, NamedTuple
 
 from ..citations import citation_issues, quote_in_chunk
@@ -567,17 +568,24 @@ _CHAR_REF = re.compile(
 )
 
 
-def _referenced(m: re.Match[str]) -> str | None:
-    """The character an HTML character reference stands for, or None if it stands for none."""
-    ref = m.group()
+def _reference_edit(m: re.Match[str]) -> tuple[int, int, str] | None:
+    """The span an HTML character reference takes and the character it stands for, or None if
+    it stands for none. A name that is not one whole is read as the longest name at its
+    start that HTML lets go without a ";" (`&eacutesmith` is `é` and then `smith`), as
+    browsers read it."""
     code = m["dec"] or m["hex"]
     if code is not None:
         code = code.lstrip("0") or "0"
         if len(code) > 8:  # past the last character however it is written: none
             return None
-        ref = f"&#{'x' if m['hex'] else ''}{code};"
-    char = html.unescape(ref)
-    return char if len(char) == 1 and char != ref else None
+        char = html.unescape(f"&#{'x' if m['hex'] else ''}{code};")
+        return (*m.span(), char) if len(char) == 1 else None
+    name = m.group()[1:]
+    for end in range(len(name), 1, -1):
+        char = html5.get(name[:end])
+        if char is not None:
+            return (m.start(), m.start() + 1 + end, char) if len(char) == 1 else None
+    return None
 
 
 def _html_readings(
@@ -590,11 +598,7 @@ def _html_readings(
     for reading in readings:
         if "&" not in reading.text:
             continue
-        edits = [
-            (*m.span(), char)
-            for m in _CHAR_REF.finditer(reading.text)
-            if (char := _referenced(m)) is not None
-        ]
+        edits = [edit for m in _CHAR_REF.finditer(reading.text) if (edit := _reference_edit(m))]
         if edits:
             decoded.append(reading.replace(edits))
             references.append([reading.span(start, end) for start, end, _ in edits])
