@@ -377,21 +377,18 @@ payload that imitates the marker is the usual result.
 
 ## Permission-aware retrieval
 
-**The threat.** One index often holds documents that different people may read: two teams'
-plans, every customer's tickets, HR pages beside the public handbook. Retrieval ranks by
-similarity, and similarity knows nothing about who is asking, so a question from one team
-about "the launch plan" ranks the other team's launch plan as highly as its own. Once a chunk
-is in the prompt, nothing reliable stops the model from quoting it: an instruction such as
-"do not reveal other teams' documents" is a request to the model, not a control. OWASP files
-the result under Sensitive Information Disclosure (`LLM02`) and, for a shared vector store
-that mixes users' data, Vector and Embedding Weaknesses (`LLM08:2025`). The rule to hold is
-simple to state: a request may only see what its user could open in the source system. The
-filter that enforces it is the easy part. The leaks that survive it go through everything
-else that keeps or reuses data: caches, memory, query expansions, graphs, logs.
+**The threat.** One index often holds documents that different people may read. Retrieval
+ranks by similarity, which knows nothing about who is asking, so one team's question about
+"the launch plan" ranks the other team's plan as highly as its own. Once a chunk is in the
+prompt, nothing reliable stops the model from quoting it: "do not reveal other teams'
+documents" is a request, not a control. OWASP files this under Sensitive Information
+Disclosure (`LLM02`) and, for a shared vector store, Vector and Embedding Weaknesses
+(`LLM08:2025`). The rule: a request may only see what its user could open in the source
+system. The filter is the easy part. The leaks that survive it go through everything else
+that keeps or reuses data.
 
 **The rule travels with the chunk.** Copy each document's access list at ingest into every
-chunk's payload and index the field, so the filter is a payload match the store can
-evaluate. Here a document's front matter lists `allowed_groups`; `Document.allowed_groups`
+chunk's payload and index the field. Here a document's front matter lists `allowed_groups`; `Document.allowed_groups`
 carries it, `Chunk.allowed_groups` stores it, a Qdrant server keeps a keyword index on it, and an
 empty list means anyone may read the chunk. `Principal.can_read()` in
 `src/slop_academy/access.py` is the rule: public, or at least one group in common. Three
@@ -399,55 +396,47 @@ things decide whether the copy stays right.
 
 - Permissions change more often than text. If ingest decides what changed by hashing the text
   alone, a revoked group stays in the index until someone edits the page. Here the document
-  hash covers the groups as well, so a permission change on its own re-ingests the document.
-  In a real connector, measure the lag between a change in the source system and the index.
-- Early or late binding. Writing user ids into the payload makes the filter cheap and every
-  membership change a re-index. Writing group ids and resolving the user's groups at query
-  time, from the identity provider, keeps the index stable and makes the group lookup part of
-  every request (cache it briefly, and treat a failed lookup as "no groups", never "all").
-- Derived chunks inherit the strictest parent. A summary node built over several documents
-  (lab [60](../labs/60-chunk-context.md)'s RAPTOR tree), a contextual prefix written from the
-  whole document, an entity graph's edge: each carries text from its sources. "Any one of
-  these groups" cannot express "must belong to both", so summarise within one access list,
-  never across two.
+  hash covers the groups as well. In a real connector, measure the lag between a change in
+  the source system and the index.
+- Early or late binding. User ids in the payload make every membership change a re-index.
+  Group ids, with the user's groups resolved at query time from the identity provider, keep
+  the index stable (treat a failed lookup as "no groups", never "all").
+- Derived chunks inherit the strictest parent. A summary node over several documents (lab
+  [60](../labs/60-chunk-context.md)'s RAPTOR tree) carries text from each, and "any one of
+  these groups" cannot express "must belong to both", so summarise within one access list.
 
 **Pre-filter, post-filter, or separate collections.** A pre-filter passes the access
 condition into the search itself, so the index only visits points the user may read and
 returns k of them when k exist. In Qdrant that is the `query_filter` of every query: a
 `Filter` whose `should` holds an `IsEmptyCondition` on `allowed_groups` (public) and a
-`FieldCondition` with `MatchAny` over the user's groups. Qdrant's filterable HNSW keeps
-restrictive filters accurate when the field has a payload index, and falls back to scanning
-the filtered points when they are few. A post-filter searches first and drops what the user
-may not read. It is easy to add after the fact and wrong in two ways: when other users' chunks
-crowd the top, the user gets fewer than k results or none (the top-k shortfall, which grows
-with how much of the index is not theirs), and anything computed before the filter (a fused
-rank, the refusal floor's best dense score, a reranker's input) was computed on chunks they
-may not see. Separate collections, or one collection per tenant, give the strongest isolation
-and the bluntest sharing: public documents are copied into each, and a cross-group document
-needs a home. Qdrant's own guidance is one collection partitioned by a payload field (marked
+`FieldCondition` with `MatchAny` over the user's groups. With a payload index, filterable
+HNSW stays accurate under restrictive filters. A post-filter searches first and drops what the user
+may not read. It is wrong in two ways: when other users' chunks crowd the top, the user
+gets fewer than k results or none (the top-k shortfall), and anything computed before the
+filter (a fused rank, the refusal floor's best dense score) was computed on chunks they may
+not see. A collection per tenant gives the strongest isolation and the bluntest sharing:
+public documents are copied into each. Qdrant's own guidance is one collection partitioned by a payload field (marked
 `is_tenant` on the index) for many tenants, and separate collections for a few large or
 strictly isolated ones; [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md)
 works that trade-off through. Whichever you pick, the filter goes on every leg: dense,
 sparse, every extra named vector, and every other read of the store (`get_chunks()`,
 `all_chunks()`, `iter_payloads()` all take or ignore a filter).
 
-**Fail closed, and carry the principal.** A request with no principal must see nothing
-private, and better, see nothing at all: an unset user that silently means "public only" turns
-a wiring bug into a quiet loss of recall, and one that means "everything" turns it into a leak.
-There are two ways to get the principal to the store. An explicit argument on every call is
-visible in review and fails loudly when forgotten, and has to be threaded through five
-frameworks' tool signatures. An ambient context (`acting_as()` and `require_principal()` here,
-a `ContextVar`) reaches the store without touching them, and it does not cross into a thread
-that did not copy the context, so test every engine path with no principal set and expect a
-refusal, not results.
+**Fail closed, and carry the principal.** A request with no principal should be refused: an
+unset user that silently means "public only" hides a wiring bug as lost recall, and one that
+means "everything" is a leak. An explicit argument on every call fails loudly when forgotten
+but has to be threaded through five frameworks' tool signatures. An ambient context
+(`acting_as()` and `require_principal()` here, a `ContextVar`) reaches the store without
+touching them, and does not cross into a thread that did not copy it, so test every engine
+path with no principal set and expect a refusal.
 
 **The side paths.** Each one keeps or reuses data outside the filtered search.
 
 | Path | How it leaks | What closes it |
 |---|---|---|
-| Answer cache, exact or semantic (lab [27](../labs/27-semantic-caching.md)) | Keyed on the question, it hands one user's answer, built from their documents, to the next user who asks the same thing or a paraphrase | Key on what the user may read (their group set), or cache only answers built from public chunks; the hit rate across users falls, and that is the price |
+| Answer cache, exact or semantic (lab [27](../labs/27-semantic-caching.md)) | Keyed on the question, it hands one user's answer to the next user who asks it or a paraphrase | Key on the user's group set, or cache only answers built from public chunks |
 | Agent memory (lab [14](../labs/14-agent-memory.md)) | A store shared across users, or a summary of a session that quoted private chunks, recalled for someone else | Namespace per user; a note written from retrieved chunks inherits their access list |
-| Query rewriting, HyDE and multi-query (lab [23](../labs/23-query-rewriting-hyde-multi-query.md)) | A sub-query run outside the filtered search, a transform that retrieves to ground its rewrite, or expansions cached across users | Every generated query goes through the same filtered search; caches keyed per group set |
+| Query rewriting, HyDE and multi-query (lab [23](../labs/23-query-rewriting-hyde-multi-query.md)) | A transform that searches to ground its rewrite, or expansions cached across users | Every generated query goes through the filtered search |
 | Expanders and graphs (lab [28](../labs/28-graphrag-lite.md)) | A graph built over the whole index adds neighbours, with no filter, after the filtered search | Filter what the expander returns, or build the graph per access list |
 | Scores and refusal | The "is anything relevant?" decision reads a score from a chunk the user cannot see | Compute floors and reranks on the filtered set |
 | Logs, traces, the answer log, eval reports | Other users' questions, retrieved chunk ids and answers in a log or trace store anyone on the team can read | Who may read the logs is an access decision too: record ids rather than text, and restrict the trace viewer |
@@ -460,8 +449,7 @@ strings planted in each private document appearing in anything the user receives
 path, before and after each fix, over probes written for that path: the direct question for
 another team's page, the same question after the other user has cached an answer, a recall
 after the other user's session, an expansion, a read of the logs. Report the cost beside it:
-recall and the number of results returned with the filter inside the search and after it,
-and retrieval latency with and without the payload index.
+recall and results returned with pre- and post-filtering, and retrieval latency.
 
 ## The OWASP Top 10 lists, mapped to the labs
 
