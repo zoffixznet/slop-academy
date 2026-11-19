@@ -4,7 +4,7 @@ checks already catch, agreement between two labellings, and the model labeller.
     uv run python scripts/error_analysis.py tables data/annotations/RUN.yaml
     uv run python scripts/error_analysis.py agree first.yaml retest.yaml
     uv run python scripts/error_analysis.py split data/annotations/RUN.yaml --tune 30 --seed 3
-    flock /tmp/slop-ollama.lock uv run python scripts/error_analysis.py label SHEET \\
+    uv run python scripts/error_analysis.py label SHEET \\
         --taxonomy taxonomy.yaml --ids-file measure.txt -o model.yaml
     uv run python scripts/error_analysis.py detect data/annotations/RUN.yaml CATEGORY
 
