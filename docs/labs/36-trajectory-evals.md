@@ -220,9 +220,9 @@ this part.
 
 Know which source of variation you are measuring. Every engine sends `SLOP_TEMPERATURE` (0.1
 by default) and no seed, and Ollama picks a fresh random seed for a request that sends none,
-so two trials can differ. At temperature 0 decoding is greedy and trials nearly always agree;
-[lab 62](62-tool-calling-benchmark.md) got byte-identical repeats at temperature 0 with a
-fixed seed. `SLOP_TEMPERATURE` also sets the judge's temperature, so a pass that depends on
+so two trials can differ. At temperature 0 decoding is greedy and trials differ far less;
+[lab 62](62-tool-calling-benchmark.md)'s single calls were byte-identical at temperature 0
+with a fixed seed. `SLOP_TEMPERATURE` also sets the judge's temperature, so a pass that depends on
 `coverage` mixes the engine's noise with the judge's. `path_ok` from part 1 and
 `refusal_correct` are mechanical: their variation is the engine's alone. An answer cache, if
 you installed one in an earlier lab, turns every trial after the first into a hit; check that

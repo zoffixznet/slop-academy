@@ -238,8 +238,12 @@ single runs is worth deciding again with repeats; lab 19's same-config reruns ea
 verdict in two of five comparisons.
 
 **What a repeat measures.** Three things vary between trials. The model's sampling: at
-temperature 0 decoding is greedy and trials nearly always agree, and with a fixed seed they
-are byte-identical ([lab 62](../labs/62-tool-calling-benchmark.md)). The judge, when a pass
+temperature 0 decoding is greedy, so the seed no longer matters and what is left is numerical
+noise on the GPU (a prompt computed in different-sized batches, for instance when part of it
+comes from the server's prompt cache). On one call that noise rarely changes a token, and
+[lab 62](../labs/62-tool-calling-benchmark.md)'s single calls at temperature 0 with a fixed
+seed were byte-identical; in a multi-step run one different token changes every prompt after
+it, so an agent's trials can still differ at temperature 0, only far less often. The judge, when a pass
 depends on a judged score; a mechanical criterion (a trajectory check, `refusal_correct`)
 leaves it out. The environment: a simulated user or a live tool adds its own variation, so pin
 it when the system is what is measured. An answer cache removes all three, since every trial
@@ -347,8 +351,10 @@ written to expose.
   only when the candidate does.
 - **A rubric that rewards length.** Exercise 05's rubric does; the verbosity audit in lab 22
   is the measurement that catches it.
-- **Repeats that cannot differ.** At temperature 0, with a fixed seed or behind an answer
-  cache every trial is the same draw, and a flake rate of zero says nothing.
+- **Repeats that barely differ.** Behind an answer cache every trial after the first is the
+  first; at temperature 0 or with a fixed seed the sampler makes the same choice every time and
+  only numerical noise is left. A flake rate near zero there says nothing about the system
+  when it samples.
 - **Counting trials as cases.** 120 trial rows bootstrapped as 120 cases print a bracket too
   narrow by the design effect; the evidence is still 24 cases.
 - **pass@1 to the k-th power.** It assumes every case is equally flaky and understates
@@ -480,9 +486,10 @@ written to expose.
 - **Why does a repeated run's interval resample cases, not trials?** A case's trials share its
   difficulty, so they are not independent evidence; counted as cases they shrink the variance
   by the design effect 1 + (n - 1) x ICC and the bracket comes out too narrow.
-- **When does a repeat measure nothing?** At temperature 0, with a fixed seed, or behind an
-  answer cache every trial is the same draw, so a flake rate of zero is only evidence when the
-  model samples, the seed is free and no row is a cache hit.
+- **When does a repeat measure nothing?** Behind an answer cache, where every trial after the
+  first is a hit; and next to nothing at temperature 0 or with a fixed seed, where the sampler
+  makes the same choice every time and only numerical noise moves a trial. A low flake rate is
+  evidence only when the model samples, the seed is free and no row is a cache hit.
 - **How many cases does it take to see a +0.05 shift?** With a per-case difference spread
   around 0.3 on a graded score, roughly (2 times 0.3 over 0.05) squared, about 150 cases to
   exclude zero at all and about twice that to do it reliably; a 40-case run cannot.

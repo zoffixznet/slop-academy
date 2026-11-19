@@ -202,6 +202,10 @@ to read everything in, the [learning path](learning-path.md).
 - **First retrieval**: The retriever's own ranking for an engine's first search, before any
   merge or grading; the retrieval metrics score it so every engine is measured the same way.
   See `src/slop_academy/evals/evaluators.py:ranked_sources`.
+- **Flaky case**: An eval case whose repeated trials disagree, some passing and some failing.
+  Its flake rate is the chance that two of its trials disagree; the share of cases seen to flip
+  grows with the number of trials, so it is reported with that number. See
+  [judge statistics](field-guide/judge-statistics.md#repeated-trials-passk-passk-and-flaky-cases).
 - **Follow-up question**: An optional probing question the screener's grader asks after a
   graded answer; the reply is folded into that question's grade. See
   `src/slop_academy/schemas.py:Grade`.
@@ -413,6 +417,12 @@ to read everything in, the [learning path](learning-path.md).
 - **Pairwise scoring**: A judge shown two answers says which is better, which is steadier than
   absolute scores but needs both orders to cancel position bias. See
   [judge statistics](field-guide/judge-statistics.md).
+- **pass^k and pass@k**: pass^k is the chance that all k independent tries of a case pass, the
+  number for an agent a user runs once per request; pass@k is the chance that at least one does,
+  the number for picking the best of k. Both are estimated per case from its passes in n trials
+  and averaged over cases. See
+  [judge statistics](field-guide/judge-statistics.md#repeated-trials-passk-passk-and-flaky-cases),
+  [lab 36](labs/36-trajectory-evals.md).
 - **Path changes**: The part of `slop eval diff RUN_A RUN_B` that shows where two runs took
   different steps or tools on the same case, used to prove a ported graph behaves the same. See
   `src/slop_academy/evals/report.py:diff_results`, [lab 31](labs/31-framework-migration.md).
@@ -490,6 +500,10 @@ to read everything in, the [learning path](learning-path.md).
 - **Regression check**: `slop eval run --check`: fail when a metric dropped and its paired
   interval excludes zero, when a metric could not be computed, or when errors rose. See
   `src/slop_academy/evals/report.py:regressions`.
+- **Repeated run**: An eval run made with `slop eval run --repeat N`, which runs every case N
+  times with one row per trial and averages each case's trials before it averages over cases.
+  See `src/slop_academy/evals/runner.py:run_eval`,
+  `src/slop_academy/evals/report.py:trials_by_case`.
 - **Reranker**: A second, slower scoring pass over the fused candidates, typically a
   cross-encoder. See `src/slop_academy/store/retriever.py:Reranker`.
 - **Retrieval-only eval**: An eval that scores only retrieval (hit@k, recall@k, MRR) and costs
