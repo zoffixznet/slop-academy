@@ -434,3 +434,46 @@ def test_the_search_prompt_needs_the_search_tool():
     bench = _script()
     with pytest.raises(SystemExit, match="--search-prompt goes with --search-tool"):
         bench.main(["--pool", "toolpool", "--tools", "100", "--retrieve", "5", "--search-prompt"])
+
+
+def test_search_from_nothing_offers_search_tools_alone_and_answers_with_search_k(settings):
+    bench = _script()
+    ds = load_dataset("toolcall")
+    pool = load_dataset("toolpool").tools
+    case = next(c for c in ds.cases if c.id == "tc-simple-04")
+    index = ToolIndex([*ds.tools, *pool], FakeEncoder())
+    offer = bench.offers(
+        case, ds, pool, [100], 1, retrieve=0, search=True, index=index, search_k=4
+    )[0]
+    assert offer.variant == "top0+search@100" and offer.tools == [] and offer.search_k == 4
+    assert len(offer.universe) == 100
+    turns = [
+        [("search_tools", {"query": "track a parcel"})],
+        [("track_package", {"tracking_number": "1Z999AA10123456784"})],
+    ]
+    bodies = []
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        message = {"role": "assistant", "content": ""}
+        message["tool_calls"] = [{"function": {"name": n, "arguments": a}} for n, a in turns.pop(0)]
+        return httpx.Response(200, json={"message": message, "prompt_eval_count": 9, "done": True})
+
+    runner = PATHS["raw"](
+        settings.model_copy(update={"ollama_base_url": "http://ollama.invalid:11434"}),
+        1,
+        transport=httpx.MockTransport(handle),
+    )
+    calls, response, _, outcome = bench._run_offer(runner, case, offer, "native", index)
+    assert [t["function"]["name"] for t in bodies[0]["tools"]] == ["search_tools"]
+    assert len(bodies[1]["tools"]) == 4 + 1 and len(outcome.offered) == 4
+    assert [c.name for c in calls] == ["track_package"] and response.error == ""
+
+
+def test_search_from_nothing_needs_search_k():
+    bench = _script()
+    with pytest.raises(SystemExit, match="--search-k to search from nothing"):
+        bench.main(
+            ["--pool", "toolpool", "--tools", "100", "--search-tool", "--paths", "raw",
+             "--styles", "native"]
+        )  # fmt: skip

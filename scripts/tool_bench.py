@@ -100,6 +100,7 @@ class Offer:
     tools: list[ToolSpec]
     universe: list[str] = field(default_factory=list)  # the padded list retrieval chose from
     positions: dict[str, int] = field(default_factory=dict)
+    search_k: int = 0  # matches per search_tools call (0: as many as the first turn offered)
 
 
 def offers(
@@ -112,10 +113,13 @@ def offers(
     search: bool = False,
     index: ToolIndex | None = None,
     search_prompt: bool = False,
+    search_k: int = 0,
 ) -> list[Offer]:
     """The variants one case runs in: its own tools (no sizes), no tools at all (size 0), or
-    padded to each size; with `retrieve`, the top-k of each padded list instead. `search_prompt`
-    marks a search variant that runs with `SEARCH_SYSTEM_PROMPT` instead of part 1's."""
+    padded to each size; with `retrieve`, the top-k of each padded list instead. With `search`
+    and no `retrieve`, the first turn offers `search_tools` alone (deferred tools).
+    `search_prompt` marks a search variant that runs with `SEARCH_SYSTEM_PROMPT` instead of
+    part 1's."""
     own = ds.tools_for(case)
     if not sizes:
         return [Offer("case", own)]
@@ -125,14 +129,16 @@ def offers(
             out.append(Offer("none", []))
             continue
         padded = pad_tools(case.id, own, pool, n, seed)
-        if not retrieve:
+        if not retrieve and not search:
             out.append(Offer(f"n={n}", padded.tools, positions=padded.positions))
             continue
         assert index is not None
-        top = index.top_k(case.question, retrieve, among=padded.names)
+        top = index.top_k(case.question, retrieve, among=padded.names) if retrieve else []
         extra = ("+search" if search else "") + ("+prompt" if search_prompt else "")
         label = f"top{retrieve}{extra}@{n}"
-        out.append(Offer(label, top, universe=padded.names, positions=padded.positions))
+        out.append(
+            Offer(label, top, universe=padded.names, positions=padded.positions, search_k=search_k)
+        )
     return out
 
 
@@ -167,8 +173,10 @@ def run(args: argparse.Namespace) -> Path:
         raise SystemExit("--tools needs --pool")
     if (args.retrieve or args.search_tool) and (len(sizes) != 1 or not sizes[0]):
         raise SystemExit("--retrieve and --search-tool take one --tools size, the pool to search")
-    if args.search_tool and (paths != ["raw"] or styles != ["native"] or not args.retrieve):
-        raise SystemExit("--search-tool runs on --paths raw --styles native with --retrieve")
+    if args.search_tool and (paths != ["raw"] or styles != ["native"]):
+        raise SystemExit("--search-tool runs on --paths raw --styles native")
+    if args.search_tool and not (args.retrieve or args.search_k):
+        raise SystemExit("--search-tool needs --retrieve, or --search-k to search from nothing")
     if args.search_prompt and not args.search_tool:
         raise SystemExit("--search-prompt goes with --search-tool")
     scoring = ds.model_copy(update={"tools": [*ds.tools, *pool, SEARCH_TOOL]}) if pool else ds
@@ -180,7 +188,7 @@ def run(args: argparse.Namespace) -> Path:
         cases = cases[: args.limit]
     base = get_settings()
     index = None
-    if args.retrieve:
+    if args.retrieve or args.search_tool:
         index = ToolIndex([*ds.tools, *pool], dense_encoder(base))
     window = chat_context_window(base)
     name = args.experiment or datetime.now(UTC).strftime("toolbench-%Y%m%d-%H%M%S")
@@ -211,6 +219,7 @@ def run(args: argparse.Namespace) -> Path:
                     args.search_tool,
                     index,
                     args.search_prompt,
+                    args.search_k,
                 ):
                     for p in paths:
                         for style in styles:
@@ -244,7 +253,7 @@ def _run_offer(
         )
         return calls, response, seconds, None
     assert index is not None
-    k = len(offer.tools)
+    k = offer.search_k or len(offer.tools)
 
     def search(query: str, exclude: Sequence[str]) -> list[ToolSpec]:
         among = [n for n in offer.universe if n not in set(exclude)]
@@ -760,6 +769,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="with --search-tool: a system prompt that says when to search (part 1's says to "
         "answer directly when no offered tool fits)",
+    )
+    many.add_argument(
+        "--search-k",
+        type=int,
+        default=0,
+        help="with --search-tool: matches per search (default: as many as --retrieve); with "
+        "--retrieve 0 the first turn offers search_tools alone",
     )
     many.add_argument("--twice", action="store_true", help="send each request again straight after")
     many.add_argument("--at", type=int, default=50, help="tool count for the position table")
