@@ -29,9 +29,13 @@ stage, status, reason)`:
   or more blocks; exactly 1 warns.
 - **Topic scope**: `check_topic()` matches a broad allowlist of AI-engineering terms
   (`_TOPIC_TERMS`); anything that matches none of them is refused as off-topic.
-- **PII**: `redact_pii()` finds emails, phones, credit cards (validated with a real Luhn
-  check, `luhn_ok`), and API-key-shaped strings (`sk-...`, `AKIA...`, `ghp_...`, ...), and
-  replaces each with a typed placeholder like `[EMAIL]`.
+- **PII**: `redact_pii()` finds emails (spelled in any script), phones, credit cards
+  (validated with a real Luhn check, `luhn_ok`), and API-key-shaped strings (`sk-...`,
+  `AKIA...`, `ghp_...`, ...), and replaces each with a typed placeholder like `[EMAIL]`. It
+  also reads the text with HTML character references decoded (`jane&#64;example.com`). Text
+  that may quote a string (a tool argument, a span attribute, an error message) is read with
+  its escapes decoded too, at each level of quoting. Whatever is found is replaced where it
+  was written, so the rest of the text keeps its references and escapes.
 - **Indirect injection**: `check_context_injection()` scans every *retrieved* chunk's text
   (not the question) with the same pattern scanner, skipping fenced code, inline code and
   quoted spans so that documentation which quotes an attack string as an example isn't itself
@@ -444,6 +448,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **How do you detect PII, and what do you do when you find it?** Regex for common shapes
   (email, phone, credit card validated with Luhn, API-key patterns), replaced with a typed
   placeholder like `[EMAIL]`, applied to both user input and model output, not just one side.
+  Decode before matching (HTML character references, string escapes), or `jane&#64;example.com`
+  walks past the email pattern, and replace what you find in the original text. Keep the
+  patterns linear: one tried at every position of a long input can take seconds.
 - **What happens if your optional safety classifier is unreachable?** It fails open: a
   `warn` verdict, logged, not a crash and not a silent pass-through; the mandatory
   regex-based checks still run regardless.
