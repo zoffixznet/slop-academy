@@ -1385,6 +1385,12 @@ def eval_diff(
             f"[yellow]warning:[/] the dataset changed between the runs "
             f"({', '.join(out['dataset_changed'])}); only shared case ids were paired"
         )
+    if out.get("corpus_changed"):
+        console.print(
+            f"[yellow]warning:[/] the runs searched different corpora "
+            f"({', '.join(out['corpus_changed'])} differ); a retrieval or answer change can "
+            "come from the documents rather than the change under test"
+        )
 
 
 @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))

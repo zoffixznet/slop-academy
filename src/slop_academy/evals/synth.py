@@ -1,9 +1,15 @@
 """Draft golden-set candidates from sampled chunks. A person curates the output before any of
 it becomes a committed case: drafts are often vague or unanswerable, and that is the point of
-the review step."""
+the review step.
+
+Every draft carries its `provenance`: `origin: synth`, the chunk it was written from, the model,
+the sampling seed and a short hash of the prompt. Keep the mapping on a draft that becomes a
+case, and a set that mixes drafted and hand-written cases can still be split by where each one
+came from, which is how the two kinds are compared."""
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import random
 
@@ -27,6 +33,10 @@ Topic hint: {source}. Section: {heading}
 Excerpt:
 {text}
 """
+
+
+# Names the prompt in each draft's provenance, so drafts written by an edited prompt differ.
+PROMPT_VERSION = hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()[:12]
 
 
 class Draft(BaseModel):
@@ -115,6 +125,13 @@ def synthesize(
                     ],
                     key_points=draft.key_points,
                     reference_answer=draft.reference_answer,
+                    provenance={
+                        "origin": "synth",
+                        "chunk": c.id,
+                        "model": str(rt.settings.chat),
+                        "seed": seed,
+                        "prompt": PROMPT_VERSION,
+                    },
                 )
             )
     if sample and failed == len(sample):

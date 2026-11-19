@@ -117,6 +117,12 @@ def _experiment_lines(result: dict[str, Any]) -> list[str]:
     git = exp.get("git") or {}
     if git.get("commit"):
         out.append(f"- commit: `{git['commit'][:12]}`{' (dirty tree)' if git.get('dirty') else ''}")
+    corpus = exp.get("corpus") or {}
+    if corpus.get("manifest"):
+        sha = f" `{corpus['sha']}`" if corpus.get("sha") else ""
+        out.append(
+            f"- corpus: `{corpus['manifest']}`{sha}, collection `{corpus.get('collection')}`"
+        )
     return out
 
 

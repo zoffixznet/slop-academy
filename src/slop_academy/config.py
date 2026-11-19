@@ -58,7 +58,7 @@ def slop_home() -> Path:
 
 
 # Path settings a config file may hold: written relative, they are relative to that file.
-ANCHORED_PATHS = ("data_dir", "answer_prompt")
+ANCHORED_PATHS = ("data_dir", "answer_prompt", "topic_scope")
 
 
 def _anchor_paths(values: dict, home: Path) -> dict:
@@ -172,6 +172,11 @@ class Settings(BaseSettings):
     tool_pinning_mode: Literal["strict", "permissive"] = "strict"
     tool_allowlist: str = ""
     tool_trusted_output: str = ""
+    # A YAML file that replaces the input guard's topic scope (the AI-engineering terms in
+    # guardrails/checks.py) with a subject of your own, for a corpus about something else:
+    # a name, the terms a question has to mention, and the refusal (guardrails/topics.py).
+    # Unset means the built-in scope. Experiment records name the file and a hash of its text.
+    topic_scope: Path | None = None
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -274,11 +279,12 @@ class Settings(BaseSettings):
             split_tool_entry(entry)
         return v
 
-    @field_validator("answer_prompt", "question_bank", mode="before")
+    @field_validator("answer_prompt", "question_bank", "topic_scope", mode="before")
     @classmethod
     def _empty_path_is_unset(cls, v: object) -> object:
         # `SLOP_ANSWER_PROMPT=` with nothing after it means the built-in prompt (and an empty
-        # SLOP_QUESTION_BANK the shipped bank), not Path(".").
+        # SLOP_QUESTION_BANK the shipped bank, an empty SLOP_TOPIC_SCOPE the built-in topic
+        # scope), not Path(".").
         return None if isinstance(v, str) and not v.strip() else v
 
     @classmethod

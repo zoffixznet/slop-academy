@@ -14,11 +14,14 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from html.entities import html5
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..citations import citation_issues, quote_in_chunk
 from ..config import TOOL_NAME, tool_entry_matches
 from ..schemas import Answer, GuardStage, GuardStatus, GuardVerdict, RetrievedChunk, ToolManifest
+
+if TYPE_CHECKING:
+    from .topics import TopicScope
 
 # --- input shape ------------------------------------------------------------------
 
@@ -271,14 +274,17 @@ def _split_identifiers(text: str) -> str:
     return re.sub(r"[_.]", " ", text)
 
 
-def check_topic(text: str) -> GuardVerdict:
-    if _TOPIC_TERMS.search(text) or _TOPIC_TERMS.search(_split_identifiers(text)):
+def check_topic(text: str, scope: TopicScope | None = None) -> GuardVerdict:
+    """Pass a question that names a term of the scope: `scope`'s terms (`SLOP_TOPIC_SCOPE`,
+    see guardrails/topics.py), or the built-in AI-engineering ones when there is none."""
+    pattern = scope.pattern if scope is not None else _TOPIC_TERMS
+    if pattern.search(text) or pattern.search(_split_identifiers(text)):
         return GuardVerdict(check="topic_scope", stage="input", status="pass")
     return GuardVerdict(
         check="topic_scope",
         stage="input",
         status="block",
-        reason="question is outside AI engineering",
+        reason=f"question is outside {scope.name if scope is not None else 'AI engineering'}",
     )
 
 
