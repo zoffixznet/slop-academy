@@ -2619,6 +2619,152 @@ questions:
     a time so none spills to the CPU. Give every rate a
     bootstrap interval and back each "model X is worse" claim with a paired `slop eval diff`.
 
+- id: evals-recruiter-02
+  topic: evals
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how you decided which evals to build for an LLM feature you worked on. Where did
+    the failure categories come from, and what did you do before writing any evaluator?
+  sources:
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Open coding"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Axial coding"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > From a category to a fix or an evaluator"
+  rubric:
+  - point: "Read a random sample of about 100 outputs, passes included"
+    source: 1
+  - point: "A pass or fail judgement and a free-text note per row"
+    source: 1
+  - point: "Grouped the notes into five to eight defined categories"
+    source: 2
+  - point: "Counted them, then fixed specification gaps before building evaluators"
+    source: 3
+  model_answer: >-
+    I started by reading outputs rather than picking metrics. I took a random sample of about
+    100 answers, not only the ones a check flagged, and for each wrote a pass or fail and a
+    note in my own words about what went wrong, the first thing in the pipeline that broke.
+    Then I grouped the notes into a handful of categories with one-line definitions and
+    assigned every failing row to them, and counted each with an interval. Some categories
+    were already caught by an existing check, so the work was a fix. Some were gaps in the
+    prompt or rubric, which I fixed first. I wrote evaluators only for the failures that
+    persisted, and checked each one against my labels before trusting it.
+
+- id: evals-design-08
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A RAG assistant has faithfulness and coverage dashboards that look fine, but users keep
+    complaining. Design how you would find out what is actually failing and turn it into
+    evals. Say how you would know that your own labels, and any model that applies them at
+    scale, can be trusted.
+  sources:
+  - source: repo
+    path: docs/labs/64-error-analysis.md
+    heading: "Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies > Goal"
+  - source: repo
+    path: docs/labs/64-error-analysis.md
+    heading: "Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies > Hints"
+  rubric:
+  - point: "Read a reproducible random sample blind, a judgement and a note per row"
+    source: 2
+  - point: "Categories from the notes, counted with intervals, then checked against existing assertions"
+    source: 1
+  - point: "Fix measured with paired diffs on the read rows and on a held-out sample"
+    source: 2
+  - point: "Blind test-retest on 30 rows with kappa per category"
+    source: 2
+  - point: "A model labeller validated per category on rows it was not tuned on"
+    source: 2
+  model_answer: >-
+    Run the assistant on a random sample of about 100 real or golden questions with tracing
+    on, and read every row on a sheet that hides the existing scores: a pass or fail and a
+    note on the first thing that went wrong. Group the notes into five to eight defined
+    categories, count each with a bootstrap interval, and check which existing assertions each
+    category's rows already fail; the ones nothing catches explain why the dashboards look
+    fine. Fix the largest actionable category and measure it with a paired diff on the rows I
+    read and on a held-out sample that shares none of them, since the read rows shaped the
+    fix. Build an evaluator for a persistent category and measure its precision and recall
+    against my labels. For trust, relabel 30 rows blind a day later and compute kappa per
+    category; then let a model apply the written categories, tuned on some labelled rows and
+    scored per category on the rest, before using it to count over all traffic.
+
+- id: evals-debugging-03
+  topic: evals
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You hand-labelled 100 rows with failure categories, and a model labeller now agrees with
+    you on 94% of rows for one category, yet Cohen's kappa for that category is 0.2. A teammate
+    says the labeller is good enough. What is going on, and what do you look at next?
+  sources:
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Agreement"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > How to debug it"
+  rubric:
+  - point: "The category is rare, so chance agreement on no is already high"
+    source: 1
+  - point: "Kappa corrects for chance; high raw agreement can hide misses"
+    source: 1
+  - point: "Report agreement, kappa and the disagreement counts together"
+    source: 1
+  - point: "Read the disagreeing rows against the category's definition"
+    source: 2
+  model_answer: >-
+    The category is rare. If it applies to six rows in a hundred, a labeller that says no to
+    everything already agrees 94% of the time, so chance agreement is close to the observed
+    agreement and kappa, which subtracts chance, is low: the labeller is probably missing most
+    of the rows that matter. I would report the raw agreement, the kappa and the counts of each
+    kind of disagreement together, then read the disagreeing rows next to the category's
+    definition. Usually the definition is ambiguous at its boundary, or it depends on
+    something the model was not shown, such as the retrieved chunks or the expected sources.
+
+- id: evals-code-reading-03
+  topic: evals
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `sample_cases` in src/slop_academy/evals/runner.py. How does it choose the cases,
+    why does a later run with the same options contain the same cases even after cases were
+    added to the dataset, and what does `offset` give you?
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/runner.py
+    heading: sample_cases
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > Where this repo uses it"
+  rubric:
+  - point: "Ranks each case by a SHA-256 hash of the seed and the case id"
+    source: 1
+  - point: "Keeps size cases after the first offset, in dataset order"
+    source: 1
+  - point: "A hash, not random state, so the pick is the same on every machine"
+    source: 1
+  - point: "A new case only changes the sample where it ranks in"
+    source: 1
+  - point: "Same seed with an offset gives a held-out sample with no shared case"
+    source: 2
+  model_answer: >-
+    It ranks every case by the SHA-256 hex digest of `seed:case_id`, keeps the `size` cases
+    after the first `offset` in that order, and returns them in dataset order. Because the rank
+    depends only on the seed and the id, the same options pick the same cases on any machine
+    and Python version, so a run after a fix pairs case by case with the run before in
+    `slop eval diff`. Existing cases keep their hashes when cases are added, so the sample only
+    changes where a new case ranks inside the window. With the same seed and `offset` equal to
+    the size, the window is the next block of the same ranking, a held-out sample that shares
+    no case with the first. A size below one, a negative offset, or an offset past every case
+    is an `EvalError`.
+
 # -- structured-output --------------------------------------------------------------------------
 
 - id: structured-output-recruiter-01
