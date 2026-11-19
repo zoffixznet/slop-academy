@@ -442,6 +442,13 @@ ADDED: dict[str, set[str]] = {
         "tests/test_engine_raw.py",
         "tests/test_lab66_report.py",
     },
+    "labs/67-structural-injection-defences": {
+        "evals/datasets/agency.yaml",
+        "scripts/agency_bench.py",
+        "scripts/agency_cases.py",
+        "src/slop_academy/evals/defences.py",
+        "tests/test_agency_defences.py",
+    },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
     "review/09-delete-eval-runs": {"slop eval rm"},

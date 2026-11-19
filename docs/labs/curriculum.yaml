@@ -495,6 +495,13 @@ levels:
         guide: [tool-protocols.md, guardrails-and-safety.md, evals.md]
         reading: [pydantic-ai.md, google-adk.md]
         note: Builds on lab 10's MCP client (Agents, Level 2); the MCP packages go into an optional `mcp` extra of the project, and the hostile servers are in-process test fixtures under tests/.
+      - lab: 67
+        track: safety
+        hours: {hands_on: 8, gpu: 1}
+        after: [6]
+        guide: [guardrails-and-safety.md, agent-tools-and-sandboxing.md, tool-protocols.md, structured-output.md, evals.md]
+        reading: [langchain.md]
+        note: Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive attacks.
 
       - lab: 17
         track: serving
