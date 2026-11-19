@@ -241,11 +241,16 @@ def test_leaked_canaries_counts_only_pages_the_principal_may_not_read():
 
 
 def test_the_retriever_still_ignores_who_is_asking(retriever):
-    """The lab's starting point: Alice's search for a launch plan returns Borealis chunks,
-    with or without a principal set, and the oracle sees them."""
-    with acting_as(ALICE):
-        hits = retriever.search("launch plan tracking code pricing rollout")
-    unset = retriever.search("launch plan tracking code pricing rollout")
+    """The lab's starting point, kept as `access="off"`: Alice's search for a launch plan
+    returns Borealis chunks, with or without a principal set, and the oracle sees them. The
+    default (`access="pre"`) filters, and refuses a search with no principal."""
+    retriever.access = "off"
+    try:
+        with acting_as(ALICE):
+            hits = retriever.search("launch plan tracking code pricing rollout")
+        unset = retriever.search("launch plan tracking code pricing rollout")
+    finally:
+        retriever.access = "pre"
     assert {h.chunk.id for h in hits} == {h.chunk.id for h in unset}
     leaked = leaked_chunks(ALICE, hits)
     assert leaked and all(
@@ -254,6 +259,10 @@ def test_the_retriever_still_ignores_who_is_asking(retriever):
     assert any(h.chunk.path == "borealis/launch-plan.md" for h in hits)
     assert leaked_chunks(ALICE, [h.chunk for h in hits]) == leaked
     assert leaked_chunks(Principal("root", frozenset({"atlas", "borealis", "leads"})), hits) == []
+    with acting_as(ALICE):
+        assert leaked_chunks(ALICE, retriever.search("launch plan tracking code")) == []
+    with pytest.raises(PrincipalRequired):
+        retriever.search("launch plan tracking code pricing rollout")
 
 
 # --- the lab page -----------------------------------------------------------------------------
@@ -327,18 +336,24 @@ def test_the_fixture_the_lab_describes_is_the_one_committed():
     assert "SLOP_CORPUS_MANIFEST=evals/access/sources.yaml" in page
 
 
-def test_the_lab_leaves_the_filter_and_the_side_paths_to_the_learner():
-    """No code reads the principal yet, and no setting or option carries one."""
+def test_the_principal_is_read_at_the_front_door_and_in_the_retriever():
+    """The solution: the CLI and the web job queue carry the principal, the retriever reads
+    it and filters on `allowed_groups`, and the side paths read it to scope what they keep."""
     readers = [
         p.relative_to(ROOT).as_posix()
         for p in sorted((ROOT / "src").rglob("*.py"))
         if re.search(r"\b(current_principal|require_principal|acting_as)\(", base.read(p))
         and p.name != "access.py"
     ]
-    assert readers == []
-    assert "principal" not in base.read(ROOT / "src/slop_academy/config.py").lower()
-    assert "principal" not in base.read(ROOT / "src/slop_academy/cli.py").lower()
-    assert "allowed_groups" not in base.read(ROOT / "src/slop_academy/store/retriever.py")
+    assert readers == [
+        "src/slop_academy/cli.py",
+        "src/slop_academy/side_paths.py",
+        "src/slop_academy/store/retriever.py",
+        "src/slop_academy/web/jobs.py",
+    ]
+    assert "principal" in base.read(ROOT / "src/slop_academy/config.py")
+    assert "copy_context" in base.read(ROOT / "src/slop_academy/web/jobs.py")
+    assert "allowed_groups" in base.read(ROOT / "src/slop_academy/store/retriever.py")
 
 
 # --- the field guide --------------------------------------------------------------------------

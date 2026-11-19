@@ -259,6 +259,13 @@ class Settings(BaseSettings):
     # unrelated questions 0.6-0.7 and relevant ones 0.57-0.85, so the model's own refusal and
     # the topic guard do the rest. Re-check with `slop search` when switching embedders.
     min_dense_score: float = 0.5
+    # Who requests run as (access.py `principal_from_settings`): a user name, and a YAML file
+    # mapping users to their groups. An index that holds chunks with an access list refuses
+    # a search with no principal. Text from such chunks (answers, quotes, generated queries)
+    # stays out of the logs unless log_private_text is on.
+    principal: str = ""
+    principals_file: Path | None = None
+    log_private_text: bool = False
 
     @field_validator("chat_model", "judge_model", "grader_model")
     @classmethod
@@ -274,7 +281,7 @@ class Settings(BaseSettings):
             split_tool_entry(entry)
         return v
 
-    @field_validator("answer_prompt", "question_bank", mode="before")
+    @field_validator("answer_prompt", "question_bank", "principals_file", mode="before")
     @classmethod
     def _empty_path_is_unset(cls, v: object) -> object:
         # `SLOP_ANSWER_PROMPT=` with nothing after it means the built-in prompt (and an empty

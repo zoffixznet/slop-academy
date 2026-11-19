@@ -62,7 +62,14 @@ def build_runtime(
     index = IndexParams.from_settings(settings)
     store = VectorStore(client, settings.collection_name(), index, vector_config(settings))
     sparse = sparse or FastEmbedBM25()
-    retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
+    retriever = Retriever(
+        store,
+        dense,
+        sparse,
+        top_k=settings.top_k,
+        fetch_k=settings.fetch_k,
+        log_private_text=settings.log_private_text,
+    )
     guardrails = Guardrails.from_settings(settings)
     return Runtime(settings, client, store, dense, sparse, retriever, guardrails)
 

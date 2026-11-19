@@ -9,20 +9,31 @@ graph neighbourhood, a second index) that is fused with the hybrid results. None
 default. The store's vector config (`store/vectors.py`) can add legs inside the search
 itself: each extra named vector is queried like the dense and sparse ones and its ranking
 joins the fusion, and the config says which legs are fused at all.
+
+Every search answers to who is asking (`access.py`). With a principal set, the access
+condition (`access_filter()`) goes into every leg's query, so a chunk the principal may not
+read is never ranked; whatever a hook adds (an expander's chunks) is checked against the same
+rule before it is fused. With no principal, a search on an index that holds any chunk with an
+access list is refused (`PrincipalRequired`); an index with none has nothing to protect and
+searches as before. `access="post"` searches without the condition and drops what the
+principal may not read afterwards, for measuring what that costs, and `access="off"` ignores
+the principal altogether (the starting point of lab 70, kept for its before-and-after runs).
 """
 
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import math
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Protocol
+from typing import Literal, Protocol
 
 from qdrant_client import models
 
 from .. import tracing
+from ..access import Principal, PrincipalRequired, current_principal
 from ..errors import StoreNotBuilt
 from ..logs import get_logger, log_event
 from ..schemas import Chunk, RetrievedChunk
@@ -33,6 +44,11 @@ from .vectors import DENSE, SPARSE
 log = get_logger("retrieval")
 
 RRF_K = 60
+ACCESS_FIELD = "allowed_groups"
+
+# Where the access rule is applied: inside every leg's query, after the fused ranking, or not
+# at all.
+AccessMode = Literal["pre", "post", "off"]
 
 
 def rrf_fuse(rankings: dict[str, list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
@@ -129,6 +145,40 @@ def scope_filter(store: VectorStore, sources: list[str], include_paths: dict[str
     return models.Filter(should=clauses)
 
 
+def public_condition() -> models.IsEmptyCondition:
+    """Chunks with no access list: an empty `allowed_groups`, or none at all (an index built
+    before the field existed is public)."""
+    return models.IsEmptyCondition(is_empty=models.PayloadField(key=ACCESS_FIELD))
+
+
+def access_filter(principal: Principal) -> models.Filter:
+    """A payload filter for the chunks `principal` may read: public ones, and those whose
+    `allowed_groups` lists one of the principal's groups. The same rule as
+    `Principal.can_read()`, in the form the store evaluates inside the search."""
+    if not principal.groups:
+        return models.Filter(must=[public_condition()])
+    return models.Filter(
+        should=[
+            public_condition(),
+            models.FieldCondition(
+                key=ACCESS_FIELD, match=models.MatchAny(any=sorted(principal.groups))
+            ),
+        ]
+    )
+
+
+def has_access_lists(store: VectorStore) -> bool:
+    """Whether any chunk in the collection carries an access list."""
+    if not store.exists():
+        return False
+    flt = models.Filter(must_not=[public_condition()])
+    return store.client.count(store.collection, count_filter=flt, exact=True).count > 0
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def _both(a: models.Filter | None, b: models.Filter | None) -> models.Filter | None:
     if a is None or b is None:
         return a or b
@@ -163,6 +213,8 @@ class Retriever:
         query_transform: QueryTransform | None = None,
         router: SourceRouter | None = None,
         expander: Expander | None = None,
+        access: AccessMode = "pre",
+        log_private_text: bool = False,
     ) -> None:
         self.store = store
         self.dense = dense
@@ -173,6 +225,11 @@ class Retriever:
         self.query_transform = query_transform
         self.router = router
         self.expander = expander
+        self.access = access
+        # Write generated queries (a transform's output) into the log as text even when the
+        # search runs as a principal; off, they are logged as a length and a hash.
+        self.log_private_text = log_private_text
+        self._access_lists: bool | None = None
         self._checked = False
         self._dim_checked = False
         self._scope: models.Filter | None = None
@@ -191,11 +248,29 @@ class Retriever:
         finally:
             self._scope = previous
 
+    def principal(self) -> Principal | None:
+        """Who this search runs as. Raises `PrincipalRequired` when no principal is set and the
+        index holds chunks with an access list (checked once per retriever)."""
+        principal = current_principal()
+        if principal is None and self.access != "off":
+            if self._access_lists is None:
+                self._access_lists = has_access_lists(self.store)
+            if self._access_lists:
+                raise PrincipalRequired(
+                    "this index holds documents with an access list, and the search has no "
+                    "principal",
+                    hint="set SLOP_PRINCIPAL (and SLOP_PRINCIPALS_FILE), or run the request "
+                    "inside `acting_as(principal)`",
+                )
+        return principal if self.access != "off" else None
+
     def search(
         self, query: str, k: int | None = None, source: Sources = None
     ) -> list[RetrievedChunk]:
-        """Top-k chunks for `query`. `source` limits the search to one source or a list of
-        them; without it, the router (when set) decides."""
+        """Top-k chunks for `query`, among those the current principal may read. `source`
+        limits the search to one source or a list of them; without it, the router (when set)
+        decides."""
+        principal = self.principal()
         k = k or self.top_k
         if not source and self.router is not None:
             source = self.router.route(query) or None
@@ -209,11 +284,15 @@ class Retriever:
             source=source if isinstance(source, str) or source is None else ",".join(source),
             queries=len(queries),
         ) as span:
+            generated = queries != [query]
             if len(queries) == 1:
-                hits = self._search(queries[0], k, source)
+                hits = self._search(queries[0], k, source, principal, generated)
             else:
-                hits = fuse_results([self._search(q, k, source) for q in queries], k)
+                hits = fuse_results(
+                    [self._search(q, k, source, principal, generated) for q in queries], k
+                )
             extra = self.expander.expand(query, hits, k) if self.expander is not None else []
+            extra = self._readable(principal, extra, "expander")
             if extra:
                 hits = fuse_results([hits, extra], k)
             tracing.set_attributes(
@@ -222,10 +301,30 @@ class Retriever:
                 hits=len(hits),
                 chunk_ids=[h.chunk.id for h in hits],
                 top_dense=max((h.dense_score or 0.0 for h in hits), default=0.0),
+                principal=principal.user if principal else None,
             )
             return hits
 
-    def _search(self, query: str, k: int, source: Sources) -> list[RetrievedChunk]:
+    def _readable(
+        self, principal: Principal | None, hits: list[RetrievedChunk], where: str
+    ) -> list[RetrievedChunk]:
+        """The hits `principal` may read. A dropped hit from a hook means the hook read the
+        store without the access condition: logged, since it is a bug to fix there."""
+        if principal is None:
+            return hits
+        kept = [h for h in hits if principal.can_read(h.chunk.allowed_groups)]
+        if len(kept) < len(hits):
+            log_event(log, "access.dropped", where=where, dropped=len(hits) - len(kept))
+        return kept
+
+    def _search(
+        self,
+        query: str,
+        k: int,
+        source: Sources,
+        principal: Principal | None = None,
+        generated: bool = False,
+    ) -> list[RetrievedChunk]:
         if not self._checked:
             self.store.check_embedder(self.dense.name)
             self.store.check_vector_config()
@@ -233,6 +332,8 @@ class Retriever:
         config = self.store.vectors
         started = time.perf_counter()
         flt = _both(source_filter(source), self._scope)
+        if principal is not None and self.access == "pre":
+            flt = _both(flt, access_filter(principal))
         # The dense leg always runs, fused or not: the refusal floor reads its best score.
         qvec = self.dense.embed_query(query)
         if not self._dim_checked:
@@ -274,6 +375,12 @@ class Retriever:
         rankings = {DENSE: [c.id for c, _ in dense_hits], SPARSE: [c.id for c, _ in sparse_hits]}
         rankings.update({name: [c.id for c, _ in hits] for name, hits in leg_hits.items()})
         fused = rrf_fuse({name: ids for name, ids in rankings.items() if config.fused(name)})
+        if principal is not None and self.access == "post":
+            # Post-filter: rank everything, then drop what the principal may not read. The
+            # dense scores of dropped chunks must not reach the refusal floor or the log.
+            readable = {c for c in chunks if principal.can_read(chunks[c].allowed_groups)}
+            fused = [(cid, score) for cid, score in fused if cid in readable]
+            dense_score = {cid: s for cid, s in dense_score.items() if cid in readable}
         limit = self.fetch_k if self.reranker else k
         results = [
             RetrievedChunk(
@@ -291,10 +398,21 @@ class Retriever:
             results = self.reranker.rerank(query, results)[:k]
             for i, r in enumerate(results, start=1):
                 r.rank = i
+        # A generated query (a rewrite, an expansion) can carry text from the chunks it was
+        # grounded on, which may be private, and the log is read by people who may not read
+        # them. The question the caller passed is logged as is.
+        private = generated and principal is not None
+        shown = (
+            {"query": query}
+            if self.log_private_text or not private
+            else {"query_chars": len(query), "query_sha": _sha(query)}
+        )
         log_event(
             log,
             "retrieval",
-            query=query,
+            **shown,
+            principal=principal.user if principal else None,
+            access=self.access if principal else None,
             k=k,
             source=source,
             hits=len(results),

@@ -11,9 +11,11 @@ memory store or a query transform find out who is asking without every signature
 request and the store growing a parameter. `require_principal()` is the fail-closed read: it
 raises instead of returning None.
 
-Nothing here filters anything. Where the rule is enforced (inside the store query, after it,
-in a cache key, in a memory namespace) and what a request with no principal may see are
-decisions for the code that reads data.
+The retriever enforces the rule inside the store query (`store/retriever.py`,
+`access_filter()`), and refuses a search with no principal on an index that holds any chunk
+with an access list. `principal_from_settings()` is the front door: `SLOP_PRINCIPAL` names
+the user, and `SLOP_PRINCIPALS_FILE` (a YAML mapping of user to groups) says which groups
+they have.
 """
 
 from __future__ import annotations
@@ -22,8 +24,15 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import yaml
 
 from .errors import ConfigError
+
+if TYPE_CHECKING:
+    from .config import Settings
 
 _CURRENT: ContextVar[Principal | None] = ContextVar("slop_principal", default=None)
 
@@ -52,6 +61,11 @@ class Principal:
         """True for a public chunk (no groups listed) or one that lists a group of ours."""
         allowed = set(allowed_groups)
         return not allowed or not allowed.isdisjoint(self.groups)
+
+    def can_read_all(self, sources: Iterable[Iterable[str]]) -> bool:
+        """True when every source's access list lets us read it: the rule for text derived
+        from several chunks (a cached answer, a note), which may quote any of them."""
+        return all(self.can_read(groups) for groups in sources)
 
 
 def current_principal() -> Principal | None:
@@ -94,3 +108,46 @@ def group_list(value: object) -> list[str]:
     if not all(isinstance(n, str) and n.strip() for n in names):
         raise ValueError(f"allowed_groups must list non-empty names, got {value!r}")
     return sorted({n.strip() for n in names})
+
+
+def load_principals(path: Path) -> dict[str, Principal]:
+    """Users and their groups from a YAML file shaped like `evals/access/principals.yaml`:
+    a `principals:` mapping of user name to a list of groups (empty for none)."""
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise ConfigError(
+            f"cannot read the principals file {path}: {exc}",
+            hint="check SLOP_PRINCIPALS_FILE",
+        ) from exc
+    users = raw.get("principals") if isinstance(raw, dict) else None
+    if not isinstance(users, dict):
+        raise ConfigError(f"{path} has no `principals:` mapping", hint="check SLOP_PRINCIPALS_FILE")
+    out = {}
+    for user, groups in users.items():
+        if not isinstance(groups, list | type(None)):
+            raise ConfigError(f"{path}: the groups of {user!r} must be a list")
+        try:
+            out[str(user)] = Principal(str(user), frozenset(groups or []))
+        except ValueError as exc:
+            raise ConfigError(f"{path}: {exc}") from exc
+    return out
+
+
+def principal_from_settings(settings: Settings) -> Principal | None:
+    """The principal `SLOP_PRINCIPAL` names, with the groups `SLOP_PRINCIPALS_FILE` gives it;
+    None when SLOP_PRINCIPAL is unset. With no principals file the user has no groups (public
+    chunks only); with one, a user it does not list is an error rather than a guest, so a
+    typo is caught instead of quietly costing recall."""
+    user = settings.principal.strip()
+    if not user:
+        return None
+    if settings.principals_file is None:
+        return Principal(user)
+    known = load_principals(settings.principals_file)
+    if user not in known:
+        raise ConfigError(
+            f"SLOP_PRINCIPAL is {user!r}, which {settings.principals_file} does not list",
+            hint=f"choose one of {', '.join(sorted(known)) or 'none'}",
+        )
+    return known[user]

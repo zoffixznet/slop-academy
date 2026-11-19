@@ -4,11 +4,14 @@ One worker thread runs one job at a time. The app's models are sized to fit the 
 together only once: two browser tabs asking at the same time must not make the model server
 load a second copy or run two generations side by side. Other jobs wait in the queue and can
 see their position. Each job collects progress events (engine steps, retrieval, guard
-verdicts) from the structured log while it runs, for the page to stream over SSE.
+verdicts) from the structured log while it runs, for the page to stream over SSE. A job runs
+in the context it was submitted from (`contextvars.copy_context()`), so who the request runs
+as (`access.acting_as()`) reaches the worker thread with it.
 """
 
 from __future__ import annotations
 
+import contextvars
 import itertools
 import logging
 import queue
@@ -82,6 +85,9 @@ class Job:
     started: float | None = None
     finished: float | None = None
     events: list[dict] = field(default_factory=list)
+    # The submitter's context variables (the principal among them): a worker thread does not
+    # inherit them, so the job carries a copy and runs inside it.
+    context: contextvars.Context = field(default_factory=contextvars.copy_context, repr=False)
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
     _cond: threading.Condition = field(default_factory=threading.Condition, repr=False)
     _seq: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
@@ -289,7 +295,7 @@ class JobManager:
         timer.daemon = True
         timer.start()
         try:
-            result = job.fn(job)
+            result = job.context.run(job.fn, job)
             if job.cancelled:
                 job._finish("cancelled")
             else:

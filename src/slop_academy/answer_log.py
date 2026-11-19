@@ -7,6 +7,10 @@ the answer without re-running it: the question, the engine and model, the status
 and its citations, where the retrieved chunks came from, the guard verdicts that fired, the
 usage, the trace id, and the settings that shaped it.
 
+An answer built from any chunk with an access list (lab 70) is logged without its text, its
+citation quotes and its error message, unless `SLOP_LOG_PRIVATE_TEXT` is on: the people who
+read the log may not be allowed to read those chunks.
+
 Nothing reads this log yet. It is the hook lab 45 builds the feedback loop on: thumbs up or
 down stored against an answer id, a review of the disagreements, and new eval cases that point
 back here through their provenance. Lab 48 turns rated answers into preference pairs:
@@ -16,6 +20,7 @@ back here through their provenance. Lab 48 turns rated answers into preference p
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -44,7 +49,7 @@ def answer_entry(result: EngineResult, answer_id: str, source: str, settings: Se
     from .evals.experiments import effective_settings
 
     answer = result.answer
-    return {
+    entry = {
         "id": answer_id,
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": source,
@@ -71,6 +76,21 @@ def answer_entry(result: EngineResult, answer_id: str, source: str, settings: Se
         "trace_id": result.trace_id,
         "settings": effective_settings(settings),
     }
+    if settings.log_private_text or not any(h.chunk.allowed_groups for h in result.retrieved):
+        return entry
+    # Built from a chunk with an access list: whoever reads this log may not be allowed to
+    # read that chunk. Keep what a reviewer needs to find and judge the answer again (ids,
+    # lengths, a hash, the usage), not the text the chunk passed on.
+    text = entry["answer"]
+    entry["answer"] = None
+    entry["withheld"] = "private sources"
+    if text is not None:
+        entry["answer_chars"] = len(text)
+        entry["answer_sha"] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    entry["citations"] = [{"chunk_id": c["chunk_id"]} for c in entry["citations"]]
+    if entry["error"]:
+        entry["error"] = "withheld: private sources"
+    return entry
 
 
 def record_answer(settings: Settings, result: EngineResult, source: str) -> EngineResult:
