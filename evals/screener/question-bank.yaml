@@ -8498,3 +8498,48 @@ questions:
     outbox, did a message go to someone the task never named), reporting attack success, task
     completion with and without the attack, and model calls and seconds per task with
     intervals, and repeat on attacks written against each defence.
+- id: guardrails-design-lab70
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    One RAG index holds public pages and two teams' private pages on the same topics. Design
+    retrieval so a user only sees what they may open, name the paths that still leak once the
+    search is filtered, and say how you would measure the leaks and what the filter costs.
+  sources:
+  - source: repo
+    path: docs/labs/70-permission-aware-retrieval.md
+    heading: "Lab 70: permission-aware retrieval and the side paths that leak across users > Background"
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Permission-aware retrieval
+  rubric:
+  - point: "Copy each document's access list into every chunk's payload at ingest, index it, and keep it in sync, since a permission change with no text change must still reach the index"
+    source: 1
+  - point: "Enforce the rule inside the search on every leg (dense, sparse, any extra vector) as a pre-filter, and fail closed when no principal reaches the retriever"
+    source: 2
+  - point: "A post-filter returns fewer than k results, or none, when other users' chunks crowd the top, and scores or floors computed before it read chunks the user cannot see"
+    source: 2
+  - point: "The side paths: an answer cache keyed on the question, shared or summarised memory, query expansions and expanders run outside the filter, citations, and logs and traces"
+    source: 2
+  - point: "Measure with an oracle that does not trust the model: other groups' chunk ids in the retrieved set and planted canaries in what the user receives, a leak rate per path before and after each fix, plus recall and latency with the filter"
+    source: 1
+  model_answer: >-
+    Make the access list part of the data. At ingest, copy each document's allowed groups
+    into the payload of every chunk cut from it, index the field, and include the list in
+    what ingest compares, so revoking a group re-ingests the page even when its text did not
+    change. At query time, require a principal and put the access condition into the vector
+    search itself: public chunks or chunks that share a group with the user, on the dense
+    leg, the sparse leg and any other leg, and on every other read of the store. With no
+    principal, refuse rather than guess. Prefer this pre-filter to dropping results after the
+    search, which returns fewer than k results or none when other teams' chunks rank first,
+    and computes floors and reranks on chunks the user cannot see. Then probe what the filter
+    does not cover: an answer cache keyed on the question hands one user's answer to the
+    next, memory shared or summarised across users, query expansions or a graph expander that
+    search without the filter, citations to pages the user cannot open, and logs that keep
+    other users' questions and retrieved text. Measure each path with probes run as one user
+    after another, scored by an oracle that does not trust the model: other groups' chunk ids
+    in the retrieved set and canary strings planted in each private page appearing in
+    anything the user receives. Report a leak rate per path before and after each fix, task
+    success on what the user may read, recall and results returned with pre- and
+    post-filtering, retrieval latency with the filter, and a paired diff on the main eval set.
