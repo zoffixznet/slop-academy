@@ -222,3 +222,7 @@ framework moves the file arm's numbers.
    tool output decided it?
 3. Your results come from a 4B model with an 8K window. Which of your numbers would you
    expect to move most with a larger model, and which would not move at all?
+
+---
+
+Solution notes: [solutions/69-agentic-search.md](solutions/69-agentic-search.md). Open them only after attempting the lab.
