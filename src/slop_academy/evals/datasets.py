@@ -160,6 +160,12 @@ class ToolSpec(BaseModel):
     name: str
     description: str = Field(min_length=1)
     parameters: dict[str, Any] = Field(default_factory=lambda: {"type": "object", "properties": {}})
+    # What a call returns, as a JSON Schema (MCP's `outputSchema`). Native tool calling never
+    # shows it to the model; a code-mode stub turns it into the return annotation.
+    returns: dict[str, Any] | None = None
+    # Labels for the harness ("distractor", "near-miss"), so a report can group tools. Never
+    # sent to a model: neither `openai_tool()` nor `python_stub()` includes them.
+    tags: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _well_formed(self) -> ToolSpec:
@@ -194,6 +200,14 @@ class ToolSpec(BaseModel):
                 "parameters": self.parameters,
             },
         }
+
+    def python_stub(self) -> str:
+        """The tool as a typed, keyword-only Python function stub with a docstring, the view
+        code mode gives a model (`src/slop_academy/evals/tool_stubs.py`). Raises ValueError
+        when the name or a top-level property is not a Python identifier."""
+        from .tool_stubs import render_stub
+
+        return render_stub(self)
 
 
 class ExpectedCall(BaseModel):
