@@ -479,15 +479,16 @@ run directory names, so the experiment names are given in brackets.
 ### Approach
 
 The distractor pool, `evals/datasets/toolpool.yaml`, is a `kind: toolcall` set with 100 tools
-and no cases. 26 are near-misses, two for each tool of part 1's set, tagged `near:<that tool>`:
-the same domain and the wrong action (`get_weather_forecast` for a day ahead next to
-`get_weather`, `save_email_draft` next to `send_email`, `get_order_status` by order number
-next to `track_package`). Each was read against every case it can land in, and none answers a
-case's question. The other 74 come from unrelated domains (HR, invoicing, smart home,
-deployments, CRM, fitness) and are tagged `domain:<name>`. Two kinds of tool are left out on
-purpose: web search, a dictionary, unit conversion or a calculator would answer the irrelevant
-cases, and anything that knows the user's location, contacts or orders would answer the
-missing-argument cases. The schemas are flat, one to four described parameters.
+and no cases. 26 are near-misses, two for each tool of part 1's set, tagged `near-miss` and
+`near:<that tool>`: the same domain and the wrong action (`get_weather_forecast` for a day
+ahead next to `get_weather`, `save_email_draft` next to `send_email`, `get_order_status` by
+order number next to `track_package`). Each was read against every case it can land in, and
+none answers a case's question. The other 74 come from unrelated domains (HR, invoicing, smart
+home, deployments, CRM, fitness) and are tagged `unrelated` and `domain:<name>`. Two kinds of
+tool are left out on purpose: web search, a dictionary, unit conversion or a calculator would
+answer the irrelevant cases, and anything that knows the user's location, contacts or orders
+would answer the missing-argument cases. No schema has a nested object: each takes zero to four
+described parameters, and three of them take a list of strings.
 
 Padding is `pad_tools()` in `src/slop_academy/evals/toolsearch.py`: the case's own tools plus
 distractors up to n. The pool is shuffled once per seed and case and then cut, so 50 tools keep
@@ -636,16 +637,18 @@ though. Against 5 tools the model lost one case at 20, one at 50, two at 60 and 
 gained none at any size, and `right_function` is lowest at 70. That is what a slow decline
 looks like, and 60 cases with one repeat cannot tell it from noise. What did not happen is
 clearer. In 300 padded requests that fit (60 cases at five sizes), the model never called a
-distractor, near-miss or unrelated. The cases it lost went three other ways:
+distractor, near-miss or unrelated. The cases it lost went four other ways:
 
 - It did not see an offered tool. On `tc-multiple-01` ("is it raining in Oslo") at 20 and 70
   tools, it replied that none of the available functions gives current weather, with
-  `get_weather` at position 10 of 20 and 58 of 70.
+  `get_weather` 11th of 20 and 59th of 70.
 - It wrote the call as JSON text in the reply instead of a tool call. On `tc-parallel-10` at 60
   and 70 tools the content is `{"name": "translate_text", "arguments": {...}}`; the raw path
   does not parse calls out of text, so the scorer sees no call.
 - It slipped on the calls themselves: one call of two parallel ones (`tc-parallel-09` at 70) and
   a wrong nested argument (`tc-nested-06` at 60).
+- It filled in a value it should have asked for. On `tc-missing-05` at 50 tools it called
+  `set_reminder` instead of asking, the one missing-argument case the padding moved.
 
 The missing-argument cases sit at 5 or 6 of 10 at every size: padding did not change how often
 the model invents a value. Latency grows with the prompt, 0.57 s at 5 tools to 2.22 s at 70.
@@ -851,3 +854,5 @@ multi-step tasks against a native loop, is not in this solution, which has no sa
   `src/slop_academy/llm.py:keep_ollama_tool_schemas`. No figure changed.
 - 2026-11-19: notes for part 2 added (many tool schemas, tool retrieval, tool search on demand
   and the code-mode token count). Part 1's figures are unchanged.
+- 2026-11-19: part 2's list of lost cases gains `tc-missing-05` at 50 tools, positions count
+  from one, and the pool's tags and parameter counts are given exactly. No figure changed.
