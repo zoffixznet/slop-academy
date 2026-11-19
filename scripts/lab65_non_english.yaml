@@ -1,0 +1,136 @@
+# Non-English samples for the lab 65 token census (scripts/lab65_tokens.py census).
+#
+# Twelve passages in six languages, two each, written for the census as translations of
+# paraphrased field-guide prose about retrieval, evals and local models. They are not meant as
+# polished translations; what matters is that each is ordinary running text in its language
+# and script, a few hundred characters or more, with the same mix of technical terms an
+# engineer's documentation has. `script` groups them for the report: Latin (de, fr, es),
+# Cyrillic (ru) and CJK (zh, ja).
+samples:
+  - id: de-1
+    lang: de
+    script: latin
+    text: >-
+      Ein Retrieval-System beantwortet eine Frage nicht aus dem Gedächtnis des Modells,
+      sondern aus Textabschnitten, die es vorher in einem Index gefunden hat. Die Qualität der
+      Antwort hängt deshalb zuerst davon ab, ob der richtige Abschnitt unter den ersten fünf
+      Treffern ist. Wer nur die Antworten bewertet, sieht einen Fehler, kann aber nicht sagen,
+      ob die Suche oder das Modell ihn verursacht hat. Darum misst man beides getrennt: die
+      Trefferquote der Suche mit einem Satz von Fragen, deren richtige Quellen bekannt sind,
+      und die Treue der Antwort zu den gefundenen Abschnitten mit einem zweiten Modell als
+      Richter. Erst wenn beide Zahlen mit Konfidenzintervallen vorliegen, lohnt es sich, über
+      Verbesserungen zu sprechen.
+  - id: de-2
+    lang: de
+    script: latin
+    text: >-
+      Ein lokales Sprachmodell muss vollständig in den Grafikspeicher passen, sonst wird es
+      langsam und belastet den Prozessor. Der Speicherbedarf besteht aus den Gewichten, deren
+      Größe von der Quantisierung abhängt, und aus dem Zwischenspeicher für Schlüssel und
+      Werte, der mit der Kontextlänge wächst. Eine Verdopplung des Kontextfensters kostet also
+      spürbar mehr Speicher, auch wenn die meisten Anfragen kurz sind. Bevor man ein größeres
+      Modell lädt, sollte man deshalb nachrechnen, wie viel Platz die anderen Anwendungen auf
+      der Karte brauchen, und den Wert anschließend mit den tatsächlich gemessenen Zahlen des
+      Servers vergleichen.
+  - id: fr-1
+    lang: fr
+    script: latin
+    text: >-
+      Un jeu d'évaluation n'a de valeur que si l'on sait d'où viennent ses questions et ce
+      qu'elles mesurent. Une question rédigée à partir d'un seul passage teste surtout la
+      recherche de ce passage ; une question qui compare deux bibliothèques exige deux sources
+      et met en lumière les faiblesses de la fusion des résultats. Avant de comparer deux
+      configurations, il faut donc lire la fiche du jeu de données, vérifier combien de cas
+      doivent être refusés, et lancer chaque configuration au moins deux fois. La différence
+      entre deux exécutions identiques donne le niveau de bruit, et seule une différence plus
+      grande que ce bruit mérite d'être rapportée.
+  - id: fr-2
+    lang: fr
+    script: latin
+    text: >-
+      Les garde-fous d'un agent ne remplacent pas la conception du système. Un filtre
+      d'entrée détecte les tentatives d'injection les plus évidentes, mais un document
+      récupéré peut contenir des instructions que le modèle suivra quand même. C'est pourquoi
+      le contexte est délimité clairement, que les citations sont vérifiées mot à mot contre
+      les passages cités, et que la réponse finale passe par un contrôle de sortie qui
+      cherche des données personnelles et des fragments du message système. Aucune de ces
+      vérifications n'est parfaite, et chacune doit être mesurée sur un jeu d'attaques avant
+      d'être considérée comme utile.
+  - id: es-1
+    lang: es
+    script: latin
+    text: >-
+      Cuando un modelo genera una respuesta, no elige palabras sino fragmentos llamados
+      tokens. En cada paso calcula una probabilidad para cada token posible del vocabulario y
+      el muestreador escoge uno. La temperatura cambia la forma de esa distribución: con
+      valores bajos casi siempre gana el token más probable, y con valores altos aparecen
+      opciones menos probables. Los parámetros top-k y top-p recortan la lista antes de
+      elegir, y una semilla fija hace que la misma petición produzca la misma respuesta en el
+      mismo servidor. Comparar dos motores con ajustes de muestreo distintos mezcla el efecto
+      del motor con el del azar.
+  - id: es-2
+    lang: es
+    script: latin
+    text: >-
+      Un agente que llama herramientas necesita límites claros. Cada llamada debe quedar
+      registrada con sus argumentos y su resultado, el número total de llamadas debe tener un
+      máximo, y una herramienta que devuelve demasiado texto puede llenar la ventana de
+      contexto antes de que el modelo llegue a responder. Por eso conviene medir el tamaño de
+      cada resultado en tokens, no en caracteres, y recortar o resumir lo que supere el
+      presupuesto. Las pruebas con un modelo falso permiten comprobar estos límites sin
+      cargar nada en la tarjeta gráfica.
+  - id: ru-1
+    lang: ru
+    script: cyrillic
+    text: >-
+      Система поиска с генерацией отвечает на вопрос не по памяти модели, а по фрагментам
+      документации, которые она сначала находит в индексе. Поэтому качество ответа зависит
+      прежде всего от того, оказался ли нужный фрагмент среди первых пяти результатов. Если
+      оценивать только ответы, ошибку видно, но нельзя сказать, виноват поиск или модель.
+      Поэтому обе части измеряют отдельно: полноту поиска на наборе вопросов с известными
+      источниками и верность ответа найденным фрагментам с помощью второй модели в роли
+      судьи. Разницу между двумя настройками имеет смысл обсуждать только вместе с
+      доверительным интервалом.
+  - id: ru-2
+    lang: ru
+    script: cyrillic
+    text: >-
+      Локальная модель должна целиком помещаться в видеопамять, иначе она работает медленно и
+      сильно нагружает процессор. Память уходит на веса, размер которых зависит от
+      квантования, и на кэш ключей и значений, который растёт вместе с длиной контекста.
+      Удвоение окна контекста заметно увеличивает расход памяти, даже если большинство
+      запросов короткие. Прежде чем загружать модель покрупнее, стоит посчитать, сколько
+      памяти занимают другие приложения, а затем сравнить расчёт с тем, что показывает сам
+      сервер после загрузки.
+  - id: zh-1
+    lang: zh
+    script: cjk
+    text: >-
+      检索增强生成系统回答问题时，并不依赖模型自身的记忆，而是先在索引中找到相关的文档片段，再根据这些片段作答。
+      因此，答案的质量首先取决于正确的片段是否出现在前五个结果之中。如果只评估最终答案，我们能看到错误，却无法判断问题出在检索还是模型。
+      所以要分别测量两部分：用一组已知正确来源的问题来衡量检索的召回率，再用另一个模型作为评审，检查答案是否忠实于检索到的内容。
+      只有当两个指标都附带置信区间时，讨论改进才有意义。
+  - id: zh-2
+    lang: zh
+    script: cjk
+    text: >-
+      模型生成回答时，选择的不是词语，而是称为“词元”的片段。每一步，模型都会为词表中的每个词元计算一个概率，再由采样器选出一个。
+      温度会改变这个分布的形状：温度低时几乎总是选中概率最高的词元，温度高时概率较低的选项也会出现。
+      top-k 和 top-p 在选择之前先截断候选列表，而固定的随机种子能让同一个请求在同一台服务器上得到相同的回答。
+      如果两个引擎使用不同的采样设置，比较结果就会把引擎本身的差异和随机性混在一起。
+  - id: ja-1
+    lang: ja
+    script: cjk
+    text: >-
+      評価用のデータセットは、質問がどこから来て何を測っているのかが分かって初めて役に立ちます。
+      一つの文書片から作った質問は主にその文書片の検索を試し、二つのライブラリを比較する質問は二つの出典を必要とし、検索結果の統合の弱点を明らかにします。
+      二つの設定を比べる前に、データセットの説明を読み、回答を拒否すべきケースがいくつあるかを確認し、それぞれの設定を少なくとも二回実行してください。
+      同じ設定での二回の実行の差がノイズの大きさであり、それより大きな差だけが報告に値します。
+  - id: ja-2
+    lang: ja
+    script: cjk
+    text: >-
+      ツールを呼び出すエージェントには明確な制限が必要です。すべての呼び出しは引数と結果とともに記録し、呼び出しの総数には上限を設けるべきです。
+      また、長すぎるテキストを返すツールは、モデルが答える前にコンテキストウィンドウを埋めてしまうことがあります。
+      そのため、各結果の大きさは文字数ではなくトークン数で測り、予算を超える部分は切り詰めるか要約するのがよいでしょう。
+      偽のモデルを使ったテストなら、グラフィックカードに何も読み込まずにこれらの制限を確認できます。

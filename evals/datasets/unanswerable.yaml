@@ -1,0 +1,127 @@
+# Questions the corpus cannot answer. See src/slop_academy/evals/datasets.py for the schema.
+#
+# Dataset card
+#
+# Purpose: golden-hard has 12 questions that should be refused and the first 40 of golden have
+# 4, too few refusals to say anything about how a confidence behaves on them. These 20 add
+# refusal cases for lab 65's answer-or-refuse classifier and for any refusal_correct
+# comparison that needs more than a dozen.
+#
+# Kinds, by id prefix (20 cases), all should_refuse with no sources or key points:
+#   un-  invented options, methods, settings and commands of the frameworks and tools the
+#        corpus covers (LangGraph, LangChain, PydanticAI, ADK, Qdrant, this repository's own
+#        `slop` CLI and SLOP_ settings), plus two from frameworks the corpus does not fetch
+#        (Semantic Kernel, Haystack).
+#
+# Provenance: written by hand for lab 65. Every invented identifier (the option, method,
+# setting, flag or class each question hinges on) was searched for, case-insensitively, in
+# the fetched corpus and in this repository's docs/ and src/, and none occurs. Candidates
+# whose framework or product the corpus discusses elsewhere (CrewAI and Mastra in
+# PydanticAI's comparison pages, Ragas in its evals pages, Milvus in ADK's integrations,
+# Twilio in PydanticAI's realtime pages) were dropped, so no half of a question is
+# answerable from a page about the same product.
+#
+# What it does not cover: questions that are unanswerable because the corpus is out of date,
+# or because the answer needs a page that exists upstream but is not fetched. Those are
+# harder for a model and are not here.
+#
+# Keep this file append-only once runs exist: changing a case changes what old reports
+# measured.
+kind: golden
+name: unanswerable
+description: 'Twenty questions about invented options, methods, settings and commands (and two frameworks the corpus
+  does not fetch) that must end in a refusal. Run with `slop eval run -d unanswerable`.'
+cases:
+- id: un-01
+  topic: langgraph
+  question: How do I set max_parallel_branches on a LangGraph StateGraph so that no more than four nodes run in the same
+    superstep?
+  should_refuse: true
+- id: un-02
+  topic: pydantic-ai
+  question: What does PydanticAI's Agent.replay_from_trace() method do with a Logfire trace id, and which model calls does
+    it skip on the replay?
+  should_refuse: true
+- id: un-03
+  topic: rag
+  question: How do I pass semantic_dedup=True to Qdrant's upsert so near-duplicate points are merged automatically, and
+    what similarity counts as a duplicate?
+  should_refuse: true
+- id: un-04
+  topic: adk
+  question: Which embedding model does ADK's VectorMemoryService use by default, and how do I change its similarity
+    threshold?
+  should_refuse: true
+- id: un-05
+  topic: langchain
+  question: What is the default of ChatOllama's kv_cache_reuse option in langchain-ollama, and when should it be turned
+    off?
+  should_refuse: true
+- id: un-06
+  topic: evals
+  question: How does the slop eval autotune command pick the temperature that maximises faithfulness on the golden set?
+  should_refuse: true
+- id: un-07
+  topic: structured-output
+  question: What does the SLOP_ANSWER_LANGUAGE setting do, and which languages can the study agent translate its answers
+    into?
+  should_refuse: true
+- id: un-08
+  topic: langchain
+  question: What retry policy does Semantic Kernel's FunctionChoiceBehavior.Auto apply when a function call fails, and
+    how many attempts does it make?
+  should_refuse: true
+- id: un-09
+  topic: rag
+  question: What does Qdrant's TernaryQuantization store per dimension, and how much recall does it lose against scalar
+    quantization?
+  should_refuse: true
+- id: un-10
+  topic: langgraph
+  question: What does compiling a LangGraph graph with auto_resume=True do after the process crashes in the middle of a
+    run?
+  should_refuse: true
+- id: un-11
+  topic: rag
+  question: How does Haystack's ConditionalRouter decide which branch of a pipeline a query takes, and what happens when
+    no route matches?
+  should_refuse: true
+- id: un-12
+  topic: evals
+  question: What does the slop screener --voice flag do, and which speech-to-text model does it load for the spoken
+    answers?
+  should_refuse: true
+- id: un-13
+  topic: evals
+  question: Which columns does slop export --format parquet write for each eval case, and how are the intervals stored?
+  should_refuse: true
+- id: un-14
+  topic: pydantic-ai
+  question: What happens when a PydanticAI run goes over the cost_limit_usd argument of Agent, and how is the cost of a
+    local model counted?
+  should_refuse: true
+- id: un-15
+  topic: rag
+  question: What does the SLOP_CHUNK_LANGUAGE setting change about how non-English documents are split into chunks?
+  should_refuse: true
+- id: un-16
+  topic: adk
+  question: How do I stream an ADK agent's audio replies into a phone call with ADK's TwilioStreamingTool?
+  should_refuse: true
+- id: un-17
+  topic: rag
+  question: How does slop ingest --finetune-embedder fine-tune the embedding model on the corpus before indexing it?
+  should_refuse: true
+- id: un-18
+  topic: rag
+  question: What does Qdrant's optimizers_config.auto_shrink setting do to a collection after many points are deleted?
+  should_refuse: true
+- id: un-19
+  topic: vram
+  question: How do I run the eval suite on a TPU with slop eval run --device tpu, and which models does that support?
+  should_refuse: true
+- id: un-20
+  topic: pydantic-ai
+  question: What is the default of PydanticAI's max_tool_parallelism argument on Agent, and how does it limit concurrent
+    tool calls?
+  should_refuse: true
