@@ -1,6 +1,6 @@
 # Reading the source: LangChain
 
-Read against `langchain==1.5.1`, `langchain-core==1.8.3`, `langchain-ollama==1.1.0` and
+Read against `langchain==1.5.2`, `langchain-core==1.8.3`, `langchain-ollama==1.1.0` and
 `langchain-text-splitters==1.1.3`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 

@@ -12,7 +12,7 @@ complete, configured with `middleware` that hooks into fixed points in that loop
 (`before_agent`, `before_model`, `after_model`, `after_agent`) or wraps a call entirely
 (`wrap_model_call`, `wrap_tool_call`), each with an async twin (`abefore_agent`, and so on).
 LangChain 1.0 moved legacy chains, several retrievers and the indexing API into a separate
-`langchain-classic` package. This project depends on `langchain` (1.5.1, for `create_agent`,
+`langchain-classic` package. This project depends on `langchain` (1.5.2, for `create_agent`,
 its middleware and `init_chat_model`), `langchain-core` (1.8.3, the LCEL primitives and
 message types), `langchain-text-splitters` and `langchain-ollama`, and not on
 `langchain-classic`. `langchain-qdrant` is pinned as well but nothing imports it: the store
@@ -266,7 +266,7 @@ concrete comparison for the same task.
   LangGraph nodes recorded from callbacks are not the active OpenTelemetry span for app code,
   so app spans attach to the engine span. Trace ids land on eval rows (`trace_id`) and
   Phoenix or any OTLP collector receives them (`docs/field-guide/tracing.md`).
-- **Upgrades.** The pins (`langchain==1.5.1`, `langchain-core==1.8.3`,
+- **Upgrades.** The pins (`langchain==1.5.2`, `langchain-core==1.8.3`,
   `langchain-ollama==1.1.0`) are exact on purpose; `create_agent`, the middleware hook names
   and `ToolStrategy` all moved during the 1.0 line. Lab 20 is the refresh drill: bump, run
   the suite, read what broke.

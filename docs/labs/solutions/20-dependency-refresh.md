@@ -303,7 +303,7 @@ A month later the same map moved every framework pin, and nothing was blocked:
 | `google-adk` | 2.9.1 | 2.14.1 |
 | `langgraph` | 1.2.11 | 1.2.22 |
 | `langgraph-checkpoint-sqlite` | 3.1.1 | 3.1.3 |
-| `langchain` | 1.4.1 | 1.5.1 |
+| `langchain` | 1.4.1 | 1.5.2 |
 | `langchain-core` | 1.6.3 | 1.8.3 |
 | `langchain-text-splitters` | 1.1.2 | 1.1.3 |
 | `pydantic-ai-slim[openai]`, `pydantic-evals` | 2.31.1 | 2.70.0 |
