@@ -455,8 +455,8 @@ five separate pairs of single runs would have said), the per-case pass rates ove
 and the per-case pass^k for every k.
 
 The gate runs on a repeated run (`--gate path`, `--gate-k 3`, optionally `--against` a
-baseline repeated run and `--min-pass-k`). It fails when the candidate has fewer than k trials
-of some case, when the per-case pass rate drops against the baseline with a paired interval
+baseline repeated run and `--min-pass-k`). It fails when the candidate or the baseline has
+fewer than k trials of some case (a single-run baseline has no pass^k to compare with), when the per-case pass rate drops against the baseline with a paired interval
 that excludes zero, when the per-case pass^k does (new flakiness that leaves the mean where it
 was), or when the mean pass^k is under the floor. Cases on the quarantine list (YAML entries
 with an `id` and a required `owner`) are left out of every check and printed with their owner
@@ -470,7 +470,7 @@ newly failing when none does: at p = 0.9 a case passes all of five trials 59% of
 Parts 1 and 2 together are about 1,700 lines with the tests, so the code is on the
 `solutions/lab-36` branch: `src/slop_academy/evals/trajectory_scoring.py` (the scorer, the ADK
 adapter, the estimators and the gate), the `slop eval trajectory` command in
-`src/slop_academy/cli.py` (after `eval synth`), `tests/test_trajectory_scoring.py` (45 tests),
+`src/slop_academy/cli.py` (after `eval synth`), `tests/test_trajectory_scoring.py` (46 tests),
 the command's section in `docs/cli.md`, and the lab's entry removed from `ADDS` in
 `tests/test_docs_commands.py`. The snippets below carry the design.
 
@@ -527,7 +527,7 @@ single run read as n = 1, `path-answer` unavailable without the judge, the A/A p
 three-way paired reading, the cost, and the gate passing an equal run, failing a drop,
 catching new flakiness with an unchanged mean (pass rate 0.5 both sides, pass^3 from 0.5 to
 0), a solid case that stops passing listed as newly failing rather than flaky, refusing too few
-trials, the floor, the quarantine and its required owner, and the command with `--passk`,
+trials in the candidate and saying so when the baseline has too few, the floor, the quarantine and its required owner, and the command with `--passk`,
 `--gate` (exit 7 and its quarantined pass).
 
 ### Measurement
@@ -538,7 +538,7 @@ seed unless noted: `lab36-rep-lc` (`20261119-145017-lc-agent-trajectories`, 5 tr
 `lab36-rep-pai` (`20261119-154921-pydantic-ai-trajectories`, 5 trials), `lab36-rep-adk`
 (`20261119-160336-adk-trajectories`, 5 trials) and the control `lab36-rep-lc-t0`
 (`20261119-155447-lc-agent-trajectories`, lc-agent at temperature 0, 3 trials, `--no-judge`).
-No row was a cache hit. The four runs took 51 minutes of GPU time together; the temperature
+No row was a cache hit. The four runs took about 50 minutes of GPU time together; the temperature
 0.7 run from the hints was left out to keep the measurement under an hour. Every interval is a
 95% bootstrap over the 24 cases.
 
@@ -604,7 +604,7 @@ with their passes, never-passing cases, and the variance of a trial's outcome sp
 | adk (model calls), path | 0.00 [0.00, 0.00] | 0 | 20 | 0.000 | 0.139 | 1.00 |
 | adk (implicit), path | 0.02 [0.00, 0.05] | 1: ts-06 4/5 | 6 | 0.008 | 0.183 | 0.96 |
 | adk, refusal | 0.05 [0.00, 0.12] | 3: tc-02 1/5, tc-04 4/5, ts-06 4/5 | 0 | 0.025 | 0.022 | 0.47 |
-| adk (implicit), path-answer | 0.03 [0.00, 0.08] | 2: ts-06, tr-03 | 9 | 0.017 | 0.226 | 0.93 |
+| adk (implicit), path-answer | 0.03 [0.00, 0.08] | 2: ts-06 4/5, tr-03 1/5 | 9 | 0.017 | 0.226 | 0.93 |
 | control (T 0, 3 trials), path | 0.03 [0.00, 0.08] | 1 in 3 trials: ts-02 1/3 | 15 | 0.014 | 0.213 | 0.94 |
 | control (T 0, 3 trials), refusal | 0.00 [0.00, 0.00] | 0 in 3 trials | 5 | 0.000 | 0.165 | 1.00 |
 
@@ -622,12 +622,16 @@ Read as decisions:
   more trials per case is the measurement.
 - **The judge adds within-case variance.** pydantic-ai's within part is 0.021 on `path` and
   0.071 on `path-answer`, and its flaky cases go from 2 to 6: the four new ones (ts-01,
-  ts-04, tr-01, tr-03) pass the path in every trial and flip on the judged coverage. lc-agent's two definitions have the same within part, so
-  there the judge's noise sits on cases whose path already fails.
+  ts-04, tr-01, tr-03) pass the path in every trial and flip on the judged coverage.
+  lc-agent's two definitions have the same within part (0.033) by coincidence, not because
+  the judge left it alone: the judge made tc-04 flaky (4 of 5, its path passed every trial) and
+  took ts-04 from 4 of 5 to 2 of 5, while ts-02's two passing paths both failed on the answer,
+  which took that case off the flaky list.
 - **lc-agent's path flakiness is its retry loop.** In all three flaky cases a failing trial
   made three searches where the limit is two, one per structuring retry: ts-02 and ts-04
   searched again for things like `exact quote from chunk f6011bb64b95 about interrupt`, ts-05
-  repeated its first query. The passing trials had one retry or none. (ts-02's other two
+  repeated its first query with "with exact quotes" and then "with exact character spans from
+  documents" appended. The passing trials had one retry or none. (ts-02's other two
   failing trials made no call and left the search to the engine's fallback.)
   Part 1's gotcha now has a rate: fixing the retry prompt is what would take lc-agent's within
   part towards zero.
