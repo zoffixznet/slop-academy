@@ -329,8 +329,8 @@ tokenizer of your own: `prompt_eval_count` in an Ollama response is the number o
 tokens the model evaluated, so the same request with and without the tools gives their cost
 exactly. In Qwen3's template a flat schema with a few described parameters costs on the order
 of 100 to 150 tokens, and a nested one several times that. Framework paths can differ from
-the raw API here: a client that drops schema keywords on the way out sends fewer tokens and
-a different tool (lab 62's part 1 found one). At deployment scale the numbers are large. One
+the raw API here: a client that rewrites or drops schema keywords on the way out sends fewer
+tokens and a different tool, and the count is how you notice. At deployment scale the numbers are large. One
 published count has seven MCP servers taking 67,300 tokens of tool definitions, a third of a
 200K window, before the user typed anything. Anthropic's write-up on tool search describes 58
 tools taking about 55K. On a local model with an 8K window the cliff comes at a few dozen
@@ -344,23 +344,23 @@ conversation and the reply together, so what is left for schemas is the window m
 system prompt, minus the longest conversation the agent has to carry, minus a reserve for the
 reply. On an 8,192-token window with a 500-token system prompt, a 1,500-token conversation
 and 1,000 tokens kept for the answer, about 5,000 tokens remain: under forty flat tools, or
-a dozen with nested arguments. Every tool past that budget is paid for by evidence, history or the
-answer.
+a dozen with nested arguments. Every tool past that budget is paid for by evidence, history
+or the answer.
 
 **What Ollama does with a prompt past the window.** It depends on the version, which is
 reason enough to test it rather than assume. Ollama 0.32 refuses a single turn that does not
 fit: `/api/chat` and the OpenAI-compatible `/v1/chat/completions` both answer HTTP 400 with
 `exceed_context_size_error` and a message that names both numbers ("request (9161 tokens)
 exceeds the available context size (8192 tokens)"), tools or no tools, and the `truncate`
-request option does not change that. Older releases cut an over-long prompt to fit
-and answered from what was left, and many other servers still do; there the only sign is a
+request option does not change that. Older releases cut an over-long prompt to fit and
+answered from what was left, and many other servers still do; there the only sign is a
 `prompt_eval_count` that stops growing however many tools you add. Through a framework the
 400 becomes an exception (an `ollama.ResponseError` under `ChatOllama`, a `ModelHTTPError` in
 PydanticAI), so an agent that grows its tool list at run time fails at the first request past
 the line. Read the window with `context_window()` rather than assuming it, and keep the
-reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the whole prompt even when the server reused a
-cached prefix (the same 209-token request sent twice reported 209 both times), so the reuse
-shows in the latency, not the count.
+reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the
+whole prompt even when the server reused a cached prefix (the same 209-token request sent
+twice reported 209 both times), so the reuse shows in the latency, not the count.
 
 **Accuracy falls before the window fills.** A longer list means more candidates, and
 near-miss names (`get_weather_forecast` beside `get_weather`) fail differently from unrelated
@@ -463,9 +463,8 @@ per question, the 4B model wrote clean keyword calls for a two-city weather ques
 "track two parcels and email me their status" it called both trackers and then wrote the email
 with statuses it made up instead of using what the calls returned, and asked to book a table
 with no date or time, it invented both. The failure moved from the call to the program. The
-model still has to
-read them all, so code mode over a large API usually adds a search step too, as Cloudflare's
-two-tool design does.
+model still reads every stub it is shown, so code mode over a large API usually adds a search
+step too, as Cloudflare's two-tool design does.
 
 **What this repository provides.** `ToolSpec` (`src/slop_academy/evals/datasets.py:ToolSpec`)
 takes a `returns` schema and harness-only `tags`, neither of which `openai_tool()` sends.

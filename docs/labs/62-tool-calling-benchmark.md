@@ -390,8 +390,9 @@ These pieces exist:
   then report accuracy by position (first, middle and last third of the list) at 50 tools.
   Or fix the position and say so.
 - Count the tools' tokens from the server. Send each case once with no tools and subtract.
-  Do it on one framework path as well as the raw one: part 1 found a client that drops schema
-  keywords on the way out, and that changes the count.
+  Do it on one framework path as well as the raw one: a framework that rewrites or drops
+  schema keywords on the way out sends a different count, and comparing the two is how you
+  would notice.
 - Know what `prompt_eval_count` counts before you trust it. Send the same 50-tool request
   twice in a row and compare the two counts and the two latencies: the server reuses a
   cached prefix, and you need to know whether that shows in the count, the time, or both.
