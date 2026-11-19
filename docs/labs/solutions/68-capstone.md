@@ -205,9 +205,13 @@ target). The figure that stands out is citations_valid, a guardrail. The error a
 quote the citation check rejected. `lab68_capstone.py quotes` on the 14 chain cases showed
 the mechanism in 11 of the 13 that failed again: a sentence and the code block under it quoted
 as one span, with the fence's language tag skipped or the line breaks written as `\n`, or two
-spans joined with "...". The same model does no better on the course's own pages (0.59
-[0.41, 0.74] for chain on the 40-case golden set in `evals/baseline.json`), so the corpus shows
-the problem rather than causing it.
+spans joined with "...". The weakness is the model's and not only this corpus's: on the
+course's own pages the same engine and model have citations_valid 0.76 [0.71, 0.81] on the
+258-case golden set and 0.59 [0.41, 0.74] on a 40-case subset of it (`evals/baseline.json`).
+The HTTPX figure sits at the low end of that range, which fits pages that put a code block
+under nearly every sentence: the corpus makes a habit the model already has more frequent.
+Those figures come from other documents and another eval set, so the gap is context, not a
+measured difference.
 
 ### The change
 
