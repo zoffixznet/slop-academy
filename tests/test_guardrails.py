@@ -820,8 +820,12 @@ def test_references_are_also_decoded_after_escapes_are_read_as_breaks(text, expe
         ('{"a": "\\u005cnancy\\u0040example.com', '{"a": "[EMAIL]'),
         ('{"a": "\\x5ctom\\x40example.com", "b', '{"a": "[EMAIL]", "b'),
         ("'CORP\\\\alice@example.com'", "'CORP[EMAIL]'"),
-        # A line break written in the text is still a break: it stays as written.
+        # A card number right after a letter given by its code in octal.
+        ("'x\\1014111 1111 1111 1111'", "'x\\101[CREDIT_CARD]'"),
+        # Escapes written in the text are still breaks: a line break in front of an address
+        # stays as written, and a "\0" in front of a phone number does not hide it.
         ('{"a": "x\\njane@example.com', '{"a": "x\\n[EMAIL]'),
+        ("'x\\0555-123-4567'", "'x[PHONE]'"),
     ],
 )
 def test_an_escape_that_can_also_be_a_backslash_and_text_is_read_both_ways(text, expected):

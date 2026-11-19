@@ -668,6 +668,9 @@ def _reference_edits(text: str) -> list[tuple[int, int, str]]:
 # character given by its code. Each ends in a letter or digit that would sit right in front
 # of whatever follows it.
 _ESCAPE = re.compile(r"\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
+# The same, and a character given by its code in octal as C writes it (`\\101`), which also
+# ends in a digit. A backslash and digits can as well be just that (`C:\\bin\\4111...`).
+_ESCAPE_OR_OCTAL = re.compile(rf"\\[0-7]{{1,3}}|{_ESCAPE.pattern}")
 # Every escape a quoted string can hold: a character named by a letter, one given by its
 # code (in hex, in octal as C and Python write it, or in braces as JavaScript and Rust do),
 # or a backslash, quote or slash written with a backslash in front.
@@ -741,7 +744,8 @@ def redact_pii_escaped(text: str) -> str:
     of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). It is searched
     once more with only the escapes written in the text as `repr` or JSON writes them read
     as breaks: an escape that is itself decoded from the text (`\\\\nancy@example.com` read
-    once) can as well be a backslash and the first letter of an address. PII found in any
+    once) can as well be a backslash and the first letter of an address, and a backslash
+    and digits a path (`C:\\bin\\4111...`) as well as an octal escape. PII found in any
     of these readings is replaced in the text as it was written, so everything else keeps
     its escapes and references, at every level of quoting. Text that still decodes when the
     number of readings or levels runs out is withheld whole: `TOO_ENCODED_TO_REDACT`.
@@ -756,7 +760,9 @@ def redact_pii_escaped(text: str) -> str:
     seen: set[str] = set()
     more = 0
     for reading in readings:
-        part = reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
+        part = reading.replace(
+            (*m.span(), _SEPARATOR) for m in _ESCAPE_OR_OCTAL.finditer(reading.text)
+        )
         while part.text not in seen:
             seen.add(part.text)
             searched.append(part)
