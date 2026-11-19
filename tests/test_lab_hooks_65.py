@@ -492,6 +492,21 @@ def test_the_lab_names_the_extension_points_it_gives():
     assert "tokens-and-sampling.md" in text
 
 
+def test_both_pages_tell_the_two_endpoints_apart_on_a_prompt_over_the_window(ollama):  # noqa: F811
+    """/api/chat refuses such a prompt and /api/generate cuts it unless told `truncate` false,
+    which is what `count_tokens()` sends. The pages say so rather than "Ollama refuses it"."""
+    client, log, routes = ollama
+    routes["POST", "/api/generate"] = _generated()
+    client.count_tokens("m", "hi")
+    assert body(log[0])["truncate"] is False
+    for path in (LAB, PAGE):
+        text = " ".join(base.read(path).split())
+        assert "`/api/chat`, which every engine uses" in text, path.name
+        assert "`truncate` false" in text and "`/api/generate`" in text, path.name
+    assert "`ValueError`" in " ".join(base.read(LAB).split())
+    assert "off by a third on code" not in " ".join(base.read(PAGE).split())
+
+
 # --- the field-guide page ---------------------------------------------------------------------
 
 GUIDE_SECTIONS = [

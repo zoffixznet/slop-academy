@@ -598,7 +598,8 @@ to read everything in, the [learning path](learning-path.md).
 - **Token usage**: Input and output tokens, model calls, tool calls, retries and latency for one
   run, recorded on every result and eval row. See `src/slop_academy/schemas.py:Usage`.
 - **Tokenizer**: The model's map between text and token ids, usually byte-level BPE. English
-  prose comes out at about four characters per token; code, JSON and non-Latin text at fewer.
+  prose comes out at about four characters per token; JSON, numbers and most non-Latin text at
+  fewer.
   See [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), [lab 65](labs/65-tokens-sampling-logprobs.md).
 - **Tool call**: One call a model made, as the tool saw it: name, arguments, whether it ran,
   and how many chunks it returned. See `src/slop_academy/schemas.py:ToolCall`.
