@@ -409,12 +409,15 @@ def on_runtime(runtime, monkeypatch):
 
 def test_the_lab_leaves_the_capstone_to_the_learner():
     """The repository ships no capstone corpus, eval set, scope file or report: choosing the
-    documents, writing the cases and measuring the change are the lab."""
+    documents, writing the cases and measuring the change are the lab. The solution branch
+    keeps one worked capstone in its own folder, `capstone/`, outside the course's datasets
+    and manifest, which is what a learner's folder outside the checkout stands for."""
     from slop_academy.corpus.manifest import load_manifest
 
     datasets = {p.stem for p in (ROOT / "evals" / "datasets").glob("*.yaml")}
     assert not {d for d in datasets if "capstone" in d}
-    assert not list(ROOT.glob("**/topic-scope*.yaml"))
+    scopes = ROOT.glob("**/topic-scope*.yaml")
+    assert not [p for p in scopes if p.relative_to(ROOT).parts[0] != "capstone"]
     names = {s.name for s in load_manifest(DEFAULT_MANIFEST).sources}
     assert names == {"langchain", "pydantic-ai", "adk", "field-guide", "repo"}
 
