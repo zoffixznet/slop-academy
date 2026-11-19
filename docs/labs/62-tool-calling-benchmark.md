@@ -356,8 +356,9 @@ These pieces exist:
 ### Where to work
 
 - The pool: a second file of your own in `evals/datasets/`, say `toolpool.yaml`, with
-  `kind: toolcall`, a card, only `tools`, and `cases: []`. You need at least 95 tools beyond
-  each case's own so that every case pads to 100, with `tags` on each.
+  `kind: toolcall`, a card, only `tools`, and `cases: []`, with `tags` on each tool. A case
+  that offers one tool of its own needs 99 distractors to reach 100, so the pool needs at
+  least 99 tools that are not in your part 1 set.
 - The padding: a function in your harness that takes a case, the set, the pool, n and a seed,
   and returns the offered list, which is the case's tools plus distractors up to n. Record
   where each expected tool ended up in the list.

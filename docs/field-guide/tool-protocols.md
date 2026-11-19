@@ -356,7 +356,12 @@ answered from what was left, and many other servers still do; there the only sig
 `prompt_eval_count` that stops growing however many tools you add. Through a framework the
 400 becomes an exception (an `ollama.ResponseError` under `ChatOllama`, a `ModelHTTPError` in
 PydanticAI), so an agent that grows its tool list at run time fails at the first request past
-the line. Read the window with `context_window()` rather than assuming it, and keep the
+the line. PydanticAI files this one as a `ModelRequestRejectedError`, not as the
+`ModelContextWindowExceededError` (`pydantic_ai/exceptions.py:ModelContextWindowExceededError`)
+it raises for an overflow it recognises: `openai_compatible_category`
+(`pydantic_ai/_model_errors.py:openai_compatible_category`) looks for OpenAI's
+`context_length_exceeded` code or a few known phrasings, and Ollama's message is none of them.
+Code that catches the context-window error to compact the history never sees this one. Read the window with `context_window()` rather than assuming it, and keep the
 reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the
 whole prompt even when the server reused a cached prefix (the same 209-token request sent
 twice reported 209 both times), so the reuse shows in the latency, not the count.
@@ -411,9 +416,9 @@ tokens with two tools, one to search the API and one to run code, against an est
 million for the equivalent MCP tool listing. Anthropic's "Code execution with MCP" (November
 2025) describes a workflow going from 150,000 tokens to 2,000. A measured comparison from Red
 Hat (38 tools over four MCP servers, a hosted model) cut schema tokens per turn from about
-15,000 to about 220 and total tokens by 53%, but took more turns (25 against 21) and more
-calls (15 against 10), for discovery and retries. In a three-call test the sandbox read 5,984
-characters of responses and returned 147.
+15,000 to about 220 and what it calls token overhead by 53% (the post does not say of what),
+but took more turns (25 against 21) and more calls (15 against 10), for discovery and
+retries. In a three-call test the sandbox read 5,984 characters of responses and returned 147.
 
 The costs are real too. The program is model output, so it runs in a sandbox with limits on
 time, memory, processes, files, network and output ([agent tools and

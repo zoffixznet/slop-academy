@@ -7,8 +7,10 @@ program that calls them; the program runs in a sandbox and only what it prints c
 from the schema, a `TypedDict` for every nested object, `Literal` for enums, the schema's
 `default` as the parameter default, and the description and any keyword a Python type cannot
 express (`minimum`, `pattern`, `minItems`, ...) in the docstring, so nothing in the schema is
-silently dropped. A tool with a `returns` schema gets a return annotation built the same way;
-without one the stub returns `Any`. The body is `...`: what a call does in the sandbox
+silently dropped. A local `$ref` (`#/$defs/Address`, as Pydantic and the MCP servers built on
+it write nested models) renders as the schema it points at; one that loops back stays `Any`,
+with the reference in the docstring. A tool with a `returns` schema gets a return annotation
+built the same way; without one the stub returns `Any`. The body is `...`: what a call does in the sandbox
 (record it, return canned data) is the harness's business.
 """
 
@@ -22,12 +24,13 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .datasets import ToolSpec
 
-IMPORTS = "from typing import Any, Literal, NotRequired, TypedDict"
+_TYPING = ("Any", "Literal", "NotRequired", "TypedDict")
+IMPORTS = f"from typing import {', '.join(_TYPING)}"
 _SIMPLE = {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}
 # Keywords the annotation itself carries; every other keyword goes into the docstring.
 _EXPRESSED = {
     "type", "description", "enum", "const", "default", "items", "properties", "required",
-    "additionalProperties", "anyOf", "oneOf", "title", "$schema",
+    "additionalProperties", "anyOf", "oneOf", "title", "$schema", "$defs", "definitions",
 }  # fmt: skip
 
 
@@ -49,21 +52,41 @@ def _union(parts: Iterable[str]) -> str:
     return " | ".join(seen) if seen else "Any"
 
 
-def _notes(schema: dict[str, Any]) -> str:
-    """The description, then the keywords an annotation cannot carry in brackets:
-    `Due date. (pattern ^\\d{4}-\\d{2}-\\d{2}$, minLength 10)`. Strings go in as written."""
-    extra = ", ".join(
+def _extras(schema: dict[str, Any]) -> list[str]:
+    return [
         f"{k} {v}" if isinstance(v, str) else f"{k} {v!r}"
         for k, v in schema.items()
         if k not in _EXPRESSED
-    )
+    ]
+
+
+def _notes(schema: dict[str, Any]) -> str:
+    """The description, then the keywords an annotation cannot carry in brackets:
+    `Due date. (pattern ^\\d{4}-\\d{2}-\\d{2}$, minLength 10)`. Strings go in as written, and
+    the keywords of an array's items follow (`items: minimum 1`)."""
+    parts = _extras(schema)
+    items = schema.get("items")
+    if isinstance(items, dict) and (inner := _extras(items)):
+        parts.append(f"items: {', '.join(inner)}")
+    extra = ", ".join(parts)
     description = schema.get("description", "")
     return _one_line(f"{description} ({extra})" if description and extra else description or extra)
 
 
 class _Renderer:
-    def __init__(self) -> None:
+    def __init__(self, reserved: Iterable[str] = ()) -> None:
         self.classes: list[str] = []  # TypedDict definitions, innermost first
+        # Names already defined in the stub. A second object that would get the same name (a
+        # property `result` beside the `returns` schema, `a_b` beside `aB`) gets a number, so
+        # each annotation points at its own TypedDict.
+        self.names: set[str] = set(reserved)
+
+    def unique(self, name: str) -> str:
+        base, n = name, 2
+        while name in self.names:
+            name, n = f"{base}{n}", n + 1
+        self.names.add(name)
+        return name
 
     def annotation(self, schema: Any, hint: str) -> str:
         if not isinstance(schema, dict) or not schema:
@@ -104,6 +127,7 @@ class _Renderer:
             if key not in required:
                 ann = f"NotRequired[{ann}]"
             fields.append((key, ann, _notes(sub)))
+        name = self.unique(name)
         if all(_is_identifier(key) for key, _, _ in fields):
             lines = [f"class {name}(TypedDict):"]
             for key, ann, notes in fields:
@@ -113,6 +137,34 @@ class _Renderer:
             lines = [f"{name} = TypedDict({name!r}, {{{body}}})"]
         self.classes.append("\n".join(lines))
         return name
+
+
+def _pointer(root: Any, ref: str) -> Any:
+    """What a local JSON Pointer (`#/$defs/Address`) names in `root`, or None."""
+    node = root
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def _inline(schema: Any, root: Any, expanding: tuple[str, ...] = ()) -> Any:
+    """`schema` with every local `$ref` replaced by what it points at (keywords written beside
+    the `$ref`, such as a description, win). A reference that loops back to one being expanded,
+    or that points outside the document, stays as written."""
+    if isinstance(schema, list):
+        return [_inline(s, root, expanding) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    ref = schema.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/") and ref not in expanding:
+        target = _pointer(root, ref)
+        if isinstance(target, dict):
+            rest = {k: v for k, v in schema.items() if k != "$ref"}
+            return _inline({**target, **rest}, root, (*expanding, ref))
+    return {k: _inline(v, root, expanding) for k, v in schema.items()}
 
 
 def _one_line(text: str) -> str:
@@ -141,11 +193,12 @@ def render_stub(spec: ToolSpec) -> str:
     """
     if not _is_identifier(spec.name):
         raise ValueError(f"tool {spec.name!r} is not a Python identifier, so it cannot be a stub")
-    renderer = _Renderer()
+    renderer = _Renderer(reserved=(spec.name, *_TYPING))
     prefix = _pascal(spec.name)
     required = spec.required
     params, args_doc = [], []
-    for name, schema in spec.properties.items():
+    parameters = _inline(spec.parameters, spec.parameters)
+    for name, schema in parameters.get("properties", {}).items():
         if not _is_identifier(name):
             raise ValueError(
                 f"tool {spec.name}: property {name!r} is not a Python identifier, "
@@ -163,7 +216,11 @@ def render_stub(spec: ToolSpec) -> str:
         notes = _notes(schema)
         if notes:
             args_doc.append(f"    {name}: {notes}")
-    returns = renderer.annotation(spec.returns, prefix + "Result") if spec.returns else "Any"
+    returns = (
+        renderer.annotation(_inline(spec.returns, spec.returns), prefix + "Result")
+        if spec.returns
+        else "Any"
+    )
     signature = (
         f"def {spec.name}(" + (f"*, {', '.join(params)}" if params else "") + f") -> {returns}:"
     )
@@ -179,10 +236,11 @@ def render_stub(spec: ToolSpec) -> str:
 def render_stubs(specs: Iterable[ToolSpec]) -> str:
     """Several tools as one module: the typing import once, then each tool's stub.
 
-    Raises ValueError when two definitions would share a name (two tools, or a tool and a
-    `TypedDict` another tool generates), since the second would replace the first.
+    Raises ValueError when two definitions would share a name (two tools, a tool and a
+    `TypedDict` another tool generates, or a tool and one of the typing names the module
+    imports), since the second would replace the first.
     """
-    blocks, seen = [IMPORTS], {}
+    blocks, seen = [IMPORTS], dict.fromkeys(_TYPING, "typing")
     for spec in specs:
         stub = spec.python_stub()
         for name in re.findall(r"^(?:class|def) (\w+)|^(\w+) = TypedDict", stub, re.M):

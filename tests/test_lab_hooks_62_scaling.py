@@ -285,6 +285,100 @@ def test_render_stubs_is_one_module_and_refuses_clashing_names():
         render_stubs([spec(WEATHER), spec(WEATHER)])
 
 
+def test_two_objects_that_would_share_a_typed_dict_name_get_their_own():
+    """A property called `result` and the `returns` schema both want `<Tool>Result`, and `a_b`
+    and `aB` both want `<Tool>AB`. Each object keeps its own TypedDict, so no argument is
+    annotated with another object's type."""
+    tool = {
+        "name": "submit_review",
+        "description": "Submit a review.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "object",
+                    "properties": {"score": {"type": "integer"}},
+                    "required": ["score"],
+                },
+                "a_b": {"type": "object", "properties": {"x": {"type": "string"}}},
+                "aB": {"type": "object", "properties": {"y": {"type": "integer"}}},
+            },
+            "required": ["result"],
+        },
+        "returns": {
+            "type": "object",
+            "properties": {"review_id": {"type": "string"}},
+            "required": ["review_id"],
+        },
+    }
+    source = spec(tool).python_stub()
+    names = re.findall(r"^class (\w+)\(TypedDict\):", source, re.M)
+    assert len(names) == len(set(names)) == 4, source
+    hints = typing.get_type_hints(run(f"{IMPORTS}\n\n{source}")["submit_review"])
+    assert hints["result"].__required_keys__ == {"score"}
+    assert hints["return"].__required_keys__ == {"review_id"}
+    assert typing.get_args(hints["a_b"])[0].__optional_keys__ == {"x"}
+    assert typing.get_args(hints["aB"])[0].__optional_keys__ == {"y"}
+    render_stubs([spec(tool)])  # one tool never clashes with itself
+
+
+def test_local_references_render_like_the_schema_they_point_at():
+    """Pydantic and most MCP servers built on it put nested models in `$defs` and point at them
+    with `$ref`. The stub follows the reference instead of annotating `Any` and losing the
+    model's fields; a reference that loops back stays `Any` with the `$ref` in the docstring."""
+    address = {
+        "type": "object",
+        "properties": {"street": {"type": "string"}, "city": {"type": "string"}},
+        "required": ["city"],
+    }
+    tool = {
+        "name": "ship",
+        "description": "Ship a parcel.",
+        "parameters": {
+            "type": "object",
+            "$defs": {
+                "Address": address,
+                "Speed": {"type": "string", "enum": ["standard", "express"]},
+                "Node": {
+                    "type": "object",
+                    "properties": {
+                        "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}}
+                    },
+                },
+            },
+            "properties": {
+                "to": {"$ref": "#/$defs/Address", "description": "Where it goes."},
+                "speed": {"$ref": "#/$defs/Speed"},
+                "tree": {"$ref": "#/$defs/Node"},
+            },
+            "required": ["to", "speed"],
+        },
+        "returns": {
+            "type": "object",
+            "definitions": {
+                "Label": {"type": "object", "properties": {"code": {"type": "string"}}}
+            },
+            "properties": {"label": {"$ref": "#/definitions/Label"}},
+        },
+    }
+    source = spec(tool).python_stub()
+    hints = typing.get_type_hints(run(f"{IMPORTS}\n\n{source}")["ship"])
+    assert hints["to"].__required_keys__ == {"city"}
+    assert hints["to"].__optional_keys__ == {"street"}
+    assert hints["speed"] == typing.Literal["standard", "express"]
+    assert typing.get_type_hints(hints["return"])["label"].__optional_keys__ == {"code"}
+    assert "to: Where it goes." in source
+    tree = typing.get_args(hints["tree"])[0]
+    assert typing.get_type_hints(tree)["children"] == list[typing.Any]
+    assert "$ref #/$defs/Node" in source
+    assert "$defs" not in source.replace("$ref #/$defs/Node", "")
+
+
+def test_a_tool_named_like_a_typing_import_is_refused_in_a_module():
+    with pytest.raises(ValueError, match="Any and typing both define Any"):
+        render_stubs([spec({**WEATHER, "name": "Any"}), spec(FLIGHT)])
+
+
 def test_a_stub_keeps_what_the_native_schema_carries():
     """Every property and every constraint keyword of the schema shows up in the stub, so a
     comparison of the two views measures the format, not a lossy conversion."""
@@ -413,6 +507,13 @@ def test_the_second_part_names_the_measurements_the_lab_asks_for():
     assert "](52-sandboxed-code-execution.md)" in stretch
 
 
+def test_the_pool_is_big_enough_for_a_one_tool_case():
+    """Most of part 1's cases offer a single tool, so padding one to 100 takes 99 distractors."""
+    where = " ".join(part("Where to work").split())
+    sizes = [int(n) for n in re.findall(r"at least (\d+) tools", where)]
+    assert sizes == [99], sizes
+
+
 def test_the_second_part_points_at_the_hooks_it_builds_on():
     where = " ".join(part("Where to work").split()) + " ".join(part("Background").split())
     for needle in (
@@ -473,3 +574,33 @@ def test_the_context_engineering_page_points_at_the_section():
     anchor = base.github_anchor(SECTION)
     assert f"](tool-protocols.md#{anchor})" in page
     assert anchor in base.anchors(GUIDE / "tool-protocols.md")
+
+
+def test_what_ollama_does_past_the_window_reads_the_same_in_the_code_and_on_the_page():
+    """Ollama 0.32 refuses a single message past the window with a 400 and older releases cut
+    it; the docstring a learner reads in the editor says so too. PydanticAI files that 400 as
+    a rejected request, not as the context-window error it raises for overflows it recognises,
+    which is what the section tells a reader who catches that error to compact the history."""
+    from pydantic_ai._model_errors import openai_compatible_category
+    from pydantic_ai.exceptions import ModelRequestRejectedError
+
+    doc = " ".join((context_window.__doc__ or "").split())
+    assert "400" in doc and "instead of refusing" not in doc
+    # The /v1 body Ollama 0.32 sends for a 9,000-token prompt in an 8,192-token window.
+    message = json.dumps(
+        {
+            "error": {
+                "code": 400,
+                "message": "request (8847 tokens) exceeds the available context size "
+                "(8192 tokens), try increasing it",
+                "type": "exceed_context_size_error",
+                "n_prompt_tokens": 8847,
+                "n_ctx": 8192,
+            }
+        }
+    )
+    category = openai_compatible_category(400, None, "invalid_request_error", message)
+    assert category is ModelRequestRejectedError
+    body = " ".join(base.section(base.read(GUIDE / "tool-protocols.md"), SECTION).split())
+    assert "`ModelRequestRejectedError`" in body and "`ModelContextWindowExceededError`" in body
+    assert "total tokens by 53%" not in body

@@ -192,8 +192,10 @@ def context_window(client: OllamaClient, tag: str) -> int | None:
     instance was actually given (a request with another `num_ctx` reloads the model, so read it
     after the request you are measuring). Otherwise it is the Modelfile's `num_ctx` from
     `/api/show`, which is what the next load gets when no request overrides it, and None when
-    the Modelfile sets none and the server's own default applies. Ollama cuts a prompt longer
-    than this window instead of refusing it, so compare `prompt_eval_count` with it.
+    the Modelfile sets none and the server's own default applies. What happens to a prompt
+    longer than this window depends on the server: Ollama 0.32 refuses a single message with
+    HTTP 400 (`exceed_context_size_error`), older releases cut it to fit. Keep each response's
+    status, and compare `prompt_eval_count` with this window.
     """
     for m in client.loaded():
         if _norm(m.get("name") or m.get("model", "")) == _norm(tag) and m.get("context_length"):
