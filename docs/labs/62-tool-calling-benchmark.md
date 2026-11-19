@@ -289,8 +289,9 @@ same model. Pad every case of your part 1 set with distractor tools until it off
 - the point where the prompt no longer fits the window, and what the server and each framework
   path hand back there.
 
-Then fix it the way agents over large APIs now do: retrieve the tools instead of sending all
-of them. Embed every tool's description once, offer each case the top-k tools for its
+On the budgeted model, 100 schemas will not fit the window; that row of the table is a
+finding, not a failed run. Then fix it the way agents over large APIs now do: retrieve the
+tools instead of sending all of them. Embed every tool's description once, offer each case the top-k tools for its
 question plus a `search_tools` tool the model can call to find others, and measure accuracy,
 tokens and model calls again with all 100 tools in the pool. The stretch goal is code mode:
 the tools as a typed Python API, one program per question, run in a sandbox.
@@ -312,10 +313,11 @@ assume. Ollama 0.32 refuses a turn that does not fit with HTTP 400 and an
 servers, cut the prompt to fit and answer as if nothing happened, and then
 `prompt_eval_count`, the number of prompt tokens the model evaluated, is the only sign that it
 saw less than you sent. Either way a padded benchmark has to record what came back for every
-request, not just score the calls. Accuracy usually falls before the window is full: more candidates, near-miss names, the right
-tool buried in the middle of a long list, and a small model's attention spread over a
-context it was not trained to use well. The field-guide section in "Before you start" covers
-both effects and the cache that can make `prompt_eval_count` mislead you.
+request, not just score the calls. Accuracy usually falls before the window is full: more
+candidates, near-miss names, the right tool buried in the middle of a long list, and a small
+model's attention spread over a context it was not trained to use well. The field-guide
+section in "Before you start" covers both, and what `prompt_eval_count` reports when the
+server reuses a cached prefix.
 
 The fixes all stop sending every schema. Tool retrieval embeds the tool descriptions like
 documents and offers only the top-k for the question. It costs no model call, and fails
@@ -366,9 +368,9 @@ These pieces exist:
 - Tool retrieval: a module of your own in `src/slop_academy/evals/` (say `toolsearch.py`).
   Index the pool and the set's tools once with `embed_documents()`, rank by cosine similarity
   against `embed_query()` of the question, and return the top k. Then the search turn: a
-  `ToolSpec` of your own for `search_tools` with one `query` string. When the model calls it, reply with
-  the matches' names and one-line descriptions, add their schemas to the offered list, and
-  give the model one more turn.
+  `ToolSpec` of your own for `search_tools` with one `query` string. When the model calls
+  it, reply with the matches' names and one-line descriptions, add their schemas to the
+  offered list, and give the model one more turn.
 - Tests: the padding (deterministic for a seed, never drops or repeats one of the case's own
   tools, and the n it was asked for), the window share, retrieval with a fake `DenseEncoder`
   whose vectors you choose, and the search turn with a fake model that calls `search_tools`
@@ -435,11 +437,12 @@ slop vram
 Success is one table per path with a row per tool count (5, 20, 50, 100) and columns for
 `correct`, `right_function`, `exact_arguments` and `no_unnecessary_call` with intervals, the
 mean prompt tokens, the share of the window, how many requests did not fit and what came
-back for them (an error, or a prompt that was truncated), and the mean latency. Add accuracy by distractor kind and by position at 50 tools.
-Then report recall@k of the retrieval alone at k = 3, 5 and 10. Report the 100-tool pool with
-top-5 retrieval, and with top-5 plus `search_tools`, in the same columns plus model calls per
-case and the share of cases that searched. Pair both against the 100-tool run and the 5-tool
-run on `correct` with `paired_bootstrap()`. Say which tool count you would put in front of
+back for them (an error, or a prompt that was truncated), and the mean latency. Add accuracy
+by distractor kind and by position at 50 tools. Then report recall@k of the retrieval alone at
+k = 3, 5 and 10. Report the 100-tool pool with top-5 retrieval, and with top-5 plus
+`search_tools`, in the same columns plus model calls per case and the share of cases that
+searched. Pair both on `correct` with `paired_bootstrap()` against the 5-tool run and against
+the largest tool count whose requests all fit. Say which tool count you would put in front of
 this model without retrieval, and why.
 
 ### Stretch goal
