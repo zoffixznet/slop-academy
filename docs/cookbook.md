@@ -791,17 +791,18 @@ class AnswerLength(Evaluator):
 --- a/src/slop_academy/evals/runner.py
 +++ b/src/slop_academy/evals/runner.py
 @@
--from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
-+from .evaluators import (
+ from .evaluators import (
 +    AnswerLength,
-+    GuardExpectations,
-+    RefusalCorrect,
-+    RetrievalMetrics,
-+    StructureChecks,
-+)
+     GuardExpectations,
+     ProseCitations,
 @@
--        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
-+        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect(), AnswerLength()]
+-        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect(), ProseCitations()]
++        evaluators += [
++            RetrievalMetrics(k=rt.settings.top_k),
++            RefusalCorrect(),
++            ProseCitations(),
++            AnswerLength(),
++        ]
 ```
 
 **Test.** pydantic-evals can run an evaluator over hand-made results, and `run_eval` over the
