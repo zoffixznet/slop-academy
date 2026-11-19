@@ -508,6 +508,13 @@ def test_the_second_part_names_the_measurements_the_lab_asks_for():
     assert "](52-sandboxed-code-execution.md)" in stretch
 
 
+def test_the_pool_is_big_enough_for_a_one_tool_case():
+    """Most of part 1's cases offer a single tool, so padding one to 100 takes 99 distractors."""
+    where = " ".join(part("Where to work").split())
+    sizes = [int(n) for n in re.findall(r"at least (\d+) tools", where)]
+    assert sizes == [99], sizes
+
+
 def test_the_second_part_points_at_the_hooks_it_builds_on():
     where = " ".join(part("Where to work").split()) + " ".join(part("Background").split())
     for needle in (
