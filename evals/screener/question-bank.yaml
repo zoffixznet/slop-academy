@@ -2006,7 +2006,7 @@ questions:
     source: 2
   - point: "set_retrieved first with plain hits so recall@5 stays comparable"
     source: 2
-  - point: "Overflow is silent: send one on purpose and compare input_tokens"
+  - point: "Past the window one message gets a 400, a conversation is trimmed silently"
     source: 3
   - point: "Test position (lost in the middle); report tokens next to coverage"
     source: 2
@@ -2018,9 +2018,11 @@ questions:
     retrieve as usual and take the pages of the top hits in rank order until the budget
     (window minus system prompt and answer room) is full; record any cut on the run. Call
     `run.set_retrieved()` first with the plain hits, which is what `hit@5` and `recall@5`
-    score, and then with the page chunks actually sent. The server fits an over-long prompt
-    by dropping tokens without an error, so send one deliberately and compare its reported
-    `input_tokens` and whether the answer still sees the question. Then vary where the best
+    score, and then with the page chunks actually sent. Know what the server does past the
+    window: Ollama refuses a single message that cannot fit, such as one stuffed prompt, with
+    a 400 error, while it trims a longer conversation silently by dropping its oldest
+    messages, and other servers cut tokens instead. Send an over-long prompt deliberately and
+    compare its reported `input_tokens` with what you sent. Then vary where the best
     page sits (first, middle, last), and report `input_tokens` and latency next to
     `coverage` with paired intervals.
 
@@ -2098,11 +2100,11 @@ questions:
   model_answer: >-
     The sum of input tokens is what the run cost; the peak, the largest single call, is what
     had to fit. A peak near 8,192 means one call nearly overflowed, and overflow is silent:
-    the server drops tokens, so an answer that ignores the question or the format hint, or a
-    schema block after retries, is the symptom. The usual culprits are a search tool that
-    returns every chunk retrieved so far on each call, so the conversation grows with the
-    square of the search count, and a citation retry that resends the whole conversation
-    plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
+    the server drops the oldest messages, so an answer that ignores the question or the
+    format hint, or a schema block after retries, is the symptom. The usual culprits are a
+    search tool that returns every chunk retrieved so far on each call, so the conversation
+    grows with the square of the search count, and a citation retry that resends the whole
+    conversation plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
     the model writes afterwards no longer match a chunk verbatim, citations are dropped and
     the support check refuses. Keep the cited chunks reachable (the engine's retrieved list)
     and edit or trim instead. The cheaper totals are also suspect: the summarizer's own
