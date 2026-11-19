@@ -126,9 +126,14 @@ run and compare `expires_at` and `context_length`.
   `max_retries = 0` and `openai_reasoning_effort="none"`, logging the settings `/v1` cannot
   carry, and an `OllamaModel` given the base model's profile when the tag is a derived one
   (`DERIVED_TAG_BASES`); `LiteLlm(model="ollama_chat/...", think=False, keep_alive=...,
-  num_ctx=...)`; `classify_error`, which maps the three clients' errors onto the app's.
+  num_ctx=...)`; `classify_error`, which maps the three clients' errors onto the app's. The
+  engines' `Sampling` (top_p, top_k, seed) goes into `options` on the two native paths, and
+  only top_p and seed reach `/v1`, which has no top_k.
 - `src/slop_academy/ollama_api.py`: `/api/version`, `/api/tags`, `/api/ps`, `/api/show`,
   `/api/embed`, and `unload`, a `/api/generate` request with no prompt and `keep_alive: 0`.
+  `generate()` and `chat_once()` make one non-streaming call and return a `Generation` with
+  `prompt_eval_count` and `eval_count` and, when asked, the `logprobs`; `count_tokens()` is a
+  `raw` `/api/generate` that stops after one token and reads `prompt_eval_count`.
 - `src/slop_academy/guardrails/policy.py`, `SafetyClassifier`: a non-streaming `/api/chat`
   with `keep_alive: 0` so the guard model never stays resident next to the chat model.
 - `src/slop_academy/vram.py`: the estimate from `/api/show` (`model_info` architecture

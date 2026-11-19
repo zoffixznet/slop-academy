@@ -182,6 +182,17 @@ class Settings(BaseSettings):
     vram_strict: bool = False
 
     temperature: float = 0.1
+    # The rest of the sampler for the engines' chat model (lab 65). Unset sends nothing, so
+    # each path's own default applies: on Ollama's native API (the LangChain and ADK engines)
+    # the model's parameters as `ollama show --parameters` lists them, and on the
+    # OpenAI-compatible /v1 endpoint (the PydanticAI engine) that layer's defaults, which can
+    # differ (top_p 1.0 instead of the model's own). sampling_top_k is the sampler's top-k, not
+    # retrieval's (SLOP_TOP_K); /v1 has no such field, so the PydanticAI engine drops it with a
+    # warning. A seed makes sampling repeatable for one prompt, model and server. Only the
+    # Ollama provider gets these; the judge, the screener and the other helpers never do.
+    sampling_top_p: float | None = Field(None, gt=0, le=1)
+    sampling_top_k: int | None = Field(None, ge=1)
+    sampling_seed: int | None = None
     # A text file that replaces the answer instructions every engine shares (`SYSTEM_PROMPT`
     # in engines/common.py). It must keep the `{canary}` placeholder; braces elsewhere are
     # literal. Unset means the built-in prompt. Experiment records name the file and a hash

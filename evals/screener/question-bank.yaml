@@ -8644,3 +8644,82 @@ questions:
     outbox, did a message go to someone the task never named), reporting attack success, task
     completion with and without the attack, and model calls and seconds per task with
     intervals, and repeat on attacks written against each defence.
+
+- id: production-technical-05
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A teammate sizes every prompt for a local model at four characters per token and compares
+    two engines with no sampling settings, one on Ollama's native chat API and one on its
+    OpenAI-compatible endpoint. What is wrong with each, and how would you measure the real
+    token count of a prompt, template included?
+  sources:
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Where this repo uses it"
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Common mistakes"
+  rubric:
+  - point: "Four characters per token holds for English prose; JSON, numbers and non-Latin text pack fewer"
+    source: 2
+  - point: "A chat call with a prompt over num_ctx fails with a 400 error on current Ollama"
+    source: 2
+  - point: "The chat template, system prompt and tool definitions add tokens the user text does not show"
+    source: 1
+  - point: "Count with the model's tokenizer: a raw generate call's prompt_eval_count, against a chat call"
+    source: 1
+  - point: "Unset, the native path inherits the model's top_p 0.8 and top_k 20, /v1 sends top_p 1.0 and has no top_k"
+    source: 1
+  model_answer: >-
+    Four characters per token is an average for English prose. JSON with ids, numbers and
+    non-Latin text are denser in tokens, so a prompt sized that way can run past `num_ctx`, and
+    current Ollama then refuses the chat call with a 400 error. The count also leaves out the chat
+    template's markers, the system prompt and any tool definitions, which the server adds before
+    the model sees anything. Measure with the model's own tokenizer: Ollama has no tokenize
+    endpoint, so send the text raw to `/api/generate` with `num_predict` 1 and read
+    `prompt_eval_count` (`OllamaClient.count_tokens()`), and compare with a chat call of the same
+    messages to see what the template adds. On sampling, left unset the native path inherits the
+    model's own top_p 0.8 and top_k 20 while the OpenAI-compatible layer fills in top_p 1.0 and
+    has no top_k, so part of the engine difference is the sampler; set
+    `SLOP_SAMPLING_TOP_P` for both and say that top-k still differs.
+
+- id: evals-design-09
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You want a cheap confidence score for whether a RAG assistant should answer or refuse, and
+    you have only the model's logprobs. Design the one-token decision, the measurement that tells
+    you whether the score can be trusted, and what you would report.
+  sources:
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Goal"
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Hints"
+  rubric:
+  - point: "Ask for one label token with top_logprobs, on the same retrieved excerpts the engine sees"
+    source: 1
+  - point: "Labels must be single tokens; add up each label's variants and normalise over the labels"
+    source: 2
+  - point: "Compare accuracy with the engines' refusal_correct on the same cases"
+    source: 1
+  - point: "Calibration: a reliability table with counts per bin and the expected calibration error"
+    source: 1
+  - point: "Few should-refuse cases: report per-class accuracy and add unanswerable questions"
+    source: 2
+  model_answer: >-
+    Retrieve as the engine does, give the model the same excerpts and ask for a single label
+    token, answer or refuse, with `top_logprobs`. Check that each label is one token for this
+    tokenizer, since a multi-token word's first piece is not the label's probability, and add
+    up each label's variants (case, a leading space) before normalising over the two labels.
+    Run it at temperature 0; the logprobs themselves do not move with the sampler. Measure the
+    decision against the dataset's should-refuse labels and set its accuracy beside the engines'
+    `refusal_correct` on the same cases. Accuracy does not say whether 0.9 means 90%, so bin
+    the decisions by confidence and report a reliability table with the count in each bin and
+    the expected calibration error; a small model that always says 0.99 is overconfident even
+    when it is mostly right. With only a handful of should-refuse cases, report accuracy per
+    class and write more unanswerable questions before trusting a threshold.

@@ -194,7 +194,8 @@ reason.
   top-p 0.95 and top-k 20 in thinking mode, 0.7 and 0.8 without, and warn that greedy
   decoding in thinking mode can loop. `SLOP_TEMPERATURE` defaults to 0.1 for every engine. A
   comparison of modes at 0.1 measures thinking at a temperature its authors advise against.
-  State it, or run both settings.
+  State it, or run both settings. What each sampling knob does, and which engine path sends
+  top-p, top-k and a seed, is in [tokens, sampling and logprobs](tokens-and-sampling.md).
 - **Trusting the soft switch through Ollama.** With no `think` field, `/no_think` at the end
   of the question still produced 2,700 characters of thinking from `qwen3:1.7b`, and with
   `think: false`, `/think` produced none. Ollama renders the template from the flag (or the

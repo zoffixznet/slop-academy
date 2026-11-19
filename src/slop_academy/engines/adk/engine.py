@@ -19,7 +19,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from ...guardrails import checks
-from ...llm import adk_model, quiet_litellm, translate_errors
+from ...llm import Sampling, adk_model, quiet_litellm, translate_errors
 from ...schemas import EngineResult
 from ..base import Engine
 from ..common import RunState
@@ -47,7 +47,10 @@ class ADKEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or adk_model(
-            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+            self.settings.chat,
+            self.settings,
+            reasoning=self.settings.reasoning,
+            sampling=Sampling.from_settings(self.settings),
         )
         self._uses_litellm = model is None and not isinstance(llm, str)
 

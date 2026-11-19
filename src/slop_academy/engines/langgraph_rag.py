@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from ..citations import citation_problems
 from ..llm import (
+    Sampling,
     langchain_chat_model,
     thinking_from_langchain,
     translate_errors,
@@ -169,7 +170,10 @@ class LangGraphEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(
-            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+            self.settings.chat,
+            self.settings,
+            reasoning=self.settings.reasoning,
+            sampling=Sampling.from_settings(self.settings),
         )
         # json_schema is the with_structured_output method that actually enforces the
         # schema on Ollama; see llm.py and the other engines for the same choice.

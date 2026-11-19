@@ -102,7 +102,8 @@ has the full table and the defaults). Every command, before it does anything els
 
 The sections below list the settings each command reads on top of these. "The model
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
-`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_REASONING` (the engines' thinking mode,
+`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_SAMPLING_TOP_P`, `SLOP_SAMPLING_TOP_K` and
+`SLOP_SAMPLING_SEED` (the engines' sampler, lab 65), `SLOP_REASONING` (the engines' thinking mode,
 lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES`, `SLOP_ANSWER_PROMPT`
 (a file that replaces the answer instructions every engine shares, lab 58) and
 `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:` models, lab 50); "the

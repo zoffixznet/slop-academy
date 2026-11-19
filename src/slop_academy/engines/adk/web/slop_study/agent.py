@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from slop_academy.config import get_settings
 from slop_academy.engines.adk.engine import ADKEngine
-from slop_academy.llm import adk_model, quiet_litellm
+from slop_academy.llm import Sampling, adk_model, quiet_litellm
 from slop_academy.runtime import build_runtime
 
 
@@ -34,7 +34,12 @@ def _build_root_agent():
     # an empty collection, rather than fail to import. Real answers still need the corpus
     # ingested and Ollama reachable, exactly like the CLI's other engines.
     rt = build_runtime(settings, create_store=True)
-    model = adk_model(settings.chat, settings, reasoning=settings.reasoning)
+    model = adk_model(
+        settings.chat,
+        settings,
+        reasoning=settings.reasoning,
+        sampling=Sampling.from_settings(settings),
+    )
     if not isinstance(model, str):
         quiet_litellm()  # the CLI does this per run; here every run shares the one process
     return ADKEngine(rt, model=model).workflow

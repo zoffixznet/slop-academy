@@ -52,6 +52,9 @@ to read everything in, the [learning path](learning-path.md).
 
 ## C
 
+- **Calibration (confidence)**: How well a confidence score matches how often it is right: of
+  the decisions made with confidence 0.8, a calibrated model gets about 80% right. A
+  reliability table shows it bin by bin. See [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), [lab 65](labs/65-tokens-sampling-logprobs.md).
 - **Callback (ADK)**: A function ADK calls before or after a model call or a tool call, which
   can inspect, rewrite or short-circuit it. The guardrails use them as their hook points in the
   `adk` engine. See `src/slop_academy/engines/adk/agent.py:build_agent.before_model_callback`.
@@ -59,6 +62,10 @@ to read everything in, the [learning path](learning-path.md).
   model leaked its instructions. See `src/slop_academy/guardrails/checks.py:check_canary`.
 - **Case hook**: The extension point that runs code around every case of an eval run, such as
   a budget guard, a progress meter or a per-case log. See `src/slop_academy/evals/runner.py:CaseHook`.
+- **Chat template**: The model's layout for a conversation: the server renders the messages,
+  the system prompt and any tool definitions into one string with special tokens around each
+  turn. Those tokens count against the context window like any others. See
+  [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), `src/slop_academy/ollama_api.py:OllamaClient.generate`.
 - **Checkpointer**: The LangGraph component that saves graph state after every step under a
   thread id, so a run can pause and resume or be replayed. The screener uses a SQLite one. See
   `src/slop_academy/screener/graph.py:build_graph`, [LangGraph](field-guide/langgraph.md).
@@ -180,6 +187,9 @@ to read everything in, the [learning path](learning-path.md).
 - **Expander**: The extension point that adds one more ranked list for a query (graph
   neighbours, for instance), fused with the hybrid results. See
   `src/slop_academy/store/retriever.py:Expander`, [lab 28](labs/28-graphrag-lite.md).
+- **Expected calibration error (ECE)**: The average gap between confidence and accuracy over
+  confidence bins, weighted by how many decisions fall in each bin; 0 means perfectly
+  calibrated. See [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), [lab 65](labs/65-tokens-sampling-logprobs.md).
 - **Expected source**: The path, and optionally the heading or symbol, that a golden case's
   answer must come from; retrieval metrics count matches against it. See
   `src/slop_academy/evals/datasets.py:ExpectedSource`.
@@ -231,6 +241,9 @@ to read everything in, the [learning path](learning-path.md).
 - **GraphRAG**: Extracting entities and relations into a graph and retrieving by graph
   neighbourhood, usually fused with vector search. See [lab 28](labs/28-graphrag-lite.md),
   `src/slop_academy/store/qdrant.py:VectorStore.all_chunks`.
+- **Greedy decoding**: Always taking the most likely next token, which is what temperature 0
+  means. It is the usual choice for grading, extraction and anything with a schema. See
+  [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#trade-offs-and-alternatives).
 - **Guard model**: An optional small safety-classifier model (Llama Guard) that labels input
   safe or unsafe, loaded only if it fits the VRAM budget. See
   `src/slop_academy/guardrails/policy.py:SafetyClassifier`.
@@ -327,6 +340,9 @@ to read everything in, the [learning path](learning-path.md).
   it to reach Ollama. See `src/slop_academy/llm.py:adk_model`, [LiteLLM reading guide](field-guide/reading-the-source/litellm.md).
 - **Locator**: How a chunk is shown in a citation: the path, or `path:L12-L40` for a chunk with
   a line range. See `src/slop_academy/schemas.py:Chunk.locator`.
+- **Logprob (log probability)**: The natural log of the probability the model gave a token.
+  Ollama returns one per generated token and, with `top_logprobs`, the likeliest alternatives
+  at each position. See `src/slop_academy/ollama_api.py:TokenLogprob`, [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept).
 - **Long context versus RAG**: Putting whole documents in the prompt instead of retrieved
   chunks, which is simpler but bounded by the context window and slower. See
   [lab 25](labs/25-long-context-versus-rag.md), `src/slop_academy/corpus/load.py:load_document`.
@@ -532,6 +548,10 @@ to read everything in, the [learning path](learning-path.md).
 
 ## S
 
+- **Sampling (decoding)**: How the next token is picked from the model's distribution:
+  temperature reshapes it, top-k and top-p cut its tail, and a seed fixes the draw. The
+  engines' sampler is `SLOP_TEMPERATURE` plus the `SLOP_SAMPLING_*` settings. See
+  `src/slop_academy/llm.py:Sampling`, [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#where-this-repo-uses-it).
 - **Schema-constrained decoding**: The server only lets the model emit tokens that keep the
   output valid against a JSON schema. Valid shape is guaranteed; correct content is not. See
   [structured output](field-guide/structured-output.md).
@@ -540,6 +560,10 @@ to read everything in, the [learning path](learning-path.md).
   [walkthrough: screener](field-guide/walkthroughs/screener.md).
 - **Scripted session**: A screener session driven by a list of answers instead of a person, for
   tests, smoke runs and grader experiments. See `src/slop_academy/screener/session.py:run_scripted`.
+- **Seed (sampling)**: The number that fixes the sampler's random draw, so the same prompt,
+  model, options and server give the same tokens; `SLOP_SAMPLING_SEED` for the engines. The
+  eval intervals have their own, `SLOP_BOOTSTRAP_SEED`. See
+  `src/slop_academy/config.py:Settings.sampling_seed`, [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#common-mistakes).
 - **Self-preference**: A judge scoring answers from its own model family higher. It is why a
   judge from a different model is preferred. See [LLM evals](field-guide/evals.md#the-self-preference-caveat).
 - **Semantic caching**: Serving a stored answer when a new question is close enough in meaning
@@ -577,6 +601,10 @@ to read everything in, the [learning path](learning-path.md).
 
 ## T
 
+- **Temperature**: The sampler setting that divides the logits before the softmax: below 1 it
+  sharpens the distribution towards the likeliest token, above 1 it flattens it, and 0 is
+  greedy decoding. `SLOP_TEMPERATURE` (0.1) reaches every model, the judge's included. See
+  `src/slop_academy/config.py:Settings.temperature`, [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept).
 - **Test-retest**: Grading the same answer several times to see how much the score moves with
   nothing changed. See `src/slop_academy/screener/graph.py:grade_answer`,
   [lab 29](labs/29-screener-grader-consistency.md).
@@ -585,8 +613,15 @@ to read everything in, the [learning path](learning-path.md).
   [exercise 04](exercises/04-screener-thread-id.md).
 - **Time to first token (TTFT)**: The wait before the first token arrives: queue time, prompt
   processing and the first decode step. See [streaming](field-guide/streaming.md).
+- **Token**: The unit a model reads and writes, a piece of text from its tokenizer's fixed
+  vocabulary. Context windows, the KV cache, output caps and prices are all counted in tokens.
+  See [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), `src/slop_academy/ollama_api.py:OllamaClient.count_tokens`.
 - **Token usage**: Input and output tokens, model calls, tool calls, retries and latency for one
   run, recorded on every result and eval row. See `src/slop_academy/schemas.py:Usage`.
+- **Tokenizer**: The model's map between text and token ids, usually byte-level BPE. English
+  prose comes out at about four characters per token; JSON, numbers and most non-Latin text at
+  fewer.
+  See [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept), [lab 65](labs/65-tokens-sampling-logprobs.md).
 - **Tool call**: One call a model made, as the tool saw it: name, arguments, whether it ran,
   and how many chunks it returned. See `src/slop_academy/schemas.py:ToolCall`.
 - **Tool-calling reliability**: How often a model calls the right tool with usable arguments,
@@ -599,6 +634,13 @@ to read everything in, the [learning path](learning-path.md).
   `src/slop_academy/engines/pydantic_ai.py:PydanticAIEngine.output_type`.
 - **Top-k**: How many chunks retrieval hands to generation, and the k in hit@k and recall@k.
   See `src/slop_academy/config.py:Settings.top_k`.
+- **Top-k sampling**: Drawing the next token only from the k likeliest ones, set for the
+  engines with `SLOP_SAMPLING_TOP_K`; retrieval's top-k is `SLOP_TOP_K`. See
+  `src/slop_academy/llm.py:Sampling`, [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#where-this-repo-uses-it).
+- **Top-p (nucleus sampling)**: Drawing from the smallest set of likeliest tokens whose
+  probabilities add up to at least p, so the candidates shrink when the model is sure; set for
+  the engines with `SLOP_SAMPLING_TOP_P`. See `src/slop_academy/llm.py:Sampling`,
+  [tokens, sampling and logprobs](field-guide/tokens-and-sampling.md#the-concept).
 - **Topic weighting**: How the screener picks the next topic: untried and weak topics come up
   more often. See `src/slop_academy/screener/progress.py:weighted_topic_choice`.
 - **Trace id**: The id that ties a run's spans together, stored on results and eval rows so a
