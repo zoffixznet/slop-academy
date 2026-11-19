@@ -572,7 +572,8 @@ _MAX_DECODE_LEVELS = 16
 
 
 # How many more readings are taken when escapes and references can be decoded in more than
-# one order. Each is a pass over the text, so this bounds the time such text takes.
+# one order, and again for references decoded after escapes are read as breaks. Each is a
+# pass over the text, so this bounds the time such text takes.
 _MAX_ORDER_READINGS = 16
 
 # What stands in for text that still decodes when either bound above is reached. What the
@@ -734,10 +735,12 @@ def redact_pii_escaped(text: str) -> str:
     HTML character references are decoded along with the escapes, so either can be written
     with the other (`\\u0026#64;`, `&#92;u0040`), and the text is also read with only the
     escapes or only the references decoded, since one can change what the other is
-    (`_decode_levels`). PII found in any of these readings is replaced in the text as it was
-    written, so everything else keeps its escapes and references, at every level of quoting.
-    Text that still decodes when the number of readings or levels runs out is withheld
-    whole: `TOO_ENCODED_TO_REDACT`.
+    (`_decode_levels`). Each reading is searched with its escapes read as breaks, and again
+    with the references decoded after that, since a reference can stand for the backslash
+    of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). PII found in any
+    of these readings is replaced in the text as it was written, so everything else keeps
+    its escapes and references, at every level of quoting. Text that still decodes when the
+    number of readings or levels runs out is withheld whole: `TOO_ENCODED_TO_REDACT`.
     """
     if "\\" not in text and "&" not in text:
         return redact_pii(text)[0]
@@ -745,11 +748,26 @@ def redact_pii_escaped(text: str) -> str:
     if levels is None:
         return TOO_ENCODED_TO_REDACT
     readings, decoded = levels
-    split = [
-        reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
-        for reading in readings
-    ]
-    return _redact_readings(text, split, decoded)[0]
+    searched: list[_Reading] = []
+    seen: set[str] = set()
+    more = 0
+    for reading in readings:
+        part = reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
+        while part.text not in seen:
+            seen.add(part.text)
+            searched.append(part)
+            edits = _reference_edits(part.text)
+            if not edits:
+                break
+            new = part.replace(edits)
+            if new.text in seen:
+                break
+            more += 1
+            if more > _MAX_ORDER_READINGS:
+                return TOO_ENCODED_TO_REDACT
+            decoded.append([part.span(start, end) for start, end, _ in edits])
+            part = new
+    return _redact_readings(text, searched, decoded)[0]
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a

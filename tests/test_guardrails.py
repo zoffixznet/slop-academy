@@ -765,6 +765,32 @@ def test_escapes_and_references_are_decoded_in_either_order(text, expected):
     assert checks.redact_pii_json(expected) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A reference that stands for a backslash, then a letter. Read with the escape that
+        # makes as a break, the address loses its first letter; read with the references
+        # decoded after the escapes are read as breaks, it keeps it.
+        ('{"a": "&#92;nancy&#64;example.com', '{"a": "[EMAIL]'),
+        ("'see &#92;nancy&#64;example.com'", "'see [EMAIL]'"),
+        # Nothing to redact: every escape and reference stays as written.
+        ('{"a": "&#92;new &amp; \\n x', '{"a": "&#92;new &amp; \\n x'),
+    ],
+)
+def test_references_are_also_decoded_after_escapes_are_read_as_breaks(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(monkeypatch):
+    # The address shows whole only with the references decoded after the escapes are read
+    # as breaks, which takes a further reading. With none allowed, the text is withheld.
+    monkeypatch.setattr(checks, "_MAX_ORDER_READINGS", 0)
+    assert checks.redact_pii_json('{"a": "&#92;nancy&#64;example.com') == (
+        checks.TOO_ENCODED_TO_REDACT
+    )
+
+
 def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
     import time
 
