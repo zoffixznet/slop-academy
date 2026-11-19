@@ -39,12 +39,12 @@ and its calibration in a reliability table with an expected calibration error.
 - [LLM evals](../field-guide/evals.md): "Paired differences" and
   "Experiment records, `slop eval list` and `slop eval diff`". Every sweep arm here is a named
   run.
-- [Judge statistics](../field-guide/judge-statistics.md): "Trade-offs and alternatives" for
-  why 20 questions give wide intervals, and why two runs of the same setting are your noise
-  floor.
-- Reading the source: [Ollama](../field-guide/reading-the-source/ollama.md), "Where this repo
-  meets it": the request fields of `/api/generate` and `/api/chat`, and the `options` that
-  carry the sampler.
+- [Judge statistics](../field-guide/judge-statistics.md): "Sampling noise" in "The concept",
+  for why 20 questions give wide intervals and why two runs of the same setting are your
+  noise floor.
+- Reading the source: [Ollama](../field-guide/reading-the-source/ollama.md),
+  "The model to hold while reading" for the request fields and the `options` object that
+  carries the sampler, then "Where this repo meets it".
 - Failure modes [4, answering when it should refuse](../field-guide/failure-modes.md#4-answering-when-it-should-refuse)
   and [6, malformed structured output after retries](../field-guide/failure-modes.md#6-malformed-structured-output-after-retries),
   the two end-to-end symptoms this lab looks under.
