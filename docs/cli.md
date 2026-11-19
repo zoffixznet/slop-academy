@@ -836,9 +836,9 @@ the summary for a script.
 pass by pass: every case once, then every case again. The summary averages each case's trials
 before it averages over cases, so `n` and the intervals stay over cases; `slop eval diff` and
 `--check` pair the per-case means, and a repeated run has its own baseline entry (`/r5` at the
-end of the key). Repeats show variation only when the model samples: the engines send no seed,
-so at the default `SLOP_TEMPERATURE` (0.1) the trials can differ, and at 0 decoding is greedy
-and they nearly always agree. [Lab 36](labs/36-trajectory-evals.md) turns the trials into
+end of the key). Repeats measure sampling only when the model samples: the engines send no
+seed, so at the default `SLOP_TEMPERATURE` (0.1) the trials can differ; at 0 decoding is
+greedy, and what still differs is numerical noise. [Lab 36](labs/36-trajectory-evals.md) turns the trials into
 pass^k and a per-case flake rate.
 
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
