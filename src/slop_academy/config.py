@@ -192,6 +192,10 @@ class Settings(BaseSettings):
     # and thinking costs output tokens and latency. The judge, the screener and the other
     # helpers always run with thinking off.
     reasoning: Reasoning = "off"
+    # What the raw engine sends back of a thinking model's earlier thinking inside a tool cycle:
+    # each assistant turn's `thinking` as it came ("keep"), or nothing ("strip"). Qwen3's
+    # template renders it only for the turns after the last user message (lab 66).
+    raw_thinking: Literal["keep", "strip"] = "keep"
     # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
     # value grows the KV cache and the VRAM footprint.
     num_ctx: int | None = None

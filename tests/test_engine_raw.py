@@ -374,10 +374,11 @@ def test_thinking_goes_back_within_the_tool_cycle_and_into_the_result(runtime):
     assert result.thinking == ["I should search for interrupts."]
 
 
-def test_thinking_can_be_stripped(runtime, monkeypatch):
+def test_thinking_can_be_stripped(runtime):
     c = chunk(runtime)
-    monkeypatch.setattr(raw.RawEngine, "keep_thinking", False)
-    engine, fake = build(runtime, search(thinking="plan"), chat_reply("d"), answer_json(c))
+    engine, fake = build(
+        runtime, search(thinking="plan"), chat_reply("d"), answer_json(c), raw_thinking="strip"
+    )
     result = engine.answer(Q)
     assert "thinking" not in fake.bodies[1]["messages"][2]
     assert result.thinking == ["plan"]  # still recorded, only not sent back

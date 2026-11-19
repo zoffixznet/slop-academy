@@ -98,9 +98,6 @@ def _norm(query: str) -> str:
 class RawEngine(Engine):
     name = "raw"
     description = "Hand-written agent loop: httpx against Ollama's /api/chat, no framework"
-    # Whether an assistant turn goes back with its `thinking`. Qwen3's template renders it
-    # only for the turns after the last user message, so this matters within a tool cycle.
-    keep_thinking = True
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
@@ -113,6 +110,10 @@ class RawEngine(Engine):
         # base URL, through whatever llm.model_transport() installed.
         self.client = model or ollama_http_client(self.settings)
         self._system = system_prompt(self.rt.guardrails, self.settings) + SEARCH_FIRST
+        # Whether an assistant turn goes back with its `thinking` (SLOP_RAW_THINKING). Qwen3's
+        # template renders it only for the turns after the last user message, so this matters
+        # within a tool cycle and nowhere else.
+        self.keep_thinking = self.settings.raw_thinking == "keep"
 
     # -- the wire ---------------------------------------------------------------------------
 

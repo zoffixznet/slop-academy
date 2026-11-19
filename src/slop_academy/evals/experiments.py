@@ -36,6 +36,7 @@ SETTING_KEYS = (
     "tool_trusted_output",
     "temperature",
     "reasoning",
+    "raw_thinking",
     "num_ctx",
     "output_retries",
     "answer_prompt",
@@ -62,6 +63,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "tool_allowlist": "",
     "tool_trusted_output": "",
     "reasoning": "off",
+    "raw_thinking": "keep",
     "answer_prompt": None,
     "chunk_transform": "none",
 }
