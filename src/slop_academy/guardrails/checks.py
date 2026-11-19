@@ -738,7 +738,10 @@ def redact_pii_escaped(text: str) -> str:
     escapes or only the references decoded, since one can change what the other is
     (`_decode_levels`). Each reading is searched with its escapes read as breaks, and again
     with the references decoded after that, since a reference can stand for the backslash
-    of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). PII found in any
+    of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). It is searched
+    once more with only the escapes written in the text as `repr` or JSON writes them read
+    as breaks: an escape that is itself decoded from the text (`\\\\nancy@example.com` read
+    once) can as well be a backslash and the first letter of an address. PII found in any
     of these readings is replaced in the text as it was written, so everything else keeps
     its escapes and references, at every level of quoting. Text that still decodes when the
     number of readings or levels runs out is withheld whole: `TOO_ENCODED_TO_REDACT`.
@@ -768,6 +771,14 @@ def redact_pii_escaped(text: str) -> str:
                 return TOO_ENCODED_TO_REDACT
             decoded.append([part.span(start, end) for start, end, _ in edits])
             part = new
+        written = reading.replace(
+            (*m.span(), _SEPARATOR)
+            for m in _ESCAPE.finditer(reading.text)
+            if reading.at is None or reading.at[m.end()] - reading.at[m.start()] == len(m[0])
+        )
+        if written.text not in seen:
+            seen.add(written.text)
+            searched.append(written)
     return _redact_readings(text, searched, decoded)[0]
 
 

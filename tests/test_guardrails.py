@@ -810,6 +810,25 @@ def test_references_are_also_decoded_after_escapes_are_read_as_breaks(text, expe
     assert checks.redact_pii_json(expected) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A backslash written as an escape, then a letter: read once, a backslash and the
+        # first letter of the address; read again, an escape. Every reading took the letter
+        # off the address, as one escape or the other.
+        ('{"a": "\\\\nancy@example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\u005cnancy\\u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\x5ctom\\x40example.com", "b', '{"a": "[EMAIL]", "b'),
+        ("'CORP\\\\alice@example.com'", "'CORP[EMAIL]'"),
+        # A line break written in the text is still a break: it stays as written.
+        ('{"a": "x\\njane@example.com', '{"a": "x\\n[EMAIL]'),
+    ],
+)
+def test_an_escape_that_can_also_be_a_backslash_and_text_is_read_both_ways(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
 def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(monkeypatch):
     # The address shows whole only with the references decoded after the escapes are read
     # as breaks, which takes a further reading. With none allowed, the text is withheld.
