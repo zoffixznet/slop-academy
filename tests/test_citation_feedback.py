@@ -1,0 +1,113 @@
+"""The retry feedback for a rejected quote says what to change: the chunk the quote is really
+from, or the part of it that is verbatim. Generic feedback got the same quote sent back."""
+
+from __future__ import annotations
+
+from langchain_core.messages import HumanMessage
+
+from fakes import FakeStructuredChat, ai, answer_json
+from slop_academy.citations import (
+    MIN_SPAN_WORDS,
+    citation_issues,
+    longest_quoted_span,
+    normalise_quote,
+    quote_in_chunk,
+)
+from slop_academy.engines.base import build_engine
+from slop_academy.schemas import Answer, Chunk, Citation, RetrievedChunk
+
+TIMEOUTS = (
+    "When a node exceeds its timeout, LangGraph raises NodeTimeoutError. "
+    "The timeout applies to each attempt independently, so the timer resets for every retry."
+)
+RETRIES = "Set retry_policy on a node to retry it when it raises."
+
+
+def rc(text: str, cid: str, rank: int = 1) -> RetrievedChunk:
+    chunk = Chunk(
+        id=cid, source="s", path="p.md", url="https://example.com/p", heading="h", text=text
+    )
+    return RetrievedChunk(chunk=chunk, score=1.0, rank=rank)
+
+
+def one(chunk_id: str, quote: str) -> Answer:
+    return Answer(answer="a", citations=[Citation(chunk_id=chunk_id, quote=quote)], refused=False)
+
+
+def test_a_quote_from_another_retrieved_chunk_names_that_chunk():
+    retrieved = [rc(TIMEOUTS, "c1"), rc(RETRIES, "c2", 2)]
+    [issue] = citation_issues(one("c1", "Set retry_policy on a node"), retrieved)
+    assert (issue.kind, issue.found_in, issue.span) == ("bad_quote", "c2", "")
+    assert issue.message == (
+        "the quote for chunk c1 is not in that chunk but it is in chunk c2; cite c2 for that quote"
+    )
+
+
+def test_a_stitched_quote_is_answered_with_its_verbatim_part():
+    stitched = "When a node exceeds its timeout, the whole graph stops at once."
+    [issue] = citation_issues(one("c1", stitched), [rc(TIMEOUTS, "c1")])
+    assert issue.found_in == ""
+    assert issue.span == "When a node exceeds its timeout"
+    assert f'only this part of it does: "{issue.span}"' in issue.message
+    assert issue.message.startswith("the quote for chunk c1 does not appear in that chunk")
+    # The part it offers is one the check accepts, so copying it ends the retries.
+    assert quote_in_chunk(issue.span, TIMEOUTS)
+
+
+def test_a_quote_with_no_verbatim_run_keeps_the_plain_message():
+    [issue] = citation_issues(one("c1", "graphs are lovely to read"), [rc(TIMEOUTS, "c1")])
+    assert (issue.found_in, issue.span) == ("", "")
+    assert issue.message == (
+        "the quote for chunk c1 does not appear in that chunk; copy a "
+        "short span character for character from it"
+    )
+
+
+def test_the_longest_run_wins_and_short_runs_do_not_count():
+    quote = "the timer resets for every retry, and the timeout applies to each attempt"
+    assert longest_quoted_span(quote, TIMEOUTS) == "the timer resets for every retry"
+    assert MIN_SPAN_WORDS > 3  # "a node exceeds" is three words
+    assert longest_quoted_span("a node exceeds nothing here", TIMEOUTS) == ""
+    assert longest_quoted_span("", TIMEOUTS) == ""
+
+
+def test_a_markdown_escape_in_the_source_does_not_reject_the_rendered_quote():
+    source = r"*   **API\_KEY**: Provides simple key-value authentication."
+    assert quote_in_chunk("API_KEY: Provides simple key-value authentication", source)
+    assert quote_in_chunk(r"API\_KEY: Provides simple", source)
+    # Code keeps its other backslashes: only an escape before punctuation goes.
+    assert not quote_in_chunk("print(n)", r"print(\n)")
+
+
+def test_a_quote_ending_on_a_colon_or_comma_where_the_source_has_a_period_matches():
+    assert normalise_quote("the timer resets for every retry:") == (
+        "the timer resets for every retry"
+    )
+    assert quote_in_chunk("the timer resets for every retry:", TIMEOUTS)
+    assert quote_in_chunk("When a node exceeds its timeout,", TIMEOUTS)
+
+
+class RecordingChat(FakeStructuredChat):
+    """Keeps the messages of every call, so a test can read the retry feedback."""
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.__dict__.setdefault("calls", []).append(list(messages))
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+
+def test_chain_feeds_the_verbatim_part_back_and_the_retry_passes(runtime):
+    q = "How does interrupt and Command resume work in LangGraph?"
+    c = runtime.retriever.search(q)[0].chunk
+    words = c.text.split()
+    first = " ".join(words[: MIN_SPAN_WORDS + 2]) + " and then something the chunk never says"
+    span = longest_quoted_span(first, c.text)
+    assert span
+    model = RecordingChat(
+        responses=[ai(answer_json(c, quote=first)), ai(answer_json(c, quote=span))]
+    )
+    result = build_engine("chain", runtime, model=model).answer(q)
+    assert result.status == "answered" and result.usage.retries == 1
+    assert result.answer.citations[0].quote == span
+    assert any(v.check == "citations" and v.status == "pass" for v in result.verdicts)
+    feedback = model.calls[1][-1]
+    assert isinstance(feedback, HumanMessage) and f'"{span}"' in feedback.content
