@@ -68,12 +68,18 @@ class OllamaClient:
         resp.raise_for_status()
         return True
 
-    def capabilities(self, model: str) -> list[str]:
+    def show(self, model: str) -> dict[str, Any]:
+        """The `/api/show` payload: `capabilities`, `model_info` (architecture, layer and head
+        counts, the trained context length) and `parameters`, the Modelfile's PARAMETER lines
+        (`num_ctx 8192` on a derived tag)."""
         resp = self._request("POST", "/api/show", json={"model": model}, timeout=10.0)
         if resp.status_code == 404:
             raise ModelNotPulled(f"model {model!r} is not pulled", hint="run `make models`")
         resp.raise_for_status()
-        return list(resp.json().get("capabilities") or [])
+        return resp.json()
+
+    def capabilities(self, model: str) -> list[str]:
+        return list(self.show(model).get("capabilities") or [])
 
     def embed(
         self, model: str, inputs: list[str], keep_alive: str | None = None
