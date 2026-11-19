@@ -1092,7 +1092,9 @@ def cmd_determinism(args: argparse.Namespace) -> None:
     the whole prompt cached) and once after a prompt that replaces the cache (later). The
     draw cannot explain a difference here, and the cache explains it only if `later` differs
     from `warm`. Half the cases run the seeded block first and half the greedy block, so each
-    setting has cases where it is the first to see the prompt."""
+    setting has cases where it is the first to see the prompt. A last call swaps the system
+    prompt's canary for another, as a second process would have: a new process draws its
+    own, so two eval runs never send quite the same prompt."""
     from slop_academy.config import get_settings
     from slop_academy.engines.common import system_prompt, user_prompt
     from slop_academy.runtime import build_runtime
@@ -1106,10 +1108,12 @@ def cmd_determinism(args: argparse.Namespace) -> None:
     ps = httpx.get(f"{settings.ollama_base_url}/api/ps").json().get("models", [])
     result: dict[str, Any] = {
         "loaded": [[m.get("name"), m.get("context_length")] for m in ps],
+        "canary_in_system_prompt": rt.guardrails.canary in sys_prompt,
         "cases": [],
     }
     settings_by_label = {"t07-seed": 0.7, "greedy": 0.0}
-    pairs = ("first_vs_warm", "first_vs_later", "warm_vs_later")
+    pairs = ("first_vs_warm", "first_vs_later", "warm_vs_later", "later_vs_other_canary")
+    other_canary = "SLOP-CANARY-" + hashlib.sha256(rt.guardrails.canary.encode()).hexdigest()[:12]
 
     def flush() -> None:  # a prompt sharing no prefix with the next one replaces the cache
         client.generate(tag, FLUSH_PROMPT, raw=True, options={"num_predict": 1})
@@ -1121,6 +1125,10 @@ def cmd_determinism(args: argparse.Namespace) -> None:
             messages = [
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_prompt(case.question, chunks)},
+            ]
+            other = [
+                {**messages[0], "content": sys_prompt.replace(rt.guardrails.canary, other_canary)},
+                messages[1],
             ]
             order = list(settings_by_label) if n % 2 == 0 else list(settings_by_label)[::-1]
             row: dict[str, Any] = {"id": case.id, "order": order}
@@ -1141,12 +1149,16 @@ def cmd_determinism(args: argparse.Namespace) -> None:
                 warm = call()
                 flush()
                 later = call()
+                flush()
+                swapped = call(other)
                 row[label] = {
                     "first_vs_warm": compare_replies(first, warm),
                     "first_vs_later": compare_replies(first, later),
                     "warm_vs_later": compare_replies(warm, later),
+                    "later_vs_other_canary": compare_replies(later, swapped),
                     "first_token_logprob": [
-                        g.logprobs[0].logprob if g.logprobs else None for g in (first, warm, later)
+                        g.logprobs[0].logprob if g.logprobs else None
+                        for g in (first, warm, later, swapped)
                     ],
                 }
             result["cases"].append(row)
