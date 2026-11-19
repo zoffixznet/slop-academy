@@ -107,6 +107,7 @@ at work.
   trajectory set that scores the path.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
   - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
+  - [Many tools: schema budgets, tool search and code mode](tool-protocols.md#many-tools-schema-budgets-tool-search-and-code-mode)
   - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
 - [The agent loop by hand](agent-loop.md): the loop every agent framework runs, written
   without one against the raw model API: stop conditions, the Chat Completions and Responses

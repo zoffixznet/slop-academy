@@ -625,6 +625,8 @@ Read first:
       protocols page, before lab 55.
 - [ ] 15 min: [Benchmarking tool calling](field-guide/tool-protocols.md#benchmarking-tool-calling)
       in the tool protocols page, before lab 62.
+- [ ] 20 min: [Many tools: schema budgets, tool search and code mode](field-guide/tool-protocols.md#many-tools-schema-budgets-tool-search-and-code-mode)
+      in the tool protocols page, before lab 62's second part.
 
 Labs, in order:
 
@@ -638,8 +640,8 @@ Labs, in order:
       Builds on lab 52's tool hook; needs headless Chromium (`make browser`).
 - [ ] [Lab 55: serve the adk engine as an A2A agent and call it from LangGraph](labs/55-a2a-agent.md): 5 h hands-on, 0.5 h GPU; after lab 10.
       Needs the a2a-sdk package, installed as an optional extra.
-- [ ] [Lab 62: a tool-calling benchmark across the five frameworks](labs/62-tool-calling-benchmark.md): 6 h hands-on, 0.5 h GPU; after lab 26.
-      One model turn per case through five frameworks and the raw Ollama API; nothing to install.
+- [ ] [Lab 62: a tool-calling benchmark across the five frameworks](labs/62-tool-calling-benchmark.md): 10 h hands-on, 1.5 h GPU; after lab 26.
+      One model turn per case through five frameworks and the raw Ollama API, then up to 100 tool schemas, tool retrieval and code mode; nothing to install.
 
 Exercises:
 
@@ -650,7 +652,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t multi-agent -t langgraph -t adk -t pydantic-ai -q 5 --difficulty advanced`.
 
-**Time:** 35 h of labs plus 7 h of unattended GPU time, 1.2 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 38.2 h at the keyboard.
+**Time:** 39 h of labs plus 8 h of unattended GPU time, 1.6 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 42.6 h at the keyboard.
 
 ### Evals, Level 3
 
@@ -795,7 +797,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 172 h of labs plus 64.5 h of unattended GPU time, 8.2 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 188.7 h at the keyboard.
+**Level 3 in total:** 176 h of labs plus 65.5 h of unattended GPU time, 8.5 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 193 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -806,7 +808,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
-| Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
+| Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67: 26 h + 4.5 h GPU; 28 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
@@ -826,7 +828,7 @@ table above.
 | Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 361.5 h | 104.2 h | 61 days (about 12 weeks) | 121 evenings (about 28 months) |
+| Everything | 365.8 h | 105.2 h | 61 days (about 12 weeks) | 122 evenings (about 28 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

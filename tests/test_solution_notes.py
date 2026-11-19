@@ -416,12 +416,15 @@ ADDED: dict[str, set[str]] = {
     },
     "labs/62-tool-calling-benchmark": {
         "evals/datasets/toolcall.yaml",
+        "evals/datasets/toolpool.yaml",
         "scripts/tool_bench.py",
         "src/slop_academy/evals/toolbench.py",
         "src/slop_academy/evals/toolcalls.py",
+        "src/slop_academy/evals/toolsearch.py",
         "src/slop_academy/llm.py:keep_ollama_tool_schemas",
         "tests/test_toolbench.py",
         "tests/test_toolcalls.py",
+        "tests/test_toolsearch.py",
     },
     "labs/63-mcp-tool-poisoning": {
         "evals/datasets/redteam-tools.yaml",
