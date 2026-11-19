@@ -423,6 +423,34 @@ def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
     assert checks.redact_pii_json(plain) is plain
 
 
+def _held_in_strings(text: str, levels: int) -> str:
+    """`text` as a JSON string, that as a JSON string, and so on `levels` times, with each
+    backslash and quote spelled as an escape that takes a few characters more at each level,
+    not twice as many."""
+    for _ in range(levels):
+        text = '"' + text.replace("\\", "\\u005c").replace('"', "\\u0022") + '"'
+    return text
+
+
+def test_json_held_in_strings_too_deep_is_withheld_instead_of_growing():
+    # Written back, each string doubles the backslashes and quotes of the ones inside it, so
+    # redacting the address at the bottom would make the text millions of characters long.
+    import json
+
+    text = _held_in_strings(json.dumps({"mail": EMAIL}), 24)
+    assert len(text) < 4_000
+    got = checks.redact_pii_json(text)
+    assert len(got) < 2 * len(text)
+    assert EMAIL not in got and checks.TOO_DEEP_TO_REDACT in got
+    assert isinstance(json.loads(got), str)
+    # As deep as the limit, the address is redacted where it was written.
+    at_limit = checks.redact_pii_json(
+        _held_in_strings(json.dumps({"mail": EMAIL}), checks.MAX_STRING_DEPTH)
+    )
+    assert EMAIL not in at_limit and "[EMAIL]" in at_limit
+    assert checks.TOO_DEEP_TO_REDACT not in at_limit
+
+
 CARD = 4111111111111111
 
 

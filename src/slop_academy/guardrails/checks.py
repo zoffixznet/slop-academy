@@ -820,8 +820,23 @@ def redact_pii_json(text: str) -> str:
     numbered (`[EMAIL] (2)`), so a parser reading the result drops neither value.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
-    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
+    by `TOO_DEEP_TO_REDACT`, and so is JSON held in more than `MAX_STRING_DEPTH` strings, one
+    inside the other. Text with nothing to redact comes back unchanged.
     """
+    return _redact_json(text, 0)
+
+
+# How many JSON strings, one inside the other, `redact_pii_json` reads JSON in. A string
+# written back has every backslash and quote in it written with a backslash in front, so each
+# string it is held in doubles them, while the text can spell them in a way that costs only a
+# few characters more at each level (`\u005cu0022`). Quoted this many times, a quote takes
+# 255 backslashes as JSON writes it, past anything real text holds; deeper, the result could
+# grow to many times the size of the text.
+MAX_STRING_DEPTH = 8
+
+
+def _redact_json(text: str, strings: int) -> str:
+    """`redact_pii_json` for text held in `strings` JSON strings, one inside the other."""
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
     try:
@@ -832,6 +847,8 @@ def redact_pii_json(text: str) -> str:
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
+    if strings > MAX_STRING_DEPTH:
+        return TOO_DEEP_TO_REDACT
     out: list[str] = []
     pos = 0
     # One entry per object or list the scan is inside: None for a list, and for an object
@@ -855,7 +872,7 @@ def redact_pii_json(text: str) -> str:
                 new = _json_string(clean)
         else:
             value = json.loads(token)
-            clean = redact_pii_json(value)
+            clean = _redact_json(value, strings + 1)
             if m.group("key") is not None and inside and inside[-1] is not None:
                 keys, taken = inside[-1]
                 # Two keys that are the same only because one was redacted: the later one
