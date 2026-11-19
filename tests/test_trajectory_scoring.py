@@ -395,6 +395,15 @@ def test_the_gate_catches_new_flakiness_with_the_same_mean():
     assert g.newly_flaky == sorted(c for i, c in enumerate(many) if i % 2 == 0)
 
 
+def test_the_gate_lists_a_solid_case_that_never_passes_as_failing_not_flaky():
+    two = {"solid": _expected(["pii"]), "goes-flaky": _expected(["pii"])}
+    base = [_trial(c, r, True) for c in two for r in range(1, 4)]
+    cand = [_trial("solid", r, False) for r in range(1, 4)]
+    cand += [_trial("goes-flaky", r, r != 2) for r in range(1, 4)]
+    g = ts.gate(ts.score_run({"cases": cand}, two), ts.score_run({"cases": base}, two), k=3)
+    assert g.newly_failing == ["solid"] and g.newly_flaky == ["goes-flaky"]
+
+
 def test_the_gate_needs_k_trials_and_a_verdict():
     one = ts.score_run({"cases": [_row("always", calls=[_call("PII")])]}, EXP)
     g = ts.gate(one, k=3)
@@ -480,6 +489,7 @@ def test_the_command_reads_a_repeated_run_and_gates_it(tmp_path):
 
     failed = invoke("eval", "trajectory", "rep", "--gate", "path", "--min-pass-k", "0.9")
     assert failed.exit_code == 7 and "fails on: pass^3" in failed.output
+    assert "pass^3 >= 0.90: 0." in failed.output  # a level, printed without a sign
     quarantine = tmp_path / "q.yaml"
     quarantine.write_text("- id: ts-02\n  owner: jane.doe@example.com\n", encoding="utf-8")
     passed = invoke(

@@ -1663,10 +1663,10 @@ def _print_trajectory(out: dict, scores: list, adk: bool) -> None:
         console.print(f"Gate on {g['definition']}, pass^{g['k']}: {word}")
         for check in g["checks"]:
             mark = "FAIL" if check["failed"] else "ok"
-            value = "-" if check.get("value") is None else f"{check['value']:+.2f}"
             bounds = check.get("interval")
+            value = "-" if check.get("value") is None else f"{check['value']:.2f}"
             if bounds:
-                value += f" [{bounds[0]:+.2f}, {bounds[1]:+.2f}]"
+                value = f"{check['value']:+.2f} [{bounds[0]:+.2f}, {bounds[1]:+.2f}]"
             console.print(f"  {mark}  {check['check']}: {value}", markup=False)
         for reason in g["failures"]:
             console.print(f"  fails on: {reason}", markup=False)
@@ -1679,6 +1679,12 @@ def _print_trajectory(out: dict, scores: list, adk: bool) -> None:
         if g["newly_flaky"]:
             console.print(
                 f"  newly flaky (solid in the baseline): {', '.join(g['newly_flaky'])}",
+                markup=False,
+            )
+        if g["newly_failing"]:
+            console.print(
+                "  newly failing (solid in the baseline, no trial passed): "
+                + ", ".join(g["newly_failing"]),
                 markup=False,
             )
 

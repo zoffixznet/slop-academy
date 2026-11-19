@@ -739,6 +739,7 @@ class GateResult:
     checks: list[dict[str, Any]] = field(default_factory=list)
     quarantined: list[dict[str, Any]] = field(default_factory=list)
     newly_flaky: list[str] = field(default_factory=list)
+    newly_failing: list[str] = field(default_factory=list)
 
     def fail(self, reason: str) -> None:
         self.passed = False
@@ -766,8 +767,9 @@ def gate(
     - the candidate's mean pass^k is below `min_pass_hat`.
 
     Quarantined cases are left out of every check and listed with their owners. Cases that
-    passed every baseline trial and now fail some are listed as newly flaky, not failed on:
-    with five trials a case that passes 90% of the time still looks solid 59% of the time.
+    passed every baseline trial and now fail some are listed, not failed on: as newly flaky
+    when some candidate trials still pass, as newly failing when none does. With five
+    trials a case that passes 90% of the time still looks solid 59% of the time.
     """
     quarantine = dict(quarantine or {})
     out = GateResult(definition=definition, k=k)
@@ -824,9 +826,7 @@ def gate(
                 out.fail(f"{name}: no case in common with the baseline")
             elif failed:
                 out.fail(f"{name} dropped: {verdict(delta)}")
-        out.newly_flaky = sorted(
-            cid
-            for cid, (c, n) in counts.items()
-            if cid in base and base[cid][0] == base[cid][1] and c < n
-        )
+        solid = [cid for cid in counts if cid in base and base[cid][0] == base[cid][1]]
+        out.newly_flaky = sorted(cid for cid in solid if 0 < counts[cid][0] < counts[cid][1])
+        out.newly_failing = sorted(cid for cid in solid if counts[cid][0] == 0)
     return out
