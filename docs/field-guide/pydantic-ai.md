@@ -137,6 +137,27 @@ delegate it to the framework once it's configured correctly.
 - **`thinking=False` is silently dropped for Ollama profiles.** `llm.py`'s comment:
   `reasoning_effort="none"` is what actually gets forwarded to and honoured by Ollama over
   the OpenAI-compatible endpoint; a plain `thinking=False` setting is not.
+- **An upgrade changed the retry text, not the first request.** Between 2.31.1 and 2.70.0 the
+  requests the engine sends stayed the same (instructions, the `search_docs` and `final_result`
+  tool definitions, the structurer's `json_schema` `response_format`), but a retry reads
+  differently. An output-validator `ModelRetry` on a `final_result` call now returns as that
+  tool's result, `{"error": "..."}`, without the old "Fix the errors and try again." line,
+  because a retry answering a tool call is the call's `ToolReturnPart` with
+  `outcome='retried'`. A retry that answers no call is a `RetryFeedbackPart`, sent as a user
+  message fenced in `<pyai:validation_errors>` after an extra system message about
+  `<system>` blocks. A 20-case paired diff after that upgrade showed the `pydantic-ai` engine
+  +2.25 s [+0.26, +4.36] slower with more `structure_answer` attempts, which looked like the
+  new retry text at work. It was not: the structurer's retry is the engine's own fresh run,
+  neither changed path ran in 60 recorded cases, and a 60-case paired diff read latency
+  +0.79 s [-0.14, +1.77] and LLM calls +0.17 [-0.12, +0.45], no detectable difference. Record
+  the requests under both versions through `model_transport()` before blaming a framework for
+  what a sample did.
+- **The first-run banner.** From 2.43 PydanticAI prints a banner (its version, the agent, an
+  invitation to set up Logfire) to stderr on a process's first agent run, when stderr is a
+  terminal or a coding agent runs the process. In this app it landed above the first
+  `slop ask --engine pydantic-ai` answer, so `pydantic_ai_model()` sets
+  `pydantic_ai.BANNER_ENABLED = False` before any agent can run; `PYDANTIC_AI_NO_BANNER` does
+  the same from the environment.
 - **PydanticAI's own `usage.tool_calls` undercounts rejected calls.** `search_docs`'s
   comment: PydanticAI's usage tracking only counts tool calls that didn't end in a
   `ModelRetry`, so the engine keeps its own `run.usage.tool_calls` counter, incremented on

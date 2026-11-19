@@ -417,10 +417,64 @@ changes say why: in 6 of 20 cases the after-arm made more `structure_answer` att
 engine's own citation retry around the tool-free structuring agent), against 3 cases with
 fewer; four citation checks flipped to fail and one to pass. Retrieval moved a little because
 this engine's model writes its own search queries. Twenty cases cannot say whether the
-structuring agent got worse or this sample was unlucky. The next step is a larger paired run
-and, before that, the structurer's request recorded under both versions with
-`model_transport()` (`src/slop_academy/llm.py:model_transport`), comparing the
-`response_format` it sends and the retry text the model sees.
+structuring agent got worse or this sample was unlucky, so the next question was what the
+model is sent.
+
+A scripted transport installed with `model_transport()`
+(`src/slop_academy/llm.py:model_transport`) answers each request with a canned reply and keeps
+the request, so the same six scripted runs (a first answer that passes, a reply that fails the
+schema, a rejected citation, the prose path, a rejected `final_result` call, replies carrying
+thinking) ran under 2.31.1 and 2.70.0 and their requests were diffed. The structurer's request
+is identical apart from the canary, which is random per process: the same `json_schema`
+`response_format` built from `Answer`, so the same `NativeOutput` mode, the same `temperature`
+and `reasoning_effort`. The main agent's requests match as well, tool definitions included.
+What the model sees changes on two retry paths only. An output-validator `ModelRetry` on a
+`final_result` call used to come back as the tool's result with "Fix the errors and try again."
+appended; now the tool result is `{"error": "..."}` and nothing more. A reply that fails the
+structurer's schema used to come back as a user message holding the validation errors in a
+`json` block; now it is a user message fenced in `<pyai:validation_errors>`, after an extra
+system message explaining that application text arrives in `<system>` blocks. The
+`structure_answer` retry is neither: each attempt is a fresh run carrying the engine's own
+feedback text, the same under both versions.
+
+A recording transport (one that forwards each request to Ollama and writes the request and the
+reply to a file) over 60 golden cases per version then showed that neither changed path ran at
+all: no answer arrived through `final_result`, no structurer reply failed its schema, and every
+`structure_answer` retry was a quote not found in its chunk (62 before, 69 after); about two
+thirds of the rejected quotes appear word for word in the main agent's draft, which had
+paraphrased them. All 177 recorded structurer replies parse to the same `Answer` under both
+versions, and the time outside the model's HTTP requests (retrieval, the framework, the engine)
+went from 0.16 s to 0.21 s per question, so the client side cannot account for seconds. With
+the same requests going out, a clean paired run on 60 cases was the test (before-arm at the
+pre-bump commit, after-arm at the last bump commit, both `dirty: false`, no settings that
+differ):
+
+```sh
+slop eval run -e pydantic-ai -n 60 -x fr60-before-pydantic-ai --note "framework refresh before-arm, 60 cases"
+slop eval run -e pydantic-ai -n 60 -x fr60-after-pydantic-ai --note "framework refresh after-arm, 60 cases"
+slop eval diff 20261119-025523-pydantic-ai-golden 20261119-030649-pydantic-ai-golden
+```
+
+| metric | before | after | difference |
+|---|---|---|---|
+| citations ok | 0.60 | 0.60 | +0.00 [-0.16, +0.16], no detectable difference |
+| coverage | 0.59 | 0.65 | +0.06 [-0.01, +0.13], no detectable difference |
+| faithful | 0.77 | 0.79 | +0.02 [-0.03, +0.07], no detectable difference |
+| hit@5 | 0.77 | 0.75 | -0.02 [-0.05, +0.00], no detectable difference |
+| refusal ok | 0.97 | 0.97 | +0.00 [-0.07, +0.07], no detectable difference |
+| latency s | 8.24 | 9.04 | +0.79 [-0.14, +1.77], no detectable difference |
+| LLM calls | 4.18 | 4.35 | +0.17 [-0.12, +0.45], no detectable difference |
+| retries | 1.30 | 1.35 | +0.05 [-0.27, +0.38], no detectable difference |
+
+The after-arm made more `structure_answer` attempts in 15 cases and fewer in 13, and ten
+citation checks flipped each way. Identical requests and identical parsing leave sampling (the
+engine runs at temperature 0.1 with no seed) and the shared model server's speed as the only
+sources of a difference, and 60 cases cannot tell the remaining +0.79 s from zero. The 20-case
+result was that sample's draw, not the bump. The real cost it pointed at is older than the
+refresh: drafts that quote their sources in prose lead the structurer to copy those
+paraphrased quotes instead of the excerpts, and each copy costs a retry. Telling the
+structurer to take quotes from the excerpts only is the next thing to try, measured the same
+way.
 
 ## Gotchas
 
@@ -444,6 +498,12 @@ and, before that, the structurer's request recorded under both versions with
 - The after-arm records the tree's git state when it writes its report, so anything you edit
   while it runs (these notes, for instance) marks the run dirty. Draft elsewhere and copy in
   afterwards.
+- A recording transport for a whole `slop eval run` has to give each event loop its own
+  `httpx.AsyncHTTPTransport`. The judge runs its agents on a different loop from the engine's,
+  and one shared transport hands a connection opened on one loop to the other: the judge
+  failed on every case and three after-arm cases stalled until the 120 s timeout. That is why
+  the recordings above were read for what was sent and parsed, and the latency comes from the
+  clean pair.
 - `uv run pytest -q | tail -1` reports `tail`'s exit code, not pytest's. One of the bump
   commits went in with a failing test that way and had to be amended; write the log to a file
   and check `$?`.
