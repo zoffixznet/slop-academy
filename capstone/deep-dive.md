@@ -62,8 +62,8 @@ Every figure here is in report.md with the experiment it came from.
 ## 7. What I would do next, and why that first (1 min)
 
 - Next: make the citation check read a code fence's language tag as markup, as it already
-  reads backticks, emphasis and links. Why first: most rejected quotes are verbatim in the
-  rendered page; the check is stricter than the reader the user is. It is a code change that
+  reads backticks, emphasis and links. Why first: several rejected quotes are verbatim in the
+  rendered page and only skip the tag; there the check is stricter than the user reading it. It is a code change that
   affects every engine, so it gets its own test and its own paired run.
 - How to measure it: lab68-chain-checker against the same prompt, citations_valid paired on
   all answerable cases, with the guardrails and coverage unchanged; and a hand check of 20
