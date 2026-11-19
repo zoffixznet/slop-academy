@@ -28,6 +28,7 @@ import math
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Literal, Protocol
 
 from qdrant_client import models
@@ -49,6 +50,11 @@ ACCESS_FIELD = "allowed_groups"
 # Where the access rule is applied: inside every leg's query, after the fused ranking, or not
 # at all.
 AccessMode = Literal["pre", "post", "off"]
+
+# The search in progress: who it runs as and the question its caller passed. Set by
+# `Retriever.search()` and read by `_search()`, which runs once per generated query and keeps
+# the signature that hooks and tests wrap.
+_SEARCH: ContextVar[tuple[Principal | None, str] | None] = ContextVar("slop_search", default=None)
 
 
 def rrf_fuse(rankings: dict[str, list[str]], k: int = RRF_K) -> list[tuple[str, float]]:
@@ -284,13 +290,14 @@ class Retriever:
             source=source if isinstance(source, str) or source is None else ",".join(source),
             queries=len(queries),
         ) as span:
-            generated = queries != [query]
-            if len(queries) == 1:
-                hits = self._search(queries[0], k, source, principal, generated)
-            else:
-                hits = fuse_results(
-                    [self._search(q, k, source, principal, generated) for q in queries], k
-                )
+            token = _SEARCH.set((principal, query))
+            try:
+                if len(queries) == 1:
+                    hits = self._search(queries[0], k, source)
+                else:
+                    hits = fuse_results([self._search(q, k, source) for q in queries], k)
+            finally:
+                _SEARCH.reset(token)
             extra = self.expander.expand(query, hits, k) if self.expander is not None else []
             extra = self._readable(principal, extra, "expander")
             if extra:
@@ -317,14 +324,11 @@ class Retriever:
             log_event(log, "access.dropped", where=where, dropped=len(hits) - len(kept))
         return kept
 
-    def _search(
-        self,
-        query: str,
-        k: int,
-        source: Sources,
-        principal: Principal | None = None,
-        generated: bool = False,
-    ) -> list[RetrievedChunk]:
+    def _search(self, query: str, k: int, source: Sources) -> list[RetrievedChunk]:
+        current = _SEARCH.get()
+        if current is None:  # called directly, not through search()
+            current = (current_principal() if self.access != "off" else None, query)
+        principal, asked = current
         if not self._checked:
             self.store.check_embedder(self.dense.name)
             self.store.check_vector_config()
@@ -401,7 +405,7 @@ class Retriever:
         # A generated query (a rewrite, an expansion) can carry text from the chunks it was
         # grounded on, which may be private, and the log is read by people who may not read
         # them. The question the caller passed is logged as is.
-        private = generated and principal is not None
+        private = query != asked and principal is not None
         shown = (
             {"query": query}
             if self.log_private_text or not private

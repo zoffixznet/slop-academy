@@ -97,20 +97,13 @@ def settings() -> Settings:
 
 @app.callback()
 def _root(
-    ctx: typer.Context,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Log to stderr.")] = False,
     debug: Annotated[bool, typer.Option("--debug", help="Show tracebacks and debug logs.")] = False,
+    ctx: typer.Context = None,  # type: ignore[assignment]  # typer passes it
 ) -> None:
     _State.debug = debug
     s = settings()
     setup_logging(s.logs_dir, verbose=verbose, debug=debug)
-    from .access import acting_as, principal_from_settings
-
-    # Every command runs as SLOP_PRINCIPAL when it is set. Without it, a search on an index
-    # that holds chunks with an access list is refused.
-    principal = principal_from_settings(s)
-    if principal is not None:
-        ctx.with_resource(acting_as(principal))
     if s.tracing != "off":
         import atexit
 
@@ -120,6 +113,14 @@ def _root(
         # LiteLLM later would miss every ADK call in this process.
         configure_tracing(s)
         atexit.register(shutdown_tracing)
+
+    from .access import acting_as, principal_from_settings
+
+    # Every command runs as SLOP_PRINCIPAL when it is set (the block closes when the command
+    # ends). Without it, a search on an index that holds chunks with an access list is refused.
+    principal = principal_from_settings(s)
+    if principal is not None:
+        ctx.with_resource(acting_as(principal))
 
 
 # --- doctor -----------------------------------------------------------------------
