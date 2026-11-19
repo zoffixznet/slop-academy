@@ -22,7 +22,11 @@ says whether the next harder question will overflow.
 The levers, in the order to reach for them:
 
 1. **Send less.** Fewer or smaller retrieved chunks, tool results that return only what is
-   new, a shorter system prompt, tool schemas only for the tools the run can use.
+   new, a shorter system prompt, tool schemas only for the tools the run can use. With more
+   than a handful of tools, that last one is its own problem: every schema is prompt tokens
+   on every turn, and retrieving tools, loading them on demand or switching to code mode are
+   the ways out ([Many tools: schema budgets, tool search and code
+   mode](tool-protocols.md#many-tools-schema-budgets-tool-search-and-code-mode)).
 2. **Trim.** Drop the oldest turns, or the oldest tool results, by a token count, keeping
    the system prompt and the question.
 3. **Edit.** Replace old tool results with a placeholder once the conversation passes a

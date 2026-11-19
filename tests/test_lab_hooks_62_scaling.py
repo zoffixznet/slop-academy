@@ -209,6 +209,29 @@ def test_a_tool_without_parameters_and_a_hostile_description_still_compile():
     assert run(f"{IMPORTS}\n\n{source}")["now"].__doc__ == 'The time. Ends with """ and a \\ too.'
 
 
+def test_a_pattern_reads_as_written_in_the_source_and_in_the_docstring():
+    pattern = r"^\d{4}-\d{2}-\d{2}$"
+    tool = {
+        "name": "due",
+        "description": "Set a due date.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "As YYYY-MM-DD.", "pattern": pattern},
+                "note": {"type": "string", "description": "Free text,\nmore than one line."},
+            },
+            "required": ["date"],
+        },
+    }
+    source = spec(tool).python_stub()
+    assert f"        date: As YYYY-MM-DD. (pattern {pattern})\n" in source
+    assert "        note: Free text, more than one line.\n" in source
+    assert '    r"""Set a due date.' in source
+    assert (
+        f"date: As YYYY-MM-DD. (pattern {pattern})" in run(f"{IMPORTS}\n\n{source}")["due"].__doc__
+    )
+
+
 def test_a_nested_key_that_is_not_an_identifier_uses_the_functional_form():
     tool = {
         "name": "send",

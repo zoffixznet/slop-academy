@@ -49,14 +49,20 @@ def _union(parts: Iterable[str]) -> str:
     return " | ".join(seen) if seen else "Any"
 
 
-def _constraints(schema: dict[str, Any]) -> str:
-    """The keywords an annotation cannot carry, as `minimum 1, pattern '^[A-Z]{3}$'`."""
-    return ", ".join(f"{k} {v!r}" for k, v in schema.items() if k not in _EXPRESSED)
+def _notes(schema: dict[str, Any]) -> str:
+    """The description, then the keywords an annotation cannot carry in brackets:
+    `Due date. (pattern ^\\d{4}-\\d{2}-\\d{2}$, minLength 10)`. Strings go in as written."""
+    extra = ", ".join(
+        f"{k} {v}" if isinstance(v, str) else f"{k} {v!r}"
+        for k, v in schema.items()
+        if k not in _EXPRESSED
+    )
+    description = schema.get("description", "")
+    return _one_line(f"{description} ({extra})" if description and extra else description or extra)
 
 
 class _Renderer:
-    def __init__(self, tool: str) -> None:
-        self.tool = tool
+    def __init__(self) -> None:
         self.classes: list[str] = []  # TypedDict definitions, innermost first
 
     def annotation(self, schema: Any, hint: str) -> str:
@@ -97,12 +103,11 @@ class _Renderer:
             ann = self.annotation(sub, name + _pascal(key))
             if key not in required:
                 ann = f"NotRequired[{ann}]"
-            notes = "; ".join(n for n in (sub.get("description", ""), _constraints(sub)) if n)
-            fields.append((key, ann, notes))
+            fields.append((key, ann, _notes(sub)))
         if all(_is_identifier(key) for key, _, _ in fields):
             lines = [f"class {name}(TypedDict):"]
             for key, ann, notes in fields:
-                lines.append(f"    {key}: {ann}" + (f"  # {_one_line(notes)}" if notes else ""))
+                lines.append(f"    {key}: {ann}" + (f"  # {notes}" if notes else ""))
         else:  # a key such as "from" or "e-mail" only fits the functional form
             body = ", ".join(f"{key!r}: {ann}" for key, ann, _ in fields)
             lines = [f"{name} = TypedDict({name!r}, {{{body}}})"]
@@ -115,12 +120,16 @@ def _one_line(text: str) -> str:
 
 
 def _docstring(text: str, indent: str = "    ") -> str:
-    text = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    """A docstring that reads as written: raw when the text has backslashes (a `pattern`),
+    escaped only when it also holds triple quotes."""
+    prefix = "r" if "\\" in text and '"""' not in text else ""
+    if not prefix:
+        text = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     lines = text.splitlines() or [""]
-    if len(lines) == 1:
-        return f'{indent}"""{lines[0]}"""'
+    if len(lines) == 1 and not text.endswith(('"', "\\")):
+        return f'{indent}{prefix}"""{text}"""'
     body = "\n".join(f"{indent}{line}" if line else "" for line in lines)
-    return f'{indent}"""{body.removeprefix(indent)}\n{indent}"""'
+    return f'{indent}{prefix}"""{body.removeprefix(indent)}\n{indent}"""'
 
 
 def render_stub(spec: ToolSpec) -> str:
@@ -132,7 +141,7 @@ def render_stub(spec: ToolSpec) -> str:
     """
     if not _is_identifier(spec.name):
         raise ValueError(f"tool {spec.name!r} is not a Python identifier, so it cannot be a stub")
-    renderer = _Renderer(spec.name)
+    renderer = _Renderer()
     prefix = _pascal(spec.name)
     required = spec.required
     params, args_doc = [], []
@@ -151,9 +160,9 @@ def render_stub(spec: ToolSpec) -> str:
         else:
             optional = ann if ann in ("Any", "None") or ann.endswith(" | None") else f"{ann} | None"
             params.append(f"{name}: {optional} = None")
-        notes = [n for n in (_one_line(schema.get("description", "")), _constraints(schema)) if n]
+        notes = _notes(schema)
         if notes:
-            args_doc.append(f"    {name}: {'; '.join(notes)}")
+            args_doc.append(f"    {name}: {notes}")
     returns = renderer.annotation(spec.returns, prefix + "Result") if spec.returns else "Any"
     signature = (
         f"def {spec.name}(" + (f"*, {', '.join(params)}" if params else "") + f") -> {returns}:"
