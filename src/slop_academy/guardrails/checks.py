@@ -519,8 +519,8 @@ def _redact_readings(
     placeholder, and the kinds found. Stretches that overlap become one placeholder, of the
     kind of the longest of them.
 
-    `escapes` are the spans of `text` that read as one character, for each level of quoting
-    in turn (each span of a level covers whole spans of the levels before it). A placeholder
+    `escapes` are the spans of `text` that read as one character, for each reading that
+    decodes any, a reading's own after those of the reading it was decoded from. A placeholder
     that would start or end inside one takes all of it, so no part of an escape is left
     behind to run into the placeholder: a reading that does not decode `\\101` finds a
     number that starts at its `1`.
@@ -567,19 +567,52 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 _MAX_DECODE_LEVELS = 16
 
 
+# How many more readings are taken when escapes and references can be decoded in more than
+# one order. Each is a pass over the text, so this bounds the time such text takes.
+_MAX_ORDER_READINGS = 16
+
+
 def _decode_levels(
-    text: str, edits_of: Callable[[str], list[tuple[int, int, str]]]
+    text: str,
+    edits_of: Callable[[str], list[tuple[int, int, str]]],
+    orders: Sequence[Callable[[str], list[tuple[int, int, str]]]] = (),
 ) -> tuple[list[_Reading], list[list[tuple[int, int]]]]:
     """`text` as it is, then with what `edits_of` finds in it decoded, then that decoded in
-    turn, while anything decodes; and for each level the spans of `text` it decoded."""
+    turn, while anything decodes; and for each reading after the first the spans of `text`
+    it decoded.
+
+    `orders` are decoders that each do part of what `edits_of` does. What one of them leaves
+    as written can change what another finds: `&#411\\u0031` holds the reference `&#411`
+    only until the escape after it is decoded into one more digit. So every reading is also
+    decoded by each of them alone, the nearest to `text` first, and each text that gives
+    which no reading has yet is one more reading, up to `_MAX_ORDER_READINGS` of them.
+    """
     readings = [_Reading(text)]
     decoded: list[list[tuple[int, int]]] = []
-    for _ in range(_MAX_DECODE_LEVELS):
-        edits = edits_of(readings[-1].text)
+    seen = {text}
+
+    def decode(reading: _Reading, decoder: Callable[[str], list[tuple[int, int, str]]]) -> bool:
+        edits = decoder(reading.text)
         if not edits:
+            return False
+        new = reading.replace(edits)
+        if new.text in seen:
+            return False
+        seen.add(new.text)
+        decoded.append([reading.span(start, end) for start, end, _ in edits])
+        readings.append(new)
+        return True
+
+    for _ in range(_MAX_DECODE_LEVELS):
+        if not decode(readings[-1], edits_of):
             break
-        decoded.append([readings[-1].span(start, end) for start, end, _ in edits])
-        readings.append(readings[-1].replace(edits))
+    limit = len(readings) + _MAX_ORDER_READINGS
+    n = 0
+    while orders and n < len(readings) < limit:
+        for decoder in orders:
+            if len(readings) < limit:
+                decode(readings[n], decoder)
+        n += 1
     return readings, decoded
 
 
@@ -652,6 +685,13 @@ def _escape_edit(m: re.Match[str]) -> tuple[int, int, str] | None:
 _ESCAPE_OR_REFERENCE = re.compile(f"{_DECODE.pattern}|{_CHAR_REF.pattern}")
 
 
+def _escape_edits(text: str) -> list[tuple[int, int, str]]:
+    """Each escape in `text` and the character it stands for."""
+    if "\\" not in text:
+        return []
+    return [edit for m in _DECODE.finditer(text) if (edit := _escape_edit(m))]
+
+
 def _escape_and_reference_edits(text: str) -> list[tuple[int, int, str]]:
     """Each escape and HTML character reference in `text` and the character it stands for."""
     if "\\" not in text and "&" not in text:
@@ -680,13 +720,16 @@ def redact_pii_escaped(text: str) -> str:
     decoded text is read the same two ways in turn, as long as anything in it decodes.
 
     HTML character references are decoded along with the escapes, so either can be written
-    with the other (`\\u0026#64;`, `&#92;u0040`). PII found in any of these readings is
-    replaced in the text as it was written, so everything else keeps its escapes and
-    references, at every level of quoting.
+    with the other (`\\u0026#64;`, `&#92;u0040`), and the text is also read with only the
+    escapes or only the references decoded, since one can change what the other is
+    (`_decode_levels`). PII found in any of these readings is replaced in the text as it was
+    written, so everything else keeps its escapes and references, at every level of quoting.
     """
     if "\\" not in text and "&" not in text:
         return redact_pii(text)[0]
-    readings, decoded = _decode_levels(text, _escape_and_reference_edits)
+    readings, decoded = _decode_levels(
+        text, _escape_and_reference_edits, (_escape_edits, _reference_edits)
+    )
     split = [
         reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
         for reading in readings

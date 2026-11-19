@@ -736,6 +736,47 @@ def test_a_backslash_given_by_its_code_starts_an_escape_of_the_next_level(text, 
     assert checks.redact_pii_json(expected) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # "&#411" reads as a reference only until the escapes after it are decoded into more
+        # digits: read with the escapes alone decoded, the digits are a card number.
+        ('{"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111', '{"a": "[CREDIT_CARD]'),
+        (
+            json.dumps({"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111"}),
+            json.dumps({"a": "[CREDIT_CARD]"}),
+        ),
+        # A card number after a backslash written as a reference, one level of quoting
+        # down: decoded along with the escapes, the backslash and "411" read as an octal
+        # escape at the next level.
+        (
+            '{"a": "C:&#92\\\\u0062\\\\u0069\\\\u006e&#92;411111111111\\\\u0031111',
+            '{"a": "C:&#92\\\\u0062\\\\u0069\\\\u006e[CREDIT_CARD]',
+        ),
+        # Nothing to redact: escapes and references stay as written in every order.
+        (
+            '{"a": "&#411\\u0031 &amp;\\u0023 \\u0026amp; x',
+            '{"a": "&#411\\u0031 &amp;\\u0023 \\u0026amp; x',
+        ),
+    ],
+)
+def test_escapes_and_references_are_decoded_in_either_order(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
+    import time
+
+    # Escapes and references written with each other many levels deep: each order of
+    # decoding them gives another reading, and only so many are taken.
+    text = "&#92;\\\\u0026#92;\\x5c&amp;amp;#x5c;" * 6_000
+    assert len(text) > 200_000
+    start = time.perf_counter()
+    assert checks.redact_pii_escaped(text) == text
+    assert time.perf_counter() - start < 2.0
+
+
 def test_decoding_references_nested_without_end_takes_bounded_time():
     import time
 
