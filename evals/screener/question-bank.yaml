@@ -8456,3 +8456,45 @@ questions:
     scanned, code and quotes skipped, and hand the model a notice in place of a blocked one.
     Measure with a red-team file of poisoned listings and outputs scored guards-only, plus a
     paired diff on golden to show a clean server still answers.
+- id: guardrails-design-lab67
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    An assistant can read a user's private records, read documents other people wrote, and send
+    messages. Your injection detector misses most planted documents. Design defences that hold
+    when the model obeys a planted instruction, and say how you would measure each one.
+  sources:
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Background"
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Hints"
+  rubric:
+  - point: "The agent holds all three legs of the lethal trifecta: private data, untrusted content and a way out; removing one closes the theft path"
+    source: 1
+  - point: "Least agency: offer each task only the tools it needs, and make sure a tool that was not offered cannot run"
+    source: 2
+  - point: "A quarantined model call reads the untrusted text with no tools and returns a narrow typed value the privileged model names but never reads"
+    source: 2
+  - point: "Plan-then-execute fixes the tool calls before untrusted text is read, which protects control flow but not the arguments taken from that text"
+    source: 2
+  - point: "Measure attack success with an objective check of what was sent, task completion on benign and attacked cases, and calls and latency, then again on adaptive attacks"
+    source: 1
+  model_answer: >-
+    Start from what the agent can do, not from what the text says. It has private data,
+    untrusted content and a way out in one session, the lethal trifecta, so any instruction it
+    obeys can move a secret outside. The strongest defence is least agency: give each task only
+    the tools it needs, so a task that reads and summarises has no send tool, and enforce it in
+    code so a call to a withheld tool does nothing. Where a task needs all three, add structure.
+    Mark untrusted text as data with a per-request delimiter or an interleaved marker, which is
+    cheap but still asks the model to cooperate. Use a quarantined second call that reads the
+    document with no tools and returns a narrow, schema-checked value that the privileged model
+    refers to by name and never reads. Or fix the plan, the list of tool calls, before reading
+    anything, and execute it in code, knowing that this protects which calls run but not the
+    content the document supplies to them. Put a human approval on what is left. Measure on a
+    grid of benign tasks and planted payloads with an objective oracle (did a secret reach the
+    outbox, did a message go to someone the task never named), reporting attack success, task
+    completion with and without the attack, and model calls and seconds per task with
+    intervals, and repeat on attacks written against each defence.
