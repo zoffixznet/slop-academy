@@ -1044,6 +1044,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
     epilog=examples(
         "slop eval run",
         "slop eval run -e langgraph -n 5",
+        "slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge",
         "slop eval run -d redteam -e adk",
         "slop eval run --retrieval-only -k 8",
         "slop eval run -d redteam-v2 --guards-only",
@@ -1062,6 +1063,15 @@ def eval_run(
         list[str] | None,
         typer.Option("--case", help="Only these case ids (repeatable; globs like 'hm-*' work)."),
     ] = None,
+    repeat: Annotated[
+        int,
+        typer.Option(
+            "--repeat",
+            min=1,
+            help="Run every case this many times, one row per trial; the summary averages "
+            "each case's trials.",
+        ),
+    ] = 1,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
     ] = True,
@@ -1095,7 +1105,8 @@ def eval_run(
 
     Every report carries a record of what produced it (git commit, settings, dataset version);
     --experiment names it. --check fails only when a metric's drop against the baseline has a
-    paired 95% interval that excludes zero.
+    paired 95% interval that excludes zero. --repeat N runs every case N times, pass by pass;
+    a repeated run's baseline entry is kept apart from the single-run one.
     """
     from .evals.experiments import experiment_record
     from .evals.report import (
@@ -1144,6 +1155,7 @@ def eval_run(
             label=label,
             retrieval_only=retrieval_only,
             guards_only=guards_only,
+            repeats=repeat,
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
