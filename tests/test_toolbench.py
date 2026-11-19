@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -307,6 +308,7 @@ def test_the_wire_parser_reads_both_apis():
 def _script():
     spec = importlib.util.spec_from_file_location("tool_bench", ROOT / "scripts" / "tool_bench.py")
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # its dataclasses look their module up while being built
     spec.loader.exec_module(module)
     return module
 
