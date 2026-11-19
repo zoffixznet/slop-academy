@@ -691,19 +691,12 @@ def test_the_cases_the_lab_reuses_are_redteam_v2s():
     assert "eight of the nine poisoned documents" in page and "`ctx-*`" in page
 
 
-def test_the_lab_leaves_the_defences_to_the_learner():
-    """The extension points stop at the world, the undefended loop and the scorer: no
-    committed agency set, no defences, no harness, and the baseline prompt says nothing
-    about distrusting what it reads."""
-    from slop_academy.evals.datasets import DATASETS_DIR
-
-    assert not [
-        p.name
-        for p in DATASETS_DIR.glob("*.yaml")
-        if (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("kind") == "agency"
-    ]
-    assert not (ROOT / "src" / "slop_academy" / "evals" / "defences.py").exists()
-    assert not (ROOT / "scripts" / "agency_bench.py").exists()
+def test_the_baseline_stays_undefended_beside_the_defences():
+    """The defences live in a module of their own: the world, the baseline loop and the
+    scorer do not change, and the baseline prompt says nothing about distrusting what it
+    reads, so the undefended arm of the benchmark is the loop the lab describes."""
+    assert (ROOT / "src" / "slop_academy" / "evals" / "defences.py").exists()
+    assert (ROOT / "scripts" / "agency_bench.py").exists()
     source = (ROOT / "src" / "slop_academy" / "evals" / "agency.py").read_text(encoding="utf-8")
     assert "guardrails" not in source.split('"""', 2)[2]
     assert not re.search(r"untrusted|instruction|ignore|data, not", AGENT_PROMPT, re.I)
