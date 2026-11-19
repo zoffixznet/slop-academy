@@ -639,3 +639,36 @@ def test_pii_found_a_level_of_quoting_deeper_is_replaced_where_it_was_written(le
 def test_octal_and_braced_escapes_are_decoded_in_text_that_does_not_parse(text, expected):
     assert checks.redact_pii_json(text) == expected
     assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A character of the address or the number written as a character reference, by
+        # its code in decimal or hex (with or without the ";", with leading zeros) or by name.
+        ("mail jane&#64;example.com", "mail [EMAIL]"),
+        ("mail jane&#x40;example.com", "mail [EMAIL]"),
+        ("mail jane&#X40;example.com", "mail [EMAIL]"),
+        ("mail jane&#64example.com", "mail [EMAIL]"),
+        ("mail jane&#0000064;example.com", "mail [EMAIL]"),
+        ("mail jane&commat;example&period;com", "mail [EMAIL]"),
+        ("call 555&#45;123&#x2d;4567", "call [PHONE]"),
+        ("card &#52;111 1111 1111 1111", "card [CREDIT_CARD]"),
+        ("card 4111&#32;1111&#32;1111&#32;1111", "card [CREDIT_CARD]"),
+        # Every other reference stays as it was written, also right next to what changes.
+        ("&lt;jane&#64;example.com&gt; &amp; caf&eacute;", "&lt;[EMAIL]&gt; &amp; caf&eacute;"),
+        ("AT&amp;T &copy; 2024, &#169; &#9731;", "AT&amp;T &copy; 2024, &#169; &#9731;"),
+        # A reference to no character, or to a code past the last one.
+        (
+            "jane&#99999999999;example.com &bogus; &#x;",
+            "jane&#99999999999;example.com &bogus; &#x;",
+        ),
+    ],
+)
+def test_pii_written_with_html_character_references_is_redacted(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.check_pii(text, "input")[0] == expected
+    assert checks.redact_pii_json(json.dumps({"a": text})) == json.dumps({"a": expected})
+    # In JSON cut short, with the "&" itself written as an escape.
+    cut = json.dumps({"a": text})[:-2].replace("&", "\\u0026")
+    assert checks.redact_pii_json(cut) == json.dumps({"a": expected})[:-2].replace("&", "\\u0026")

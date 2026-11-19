@@ -5,6 +5,7 @@ No framework imports here: every engine calls into these from its own hook point
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import unicodedata
@@ -548,8 +549,56 @@ def _redact_readings(
 
 
 def redact_pii(text: str) -> tuple[str, list[str]]:
-    """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found)."""
-    return _redact_readings(text, [_Reading(text)])
+    """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found).
+
+    PII written with HTML character references (`jane&#64;example.com`, `&commat;`) is found
+    in the text read with them decoded, and replaced as it was written: every other
+    reference stays as it is.
+    """
+    readings = [_Reading(text)]
+    decoded, references = _html_readings(readings)
+    return _redact_readings(text, readings + decoded, references)
+
+
+# A character reference as HTML writes one: a code in decimal or hex, or a name. The ";" can
+# be left off, as browsers allow.
+_CHAR_REF = re.compile(
+    r"&(?:#(?:(?P<dec>[0-9]+)|[xX](?P<hex>[0-9a-fA-F]+));?|[A-Za-z][A-Za-z0-9]{1,31};?)"
+)
+
+
+def _referenced(m: re.Match[str]) -> str | None:
+    """The character an HTML character reference stands for, or None if it stands for none."""
+    ref = m.group()
+    code = m["dec"] or m["hex"]
+    if code is not None:
+        code = code.lstrip("0") or "0"
+        if len(code) > 8:  # past the last character however it is written: none
+            return None
+        ref = f"&#{'x' if m['hex'] else ''}{code};"
+    char = html.unescape(ref)
+    return char if len(char) == 1 and char != ref else None
+
+
+def _html_readings(
+    readings: list[_Reading],
+) -> tuple[list[_Reading], list[list[tuple[int, int]]]]:
+    """Each of `readings` that holds an HTML character reference, read with each decoded, and
+    for each of those the spans of the original its references cover."""
+    decoded: list[_Reading] = []
+    references: list[list[tuple[int, int]]] = []
+    for reading in readings:
+        if "&" not in reading.text:
+            continue
+        edits = [
+            (*m.span(), char)
+            for m in _CHAR_REF.finditer(reading.text)
+            if (char := _referenced(m)) is not None
+        ]
+        if edits:
+            decoded.append(reading.replace(edits))
+            references.append([reading.span(start, end) for start, end, _ in edits])
+    return decoded, references
 
 
 # An escape as `repr` or JSON writes it: a line break, tab or other control character, or a
@@ -600,8 +649,9 @@ def redact_pii_escaped(text: str) -> str:
     doubled, and text that is cut short does not say how many times it was quoted: the
     decoded text is read the same two ways in turn, as long as it holds escapes.
 
-    PII found in any of these readings is replaced in the text as it was written, so
-    everything else keeps its escapes, at every level of quoting.
+    Each of these readings is also read with its HTML character references decoded, as
+    `redact_pii` reads text. PII found in any of them is replaced in the text as it was
+    written, so everything else keeps its escapes, at every level of quoting.
     """
     if "\\" not in text:
         return redact_pii(text)[0]
@@ -623,7 +673,8 @@ def redact_pii_escaped(text: str) -> str:
             break
         escapes.append([reading.span(start, end) for start, end, _ in decoded])
         reading = reading.replace(decoded)
-    return _redact_readings(text, readings, escapes)[0]
+    with_references, references = _html_readings(readings)
+    return _redact_readings(text, readings + with_references, escapes + references)[0]
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a
