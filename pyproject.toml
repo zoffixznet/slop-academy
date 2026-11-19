@@ -28,6 +28,7 @@ dependencies = [
     "pydantic>=2.11",
     "pydantic-settings>=2.10",
     "httpx>=0.28",
+    "joserfc==1.7.5",
     "pyyaml>=6",
     "opentelemetry-sdk==1.45.2",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
