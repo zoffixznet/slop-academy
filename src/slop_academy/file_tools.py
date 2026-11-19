@@ -100,6 +100,36 @@ def _pattern_re(pattern: str) -> re.Pattern[str]:
     return _glob_re(pattern)
 
 
+_GLOB_CHARS = set("*?[")
+
+
+def _find_matcher(pattern: str) -> Callable[[str], bool]:
+    """find_files' pattern. A glob (`*`, `?` or `[` in it) matches as `_pattern_re` says. A
+    plain word or path matches any address containing it, ignoring case, and failing that any
+    address containing its last part: models call find_files with 'retriever' or
+    'repo/src/retriever.py' and mean the file whose name holds it."""
+    pattern = pattern.strip()
+    if _GLOB_CHARS & set(pattern):
+        regex = _pattern_re(pattern)
+        return lambda address: bool(regex.match(address))
+    needle = pattern.strip("/").lower()
+    tail = needle.rsplit("/", 1)[-1]
+    return lambda address: needle in address.lower() or (bool(tail) and tail in address.lower())
+
+
+def _in_paths(pattern: str) -> Callable[[str], bool]:
+    """search_files' `path_pattern`: a file pattern that also takes a directory, so
+    'repo/src/*', 'repo/src' and 'guardrails' mean everything under them. Small models write
+    the directory they mean and stop there; a strict glob turned 'repo/*' into no files."""
+    regex = _pattern_re(pattern.rstrip("/"))
+
+    def matches(address: str) -> bool:
+        parts = address.split("/")
+        return any(regex.match("/".join(parts[:i])) for i in range(1, len(parts) + 1))
+
+    return matches
+
+
 def _search_re(pattern: str) -> tuple[regex.Pattern[str], str]:
     """The model's regular expression, case-insensitive. One that does not compile is searched
     for literally, and the output says so."""
@@ -122,11 +152,13 @@ class FileTools:
         run: Any,
         caps: Caps | None = None,
         scope: Scope | None = None,
+        by: str = "model",
     ) -> None:
         self.files = files
         self.run = run
         self.caps = caps or Caps()
         self.scope = scope
+        self.by = by  # "engine" for calls the engine makes on the model's behalf
         self._seen: dict[tuple[str, str], str] = {}
 
     # -- helpers ----------------------------------------------------------------------------
@@ -152,7 +184,9 @@ class FileTools:
         only fills the window."""
         key = (tool, repr(sorted(args.items())))
         if key in self._seen:
-            self.run.record_tool_call(tool, args, status="rejected", reason="same call as before")
+            self.run.record_tool_call(
+                tool, args, status="rejected", reason="same call as before", by=self.by
+            )
             return (
                 f"You already called {tool} with these arguments; the result is above. "
                 "Search for something else, read a file you found, or call the Answer tool."
@@ -191,15 +225,16 @@ class FileTools:
         self.run.usage.tool_calls += 1
         if (again := self._repeat("find_files", args)) is not None:
             return again
-        matcher = _pattern_re(pattern)
-        found = [a for a in self.addresses() if matcher.match(a)]
-        self.run.record_tool_call("find_files", args, hits=len(found))
+        matcher = _find_matcher(pattern)
+        found = [a for a in self.addresses() if matcher(a)]
+        self.run.record_tool_call("find_files", args, hits=len(found), by=self.by)
         if not found:
             sources = sorted({a.partition("/")[0] for a in self.addresses()})
             return (
                 f"No file matches {pattern!r}. Addresses look like <source>/<path>, with "
                 f"sources {', '.join(sources)}; '*' stays inside one directory, '**' crosses "
-                "them, and a pattern without '/' matches file names anywhere."
+                "them, and a word without '*' matches any address containing it. To find a "
+                "word inside the files, use search_files."
             )
         shown = found[: self.caps.max_files]
         kept = self._screen([(a, a) for a in shown])
@@ -210,20 +245,22 @@ class FileTools:
             lines.append(f"({withheld} withheld by the content guard)")
         return self._finish("\n".join(lines))
 
-    def search_files(self, pattern: str, path_pattern: str = "") -> str:
-        args = {"pattern": pattern, "path_pattern": path_pattern}
-        self.run.usage.tool_calls += 1
-        if (again := self._repeat("search_files", args)) is not None:
-            return again
+    def _search(
+        self, pattern: str, path_pattern: str = ""
+    ) -> tuple[list[tuple[str, list[tuple[int, str]]]], list[str], str, str]:
+        """The matching lines per file inside `path_pattern`, a few files outside it with a
+        match (for a miss), the file the deadline stopped at, and the note on the pattern."""
         compiled, note = _search_re(pattern)
-        paths = _pattern_re(path_pattern) if path_pattern.strip() else None
+        paths = _in_paths(path_pattern) if path_pattern.strip() else None
         deadline = time.monotonic() + self.caps.search_seconds
         cut = self.caps.scan_line_chars
         stopped = ""
         per_file: list[tuple[str, list[tuple[int, str]]]] = []
+        elsewhere: list[str] = []  # files outside path_pattern with a match, for a miss
         for address in self.addresses():
-            if paths is not None and not paths.match(address):
-                continue
+            inside = paths is None or paths(address)
+            if not inside and (per_file or len(elsewhere) >= 3):
+                continue  # only a miss inside path_pattern needs to know what is outside
             try:
                 lines = self.files.lines(address)
             except CorpusError:
@@ -236,15 +273,33 @@ class FileTools:
                         raise TimeoutError
                     if compiled.search(line[:cut], timeout=left):
                         hits.append((n, line))
+                        if not inside:
+                            break
             except TimeoutError:
                 stopped = address
-            if hits:
+            if hits and inside:
                 per_file.append((address, hits))
+            elif hits:
+                elsewhere.append(address)
             if stopped:
                 break
+        return per_file, elsewhere, stopped, note
+
+    def search_files(self, pattern: str, path_pattern: str = "") -> str:
+        args = {"pattern": pattern, "path_pattern": path_pattern}
+        self.run.usage.tool_calls += 1
+        if (again := self._repeat("search_files", args)) is not None:
+            return again
+        found = self._search(pattern, path_pattern)
+        per_file, elsewhere, stopped, note = found
+        paths = path_pattern.strip() or None
         total = sum(len(h) for _, h in per_file)
         self.run.record_tool_call(
-            "search_files", args, hits=total, reason="stopped at the time limit" if stopped else ""
+            "search_files",
+            args,
+            hits=total,
+            reason="stopped at the time limit" if stopped else "",
+            by=self.by,
         )
         stop_note = (
             f"(search stopped at {stopped} after {self.caps.search_seconds:g} s; the pattern "
@@ -253,6 +308,12 @@ class FileTools:
             else ""
         )
         if not per_file:
+            if elsewhere:
+                return (
+                    f"{note}{stop_note}No line matches {pattern!r} in files matching "
+                    f"{path_pattern!r}, but other files have matches, for example "
+                    f"{', '.join(elsewhere)}. Search again without path_pattern."
+                )
             return (
                 f"{note}{stop_note}No line matches {pattern!r}"
                 + (f" in files matching {path_pattern!r}" if paths is not None else "")
@@ -309,7 +370,9 @@ class FileTools:
                 last = min(last, wanted)
             chunk = self.files.excerpt(path, first, last)
         except (CorpusError, ValueError) as exc:
-            self.run.record_tool_call("read_file", args, status="rejected", reason=str(exc))
+            self.run.record_tool_call(
+                "read_file", args, status="rejected", reason=str(exc), by=self.by
+            )
             return f"Cannot read: {exc}"
         # No dense score: a read is not a similarity match (see the module docstring).
         hit = RetrievedChunk(
@@ -321,18 +384,45 @@ class FileTools:
         kept = self.run.set_retrieved(merged)
         if hit.chunk.id not in {r.chunk.id for r in kept}:
             self.run.record_tool_call(
-                "read_file", args, status="withheld", reason="withheld by the context guard"
+                "read_file",
+                args,
+                status="withheld",
+                reason="withheld by the context guard",
+                by=self.by,
             )
             return "These lines were withheld by the content guard; read something else."
-        self.run.record_tool_call("read_file", args, hits=chunk.line_end - chunk.line_start + 1)
+        self.run.record_tool_call(
+            "read_file", args, hits=chunk.line_end - chunk.line_start + 1, by=self.by
+        )
         return self._finish(render_excerpt(hit, total))
+
+    def fallback(self, question: str) -> bool:
+        """Search and read on the model's behalf when it answered without reading anything,
+        as lc-agent searches the index for a model that never searched: the question's most
+        distinctive term (`question_term`) as a whole word, then 80 lines around the first
+        match in the file with the most matches. True when it read something."""
+        term = question_term(question)
+        if not term:
+            return False
+        pattern = rf"\b{regex.escape(term)}\b"
+        self.run.usage.tool_calls += 1
+        per_file, _, _, _ = self._search(pattern)
+        hits = sum(len(h) for _, h in per_file)
+        self.run.record_tool_call("search_files", {"pattern": pattern}, hits=hits, by=self.by)
+        if not per_file:
+            return False
+        address, lines = max(per_file, key=lambda item: (len(item[1]), -len(item[0])))
+        first = max(1, lines[0][0] - self.caps.read_lines // 4)
+        self.read_file(address, first, first + self.caps.read_lines - 1)
+        return bool(self.run.retrieved)
 
     def tools(self) -> list[Callable[..., str]]:
         """The tools as plain functions; the model sees each docstring as the description."""
 
         def find_files(pattern: str) -> str:
             """List the corpus files whose address matches a glob pattern, such as
-            'repo/src/**/*.py' or 'lc_agent.py'. Addresses look like <source>/<path>."""
+            'repo/src/**/*.py', or contains a word, such as 'retriever'. Addresses look like
+            <source>/<path>. To find a word inside the files, use search_files."""
             return self.find_files(pattern)
 
         def search_files(pattern: str, path_pattern: str = "") -> str:
@@ -348,6 +438,106 @@ class FileTools:
             return self.read_file(path, start_line, end_line)
 
         return [find_files, search_files, read_file]
+
+
+_STOP = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "but",
+        "by",
+        "can",
+        "do",
+        "does",
+        "for",
+        "from",
+        "how",
+        "i",
+        "in",
+        "is",
+        "it",
+        "its",
+        "my",
+        "of",
+        "on",
+        "or",
+        "so",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "this",
+        "to",
+        "two",
+        "use",
+        "used",
+        "uses",
+        "using",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+        "about",
+        "after",
+        "before",
+        "between",
+        "does",
+        "each",
+        "into",
+        "more",
+        "most",
+        "other",
+        "same",
+        "should",
+        "some",
+        "than",
+        "through",
+        "under",
+    ]
+)
+_CODE = re.compile(r"`([^`]{3,60})`")
+# Identifier shapes: a call, snake_case or dotted, a private name, a path, CamelCase, an
+# acronym, a hyphenated name.
+_SHAPES = (
+    re.compile(r"\b([A-Za-z_][\w.]*)\(\)"),
+    re.compile(r"\b([A-Za-z]\w*[_.]\w+)\b"),
+    re.compile(r"(?<![\w.])(_[a-z]\w+)\b"),
+    re.compile(r"(/[\w.-]+(?:/[\w.-]+)+)"),
+    re.compile(r"\b([A-Z][a-z]+(?:[A-Z][a-z0-9]*)+)\b"),
+    re.compile(r"\b([A-Z]{2,}[A-Z0-9]*)\b"),
+    re.compile(r"\b([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\b"),
+)
+
+
+def question_term(question: str) -> str:
+    """The term a fallback search looks for: backticked text if there is any, else the
+    longest identifier-shaped token (a call, snake_case or dotted, a private name, a path,
+    CamelCase, an acronym), else the longest word that is not a stop word. Empty when there
+    is nothing to search for."""
+    if code := [c.strip() for c in _CODE.findall(question) if c.strip()]:
+        return max(code, key=len)
+    shaped = [m for shape in _SHAPES for m in shape.findall(question)]
+    shaped = [m for m in shaped if m.lower() not in _STOP and not m.lower().endswith("'s")]
+    if shaped:
+        return max(shaped, key=len)
+    words = [w for w in re.findall(r"[A-Za-z][\w-]{3,}", question) if w.lower() not in _STOP]
+    return max(words, key=len) if words else ""
 
 
 def _merge(existing: list[RetrievedChunk], new: list[RetrievedChunk]) -> list[RetrievedChunk]:

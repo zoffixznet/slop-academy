@@ -209,6 +209,19 @@ class LCAgentEngine(Engine):
         here far more reliably than a tool's description alone. `FINAL_STEP_HINT` by default."""
         return FINAL_STEP_HINT
 
+    def fallback_search(self, run: RunState) -> None:
+        """Gather context on the model's behalf when a turn ended with no answer and nothing
+        retrieved: `search_docs` with the question, logged as the engine's call. Nothing with
+        the index off; a subclass with other tools can search them instead."""
+        if self.search_index:
+            run.step("fallback_search")
+            self._search_docs_tool(run, by="engine")(run.clean_question)
+
+    def no_answer_problem(self, run: RunState) -> str:
+        """What the retry tells the model when a turn ended with no Answer and nothing to
+        structure one from. A subclass whose tools the model skipped can say which to call."""
+        return "the agent finished without calling the Answer tool"
+
     def extra_tools(self, run: RunState) -> list[Any]:
         """Tools a subclass gives the agent next to `search_docs` (or in its place, with
         `search_index` off): plain functions with type hints and a docstring (the model sees
@@ -295,15 +308,14 @@ class LCAgentEngine(Engine):
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
                 structured = result.get("structured_response")
-                if structured is None and not run.retrieved and self.search_index:
+                if structured is None and not run.retrieved:
                     # The model answered without searching at all (common with small local
                     # models); search on its behalf so the structuring step has context.
-                    run.step("fallback_search")
-                    self._search_docs_tool(run, by="engine")(run.clean_question)
+                    self.fallback_search(run)
                 if structured is None and run.retrieved:
                     structured = self._structure_prose(run, result["messages"])
                 if structured is None:
-                    problems = ["the agent finished without calling the Answer tool"]
+                    problems = [self.no_answer_problem(run)]
                 else:
                     last_valid = structured
                     problems = citation_problems(structured, run.retrieved)

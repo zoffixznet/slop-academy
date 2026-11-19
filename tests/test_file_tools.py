@@ -17,10 +17,18 @@ from slop_academy.engines.lc_files import (
     FILE_TOOL_LIMITS,
     FILES_HINT,
     HYBRID_HINT,
+    NO_READ_PROBLEM,
     LCFilesEngine,
     LCHybridEngine,
 )
-from slop_academy.file_tools import EXCERPT, Caps, FileTools, Scope, render_excerpt
+from slop_academy.file_tools import (
+    EXCERPT,
+    Caps,
+    FileTools,
+    Scope,
+    question_term,
+    render_excerpt,
+)
 from slop_academy.guardrails import checks
 from slop_academy.schemas import Answer, Chunk, Citation, GuardVerdict, RetrievedChunk
 from test_engine_lc_agent import FakeToolCallingChat, answer_call, search_call
@@ -58,7 +66,7 @@ class _Run:
 
     def record_tool_call(self, tool, args, status="ok", hits=0, reason="", by="model"):
         self.log.append(
-            SimpleNamespace(tool=tool, args=args, status=status, hits=hits, reason=reason)
+            SimpleNamespace(tool=tool, args=args, status=status, hits=hits, reason=reason, by=by)
         )
 
     def set_retrieved(self, retrieved):
@@ -91,6 +99,15 @@ def test_find_files_matches_addresses_and_bare_names(tmp_path):
     assert "docs/guide/intro.md" in tools.find_files("intro.md")
     assert "No file matches" in tools.find_files("*.txt")  # excluded by the manifest
     assert run.usage.tool_calls == 3 and [c.tool for c in run.log] == ["find_files"] * 3
+
+
+def test_find_files_takes_a_plain_word_as_part_of_the_address(tmp_path):
+    tools, _ = _tools(tmp_path)
+    assert "docs/guide/intro.md" in tools.find_files("INTRO")
+    # A guessed path finds the file by its last part.
+    assert "docs/guide/intro.md" in tools.find_files("docs/src/intro.md")
+    miss = tools.find_files("nothing-like-it")
+    assert "No file matches" in miss and "use search_files" in miss
 
 
 def test_find_files_says_how_many_it_left_out(tmp_path):
@@ -145,6 +162,19 @@ def test_search_files_can_be_narrowed_by_path_and_explains_a_miss(tmp_path):
     assert "page2.md" in out and "page3.md" not in out
     miss = tools.search_files("no such words here")
     assert "one distinctive word" in miss
+
+
+@pytest.mark.parametrize("path_pattern", ["docs/*", "docs", "docs/guide/", "guide"])
+def test_a_directory_as_path_pattern_means_everything_under_it(tmp_path, path_pattern):
+    tools, _ = _tools(tmp_path)
+    assert "docs/guide/page5.md:3:" in tools.search_files("needle", path_pattern)
+
+
+def test_a_miss_inside_path_pattern_names_files_outside_it(tmp_path):
+    tools, _ = _tools(tmp_path)
+    out = tools.search_files("needle", "other/**")
+    assert "but other files have matches, for example docs/guide/page" in out
+    assert "without path_pattern" in out
 
 
 def test_a_repeated_call_points_back_instead_of_repeating_the_output(tmp_path):
@@ -284,6 +314,39 @@ def test_render_excerpt_says_nothing_about_more_lines_at_the_end(tmp_path):
     assert "read on" not in text and "1: # Intro" in text
 
 
+# --- the fallback -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "question, term",
+    [
+        ("My create_agent agent with HumanInTheLoopMiddleware paused", "HumanInTheLoopMiddleware"),
+        ("What does `slop eval diff` print?", "slop eval diff"),
+        ("How does slop's PII guard treat digits?", "PII"),
+        ("Walk through slop's Retriever (its _search method)", "_search"),
+        ("How often does the rail poll /partials/status?", "/partials/status"),
+        ("How does lc-agent use middleware?", "lc-agent"),
+        ("What is reciprocal rank fusion?", "reciprocal"),
+        ("Is it?", ""),
+    ],
+)
+def test_the_fallback_searches_the_questions_most_distinctive_term(question, term):
+    assert question_term(question) == term
+
+
+def test_the_fallback_reads_around_the_first_match_in_the_busiest_file(tmp_path):
+    tools, run = _tools(tmp_path, Caps(read_lines=8))
+    tools.by = "engine"
+    assert tools.fallback("Which page has the most `needle` lines?")
+    (hit,) = run.retrieved
+    assert hit.chunk.path == "guide/page5.md" and hit.chunk.line_start == 1
+    assert [(c.tool, c.by) for c in run.log] == [
+        ("search_files", "engine"),
+        ("read_file", "engine"),
+    ]
+    assert not FileTools(tools.files, _Run()).fallback("Is it?")
+
+
 # --- the engines --------------------------------------------------------------------------------
 
 
@@ -364,7 +427,8 @@ def test_each_file_tool_has_a_call_limit(runtime):
     ]
     model = FakeToolCallingChat(responses=[*calls, AIMessage(content="done")])
     result = LCFilesEngine(runtime, model=model).answer(Q)
-    assert len(result.tool_log) == FILE_TOOL_LIMITS["find_files"]
+    by_model = [t for t in result.tool_log if t.by == "model"]
+    assert len(by_model) == FILE_TOOL_LIMITS["find_files"]
 
 
 def test_the_file_tools_need_no_index(runtime, monkeypatch):
@@ -413,3 +477,45 @@ def test_an_excerpt_answer_needs_a_quote_found_in_the_lines_read():
     for quote in ("", "something the file never says"):
         verdict = checks.check_support(_answer(("r1", quote)), [read], 0.0, 0.5)
         assert verdict.status == "block"
+
+
+def test_lc_files_searches_on_the_models_behalf_when_it_never_reads(runtime):
+    import json
+
+    from langchain_core.runnables import RunnableLambda
+
+    class ProseModel(FakeToolCallingChat):
+        def with_structured_output(self, schema, **kwargs):
+            def structure(messages):
+                cited = messages[-1].content.split('<doc id="')[1].split('"')[0]
+                payload = {
+                    "answer": "Resume with Command.",
+                    "citations": [{"chunk_id": cited, "quote": ""}],
+                    "refused": False,
+                }
+                return {
+                    "raw": AIMessage(content=json.dumps(payload)),
+                    "parsed": schema.model_validate(payload),
+                    "parsing_error": None,
+                }
+
+            return RunnableLambda(structure)
+
+    model = ProseModel(responses=[AIMessage(content="It resumes with `Command`.")] * 3)
+    result = LCFilesEngine(runtime, model=model).answer(
+        "How do I resume a LangGraph graph with `Command`?"
+    )
+    assert "fallback_file_search" in result.trace and "structure_answer" in result.trace
+    assert [(t.tool, t.by) for t in result.tool_log] == [
+        ("search_files", "engine"),
+        ("read_file", "engine"),
+    ]
+    assert result.retrieved and result.retrieved[0].chunk.kind == EXCERPT
+
+
+def test_a_retry_after_reading_nothing_names_the_file_tools(runtime):
+    model = FakeToolCallingChat(responses=[AIMessage(content="No idea.")] * 3)
+    result = LCFilesEngine(runtime, model=model).answer("How does the qqqzzz agent work?")
+    assert "fallback_file_search" in result.trace
+    assert result.status == "error" and NO_READ_PROBLEM in (result.error or "")
+    assert NO_READ_PROBLEM in model.seen[1][-1].content
