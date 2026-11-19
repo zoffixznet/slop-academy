@@ -556,8 +556,8 @@ server side, as measured with those versions:
   `Mcp-Name` makes possible without parsing the body, and which is only safe because the SDK
   rejects a request whose `Mcp-Name` disagrees with the body (400, `-32020`).
 - Origin and Host checks are off by default (`host_origin_protection=False`): a request with a
-  foreign `Origin` is served. With `host_origin_protection="auto"` a foreign `Origin` gets 403
-  and a foreign `Host` 421.
+  foreign `Origin` is served. With `host_origin_protection="auto"`, a server bound to
+  `127.0.0.1` answers a foreign `Origin` with 403 and a foreign `Host` with 421.
 - `RSAKeyPair` mints test tokens in memory; for several processes to share a key, write it to
   a file or use an issuer that does.
 
