@@ -73,11 +73,16 @@ SEARCH_TOOL = {
 }
 ANSWER_SCHEMA = Answer.model_json_schema()
 
+# The first version said "call search_docs before you answer" and the model answered from
+# memory on 27 of 40 golden questions (the engine's fallback search ran instead). Saying that
+# the conversation starts with no excerpts and that the first reply must be a call is the fix
+# lab66-raw-v2 measures.
 SEARCH_FIRST = (
-    "\n\nThe excerpts come from the search_docs tool. Call search_docs with a focused query "
-    "before you answer, and again with a different query if the results are thin. Once you "
-    "have enough, or are sure the documents do not cover the question, reply with your answer "
-    "in plain text."
+    "\n\nYou start with no excerpts: they come only from the search_docs tool. Your first "
+    "reply must be a search_docs call with a focused query; do not answer before you have "
+    "searched. Search again with a different query if the results are thin. Once you have "
+    "enough, or are sure the documents do not cover the question, reply with your answer in "
+    "plain text."
 )
 FINAL_ANSWER = (
     "Return your final answer as a JSON object with answer, citations and refused, citing the "
