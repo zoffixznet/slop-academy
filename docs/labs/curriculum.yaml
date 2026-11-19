@@ -228,7 +228,7 @@ levels:
         reading: [pydantic-evals.md]
       - lab: 36
         track: evals
-        hours: {hands_on: 3, gpu: 1}
+        hours: {hands_on: 5, gpu: 2}
         after: [26]
         guide: [judge-statistics.md, evals.md, google-adk.md]
         reading: [google-adk.md, pydantic-evals.md]

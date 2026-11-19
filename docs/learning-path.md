@@ -370,9 +370,10 @@ the judge itself goes under audit at Level 3.
 
 Read first:
 
-- [ ] 25 min: [Judge statistics](field-guide/judge-statistics.md) in full this time: how
-      wide an interval is at a given case count, why the paired diff is tighter, and how many
-      cases a shift of a given size needs.
+- [ ] 35 min: [Judge statistics](field-guide/judge-statistics.md) in full this time: how
+      wide an interval is at a given case count, why the paired diff is tighter, how many
+      cases a shift of a given size needs, and the repeated-trials section (pass^k, flaky
+      cases) that lab 36's second part builds on.
 - [ ] 15 min: the [dataset changelog](evals/dataset-changelog.md): which case ids to leave
       out when comparing runs recorded across a fix.
 - [ ] 10 min: design rationale: [named experiments](design-rationale.md#named-experiments),
@@ -385,7 +386,8 @@ Labs, in order:
       Builds on the hand labels from lab 04.
 - [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md): 2 h hands-on, 1 h GPU; after lab 04.
 - [ ] [Lab 33: prompt management: versioned prompts, a registry and A/B by experiment](labs/33-prompt-management.md): 3 h hands-on, 1 h GPU; after lab 04.
-- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md): 3 h hands-on, 1 h GPU; after lab 26.
+- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md): 5 h hands-on, 2 h GPU; after lab 26.
+      Part 2 repeats every case five times: pass^k, flaky cases and a gate on repeats.
 
 Exercises:
 
@@ -402,7 +404,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t evals -t judge-statistics -q 5`.
 
-**Time:** 11 h of labs plus 5 h of unattended GPU time, 0.8 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 16.8 h at the keyboard.
+**Time:** 13 h of labs plus 6 h of unattended GPU time, 1 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 19 h at the keyboard.
 
 ### Safety, Level 2
 
@@ -495,7 +497,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 11.5 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130.8 h at the keyboard.
+**Level 2 in total:** 92 h of labs plus 34 h of unattended GPU time, 11.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 133 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -769,7 +771,7 @@ a second when the first is done or when a job asks for it.
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
 | Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
-| Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
+| Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63: 18 h + 3.5 h GPU; 19.2 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
 
@@ -788,7 +790,7 @@ table above.
 | Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 333.5 h | 99.5 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 335.7 h | 100.5 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
