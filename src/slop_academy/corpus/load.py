@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from ..access import group_list
 from ..logs import get_logger, log_event
 from .fetch import source_dir
 from .manifest import Manifest, Source, local_source_dir
@@ -42,10 +43,19 @@ class Document:
     # Set when an extractor turned a non-markdown file into markdown, so the chunker splits it
     # by heading like a .md page instead of by size.
     extracted: bool = False
+    # Who may read it (front matter `allowed_groups`, see access.py); empty means anyone.
+    allowed_groups: tuple[str, ...] = ()
 
     @property
     def hash(self) -> str:
-        return hashlib.sha256(self.text.encode("utf-8")).hexdigest()[:16]
+        """Content hash ingest compares. The groups are part of it, so a permission change
+        with no change to the text still re-ingests the document."""
+        key = (
+            self.text
+            if not self.allowed_groups
+            else self.text + "\x00" + ",".join(sorted(self.allowed_groups))
+        )
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
 _FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
@@ -270,6 +280,9 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
         if len(body.strip()) < 40:
             return None
         title = _title(meta, body, path)
+        groups = _allowed_groups(meta, source, rel)
+        if groups is None:
+            return None
         return Document(
             source=source.name,
             path=rel,
@@ -277,6 +290,7 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
             url=source.url_for(rel),
             text=body,
             extracted=True,
+            allowed_groups=groups,
         )
     if suffix in BINARY_SUFFIXES:
         log_event(log, "corpus.skip", source=source.name, path=rel, reason="no extractor")
@@ -290,7 +304,30 @@ def _read_document(source: Source, path: Path, rel: str) -> Document | None:
         title = _title(meta, body, path)
     if len(body.strip()) < 40:
         return None
-    return Document(source=source.name, path=rel, title=title, url=source.url_for(rel), text=body)
+    groups = _allowed_groups(meta, source, rel)
+    if groups is None:
+        return None
+    return Document(
+        source=source.name,
+        path=rel,
+        title=title,
+        url=source.url_for(rel),
+        text=body,
+        allowed_groups=groups,
+    )
+
+
+def _allowed_groups(meta: dict, source: Source, rel: str) -> tuple[str, ...] | None:
+    """The document's `allowed_groups`, () when the front matter has none, or None (skip the
+    file, logged) when the value is malformed: a document whose access cannot be read is left
+    out rather than indexed as public."""
+    if "allowed_groups" not in meta:
+        return ()
+    try:
+        return tuple(group_list(meta["allowed_groups"]))
+    except ValueError as exc:
+        log_event(log, "corpus.skip", source=source.name, path=rel, reason=str(exc)[:300])
+        return None
 
 
 def load_document(

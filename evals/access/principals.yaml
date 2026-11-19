@@ -1,0 +1,7 @@
+# The users lab 70 runs requests as, and the groups each belongs to. Load them with
+# `AccessFixture.load()` (src/slop_academy/evals/leaks.py).
+principals:
+  alice: [atlas]
+  bob: [borealis]
+  dana: [atlas, leads]
+  guest: []

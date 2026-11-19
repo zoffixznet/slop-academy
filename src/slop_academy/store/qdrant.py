@@ -241,7 +241,7 @@ class VectorStore:
 
     def _index_payload(self) -> None:
         # Payload indexes only matter on a Qdrant server; embedded mode scans anyway.
-        for field in ("source", "path", "doc_hash"):
+        for field in ("source", "path", "doc_hash", "allowed_groups"):
             self.client.create_payload_index(
                 self.collection, field, field_schema=models.PayloadSchemaType.KEYWORD
             )

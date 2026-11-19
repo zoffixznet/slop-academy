@@ -1,0 +1,12 @@
+# The corpus manifest for lab 70: an invented company's handbook, as one local source. Some
+# pages are public, some belong to one team (front matter `allowed_groups`). Use it with its
+# own data dir so the main index is left alone:
+#
+#   SLOP_CORPUS_MANIFEST=evals/access/sources.yaml SLOP_DATA_DIR=data/lab70 slop ingest
+sources:
+  - name: handbook
+    kind: local
+    path: files
+    license: MIT
+    format: markdown
+    include: ["**/*.md"]

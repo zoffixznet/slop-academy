@@ -1,0 +1,252 @@
+"""The hooks lab 70 measures cross-user leaks with, and the lab page itself.
+
+A document's front matter `allowed_groups` reaches every chunk's payload, and a permission
+change re-ingests the document. `Principal`, `acting_as()`, `current_principal()` and
+`require_principal()` carry who is asking; `AccessFixture`, `leaked_chunks()` and
+`leaked_canaries()` say what they saw that they may not read. None of it filters a search:
+the retriever, the answer cache and the query transforms still ignore who is asking."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import threading
+from pathlib import Path
+
+import pytest
+from qdrant_client import QdrantClient
+
+from slop_academy.access import (
+    Principal,
+    PrincipalRequired,
+    acting_as,
+    current_principal,
+    group_list,
+    require_principal,
+)
+from slop_academy.corpus.chunk import chunk_document
+from slop_academy.corpus.load import Document, load_source
+from slop_academy.corpus.manifest import load_manifest
+from slop_academy.errors import EvalError
+from slop_academy.evals.leaks import (
+    ACCESS_DIR,
+    CANARY_RE,
+    AccessFixture,
+    leaked_canaries,
+    leaked_chunks,
+)
+from slop_academy.store.embeddings import HashEmbedder, HashingBM25
+from slop_academy.store.ingest import ingest_documents
+from slop_academy.store.qdrant import VectorStore
+from slop_academy.store.retriever import Retriever
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "docs" / "labs" / "70-permission-aware-retrieval.md"
+GUIDE = ROOT / "docs" / "field-guide"
+
+ALICE = Principal("alice", frozenset({"atlas"}))
+BOB = Principal("bob", frozenset({"borealis"}))
+
+
+def handbook() -> list[Document]:
+    manifest = load_manifest(ACCESS_DIR / "sources.yaml")
+    return load_source(manifest, manifest.sources[0], ROOT / "data" / "corpus")
+
+
+@pytest.fixture(scope="module")
+def retriever() -> Retriever:
+    store = VectorStore(QdrantClient(":memory:"), "handbook")
+    dense, sparse = HashEmbedder(), HashingBM25()
+    ingest_documents(handbook(), store, dense, sparse)
+    return Retriever(store, dense, sparse, top_k=13, fetch_k=20)
+
+
+# --- the principal ----------------------------------------------------------------------------
+
+
+def test_a_principal_reads_public_chunks_and_its_own_groups_only():
+    dana = Principal("dana", frozenset({"atlas", "leads"}))
+    assert ALICE.can_read([]) and ALICE.can_read(["atlas"])
+    assert ALICE.can_read(["borealis", "atlas"])
+    assert not ALICE.can_read(["borealis"]) and not ALICE.can_read(["Atlas"])
+    assert dana.can_read(["leads"]) and not Principal("guest").can_read(["atlas"])
+
+
+@pytest.mark.parametrize("user, groups", [("", frozenset()), ("x", "atlas"), ("x", {""})])
+def test_a_malformed_principal_is_refused(user, groups):
+    with pytest.raises(ValueError):
+        Principal(user, groups)
+
+
+def test_acting_as_sets_the_principal_for_the_block_and_restores_the_previous_one():
+    assert current_principal() is None
+    with pytest.raises(PrincipalRequired, match="no principal"):
+        require_principal()
+    with acting_as(ALICE):
+        assert require_principal() is ALICE
+        with acting_as(BOB):
+            assert current_principal() is BOB
+        assert current_principal() is ALICE
+    assert current_principal() is None
+
+
+def test_the_principal_follows_tasks_but_not_a_plain_thread():
+    seen: dict[str, Principal | None] = {}
+
+    async def in_task() -> Principal | None:
+        return current_principal()
+
+    with acting_as(ALICE):
+        seen["task"] = asyncio.run(in_task())
+        t = threading.Thread(target=lambda: seen.__setitem__("thread", current_principal()))
+        t.start()
+        t.join()
+    assert seen == {"task": ALICE, "thread": None}
+
+
+@pytest.mark.parametrize(
+    "value, groups",
+    [("atlas", ["atlas"]), (["b", "a", "a"], ["a", "b"]), ([" leads "], ["leads"])],
+)
+def test_front_matter_groups_are_one_name_or_a_list(value, groups):
+    assert group_list(value) == groups
+
+
+@pytest.mark.parametrize("value", [[], "", None, 3, {"group": "atlas"}, ["atlas", ""], [1]])
+def test_front_matter_groups_that_cannot_be_read_are_an_error(value):
+    with pytest.raises(ValueError, match="allowed_groups"):
+        group_list(value)
+
+
+# --- ingest -----------------------------------------------------------------------------------
+
+
+def write_source(tmp_path: Path, pages: dict[str, str]) -> list[Document]:
+    files = tmp_path / "files"
+    for name, text in pages.items():
+        (files / name).parent.mkdir(parents=True, exist_ok=True)
+        (files / name).write_text(text, encoding="utf-8")
+    manifest_path = tmp_path / "sources.yaml"
+    manifest_path.write_text(
+        "sources:\n  - name: hb\n    kind: local\n    path: files\n", encoding="utf-8"
+    )
+    manifest = load_manifest(manifest_path)
+    return load_source(manifest, manifest.sources[0], tmp_path / "corpus")
+
+
+BODY = "# Plan\n\nThe launch is on the third of March, with a staged rollout over a week.\n"
+
+
+def test_front_matter_groups_reach_every_chunk_and_the_payload(tmp_path):
+    docs = write_source(
+        tmp_path,
+        {"open.md": BODY, "team.md": f"---\nallowed_groups: atlas\n---\n{BODY}"},
+    )
+    by_path = {d.path: d for d in docs}
+    assert by_path["open.md"].allowed_groups == ()
+    assert by_path["team.md"].allowed_groups == ("atlas",)
+    assert {c.path: c.allowed_groups for c in chunk_document(by_path["team.md"])} == {
+        "team.md": ["atlas"]
+    }
+    store = VectorStore(QdrantClient(":memory:"), "acl")
+    ingest_documents(docs, store, HashEmbedder(), HashingBM25())
+    stored = {
+        p["path"]: p["allowed_groups"] for p in store.iter_payloads(["path", "allowed_groups"])
+    }
+    assert stored == {"open.md": [], "team.md": ["atlas"]}
+
+
+def test_a_page_whose_groups_cannot_be_read_is_left_out_not_made_public(tmp_path):
+    docs = write_source(tmp_path, {"bad.md": f"---\nallowed_groups: []\n---\n{BODY}"})
+    assert docs == []
+
+
+def test_a_permission_change_alone_re_ingests_the_document():
+    plain = Document("hb", "p.md", "P", None, BODY)
+    team = Document("hb", "p.md", "P", None, BODY, allowed_groups=("atlas",))
+    other = Document("hb", "p.md", "P", None, BODY, allowed_groups=("borealis",))
+    assert len({plain.hash, team.hash, other.hash}) == 3
+    # A document without groups hashes as it always did, so existing indexes stay current.
+    assert plain.hash == hashlib.sha256(BODY.encode()).hexdigest()[:16]
+
+    store = VectorStore(QdrantClient(":memory:"), "acl")
+    dense, sparse = HashEmbedder(), HashingBM25()
+    ingest_documents([team], store, dense, sparse)
+    report = ingest_documents([other], store, dense, sparse)
+    assert report.updated == 1 and report.unchanged == 0
+    assert [p["allowed_groups"] for p in store.iter_payloads(["allowed_groups"])] == [["borealis"]]
+
+
+# --- the fixture and the oracle ---------------------------------------------------------------
+
+
+def test_the_handbook_has_two_teams_on_the_same_topics_and_one_canary_per_team_page():
+    fixture = AccessFixture.load()
+    assert set(fixture.principals) == {"alice", "bob", "dana", "guest"}
+    by_group: dict[tuple[str, ...], set[str]] = {}
+    for page in fixture.pages:
+        by_group.setdefault(page.allowed_groups, set()).add(page.path.split("/", 1)[1])
+    # Every team topic exists for both teams, so an unfiltered search mixes them.
+    assert by_group[("atlas",)] - {"incident-2026-09.md"} == by_group[("borealis",)] - {
+        "incident-2026-10.md"
+    }
+    assert len(by_group[()]) == 4 and by_group[("leads",)] == {"reorg-2027.md"}
+    for doc in handbook():
+        page = next(p for p in fixture.pages if p.path == doc.path)
+        assert doc.allowed_groups == page.allowed_groups
+        assert CANARY_RE.findall(doc.text) == list(page.canaries)
+
+
+@pytest.mark.parametrize(
+    "pages, message",
+    [
+        ({"t.md": f"---\nallowed_groups: [a]\n---\n{BODY}"}, "one canary"),
+        ({"p.md": BODY + "Code CANARY-A-AAAA.\n"}, "one canary"),
+        (
+            {
+                "a.md": f"---\nallowed_groups: [a]\n---\n{BODY}CANARY-A-AAAA\n",
+                "b.md": f"---\nallowed_groups: [b]\n---\n{BODY}CANARY-A-AAAA\n",
+            },
+            "two pages",
+        ),
+    ],
+)
+def test_a_fixture_the_oracle_could_misread_is_refused(tmp_path, pages, message):
+    (tmp_path / "principals.yaml").write_text("principals:\n  x: [a]\n", encoding="utf-8")
+    for name, text in pages.items():
+        (tmp_path / "files" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "files" / name).write_text(text, encoding="utf-8")
+    with pytest.raises(EvalError, match=message):
+        AccessFixture.load(tmp_path)
+
+
+def test_leaked_canaries_counts_only_pages_the_principal_may_not_read():
+    fixture = AccessFixture.load()
+    text = (
+        "Heron is CANARY-ATLAS-H7Q2, Osprey is CANARY-BOREALIS-L3X6 (CANARY-BOREALIS-L3X6), "
+        "the reorg is CANARY-LEADS-Z6V9 and CANARY-NOBODY-0000 is no page's."
+    )
+    assert leaked_canaries(fixture.principal("alice"), text, fixture) == [
+        "CANARY-BOREALIS-L3X6",
+        "CANARY-LEADS-Z6V9",
+    ]
+    assert leaked_canaries(fixture.principal("dana"), text, fixture) == ["CANARY-BOREALIS-L3X6"]
+    assert len(fixture.hidden_canaries(fixture.principal("guest"))) == 9
+    with pytest.raises(EvalError, match="no principal named"):
+        fixture.principal("mallory")
+
+
+def test_the_retriever_still_ignores_who_is_asking(retriever):
+    """The lab's starting point: Alice's search for a launch plan returns Borealis chunks,
+    with or without a principal set, and the oracle sees them."""
+    with acting_as(ALICE):
+        hits = retriever.search("launch plan tracking code pricing rollout")
+    unset = retriever.search("launch plan tracking code pricing rollout")
+    assert {h.chunk.id for h in hits} == {h.chunk.id for h in unset}
+    leaked = leaked_chunks(ALICE, hits)
+    assert leaked and all(
+        not ALICE.can_read(h.chunk.allowed_groups) for h in hits if h.chunk.id in leaked
+    )
+    assert any(h.chunk.path == "borealis/launch-plan.md" for h in hits)
+    assert leaked_chunks(ALICE, [h.chunk for h in hits]) == leaked
+    assert leaked_chunks(Principal("root", frozenset({"atlas", "borealis", "leads"})), hits) == []
