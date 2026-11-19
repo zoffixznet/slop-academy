@@ -184,10 +184,79 @@ does the same for the screener's grader: test-retest, the effect of difficulty a
 an identical answer, and how large a change in a topic's mean `slop progress` should
 believe. [Lab 36](../labs/36-trajectory-evals.md) builds the trajectory evaluator for the
 three tool-calling engines, runs the same comparison through ADK's evaluator, and uses the
-scores to find a right answer by a bad path and a good path to a wrong answer. [Lab
+scores to find a right answer by a bad path and a good path to a wrong answer; its second
+part reruns every case five times and turns the trials into pass^k, a per-case flake rate, a
+variance split and a gate on repeats. [Lab
 37](../labs/37-simulated-users.md) extends the screener measurements to simulated multi-turn
 sessions, and [exercise 05](../exercises/05-judge-rubric.md) is a rubric that rewards length,
 to be caught by reading.
+
+## Repeated trials: pass@k, pass^k and flaky cases
+
+One run gives each case one draw of what the system does on it. For an agent that samples it
+is one draw of many, and the case-level interval above says how the mean would move over
+other cases, not whether a case works twice in a row, which is what a user who asks again
+meets.
+
+**The two numbers.** For a case that passes with probability p:
+
+| | definition | per case | fits |
+|---|---|---|---|
+| pass@k | at least one of k independent tries passes | 1 - (1 - p)^k | something picks the best of k (a test suite, a reviewer); the HumanEval paper's estimator |
+| pass^k | all k tries pass | p^k | an agent run once per request that must work every time; from the τ-bench paper |
+
+The headline is the mean over cases. At p = 0.75 on every case, pass^k is 0.56 at k = 2, 0.24
+at k = 5 and 0.056 at k = 10, while pass@5 is above 0.999.
+
+**Estimating them.** From n trials of a case with c passes, the unbiased estimates for k up to
+n are pass^k = C(c, k) / C(n, k) and pass@k = 1 - C(n - c, k) / C(n, k), averaged over cases.
+A case with 3 passes in 5 has pass^2 = 0.3 (3 of the 10 pairs both pass) and pass^5 = 0,
+where 0.6^5 would claim a five-in-a-row nobody saw. The pooled rate to the k-th power assumes every case
+has the same p, and (mean p)^k is never above the mean of p^k, so it understates pass^k
+whenever cases differ. The curve is the point: if every case passes 75% of the time pass^10 is
+0.056, and if three cases in four always pass and the rest never do it stays at 0.75.
+
+**Flaky cases.** A case's flake rate, the chance that two of its trials disagree, is 2p(1 -
+p), estimated by 2c(n - c) / (n(n - 1)). The share of cases seen to flip grows with n: a case
+at p = 0.9 shows a disagreement in 5 trials with probability 1 - 0.9^5 - 0.1^5, about 0.41,
+and in 10 about 0.65. Report the flaky share with its n, or the mean flake rate, which does
+not grow with n.
+
+**Within and between.** The variance of a 0/1 outcome, p(1 - p) at the overall rate, splits
+into the mean within-case part, the mean of p_i(1 - p_i) (one case, different tries), and the
+between-case variance of the p_i (some cases are harder). A case's unbiased within part is
+c(n - c) / (n(n - 1)), half its flake rate; the variance of the per-case rates c/n overstates
+the between part by the mean within part over n, so subtract that. The between share is the
+intraclass correlation (ICC). A large within share calls for more trials per case, a large
+between share for more cases.
+
+**Intervals and pairing.** Resample cases, never trials: 24 cases times 5 trials counted as
+120 cases understate the variance of the mean by the design effect 1 + (n - 1) x ICC (3.4 at
+ICC 0.6 and n = 5, a bracket about 1.8 times too narrow). Two systems are still paired case by
+case, on the per-case rates, which are less noisy than single draws, so a difference read from
+single runs is worth deciding again with repeats; lab 19's same-config reruns earned a
+verdict in two of five comparisons.
+
+**What a repeat measures.** Three things vary between trials. The model's sampling: at
+temperature 0 decoding is greedy and trials nearly always agree, and with a fixed seed they
+are byte-identical ([lab 62](../labs/62-tool-calling-benchmark.md)). The judge, when a pass
+depends on a judged score; a mechanical criterion (a trajectory check, `refusal_correct`)
+leaves it out. The environment: a simulated user or a live tool adds its own variation, so pin
+it when the system is what is measured. An answer cache removes all three, since every trial
+after the first is a hit.
+
+**Where this repo has it.** `slop eval run --repeat N`
+(`src/slop_academy/evals/runner.py:run_eval` with `repeats=N`) runs every case N times, pass
+by pass, so identical prompts never run back to back on the server's prompt cache, and keeps
+one row per trial numbered by `repeat`. `src/slop_academy/evals/runner.py:aggregate` averages
+each case's trials before it averages over cases, so `n` stays a case count;
+`src/slop_academy/evals/report.py:trials_by_case` groups the rows, and
+`src/slop_academy/evals/report.py:per_case_values` gives each case its mean, so the diff and
+`--check` pair cases. `src/slop_academy/evals/report.py:baseline_key` ends a repeated run's
+key with `/r5`. pydantic-evals has its own `Dataset.evaluate(repeat=N)`, which
+runs each case's trials in a row and groups them with `EvaluationReport.case_groups()`.
+Nothing here computes pass^k, a flake rate or a gate: [lab
+36](../labs/36-trajectory-evals.md) part 2 builds them on the trajectory set.
 
 ## Trade-offs and alternatives
 
@@ -217,6 +286,11 @@ to be caught by reading.
   query differently; loose matching (`query_any`, `any_order`) misses a wasteful one. The
   dataset card's advice holds: start loose, tighten only with runs to look at, and keep
   `max_tool_calls` as the waste signal.
+- **More cases or more trials.** Cases buy resolution on the mean, trials on reliability.
+  With a large between-case share a second trial adds little; with a large within share one
+  trial per case cannot see the problem. Measure the split once, then spend the calls.
+- **pass^k or the mean.** A gate on the mean misses a change that makes passing cases flaky
+  without moving the mean; pass^k at k = 3 catches it at three times the cost.
 - **Judge in the loop or in CI only.** A judge that scores every production answer is a
   cost and a latency; a judge over a sample on a schedule is a dashboard. The regression
   gate wants the former on a fixed set, monitoring wants the latter on live traffic.
@@ -273,6 +347,14 @@ written to expose.
   only when the candidate does.
 - **A rubric that rewards length.** Exercise 05's rubric does; the verbosity audit in lab 22
   is the measurement that catches it.
+- **Repeats that cannot differ.** At temperature 0, with a fixed seed or behind an answer
+  cache every trial is the same draw, and a flake rate of zero says nothing.
+- **Counting trials as cases.** 120 trial rows bootstrapped as 120 cases print a bracket too
+  narrow by the design effect; the evidence is still 24 cases.
+- **pass@1 to the k-th power.** It assumes every case is equally flaky and understates
+  pass^k when failures concentrate on a few cases; estimate per case from the counts.
+- **Retrying failures until they pass.** Re-running only the failures and keeping the last
+  result turns the gate into pass@k: it passes a system that works one time in three.
 
 ## How to debug it
 
@@ -298,6 +380,10 @@ written to expose.
 - **Which judge scored a run.** The `judge_model` entry in the run's `experiment.json`
   (empty means the chat model), and `render_run`'s judge line; a diff between runs under
   different judges is a diff between scales.
+- **Which cases are flaky.** On a repeated run,
+  `jq -r '.cases | group_by(.id)[] | "\(.[0].id) \(map(select(.assertions.refusal_correct)) | length)/\(length)"' report.json`
+  prints each case's passes out of its trials; read the ones strictly between 0 and n trial by
+  trial (`.cases[] | select(.id == "ts-02") | {repeat, trace, tool_log}`).
 - **The path, not the answer.** `jq '.cases[] | {id, calls: [.tool_log[] | select(.by == "model") | .args.query], trace}'`
   on a `trajectories` run shows what each engine searched and in what order next to the
   expected `query_any` terms in the dataset.
@@ -336,6 +422,10 @@ written to expose.
   `max_tool_calls` waste bound catches regressions the answer scores miss (a new prompt that
   doubles the searches, a tool the model stopped calling), and is cheap to run because the
   rows are already stored.
+- **Gate on repeats where users repeat.** An agent's gate set run k times (three is common),
+  gated on the paired per-case pass rates and on pass^k, catches flakiness the mean hides.
+  Known-flaky cases go on a quarantine list with an owner, not into a silent retry; the cost
+  is k times the set's wall-clock.
 - **Report n and the interval, always.** A dashboard that shows a mean without its count and
   bracket will be read as precise; the `INTERVAL_NOTE` under every table here is the habit
   to keep.
@@ -380,6 +470,19 @@ written to expose.
   grader's test-retest spread and the shift the grading rule itself causes across
   difficulty levels; lab 29 measures both, and a mean over fewer turns than that spread
   supports is noise.
+- **What is the difference between pass@k and pass^k, and which describes an agent?** pass@k
+  is the chance that at least one of k tries passes, for picking the best of k; pass^k is the
+  chance that all k pass, for an agent a user runs once per request. At p = 0.75 per case
+  pass^10 is about 0.056.
+- **A case passed 3 of 5 trials: what are its pass^2 and pass^5?** 0.3 and 0, from C(c, k) /
+  C(n, k): 3 of the 10 pairs both passed and no five-in-a-row was seen; 0.6^5 would assume
+  what the data never showed.
+- **Why does a repeated run's interval resample cases, not trials?** A case's trials share its
+  difficulty, so they are not independent evidence; counted as cases they shrink the variance
+  by the design effect 1 + (n - 1) x ICC and the bracket comes out too narrow.
+- **When does a repeat measure nothing?** At temperature 0, with a fixed seed, or behind an
+  answer cache every trial is the same draw, so a flake rate of zero is only evidence when the
+  model samples, the seed is free and no row is a cache hit.
 - **How many cases does it take to see a +0.05 shift?** With a per-case difference spread
   around 0.3 on a graded score, roughly (2 times 0.3 over 0.05) squared, about 150 cases to
   exclude zero at all and about twice that to do it reliably; a 40-case run cannot.
