@@ -324,7 +324,9 @@ The first puzzle was gone: `litellm` 1.108.0 widened its `openai` requirement to
 `google-adk` 2.14.1 caps OpenTelemetry at 1.45.2, which was the newest release. Six commits, one
 family each: LangGraph and LangChain; ADK with OpenTelemetry and the ADK instrumentor (they
 have to move together); LiteLLM; PydanticAI with `openai`; Qdrant and fastembed; the web and
-CLI pins. What broke, and where it was fixed:
+CLI pins. A seventh took `langchain` from 1.5.1 to 1.5.2, released the same evening, whose
+only change tags the tool message `HumanInTheLoopMiddleware` builds. What broke, and where it
+was fixed:
 
 - **PydanticAI's retry parts.** `RetryPromptPart` is deprecated. A retry that answers a tool
   call is now that call's `ToolReturnPart` with `outcome='retried'`, and one that answers no
@@ -371,7 +373,9 @@ accepted; the record-and-replay transport has to move to `httpx2` before that bu
 
 The `Qdrant/bm25` sparse vectors are identical under fastembed 0.8.0 and 0.9.1 (80 golden
 questions encoded as queries and 80 reference answers as documents), so the existing index
-still matches its queries. The lab extras still resolve beside the new pins without moving
+still matches its queries. The Qdrant server image in `docker-compose.yml` and
+`make qdrant-up` stays at v1.19.1: qdrant-client 1.20.0 compares versions when it connects and
+warns only when the major versions differ or the minor versions are more than one apart. The lab extras still resolve beside the new pins without moving
 any of them: DSPy 3.4.1 and the newer 3.5.0 (lab 58), `a2a-sdk` 1.3.0 (lab 55), the PDF
 extra (lab 49), lab 63's MCP extra once its `pydantic-ai-slim` matches the main pin, and lab
 60's late-chunking group, which moves `huggingface-hub` and `tokenizers` down exactly as it
