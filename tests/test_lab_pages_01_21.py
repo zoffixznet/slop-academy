@@ -69,12 +69,28 @@ def measure_section(lab: Path) -> str:
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
 def test_sections_in_order(lab: Path):
     found = [("Eval command" if h in MEASURE else h) for h in headings(lab)]
+    # A lab that starts from a tagged commit instead of master (lab 20) says how, after the goal.
+    start = ["Starting point"] if "Starting point" in found else []
     first = ["Before you start", "Background"]
-    if found[1:3] == first[::-1]:
+    after_start = 1 + len(start)
+    if found[after_start : after_start + 2] == first[::-1]:
         first = first[::-1]  # labs 01 to 06 give the background first
     middle = ["Where to work", EXTENSION_POINTS] if EXTENSION_POINTS in found else ["Where to work"]
     rest = ["Hints", "Eval command", "Stretch goal", "Checkpoint questions"]
-    assert found == ["Goal", *first, *middle, *rest]
+    assert found == ["Goal", *start, *first, *middle, *rest]
+
+
+def test_lab_20_starts_from_its_tag_not_from_master():
+    """master moves to current releases, so lab 20's refresh starts from fixed pins: the page
+    branches from the `lab-20-start` tag before anything else, and its background quotes the
+    pins at that tag rather than the ones `pyproject.toml` has now."""
+    lab = ROOT / "docs" / "labs" / "20-dependency-refresh.md"
+    assert headings(lab)[:2] == ["Goal", "Starting point"]
+    start = section(read(lab), "Starting point")
+    assert "git switch -c lab-20 lab-20-start" in start
+    assert "git worktree add -b lab-20 ../slop-lab-20 lab-20-start" in start
+    background = section(read(lab), "Background")
+    assert background.lstrip().startswith("At `lab-20-start`, `pyproject.toml` pins")
 
 
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)

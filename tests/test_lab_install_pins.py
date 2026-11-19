@@ -5,8 +5,8 @@ A lab that adds an extra (`uv add --optional mcp "pydantic-ai-slim[mcp]==..."`) 
 package for its GPU build has to name the version the project already pins: a second pin of
 the same package at another version does not resolve, and a swap to an older build quietly
 downgrades it. So every `name==version` in a fenced block of `docs/labs/` whose package is a
-main dependency must carry that dependency's pin. Lab 20's notes are left out: their first
-sections are a worked example of an earlier refresh and quote the pins it moved from.
+main dependency must carry that dependency's pin. Lab 20's notes are left out: they record
+refreshes from the lab's fixed starting point and quote the pins those moved from and to.
 """
 
 from __future__ import annotations

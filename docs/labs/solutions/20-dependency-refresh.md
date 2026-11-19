@@ -2,11 +2,14 @@
 
 Open this only after attempting [the lab](../20-dependency-refresh.md).
 
-The first sections walk through the October 2026 refresh, from the pins the lab started from
-then (`google-adk` 2.9.1, `langgraph` 1.2.11, `langchain` 1.4.1, `pydantic-ai-slim` 2.31.1,
-`litellm` 1.101.0). The project's pins have since moved past them, so read those versions as
-a worked example of the method; [The November refresh](#the-november-refresh) lists the move
-to the pins in `pyproject.toml` now and what it broke.
+These notes are the record of the October 2026 refresh. It started from commit `dc2ce98`
+(21 October 2026), whose framework pins are the ones the lab's tag `lab-20-start` carries:
+`google-adk` 2.9.1, `langgraph` 1.2.11, `langchain` 1.4.1, `pydantic-ai-slim` 2.31.1,
+`litellm` 1.101.0, `opentelemetry-sdk` 1.42.1. The tag is a later commit with more labs and
+tooling but the same framework pins, so your refresh starts where this one did; it only meets
+newer releases, and so other blockers. Read the versions below as a worked example of the
+method. [The November refresh](#the-november-refresh) went again from the same pins a month
+later, and is the change that moved `master` to current releases.
 
 ## Approach
 
@@ -296,7 +299,8 @@ lab shows; it adds `langgraph`, `pydantic-ai` and `lc-agent` and the red team.
 
 ## The November refresh
 
-A month later the same map moved every framework pin, and nothing was blocked:
+A month later, from the same starting pins, the same map moved every framework pin, and
+nothing was blocked:
 
 | pin | was | moved to |
 |---|---|---|
@@ -352,7 +356,9 @@ CLI pins. What broke, and where it was fixed:
   `tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool` sends a
   tool-carrying request through the production `LiteLlm` to a fake transport. It fails on
   1.106.2 with the `mcp` import and passes on 1.110.0; the plain-chat test beside it passes on
-  both, which is the whole point of it.
+  both, which is the whole point of it. It is part of this solution, so it lives on the
+  `solutions/lab-20` branch, which holds the November refresh as commits on top of the
+  starting pins; `master` took the same commits without it.
 
 Two things the resolver accepted and the suite did not complain about still deserve a line in
 the commit message. `google-adk`'s `extensions`, `all` and `test` extras declare
@@ -427,9 +433,10 @@ and, before that, the structurer's request recorded under both versions with
   exercise.
 - A `uv sync` replaces the virtualenv that any queued or running eval will import from. The
   before-arm has to run from the committed pins on a clean tree, so run it from a second
-  worktree with its own `.venv` (`git worktree add --detach <dir> master`, `uv sync` there)
-  and keep bumping in the first. Its `experiment.json` then carries the old commit and
-  `dirty: false`, and the after-arm's carries the new one.
+  worktree with its own `.venv` (`git worktree add --detach <dir> lab-20-start`, `uv sync`
+  there, `SLOP_HOME` set to the first checkout so both arms use one index) and keep bumping
+  in the first. Its `experiment.json` then carries the old commit and `dirty: false`, and the
+  after-arm's carries the new one.
 - The after-arm records the tree's git state when it writes its report, so anything you edit
   while it runs (these notes, for instance) marks the run dirty. Draft elsewhere and copy in
   afterwards.
@@ -472,7 +479,9 @@ and, before that, the structurer's request recorded under both versions with
 
 ## Changelog
 
-- 2026-11-18: the opening paragraph and [The November refresh](#the-november-refresh) describe
-  the move from the October starting pins to the ones `pyproject.toml` has now.
+- 2026-11-18: the opening paragraph says which starting point the October refresh used (the
+  framework pins the lab's tag `lab-20-start` carries), and
+  [The November refresh](#the-november-refresh) records the move from the same pins to
+  current releases; its code is on the `solutions/lab-20` branch.
 - 2026-10-22: the `requires-python` bound quoted in the next steps is the one `pyproject.toml`
   has (`>=3.12,<3.13`).

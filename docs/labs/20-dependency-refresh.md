@@ -2,11 +2,35 @@
 
 ## Goal
 
-Do the monthly refresh: read the changelogs, bump `google-adk`, `langgraph`, `langchain`,
-`pydantic-ai`, `litellm` and the OpenInference instrumentors (and `opentelemetry-sdk` as far
-as `google-adk` allows it), find the constraints that hold a pin back, including the one the
-resolver never checks, run the whole suite, and prove with a named experiment and
-`slop eval diff` that nothing regressed.
+Do the monthly refresh from a fixed starting point: read the changelogs, bump `google-adk`,
+`langgraph`, `langchain`, `pydantic-ai` and the OpenInference instrumentors (and
+`opentelemetry-sdk` once `google-adk` allows it) to the newest releases, resolve the
+`litellm` / `openai` constraint as the first puzzle, run the whole suite, and prove with a
+named experiment and `slop eval diff` that nothing regressed.
+
+## Starting point
+
+This lab does not start from `master`. `master` tracks current releases, so its pins move,
+and a refresh needs pins that stay where they were. The annotated tag `lab-20-start` marks
+the commit the lab starts from; the pins in Background below are the ones it carries. Branch
+from it and install what it pins:
+
+```sh
+git fetch --tags                    # a clone made before the tag existed
+git switch -c lab-20 lab-20-start
+uv sync
+```
+
+To keep `master` checked out as well, work in a second tree instead:
+`git worktree add -b lab-20 ../slop-lab-20 lab-20-start`, then `uv sync` in it, with
+`SLOP_HOME` set to your first checkout so both trees share its `.env`, index and run history.
+Either way, read the guides listed below in the `lab-20` tree: there they describe the pins
+at the tag, while `master`'s copies already describe newer ones.
+
+Then refresh to whatever is newest on the day you do the lab. The releases, and with them the
+blockers, will have moved on since the tag, which is the point: the puzzle is finding out
+what holds each pin back now. Leave `git diff lab-20-start master -- pyproject.toml` until you
+have finished; it shows where `master` went.
 
 ## Before you start
 
@@ -45,31 +69,30 @@ resolver never checks, run the whole suite, and prove with a named experiment an
 
 ## Background
 
-`pyproject.toml` pins every framework exactly (`google-adk==2.14.1`, `langgraph==1.2.22`,
-`langgraph-checkpoint-sqlite==3.1.3`, `langchain==1.5.1`, `langchain-core==1.8.3`,
-`langchain-ollama==1.1.0`, `pydantic-ai-slim[openai]==2.70.0`, `pydantic-evals==2.70.0`,
-`litellm==1.110.0`, `opentelemetry-sdk==1.45.2` and the four
+At `lab-20-start`, `pyproject.toml` pins every framework exactly (`google-adk==2.9.1`,
+`langgraph==1.2.11`, `langgraph-checkpoint-sqlite==3.1.1`, `langchain==1.4.1`,
+`langchain-core==1.6.3`, `langchain-ollama==1.1.0`, `pydantic-ai-slim[openai]==2.31.1`,
+`pydantic-evals==2.31.1`, `litellm==1.101.0`, `opentelemetry-sdk==1.42.1` and the four
 `openinference-instrumentation-*` packages), `uv.lock` holds the resolution, and
-`make install` is `uv sync`. The installed packages' own constraints are the puzzle.
-`google-adk` 2.14.1 requires `opentelemetry-api` and `opentelemetry-sdk` between 1.39 and
-1.45.2 and `google-genai<3`; `langchain` 1.5.1 requires `langgraph>=1.2.12,<1.3` and
-`langchain-core>=1.8,<2`; `litellm` 1.110.0 requires `openai>=2.20,<4` and
-`pydantic-ai-slim[openai]` 2.70.0 requires `openai>=3.31,<4`. Those two overlap now. Until
-`litellm` 1.108 they did not: every `litellm` release capped `openai` below 3 while every
-`pydantic-ai` from 2.32 on required 3 or newer, which held `pydantic-ai` at 2.31.1, because
+`make install` is `uv sync`. The installed packages' own constraints are the puzzle:
+`litellm` 1.101.0 requires `openai>=2.20,<3`, `google-adk` 2.9.1 requires
+`opentelemetry-api` and `opentelemetry-sdk` between 1.39 and 1.42.1, `langchain` 1.4.1
+requires `langgraph>=1.2.11,<1.3` and `langchain-core<2`. The newest `pydantic-ai` wants an
+`openai` that the pinned `litellm` does not accept, which is what blocks a plain bump;
 PydanticAI's Ollama path (`OllamaModel`, `OllamaProvider`, `OpenAIChatModelSettings` in
-`src/slop_academy/llm.py`) runs on the `openai` package and the ADK engine's runs on
-`litellm`. Re-check that pair first; it is the one that has blocked a refresh before.
+`src/slop_academy/llm.py`) runs on the `openai` package too, so the choice is: wait for
+`litellm` (first check whether a newer release has already lifted its cap), pin `openai` to
+the last 2.x and bump `pydantic-ai` only as far as the resolver allows, or split the extras
+so the ADK engine's LiteLLM path and the PydanticAI path stop sharing a constraint.
+`uv lock --upgrade-package <name>` tells you which, in its resolution error.
 
-Then read the constraint the resolver never sees. `google-adk`'s optional extras (`extensions`,
-`all`, `test`) declare `litellm>=1.84,<1.106.3`, the range ADK's `LiteLlm` wrapper is tested
-against, but this project installs `litellm` on its own, not through an ADK extra, so `uv lock`
-never checks that range and a `litellm` outside it resolves without a word. Decide whether that
-is acceptable and what would prove it: the offline tool-carrying test in
-`tests/test_adk_idioms.py` and `make smoke`'s ADK case are the two checks that run `LiteLlm`
-itself. `uv lock --upgrade-package <name>` tells you what blocks a move, in its resolution
-error, and the PyPI metadata (`requires_dist`, with the `extra ==` lines kept) tells you what
-it never will.
+If `litellm` moves, also read the constraint the resolver never sees. An optional extra's
+requirements only bind when that extra is installed, and `google-adk`'s extras declare the
+`litellm` range ADK tests its `LiteLlm` wrapper against. This project installs `litellm` on
+its own, not through an ADK extra, so `uv lock` never checks that range and a `litellm`
+outside it resolves without a word. The PyPI metadata (`requires_dist`, with the `extra ==`
+lines kept) shows the range; deciding whether to accept a version outside it, and what would
+prove that safe, is part of the refresh.
 
 The code that depends on version-specific behaviour is marked. `langgraph_rag.py` relies on
 `context_schema` and `langgraph.runtime.Runtime` (its docstring calls this the 1.x way);
@@ -152,9 +175,9 @@ instead of a blank terminal. Then try `requires-python = ">=3.13"`.
 
 ## Checkpoint questions
 
-1. Which constraint held `pydantic-ai` back until `litellm` 1.108, which packages share the
-   constrained dependency, and what were the three ways out? Which constraint in the current
-   set does the resolver never check, and how would you know it had been broken?
+1. Which constraint blocks a plain `pydantic-ai` bump at `lab-20-start`, which packages share
+   the constrained dependency, and what are the three ways out? Does it still block on the
+   day you do the lab, and which constraint does the resolver never check?
 2. Why must the before-arm run from a clean tree at the committed pins, and which fields of
    the experiment record would betray a mistake there?
 3. What does `slop eval diff` pair when both records are comparisons, and why is a red-team
