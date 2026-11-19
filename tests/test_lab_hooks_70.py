@@ -343,13 +343,27 @@ def test_the_lab_leaves_the_filter_and_the_side_paths_to_the_learner():
 # --- the field guide --------------------------------------------------------------------------
 
 SAFETY = GUIDE / "guardrails-and-safety.md"
-SECTION = "Permission-aware retrieval"
+PAGE = GUIDE / "permission-aware-retrieval.md"
+SECTIONS = [
+    "## The concept",
+    "## Where this repo uses it",
+    "## Trade-offs and alternatives",
+    "## Common mistakes",
+    "## How to debug it",
+    "## In production",
+    "## Questions you should be able to answer",
+]
 
 
-def test_the_guardrails_page_has_the_section_before_the_owasp_map():
-    text = base.read(SAFETY)
-    assert text.index(f"## {SECTION}\n") < text.index("## The OWASP Top 10 lists")
-    body = " ".join(base.section(text, SECTION).split())
+def test_the_page_keeps_its_sections_in_order():
+    text = base.read(PAGE)
+    positions = [text.index(f"{heading}\n") for heading in SECTIONS]
+    assert positions == sorted(positions)
+    assert text.startswith("# Permission-aware retrieval")
+
+
+def test_the_page_covers_the_rule_the_filter_and_the_side_paths():
+    body = " ".join(base.section(base.read(PAGE), "The concept").split())
     for phrase in (
         "pre-filter",
         "post-filter",
@@ -359,13 +373,38 @@ def test_the_guardrails_page_has_the_section_before_the_owasp_map():
         "is_tenant",
         "Fail closed",
         "Early or late binding",
-        "`leaked_chunks()`",
-        "`leaked_canaries()`",
-        "`acting_as()`",
+        "security trimming",
     ):
         assert phrase in body, phrase
     for lab in ("14", "23", "27", "28", "60"):
         assert f"(../labs/{lab}-" in body, lab
+    debug = " ".join(base.section(base.read(PAGE), "How to debug it").split())
+    for name in ("`leaked_chunks()`", "`leaked_canaries()`"):
+        assert name in debug, name
+
+
+def test_the_page_describes_the_hooks_that_exist_and_says_nothing_enforces_them():
+    part = " ".join(base.section(base.read(PAGE), "Where this repo uses it").split())
+    for name in ("`acting_as()`", "`require_principal()`", "`PrincipalRequired`", "`_both()`"):
+        assert name in part, name
+    assert "Nothing in the request path calls them yet" in part
+    assert "test_the_retriever_still_ignores_who_is_asking" in part
+
+
+def test_the_page_answers_at_least_ten_questions():
+    questions = base.read(PAGE).split("## Questions you should be able to answer")[1]
+    items = re.findall(r"^- \*\*(.+?\?)\*\*\s+\S", questions, re.M | re.S)
+    assert len(items) >= 10
+    flat = " ".join(questions.split())
+    assert "Where else can one user's documents reach another?" in flat
+    assert "Pre-filter or post-filter for access control" in flat
+    assert "A user loses access to a document." in flat
+
+
+def test_the_guardrails_page_points_at_the_page_before_the_owasp_map():
+    text = base.read(SAFETY)
+    assert text.index("## Permission-aware retrieval\n") < text.index("## The OWASP Top 10 lists")
+    assert "](permission-aware-retrieval.md)" in base.section(text, "Permission-aware retrieval")
 
 
 def test_the_owasp_rows_point_at_lab_70():
@@ -373,11 +412,3 @@ def test_the_owasp_rows_point_at_lab_70():
     for risk in ("Sensitive Information Disclosure", "Vector and Embedding Weaknesses"):
         (row,) = [r for r in rows if r.startswith(f"| {risk} |")]
         assert "70-permission-aware-retrieval.md" in row, risk
-
-
-def test_the_page_asks_about_permission_aware_retrieval():
-    questions = base.read(SAFETY).split("## Questions you should be able to answer")[1]
-    flat = " ".join(questions.split())
-    assert "Where else can one user's documents reach another?" in flat
-    assert "Pre-filter or post-filter for access control" in flat
-    assert "A user loses access to a document." in flat

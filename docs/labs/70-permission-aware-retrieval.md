@@ -27,10 +27,11 @@ corpus answers as well as it did.
 
 ## Before you start
 
-- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md#permission-aware-retrieval):
-  "Permission-aware retrieval", for where the rule lives, pre-filter against post-filter, fail
-  closed, and the table of side paths. Then "The OWASP Top 10 lists, mapped to the labs" for
-  the two ids this lab answers.
+- [Permission-aware retrieval](../field-guide/permission-aware-retrieval.md): "The concept"
+  for where the rule lives, pre-filter against post-filter, failing closed and the table of
+  side paths, and "How to debug it" for the probes.
+- [Guardrails and AI safety](../field-guide/guardrails-and-safety.md#the-owasp-top-10-lists-mapped-to-the-labs):
+  "The OWASP Top 10 lists, mapped to the labs", for the two ids this lab answers.
 - [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Retrieval" for the
   two legs and the fusion your filter has to cover, and "Embedding and the vector store" for
   the payload.

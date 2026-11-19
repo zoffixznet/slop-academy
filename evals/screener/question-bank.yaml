@@ -8657,8 +8657,8 @@ questions:
     path: docs/labs/70-permission-aware-retrieval.md
     heading: "Lab 70: permission-aware retrieval and the side paths that leak across users > Background"
   - source: field-guide
-    path: guardrails-and-safety.md
-    heading: Guardrails and AI safety > Permission-aware retrieval
+    path: permission-aware-retrieval.md
+    heading: "Permission-aware retrieval: access control in RAG and the side paths that leak across users > The concept"
   rubric:
   - point: "Copy each document's access list into every chunk's payload at ingest, index it, and keep it in sync, since a permission change with no text change must still reach the index"
     source: 1
