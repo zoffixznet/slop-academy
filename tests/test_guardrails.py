@@ -267,8 +267,9 @@ def test_pii_behind_an_escape_is_redacted_in_text_that_is_not_json(text, expecte
         ("'jane\\x40example.com'", "'[EMAIL]'"),
         # A line break still separates, decoded or not.
         ('{"a": "x\\njane\\u0040example.com', '{"a": "x\\n[EMAIL]'),
-        # PII the first pass finds stays redacted when the second pass finds more.
-        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]1 [EMAIL]'),
+        # PII one reading finds stays redacted when another finds more, and the escapes
+        # around it stay as they were written.
+        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]\\u0031 [EMAIL]'),
     ],
 )
 def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, expected):
@@ -280,10 +281,11 @@ def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, 
     [
         # JSON held in a JSON string and cut short: the escape has its backslash doubled.
         ('{"x": "{\\"a\\": \\"jane\\\\u0040example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
-        # Quoted once more, after a line break: the result is the reading that found it.
+        # Quoted once more, after a line break: the number is replaced where it was
+        # written, and every quote and line break keeps all of its backslashes.
         (
             '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n555-123-\\\\\\\\u0034567',
-            '{"x": "{\\"y\\": \\"{\\"a\\": \\"x\\n[PHONE]',
+            '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n[PHONE]',
         ),
         # A line break alone needs no other reading, and the text keeps its backslashes.
         ('{"x": "{\\"a\\": \\"x\\\\n' + PHONE, '{"x": "{\\"a\\": \\"x\\\\n[PHONE]'),
@@ -595,3 +597,19 @@ def test_email_addresses_in_any_script_are_redacted(text, expected):
     assert checks.redact_pii_json(json.dumps({"to": text}, ensure_ascii=False)) == json.dumps(
         {"to": expected}, ensure_ascii=False
     )
+
+
+@pytest.mark.parametrize("cut_short", [True, False])
+@pytest.mark.parametrize("levels", [1, 2, 3, 4])
+def test_pii_found_a_level_of_quoting_deeper_is_replaced_where_it_was_written(levels, cut_short):
+    # Cut-short JSON held in a JSON string as many times as `levels`, the innermost holding
+    # an address with its "@" as an escape, a quote and a line break. Only the address
+    # changes: the rest keeps every backslash it had.
+    def nest(inner: str) -> str:
+        text = 'note: "hi"\nmail ' + inner + " or " + PHONE
+        for _ in range(levels):
+            text = json.dumps({"x": text})[:-2]
+        return text if cut_short else json.dumps({"y": text})
+
+    text = nest("jane\\u0040example.com")
+    assert checks.redact_pii_json(text) == nest("[EMAIL]").replace(PHONE, "[PHONE]")

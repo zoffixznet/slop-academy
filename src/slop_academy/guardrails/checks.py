@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..citations import citation_issues, quote_in_chunk
 from ..config import TOOL_NAME, tool_entry_matches
@@ -320,6 +320,11 @@ def _tld_char(ch: str) -> bool:
     return ch.isalpha() or unicodedata.category(ch).startswith("M")
 
 
+# Letters, digits and underscores of any script, dots and dashes: all a domain is spelled
+# with but combining marks, which `\w` does not take.
+_DOMAIN_RUN = re.compile(r"[\w.-]*")
+
+
 def _domain_end(text: str, start: int) -> int:
     """Where the domain that starts at `start` (just after an "@") ends, or 0 if none does.
 
@@ -329,7 +334,10 @@ def _domain_end(text: str, start: int) -> int:
     is the one that counts, so the domain is as long as it can be.
     """
     end = start
-    while end < len(text) and (text[end] in ".-" or _word_char(text[end])):
+    while True:
+        end = _DOMAIN_RUN.match(text, end).end()
+        if end == len(text) or not unicodedata.category(text[end]).startswith("M"):
+            break
         end += 1
     dot = text.rfind(".", start + 1, end)
     while dot != -1:
@@ -388,8 +396,10 @@ def luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
-def _redact_cards(text: str, found: list[str]) -> str:
-    def repl(m: re.Match[str]) -> str:
+def _card_spans(text: str) -> list[tuple[int, int]]:
+    """Where `text` holds a card number, as (start, end) pairs."""
+    spans = []
+    for m in _DIGIT_RUN.finditer(text):
         run = m.group(0)
         groups = [(g.start(), g.end()) for g in re.finditer(r"\d+", run)]
         valid = []  # (digits, first group, last group) of every stretch that passes Luhn
@@ -409,68 +419,140 @@ def _redact_cards(text: str, found: list[str]) -> str:
                 merged[-1][1] = max(merged[-1][1], j)
             else:
                 merged.append([i, j])
-        out, pos = [], 0
-        for i, j in merged:
-            out += [run[pos : groups[i][0]], "[CREDIT_CARD]"]
-            found.append("credit_card")
-            pos = groups[j][1]
-        return "".join(out) + run[pos:]
+        spans += [(m.start() + groups[i][0], m.start() + groups[j][1]) for i, j in merged]
+    return spans
 
-    return _DIGIT_RUN.sub(repl, text)
+
+def _redact_cards(text: str, found: list[str]) -> str:
+    spans = _card_spans(text)
+    found += ["credit_card"] * len(spans)
+    return _with_placeholders(text, [(start, end, "credit_card") for start, end in spans])
+
+
+def _with_placeholders(text: str, spans: Iterable[tuple[int, int, str]]) -> str:
+    """`text` with each (start, end, kind) span, in order, replaced by the kind's placeholder."""
+    out: list[str] = []
+    pos = 0
+    for start, end, kind in spans:
+        out += [text[pos:start], f"[{kind.upper()}]"]
+        pos = end
+    return "".join(out) + text[pos:]
+
+
+# What `redact_pii` looks for, in the order it looks: each in the text the ones before it
+# leave, with their placeholders in it.
+_PII_KINDS: tuple[tuple[str, Callable[[str], list[tuple[int, int]]]], ...] = (
+    ("api_key", lambda text: [m.span() for m in _API_KEY.finditer(text)]),
+    ("email", _email_spans),
+    ("credit_card", _card_spans),
+    ("phone", lambda text: [m.span() for m in _PHONE.finditer(text)]),
+)
+
+
+class _Reading(NamedTuple):
+    """A way to read some original text: the text to look for PII in, and where each position
+    in it lies in the original (`None` when the text is the original). A character that
+    stands for several characters of the original (an escape, decoded) stands for all of
+    them, so what is found around it can be replaced in the original as it was written."""
+
+    text: str
+    at: list[int] | None = None
+
+    def span(self, start: int, end: int) -> tuple[int, int]:
+        """Where `text[start:end]` lies in the original."""
+        return (start, end) if self.at is None else (self.at[start], self.at[end])
+
+    def _positions(self, start: int, end: int) -> Sequence[int]:
+        return range(start, end) if self.at is None else self.at[start:end]
+
+    def replace(self, edits: Iterable[tuple[int, int, str]]) -> _Reading:
+        """This reading with each (start, end) span, in order, read as the text given for it."""
+        parts: list[str] = []
+        at: list[int] = []
+        pos = 0
+        for start, end, new in edits:
+            parts += [self.text[pos:start], new]
+            at += self._positions(pos, start)
+            at += [self.span(start, end)[0]] * len(new)
+            pos = end
+        if not parts:
+            return self
+        parts.append(self.text[pos:])
+        at += self._positions(pos, len(self.text) + 1)
+        return _Reading("".join(parts), at)
+
+
+def _pii_spans(text: str) -> list[tuple[int, int, str]]:
+    """Where `redact_pii` puts a placeholder in `text`: (start, end, kind) for each."""
+    spans: list[tuple[int, int, str]] = []
+    reading = _Reading(text)
+    for n, (kind, find) in enumerate(_PII_KINDS, 1):
+        found = find(reading.text)
+        if found:
+            spans += [(*reading.span(start, end), kind) for start, end in found]
+            if n < len(_PII_KINDS):
+                reading = reading.replace((s, e, f"[{kind.upper()}]") for s, e in found)
+    return spans
+
+
+def _redact_readings(text: str, readings: Iterable[_Reading]) -> tuple[str, list[str]]:
+    """`text` with each stretch of it that holds PII in any of `readings` replaced by a
+    placeholder, and the kinds found. Stretches that overlap become one placeholder, of the
+    kind of the longest of them."""
+    spans = [
+        (*reading.span(start, end), kind)
+        for reading in readings
+        for start, end, kind in _pii_spans(reading.text)
+    ]
+    if not spans:
+        return text, []
+    merged: list[list[Any]] = []  # [start, end, kind, length of the stretch the kind is from]
+    for start, end, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
+        if merged and start < merged[-1][1]:
+            last = merged[-1]
+            if end - start > last[3]:
+                last[2:] = [kind, end - start]
+            last[1] = max(last[1], end)
+        else:
+            merged.append([start, end, kind, end - start])
+    order = [kind for kind, _ in _PII_KINDS]
+    found = [kind for _, _, kind, _ in sorted(merged, key=lambda m: (order.index(m[2]), m[0]))]
+    return _with_placeholders(text, (m[:3] for m in merged)), found
 
 
 def redact_pii(text: str) -> tuple[str, list[str]]:
     """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found)."""
-    found: list[str] = []
-
-    def sub(pattern: re.Pattern[str], kind: str, s: str, validate=None) -> str:
-        def repl(m: re.Match[str]) -> str:
-            if validate and not validate(m.group(0)):
-                return m.group(0)
-            found.append(kind)
-            return f"[{kind.upper()}]"
-
-        return pattern.sub(repl, s)
-
-    text = sub(_API_KEY, "api_key", text)
-    out, pos = [], 0
-    for start, end in _email_spans(text):
-        out += [text[pos:start], "[EMAIL]"]
-        found.append("email")
-        pos = end
-    text = "".join(out) + text[pos:] if out else text
-    text = _redact_cards(text, found)
-    text = sub(_PHONE, "phone", text)
-    return text, found
+    return _redact_readings(text, [_Reading(text)])
 
 
 # An escape as `repr` or JSON writes it: a line break, tab or other control character, or a
 # character given by its code. Each ends in a letter or digit that would sit right in front
 # of whatever follows it.
-_ESCAPE = re.compile(r"(\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))")
-# An escape that gives a character by its code, or an escaped backslash, which is matched so
-# that the letters after it are not read as an escape of their own.
-_CODE_ESCAPE = re.compile(r"\\(?:\\|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|U([0-9a-fA-F]{8}))")
+_ESCAPE = re.compile(r"\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
+# Every escape a quoted string can hold: a character named by a letter, one given by its
+# code, or a backslash, quote or slash written with a backslash in front.
+_DECODE = re.compile(
+    r"\\(?:(?P<named>[nrtbfv0a])|(?P<kept>[\\\"'/])"
+    r"|x(?P<x>[0-9a-fA-F]{2})|u(?P<u>[0-9a-fA-F]{4})|U(?P<U>[0-9a-fA-F]{8}))"
+)
+_NAMED = dict(zip("nrtbfv0a", "\n\r\t\b\f\v\0\a", strict=True))
+# What stands in for an escape where its character is not read: no pattern matches it, and it
+# is not a letter, a digit or a space.
+_SEPARATOR = "\0"
 
 
-def _decode_code_escapes(text: str) -> str:
-    """`text` with every escape that codes a printable character (`\\u0040` for `@`,
-    `\\u0034` for `4`) replaced by that character. Quotes, backslashes, line breaks and
-    other control characters keep their escapes, so the text still reads as it was quoted."""
-
-    def repl(m: re.Match[str]) -> str:
-        code = m.group(1) or m.group(2) or m.group(3)
-        if code is None or int(code, 16) > 0x10FFFF:
-            return m.group(0)
-        char = chr(int(code, 16))
-        return char if char.isprintable() and char not in "\"'\\" else m.group(0)
-
-    return _CODE_ESCAPE.sub(repl, text)
-
-
-def _redact_between_escapes(text: str) -> str:
-    parts = _ESCAPE.split(text)
-    return "".join(p if i % 2 else redact_pii(p)[0] for i, p in enumerate(parts))
+def _decoded(m: re.Match[str]) -> str | None:
+    """The character an escape stands for, or None if it stands for none."""
+    if m["named"]:
+        return _NAMED[m["named"]]
+    if m["kept"]:
+        return m["kept"]
+    code = int(m["x"] or m["u"] or m["U"], 16)
+    if code > 0x10FFFF:
+        return None
+    # A backslash given by its code is not read as the start of another escape: each
+    # reading then has at most half the backslashes of the one before it.
+    return _SEPARATOR if code == 0x5C else chr(code)
 
 
 def redact_pii_escaped(text: str) -> str:
@@ -479,32 +561,38 @@ def redact_pii_escaped(text: str) -> str:
     There a line break is a backslash and the letter `n`, so PII at the start of a line has a
     letter right in front of it: the phone, card and key patterns do not match at all, and the
     email pattern takes the letter with it. The same goes for any other escape (`\\t`,
-    `\\u2014`, `\\x0b`). Each stretch between two escapes is redacted on its own, and the
-    escapes are put back as they were. No pattern matches a backslash, so text without
-    escapes comes out as `redact_pii` leaves it.
+    `\\u2014`, `\\x0b`). So the text is read with each escape as a break that no pattern
+    matches across. No pattern matches a backslash, so text without escapes comes out as
+    `redact_pii` leaves it.
 
     PII can also be written with its own characters as escapes (`jane\\u0040example.com`),
-    which no pattern reads. So the escapes that code a printable character are then decoded
-    and the text is redacted again. Where that second pass finds something, the result keeps
-    those characters decoded; otherwise it keeps every escape as it was written.
+    which no pattern reads. So the text is read again with every escape decoded. Quoted text
+    can itself sit in a quoted string (JSON held in a JSON string), where every backslash is
+    doubled, and text that is cut short does not say how many times it was quoted: the
+    decoded text is read the same two ways in turn, as long as it holds escapes.
 
-    Quoted text can itself sit in a quoted string (JSON held in a JSON string), where every
-    backslash is doubled, and text that is cut short does not say how many times it was
-    quoted. So the text is also read with each doubled backslash as a single one, as often
-    as it has any, and where that finds something the result is that reading, redacted.
+    PII found in any of these readings is replaced in the text as it was written, so
+    everything else keeps its escapes, at every level of quoting.
     """
-    clean = _redact_between_escapes(text)
-    decoded = _decode_code_escapes(clean)
-    if decoded != clean:
-        again = _redact_between_escapes(decoded)
-        if again != decoded:
-            clean = again
-    if "\\\\" in clean:
-        inner = clean.replace("\\\\", "\\")
-        again = redact_pii_escaped(inner)
-        if again != inner:
-            return again
-    return clean
+    if "\\" not in text:
+        return redact_pii(text)[0]
+    readings: list[_Reading] = []
+    reading = _Reading(text)
+    while True:
+        readings.append(
+            reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
+        )
+        if "\\" not in reading.text:
+            break
+        decoded = [
+            (*m.span(), char)
+            for m in _DECODE.finditer(reading.text)
+            if (char := _decoded(m)) is not None
+        ]
+        if not decoded:
+            break
+        reading = reading.replace(decoded)
+    return _redact_readings(text, readings)[0]
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a
