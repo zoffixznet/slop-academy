@@ -168,6 +168,10 @@ to read everything in, the [learning path](learning-path.md).
 - **EngineResult**: What every engine returns: status, the answer, the retrieved chunks, guard
   verdicts, usage, the tool log, the step trace and the trace id. See
   `src/slop_academy/schemas.py:EngineResult`.
+- **Error analysis**: Reading a random sample of real outputs, noting what went wrong in each,
+  grouping the notes into failure categories and counting them, so the fixes and evals you
+  build follow from the failures you have. See `src/slop_academy/evals/annotations.py:build_sheet`,
+  [error analysis](field-guide/error-analysis.md), [lab 64](labs/64-error-analysis.md).
 - **Error mapping**: Turning framework and HTTP exceptions into a small set of user-facing
   errors with a one-line message and a fix. See `src/slop_academy/llm.py:classify_error`,
   `src/slop_academy/errors.py:SlopError`.
@@ -383,6 +387,9 @@ to read everything in, the [learning path](learning-path.md).
 - **Ollama**: The local model server this project runs chat, embedding and guard models on,
   over an HTTP API. See `src/slop_academy/ollama_api.py:OllamaClient`,
   [the Ollama reading guide](field-guide/reading-the-source/ollama.md).
+- **Open coding**: The first pass of error analysis: a free-text note on each output, in your
+  own words, before any categories exist; grouping the notes into categories afterwards is
+  axial coding. See [error analysis](field-guide/error-analysis.md#open-coding-one-note-per-row).
 - **OpenInference**: Semantic conventions and instrumentors for LLM spans on top of
   OpenTelemetry, which Phoenix reads. See [tracing](field-guide/tracing.md#instrumentors-per-framework).
 - **OpenTelemetry**: The vendor-neutral standard for traces, spans and their export. One tracer
