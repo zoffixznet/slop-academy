@@ -769,12 +769,43 @@ def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
     import time
 
     # Escapes and references written with each other many levels deep: each order of
-    # decoding them gives another reading, and only so many are taken.
+    # decoding them gives another reading, and only so many are taken. The text still
+    # decodes when they run out, so it is withheld.
     text = "&#92;\\\\u0026#92;\\x5c&amp;amp;#x5c;" * 6_000
     assert len(text) > 200_000
     start = time.perf_counter()
-    assert checks.redact_pii_escaped(text) == text
+    assert checks.redact_pii_escaped(text) == checks.TOO_ENCODED_TO_REDACT
     assert time.perf_counter() - start < 2.0
+
+
+def test_references_still_decoding_after_the_last_level_are_withheld():
+    # Sixteen levels of "&amp;" and then "&#64;": the "@" shows only at the seventeenth
+    # level, one past the last that is decoded. What it would show is not known, so none of
+    # the text leaves; one level less, the address is found as before.
+    deep = "mail jane&" + "amp;" * 16 + "#64;example.com"
+    assert checks.redact_pii(deep) == (checks.TOO_ENCODED_TO_REDACT, [checks.WITHHELD])
+    redacted, verdict = checks.check_pii(deep, "input")
+    assert redacted == checks.TOO_ENCODED_TO_REDACT
+    assert verdict.status == "warn" and "withheld" in verdict.reason.lower()
+    assert checks.redact_pii("mail jane&" + "amp;" * 15 + "#64;example.com")[0] == "mail [EMAIL]"
+
+
+@pytest.mark.parametrize(("depth", "expected"), [(14, '{"a": "[EMAIL]'), (15, None), (40, None)])
+def test_escapes_still_decoding_after_the_last_level_are_withheld(depth, expected):
+    # A backslash given by its code, written that way level after level: the "@" shows
+    # after depth + 2 levels. Past the last level decoded, the text is withheld.
+    text = '{"a": "jane\\u005c' + "u005c" * depth + "u0040example.com"
+    assert checks.redact_pii_json(text) == (expected or checks.TOO_ENCODED_TO_REDACT)
+
+
+def test_text_still_decoding_when_the_order_readings_run_out_is_withheld(monkeypatch):
+    # The card number shows only when the escapes are decoded without the reference in
+    # front of them, which takes a reading in another order. With none of those allowed,
+    # the readings run out while the text still decodes, so it is withheld.
+    text = '{"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111'
+    assert checks.redact_pii_json(text) == '{"a": "[CREDIT_CARD]'
+    monkeypatch.setattr(checks, "_MAX_ORDER_READINGS", 0)
+    assert checks.redact_pii_json(text) == checks.TOO_ENCODED_TO_REDACT
 
 
 def test_decoding_references_nested_without_end_takes_bounded_time():

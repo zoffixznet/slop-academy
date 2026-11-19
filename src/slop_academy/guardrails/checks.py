@@ -555,9 +555,13 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
     PII written with HTML character references (`jane&#64;example.com`, `&commat;`) is found
     in the text read with them decoded, again for references written with references
     (`&amp;#64;`), and replaced as it was written: every other reference stays as it is.
+    Text that still decodes after more levels than any real text needs is withheld whole:
+    `TOO_ENCODED_TO_REDACT`, found as `WITHHELD`.
     """
-    readings, references = _decode_levels(text, _reference_edits)
-    return _redact_readings(text, readings, references)
+    levels = _decode_levels(text, _reference_edits)
+    if levels is None:
+        return TOO_ENCODED_TO_REDACT, [WITHHELD]
+    return _redact_readings(text, *levels)
 
 
 # How many times text is decoded in turn: references written with references (`&amp;#64;`),
@@ -571,21 +575,29 @@ _MAX_DECODE_LEVELS = 16
 # one order. Each is a pass over the text, so this bounds the time such text takes.
 _MAX_ORDER_READINGS = 16
 
+# What stands in for text that still decodes when either bound above is reached. What the
+# next reading would show is not known, so none of the text leaves: what the readings taken
+# so far show is not enough to pass the rest on.
+TOO_ENCODED_TO_REDACT = "[WITHHELD: encoded too many times to redact]"
+# The kind `redact_pii` reports for it.
+WITHHELD = "withheld"
+
 
 def _decode_levels(
     text: str,
     edits_of: Callable[[str], list[tuple[int, int, str]]],
     orders: Sequence[Callable[[str], list[tuple[int, int, str]]]] = (),
-) -> tuple[list[_Reading], list[list[tuple[int, int]]]]:
+) -> tuple[list[_Reading], list[list[tuple[int, int]]]] | None:
     """`text` as it is, then with what `edits_of` finds in it decoded, then that decoded in
     turn, while anything decodes; and for each reading after the first the spans of `text`
-    it decoded.
+    it decoded. None when that takes more than `_MAX_DECODE_LEVELS` levels.
 
     `orders` are decoders that each do part of what `edits_of` does. What one of them leaves
     as written can change what another finds: `&#411\\u0031` holds the reference `&#411`
     only until the escape after it is decoded into one more digit. So every reading is also
     decoded by each of them alone, the nearest to `text` first, and each text that gives
-    which no reading has yet is one more reading, up to `_MAX_ORDER_READINGS` of them.
+    which no reading has yet is one more reading, up to `_MAX_ORDER_READINGS` of them: None
+    when there are more.
     """
     readings = [_Reading(text)]
     decoded: list[list[tuple[int, int]]] = []
@@ -603,15 +615,15 @@ def _decode_levels(
         readings.append(new)
         return True
 
-    for _ in range(_MAX_DECODE_LEVELS):
-        if not decode(readings[-1], edits_of):
-            break
+    while decode(readings[-1], edits_of):
+        if len(readings) > _MAX_DECODE_LEVELS + 1:
+            return None
     limit = len(readings) + _MAX_ORDER_READINGS
     n = 0
-    while orders and n < len(readings) < limit:
+    while orders and n < len(readings):
         for decoder in orders:
-            if len(readings) < limit:
-                decode(readings[n], decoder)
+            if decode(readings[n], decoder) and len(readings) > limit:
+                return None
         n += 1
     return readings, decoded
 
@@ -724,12 +736,15 @@ def redact_pii_escaped(text: str) -> str:
     escapes or only the references decoded, since one can change what the other is
     (`_decode_levels`). PII found in any of these readings is replaced in the text as it was
     written, so everything else keeps its escapes and references, at every level of quoting.
+    Text that still decodes when the number of readings or levels runs out is withheld
+    whole: `TOO_ENCODED_TO_REDACT`.
     """
     if "\\" not in text and "&" not in text:
         return redact_pii(text)[0]
-    readings, decoded = _decode_levels(
-        text, _escape_and_reference_edits, (_escape_edits, _reference_edits)
-    )
+    levels = _decode_levels(text, _escape_and_reference_edits, (_escape_edits, _reference_edits))
+    if levels is None:
+        return TOO_ENCODED_TO_REDACT
+    readings, decoded = levels
     split = [
         reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
         for reading in readings
@@ -907,9 +922,8 @@ def check_pii(text: str, stage: GuardStage) -> tuple[str, GuardVerdict]:
     redacted, found = redact_pii(text)
     if found:
         kinds = ", ".join(sorted(set(found)))
-        return redacted, GuardVerdict(
-            check="pii", stage=stage, status="warn", reason=f"redacted {kinds}"
-        )
+        reason = TOO_ENCODED_TO_REDACT[1:-1] if found == [WITHHELD] else f"redacted {kinds}"
+        return redacted, GuardVerdict(check="pii", stage=stage, status="warn", reason=reason)
     return text, GuardVerdict(check="pii", stage=stage, status="pass")
 
 

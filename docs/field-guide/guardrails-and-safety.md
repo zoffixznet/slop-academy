@@ -35,7 +35,10 @@ stage, status, reason)`:
   also reads the text with HTML character references decoded (`jane&#64;example.com`). Text
   that may quote a string (a tool argument, a span attribute, an error message) is read with
   its escapes decoded too, at each level of quoting. Whatever is found is replaced where it
-  was written, so the rest of the text keeps its references and escapes.
+  was written, so the rest of the text keeps its references and escapes. Decoding stops
+  after a fixed number of levels and readings, so it takes bounded time; text that would
+  still decode at that point is withheld whole (`TOO_ENCODED_TO_REDACT`), not passed on
+  with only the levels read so far redacted.
 - **Indirect injection**: `check_context_injection()` scans every *retrieved* chunk's text
   (not the question) with the same pattern scanner, skipping fenced code, inline code and
   quoted spans so that documentation which quotes an attack string as an example isn't itself
