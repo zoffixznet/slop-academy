@@ -2,6 +2,7 @@
 
     uv run python scripts/lab68_capstone.py check DATASET
     uv run python scripts/lab68_capstone.py overlap DATASET RETRIEVAL_RUN
+    uv run python scripts/lab68_capstone.py quotes DATASET ENGINE CASE_ID [CASE_ID ...]
     uv run python scripts/lab68_capstone.py split DATASET RUN_A RUN_B
     uv run python scripts/lab68_capstone.py costs RUN [RUN ...]
 
@@ -19,6 +20,11 @@ hand-written group, so a gap in the drafts' favour that survives it is not an ar
 the choice. Each group gets a bootstrap interval, and the difference an unpaired one, since
 the groups share no cases.
 
+`quotes` runs an engine on the named cases with the citation check logged, and prints every
+quote the check rejected, with where it stops matching its chunk. A run record keeps the answer
+after the output guard has blanked a rejected quote, so this is how to read one. It needs the
+model and the index, like `slop eval run`.
+
 `split` is `slop eval diff` restricted to the cases of each `provenance.split` value: a change
 designed from reading the dev cases' failures is judged on the holdout cases too.
 
@@ -33,10 +39,12 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from slop_academy import citations
+from slop_academy.citations import normalise_quote, normalise_text, quote_in_chunk
 from slop_academy.config import get_settings
 from slop_academy.corpus.chunk import chunk_document
 from slop_academy.corpus.load import load_source
@@ -44,7 +52,8 @@ from slop_academy.corpus.manifest import load_manifest
 from slop_academy.evals.datasets import GoldenCase, load_dataset
 from slop_academy.evals.report import diff_results
 from slop_academy.evals.stats import bootstrap_mean, fmt_interval, unpaired_bootstrap
-from slop_academy.schemas import Chunk
+from slop_academy.guardrails import checks
+from slop_academy.schemas import Answer, Chunk, RetrievedChunk
 
 # English function words and the words every question here starts with. Kept short on
 # purpose: the measure is about the question's subject words, not about grammar.
@@ -276,6 +285,95 @@ def print_overlap(table: dict) -> None:
         print(f"{name}: lowest {low}; highest {high}")
 
 
+def quote_break(quote: str, chunk_text: str) -> dict[str, Any]:
+    """Where a quote stops matching its chunk, both normalised as the citation check
+    normalises them: how many characters of the quote's start appear in the chunk, out of how
+    many, and the next characters of the quote and of the chunk from that point."""
+    q, t = normalise_quote(quote), normalise_text(chunk_text)
+    # A prefix of a prefix found in the chunk is found too, so the longest one is a bisection.
+    lo, hi = 0, len(q)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if q[:mid] in t:
+            lo = mid
+        else:
+            hi = mid - 1
+    at = t.find(q[:lo]) if lo else -1
+    return {
+        "matched": lo,
+        "length": len(q),
+        "quote_next": q[lo : lo + 40],
+        "chunk_next": t[at + lo : at + lo + 40] if at >= 0 else "",
+    }
+
+
+def rejected_quotes(answer: Answer, retrieved: list[RetrievedChunk]) -> list[dict[str, Any]]:
+    """Each quote of `answer` the citation check rejects (its chunk was retrieved but the quote
+    is not in it), with `quote_break` on that chunk."""
+    if answer.refused:
+        return []
+    text_of = {r.chunk.id: r.chunk.text for r in retrieved}
+    out = []
+    for c in answer.citations:
+        cid = c.chunk_id.strip()
+        if cid in text_of and not quote_in_chunk(c.quote, text_of[cid]):
+            out.append({"chunk_id": cid, "quote": c.quote, **quote_break(c.quote, text_of[cid])})
+    return out
+
+
+def log_rejected_quotes(seen: list[dict[str, Any]]) -> Callable[[], None]:
+    """Wrap the citation check so every quote it rejects, on an engine's retry or at the output
+    guard, is appended to `seen`. Returns the function that unwraps it. Both callers look the
+    check up by name at call time: `citation_problems` in `slop_academy.citations` and
+    `check_citations` in `slop_academy.guardrails.checks`."""
+    original = citations.citation_issues
+
+    def logged(answer: Answer, retrieved: list[RetrievedChunk]) -> list:
+        seen.extend(rejected_quotes(answer, retrieved))
+        return original(answer, retrieved)
+
+    citations.citation_issues = logged
+    checks.citation_issues = logged
+
+    def undo() -> None:
+        citations.citation_issues = original
+        checks.citation_issues = original
+
+    return undo
+
+
+def probe_quotes(path: str, engine: str, ids: list[str]) -> int:
+    """Run `engine` on the cases `ids` and print each distinct quote the check rejected, with
+    where it stops matching. Needs the model and the index, like `slop eval run`."""
+    from slop_academy.engines.base import build_engine
+    from slop_academy.runtime import build_runtime
+
+    cases = {c.id: c for c in golden_cases(path)}
+    missing = [i for i in ids if i not in cases]
+    if missing:
+        print(f"not in {path}: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    eng = build_engine(engine, build_runtime(get_settings()))
+    seen: list[dict[str, Any]] = []
+    undo = log_rejected_quotes(seen)
+    try:
+        for cid in ids:
+            seen.clear()
+            result = eng.answer(cases[cid].question)
+            tries = Counter((q["chunk_id"], q["quote"]) for q in seen)
+            print(f"== {cid}: {result.status}, {len(tries)} rejected quote(s)")
+            for q in {(q["chunk_id"], q["quote"]): q for q in seen}.values():
+                n = tries[(q["chunk_id"], q["quote"])]
+                print(f"  {q['chunk_id']} (rejected {n}x) {q['quote'][:200]!r}")
+                print(
+                    f"    {q['matched']}/{q['length']} chars match; then quote "
+                    f"{q['quote_next']!r}, chunk {q['chunk_next']!r}"
+                )
+    finally:
+        undo()
+    return 0
+
+
 def subset(rep: dict[str, Any], ids: set[str]) -> dict[str, Any]:
     return {**rep, "cases": [row for row in rep["cases"] if row["id"] in ids]}
 
@@ -336,6 +434,8 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] == "overlap":
         print_overlap(overlap_table(golden_cases(argv[1]), corpus_chunks(), report(argv[2])))
         return 0
+    if len(argv) >= 4 and argv[0] == "quotes":
+        return probe_quotes(argv[1], argv[2], argv[3:])
     if len(argv) == 4 and argv[0] == "split":
         diffs = split_diffs(golden_cases(argv[1]), report(argv[2]), report(argv[3]))
         print_split(diffs, SPLIT_METRICS)

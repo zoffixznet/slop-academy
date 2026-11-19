@@ -1,5 +1,5 @@
 """scripts/lab68_capstone.py: the dataset check, the drafted-against-hand-written overlap
-measure and the per-split paired diff behind the lab 68 capstone."""
+measure, the rejected-quote probe and the per-split paired diff behind the lab 68 capstone."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from slop_academy.evals.datasets import ExpectedSource, GoldenCase
-from slop_academy.schemas import Chunk
+from slop_academy.schemas import Answer, Chunk, Citation, RetrievedChunk
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("lab68_capstone", ROOT / "scripts/lab68_capstone.py")
@@ -164,3 +164,60 @@ cases:
     out = capsys.readouterr().out
     assert "4 cases, 1 chunks in the corpus" in out
     assert "hw-    2  (dev 1, none 1)" in out
+
+
+# --- the rejected-quote probe -----------------------------------------------------------------
+
+FENCED = "Use the `params` keyword:\n\n```pycon\n>>> r = httpx.get(url, params=params)\n```"
+
+
+def retrieved(*chunks: Chunk) -> list[RetrievedChunk]:
+    return [RetrievedChunk(chunk=c, score=1.0, rank=i) for i, c in enumerate(chunks, 1)]
+
+
+def answer(*quotes: tuple[str, str], refused: bool = False) -> Answer:
+    cites = [Citation(chunk_id=cid, quote=q) for cid, q in quotes]
+    return Answer(answer="an answer", citations=cites, refused=refused)
+
+
+def test_quote_break_shows_where_a_quote_leaves_its_chunk():
+    # A prose sentence joined to the code under it, the fence's language tag skipped.
+    b = cap.quote_break("Use the params keyword: >>> r = httpx.get", FENCED)
+    assert b["matched"] == len("use the params keyword: ")
+    assert b["quote_next"].startswith(">>> r = httpx.get")
+    assert b["chunk_next"].startswith("pycon >>> r = httpx.get")
+    whole = cap.quote_break("the params keyword", FENCED)
+    assert whole["matched"] == whole["length"] and whole["quote_next"] == ""
+    nothing = cap.quote_break("zero", FENCED)  # no z anywhere in the chunk
+    assert nothing["matched"] == 0 and nothing["chunk_next"] == ""
+
+
+def test_rejected_quotes_are_the_quotes_missing_from_their_retrieved_chunk():
+    got = retrieved(chunk("c1", FENCED))
+    a = answer(("c1", "the params keyword"), ("c1", "keyword: >>> r"), ("zz", "an unknown id"))
+    rejected = cap.rejected_quotes(a, got)
+    # The unknown id is the check's other kind of problem (it blocks), not a rejected quote.
+    assert [r["quote"] for r in rejected] == ["keyword: >>> r"]
+    assert rejected[0]["chunk_id"] == "c1"
+    assert cap.rejected_quotes(answer(("c1", "keyword: >>> r"), refused=True), got) == []
+
+
+def test_the_quote_log_sees_the_retry_check_and_the_output_guard_then_unwraps():
+    from slop_academy import citations
+    from slop_academy.guardrails import checks
+
+    got = retrieved(chunk("c1", FENCED))
+    a = answer(("c1", "keyword: >>> r"))
+    original = citations.citation_issues
+    seen: list[dict] = []
+    undo = cap.log_rejected_quotes(seen)
+    try:
+        assert citations.citation_problems(a, got)  # an engine's retry check
+        cleaned, verdict = checks.check_citations(a, got)  # the output guard
+    finally:
+        undo()
+    assert verdict.status == "warn" and cleaned.citations[0].quote == ""
+    assert [s["quote"] for s in seen] == ["keyword: >>> r", "keyword: >>> r"]
+    assert citations.citation_issues is original and checks.citation_issues is original
+    citations.citation_problems(a, got)
+    assert len(seen) == 2
