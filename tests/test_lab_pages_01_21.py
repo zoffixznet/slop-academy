@@ -8,7 +8,8 @@ repository's classes names a member the class has.
 The checks are the ones labs 27 to 38 run (`test_lab_pages_27_38.py`), adapted to the older
 layout: labs 01 to 06 put "Background" before "Before you start", labs 07 to 12 add an
 "Extension points that exist" section, and labs 07 and 09 measure under "How to measure it"
-instead of "Eval command"."""
+instead of "Eval command". A lab extended by a later part (lab 10) carries its time and
+requirements after the goal and the part after its checkpoint questions."""
 
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ LABS = sorted(
     p for p in (ROOT / "docs" / "labs").glob("[0-9][0-9]-*.md") if 1 <= int(p.name[:2]) <= 21
 )
 MEASURE = ("Eval command", "How to measure it")
+PART_RE = re.compile(r"Part (\d+): .+")
 EXTENSION_POINTS = "Extension points that exist"
 # A repository file named in a reading-list bullet, whose text a quoted phrase may come from
 # (the dataset card at the top of a YAML file, for instance).
@@ -69,6 +71,17 @@ def measure_section(lab: Path) -> str:
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
 def test_sections_in_order(lab: Path):
     found = [("Eval command" if h in MEASURE else h) for h in headings(lab)]
+    # A lab extended by later parts keeps them after its own checkpoint questions, each under a
+    # "Part N: ..." heading whose subsections are ### headings.
+    parts = [h for h in found if PART_RE.match(h)]
+    assert found[len(found) - len(parts) :] == parts, "a later part sits inside part 1"
+    assert [int(PART_RE.match(h)[1]) for h in parts] == list(range(2, 2 + len(parts)))
+    found = found[: len(found) - len(parts)]
+    # Time and requirements, where a lab has them, come before the reading list and background.
+    if "Time and requirements" in found:
+        reading = min(found.index(h) for h in ("Before you start", "Background"))
+        assert 0 < found.index("Time and requirements") < reading, found
+        found.remove("Time and requirements")
     # A lab that starts from a tagged commit instead of master (lab 20) says how, after the goal.
     start = ["Starting point"] if "Starting point" in found else []
     first = ["Before you start", "Background"]

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
+from typer.main import get_command
 from typer.testing import CliRunner
 
 from slop_academy import cli
@@ -451,3 +453,79 @@ def test_the_auth_dir_lives_in_the_data_dir(tmp_path):
 def test_the_key_files_never_land_in_the_checkout():
     ignored = (Path(__file__).resolve().parents[1] / ".gitignore").read_text()
     assert "data/" in ignored.split() or "/data/" in ignored.split()
+
+
+# --- the pages --------------------------------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "docs" / "labs" / "10-mcp-search-docs.md"
+GUIDE = ROOT / "docs" / "field-guide" / "tool-protocols.md"
+PART_2 = "## Part 2: Remote MCP: Streamable HTTP transport and authorization with scoped, audience-bound tokens"
+
+
+def between(text: str, start: str, end: str = "\n## ") -> str:
+    return text.partition(start)[2].partition(end)[0]
+
+
+def test_the_field_guide_section_covers_the_revision_and_the_checks():
+    body = " ".join(
+        between(GUIDE.read_text(), "\n## Remote MCP: Streamable HTTP and authorization\n").split()
+    )
+    assert len(body.split()) >= 1200
+    for term in (
+        "2026-07-28",
+        "Mcp-Session-Id",
+        "Mcp-Name",
+        "-32020",
+        "input_required",
+        "RFC 9728",
+        "RFC 8707",
+        "RFC 9207",
+        "insufficient_scope",
+        "resource_metadata",
+        "confused-deputy",
+        "Origin",
+        "stateless_http",
+        "host_origin_protection",
+        "src/slop_academy/issuer.py:LocalIssuer",
+        "src/slop_academy/proxy.py:RoundRobinProxy",
+    ):
+        assert term in body, term
+
+
+def test_the_lab_part_keeps_the_layout_and_names_what_exists():
+    text = LAB.read_text()
+    part = text.partition(PART_2)[2].partition("\n---\n")[0]
+    headings = [h for h in part.splitlines() if h.startswith("### ")]
+    assert headings == [
+        "### Goal",
+        "### Background",
+        "### Where to work",
+        "### Extension points that exist",
+        "### Hints",
+        "### Measurement",
+        "### Stretch goal",
+        "### Checkpoint questions",
+    ]
+    numbers = re.findall(r"^(\d+)\. ", between(part, "### Checkpoint questions\n", "\n#"), re.M)
+    assert numbers == ["1", "2", "3"]
+    flat = " ".join(part.split())
+    for name in ("LocalIssuer", "RoundRobinProxy", "Settings.auth_dir", "make qdrant-up"):
+        assert name in flat, name
+    assert "## Time and requirements" in text
+
+
+def test_the_token_flags_the_pages_use_exist():
+    flags = {p.opts[0] for p in get_command(app).commands["token"].params if p.opts}
+    for page in (LAB, GUIDE, ROOT / "docs" / "cli.md"):
+        used = set(re.findall(r"slop token[^`\n]*", page.read_text()))
+        named = {f for u in used for f in re.findall(r"(--[a-z-]+)", u)}
+        assert named <= flags | {"--help", "-a", "-s"}, (page.name, named - flags)
+
+
+def test_master_neither_verifies_tokens_nor_serves_mcp():
+    """The issuer signs and the proxy forwards; validating a token, publishing resource
+    metadata and serving MCP over HTTP are the lab's work, so none of it is in `src/`."""
+    source = "\n".join(p.read_text() for p in (ROOT / "src").rglob("*.py"))
+    for name in ("jwt.decode", "oauth-protected-resource", "FastMCP", "insufficient_scope"):
+        assert name not in source, name
