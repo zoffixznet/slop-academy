@@ -42,12 +42,13 @@ corpus_app = typer.Typer(
 app.add_typer(corpus_app, name="corpus")
 eval_app = typer.Typer(
     no_args_is_help=True,
-    help="Run evals, list, chart and diff runs, draft cases, manage the baseline.",
+    help="Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline.",
     epilog=examples(
         "slop eval run -e langgraph -n 5",
         "slop eval list",
         "slop eval history -p lab01-",
         "slop eval diff RUN_A RUN_B",
+        "slop eval sheet RUN",
         "slop eval synth -n 10",
     ),
 )
@@ -1050,6 +1051,8 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
         "slop eval run -d redteam-v2 --guards-only",
         "slop eval run --model ollama:qwen3:8b -n 10 --json",
         'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
+        "slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
+        "slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout",
     ),
 )
 def eval_run(
@@ -1072,6 +1075,25 @@ def eval_run(
             "each case's trials.",
         ),
     ] = 1,
+    sample: Annotated[
+        int | None,
+        typer.Option(
+            "--sample",
+            min=1,
+            help="Run N cases picked at random by --sample-seed instead of the first N.",
+        ),
+    ] = None,
+    sample_seed: Annotated[
+        int, typer.Option("--sample-seed", help="Seed for --sample; the same seed, the same cases.")
+    ] = 0,
+    sample_offset: Annotated[
+        int,
+        typer.Option(
+            "--sample-offset",
+            min=0,
+            help="Skip the first K cases of the seed's order: a second sample with none of the first's.",
+        ),
+    ] = 0,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
     ] = True,
@@ -1156,6 +1178,9 @@ def eval_run(
             retrieval_only=retrieval_only,
             guards_only=guards_only,
             repeats=repeat,
+            sample=sample,
+            sample_seed=sample_seed,
+            sample_offset=sample_offset,
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
@@ -1385,6 +1410,59 @@ def eval_diff(
             f"[yellow]warning:[/] the dataset changed between the runs "
             f"({', '.join(out['dataset_changed'])}); only shared case ids were paired"
         )
+
+
+@eval_app.command(
+    "sheet",
+    epilog=examples(
+        "slop eval sheet 20260101-120000-chain-golden",
+        "slop eval sheet RUN --answers 20 -o notes/first-pass.yaml",
+        "slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml",
+    ),
+)
+def eval_sheet(
+    run: Annotated[str, typer.Argument(help="Run name from `slop eval list`.")],
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Where to write the sheet (default: annotations/RUN.yaml under the data dir).",
+        ),
+    ] = None,
+    answers: Annotated[
+        int,
+        typer.Option(
+            "--answers", min=0, help="Add the newest N answers from the answer log as rows."
+        ),
+    ] = 0,
+    sample: Annotated[
+        int | None,
+        typer.Option("--sample", min=1, help="Keep N rows picked at random by --sample-seed."),
+    ] = None,
+    sample_seed: Annotated[
+        int, typer.Option("--sample-seed", help="Seed for --sample; the same seed, the same rows.")
+    ] = 0,
+    blind: Annotated[
+        bool,
+        typer.Option(
+            "--blind", help="Leave out the run's failed checks, scores and evaluator reasons."
+        ),
+    ] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Replace a sheet that already has annotations.")
+    ] = False,
+) -> None:
+    """Write an annotation sheet for error analysis: one run's rows to read and label."""
+    from .evals.annotations import build_sheet, default_sheet_path, write_sheet
+
+    s = settings()
+    sheet = build_sheet(
+        s, run, answers=answers, sample=sample, sample_seed=sample_seed, blind=blind
+    )
+    path = write_sheet(sheet, output or default_sheet_path(s, run), force=force)
+    # A plain print: the path is what the reader opens next, so it is never wrapped.
+    print(f"{len(sheet.rows)} rows written to {path}")
 
 
 @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))

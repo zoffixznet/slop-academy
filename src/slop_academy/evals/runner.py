@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import fnmatch
+import hashlib
 import json
 import re
 import time
@@ -241,6 +242,30 @@ def _selected(case_id: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(case_id, p) for p in patterns)
 
 
+def sample_cases(cases: list, size: int, seed: int = 0, offset: int = 0) -> list:
+    """`size` of `cases` picked at random by `seed`, kept in dataset order.
+
+    Each case id is ranked by a hash of the seed and the id, and the `size` cases after the
+    first `offset` in that ranking are kept. A seed therefore picks the same cases on every
+    machine and in every Python version, and adding cases to a dataset only changes the
+    sample where a new case ranks in. Two runs with the same size, seed and offset pair up
+    case for case in `slop eval diff`; the same seed with `offset=size` gives a second sample
+    with none of the first one's cases, to hold out.
+    """
+    if size < 1:
+        raise EvalError(f"a sample needs at least one case, not {size}")
+    if offset < 0:
+        raise EvalError(f"a sample offset cannot be negative, not {offset}")
+
+    def rank(case: Any) -> str:
+        return hashlib.sha256(f"{seed}:{case.id}".encode()).hexdigest()
+
+    keep = {id(c) for c in sorted(cases, key=rank)[offset : offset + size]}
+    if not keep:
+        raise EvalError(f"the sample is empty: offset {offset} skips all {len(cases)} cases")
+    return [c for c in cases if id(c) in keep]
+
+
 def run_eval(
     rt: Runtime,
     engine_name: str,
@@ -255,6 +280,9 @@ def run_eval(
     case_hook: CaseHook | None = None,
     guards_only: bool = False,
     repeats: int = 1,
+    sample: int | None = None,
+    sample_seed: int = 0,
+    sample_offset: int = 0,
 ) -> dict[str, Any]:
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
 
@@ -267,6 +295,10 @@ def run_eval(
     and make the later trials look cheaper than a real run, and anything that drifts during
     the run (a model reload, a busy GPU) spreads over every case instead of landing on a few.
     The summary averages each case's trials before it averages over cases (`aggregate`).
+
+    `sample` runs that many cases picked at random by `sample_seed`, after the first
+    `sample_offset` of that seed's order (see `sample_cases()`), from the ones `case_ids`
+    selects, instead of the first `limit`; the result records them under `sample`.
 
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
@@ -284,6 +316,13 @@ def run_eval(
             "--repeat needs a chat model in the loop: retrieval and the guards return the "
             "same result every time, so repeated trials would all agree"
         )
+    if sample is not None and limit:
+        raise EvalError(
+            "--sample and --limit both pick which cases run; use one",
+            hint="--sample N picks N at random by --sample-seed, -n N takes the first N",
+        )
+    if sample is None and sample_offset:
+        raise EvalError("--sample-offset only applies to a --sample")
     ds = load_dataset(dataset)
     if isinstance(ds, ToolCallSet):
         raise EvalError(
@@ -319,9 +358,14 @@ def run_eval(
             case_hook=case_hook,
             guards_only=guards_only,
             repeats=repeats,
+            sample=sample,
+            sample_seed=sample_seed,
+            sample_offset=sample_offset,
         )
     if scoped:
         result["retrieval_scope"] = ds.retrieval.model_dump()
+    if sample is not None:
+        result["sample"] = {"size": sample, "seed": sample_seed, "offset": sample_offset}
     return result
 
 
@@ -340,8 +384,14 @@ def _run_eval(
     case_hook: CaseHook | None,
     guards_only: bool = False,
     repeats: int = 1,
+    sample: int | None = None,
+    sample_seed: int = 0,
+    sample_offset: int = 0,
 ) -> dict[str, Any]:
-    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
+    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)]
+    if sample is not None:
+        cases = sample_cases(cases, sample, sample_seed, sample_offset)
+    cases = cases[: limit or None]
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")
     if guards_only:

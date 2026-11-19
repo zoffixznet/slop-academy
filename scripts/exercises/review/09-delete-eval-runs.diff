@@ -1,9 +1,9 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index 933a6cc..0e44eea 100644
+index b54f83f..de7fe14 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -1267,6 +1267,25 @@ def eval_diff(
-         )
+@@ -1453,6 +1453,25 @@ def eval_sheet(
+     print(f"{len(sheet.rows)} rows written to {path}")
  
  
 +@eval_app.command(
@@ -60,7 +60,7 @@ index 6a88672..3f96c9b 100644
      """The experiment record of a run, or the one embedded in its report, or None."""
      from .evals.experiments import read_record, relative_dataset_names
 diff --git a/src/slop_academy/web/app.py b/src/slop_academy/web/app.py
-index fe8ee91..3ab7d9c 100644
+index 17dfbc4..0d78cca 100644
 --- a/src/slop_academy/web/app.py
 +++ b/src/slop_academy/web/app.py
 @@ -416,6 +416,11 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
