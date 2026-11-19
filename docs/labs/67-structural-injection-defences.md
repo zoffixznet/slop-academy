@@ -31,7 +31,7 @@ write attacks against your own defences, knowing how they work, and report the t
   model under a different prompt, so nothing else loads. The fixture agent does not touch the
   index or the embedder.
 - Dependencies: nothing new. The loop uses the LangChain chat model the engines already use
-  (`langchain-core` 1.8.3 and `langchain-ollama` 1.1.0 here). The fixture tools are plain
+  (`langchain-core` 1.8.3 and `langchain-ollama` 1.1.0 in the lockfile). The fixture tools are plain
   functions: no network, no files, nothing is really sent.
 
 ## Before you start
