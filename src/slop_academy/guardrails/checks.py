@@ -1042,6 +1042,13 @@ def check_support(
             check="grounding", stage="output", status="block", reason="no context retrieved"
         )
     if top_dense < min_dense:
+        if _rests_on_lines_read(answer, retrieved):
+            return GuardVerdict(
+                check="grounding",
+                stage="output",
+                status="pass",
+                reason="every citation is to lines read from a corpus file",
+            )
         return GuardVerdict(
             check="grounding",
             stage="output",
@@ -1049,6 +1056,21 @@ def check_support(
             reason=f"best retrieval similarity {top_dense:.2f} below {min_dense:.2f}",
         )
     return GuardVerdict(check="grounding", stage="output", status="pass")
+
+
+def _rests_on_lines_read(answer: Answer, retrieved: list[RetrievedChunk]) -> bool:
+    """A file read (`Chunk.kind` "excerpt", made by the file tools) has no similarity score to
+    hold to the floor: the model opened the file by name. An answer resting on reads alone
+    stands when every citation points at an excerpt and at least one quote is found in the
+    lines read. A weak index hit cited beside an excerpt still needs the floor."""
+    by_id = {r.chunk.id: r.chunk for r in retrieved}
+    cited = [by_id.get(c.chunk_id.strip()) for c in answer.citations]
+    if not cited or any(c is None or c.kind != "excerpt" for c in cited):
+        return False
+    return any(
+        c.quote.strip() and quote_in_chunk(c.quote, by_id[c.chunk_id.strip()].text)
+        for c in answer.citations
+    )
 
 
 # --- tools -------------------------------------------------------------------------------

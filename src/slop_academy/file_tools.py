@@ -13,27 +13,43 @@ system prompt, the question and the Answer schema take about 1,500 tokens, an 80
 of markdown about 1,000 to 1,400, so three reads and a search listing fit with room for the
 answer.
 
-A file read has no similarity score for the output guard's grounding floor
-(`check_support()`), which refuses when the best dense score in a run is under
-`min_dense_score`. An excerpt here is a file the model opened by name and read, the case
-`explain.py` treats as meeting the floor by construction, so it carries a dense score of 1.0.
-It is on the chunk rather than set on the run once, because in the hybrid engine the next
-`search_docs` call recomputes the run's best score from the merged list, and the excerpt has
-to still count then. The citation check still holds every quote to the lines that were read.
+What the tools show the model passes the same indirect-injection scan a `search_docs` result
+does (`Guardrails.check_context`): a read through `RunState.set_retrieved()`, a search's
+matching lines grouped per file, a listing per address. Lines the scan drops are withheld and
+the output says how many.
+
+The model writes the search pattern, so the pattern is compiled with the `regex` module rather
+than `re` and every match runs under a deadline: a pattern that backtracks without end
+(`(a|aa)+b` on a long run of a's) stops the search with a note instead of stalling the run.
+Lines are scanned up to `Caps.scan_line_chars` characters.
+
+A file read has no similarity score for the output guard's grounding floor (`check_support()`),
+which refuses when the best dense score in a run is under `min_dense_score`. An excerpt here
+carries no dense score and is marked `kind="excerpt"`; `check_support()` lets an answer below
+the floor stand only when every citation points at an excerpt and one of them keeps a quote
+the citation check found in the lines read. A weak `search_docs` hit cited next to an excerpt
+still needs the floor.
 """
 
 from __future__ import annotations
 
 import fnmatch
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import regex
+
 from .corpus.files import CorpusFiles
 from .corpus.load import _glob_re
 from .errors import CorpusError
-from .schemas import RetrievedChunk
+from .schemas import Chunk, RetrievedChunk
+
+# `Chunk.kind` of a file read: `check_support()` treats an answer resting on these alone as
+# grounded in the lines read instead of holding it to the dense-score floor.
+EXCERPT = "excerpt"
 
 TOOL_NAMES = ("find_files", "search_files", "read_file")
 
@@ -48,6 +64,8 @@ class Caps:
     line_chars: int = 160  # a matching line is cut to this many characters
     read_lines: int = 80  # lines one read_file call returns
     max_chars: int = 4000  # characters any one output carries
+    search_seconds: float = 2.0  # wall time one search_files call may spend matching
+    scan_line_chars: int = 2000  # a line is searched up to this many characters
 
 
 @dataclass(frozen=True)
@@ -82,14 +100,14 @@ def _pattern_re(pattern: str) -> re.Pattern[str]:
     return _glob_re(pattern)
 
 
-def _search_re(pattern: str) -> tuple[re.Pattern[str], str]:
+def _search_re(pattern: str) -> tuple[regex.Pattern[str], str]:
     """The model's regular expression, case-insensitive. One that does not compile is searched
     for literally, and the output says so."""
     try:
-        return re.compile(pattern, re.IGNORECASE), ""
-    except re.error as exc:
+        return regex.compile(pattern, regex.IGNORECASE), ""
+    except regex.error as exc:
         return (
-            re.compile(re.escape(pattern), re.IGNORECASE),
+            regex.compile(regex.escape(pattern), regex.IGNORECASE),
             f"(not a valid regular expression ({exc}); searched for it literally)\n",
         )
 
@@ -142,6 +160,24 @@ class FileTools:
         self._seen[key] = tool
         return None
 
+    def _screen(self, parts: list[tuple[str, str]]) -> set[str]:
+        """Run text the model is about to see through the run's context guard, the scan a
+        `search_docs` result passes, and record the verdict. `parts` are (key, text) pairs;
+        returns the keys whose text the guard kept."""
+        if not parts:
+            return set()
+        chunks = [
+            RetrievedChunk(
+                chunk=Chunk(id=f"listing:{i}", source="", path=key, text=text),
+                score=0.0,
+                rank=i,
+            )
+            for i, (key, text) in enumerate(parts, 1)
+        ]
+        kept, verdict = self.run.guardrails.check_context(chunks)
+        self.run.verdicts.append(verdict)
+        return {r.chunk.path for r in kept}
+
     def _finish(self, text: str) -> str:
         clipped, cut = _clip(text, self.caps.max_chars)
         if cut:
@@ -155,8 +191,8 @@ class FileTools:
         self.run.usage.tool_calls += 1
         if (again := self._repeat("find_files", args)) is not None:
             return again
-        regex = _pattern_re(pattern)
-        found = [a for a in self.addresses() if regex.match(a)]
+        matcher = _pattern_re(pattern)
+        found = [a for a in self.addresses() if matcher.match(a)]
         self.run.record_tool_call("find_files", args, hits=len(found))
         if not found:
             sources = sorted({a.partition("/")[0] for a in self.addresses()})
@@ -166,9 +202,12 @@ class FileTools:
                 "them, and a pattern without '/' matches file names anywhere."
             )
         shown = found[: self.caps.max_files]
-        lines = [f"{len(found)} files match {pattern!r}:", *shown]
+        kept = self._screen([(a, a) for a in shown])
+        lines = [f"{len(found)} files match {pattern!r}:", *(a for a in shown if a in kept)]
         if len(found) > len(shown):
             lines.append(f"({len(found) - len(shown)} more; narrow the pattern)")
+        if withheld := len(shown) - len(kept):
+            lines.append(f"({withheld} withheld by the content guard)")
         return self._finish("\n".join(lines))
 
     def search_files(self, pattern: str, path_pattern: str = "") -> str:
@@ -176,8 +215,11 @@ class FileTools:
         self.run.usage.tool_calls += 1
         if (again := self._repeat("search_files", args)) is not None:
             return again
-        regex, note = _search_re(pattern)
+        compiled, note = _search_re(pattern)
         paths = _pattern_re(path_pattern) if path_pattern.strip() else None
+        deadline = time.monotonic() + self.caps.search_seconds
+        cut = self.caps.scan_line_chars
+        stopped = ""
         per_file: list[tuple[str, list[tuple[int, str]]]] = []
         for address in self.addresses():
             if paths is not None and not paths.match(address):
@@ -186,14 +228,33 @@ class FileTools:
                 lines = self.files.lines(address)
             except CorpusError:
                 continue  # deleted since the listing
-            hits = [(n, line) for n, line in enumerate(lines, 1) if regex.search(line)]
+            hits = []
+            try:
+                for n, line in enumerate(lines, 1):
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise TimeoutError
+                    if compiled.search(line[:cut], timeout=left):
+                        hits.append((n, line))
+            except TimeoutError:
+                stopped = address
             if hits:
                 per_file.append((address, hits))
+            if stopped:
+                break
         total = sum(len(h) for _, h in per_file)
-        self.run.record_tool_call("search_files", args, hits=total)
+        self.run.record_tool_call(
+            "search_files", args, hits=total, reason="stopped at the time limit" if stopped else ""
+        )
+        stop_note = (
+            f"(search stopped at {stopped} after {self.caps.search_seconds:g} s; the pattern "
+            "is too slow to match: use a simpler one or give path_pattern)\n"
+            if stopped
+            else ""
+        )
         if not per_file:
             return (
-                f"{note}No line matches {pattern!r}"
+                f"{note}{stop_note}No line matches {pattern!r}"
                 + (f" in files matching {path_pattern!r}" if paths is not None else "")
                 + ". A pattern matches inside one line: search for one distinctive word or "
                 "identifier, or join alternatives with '|'."
@@ -201,24 +262,33 @@ class FileTools:
         # The files with the most matching lines first: a pattern of common words otherwise
         # fills the listing with whichever source sorts first.
         per_file.sort(key=lambda item: (-len(item[1]), item[0]))
-        out = [f"{note}{total} matching lines in {len(per_file)} files:"]
+        listed: list[tuple[str, list[str]]] = []
         shown = 0
         for address, hits in per_file:
             if shown >= self.caps.max_matches:
                 break
+            rows = []
             for n, line in hits[: self.caps.per_file]:
                 if shown >= self.caps.max_matches:
                     break
                 text = line.strip()
                 if len(text) > self.caps.line_chars:
                     text = text[: self.caps.line_chars] + "..."
-                out.append(f"{address}:{n}: {text}")
+                rows.append(f"{address}:{n}: {text}")
                 shown += 1
+            listed.append((address, rows))
+        kept = self._screen([(a, "\n".join(rows)) for a, rows in listed])
+        out = [f"{note}{stop_note}{total} matching lines in {len(per_file)} files:"]
+        for address, rows in listed:
+            if address in kept:
+                out.extend(rows)
         if total > shown:
             out.append(
                 f"({total - shown} more matching lines not shown; narrow the pattern or "
                 "give path_pattern)"
             )
+        if withheld := len(listed) - len(kept):
+            out.append(f"(matching lines from {withheld} files withheld by the content guard)")
         out.append("Read a file with read_file to see the lines around a match.")
         return self._finish("\n".join(out))
 
@@ -241,12 +311,15 @@ class FileTools:
         except (CorpusError, ValueError) as exc:
             self.run.record_tool_call("read_file", args, status="rejected", reason=str(exc))
             return f"Cannot read: {exc}"
+        # No dense score: a read is not a similarity match (see the module docstring).
         hit = RetrievedChunk(
-            chunk=chunk, score=1.0, rank=len(self.run.retrieved) + 1, dense_score=1.0
+            chunk=chunk.model_copy(update={"kind": EXCERPT}),
+            score=1.0,
+            rank=len(self.run.retrieved) + 1,
         )
         merged = _merge(self.run.retrieved, [hit])
         kept = self.run.set_retrieved(merged)
-        if chunk.id not in {r.chunk.id for r in kept}:
+        if hit.chunk.id not in {r.chunk.id for r in kept}:
             self.run.record_tool_call(
                 "read_file", args, status="withheld", reason="withheld by the context guard"
             )
