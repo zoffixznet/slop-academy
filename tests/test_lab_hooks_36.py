@@ -122,11 +122,8 @@ def test_a_crashed_trial_keeps_its_number_and_counts_once(runtime, tmp_path, mon
     top = runtime.retriever.search(Q1)[0].chunk
     ref = runtime.retriever.search(Q2)[0].chunk
     # The second lg-01 trial crashes before it asks the model, so ref-01 takes the next answer.
-    model = FakeStructuredChat(
-        responses=[ai(answer_json(top)), ai(answer_json(ref, refused=True))]
-        + [ai(answer_json(ref, refused=True))]
-        + [ai(answer_json(top)), ai(answer_json(ref, refused=True))]
-    )
+    good, refusal = ai(answer_json(top)), ai(answer_json(ref, refused=True))
+    model = FakeStructuredChat(responses=[good, refusal, refusal, good, refusal])
     result = run_eval(runtime, "chain", golden(tmp_path), engine_model=model, repeats=3)
     lg = trials_by_case(result["cases"])["lg-01"]
     assert [(r["repeat"], r["status"]) for r in lg] == [
