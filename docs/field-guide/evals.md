@@ -329,6 +329,11 @@ reason, because a changed case changes what old runs measured. Then re-run the c
 (`slop eval run -d golden --case lc-33 --case 'fg-*'`) to confirm they still behave before
 recording a new baseline.
 
+An eval set built from nothing for a corpus of your own goes through the same review, plus two
+decisions this one inherited: what the set is for, and where each case came from. The
+[end-to-end projects page](end-to-end-projects.md#what-goes-into-the-set) covers both, and
+what drafted cases measure that hand-written ones do not.
+
 ## Record-and-replay tests for model calls
 
 **The concept.** A cassette is a file of recorded model interactions: each request the code
