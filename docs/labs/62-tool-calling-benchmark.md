@@ -286,8 +286,8 @@ same model. Pad every case of your part 1 set with distractor tools until it off
   `exact_arguments`, `no_unnecessary_call` and `correct`, each with an interval over cases;
 - the prompt tokens each request cost, read from the server's `prompt_eval_count` and not
   estimated, as a share of the chat model's window (8,192 tokens on the budgeted tag);
-- the point where the prompt no longer fits, how you detected it, and what the model did
-  with the tools it never saw.
+- the point where the prompt no longer fits the window, and what the server and each framework
+  path hand back there.
 
 Then fix it the way agents over large APIs now do: retrieve the tools instead of sending all
 of them. Embed every tool's description once, offer each case the top-k tools for its
@@ -306,10 +306,13 @@ report counts 67,000 for the tool listings of seven MCP servers). The budgeted t
 8,192 tokens for the prompt and the reply together, so on this model the cliff comes at a
 few dozen tools, not a few hundred.
 
-Ollama does not refuse a prompt longer than the window. It cuts it to fit and answers, and
-the response looks like any other. `prompt_eval_count` reports how many prompt tokens the
-model actually evaluated, which is the only sign in the response that it saw less than you
-sent. Accuracy usually falls before that point: more candidates, near-miss names, the right
+What happens past the window depends on the server and its version, so find out rather than
+assume. Ollama 0.32 refuses a turn that does not fit with HTTP 400 and an
+`exceed_context_size_error` that names the prompt's token count. Older releases, and other
+servers, cut the prompt to fit and answer as if nothing happened, and then
+`prompt_eval_count`, the number of prompt tokens the model evaluated, is the only sign that it
+saw less than you sent. Either way a padded benchmark has to record what came back for every
+request, not just score the calls. Accuracy usually falls before the window is full: more candidates, near-miss names, the right
 tool buried in the middle of a long list, and a small model's attention spread over a
 context it was not trained to use well. The field-guide section in "Before you start" covers
 both effects and the cache that can make `prompt_eval_count` mislead you.
@@ -388,12 +391,16 @@ These pieces exist:
   Do it on one framework path as well as the raw one: part 1 found a client that drops schema
   keywords on the way out, and that changes the count.
 - Know what `prompt_eval_count` counts before you trust it. Send the same 50-tool request
-  twice in a row and compare the two counts. Then decide whether to rotate cases between
-  sizes so that no two consecutive requests share a long prefix.
-- To find the cliff, grow the list until `prompt_eval_count` stops growing with it. Then find
-  out which part was cut: put the right tool first, and then last, in an over-long list, and
-  see which one the model can still call. Read the field-guide section on what to send
-  instead of hoping the cut falls somewhere harmless.
+  twice in a row and compare the two counts and the two latencies: the server reuses a
+  cached prefix, and you need to know whether that shows in the count, the time, or both.
+  Then decide whether to rotate cases between sizes so that no two consecutive requests share
+  a long prefix.
+- To find the cliff, step the list up by ten tools past 50 and record, per request, the
+  status, the error and `prompt_eval_count`. A request that fails is a result, not a crash:
+  keep the error on the response (part 1's paths already do) and count it in the table, then
+  see what each framework makes of it (an exception, a retry, an empty reply). If your
+  server cuts instead of refusing, put the right tool first and then last in an over-long
+  list to see which end it cut.
 - Do not raise `num_ctx` to make the cliff go away without counting its cost. The KV cache
   grows linearly with the window ([Running local models on a VRAM budget](../field-guide/vram-budget.md)),
   and a larger window on the same card means a smaller model or partial offload. If you try
@@ -427,8 +434,8 @@ slop vram
 
 Success is one table per path with a row per tool count (5, 20, 50, 100) and columns for
 `correct`, `right_function`, `exact_arguments` and `no_unnecessary_call` with intervals, the
-mean prompt tokens, the share of the window, how many requests were truncated and how you
-know, and the mean latency. Add accuracy by distractor kind and by position at 50 tools.
+mean prompt tokens, the share of the window, how many requests did not fit and what came
+back for them (an error, or a prompt that was truncated), and the mean latency. Add accuracy by distractor kind and by position at 50 tools.
 Then report recall@k of the retrieval alone at k = 3, 5 and 10. Report the 100-tool pool with
 top-5 retrieval, and with top-5 plus `search_tools`, in the same columns plus model calls per
 case and the share of cases that searched. Pair both against the 100-tool run and the 5-tool
@@ -457,8 +464,8 @@ model may fail often. That is a finding, so report it with the failure kinds.
 
 ### Checkpoint questions
 
-1. At which tool count did `prompt_eval_count` stop matching what you sent, and how did you
-   know? What did the model do on cases whose right tool fell in the part that was cut?
+1. At which tool count did the prompt stop fitting the window, what came back from the server
+   and from each framework path, and how far below that count did accuracy start to fall?
 2. Retrieval before the first turn and a `search_tools` call on demand fail in different
    ways. Which failure can each one recover from, and what did each cost per case in model
    calls and prompt tokens on your set?

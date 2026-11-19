@@ -299,10 +299,12 @@ together and rely on the schema: Ollama does not enforce it while tools are in t
   the call and can change whether it calls at all. Turn thinking off on every path (the
   factories in `src/slop_academy/llm.py` already do), or treat it as a variable you
   measure.
-- Context size is a hidden variable. Every tool schema is prompt tokens. Ten tools with
-  nested schemas can take a few thousand tokens, and a prompt past `num_ctx` is cut to fit
-  rather than rejected. Use the derived tags, whose `num_ctx` is pinned, and check
-  `prompt_eval_count` in the response.
+- Context size is a hidden variable. Every tool schema is prompt tokens: a flat one with
+  described parameters is about 130 in Qwen3's template, and a nested one more. What happens
+  to a prompt past `num_ctx` depends on the server: Ollama 0.32 refuses the turn with a 400,
+  older releases cut it to fit. Use the derived tags, whose `num_ctx` is pinned, and check
+  `prompt_eval_count` in the response
+  ([Many tools](#many-tools-schema-budgets-tool-search-and-code-mode) has the numbers).
 - Determinism is not free. Fix `temperature` 0 and a `seed`, repeat every case, and report
   how many results changed. Ten cases per category give intervals near plus or minus 0.3, so
   compare paths over the whole set, paired by case.
@@ -331,26 +333,34 @@ the raw API here: a client that drops schema keywords on the way out sends fewer
 a different tool (lab 62's part 1 found one). At deployment scale the numbers are large. One
 published count has seven MCP servers taking 67,300 tokens of tool definitions, a third of a
 200K window, before the user typed anything. Anthropic's write-up on tool search describes 58
-tools taking about 55K. On a local model with an 8K window, the same arithmetic puts the cliff
-at a few dozen tools.
+tools taking about 55K. On a local model with an 8K window the cliff comes at a few dozen
+tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
+with three-parameter tools that each carry descriptions, measured about 130 prompt tokens per
+tool: 20 tools took 2,681 tokens, 50 took 6,597, 60 took 7,878, and 70 (9,161) no longer fit
+the 8,192-token window. Thirteen small tools with a few nested objects took 1,551.
 
 Do the budget before you add tools. The window holds the system prompt, the tools, the
 conversation and the reply together, so what is left for schemas is the window minus the
 system prompt, minus the longest conversation the agent has to carry, minus a reserve for the
 reply. On an 8,192-token window with a 500-token system prompt, a 1,500-token conversation
-and 1,000 tokens kept for the answer, about 5,000 tokens remain: forty flat tools, or a dozen
-with nested arguments. Every tool past that budget is paid for by evidence, history or the
+and 1,000 tokens kept for the answer, about 5,000 tokens remain: under forty flat tools, or
+a dozen with nested arguments. Every tool past that budget is paid for by evidence, history or the
 answer.
 
-**What Ollama does with a prompt past the window.** It does not refuse it by default, and nothing in the
-response says so: the request returns an ordinary answer computed from part of what you
-sent. `prompt_eval_count` is the evidence. It reports the tokens the model actually evaluated,
-so once the tools outgrow the window it stops growing with them. Read the window with
-`context_window()` rather than assuming it, compare the two on every response, and treat a
-count at the window as a prompt that did not fit. Find out which end was cut before you
-reason about the results: an over-long list with the right tool first, and the same list
-with it last, shows which tools the model could still see. Leave room for the reply as well,
-since prompt and reply share the window.
+**What Ollama does with a prompt past the window.** It depends on the version, which is
+reason enough to test it rather than assume. Ollama 0.32 refuses a single turn that does not
+fit: `/api/chat` and the OpenAI-compatible `/v1/chat/completions` both answer HTTP 400 with
+`exceed_context_size_error` and a message that names both numbers ("request (9161 tokens)
+exceeds the available context size (8192 tokens)"), tools or no tools, and the `truncate`
+request option does not change that. Older releases cut an over-long prompt to fit
+and answered from what was left, and many other servers still do; there the only sign is a
+`prompt_eval_count` that stops growing however many tools you add. Through a framework the
+400 becomes an exception (an `ollama.ResponseError` under `ChatOllama`, a `ModelHTTPError` in
+PydanticAI), so an agent that grows its tool list at run time fails at the first request past
+the line. Read the window with `context_window()` rather than assuming it, and keep the
+reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the whole prompt even when the server reused a
+cached prefix (the same 209-token request sent twice reported 209 both times), so the reuse
+shows in the latency, not the count.
 
 **Accuracy falls before the window fills.** A longer list means more candidates, and
 near-miss names (`get_weather_forecast` beside `get_weather`) fail differently from unrelated
@@ -447,8 +457,13 @@ def create_ticket(
 ```
 
 Keyword-only parameters make every call name its arguments, so a recorded call maps back to
-the schema without guessing. For thirteen small tools with a few nested objects, the stubs
-come to about two thirds of the characters of the JSON tool entries. The model still has to
+the schema without guessing. The thirteen small tools that took 1,551 tokens as native tools
+took 917 as stubs in the system prompt, about 60%. In the same probe, asked for one program
+per question, the 4B model wrote clean keyword calls for a two-city weather question. On
+"track two parcels and email me their status" it called both trackers and then wrote the email
+with statuses it made up instead of using what the calls returned, and asked to book a table
+with no date or time, it invented both. The failure moved from the call to the program. The
+model still has to
 read them all, so code mode over a large API usually adds a search step too, as Cloudflare's
 two-tool design does.
 
@@ -677,9 +692,10 @@ fix.
 - **Estimating what the tools cost.** Characters divided by four misses the template's
   own wrapping and any keyword a client drops on the way out. Send the request with and
   without the tools and subtract the two `prompt_eval_count`s.
-- **Trusting an answer from a prompt that did not fit.** Past the window the request still
-  succeeds. A benchmark that padded to 100 tools without checking `prompt_eval_count` against
-  the window measured a model that saw some other list.
+- **Assuming what happens past the window.** Ollama 0.32 refuses a turn that does not fit with
+  a 400; older releases and other servers cut the prompt and answer. A benchmark that padded
+  to 100 tools without recording each response's status and `prompt_eval_count` measured
+  either an error rate or a model that saw some other list, and could not say which.
 - **Testing tool retrieval only end to end.** Recall@k of the expected tools is the ceiling
   on accuracy without a search tool; measure it first, and report the cases with no expected
   tool apart.
@@ -715,8 +731,9 @@ fix.
   the embedding model's load out of the numbers.
 - **How much of the window the tools take.** The same request with and without `tools`,
   the difference of the two `prompt_eval_count`s, and the window from `/api/ps`
-  (`context_length`, which `context_window()` reads) or `slop vram`. A count that stops
-  growing as tools are added is a prompt being cut.
+  (`context_length`, which `context_window()` reads) or `slop vram`. A 400 with
+  `exceed_context_size_error` names the prompt's size and the window; on a server that cuts
+  instead, a count that stops growing as tools are added is the sign.
 - **The eval columns.** `mean_tool_calls`, `mean_retries`, `schema_valid` and `mean_latency_s`
   per engine and model, each assertion of a `ToolUse` evaluator as a rate with its interval,
   and a paired `slop eval diff` behind every "this model is worse at calling tools" claim;
@@ -888,10 +905,12 @@ fix.
   reply share it. Measure a schema's cost as the difference of `prompt_eval_count` with and
   without it (on the order of 100 to 150 tokens for a flat schema in Qwen3's template, far more
   for nested ones), then budget: a few dozen flat tools at most, before any history.
-- **What happens on Ollama when the prompt is longer than `num_ctx`?** It is truncated, not
-  rejected by default: the request succeeds and the model answers from what is left.
-  `prompt_eval_count` stops growing at the window, which is the only sign in the response, so
-  compare it with the window (`context_window()`) on every request.
+- **What happens on Ollama when the prompt is longer than `num_ctx`?** It depends on the
+  version. Ollama 0.32 refuses a single turn that does not fit with HTTP 400 and
+  `exceed_context_size_error`, naming the prompt's size and the window. Older
+  releases and many other servers truncate the prompt and answer, and a `prompt_eval_count`
+  that stops growing is then the only sign. Test your server once, and record every
+  response's status and count.
 - **What does tool search on demand add over retrieving the top-k tools before the first
   turn?** A way back from a retrieval miss: the model can ask for tools the retriever did not
   offer. It costs a model turn whenever the model searches, and fails the old way when the
