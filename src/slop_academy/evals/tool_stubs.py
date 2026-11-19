@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .datasets import ToolSpec
 
-IMPORTS = "from typing import Any, Literal, NotRequired, TypedDict"
+_TYPING = ("Any", "Literal", "NotRequired", "TypedDict")
+IMPORTS = f"from typing import {', '.join(_TYPING)}"
 _SIMPLE = {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}
 # Keywords the annotation itself carries; every other keyword goes into the docstring.
 _EXPRESSED = {
@@ -62,8 +63,19 @@ def _notes(schema: dict[str, Any]) -> str:
 
 
 class _Renderer:
-    def __init__(self) -> None:
+    def __init__(self, reserved: Iterable[str] = ()) -> None:
         self.classes: list[str] = []  # TypedDict definitions, innermost first
+        # Names already defined in the stub. A second object that would get the same name (a
+        # property `result` beside the `returns` schema, `a_b` beside `aB`) gets a number, so
+        # each annotation points at its own TypedDict.
+        self.names: set[str] = set(reserved)
+
+    def unique(self, name: str) -> str:
+        base, n = name, 2
+        while name in self.names:
+            name, n = f"{base}{n}", n + 1
+        self.names.add(name)
+        return name
 
     def annotation(self, schema: Any, hint: str) -> str:
         if not isinstance(schema, dict) or not schema:
@@ -104,6 +116,7 @@ class _Renderer:
             if key not in required:
                 ann = f"NotRequired[{ann}]"
             fields.append((key, ann, _notes(sub)))
+        name = self.unique(name)
         if all(_is_identifier(key) for key, _, _ in fields):
             lines = [f"class {name}(TypedDict):"]
             for key, ann, notes in fields:
@@ -141,7 +154,7 @@ def render_stub(spec: ToolSpec) -> str:
     """
     if not _is_identifier(spec.name):
         raise ValueError(f"tool {spec.name!r} is not a Python identifier, so it cannot be a stub")
-    renderer = _Renderer()
+    renderer = _Renderer(reserved=(spec.name, *_TYPING))
     prefix = _pascal(spec.name)
     required = spec.required
     params, args_doc = [], []
@@ -179,10 +192,11 @@ def render_stub(spec: ToolSpec) -> str:
 def render_stubs(specs: Iterable[ToolSpec]) -> str:
     """Several tools as one module: the typing import once, then each tool's stub.
 
-    Raises ValueError when two definitions would share a name (two tools, or a tool and a
-    `TypedDict` another tool generates), since the second would replace the first.
+    Raises ValueError when two definitions would share a name (two tools, a tool and a
+    `TypedDict` another tool generates, or a tool and one of the typing names the module
+    imports), since the second would replace the first.
     """
-    blocks, seen = [IMPORTS], {}
+    blocks, seen = [IMPORTS], dict.fromkeys(_TYPING, "typing")
     for spec in specs:
         stub = spec.python_stub()
         for name in re.findall(r"^(?:class|def) (\w+)|^(\w+) = TypedDict", stub, re.M):

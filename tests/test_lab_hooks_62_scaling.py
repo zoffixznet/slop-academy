@@ -286,6 +286,48 @@ def test_render_stubs_is_one_module_and_refuses_clashing_names():
         render_stubs([spec(WEATHER), spec(WEATHER)])
 
 
+def test_two_objects_that_would_share_a_typed_dict_name_get_their_own():
+    """A property called `result` and the `returns` schema both want `<Tool>Result`, and `a_b`
+    and `aB` both want `<Tool>AB`. Each object keeps its own TypedDict, so no argument is
+    annotated with another object's type."""
+    tool = {
+        "name": "submit_review",
+        "description": "Submit a review.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "object",
+                    "properties": {"score": {"type": "integer"}},
+                    "required": ["score"],
+                },
+                "a_b": {"type": "object", "properties": {"x": {"type": "string"}}},
+                "aB": {"type": "object", "properties": {"y": {"type": "integer"}}},
+            },
+            "required": ["result"],
+        },
+        "returns": {
+            "type": "object",
+            "properties": {"review_id": {"type": "string"}},
+            "required": ["review_id"],
+        },
+    }
+    source = spec(tool).python_stub()
+    names = re.findall(r"^class (\w+)\(TypedDict\):", source, re.M)
+    assert len(names) == len(set(names)) == 4, source
+    hints = typing.get_type_hints(run(f"{IMPORTS}\n\n{source}")["submit_review"])
+    assert hints["result"].__required_keys__ == {"score"}
+    assert hints["return"].__required_keys__ == {"review_id"}
+    assert typing.get_args(hints["a_b"])[0].__optional_keys__ == {"x"}
+    assert typing.get_args(hints["aB"])[0].__optional_keys__ == {"y"}
+    render_stubs([spec(tool)])  # one tool never clashes with itself
+
+
+def test_a_tool_named_like_a_typing_import_is_refused_in_a_module():
+    with pytest.raises(ValueError, match="Any and typing both define Any"):
+        render_stubs([spec({**WEATHER, "name": "Any"}), spec(FLIGHT)])
+
+
 def test_a_stub_keeps_what_the_native_schema_carries():
     """Every property and every constraint keyword of the schema shows up in the stub, so a
     comparison of the two views measures the format, not a lossy conversion."""
