@@ -10,12 +10,14 @@ or labels a row with a model: that is the lab."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
+import test_lab_pages_27_38 as base
 from slop_academy.cli import app
 from slop_academy.config import Settings
 from slop_academy.errors import EvalError
@@ -427,3 +429,150 @@ def test_the_sheet_models_hold_no_counting_or_agreement():
     for model in (AnnotationSheet, SheetRow):
         public = {n for n in vars(model) if not n.startswith("_")} - set(model.model_fields)
         assert public <= {"annotated", "model_config", "model_fields", "model_computed_fields"}
+
+
+# --- the lab page and the field-guide page ------------------------------------------------------
+
+LAB = ROOT / "docs" / "labs" / "64-error-analysis.md"
+GUIDE = ROOT / "docs" / "field-guide"
+PAGE = GUIDE / "error-analysis.md"
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M)
+    }
+    names = {a or b for a, b in base.CALL_RE.findall(base.read(LAB))} - {"cohen_kappa"}
+    assert names, "the lab names the functions it builds on"
+    assert not names - defined, sorted(names - defined)
+
+
+@pytest.mark.parametrize(
+    "path, symbols",
+    [
+        ("src/slop_academy/evals/runner.py", ["sample_cases", "_summary_row", "_run_eval"]),
+        (
+            "src/slop_academy/evals/annotations.py",
+            [
+                "build_sheet",
+                "run_rows",
+                "answer_rows",
+                "write_sheet",
+                "read_sheet",
+                "SheetRow",
+                "AnnotationSheet",
+            ],
+        ),
+        ("src/slop_academy/answer_log.py", ["read_answers"]),
+        ("src/slop_academy/tracing.py", ["phoenix_trace_url"]),
+        (
+            "src/slop_academy/evals/evaluators.py",
+            ["StructureChecks", "RefusalCorrect", "RetrievalMetrics"],
+        ),
+        ("src/slop_academy/evals/judge.py", ["JudgeEvaluator"]),
+        ("src/slop_academy/evals/stats.py", ["bootstrap_mean", "paired_bootstrap"]),
+        ("src/slop_academy/llm.py", ["langchain_chat_model"]),
+        ("src/slop_academy/evals/synth.py", ["synthesize"]),
+        ("src/slop_academy/engines/common.py", ["SYSTEM_PROMPT"]),
+        ("tests/fakes.py", ["FakeStructuredChat"]),
+    ],
+)
+def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]):
+    page = base.read(LAB)
+    assert f"`{path}`" in page, path
+    text = (ROOT / path).read_text(encoding="utf-8")
+    for symbol in symbols:
+        assert f"`{symbol}" in page, symbol
+        assert re.search(rf"^\s*(?:async\s+)?(?:def\s+|class\s+|){symbol}\b", text, re.M), symbol
+
+
+def test_the_lab_leaves_the_analysis_to_the_learner():
+    """The extension points stop at picking cases and laying rows out to annotate: no kappa,
+    no counting, no labeller, no committed taxonomy or annotated sheet."""
+    source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
+    assert not re.search(r"def \w*kappa", source, re.I)
+    assert not (ROOT / "src" / "slop_academy" / "evals" / "labeller.py").exists()
+    assert not (ROOT / "scripts" / "error_analysis.py").exists()
+    sheets = [
+        p.name
+        for p in sorted((ROOT / "evals").rglob("*.yaml"))
+        if {"categories", "rows"} <= set(yaml.safe_load(p.read_text(encoding="utf-8")) or {})
+    ]
+    assert sheets == []
+
+
+def test_the_commands_the_lab_runs_exist_with_their_options():
+    page = base.read(LAB)
+    for option in ("--sample", "--sample-seed", "--sample-offset", "--blind", "--answers"):
+        assert option in page, option
+    cli = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+    assert "### slop eval sheet" in cli and "--sample-offset" in cli
+    assert "](labs/64-error-analysis.md)" in cli and "](field-guide/error-analysis.md)" in cli
+
+
+SECTIONS = [
+    "## The concept",
+    "### Open coding: one note per row",
+    "### Axial coding: from notes to a taxonomy",
+    "### Counting, and when to stop reading",
+    "### From a category to a fix or an evaluator",
+    "### Agreement: you, yourself later, and a model",
+    "## Where this repo uses it",
+    "## Trade-offs and alternatives",
+    "## Common mistakes",
+    "## How to debug it",
+    "## In production",
+    "## Questions you should be able to answer",
+]
+
+
+def test_the_guide_page_keeps_its_sections_in_order():
+    body = base.read(PAGE)
+    positions = [body.find(f"\n{h}\n") for h in SECTIONS]
+    assert -1 not in positions, [h for h, p in zip(SECTIONS, positions, strict=True) if p < 0]
+    assert positions == sorted(positions)
+
+
+def test_the_guide_page_points_at_code_that_exists():
+    from test_walkthroughs import symbol_exists
+
+    cites = re.findall(r"`((?:src|tests)/[\w./-]+?\.py):([A-Za-z_][\w.]*)`", base.read(PAGE))
+    assert len(cites) >= 6
+    missing = [f"{p}:{s}" for p, s in cites if not symbol_exists(ROOT / p, s)]
+    assert not missing, missing
+
+
+def test_the_guide_page_answers_its_questions():
+    questions = base.read(PAGE).split("\n## Questions you should be able to answer\n")[1]
+    items = re.findall(r"^- \*\*(.+?)\*\*\s+(.+?)(?=^- \*\*|\Z)", questions, re.M | re.S)
+    assert len(items) >= 10
+    for question, answer in items:
+        assert question.rstrip().endswith("?"), question
+        assert len(answer.split()) >= 15, question
+    for pattern in (r"open coding", r"kappa", r"--sample", r"evaluator", r"held-out"):
+        assert re.search(pattern, questions), pattern
+
+
+def test_the_guide_page_is_linked_from_the_evals_pages_and_the_lab():
+    for page in ("evals.md", "failure-modes.md"):
+        assert "](error-analysis.md)" in base.read(GUIDE / page), page
+    assert "](../field-guide/error-analysis.md)" in base.read(LAB)
+    assert "](../labs/64-error-analysis.md)" in base.read(PAGE)
