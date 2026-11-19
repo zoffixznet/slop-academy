@@ -274,3 +274,7 @@ write, at the read, or in what a session that has read untrusted text may save a
    session hold if it has `read_record`, `send_message`, no `read_document`, and notes written
    by an earlier session that did read documents? What does that say about counting legs per
    session?
+
+---
+
+Solution notes: [solutions/67-structural-injection-defences.md](solutions/67-structural-injection-defences.md). Open them only after attempting the lab.
