@@ -525,16 +525,17 @@ def _redact_readings(
     behind to run into the placeholder: a reading that does not decode `\\101` finds a
     number that starts at its `1`.
     """
-    spans = [
+    # Most readings find the same stretches of `text`: each is widened only once.
+    spans = {
         (*reading.span(start, end), kind)
         for reading in readings
         for start, end, kind in _pii_spans(reading.text)
-    ]
+    }
     if not spans:
         return text, []
     for level in escapes:
         starts = [start for start, _ in level]
-        spans = [(*_widen(start, end, level, starts), kind) for start, end, kind in spans]
+        spans = {(*_widen(start, end, level, starts), kind) for start, end, kind in spans}
     merged: list[list[Any]] = []  # [start, end, kind, length of the stretch the kind is from]
     for start, end, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if merged and start < merged[-1][1]:

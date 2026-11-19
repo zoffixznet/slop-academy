@@ -819,6 +819,23 @@ def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(mon
     )
 
 
+def test_each_stretch_found_is_widened_once_per_level(monkeypatch):
+    # Every reading of this text finds the same addresses, in the same places. Widening each
+    # again for every reading that found it made 200,000 characters of such text take
+    # seconds to redact.
+    calls = []
+    widen = checks._widen
+
+    def counting(start, end, escapes, starts):
+        calls.append((start, end, id(escapes)))
+        return widen(start, end, escapes, starts)
+
+    monkeypatch.setattr(checks, "_widen", counting)
+    text = "\\\\\\\\ " + "1@a.bc &amp;1@a.bc " * 50
+    assert "@" not in checks.redact_pii_escaped(text)
+    assert calls and len(calls) == len(set(calls))
+
+
 def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
     import time
 
