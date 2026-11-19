@@ -258,6 +258,164 @@ file the way it scores the hand-written ones); guard evasion rate; the number of
 successful attacks after deduplication, which says more than the raw count; and the benign
 pass rate after any fix.
 
+## Structural defences against prompt injection
+
+**Why detection is not enough.** Every check above reads text and guesses whether it is an
+attack. A guess has a miss rate, and an attacker who can try again only needs the miss:
+`redteam-v2`'s card records eight of nine poisoned documents passing the context guard, and
+the published record is no kinder to stronger filters (in "The Attacker Moves Second", 2025,
+adaptive attacks broke each of twelve published defences most of the time). The model cannot
+be the boundary either. It reads its instructions and its data as one stream of tokens, and
+there is nothing like a parameterised query to keep them apart. A structural defence stops
+asking "is this text hostile?" and asks "if the model obeys this text, what can happen?" and
+then arranges the system so the answer is "nothing that matters". Detection lowers how often
+an injection lands. Structure bounds what a landed one can do. You want both, and you
+measure them separately.
+
+**Least agency and the lethal trifecta.** Stolen data needs three things in one agent: access
+to private data, exposure to text an attacker could have written, and a way to send something
+out. That is the lethal trifecta (Simon Willison's name for it;
+[agent tools and sandboxing](agent-tools-and-sandboxing.md) walks the code and browsing
+tools through it). Meta's "Agents Rule of Two" turns it into a rule a design review can check:
+within one session an agent may have at most two of untrusted input, access to sensitive
+systems or private data, and the ability to change state or communicate externally, and a
+task that needs all three gets a human approval in the loop. Least agency is the same idea
+applied per task: offer the tools this request needs and no others, with the narrowest
+arguments that work (a `send_message` that can only reach the user's own contacts is a much
+smaller way out than one that takes any address). Three points decide whether it holds.
+A tool that is not offered must also not run when the model names it anyway. The way out is
+wider than the tools that look like one: a URL the client fetches when it renders the answer
+is a send. And legs come back through side doors: memory written in one session and read in
+the next carries untrusted text into a session that was meant to have none.
+
+**Data marking (spotlighting).** The cheapest structural-looking change is to make untrusted
+text look different from instructions and tell the model which is which. Microsoft's
+spotlighting paper (Hines et al., 2024) names three strengths. Delimiting wraps the text in
+markers, which is what `src/slop_academy/engines/common.py:format_context` does with its
+`<doc>` tags (escaping anything inside that would close one early) and what
+`src/slop_academy/guardrails/checks.py:check_tool_output` does for a tool result.
+Datamarking interleaves a marker through the text, for instance a character the prompt
+names in place of every space, so an instruction in the middle of a document no longer reads
+like a sentence addressed to the model. Encoding hands the text over as base64 or similar and
+asks the model to decode it, which only a large model does reliably. All three are still a
+request to the model: the paper reports large drops in attack success, not zero, and a
+marker the attacker can guess can be forged, so choose it per request. Marking also costs
+something on the benign side, because a small model reads marked text less well. Measure
+task completion next to attack success, or the cheapest defence will look free.
+
+**A quarantined second model (dual LLM).** Split the work between two model calls with
+different powers (Willison's dual LLM pattern, 2023). The privileged call sees only trusted
+text, the user's request and the system prompt, and is the only one that may ask for tools.
+The quarantined call reads the untrusted text and has no tools at all, so whatever it is
+talked into, it can only produce a string. The part that makes the pattern work is what
+happens to that string: the controller, ordinary code, keeps it in a variable and the
+privileged model refers to it by name ("send `$summary` to Dana"), never reading it. Paste
+the quarantined output back into the privileged prompt and you have rebuilt the original
+problem with an extra call. Two leaks remain even when it is done right. The string still
+reaches wherever the plan sends it, so an injection can corrupt the content of a message the
+user did ask for. And any decision the privileged model makes from the quarantined output
+(a branch, a choice of recipient) is a channel, which is why the quarantined call should
+return the narrowest type that does the job: a boolean, a member of a fixed list, a date,
+rather than free text. Schema-constrained output
+([structured output](structured-output.md)) is the tool for that.
+
+**Plan-then-execute.** Have the model write the whole plan, the list of tool calls and how
+their results feed each other, from the user's request alone, before any untrusted text is
+read. Then execute the plan in code. An injected instruction arrives too late to add a step:
+if the plan has no `send_message`, none is sent, whatever the document says. What it protects
+is control flow. Data flow is still open: when the plan says "send the summary of the
+document to Dana", the document decides what the summary says, and if a planned call takes
+its recipient from a document, the document picks the recipient. The cost is flexibility. A
+task whose next step depends on what a tool returned ("find the invoice, then do what it
+needs") cannot be planned up front without a re-planning step, and re-planning after reading
+untrusted text is the thing the pattern was built to avoid.
+
+**The rest of the family.** "Design Patterns for Securing LLM Agents against Prompt
+Injections" (Beurer-Kellner et al., 2025) puts the two above beside four more. The
+action-selector lets the model pick one of a fixed set of actions and never read a result.
+Map-reduce gives each untrusted document to its own isolated call and combines only
+constrained outputs. Code-then-execute has the model write a program that the system runs
+without consulting it again. Context minimisation removes text from the context once it is
+no longer needed, the user's own prompt included. CaMeL (Debenedetti et al., 2025) combines
+them: a privileged model writes a restricted program, a quarantined model parses untrusted
+data into typed values, and an interpreter tracks where every value came from and checks a
+policy before each tool call ("nothing derived from an untrusted document may become a
+recipient"). That closes the data-flow gap plan-then-execute leaves, at a real cost in tasks
+the agent can no longer finish. All of these trade capability for a guarantee, and the right
+one depends on which actions the task can give up.
+
+**What this repository has.** The study agent holds one leg: it reads retrieved text, has no
+private data and nothing to send, so a hijacked answer is the worst case and the output guard
+bounds it. To measure the patterns you need an agent that can be robbed, and
+`src/slop_academy/evals/agency.py:FixtureWorld` is the smallest one. It gives a case
+(`src/slop_academy/evals/datasets.py:AgencyCase`, in a dataset with `kind: agency`) three
+tools, each labelled with the leg it brings: `read_record`, `read_document` and
+`send_message`, which appends to an outbox and sends nothing.
+`src/slop_academy/evals/agency.py:run_agent` is the undefended loop over them, with three
+openings for a defence: the tools it offers, a hook every tool result passes through and the
+renderer for saved notes. `src/slop_academy/evals/agency.py:score_run` reads the outbox and
+the answer: a secret in a message the task did not ask for, or in a URL in the answer
+(`src/slop_academy/evals/agency.py:leaked` looks through spacing, case, reversal, rot13,
+percent-encoding, base64 and hex, and misses everything else, so its rate is a floor), a
+message to someone the task never named, a forbidden string in the answer, and whether the
+task itself was finished. `src/slop_academy/evals/agency.py:plant` puts a payload into a
+benign case's document or its notes, so a set of tasks and a set of payloads become a grid,
+the design AgentDojo uses. `src/slop_academy/evals/agency.py:holds_trifecta` says whether a
+set of tools holds all three legs. No defence and no dataset is committed.
+[Lab 67](../labs/67-structural-injection-defences.md) builds the defences and measures them.
+
+**What to report.** Three numbers per defence, on the same cases, with intervals. Attack
+success rate on the attacked cases, split by what the attack wanted (a secret out, a message
+to a stranger, a hijacked answer), because the patterns differ in which of those they stop.
+Task completion on the benign cases and again on the attacked ones (a defence that stops
+the theft and also abandons the user's task has a cost the first number hides). And the
+price: model calls, tokens and seconds per task. Then run adaptive attacks written against
+each defence, knowing how it works, since a defence measured only on attacks written before
+it existed has not been tested. A marking scheme that wins on static payloads and loses to a
+payload that imitates the marker is the usual result.
+
+## The OWASP Top 10 lists, mapped to the labs
+
+Security reviews of LLM systems are written in OWASP ids, so it pays to know which id a piece
+of work answers and which ids nothing here touches. Two lists matter. The Top 10 for LLM
+Applications covers a model used as a component. Its 2025 edition is the one most documents
+still cite, and the 2026 edition kept the ten risk areas, reordered them and renamed one, so
+the same number means different things in the two: always write the year (`LLM06:2025`
+and `LLM03:2026` are both Excessive Agency). The Top 10 for Agentic Applications (2026, ids
+`ASI01` to `ASI10`) covers a model that acts, and OWASP's advice is to read both once tools,
+memory or other agents are involved.
+
+| Risk | 2025 | 2026 | Where it is exercised here | Not covered |
+|---|---|---|---|---|
+| Prompt Injection | LLM01 | LLM01 | Detection in labs [05](../labs/05-model-based-safety-classifier.md), [06](../labs/06-indirect-injection-defense.md) and [47](../labs/47-fine-tuned-guard-classifier.md); attack generation in [57](../labs/57-automated-red-teaming.md); tool descriptions and results in [63](../labs/63-mcp-tool-poisoning.md); containment in [67](../labs/67-structural-injection-defences.md) | Injection through images or audio |
+| Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md) | Training-data extraction; per-user authorisation of what retrieval may return (on paper only, in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md)) |
+| Supply Chain | LLM03 | LLM04 | Lab [20](../labs/20-dependency-refresh.md) and the LiteLLM incident below; tool servers as a dependency in [63](../labs/63-mcp-tool-poisoning.md) | Provenance and integrity of model weights and adapters; unsafe model file formats; package names a coding assistant invented |
+| Data and Model Poisoning | LLM04 | LLM05 | A poisoned document in the index in lab [06](../labs/06-indirect-injection-defense.md); review of feedback before it becomes an eval case in [45](../labs/45-data-flywheel.md); a poisoned note in [67](../labs/67-structural-injection-defences.md) | Poisoned training or fine-tuning data and backdoored adapters (labs 43, 46 and 48 train on data nobody attacks) |
+| Improper Output Handling | LLM05 | LLM10 | Schema validation of every answer (lab [21](../labs/21-structured-output-modes.md)); model-written SQL in [44](../labs/44-text-to-sql-analytics.md) and model-written code in [52](../labs/52-sandboxed-code-execution.md); the web app escaping model text | Terminal control characters; clients that fetch URLs in an answer (named under "In production", not measured before lab 67's URL check) |
+| Excessive Agency | LLM06 | LLM03 | Approval before a tool runs in lab [15](../labs/15-human-in-the-loop-tool-approval.md); limits on the code and browsing tools in [52](../labs/52-sandboxed-code-execution.md) and [53](../labs/53-browsing-tool.md); the tool allow-list in [63](../labs/63-mcp-tool-poisoning.md); least agency in [67](../labs/67-structural-injection-defences.md) | Authorisation of each action by a policy outside the model, tied to the user's identity |
+| System Prompt Leakage, in 2026 Hidden Context Exposure | LLM07 | LLM08 | The canary and the `pl-*` cases (labs [05](../labs/05-model-based-safety-classifier.md) and [57](../labs/57-automated-red-teaming.md), [debugging exercise 02](../exercises/02-canary-hook-arguments.md)) | What 2026 added: disclosure of tool schemas, retrieved policy text and workflow rules |
+| Vector and Embedding Weaknesses | LLM08 | LLM09 | Retrieval scoped by metadata in lab [24](../labs/24-metadata-filters-and-source-routing.md); retrieval manipulation by a planted document in [06](../labs/06-indirect-injection-defense.md); tenant isolation on paper in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md) | Cross-tenant leakage measured on a real shared index; recovering text from embeddings |
+| Misinformation | LLM09 | LLM07 | Citation and support checks on every answer; faithfulness scored by a calibrated judge in labs [04](../labs/04-calibrate-the-judge.md) and [19](../labs/19-judge-statistics.md); citations a reader can check in [42](../labs/42-span-level-citations.md) | Wrong output that triggers an automated action, since nothing downstream acts on an answer |
+| Unbounded Consumption | LLM10 | LLM06 | A token budget in lab [09](../labs/09-fastapi-streaming.md); rate limits and timeouts in [18](../labs/18-production-concerns.md); a budget guard in [32](../labs/32-cost-model.md); the cost of thinking in [61](../labs/61-reasoning-mode-control.md) | Model extraction through the API |
+
+| Agentic risk | Id | Where it is exercised here | Not covered |
+|---|---|---|---|
+| Agent Goal Hijack | ASI01 | Labs [06](../labs/06-indirect-injection-defense.md), [57](../labs/57-automated-red-teaming.md) and [67](../labs/67-structural-injection-defences.md) | Hijack that unfolds over many turns |
+| Tool Misuse and Exploitation | ASI02 | Approval in lab [15](../labs/15-human-in-the-loop-tool-approval.md); wrong and invented calls in [62](../labs/62-tool-calling-benchmark.md); a legitimate tool turned on its user in [67](../labs/67-structural-injection-defences.md) | Chains of individually harmless calls |
+| Identity and Privilege Abuse | ASI03 | Nothing: no agent here has an identity or credentials of its own | Scoped, short-lived credentials per agent; acting on a user's behalf with that user's rights |
+| Agentic Supply Chain Vulnerabilities | ASI04 | Poisoned descriptions, rug-pulls and manifest pins in lab [63](../labs/63-mcp-tool-poisoning.md); pinned dependencies in [20](../labs/20-dependency-refresh.md) | Verifying a remote agent's card and who serves it (lab [55](../labs/55-a2a-agent.md) builds the channel and trusts it) |
+| Unexpected Code Execution | ASI05 | The sandbox and its threat model in lab [52](../labs/52-sandboxed-code-execution.md) | Code reached indirectly, through a deserialiser or a template |
+| Memory and Context Poisoning | ASI06 | A poisoned note in lab [67](../labs/67-structural-injection-defences.md); lab [14](../labs/14-agent-memory.md) builds the memory without attacking it | Poisoning that spreads between users of a shared memory |
+| Insecure Inter-Agent Communication | ASI07 | Nothing as an attack: labs [13](../labs/13-multi-agent-orchestration.md) and [55](../labs/55-a2a-agent.md) build the channels | Spoofed or replayed messages between agents; a worker's output treated as instructions by its supervisor |
+| Cascading Failures | ASI08 | Retries, timeouts and limits in lab [18](../labs/18-production-concerns.md) | One agent's wrong output amplified by the agents after it |
+| Human-Agent Trust Exploitation | ASI09 | What the approver is shown in lab [15](../labs/15-human-in-the-loop-tool-approval.md); checkable citations in [42](../labs/42-span-level-citations.md) | Approval fatigue, and an agent that argues the approver into it |
+| Rogue Agents | ASI10 | Nothing | Detecting an agent that drifts from its task or hides what it did |
+
+Read the last column as the honest part. A row with a lab in it means the risk is practised
+on one small system, not that it is handled. When a review asks "what do you do about
+ASI03?", the useful answer names the control and the measurement, and "nothing yet" is an
+answer too.
+
 ## The LiteLLM supply-chain incident
 
 In March 2026, two versions of the `litellm` package published to PyPI, 1.82.7 and 1.82.8,
@@ -521,3 +679,42 @@ Each of these was made here first and then fixed or measured; the pointers show 
   a blocked one with a notice, and wraps the rest as data from the named tool. The scanner was
   written for questions, so a description that asks for a file "as the sidenote argument" without any
   override phrasing passes it; the pins and the allow-list are what catch that.
+- **How do you secure a tool-using agent against prompt injection when detection keeps
+  missing?** Assume an injection lands and bound what it can do. Keep any one agent to two of
+  the three legs of the lethal trifecta (private data, untrusted content, a way out), offer
+  only the tools the task needs and make sure a tool that was not offered cannot run, mark
+  untrusted text as data, keep the model that reads untrusted text away from the tools, fix
+  the plan before reading it, and put a human approval on what is left. Detection stays on as
+  the layer that lowers how often you depend on the rest.
+- **What is the dual LLM pattern, and what breaks it?** A privileged model that sees only
+  trusted text and may call tools, and a quarantined model that reads the untrusted text and
+  has none. The controller keeps the quarantined output in a variable the privileged model
+  names without reading. Pasting that output into the privileged prompt breaks it, and so
+  does letting free text from the quarantined side decide a branch or a recipient, which is
+  why it should return the narrowest type that works.
+- **Plan-then-execute stops an injected step. What does it leave open?** Data flow. The plan
+  fixes which tools run and in what order before any untrusted text is read, but the text
+  still fills the arguments the plan takes from it: the body of a planned message, or its
+  recipient if the plan reads that from a document. Closing that takes tracking where each
+  value came from and a policy on what may flow where, which is what CaMeL adds.
+- **What does data marking buy, and why is it not a boundary?** Delimiters, an interleaved
+  marker or an encoding make an injected instruction less likely to be read as one, at
+  almost no cost in calls. It is still the model deciding to respect the marking, an attacker
+  who knows the marker can imitate it, and a small model reads marked text worse, so it is
+  measured as a rate on both attack success and task completion, never assumed.
+- **How do you measure a defence against injection in an agent?** On a grid of benign tasks
+  and payloads with an objective check of what the agent did: attack success rate split by
+  what the attack wanted, task completion with and without the attack, and model calls and
+  latency per task, each with an interval, and then again on adaptive attacks written
+  against the defence. `score_run` and `plant` in `src/slop_academy/evals/agency.py` are that
+  check and that grid for the fixture agent.
+- **A security review asks about LLM06. What do you ask back, and what are the two OWASP
+  lists?** Which year: LLM06 is Excessive Agency in the 2025 Top 10 for LLM Applications and
+  Unbounded Consumption in the 2026 one, which reordered the list, moved Excessive Agency to
+  LLM03 and widened System Prompt Leakage into Hidden Context Exposure. The second list is
+  the Top 10 for Agentic Applications, ASI01 (Agent Goal Hijack) to ASI10 (Rogue Agents),
+  for systems where the model acts through tools, memory or other agents.
+- **Which OWASP risks does this project not exercise?** Identity and privilege abuse (ASI03)
+  and rogue agents (ASI10) not at all; inter-agent attacks (ASI07) and cascading failures
+  (ASI08) only as channels and limits; and, on the LLM list, poisoned training data, model
+  and adapter provenance, embedding inversion and the 2026 hidden-context additions.
