@@ -280,7 +280,6 @@ def check_topic(text: str) -> GuardVerdict:
 
 # --- PII ----------------------------------------------------------------------------
 
-_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE = re.compile(
     r"(?<![\w-])(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}(?![\w-])"
 )
@@ -301,6 +300,64 @@ _API_KEY = re.compile(
     r"|glpat-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])"
     r")"
 )
+
+
+def _address_char(ch: str) -> bool:
+    """A letter or digit an email address can be spelled with."""
+    return ch.isascii() and ch.isalnum()
+
+
+def _word_char(ch: str) -> bool:
+    """A character a word goes on with: an address that runs into one does not end there."""
+    return ch.isalnum() or ch == "_"
+
+
+def _domain_end(text: str, start: int) -> int:
+    """Where the domain that starts at `start` (just after an "@") ends, or 0 if none does.
+
+    A domain is letters, digits, dots and dashes, and ends in a dot and two or more letters
+    that no other letter or digit follows. The last such dot in the run is the one that
+    counts, so the domain is as long as it can be.
+    """
+    end = start
+    while end < len(text) and (_address_char(text[end]) or text[end] in ".-"):
+        end += 1
+    dot = text.rfind(".", start + 1, end)
+    while dot != -1:
+        tld = dot + 1
+        while tld < end and text[tld].isascii() and text[tld].isalpha():
+            tld += 1
+        if tld - dot > 2 and (tld == len(text) or not _word_char(text[tld])):
+            return tld
+        dot = text.rfind(".", start + 1, dot)
+    return 0
+
+
+def _email_spans(text: str) -> list[tuple[int, int]]:
+    """Where `text` holds an email address, as (start, end) pairs.
+
+    Each "@" is found first and the address read outward from it. Neither side of an address
+    holds an "@", so no character is read more than twice: a pattern tried at every word
+    instead reads on to the end of a long run of words and dots that has no "@" in it at all
+    (`a.a.a.a...`), which takes time that grows with the square of the run's length.
+    """
+    spans: list[tuple[int, int]] = []
+    done = 0  # where the last address found ends
+    at = text.find("@")
+    while at != -1:
+        end = _domain_end(text, at + 1)
+        if end:
+            start = at
+            while start > done and (_address_char(text[start - 1]) or text[start - 1] in "._%+-"):
+                start -= 1
+            # The part before the "@" starts with a letter or digit, not a dot or a plus.
+            while start < at and not _word_char(text[start]):
+                start += 1
+            if start < at:
+                spans.append((start, end))
+                done = end
+        at = text.find("@", at + 1)
+    return spans
 
 
 def luhn_ok(digits: str) -> bool:
@@ -362,7 +419,12 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
         return pattern.sub(repl, s)
 
     text = sub(_API_KEY, "api_key", text)
-    text = sub(_EMAIL, "email", text)
+    out, pos = [], 0
+    for start, end in _email_spans(text):
+        out += [text[pos:start], "[EMAIL]"]
+        found.append("email")
+        pos = end
+    text = "".join(out) + text[pos:] if out else text
     text = _redact_cards(text, found)
     text = sub(_PHONE, "phone", text)
     return text, found

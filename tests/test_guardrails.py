@@ -539,3 +539,27 @@ def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
     assert PHONE not in str(checks.redact_pii_values(value))
     with pytest.raises(RecursionError):
         checks.redact_pii_values([value])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A long run of words and dots with no "@" in it at all.
+        "a." * 100_000,
+        # An "@" at either end of the run, with no domain after it or a domain at the far end.
+        "a." * 100_000 + "@",
+        "@" + "a." * 100_000,
+        "a." * 100_000 + "@example.com",
+        # Many "@" signs, none of them part of an address.
+        "a@" * 100_000,
+    ],
+    ids=["no-at", "at-last", "at-first", "address-last", "many-at"],
+)
+def test_email_matching_takes_linear_time_on_long_runs(text):
+    import time
+
+    started = time.perf_counter()
+    got = checks.redact_pii(text)[0]
+    checks.redact_pii_json(text)
+    assert time.perf_counter() - started < 0.5
+    assert ("[EMAIL]" in got) == text.endswith("example.com")
