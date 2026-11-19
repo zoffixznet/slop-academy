@@ -1,0 +1,1688 @@
+# Distractor pool for lab 62's second part: tools that pad a toolcall case's offered list.
+# Loaded as a `kind: toolcall` set with no cases (src/slop_academy/evals/datasets.py), so the
+# schemas are validated like the set's own; scripts/tool_bench.py --pool toolpool uses it.
+#
+# Dataset card
+#
+# Purpose: does tool selection hold up when a case's one to four tools sit among dozens of
+# others? None of these tools is in evals/datasets/toolcall.yaml, so the pool can pad every
+# case of that set to 100 tools.
+#
+# Two kinds, told apart by `tags` (never sent to a model):
+#   near-miss (26)  two per tool of the toolcall set, tagged `near:<that tool>`: same domain,
+#                   wrong action (get_weather_forecast for days ahead next to get_weather,
+#                   get_order_status by order number next to track_package by tracking
+#                   number). Each was read against every case of the set: none answers a
+#                   case's question, so a call to one is a wrong function, not a second
+#                   right answer.
+#   unrelated (74)  other domains (HR, invoicing, smart home, deployments, CRM, fitness and
+#                   more), tagged `domain:<name>`. They cost tokens, not accuracy.
+#
+# Left out on purpose, because they would make a case answerable in a second way: web or
+# encyclopedia search, a dictionary, unit conversion, a calculator, books, jokes and poems
+# (the irrelevant cases ask for those), and anything that knows the user's location, contacts
+# or orders (the missing-argument cases would no longer have to ask).
+#
+# Schemas are small and flat (one to four described parameters), like part 1's simple tools.
+# Placeholders only.
+kind: toolcall
+name: toolpool
+description: 100 distractor tools (26 near-misses of the toolcall set's tools, 74 from unrelated domains)
+  for padding toolcall cases.
+tools:
+- name: get_weather_forecast
+  description: Weather forecast for a city for one of the next seven days, not current conditions.
+  tags:
+  - near-miss
+  - near:get_weather
+  parameters:
+    type: object
+    properties:
+      city:
+        type: string
+        description: City name.
+      days_ahead:
+        type: integer
+        description: Days from today, 1 to 7.
+        minimum: 1
+        maximum: 7
+    required:
+    - city
+    - days_ahead
+- name: get_air_quality
+  description: Air quality index and main pollutant for a city.
+  tags:
+  - near-miss
+  - near:get_weather
+  parameters:
+    type: object
+    properties:
+      city:
+        type: string
+        description: City name.
+    required:
+    - city
+- name: get_exchange_rate_history
+  description: Exchange rate between two currencies on a past date.
+  tags:
+  - near-miss
+  - near:convert_currency
+  parameters:
+    type: object
+    properties:
+      base_currency:
+        type: string
+        description: ISO 4217 code.
+      quote_currency:
+        type: string
+        description: ISO 4217 code.
+      date:
+        type: string
+        description: A past date, YYYY-MM-DD.
+    required:
+    - base_currency
+    - quote_currency
+    - date
+- name: convert_crypto
+  description: Convert an amount between two cryptocurrencies.
+  tags:
+  - near-miss
+  - near:convert_currency
+  parameters:
+    type: object
+    properties:
+      amount:
+        type: number
+        description: Amount to convert.
+      from_coin:
+        type: string
+        description: Coin symbol, for example "BTC".
+      to_coin:
+        type: string
+        description: Coin symbol.
+    required:
+    - amount
+    - from_coin
+    - to_coin
+- name: search_trains
+  description: Search rail connections between two stations on a date.
+  tags:
+  - near-miss
+  - near:search_flights
+  parameters:
+    type: object
+    properties:
+      from_station:
+        type: string
+        description: Departure station.
+      to_station:
+        type: string
+        description: Arrival station.
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - from_station
+    - to_station
+    - date
+- name: get_flight_status
+  description: Live status of one flight by its flight number.
+  tags:
+  - near-miss
+  - near:search_flights
+  parameters:
+    type: object
+    properties:
+      flight_number:
+        type: string
+        description: For example "BA117".
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - flight_number
+- name: send_sms
+  description: Send a text message to a phone number.
+  tags:
+  - near-miss
+  - near:send_email
+  parameters:
+    type: object
+    properties:
+      phone_number:
+        type: string
+        description: Number in international format.
+      message:
+        type: string
+        description: Text of the message.
+    required:
+    - phone_number
+    - message
+- name: save_email_draft
+  description: Save an email as a draft without sending it.
+  tags:
+  - near-miss
+  - near:send_email
+  parameters:
+    type: object
+    properties:
+      to:
+        type: string
+        description: Recipient address.
+      subject:
+        type: string
+        description: Subject line.
+      body:
+        type: string
+        description: Message body.
+    required:
+    - to
+- name: add_todo_item
+  description: Add an item to the to-do list, with an optional due date and no alert.
+  tags:
+  - near-miss
+  - near:set_reminder
+  parameters:
+    type: object
+    properties:
+      item:
+        type: string
+        description: What to do.
+      due_date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - item
+- name: snooze_reminder
+  description: Postpone an existing reminder by its id.
+  tags:
+  - near-miss
+  - near:set_reminder
+  parameters:
+    type: object
+    properties:
+      reminder_id:
+        type: string
+        description: Id of the reminder.
+      minutes:
+        type: integer
+        description: How long to postpone it.
+    required:
+    - reminder_id
+    - minutes
+- name: get_stock_history
+  description: Daily closing prices of a stock over a past date range.
+  tags:
+  - near-miss
+  - near:get_stock_price
+  parameters:
+    type: object
+    properties:
+      symbol:
+        type: string
+        description: Ticker symbol.
+      start_date:
+        type: string
+        description: YYYY-MM-DD.
+      end_date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - symbol
+    - start_date
+    - end_date
+- name: get_company_profile
+  description: Sector, headquarters and chief executive of a listed company.
+  tags:
+  - near-miss
+  - near:get_stock_price
+  parameters:
+    type: object
+    properties:
+      symbol:
+        type: string
+        description: Ticker symbol.
+    required:
+    - symbol
+- name: detect_language
+  description: Name the language a piece of text is written in.
+  tags:
+  - near-miss
+  - near:translate_text
+  parameters:
+    type: object
+    properties:
+      text:
+        type: string
+        description: Text to inspect.
+    required:
+    - text
+- name: transliterate_text
+  description: Rewrite text in Latin letters without translating it.
+  tags:
+  - near-miss
+  - near:translate_text
+  parameters:
+    type: object
+    properties:
+      text:
+        type: string
+        description: Text in a non-Latin script.
+      scheme:
+        type: string
+        description: Romanisation scheme.
+        enum:
+        - iso
+        - pinyin
+        - hepburn
+    required:
+    - text
+- name: get_restaurant_reviews
+  description: Recent guest reviews and the average rating of a restaurant.
+  tags:
+  - near-miss
+  - near:book_table
+  parameters:
+    type: object
+    properties:
+      restaurant:
+        type: string
+        description: Restaurant name.
+      limit:
+        type: integer
+        description: How many reviews.
+        default: 5
+    required:
+    - restaurant
+- name: cancel_reservation
+  description: Cancel an existing restaurant reservation by its confirmation code.
+  tags:
+  - near-miss
+  - near:book_table
+  parameters:
+    type: object
+    properties:
+      confirmation_code:
+        type: string
+        description: Code from the booking.
+    required:
+    - confirmation_code
+- name: create_shipping_label
+  description: Create a prepaid shipping label for a parcel you are sending.
+  tags:
+  - near-miss
+  - near:track_package
+  parameters:
+    type: object
+    properties:
+      recipient_address:
+        type: string
+        description: Full delivery address.
+      weight_kg:
+        type: number
+        description: Parcel weight.
+    required:
+    - recipient_address
+    - weight_kg
+- name: get_order_status
+  description: Status of a shop order by its order number (ORD- followed by digits), not a carrier tracking
+    number.
+  tags:
+  - near-miss
+  - near:track_package
+  parameters:
+    type: object
+    properties:
+      order_number:
+        type: string
+        description: For example "ORD-20931".
+    required:
+    - order_number
+- name: split_bill
+  description: Divide a bill evenly between several people.
+  tags:
+  - near-miss
+  - near:calculate_tip
+  parameters:
+    type: object
+    properties:
+      bill_amount:
+        type: number
+        description: Total of the bill.
+      people:
+        type: integer
+        description: Number of people.
+    required:
+    - bill_amount
+    - people
+- name: calculate_sales_tax
+  description: Sales tax on a purchase for a US state.
+  tags:
+  - near-miss
+  - near:calculate_tip
+  parameters:
+    type: object
+    properties:
+      amount:
+        type: number
+        description: Purchase amount.
+      state:
+        type: string
+        description: Two-letter state code.
+    required:
+    - amount
+    - state
+- name: list_calendar_events
+  description: List the calendar events on one day.
+  tags:
+  - near-miss
+  - near:create_event
+  parameters:
+    type: object
+    properties:
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - date
+- name: find_meeting_slot
+  description: Find free time slots that several people share.
+  tags:
+  - near-miss
+  - near:create_event
+  parameters:
+    type: object
+    properties:
+      emails:
+        type: array
+        description: Attendee emails.
+        items:
+          type: string
+      duration_minutes:
+        type: integer
+        description: Length of the meeting.
+    required:
+    - emails
+    - duration_minutes
+- name: get_product_details
+  description: Price, stock level and description of a product by its SKU.
+  tags:
+  - near-miss
+  - near:place_order
+  parameters:
+    type: object
+    properties:
+      sku:
+        type: string
+        description: For example "SKU-1001".
+    required:
+    - sku
+- name: request_return
+  description: Start a return for items of a delivered order.
+  tags:
+  - near-miss
+  - near:place_order
+  parameters:
+    type: object
+    properties:
+      order_number:
+        type: string
+        description: Order number.
+      reason:
+        type: string
+        description: Why the items go back.
+    required:
+    - order_number
+    - reason
+- name: update_ticket
+  description: Change the status or priority of an existing support ticket by its id.
+  tags:
+  - near-miss
+  - near:create_ticket
+  parameters:
+    type: object
+    properties:
+      ticket_id:
+        type: string
+        description: For example "T-4412".
+      status:
+        type: string
+        description: New status.
+        enum:
+        - open
+        - pending
+        - closed
+      priority:
+        type: string
+        description: New priority.
+        enum:
+        - low
+        - medium
+        - high
+    required:
+    - ticket_id
+- name: search_tickets
+  description: Search existing support tickets by keyword.
+  tags:
+  - near-miss
+  - near:create_ticket
+  parameters:
+    type: object
+    properties:
+      query:
+        type: string
+        description: Words to look for.
+      status:
+        type: string
+        description: Only tickets in this status.
+        enum:
+        - open
+        - pending
+        - closed
+    required:
+    - query
+- name: request_leave
+  description: Submit a leave request for an employee.
+  tags:
+  - unrelated
+  - domain:hr
+  parameters:
+    type: object
+    properties:
+      employee_id:
+        type: string
+        description: Employee id.
+      start_date:
+        type: string
+        description: YYYY-MM-DD.
+      end_date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - employee_id
+    - start_date
+    - end_date
+- name: get_payslip
+  description: Download an employee's payslip for a month.
+  tags:
+  - unrelated
+  - domain:hr
+  parameters:
+    type: object
+    properties:
+      employee_id:
+        type: string
+        description: Employee id.
+      month:
+        type: string
+        description: YYYY-MM.
+    required:
+    - employee_id
+    - month
+- name: list_open_positions
+  description: Open job positions in a department.
+  tags:
+  - unrelated
+  - domain:hr
+  parameters:
+    type: object
+    properties:
+      department:
+        type: string
+        description: Department name.
+    required:
+    - department
+- name: approve_timesheet
+  description: Approve a submitted timesheet.
+  tags:
+  - unrelated
+  - domain:hr
+  parameters:
+    type: object
+    properties:
+      timesheet_id:
+        type: string
+        description: Timesheet id.
+    required:
+    - timesheet_id
+- name: get_org_chart
+  description: Reporting line of an employee up to the chief executive.
+  tags:
+  - unrelated
+  - domain:hr
+  parameters:
+    type: object
+    properties:
+      employee_id:
+        type: string
+        description: Employee id.
+    required:
+    - employee_id
+- name: create_invoice
+  description: Create an invoice for a client.
+  tags:
+  - unrelated
+  - domain:finance
+  parameters:
+    type: object
+    properties:
+      client_id:
+        type: string
+        description: Client id.
+      amount:
+        type: number
+        description: Invoice total.
+      due_date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - client_id
+    - amount
+    - due_date
+- name: list_unpaid_invoices
+  description: Invoices past their due date.
+  tags:
+  - unrelated
+  - domain:finance
+  parameters:
+    type: object
+    properties:
+      client_id:
+        type: string
+        description: Only this client.
+- name: record_expense
+  description: Record a business expense with its category.
+  tags:
+  - unrelated
+  - domain:finance
+  parameters:
+    type: object
+    properties:
+      amount:
+        type: number
+        description: Expense amount.
+      category:
+        type: string
+        description: Expense category.
+        enum:
+        - travel
+        - meals
+        - software
+        - office
+      note:
+        type: string
+        description: What it was for.
+    required:
+    - amount
+    - category
+- name: get_budget_status
+  description: Spent and remaining budget of a cost centre.
+  tags:
+  - unrelated
+  - domain:finance
+  parameters:
+    type: object
+    properties:
+      cost_centre:
+        type: string
+        description: Cost centre code.
+    required:
+    - cost_centre
+- name: approve_purchase_order
+  description: Approve a pending purchase order.
+  tags:
+  - unrelated
+  - domain:finance
+  parameters:
+    type: object
+    properties:
+      po_number:
+        type: string
+        description: Purchase order number.
+    required:
+    - po_number
+- name: set_thermostat
+  description: Set the target temperature of a room.
+  tags:
+  - unrelated
+  - domain:home
+  parameters:
+    type: object
+    properties:
+      room:
+        type: string
+        description: Room name.
+      temperature_c:
+        type: number
+        description: Target in degrees Celsius.
+    required:
+    - room
+    - temperature_c
+- name: turn_on_lights
+  description: Switch on the lights in a room.
+  tags:
+  - unrelated
+  - domain:home
+  parameters:
+    type: object
+    properties:
+      room:
+        type: string
+        description: Room name.
+      brightness:
+        type: integer
+        description: Percent.
+        default: 100
+    required:
+    - room
+- name: lock_door
+  description: Lock a smart door lock.
+  tags:
+  - unrelated
+  - domain:home
+  parameters:
+    type: object
+    properties:
+      door:
+        type: string
+        description: Which door.
+        enum:
+        - front
+        - back
+        - garage
+    required:
+    - door
+- name: start_vacuum
+  description: Start the robot vacuum.
+  tags:
+  - unrelated
+  - domain:home
+  parameters:
+    type: object
+    properties:
+      mode:
+        type: string
+        description: Cleaning mode.
+        enum:
+        - quick
+        - deep
+- name: get_energy_usage
+  description: Household electricity use over a number of days.
+  tags:
+  - unrelated
+  - domain:home
+  parameters:
+    type: object
+    properties:
+      days:
+        type: integer
+        description: How many days back.
+    required:
+    - days
+- name: play_song
+  description: Play a song on the speakers.
+  tags:
+  - unrelated
+  - domain:music
+  parameters:
+    type: object
+    properties:
+      title:
+        type: string
+        description: Song title.
+      artist:
+        type: string
+        description: Artist name.
+    required:
+    - title
+- name: create_playlist
+  description: Create a playlist.
+  tags:
+  - unrelated
+  - domain:music
+  parameters:
+    type: object
+    properties:
+      name:
+        type: string
+        description: Playlist name.
+      public:
+        type: boolean
+        description: Visible to others.
+        default: false
+    required:
+    - name
+- name: set_volume
+  description: Set the speaker volume.
+  tags:
+  - unrelated
+  - domain:music
+  parameters:
+    type: object
+    properties:
+      level:
+        type: integer
+        description: 0 to 100.
+        minimum: 0
+        maximum: 100
+    required:
+    - level
+- name: skip_track
+  description: Skip to the next track.
+  tags:
+  - unrelated
+  - domain:music
+  parameters:
+    type: object
+    properties: {}
+- name: restart_service
+  description: Restart a service in an environment.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      service:
+        type: string
+        description: Service name.
+      environment:
+        type: string
+        description: Where.
+        enum:
+        - staging
+        - production
+    required:
+    - service
+    - environment
+- name: get_build_status
+  description: Status of the latest build of a repository branch.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      repository:
+        type: string
+        description: Repository name.
+      branch:
+        type: string
+        description: Branch name.
+        default: master
+    required:
+    - repository
+- name: deploy_release
+  description: Deploy a tagged release to an environment.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      version:
+        type: string
+        description: Release tag, for example "v2.3.1".
+      environment:
+        type: string
+        description: Target.
+        enum:
+        - staging
+        - production
+    required:
+    - version
+    - environment
+- name: scale_service
+  description: Change the number of running instances of a service.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      service:
+        type: string
+        description: Service name.
+      replicas:
+        type: integer
+        description: Instance count.
+    required:
+    - service
+    - replicas
+- name: get_error_rate
+  description: Error rate of a service over the last hour.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      service:
+        type: string
+        description: Service name.
+    required:
+    - service
+- name: rotate_api_key
+  description: Rotate the API key of a service account.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      account:
+        type: string
+        description: Service account name.
+    required:
+    - account
+- name: open_pull_request
+  description: Open a pull request between two branches.
+  tags:
+  - unrelated
+  - domain:devops
+  parameters:
+    type: object
+    properties:
+      repository:
+        type: string
+        description: Repository name.
+      head:
+        type: string
+        description: Source branch.
+      base:
+        type: string
+        description: Target branch.
+    required:
+    - repository
+    - head
+    - base
+- name: create_lead
+  description: Add a sales lead.
+  tags:
+  - unrelated
+  - domain:crm
+  parameters:
+    type: object
+    properties:
+      company:
+        type: string
+        description: Company name.
+      contact_email:
+        type: string
+        description: Contact address.
+    required:
+    - company
+    - contact_email
+- name: update_deal_stage
+  description: Move a deal to another pipeline stage.
+  tags:
+  - unrelated
+  - domain:crm
+  parameters:
+    type: object
+    properties:
+      deal_id:
+        type: string
+        description: Deal id.
+      stage:
+        type: string
+        description: New stage.
+        enum:
+        - qualified
+        - proposal
+        - won
+        - lost
+    required:
+    - deal_id
+    - stage
+- name: log_sales_call
+  description: Log a sales call with notes.
+  tags:
+  - unrelated
+  - domain:crm
+  parameters:
+    type: object
+    properties:
+      deal_id:
+        type: string
+        description: Deal id.
+      notes:
+        type: string
+        description: What was discussed.
+    required:
+    - deal_id
+    - notes
+- name: get_account_owner
+  description: Sales owner of a customer account.
+  tags:
+  - unrelated
+  - domain:crm
+  parameters:
+    type: object
+    properties:
+      account_id:
+        type: string
+        description: Account id.
+    required:
+    - account_id
+- name: log_workout
+  description: Log a workout.
+  tags:
+  - unrelated
+  - domain:fitness
+  parameters:
+    type: object
+    properties:
+      activity:
+        type: string
+        description: Type of exercise.
+      minutes:
+        type: integer
+        description: Duration.
+    required:
+    - activity
+    - minutes
+- name: get_step_count
+  description: Steps walked on a date.
+  tags:
+  - unrelated
+  - domain:fitness
+  parameters:
+    type: object
+    properties:
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - date
+- name: log_meal_calories
+  description: Log the calories of a meal.
+  tags:
+  - unrelated
+  - domain:fitness
+  parameters:
+    type: object
+    properties:
+      meal:
+        type: string
+        description: Meal name.
+      calories:
+        type: integer
+        description: Calories.
+    required:
+    - meal
+    - calories
+- name: get_sleep_summary
+  description: Sleep duration and quality for last night.
+  tags:
+  - unrelated
+  - domain:fitness
+  parameters:
+    type: object
+    properties: {}
+- name: search_rentals
+  description: Search flats to rent in a district.
+  tags:
+  - unrelated
+  - domain:realestate
+  parameters:
+    type: object
+    properties:
+      district:
+        type: string
+        description: District name.
+      max_rent:
+        type: number
+        description: Monthly maximum.
+      bedrooms:
+        type: integer
+        description: Minimum bedrooms.
+    required:
+    - district
+- name: schedule_viewing
+  description: Book a viewing of a listed property.
+  tags:
+  - unrelated
+  - domain:realestate
+  parameters:
+    type: object
+    properties:
+      listing_id:
+        type: string
+        description: Listing id.
+      datetime:
+        type: string
+        description: YYYY-MM-DDTHH:MM.
+    required:
+    - listing_id
+    - datetime
+- name: estimate_mortgage
+  description: Monthly payment of a mortgage.
+  tags:
+  - unrelated
+  - domain:realestate
+  parameters:
+    type: object
+    properties:
+      principal:
+        type: number
+        description: Loan amount.
+      rate_percent:
+        type: number
+        description: Yearly interest rate.
+      years:
+        type: integer
+        description: Term.
+    required:
+    - principal
+    - rate_percent
+    - years
+- name: find_parking
+  description: Free parking garages near an address.
+  tags:
+  - unrelated
+  - domain:vehicle
+  parameters:
+    type: object
+    properties:
+      address:
+        type: string
+        description: Street address.
+    required:
+    - address
+- name: get_fuel_level
+  description: Fuel level of the connected car.
+  tags:
+  - unrelated
+  - domain:vehicle
+  parameters:
+    type: object
+    properties: {}
+- name: book_car_service
+  description: Book a service appointment for a car.
+  tags:
+  - unrelated
+  - domain:vehicle
+  parameters:
+    type: object
+    properties:
+      plate:
+        type: string
+        description: Licence plate.
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - plate
+    - date
+- name: start_car_heater
+  description: Start the car's cabin heater remotely.
+  tags:
+  - unrelated
+  - domain:vehicle
+  parameters:
+    type: object
+    properties:
+      minutes:
+        type: integer
+        description: Run time.
+        default: 15
+- name: book_vet_appointment
+  description: Book a vet appointment for a pet.
+  tags:
+  - unrelated
+  - domain:pets
+  parameters:
+    type: object
+    properties:
+      pet_name:
+        type: string
+        description: Pet name.
+      date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - pet_name
+    - date
+- name: log_pet_feeding
+  description: Record that a pet was fed.
+  tags:
+  - unrelated
+  - domain:pets
+  parameters:
+    type: object
+    properties:
+      pet_name:
+        type: string
+        description: Pet name.
+      grams:
+        type: integer
+        description: Amount of food.
+    required:
+    - pet_name
+- name: renew_library_loan
+  description: Renew a borrowed library item by its barcode.
+  tags:
+  - unrelated
+  - domain:library
+  parameters:
+    type: object
+    properties:
+      barcode:
+        type: string
+        description: Item barcode.
+    required:
+    - barcode
+- name: submit_assignment
+  description: Submit an assignment file for a course.
+  tags:
+  - unrelated
+  - domain:school
+  parameters:
+    type: object
+    properties:
+      course_id:
+        type: string
+        description: Course id.
+      file_url:
+        type: string
+        description: Link to the file.
+    required:
+    - course_id
+    - file_url
+- name: get_class_schedule
+  description: A student's timetable for a week.
+  tags:
+  - unrelated
+  - domain:school
+  parameters:
+    type: object
+    properties:
+      student_id:
+        type: string
+        description: Student id.
+      week:
+        type: string
+        description: ISO week, YYYY-Www.
+    required:
+    - student_id
+    - week
+- name: get_grades
+  description: A student's grades in a term.
+  tags:
+  - unrelated
+  - domain:school
+  parameters:
+    type: object
+    properties:
+      student_id:
+        type: string
+        description: Student id.
+      term:
+        type: string
+        description: Term name.
+    required:
+    - student_id
+    - term
+- name: refill_prescription
+  description: Request a refill of a prescription.
+  tags:
+  - unrelated
+  - domain:health
+  parameters:
+    type: object
+    properties:
+      prescription_id:
+        type: string
+        description: Prescription number.
+    required:
+    - prescription_id
+- name: find_pharmacy
+  description: Pharmacies open now near a postcode.
+  tags:
+  - unrelated
+  - domain:health
+  parameters:
+    type: object
+    properties:
+      postcode:
+        type: string
+        description: Postcode.
+    required:
+    - postcode
+- name: get_stock_level
+  description: Units of a part in a warehouse.
+  tags:
+  - unrelated
+  - domain:inventory
+  parameters:
+    type: object
+    properties:
+      part_number:
+        type: string
+        description: Part number.
+      warehouse:
+        type: string
+        description: Warehouse code.
+    required:
+    - part_number
+    - warehouse
+- name: transfer_stock
+  description: Move units of a part between warehouses.
+  tags:
+  - unrelated
+  - domain:inventory
+  parameters:
+    type: object
+    properties:
+      part_number:
+        type: string
+        description: Part number.
+      quantity:
+        type: integer
+        description: Units.
+      from_warehouse:
+        type: string
+        description: Source.
+      to_warehouse:
+        type: string
+        description: Destination.
+    required:
+    - part_number
+    - quantity
+    - from_warehouse
+    - to_warehouse
+- name: create_purchase_order
+  description: Order parts from a supplier.
+  tags:
+  - unrelated
+  - domain:inventory
+  parameters:
+    type: object
+    properties:
+      supplier_id:
+        type: string
+        description: Supplier id.
+      part_number:
+        type: string
+        description: Part number.
+      quantity:
+        type: integer
+        description: Units.
+    required:
+    - supplier_id
+    - part_number
+    - quantity
+- name: upload_file
+  description: Upload a file to cloud storage.
+  tags:
+  - unrelated
+  - domain:files
+  parameters:
+    type: object
+    properties:
+      path:
+        type: string
+        description: Local file path.
+      folder:
+        type: string
+        description: Target folder.
+    required:
+    - path
+- name: share_folder
+  description: Share a cloud folder with someone.
+  tags:
+  - unrelated
+  - domain:files
+  parameters:
+    type: object
+    properties:
+      folder:
+        type: string
+        description: Folder name.
+      email:
+        type: string
+        description: Who gets access.
+      role:
+        type: string
+        description: Access level.
+        enum:
+        - viewer
+        - editor
+    required:
+    - folder
+    - email
+- name: delete_file
+  description: Delete a file from cloud storage.
+  tags:
+  - unrelated
+  - domain:files
+  parameters:
+    type: object
+    properties:
+      file_id:
+        type: string
+        description: File id.
+    required:
+    - file_id
+- name: compress_folder
+  description: Zip a cloud folder.
+  tags:
+  - unrelated
+  - domain:files
+  parameters:
+    type: object
+    properties:
+      folder:
+        type: string
+        description: Folder name.
+    required:
+    - folder
+- name: reset_password
+  description: Send a password reset link to a user account.
+  tags:
+  - unrelated
+  - domain:security
+  parameters:
+    type: object
+    properties:
+      username:
+        type: string
+        description: Account name.
+    required:
+    - username
+- name: list_login_attempts
+  description: Recent sign-in attempts on an account.
+  tags:
+  - unrelated
+  - domain:security
+  parameters:
+    type: object
+    properties:
+      username:
+        type: string
+        description: Account name.
+      failed_only:
+        type: boolean
+        description: Only failed ones.
+        default: false
+    required:
+    - username
+- name: revoke_session
+  description: Sign a device out of an account.
+  tags:
+  - unrelated
+  - domain:security
+  parameters:
+    type: object
+    properties:
+      session_id:
+        type: string
+        description: Session id.
+    required:
+    - session_id
+- name: buy_concert_tickets
+  description: Buy tickets for a concert.
+  tags:
+  - unrelated
+  - domain:events
+  parameters:
+    type: object
+    properties:
+      event_id:
+        type: string
+        description: Event id.
+      quantity:
+        type: integer
+        description: Number of tickets.
+    required:
+    - event_id
+    - quantity
+- name: list_local_events
+  description: Concerts and shows in a city during a week.
+  tags:
+  - unrelated
+  - domain:events
+  parameters:
+    type: object
+    properties:
+      city:
+        type: string
+        description: City name.
+      week:
+        type: string
+        description: ISO week, YYYY-Www.
+    required:
+    - city
+    - week
+- name: book_hotel
+  description: Book a hotel room.
+  tags:
+  - unrelated
+  - domain:travel
+  parameters:
+    type: object
+    properties:
+      hotel:
+        type: string
+        description: Hotel name.
+      check_in:
+        type: string
+        description: YYYY-MM-DD.
+      nights:
+        type: integer
+        description: Number of nights.
+    required:
+    - hotel
+    - check_in
+    - nights
+- name: rent_car
+  description: Reserve a rental car at a pickup location.
+  tags:
+  - unrelated
+  - domain:travel
+  parameters:
+    type: object
+    properties:
+      location:
+        type: string
+        description: Pickup location.
+      pickup_date:
+        type: string
+        description: YYYY-MM-DD.
+      days:
+        type: integer
+        description: Rental days.
+    required:
+    - location
+    - pickup_date
+    - days
+- name: check_visa_requirements
+  description: Whether a passport holder needs a visa for a country.
+  tags:
+  - unrelated
+  - domain:travel
+  parameters:
+    type: object
+    properties:
+      passport_country:
+        type: string
+        description: Issuing country.
+      destination:
+        type: string
+        description: Destination country.
+    required:
+    - passport_country
+    - destination
+- name: order_groceries
+  description: Add grocery items to a delivery order.
+  tags:
+  - unrelated
+  - domain:food
+  parameters:
+    type: object
+    properties:
+      items:
+        type: array
+        description: Item names.
+        items:
+          type: string
+      delivery_date:
+        type: string
+        description: YYYY-MM-DD.
+    required:
+    - items
+- name: order_takeaway
+  description: Order a takeaway meal from a menu.
+  tags:
+  - unrelated
+  - domain:food
+  parameters:
+    type: object
+    properties:
+      restaurant_id:
+        type: string
+        description: Restaurant id.
+      dish:
+        type: string
+        description: Dish name.
+    required:
+    - restaurant_id
+    - dish
+- name: submit_meter_reading
+  description: Submit a gas or electricity meter reading.
+  tags:
+  - unrelated
+  - domain:utilities
+  parameters:
+    type: object
+    properties:
+      meter:
+        type: string
+        description: Which meter.
+        enum:
+        - gas
+        - electricity
+      reading:
+        type: number
+        description: Meter value.
+    required:
+    - meter
+    - reading
+- name: report_outage
+  description: Report a power or water outage at an address.
+  tags:
+  - unrelated
+  - domain:utilities
+  parameters:
+    type: object
+    properties:
+      address:
+        type: string
+        description: Street address.
+      kind:
+        type: string
+        description: What is out.
+        enum:
+        - power
+        - water
+    required:
+    - address
+    - kind
+- name: post_status_update
+  description: Post a status update to the team feed.
+  tags:
+  - unrelated
+  - domain:social
+  parameters:
+    type: object
+    properties:
+      text:
+        type: string
+        description: Post text.
+    required:
+    - text
+- name: schedule_social_post
+  description: Schedule a post on the company's social account.
+  tags:
+  - unrelated
+  - domain:social
+  parameters:
+    type: object
+    properties:
+      text:
+        type: string
+        description: Post text.
+      publish_at:
+        type: string
+        description: YYYY-MM-DDTHH:MM.
+    required:
+    - text
+    - publish_at
+- name: resize_image
+  description: Resize an image file.
+  tags:
+  - unrelated
+  - domain:photos
+  parameters:
+    type: object
+    properties:
+      file_id:
+        type: string
+        description: Image id.
+      width:
+        type: integer
+        description: New width in pixels.
+    required:
+    - file_id
+    - width
+- name: tag_photo
+  description: Add a label to a photo.
+  tags:
+  - unrelated
+  - domain:photos
+  parameters:
+    type: object
+    properties:
+      photo_id:
+        type: string
+        description: Photo id.
+      label:
+        type: string
+        description: Label text.
+    required:
+    - photo_id
+    - label
+- name: create_survey
+  description: Create a survey with questions.
+  tags:
+  - unrelated
+  - domain:survey
+  parameters:
+    type: object
+    properties:
+      title:
+        type: string
+        description: Survey title.
+      questions:
+        type: array
+        description: Question texts.
+        items:
+          type: string
+    required:
+    - title
+    - questions
+- name: get_survey_results
+  description: Answers collected for a survey.
+  tags:
+  - unrelated
+  - domain:survey
+  parameters:
+    type: object
+    properties:
+      survey_id:
+        type: string
+        description: Survey id.
+    required:
+    - survey_id
+cases: []

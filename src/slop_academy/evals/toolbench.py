@@ -174,7 +174,12 @@ class RawOllama(ToolPath):
             **body,
         }
         res = self.client.post("/api/chat", json=body)
-        res.raise_for_status()
+        if res.is_error:  # keep the server's reason (a prompt past the window says so here)
+            raise httpx.HTTPStatusError(
+                f"{res.status_code} from /api/chat: {res.text[:300]}",
+                request=res.request,
+                response=res,
+            )
         return res.json().get("message") or {}
 
     def native(self, question, tools):

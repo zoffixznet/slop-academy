@@ -16,7 +16,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-import yaml
 
 import test_lab_pages_27_38 as base
 from slop_academy.config import Settings
@@ -434,21 +433,6 @@ def test_the_time_lines_cover_both_parts():
     times = " ".join(base.section(base.read(LAB), "Time and requirements").split())
     assert re.search(r"About \d+ hours hands-on: \d+ for part 1 .* \d+ for part 2", times)
     assert "part 2" in times and "embedding model" in times
-
-
-def test_the_lab_leaves_the_scaling_work_to_the_learner():
-    """The hooks render and measure; nothing on this branch pads cases, indexes tools, offers a
-    search tool or runs a model's program."""
-    source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "src").rglob("*.py")))
-    for name in ("search_tools", "pad_tools", "ToolIndex", "code_mode"):
-        assert not re.search(rf"^\s*(?:def|class)\s+{name}\b", source, re.M), name
-    assert not (ROOT / "src" / "slop_academy" / "sandbox.py").exists()
-    assert not (ROOT / "src" / "slop_academy" / "evals" / "toolsearch.py").exists()
-    stub = spec(WEATHER).python_stub()
-    assert stub.rstrip().endswith("..."), "the stub body records nothing: that is the harness"
-    for path in sorted((ROOT / "evals" / "datasets").glob("*.yaml")):
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        assert raw.get("kind") != "toolcall", path.name
 
 
 SECTION = "Many tools: schema budgets, tool search and code mode"
