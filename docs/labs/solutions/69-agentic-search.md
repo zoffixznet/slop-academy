@@ -45,8 +45,9 @@ Four decisions shape the numbers below.
 
 The measurement runs the three arms on the same cases: golden-hard (63 cases, scoped by its
 card to the framework docs, `src/**` and three field-guide pages, which the file arm honours
-through `Retriever.scope_spec`), a golden subset, and a freshness set of seven questions whose
-answers a script changes in the checkout before the runs and puts back after.
+through `Retriever.scope_spec`) and a freshness set of seven questions whose answers a script
+changes in the checkout before the runs and puts back after. The lab's golden runs (`-n 40`)
+are not part of these notes.
 
 ## The code
 
@@ -118,8 +119,8 @@ before the runs, from an older commit of this repository, and nobody re-ingested
 framework docs that changes nothing (they are pinned), but every `repo` and `field-guide` file
 the golden-hard cases expect had changed since (`guardrails/checks.py` by about 750 lines,
 `src/slop_academy/evals/runner.py` by about 280). That is the ordinary state of an index nobody
-keeps in step, and it is part of what the file arm is measured against. GPU time was about 60
-minutes, including four six-case pilots. `slop eval history -p lab69-` lists every run.
+keeps in step, and it is part of what the file arm is measured against. GPU time was about 40
+minutes for the runs below and four six-case pilots. `slop eval history -p lab69-` lists every run.
 
 Numbers below are means with 95% bootstrap intervals; a "paired" line is the arm minus the
 index arm over the same case ids (`scripts/lab69.py report --base`, and `slop eval diff` for
