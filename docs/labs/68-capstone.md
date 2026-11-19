@@ -82,27 +82,27 @@ with the same evaluators as the committed ones, `--retrieval-only` scores retrie
 seconds, `-x` names a run, and `slop eval diff` pairs two runs case by case with
 `paired_bootstrap()` from `src/slop_academy/evals/stats.py`.
 
-Three things in that path assumed the course's own corpus, and this lab's extension points
-remove the assumption:
+Three parts of that path are tied to a corpus's subject and history, and each has a setting
+or a record field for a corpus of your own:
 
-- The input guard refuses any question that names nothing from AI engineering:
+- The input guard refuses a question that names nothing from its topic scope:
   `check_topic()` in `src/slop_academy/guardrails/checks.py` matches a built-in list of
-  terms. On a corpus about something else every question is refused, and `not_blocked`
-  reads 0. `SLOP_TOPIC_SCOPE` names a YAML file of your own (a name, the terms, the refusal
-  text) that replaces the list. `load_topic_scope()` in
+  AI-engineering terms. On a corpus about something else most questions are refused, and
+  `not_blocked` falls toward 0. `SLOP_TOPIC_SCOPE` names a YAML file of your own (a name, the
+  terms, the refusal text) that replaces the list. `load_topic_scope()` in
   `src/slop_academy/guardrails/topics.py` reads it into a `TopicScope`, and a broken file is
-  a configuration error at start-up, not a silent fallback.
-- An experiment record said which dataset version and settings a run used, but not which
-  documents it searched. `corpus_version()` in `src/slop_academy/evals/experiments.py` now
-  puts the manifest (with a hash of its text) and the collection into every record
-  `experiment_record()` writes, and `slop eval diff` warns when two runs searched different
+  a configuration error at start-up, not a silent fallback to the built-in terms.
+- An experiment record has to say which documents a run searched, not only which dataset
+  version and settings it used. `corpus_version()` in `src/slop_academy/evals/experiments.py`
+  gives the manifest (with a hash of its text) and the collection, `experiment_record()`
+  writes them into every record, and `slop eval diff` warns when two runs searched different
   corpora. The topic scope file is in the record too, named with a hash like
   `SLOP_ANSWER_PROMPT`.
-- Drafts from `slop eval synth` lost where they came from once you copied them into a
-  dataset. `synthesize()` in `src/slop_academy/evals/synth.py` now writes a `provenance`
-  mapping on every draft: `origin: synth`, the chunk it was written from, the model, the seed
-  and a hash of the prompt. Keep it on the drafts you accept, and the set can still be split
-  by where each case came from.
+- A drafted case has to keep where it came from once it moves into a dataset.
+  `synthesize()` in `src/slop_academy/evals/synth.py` writes a `provenance` mapping on every
+  draft: `origin: synth`, the chunk it was written from, the model, the seed and a hash of
+  the prompt. Keep it on the drafts you accept, and the set can still be split by where each
+  case came from.
 
 That split is a measurement the lab asks for. A draft is written from one chunk, so it tends
 to reuse the chunk's own words. Hybrid retrieval rewards exactly that, through the BM25 leg,

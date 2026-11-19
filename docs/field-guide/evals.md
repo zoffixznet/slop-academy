@@ -230,9 +230,12 @@ git state (`commit` from `git rev-parse HEAD` and a `dirty` flag from `git statu
 --porcelain --untracked-files=no`), the effective settings that change what a run measures
 (`SETTING_KEYS`: the models, temperature, `num_ctx`, retries, the answer prompt file with a
 hash of its text when `SLOP_ANSWER_PROMPT` swaps one in, timeout, `top_k`, `fetch_k`,
-`min_dense_score`, chunk size and overlap, question length, the bootstrap settings) and a
-version of each dataset used (name, the first 12 hex digits of the YAML's sha256, case count).
-`render_run` prints the experiment line and the short commit, marking a dirty tree.
+`min_dense_score`, chunk size and overlap, question length, the bootstrap settings, and the
+topic scope file with a hash of its text when `SLOP_TOPIC_SCOPE` sets one), a version of each
+dataset used (name, the first 12 hex digits of the YAML's sha256, case count) and the corpus
+searched (`corpus_version()`: the manifest named like a dataset with a hash of its text, and
+the collection). `render_run` prints the experiment line, the short commit, marking a dirty
+tree, and the corpus.
 
 `slop eval list` lists runs and comparisons newest first with their experiment name and note,
 engine, model, dataset, case count and headline metrics, flagging dirty-tree runs; `--json`
@@ -248,7 +251,9 @@ runs took different steps (the `trace` on each row, such as a rewrite round or a
 retry one run needed and the other did not), the first 40 in the markdown and all of them in
 `--json`. After the tables it lists the settings that
 differ between the two records and warns when the dataset hash changed, in which case only
-the shared case ids were paired. The discipline this supports: name the run, write the
+the shared case ids were paired, and when the two runs searched different corpora (another
+manifest or collection, or a manifest whose text changed), in which case a difference may come
+from the documents rather than the change under test. The discipline this supports: name the run, write the
 hypothesis in the note, change one setting, keep the tree clean or accept the dirty mark, and
 read the diff rather than two summary tables.
 
