@@ -275,3 +275,7 @@ and add what it finds to the red-team file with its provenance.
 3. A reviewer asks where the 0.82 in your summary comes from. What do you show them, and
    which parts of the record tell them it was measured on your corpus, with your topic scope
    and your eval set as it is now?
+
+---
+
+Solution notes: [solutions/68-capstone.md](solutions/68-capstone.md). Open them only after attempting the lab.
