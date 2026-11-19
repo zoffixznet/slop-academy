@@ -44,7 +44,9 @@ Every figure here is in report.md with the experiment it came from.
   check logged. The model quotes a sentence together with the code block under it, skipping
   the fence's language tag, or stitches two spans with "...". HTTPX puts a code block under
   nearly every sentence that introduces one. Not an HTTPX problem only: the course's own chain
-  baseline is at 0.59 on its 40-case golden set (evals/baseline.json).
+  baseline is at 0.76 on its 258-case golden set and 0.59 on a 40-case subset
+  (evals/baseline.json). HTTPX sits at the low end, so its layout makes the habit more
+  frequent; it does not create it.
 - Each rejected quote also costs up to two retries that return the same quote.
 
 ## 6. The change and what it did (2 min)

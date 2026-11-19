@@ -75,10 +75,14 @@ and the notes below are from those reruns.
 Of the 13 chain quotes the rerun rejected again, 11 are one span made of two: a prose
 sentence and the code block under it (the fence's language tag skipped, or line breaks
 written as `\n`), or two spans joined with "...". The HTTPX pages put a code block under
-nearly every sentence that introduces one. The same model quotes no better on the course's own
-pages (citations_valid 0.59 [0.41, 0.74] for chain on the 40-case golden set, in the
-repository's evals/baseline.json), so the corpus shows the mechanism rather than causing it. Each rejected quote also costs up to two retries: the guard sends the
-answer back, and the model returns the same quote.
+nearly every sentence that introduces one. The weakness is the model's and not only this
+corpus's: on the course's own pages the same engine and model have citations_valid 0.76
+[0.71, 0.81] on the 258-case golden set and 0.59 [0.41, 0.74] on a 40-case subset of it (the
+repository's evals/baseline.json). The HTTPX figure sits at the low end of that range, which
+fits its layout: the corpus makes a habit the model already has more frequent. The two
+figures come from different corpora and eval sets, so the gap between them is not a measured
+difference. Each rejected quote also costs up to two retries: the guard sends the answer
+back, and the model returns the same quote.
 
 ## The change, and why this one
 
