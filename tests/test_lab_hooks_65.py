@@ -271,6 +271,41 @@ def test_count_tokens_is_a_raw_call_that_stops_after_one_token(ollama):  # noqa:
     assert sent["raw"] is True and sent["stream"] is False
     assert sent["options"] == {"num_predict": 1}
     assert "system" not in sent and "logprobs" not in sent
+    # Without this /api/generate cuts a text longer than the window and counts what is left.
+    assert sent["truncate"] is False
+
+
+OVER_WINDOW = (
+    '{"error":{"code":400,"message":"request (23830 tokens) exceeds the available context '
+    'size (8192 tokens), try increasing it","type":"exceed_context_size_error"}}'
+)
+
+
+@pytest.mark.parametrize("error", [OVER_WINDOW, "prompt too long"])
+def test_count_tokens_of_a_text_over_the_window_is_an_error_not_a_smaller_count(ollama, error):  # noqa: F811
+    client, _, routes = ollama
+    routes["POST", "/api/generate"] = httpx.Response(400, json={"error": error})
+    wanted = "23830 tokens.*context size" if error is OVER_WINDOW else "prompt too long"
+    with pytest.raises(ValueError, match=wanted) as caught:
+        client.count_tokens("m", "x" * 100_000)
+    assert "{" not in str(caught.value)  # the message, not the JSON around it
+
+
+def test_count_tokens_passes_other_server_errors_on(ollama):  # noqa: F811
+    client, _, routes = ollama
+    routes["POST", "/api/generate"] = httpx.Response(500, json={"error": "boom"})
+    with pytest.raises(httpx.HTTPStatusError):
+        client.count_tokens("m", "hi")
+
+
+def test_generate_sends_truncate_only_when_asked(ollama):  # noqa: F811
+    client, log, routes = ollama
+    routes["POST", "/api/generate"] = _generated()
+    client.generate("m", "hello")
+    client.generate("m", "hello", truncate=False)
+    client.generate("m", "hello", truncate=True)
+    assert ["truncate" in body(r) for r in log] == [False, True, True]
+    assert (body(log[1])["truncate"], body(log[2])["truncate"]) == (False, True)
 
 
 def test_count_tokens_of_nothing_makes_no_call(ollama):  # noqa: F811

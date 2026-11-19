@@ -8,6 +8,7 @@ keep out of sight: the prompt's token count, and per-token log probabilities whe
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -71,6 +72,24 @@ class Generation:
             logprobs=tuple(TokenLogprob.from_wire(t) for t in data.get("logprobs") or ()),
             thinking=message.get("thinking", data.get("thinking", "")) or "",
         )
+
+
+def _error_text(resp: httpx.Response) -> str:
+    """The message of an Ollama error reply. The `error` field is a string, which for an
+    error passed up from the model runner is itself JSON with the message inside."""
+    try:
+        error: Any = resp.json().get("error", "")
+    except ValueError:
+        return resp.text
+    for _ in range(2):
+        if isinstance(error, str):
+            try:
+                error = json.loads(error)
+            except ValueError:
+                return error
+        if isinstance(error, dict):
+            error = error.get("error", error.get("message", ""))
+    return error if isinstance(error, str) else str(error)
 
 
 class OllamaClient:
@@ -191,6 +210,7 @@ class OllamaClient:
         top_logprobs: int = 0,
         keep_alive: str | None = None,
         think: bool | str | None = None,
+        truncate: bool | None = None,
     ) -> Generation:
         """One completion from /api/generate. With `raw=True` the prompt goes to the model
         exactly as given, with no chat template and no system prompt, so `prompt_tokens` counts
@@ -198,7 +218,11 @@ class OllamaClient:
         model's template first. `options` are Ollama's model options (`temperature`,
         `top_p`, `top_k`, `seed`, `num_predict`, ...), sent as given: `num_predict` 0 does not
         mean "evaluate the prompt only", it leaves the length unlimited. `top_logprobs` above
-        zero implies `logprobs`. `think` is sent only when it is not None."""
+        zero implies `logprobs`. `think` is sent only when it is not None, and so is `truncate`.
+        Left alone, this endpoint cuts a prompt that does not fit the context window and
+        answers as if nothing happened (`prompt_tokens` is then the cut length);
+        `truncate=False` makes the server refuse such a prompt with a 400 error instead.
+        /api/chat always refuses one."""
         body = {
             "prompt": prompt,
             **self._call_fields(options, logprobs, top_logprobs, keep_alive, think),
@@ -207,6 +231,8 @@ class OllamaClient:
             body["raw"] = True
         if system is not None:
             body["system"] = system
+        if truncate is not None:
+            body["truncate"] = truncate
         return self._generation("/api/generate", model, body)
 
     def chat_once(
@@ -238,10 +264,20 @@ class OllamaClient:
         endpoint, so this loads the model and runs the prompt through it. The count includes
         any token the model's tokenizer adds in front of every input (a BOS token on some
         families). An empty text returns 0 without a call: Ollama reads an empty prompt as a
-        request to load the model."""
+        request to load the model. The text has to fit the model's context window, because
+        the server evaluates it: one that does not is a ValueError carrying the server's
+        message (which names the real count), where a plain /api/generate call would cut the
+        text and report the length of what was left."""
         if not text:
             return 0
-        g = self.generate(model, text, raw=True, options={"num_predict": 1})
+        try:
+            g = self.generate(model, text, raw=True, options={"num_predict": 1}, truncate=False)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 400:
+                raise
+            raise ValueError(
+                f"Ollama cannot count this text with {model!r}: {_error_text(exc.response)}"
+            ) from exc
         if g.prompt_tokens is None:
             raise ValueError(f"Ollama returned no prompt_eval_count for {model!r}")
         return g.prompt_tokens
