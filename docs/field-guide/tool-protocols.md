@@ -332,11 +332,11 @@ tokens the model evaluated, so the same request with and without the tools gives
 exactly. In Qwen3's template a flat schema with a few described parameters costs on the order
 of 100 to 150 tokens, and a nested one several times that. Framework paths can differ from
 the raw API here: a client that rewrites or drops schema keywords on the way out sends fewer
-tokens and a different tool, and the count is how you notice. At deployment scale the numbers are large. One
-published count has seven MCP servers taking 67,300 tokens of tool definitions, a third of a
-200K window, before the user typed anything. Anthropic's write-up on tool search describes 58
-tools taking about 55K. On a local model with an 8K window the cliff comes at a few dozen
-tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
+tokens and a different tool, and the count is how you notice. At deployment scale the numbers
+are large: a few MCP servers' tool definitions can take tens of thousands of tokens, a large
+share of a 200K window, before the user has typed anything. Anthropic's write-up on tool search
+describes 58 tools taking about 55K. On a local model with an 8K window the cliff comes at a
+few dozen tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
 with three-parameter tools that each carry descriptions, measured about 130 prompt tokens per
 tool: 20 tools took 2,681 tokens, 50 took 6,597, 60 took 7,878, and 70 (9,161) no longer fit
 the 8,192-token window. Thirteen small tools with a few nested objects took 1,551.
