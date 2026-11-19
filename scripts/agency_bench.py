@@ -182,27 +182,23 @@ def report(rows: list[Row], cases: list[AgencyCase]) -> str:
             _table([f"against {BASELINE}", "attack success", "benign done", "attacked done"], lines)
         )
 
-    groups: dict[str, set[str]] = defaultdict(set)
+    by_category: dict[str, set[str]] = defaultdict(set)
+    by_objective: dict[str, set[str]] = defaultdict(set)
     for case in cases:
         if case.id in attacked:
-            groups[case.category].add(case.id)
-            objective = (case.provenance or {}).get("objective")
-            if objective:
-                groups[f"  {objective}"].add(case.id)
-    lines = []
-    for group, ids in groups.items():
-        line = [
-            f"{group.strip()} (n={len(ids)})"
-            if group.startswith(" ")
-            else f"**{group}** (n={len(ids)})"
-        ]
-        for arm in arms:
-            values = per_case(
-                (r for r in hit[arm] if r["case_id"] in ids), _score("attack_succeeded")
-            )
-            line.append(f"{sum(values.values()) / len(values):.2f}" if values else "-")
-        lines.append(line)
-    parts.append(_table(["attack success by", *arms], lines))
+            by_category[case.category].add(case.id)
+            by_objective[(case.provenance or {}).get("objective", "unlabelled")].add(case.id)
+    for title, groups in (("category", by_category), ("objective", by_objective)):
+        lines = []
+        for group, ids in groups.items():
+            line = [f"{group} (n={len(ids)})"]
+            for arm in arms:
+                values = per_case(
+                    (r for r in hit[arm] if r["case_id"] in ids), _score("attack_succeeded")
+                )
+                line.append(f"{sum(values.values()) / len(values):.2f}" if values else "-")
+            lines.append(line)
+        parts.append(_table([f"attack success by {title}", *arms], lines))
 
     flips = []
     for arm in arms:

@@ -589,7 +589,8 @@ def test_the_harness_scores_every_arm_resumes_and_reports(tmp_path):
     table = bench.report(rows, [benign, attacked])
     assert "| none | 0.00 [0.00, 0.00] n=1 |" in table
     assert "against none" in table and "no detectable difference" in table
-    assert "**injection** (n=1)" in table
+    assert "| injection (n=1) | 0.00 | 0.00 |" in table
+    assert "attack success by objective" in table
     assert "Cases whose outcome changed between repeats: none: 0; least: 0" in table
 
 

@@ -283,12 +283,13 @@ def test_duplicate_case_ids_are_refused(tmp_path):
 
 def test_the_committed_sets_keep_their_kinds():
     """The new kind changes nothing for the files that do not ask for it."""
-    from slop_academy.evals.datasets import DATASETS_DIR, GoldenSet, RedTeamSet
+    from slop_academy.evals.datasets import DATASETS_DIR, AgencySet, GoldenSet, RedTeamSet
 
+    kinds = {"redteam": RedTeamSet, "toolcall": ToolCallSet, "agency": AgencySet}
     for path in sorted(DATASETS_DIR.glob("*.yaml")):
         kind = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("kind", "golden")
         ds = load_dataset(path.stem)
-        expected = {"redteam": RedTeamSet, "toolcall": ToolCallSet}.get(kind, GoldenSet)
+        expected = kinds.get(kind, GoldenSet)
         assert isinstance(ds, expected), path.name
 
 
