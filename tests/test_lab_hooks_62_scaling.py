@@ -382,10 +382,12 @@ def test_the_second_part_names_the_measurements_the_lab_asks_for():
     for needle in ("5, 20, 50 and 100", "prompt_eval_count", "search_tools", "top-k"):
         assert needle in goal, needle
     measurement = " ".join(part("Measurement").split())
-    for needle in ("share of the window", "truncat", "model calls", "bytes"):
+    for needle in ("share of the window", "truncated", "model calls", "paired_bootstrap()"):
         assert needle in measurement, needle
     stretch = " ".join(part("Stretch goal").split())
     assert "code mode" in stretch.lower() and "sandbox" in stretch
+    for needle in ("`render_stubs()`", "model calls per task", "bytes of tool results"):
+        assert needle in stretch, needle
     assert "](52-sandboxed-code-execution.md)" in stretch
 
 
