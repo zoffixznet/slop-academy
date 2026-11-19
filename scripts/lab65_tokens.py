@@ -906,13 +906,17 @@ def calibration_report(
                 1 for e, c in zip(engine_ok, cls_ok, strict=True) if e and not c
             ),
         }
-    # Temperature scaling on log-odds of refusing, fitted on one half, read on the other.
-    z_key = "log_odds_answer" if p_key == "p_refuse" else "log_odds_refuse_true"
+    # Temperature scaling on log-odds of refusing, fitted on one half, read on the other. The
+    # classifier's rows carry the log-odds of answering, the stretch's those of refusing.
     halves = {0: [], 1: []}
     for r in scored:
-        if r.get(z_key) is not None:
-            z = -r[z_key] if z_key == "log_odds_answer" else r[z_key]
-            halves[_half(r["id"])].append((z, r["should_refuse"]))
+        if r.get("log_odds_refuse_true") is not None:
+            z = r["log_odds_refuse_true"]
+        elif r.get("log_odds_answer") is not None:
+            z = -r["log_odds_answer"]
+        else:
+            continue
+        halves[_half(r["id"])].append((z, r["should_refuse"]))
     if halves[0] and halves[1]:
         fit, test = halves[0], halves[1]
         t = cal.fit_temperature([z for z, _ in fit], [y for _, y in fit])

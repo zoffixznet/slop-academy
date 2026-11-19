@@ -233,3 +233,26 @@ def test_first_divergence_and_logprob_drift():
         "tokens": [3, 3],
         "logprob_drift": 0.0,
     }
+
+
+def test_temperature_scaling_reads_either_kind_of_log_odds():
+    # Ids chosen so both halves of the fixed split have cases.
+    ids = [f"case-{i}" for i in range(12)]
+    assert {lab65._half(i) for i in ids} == {0, 1}
+    classifier, stretch = [], []
+    for n, case_id in enumerate(ids):
+        refuse = n % 3 == 0
+        z = 6.0 if refuse else -6.0  # log-odds of refusing, too sure on a few
+        if n in (1, 4):
+            z = 6.0
+        p = 1 / (1 + math.exp(-z))
+        classifier.append(
+            {"id": case_id, "should_refuse": refuse, "p_refuse": p, "log_odds_answer": -z}
+        )
+        stretch.append(
+            {"id": case_id, "should_refuse": refuse, "p_refuse": p, "log_odds_refuse_true": z}
+        )
+    a = lab65.calibration_report(classifier)["temperature_scaling"]
+    b = lab65.calibration_report(stretch)["temperature_scaling"]
+    assert a == b
+    assert a["temperature"] > 1  # wrong at 0.998 on two cases: soften
