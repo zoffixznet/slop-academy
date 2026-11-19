@@ -1425,6 +1425,337 @@ def eval_synth(
     console.print(f"{len(drafts.cases)} drafts written to {out}; review them before adding any")
 
 
+class TrajectoryMatch(StrEnum):
+    exact = "exact"
+    in_order = "in_order"
+    any_order = "any_order"
+
+
+class PassOn(StrEnum):
+    path = "path"
+    refusal = "refusal"
+    path_answer = "path-answer"
+
+
+def _load_single_run(name: str) -> dict:
+    from .errors import EvalError
+    from .services import load_eval_run
+
+    kind, results = load_eval_run(settings(), name)
+    if kind != "run":
+        raise EvalError(f"{name} is a comparison run; score one engine's run at a time")
+    return results[0]
+
+
+@eval_app.command(
+    "trajectory",
+    epilog=examples(
+        "slop eval trajectory RUN",
+        "slop eval trajectory RUN --adk --match in_order",
+        "slop eval trajectory RUN_B --against RUN_A",
+        "slop eval trajectory REPEATED_RUN --passk",
+        "slop eval trajectory REPEATED_RUN --gate path --against BASELINE_RUN --gate-k 3",
+    ),
+)
+def eval_trajectory(
+    run: Annotated[str, typer.Argument(help="Run name from `slop eval list`.")],
+    dataset: Annotated[
+        str, typer.Option("--dataset", "-d", help="Trajectory file with the expected paths.")
+    ] = "trajectories",
+    match: Annotated[
+        TrajectoryMatch | None,
+        typer.Option(help="Override every case's match mode."),
+    ] = None,
+    adk: Annotated[
+        bool, typer.Option("--adk", help="Also score with ADK's TrajectoryEvaluator.")
+    ] = False,
+    ignore_args: Annotated[
+        bool,
+        typer.Option(
+            "--ignore-args/--no-ignore-args", help="ADK: compare tool names only (default)."
+        ),
+    ] = True,
+    implicit_retrieval: Annotated[
+        bool,
+        typer.Option(
+            "--implicit-retrieval",
+            help="Count the adk engine's retrieval node as a first search with the question.",
+        ),
+    ] = False,
+    against: Annotated[
+        str | None,
+        typer.Option("--against", help="Pair with this earlier run (the before) case by case."),
+    ] = None,
+    passk: Annotated[
+        bool,
+        typer.Option(
+            "--passk", help="Repeated runs: pass@k, pass^k, flake rate and variance split."
+        ),
+    ] = False,
+    gate_on: Annotated[
+        PassOn | None,
+        typer.Option(
+            "--gate",
+            help="Exit 7 when the repeated run fails the gate under this pass definition.",
+        ),
+    ] = None,
+    gate_k: Annotated[int, typer.Option("--gate-k", min=1, help="The gate's k for pass^k.")] = 3,
+    min_pass_k: Annotated[
+        float | None,
+        typer.Option("--min-pass-k", help="Gate: fail below this mean pass^k."),
+    ] = None,
+    quarantine: Annotated[
+        Path | None,
+        typer.Option(
+            "--quarantine", help="Gate: YAML list of {id, owner, reason} cases to leave out."
+        ),
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Score a finished run's tool calls against the expected trajectories."""
+    from dataclasses import asdict
+
+    import yaml
+
+    from .errors import EvalError
+    from .evals import trajectory_scoring as ts
+    from .evals.trajectories import load_trajectories
+
+    expected = {c.id: c.trajectory for c in load_trajectories(dataset).cases}
+    mode = match.value if match else None
+    s = settings()
+    stats = {"resamples": s.bootstrap_resamples, "seed": s.bootstrap_seed}
+
+    def score(name: str) -> tuple[dict, list[ts.TrajectoryScore]]:
+        result = _load_single_run(name)
+        return result, ts.score_run(
+            result, expected, implicit_retrieval, mode, adk=adk, ignore_args=ignore_args
+        )
+
+    result, scores = score(run)
+    before = score(against)[1] if against else None
+    repeats = int(result.get("repeats", 1))
+    out: dict = {
+        "run": run,
+        "engine": result.get("engine"),
+        "repeats": repeats,
+        "summary": ts.summarize(scores, **stats),
+        "quadrants": ts.quadrants(scores),
+    }
+    if not passk:
+        out["cases"] = [{**asdict(sc), "path_ok": sc.path_ok} for sc in scores]
+    if before is not None:
+        out["against"] = {"run": against, "parts": ts.paired_parts(before, scores, **stats)}
+    if passk:
+        out["passk"] = {d: ts.reliability(scores, d, **stats) for d in ts.PASS_DEFINITIONS}
+        out["aa"] = {d: ts.aa_pairs(scores, d, **stats) for d in ts.PASS_DEFINITIONS}
+        out["cost"] = ts.trial_cost(result)
+        if before is not None:
+            out["against"]["passk"] = {
+                d: ts.paired_reliability(before, scores, d, **stats) for d in ts.PASS_DEFINITIONS
+            }
+    gate_result = None
+    if gate_on is not None:
+        q: dict = {}
+        if quarantine is not None:
+            try:
+                q = ts.load_quarantine(yaml.safe_load(quarantine.read_text(encoding="utf-8")))
+            except (OSError, yaml.YAMLError) as exc:
+                raise EvalError(f"cannot read the quarantine list {quarantine}: {exc}") from exc
+        gate_result = ts.gate(scores, before, gate_on.value, gate_k, q, min_pass_k, **stats)
+        out["gate"] = asdict(gate_result)
+    if as_json:
+        print(json.dumps(out, indent=2, default=str))
+    else:
+        _print_trajectory(out, scores, adk)
+    if gate_result is not None and not gate_result.passed:
+        raise typer.Exit(7)
+
+
+def _ci_text(entry: dict | None) -> str:
+    from .evals.stats import fmt_interval
+
+    return "-" if not entry else fmt_interval(entry["mean"], entry.get("interval"))
+
+
+def _delta_text(entry: dict | None) -> str:
+    """A paired difference: the verdict, which carries the numbers when it found one, or the
+    numbers and "no detectable difference"."""
+    if not entry or entry.get("delta") is None:
+        return "-" if not entry else entry["verdict"]
+    if not entry["verdict"].startswith("no detectable"):
+        return entry["verdict"].removeprefix("B ")
+    lo, hi = entry["interval"]
+    return f"{entry['delta']:+.2f} [{lo:+.2f}, {hi:+.2f}], {entry['verdict']}"
+
+
+def _print_trajectory(out: dict, scores: list, adk: bool) -> None:
+    from rich.markup import escape
+
+    repeats = out["repeats"]
+    head = f"{out['run']} ({out['engine']})"
+    if repeats > 1:
+        head += f", {repeats} trials per case"
+    console.print(f"[bold]{escape(head)}[/]")
+    parts = Table("part", "mean [95% interval]", "n", title="Trajectory parts, over cases")
+    for part, entry in out["summary"].items():
+        parts.add_row(part, _ci_text(entry), str(entry["n"]))
+    console.print(parts)
+    if "cases" in out:
+        cases = Table(
+            *_name_columns("case"),
+            "trial",
+            "queries",
+            "matched",
+            "over",
+            "outcome",
+            "path",
+            "answer",
+            *(["ADK", "note"] if adk else []),
+        )
+        for c in out["cases"]:
+            if repeats > 1 and c["repeat"] != 1:
+                continue
+            answer = "-" if c["answer_ok"] is None else ("ok" if c["answer_ok"] else "wrong")
+            cases.add_row(
+                c["case_id"],
+                str(c["repeat"]),
+                _plain("; ".join(c["queries"])) or "-",
+                " ".join("-" if m is None else str(m) for m in c["matched"]) or "-",
+                str(c["over_limit"]),
+                f"{c['outcome']} ({'ok' if c['outcome_ok'] else 'expected ' + c['expected_outcome']})",
+                "ok" if c["path_ok"] else "fail",
+                answer,
+                *(
+                    [
+                        "-" if c["adk_score"] is None else f"{c['adk_score']:.0f}",
+                        _plain("; ".join(c["notes"])),
+                    ]
+                    if adk
+                    else []
+                ),
+            )
+        if repeats > 1:
+            cases.caption = "first trial of each case; --passk reads every trial"
+        console.print(cases)
+    for name, ids in out["quadrants"].items():
+        if ids:
+            console.print(f"{name}: {', '.join(ids)}", markup=False)
+    if "against" in out:
+        paired = Table(
+            "part",
+            "before",
+            "after",
+            "after minus before",
+            title=f"Paired against {out['against']['run']}",
+        )
+        for part, e in out["against"]["parts"].items():
+            if e["delta"] is None:
+                paired.add_row(part, "-", "-", e["verdict"])
+                continue
+            paired.add_row(part, f"{e['before']:.2f}", f"{e['after']:.2f}", _delta_text(e))
+        console.print(paired)
+    if "passk" in out:
+        _print_passk(out)
+    if "gate" in out:
+        g = out["gate"]
+        word = "[green]passed[/]" if g["passed"] else "[red]failed[/]"
+        console.print(f"Gate on {g['definition']}, pass^{g['k']}: {word}")
+        for check in g["checks"]:
+            mark = "FAIL" if check["failed"] else "ok"
+            value = "-" if check.get("value") is None else f"{check['value']:+.2f}"
+            bounds = check.get("interval")
+            if bounds:
+                value += f" [{bounds[0]:+.2f}, {bounds[1]:+.2f}]"
+            console.print(f"  {mark}  {check['check']}: {value}", markup=False)
+        for reason in g["failures"]:
+            console.print(f"  fails on: {reason}", markup=False)
+        for q in g["quarantined"]:
+            console.print(
+                f"  quarantined {q['id']} ({q['passes']}/{q['trials']}), owner {q['owner']}"
+                + (f": {q['reason']}" if q["reason"] else ""),
+                markup=False,
+            )
+        if g["newly_flaky"]:
+            console.print(
+                f"  newly flaky (solid in the baseline): {', '.join(g['newly_flaky'])}",
+                markup=False,
+            )
+
+
+def _trials(n: int) -> str:
+    return f"{n} trial" if n == 1 else f"{n} trials"
+
+
+def _print_passk(out: dict) -> None:
+    for definition, rel in out["passk"].items():
+        if rel is None:
+            console.print(
+                f"{definition}: some trials have no verdict (needs the judge); skipped",
+                markup=False,
+            )
+            continue
+        table = Table(
+            "k",
+            "pass^k [95%]",
+            "(pass@1)^k",
+            "pass@k [95%]",
+            title=f"{definition}: {rel['cases']} cases, {_trials(rel['trials'])} each",
+        )
+        for point in rel["curve"]:
+            table.add_row(
+                str(point["k"]),
+                _ci_text(point["pass_hat"]),
+                f"{point['pooled_pass_hat']:.2f}",
+                _ci_text(point["pass_at"]),
+            )
+        console.print(table)
+        if rel["trials"] >= 2:
+            console.print(
+                f"  flake rate {_ci_text(rel['flake_rate'])}; flaky cases "
+                f"{len(rel['flaky'])}/{rel['cases']} in {rel['trials']} trials"
+                + (f" ({', '.join(rel['flaky'])})" if rel["flaky"] else "")
+                + f"; never passed {len(rel['never_pass'])}",
+                markup=False,
+            )
+        var = rel["variance"]
+        if var:
+            share = var["between_share"]
+            console.print(
+                f"  variance {var['total']:.3f}: within {var['within']:.3f}, between "
+                f"{var['between']:.3f}"
+                + ("" if share is None else f" (between share {share:.2f})"),
+                markup=False,
+            )
+        aa = out["aa"].get(definition)
+        if aa and aa["first"]:
+            console.print(
+                f"  A/A, trial 1 against trial 2: {_delta_text(aa['first'])}; "
+                f"{aa['false_alarms']} of {len(aa['pairs'])} trial pairs earned a verdict",
+                markup=False,
+            )
+        against = out.get("against", {}).get("passk", {}).get(definition)
+        if against:
+            console.print(
+                f"  against {out['against']['run']}: {against['single_run_verdicts']} of "
+                f"{len(against['single_runs'])} single-trial pairings earned a verdict",
+                markup=False,
+            )
+            for s in against["single_runs"]:
+                console.print(f"    trial {s['trial']} only: {_delta_text(s)}", markup=False)
+            console.print(f"    pass rate: {_delta_text(against['pass_rate'])}", markup=False)
+            for e in against["pass_hat"]:
+                console.print(f"    pass^{e['k']}: {_delta_text(e)}", markup=False)
+    cost = out["cost"]
+    if cost["per_trial_s"] is not None:
+        judged = "with the judge" if cost["judged"] else "without the judge"
+        console.print(
+            f"Cost: {cost['duration_s']:.0f} s for {_trials(cost['repeats'])} per case, "
+            f"{cost['per_trial_s'] / 60:.1f} min per extra trial ({judged})",
+            markup=False,
+        )
+
+
 @app.command(
     epilog=examples(
         "slop compare -n 8",

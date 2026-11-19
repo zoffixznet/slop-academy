@@ -89,7 +89,6 @@ ADDS: dict[str, set[str]] = {
         "engine:lc-agent-trimmed",
         "engine:lc-agent-summary",
     },
-    "docs/labs/36-trajectory-evals.md": {"slop eval trajectory"},
     "docs/labs/37-simulated-users.md": {"slop screener --simulate"},
     "docs/labs/38-reflection-and-self-critique.md": {"engine:reflect"},
     "docs/labs/40-incremental-git-aware-indexing.md": {"slop ingest --since"},

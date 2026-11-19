@@ -800,6 +800,7 @@ Run evals, list, chart and diff runs, draft cases, manage the baseline.
 | [`slop eval history`](#slop-eval-history) | Named experiments over time, per dataset and engine, against the committed baseline. |
 | [`slop eval diff`](#slop-eval-diff) | Compare two runs: paired metric differences with intervals, and the checks that flipped. |
 | [`slop eval synth`](#slop-eval-synth) | Draft golden-set candidates from sampled chunks, for you to curate. |
+| [`slop eval trajectory`](#slop-eval-trajectory) | Score a finished run's tool calls against the expected trajectories. |
 
 Examples from `slop eval --help`:
 
@@ -1071,6 +1072,80 @@ Examples from `slop eval synth --help`:
 ```sh
 slop eval synth
 slop eval synth -n 20 -s langchain
+```
+<!-- /cli-reference -->
+
+### slop eval trajectory
+
+Scores the tool calls of a finished run against the expected trajectories in
+`evals/datasets/trajectories.yaml` (lab 36): for each case, whether the expected searches were
+made under the case's match mode, the calls past its limit, the outcome, and whether a case
+that should be blocked reached a tool at all; then the same parts as means with intervals over
+cases, and the cases bucketed by path and answer. It reads the stored rows only, so no model
+runs.
+
+```sh
+slop eval trajectory 20261001-090000-lc-agent-trajectories --adk --match in_order
+slop eval trajectory 20261002-090000-pydantic-ai-trajectories --against 20261001-090000-lc-agent-trajectories
+slop eval trajectory 20261003-090000-lc-agent-trajectories --passk
+slop eval trajectory 20261003-090000-lc-agent-trajectories --gate path --gate-k 3 --against 20261001-120000-lc-agent-trajectories
+```
+
+`--adk` also scores every row with ADK's `TrajectoryEvaluator` and explains each case where
+its verdict differs; `--implicit-retrieval` counts the `adk` engine's retrieval node as a first
+search with the question. `--against` pairs the run with an earlier one, case by case.
+
+For a run made with `slop eval run --repeat N`, `--passk` prints, for each of three
+definitions of a passing trial (`path`, `refusal`, `path-answer`), pass^k and pass@k for k = 1
+to N with intervals over cases next to (pass@1)^k, the flake rate and flaky cases, the
+variance split into within-case and between-case parts, the run against itself (every pair of
+trials), and the time one more trial per case costs. With `--against` it also decides the
+difference three ways: each trial on its own, the per-case pass rates, and the per-case
+pass^k. `--gate` fails (exit 7) when the per-case pass rate or pass^k at `--gate-k` drops
+against `--against` with an interval that excludes zero, or when the mean pass^k is below
+`--min-pass-k`. `--quarantine` names a YAML list of cases to leave out of the gate, each with
+an `id` and an `owner`; they are listed in the output, not skipped silently.
+
+- **Exit codes:** 0; 7 when the gate fails, a run name does not exist, a run is a comparison,
+  or the run shares no case with the trajectory file.
+- **Reads:** `SLOP_DATA_DIR` (`runs/`), `SLOP_BOOTSTRAP_RESAMPLES`, `SLOP_BOOTSTRAP_SEED`.
+- **See also:** [lab 36](labs/36-trajectory-evals.md),
+  [judge statistics](field-guide/judge-statistics.md).
+
+<!-- cli-reference: slop eval trajectory -->
+```text
+Usage: slop eval trajectory [OPTIONS] RUN
+```
+
+Score a finished run's tool calls against the expected trajectories.
+
+| Argument | Required | Help |
+|---|---|---|
+| `RUN` | yes | Run name from `slop eval list`. |
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--dataset`, `-d` | text | `trajectories` | Trajectory file with the expected paths. |
+| `--match` | `exact`, `in_order`, `any_order` |  | Override every case's match mode. |
+| `--adk` | flag |  | Also score with ADK's TrajectoryEvaluator. |
+| `--ignore-args` / `--no-ignore-args` | flag | `--ignore-args` | ADK: compare tool names only (default). |
+| `--implicit-retrieval` | flag |  | Count the adk engine's retrieval node as a first search with the question. |
+| `--against` | text |  | Pair with this earlier run (the before) case by case. |
+| `--passk` | flag |  | Repeated runs: pass@k, pass^k, flake rate and variance split. |
+| `--gate` | `path`, `refusal`, `path-answer` |  | Exit 7 when the repeated run fails the gate under this pass definition. |
+| `--gate-k` | integer | `3` | The gate's k for pass^k. |
+| `--min-pass-k` | number |  | Gate: fail below this mean pass^k. |
+| `--quarantine` | path |  | Gate: YAML list of {id, owner, reason} cases to leave out. |
+| `--json` | flag |  | Machine-readable JSON output. |
+
+Examples from `slop eval trajectory --help`:
+
+```sh
+slop eval trajectory RUN
+slop eval trajectory RUN --adk --match in_order
+slop eval trajectory RUN_B --against RUN_A
+slop eval trajectory REPEATED_RUN --passk
+slop eval trajectory REPEATED_RUN --gate path --against BASELINE_RUN --gate-k 3
 ```
 <!-- /cli-reference -->
 
