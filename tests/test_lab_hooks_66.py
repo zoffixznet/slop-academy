@@ -237,6 +237,22 @@ def test_lab_states_time_and_requirements():
     assert "GPU" in part and "Dependenc" in part
 
 
+def test_the_bounds_the_lab_says_to_match_are_the_engines():
+    """The hint names which engines carry which bound: all three agent engines stop at 12
+    model calls, and only lc-agent and pydantic-ai count tool calls."""
+    from slop_academy.engines import lc_agent, pydantic_ai
+    from slop_academy.engines.adk import engine as adk_engine
+
+    assert lc_agent._REQUEST_LIMIT == pydantic_ai._REQUEST_LIMIT == adk_engine._REQUEST_LIMIT == 12
+    assert lc_agent._TOOL_CALLS_LIMIT == pydantic_ai._TOOL_CALLS_LIMIT == 6
+    assert not hasattr(adk_engine, "_TOOL_CALLS_LIMIT")
+    hint = " ".join(base.section(base.read(LAB), "Hints").split())
+    assert (
+        "12 model calls in `lc-agent`, `pydantic-ai` and `adk`, and 6 tool calls in the first two"
+        in hint
+    )
+
+
 def test_reading_guide_items_the_lab_names_exist():
     text = base.read(LAB)
     links = list(base.GUIDE_LINK_RE.finditer(text))

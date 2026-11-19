@@ -3,7 +3,7 @@
 ## Goal
 
 Write the sixth engine, `raw`, with no agent framework in it: `httpx` against Ollama's
-`/api/chat`, about 150 lines. Write the tool schema by hand, parse and validate every tool call
+`/api/chat`, 150 to 250 lines. Write the tool schema by hand, parse and validate every tool call
 the model makes, run the search, feed the result back, bound the steps and the tokens, handle
 malformed calls, and end in the shared `Answer` through the same guarded lifecycle as the
 other five engines. Register it, then measure it against `pydantic-ai` and `lc-agent` on the
@@ -134,8 +134,8 @@ These pieces already exist:
   fail, a reply cut off at `num_predict`, content that holds `<tool_call>` text instead of a
   call. For each: reject it and say why in the tool message, retry with feedback, or fail the
   run. `record_tool_call()` takes `status="rejected"` and a `reason`, which the eval rows keep.
-- Match the frameworks' bounds (12 model calls and 6 tool calls in `lc-agent`, `pydantic-ai`
-  and `adk`), or the comparison measures your bounds instead of your loop.
+- Match the frameworks' bounds (12 model calls in `lc-agent`, `pydantic-ai` and `adk`, and 6
+  tool calls in the first two), or the comparison measures your bounds instead of your loop.
 - Send what ChatOllama sends. Install a recorder with `model_transport()`, run one question
   through `lc-agent`, and compare its first request with yours: options, `keep_alive`, `think`,
   the tool schema. A difference there is a difference in the results.
