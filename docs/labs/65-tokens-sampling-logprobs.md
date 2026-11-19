@@ -230,3 +230,7 @@ on the other half before and after.
 3. The classifier is right on 95% of the cases with a mean confidence of 0.99. Is it
    calibrated? What does the reliability table add, and would you put a threshold on that
    confidence to decide when the engine should refuse?
+
+---
+
+Solution notes: [solutions/65-tokens-sampling-logprobs.md](solutions/65-tokens-sampling-logprobs.md). Open them only after attempting the lab.
