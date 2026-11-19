@@ -14,7 +14,7 @@ from rich.table import Column, Table
 
 from .config import Settings, get_settings
 from .engines.base import REGISTRY
-from .errors import ConfigError, SlopError
+from .errors import SlopError
 from .logs import setup_logging
 
 
@@ -1686,6 +1686,7 @@ def token(
     as_json: JsonOpt = False,
 ) -> None:
     """Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab."""
+    from .errors import ConfigError
     from .issuer import LocalIssuer
 
     s = settings()
