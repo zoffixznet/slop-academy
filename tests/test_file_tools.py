@@ -1,0 +1,319 @@
+"""Lab 69's file tools (src/slop_academy/file_tools.py) and the lc-files and lc-hybrid engines
+(src/slop_academy/engines/lc_files.py): each cap, each refusal, the excerpt a read adds to the
+run, the retrieval scope, and the engines answering from what they read."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from langchain_core.messages import AIMessage, SystemMessage
+
+from slop_academy.citations import citation_problems
+from slop_academy.corpus.files import CorpusFiles
+from slop_academy.engines.base import REGISTRY, available_engines
+from slop_academy.engines.lc_files import (
+    FILE_TOOL_LIMITS,
+    FILES_HINT,
+    HYBRID_HINT,
+    LCFilesEngine,
+    LCHybridEngine,
+)
+from slop_academy.file_tools import Caps, FileTools, Scope, render_excerpt
+from slop_academy.schemas import Answer, Citation
+from test_engine_lc_agent import FakeToolCallingChat, answer_call, search_call
+from test_lab_hooks_69 import _corpus
+
+Q = "How does interrupt and Command resume work in LangGraph?"
+
+
+class _Usage:
+    tool_calls = 0
+
+
+class _Run:
+    """The parts of RunState the tools touch, with a context guard that keeps everything."""
+
+    def __init__(self, guard=None) -> None:
+        self.usage = _Usage()
+        self.retrieved = []
+        self.first_retrieval = None
+        self.top_dense = 0.0
+        self.log = []
+        self._guard = guard or (lambda chunks: chunks)
+
+    def record_tool_call(self, tool, args, status="ok", hits=0, reason="", by="model"):
+        self.log.append(SimpleNamespace(tool=tool, args=args, status=status, hits=hits))
+
+    def set_retrieved(self, retrieved):
+        if self.first_retrieval is None:
+            self.first_retrieval = list(retrieved)
+        self.top_dense = max((r.dense_score or 0.0 for r in retrieved), default=0.0)
+        self.retrieved = self._guard(retrieved)
+        return self.retrieved
+
+
+def _tools(tmp_path, caps=None, scope=None, run=None):
+    files = _corpus(tmp_path)
+    root = tmp_path / "docs" / "guide"
+    for i in range(6):
+        (root / f"page{i}.md").write_text(
+            "# Page\n\n" + "".join(f"needle {n} in page {i}\n" for n in range(i + 1))
+        )
+    files.refresh()
+    run = run or _Run()
+    return FileTools(files, run, caps, scope), run
+
+
+# --- find_files ---------------------------------------------------------------------------------
+
+
+def test_find_files_matches_addresses_and_bare_names(tmp_path):
+    tools, run = _tools(tmp_path)
+    out = tools.find_files("docs/guide/*.md")
+    assert "docs/guide/intro.md" in out and "draft.md" not in out and "escape.md" in out
+    assert "docs/guide/intro.md" in tools.find_files("intro.md")
+    assert "No file matches" in tools.find_files("*.txt")  # excluded by the manifest
+    assert run.usage.tool_calls == 3 and [c.tool for c in run.log] == ["find_files"] * 3
+
+
+def test_find_files_says_how_many_it_left_out(tmp_path):
+    tools, _ = _tools(tmp_path, Caps(max_files=3))
+    out = tools.find_files("**/*.md")
+    assert out.count("docs/guide/") == 3
+    assert "more; narrow the pattern" in out
+
+
+# --- search_files -------------------------------------------------------------------------------
+
+
+def test_search_files_lists_address_line_and_text(tmp_path):
+    tools, run = _tools(tmp_path)
+    out = tools.search_files("second line")
+    assert "docs/guide/intro.md:4: second line" in out
+    assert run.log[-1].hits == 1
+
+
+def test_search_files_is_case_insensitive_and_falls_back_to_a_literal(tmp_path):
+    tools, _ = _tools(tmp_path)
+    assert "intro.md:4" in tools.search_files("SECOND")
+    out = tools.search_files("needle (")
+    assert "searched for it literally" in out and "No line matches" in out
+
+
+def test_search_files_caps_matches_per_file_and_in_total_and_says_so(tmp_path):
+    tools, _ = _tools(tmp_path, Caps(max_matches=5, per_file=2))
+    out = tools.search_files("needle")
+    listed = [line for line in out.splitlines() if ": needle" in line]
+    assert len(listed) == 5
+    # The file with the most matches first, no more than two lines from any one file.
+    assert listed[0].startswith("docs/guide/page5.md:3:")
+    assert sum(1 for line in listed if "page5.md" in line) == 2
+    assert "21 matching lines in 6 files" in out
+    assert "16 more matching lines not shown" in out
+
+
+def test_search_files_cuts_long_lines_and_long_output(tmp_path):
+    tools, _ = _tools(tmp_path, Caps(line_chars=10, max_chars=200))
+    (tmp_path / "docs" / "guide" / "long.md").write_text("needle " + "x" * 400 + "\n")
+    tools.files.refresh()
+    out = tools.search_files("needle", "long.md")
+    assert "needle xxx..." in out and "x" * 20 not in out
+    out = tools.search_files("needle")
+    assert len(out) < 300 and "cut at the size limit" in out
+
+
+def test_search_files_can_be_narrowed_by_path_and_explains_a_miss(tmp_path):
+    tools, _ = _tools(tmp_path)
+    out = tools.search_files("needle", "page2.md")
+    assert "page2.md" in out and "page3.md" not in out
+    miss = tools.search_files("no such words here")
+    assert "one distinctive word" in miss
+
+
+def test_a_repeated_call_points_back_instead_of_repeating_the_output(tmp_path):
+    tools, run = _tools(tmp_path)
+    tools.search_files("needle")
+    again = tools.search_files("needle")
+    assert "already called search_files" in again
+    assert run.log[-1].status == "rejected" and run.usage.tool_calls == 2
+
+
+# --- read_file ----------------------------------------------------------------------------------
+
+
+def test_a_read_returns_numbered_lines_and_adds_a_citable_excerpt(tmp_path):
+    tools, run = _tools(tmp_path)
+    out = tools.read_file("docs/guide/intro.md", 3, 4)
+    (hit,) = run.retrieved
+    assert hit.chunk.locator == "guide/intro.md:L3-L4"
+    assert hit.chunk.text == "first line\nsecond line"  # no numbers in the citable text
+    assert "3: first line\n4: second line" in out
+    assert f'id="{hit.chunk.id}"' in out and "read on with start_line=5" in out
+    # The excerpt meets the grounding floor the way a file looked up by name does.
+    assert hit.dense_score == 1.0 and run.top_dense == 1.0
+    good = Answer(
+        answer="a", citations=[Citation(chunk_id=hit.chunk.id, quote="second line")], refused=False
+    )
+    numbered = Answer(
+        answer="a", citations=[Citation(chunk_id=hit.chunk.id, quote="4: second")], refused=False
+    )
+    assert citation_problems(good, run.retrieved) == []
+    assert citation_problems(numbered, run.retrieved)
+
+
+def test_reads_are_capped_and_merge_into_the_run(tmp_path):
+    tools, run = _tools(tmp_path, Caps(read_lines=2))
+    tools.read_file("docs/guide/intro.md")
+    tools.read_file("docs/guide/intro.md", 3, 99)
+    assert [r.chunk.locator for r in run.retrieved] == [
+        "guide/intro.md:L1-L2",
+        "guide/intro.md:L3-L4",
+    ]
+    assert [r.chunk.locator for r in run.first_retrieval] == ["guide/intro.md:L1-L2"]
+
+
+@pytest.mark.parametrize(
+    "path, reason",
+    [
+        ("/etc/passwd", "outside the corpus"),
+        ("docs/../secret.md", "outside the corpus"),
+        ("docs/guide/draft.md", "not a file in the corpus"),
+        ("docs/notes.txt", "not a file in the corpus"),
+        ("docs/guide/escape.md", "links outside its source"),
+    ],
+)
+def test_a_read_outside_the_allow_list_is_refused_with_a_reason(tmp_path, path, reason):
+    tools, run = _tools(tmp_path)
+    out = tools.read_file(path)
+    assert out.startswith("Cannot read:") and reason in out
+    assert run.retrieved == [] and run.log[-1].status == "rejected"
+
+
+def test_an_empty_range_is_refused(tmp_path):
+    tools, run = _tools(tmp_path)
+    assert "has 5 lines; start_line 50 is past the end" in tools.read_file(
+        "docs/guide/intro.md", 50, 60
+    )
+    assert run.log[-1].status == "rejected"
+
+
+def test_lines_the_context_guard_withholds_are_not_returned(tmp_path):
+    tools, run = _tools(tmp_path, run=_Run(guard=lambda chunks: []))
+    out = tools.read_file("docs/guide/intro.md")
+    assert "withheld" in out and "first line" not in out
+    assert run.log[-1].status == "withheld"
+
+
+def test_a_scope_narrows_listing_search_and_read(tmp_path):
+    scope = Scope(("docs",), {"docs": ["guide/page1.md"]})
+    tools, _ = _tools(tmp_path, scope=scope)
+    assert tools.find_files("**/*.md").splitlines()[1:] == ["docs/guide/page1.md"]
+    assert "page2" not in tools.search_files("needle")
+    assert "outside the files this question may use" in tools.read_file("docs/guide/intro.md")
+    assert Scope(("other",), {}).allows("docs", "guide/intro.md") is False
+
+
+def test_render_excerpt_says_nothing_about_more_lines_at_the_end(tmp_path):
+    files = _corpus(tmp_path)
+    tools = FileTools(files, _Run())
+    tools.read_file("docs/guide/intro.md")
+    text = render_excerpt(tools.run.retrieved[0], 5)
+    assert "read on" not in text and "1: # Intro" in text
+
+
+# --- the engines --------------------------------------------------------------------------------
+
+
+def _call(name: str, args: dict, call_id: str) -> AIMessage:
+    return AIMessage(
+        content="", tool_calls=[{"name": name, "args": args, "id": call_id, "type": "tool_call"}]
+    )
+
+
+def test_the_engines_are_registered_and_named():
+    assert {"lc-files", "lc-hybrid"} <= set(available_engines())
+    assert REGISTRY["lc-files"].endswith("LCFilesEngine")
+    assert LCFilesEngine.search_index is False and LCHybridEngine.search_index is True
+
+
+def test_lc_files_searches_reads_and_cites_the_excerpt(runtime):
+    files = CorpusFiles.from_settings(runtime.settings)
+    chunk = files.excerpt("langgraph/graphs.md", 1, 80)
+    model = FakeToolCallingChat(
+        responses=[
+            _call("search_files", {"pattern": "Command\\(resume"}, "c1"),
+            _call("read_file", {"path": "langgraph/graphs.md"}, "c2"),
+            answer_call(chunk, quote="graph.invoke(Command(resume=value), config)"),
+        ]
+    )
+    result = LCFilesEngine(runtime, model=model).answer(Q)
+    assert result.status == "answered", result.error
+    assert [t.tool for t in result.tool_log] == ["search_files", "read_file"]
+    assert result.answer.citations[0].chunk_id == chunk.id
+    assert [r.chunk.locator for r in result.retrieved] == [chunk.locator]
+    system = model.seen[0][0]
+    assert isinstance(system, SystemMessage) and system.content.endswith(FILES_HINT)
+    assert "search_docs" not in system.content
+    grep_out = model.seen[1][-1].content
+    assert "langgraph/graphs.md:29:" in grep_out
+
+
+def test_lc_files_respects_the_eval_sets_scope(runtime):
+    model = FakeToolCallingChat(
+        responses=[
+            _call("read_file", {"path": "langgraph/graphs.md"}, "c1"),
+            AIMessage(content="It resumes."),
+        ]
+    )
+    with runtime.retriever.scoped(["adk"]):
+        result = LCFilesEngine(runtime, model=model).answer(Q)
+    assert result.tool_log[0].status == "rejected"
+    assert "outside the files this question may use" in model.seen[1][-1].content
+    assert runtime.retriever.scope_spec is None
+
+
+def test_lc_hybrid_offers_both_and_keeps_the_excerpt_after_a_search(runtime):
+    files = CorpusFiles.from_settings(runtime.settings)
+    chunk = files.excerpt("langgraph/graphs.md", 20, 40)
+    model = FakeToolCallingChat(
+        responses=[
+            _call(
+                "read_file", {"path": "langgraph/graphs.md", "start_line": 20, "end_line": 40}, "c1"
+            ),
+            search_call("an unrelated question about pizza"),
+            answer_call(chunk, quote="A checkpointer is required."),
+        ]
+    )
+    result = LCHybridEngine(runtime, model=model).answer(Q)
+    assert result.status == "answered", result.error
+    assert [t.tool for t in result.tool_log] == ["read_file", "search_docs"]
+    assert chunk.id in [r.chunk.id for r in result.retrieved]
+    assert model.seen[0][0].content.endswith(HYBRID_HINT)
+
+
+def test_each_file_tool_has_a_call_limit(runtime):
+    eng = LCFilesEngine(runtime, model=FakeToolCallingChat(responses=[]))
+    limits = {m.tool_name: m.run_limit for m in eng.extra_middleware(None)}
+    assert limits == FILE_TOOL_LIMITS
+    calls = [
+        _call("find_files", {"pattern": f"*{i}.md"}, f"c{i}")
+        for i in range(FILE_TOOL_LIMITS["find_files"] + 1)
+    ]
+    model = FakeToolCallingChat(responses=[*calls, AIMessage(content="done")])
+    result = LCFilesEngine(runtime, model=model).answer(Q)
+    assert len(result.tool_log) == FILE_TOOL_LIMITS["find_files"]
+
+
+def test_the_file_tools_need_no_index(runtime, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("the file arm searched the index")
+
+    monkeypatch.setattr(runtime.retriever, "search", boom)
+    chunk = CorpusFiles.from_settings(runtime.settings).excerpt("langgraph/graphs.md", 1, 80)
+    model = FakeToolCallingChat(
+        responses=[_call("read_file", {"path": "langgraph/graphs.md"}, "c1"), answer_call(chunk)]
+    )
+    result = LCFilesEngine(runtime, model=model).answer(Q)
+    assert result.status == "answered", result.error
+    assert "fallback_search" not in result.trace

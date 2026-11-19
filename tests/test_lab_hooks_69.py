@@ -239,13 +239,16 @@ def test_an_excerpt_alone_does_not_meet_the_grounding_floor(runtime):
 # --- the lab stays a lab ------------------------------------------------------------------------
 
 
-def test_no_file_tool_or_file_search_engine_ships():
-    assert not [
+def test_the_solution_ships_its_two_engines_and_no_disk_walking_search():
+    """The reference solution adds lc-files and lc-hybrid; neither shells out nor uses
+    LangChain's FilesystemFileSearchMiddleware, which walks the disk instead of the list."""
+    assert [
         n for n in REGISTRY if n not in {"chain", "langgraph", "pydantic-ai", "adk", "lc-agent"}
-    ]
+    ] == ["lc-files", "lc-hybrid"]
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
-    assert not re.search(r"def (grep|glob|read_file|glob_files|grep_files)\b", source)
     assert "FilesystemFileSearchMiddleware(" not in source
+    tools = (ROOT / "src" / "slop_academy" / "file_tools.py").read_text(encoding="utf-8")
+    assert "subprocess" not in tools and "os.walk" not in tools and "rglob" not in tools
 
 
 # --- the lab page -------------------------------------------------------------------------------

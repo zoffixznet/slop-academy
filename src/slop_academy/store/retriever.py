@@ -176,6 +176,9 @@ class Retriever:
         self._checked = False
         self._dim_checked = False
         self._scope: models.Filter | None = None
+        # The scope as given, (sources, include_paths), for tools that reach the corpus
+        # without the index and must stay inside the same files.
+        self.scope_spec: tuple[list[str], dict[str, list[str]]] | None = None
 
     @contextmanager
     def scoped(
@@ -184,12 +187,13 @@ class Retriever:
         """Restrict every search inside the block to a retrieval scope (see `scope_filter`),
         on top of any `source` a caller or the router passes. The eval runner uses it for
         datasets whose card sets `retrieval:`."""
-        previous = self._scope
+        previous, previous_spec = self._scope, self.scope_spec
         self._scope = scope_filter(self.store, sources, include_paths or {})
+        self.scope_spec = (list(sources), dict(include_paths or {}))
         try:
             yield
         finally:
-            self._scope = previous
+            self._scope, self.scope_spec = previous, previous_spec
 
     def search(
         self, query: str, k: int | None = None, source: Sources = None
