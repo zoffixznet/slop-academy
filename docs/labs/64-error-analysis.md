@@ -136,10 +136,10 @@ the lab.
   appended to the list `_run_eval()` builds in `src/slop_academy/evals/runner.py`, so every
   later run reports it. Test it on hand-built `EngineResult`s, one that has the failure and
   one that does not.
-- **The labeller.** A module of your own in `src/slop_academy/evals/` (say `labeller.py`). It takes
-  a sheet and your categories, asks the chat model for each row's labels with structured
-  output, and writes them to a copy of the sheet, so `read_sheet()` checks them. Test it with
-  `FakeStructuredChat` from `tests/fakes.py`.
+- **The labeller.** A module of your own in `src/slop_academy/evals/` (say `labeller.py`).
+  It takes a sheet and your categories, asks the chat model for each row's labels with
+  structured output, and writes them to a copy of the sheet, so `read_sheet()` checks them.
+  Test it with `FakeStructuredChat` from `tests/fakes.py`.
 
 ## Hints
 
@@ -147,9 +147,10 @@ the lab.
   single category name. If a category occurs to you early, write it in the note and keep
   reading.
 - **Read blind first.** Note each row on the `--blind` sheet. Afterwards, write a second
-  sheet without `--blind`, or open `report.json`, and compare your judgements with the
-  assertions. Rows you failed that every check passed are what this lab is for. Rows the
-  checks failed that you passed are false alarms; count them too.
+  sheet without `--blind` (with `-o`, so the first one stays as it is), or open
+  `report.json`, and compare your judgements with the assertions. Rows you failed that
+  every check passed are what this lab is for. Rows the checks failed that you passed are
+  false alarms; count them too.
 - **Note the first step that went wrong.** A refusal after retrieval missed the right page is
   a retrieval failure. `retrieved` against the expected `sources`, and `slop search` on the
   question, tell you where the right chunk ranked.
@@ -175,7 +176,7 @@ the lab.
 - **Keep the labeller's inputs and outputs apart.** Give the model what you saw: the
   question, answer, quotes and retrieved sources, plus each category's definition and one
   example. Never give it your notes. Keep 30 of your labelled rows for writing and tuning the
-  prompt, and measure it on the other 70. A 4B model is usually more reliable with one yes or
+  prompt, and measure it on the other 70. A 4B model is often more reliable with one yes or
   no question per category than with one call that picks from all of them. That costs one
   call per row and category, so count the calls.
 - **Measure the fix twice.** The run after the fix on the same sample (`--sample 100
@@ -186,8 +187,9 @@ the lab.
   without re-running the engine, either build the `EngineResult` it needs from each row
   (the answer, the quotes and the `retrieved_ids` are there, and `VectorStore.get_chunks()`
   returns the chunk texts), or write the check as a function of the row first and wrap it in
-  the `Evaluator` afterwards. Precision and recall on 100 rows with 10 positives are wide;
-  give the counts.
+  the `Evaluator` afterwards. Rows you did not look at while writing it are the held-out
+  run's: label those for this one category, a yes or no each. Precision and recall over 10
+  positives are wide; give the counts.
 - **The last step is the comparison.** Map each of your categories to a mode on the failure
   modes page, or to none. Then list the modes that never showed up in your 100 rows, and say
   why: the sample, the engine, or a fix made since the page's runs.
