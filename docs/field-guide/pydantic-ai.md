@@ -144,8 +144,9 @@ delegate it to the framework once it's configured correctly.
   tool's result, `{"error": "..."}`, without the old "Fix the errors and try again." line,
   because a retry answering a tool call is the call's `ToolReturnPart` with
   `outcome='retried'`. A retry that answers no call is a `RetryFeedbackPart`, sent as a user
-  message fenced in `<pyai:validation_errors>` after an extra system message about
-  `<system>` blocks. A 20-case paired diff after that upgrade showed the `pydantic-ai` engine
+  message after an extra system message about `<system>` blocks, fenced in
+  `<pyai:validation_errors>` when a reply failed its schema and in `<pyai:retry_feedback>`
+  when a validator raised `ModelRetry` with its own text. A 20-case paired diff after that upgrade showed the `pydantic-ai` engine
   +2.25 s [+0.26, +4.36] slower with more `structure_answer` attempts, which looked like the
   new retry text at work. It was not: the structurer's retry is the engine's own fresh run,
   neither changed path ran in 60 recorded cases, and a 60-case paired diff read latency
