@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-three labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-seven labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -118,6 +118,10 @@ Read first:
       track.
 - [ ] 25 min: [Structured output validation](field-guide/structured-output.md): why a
       schema-valid object is never enough and which output modes failed on a local model.
+- [ ] 20 min: [Tokens, sampling and logprobs](field-guide/tokens-and-sampling.md): what a
+      token is, what the chat template adds to every call, what the sampler does and which
+      engine path sends which option, before lab 65. Every later comparison of engines or
+      models leans on the table of sampling paths.
 - [ ] 25 min: [Guardrails and AI safety](field-guide/guardrails-and-safety.md): the input,
       context and output checks, and the supply-chain lesson; automated red-teaming belongs
       to Level 3.
@@ -159,6 +163,10 @@ Labs, in order:
 - [ ] [Lab 05: add a model-based safety classifier and red-team cases](labs/05-model-based-safety-classifier.md): 3 h hands-on, 1 h GPU; after lab 04.
       Measure the guard on both red-team sets before and after; `evals/datasets/redteam-v2.yaml`'s
       dataset card lists the cases the heuristics miss.
+- [ ] [Lab 65: tokens, sampling and logprobs, the model below the API](labs/65-tokens-sampling-logprobs.md): 5 h hands-on, 0.75 h GPU; after lab 01.
+      The model below the framework: token counts by kind of text, the template's tokens,
+      what temperature, top-p and a seed do to the answers, and a logprob confidence checked
+      for calibration. Needs Ollama 0.12.11 or later for logprobs.
 
 Exercises:
 
@@ -186,12 +194,14 @@ Screener:
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
 misses on the red-team sets.
 
-**Time:** 8 h of labs plus 2.5 h of unattended GPU time, 4.8 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 20.6 h at the keyboard.
+**Time:** 13 h of labs plus 3.2 h of unattended GPU time, 5.1 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 25.9 h at the keyboard.
 
 ## Level 2: practitioner
 
 The four frameworks as working tools: agents that call tools reliably and pause for a person,
-traces that show where time and tokens go, and a cost model. The "Everyone" section is for
+traces that show where time and tokens go, a cost model, and error analysis: reading failing
+answers until you can name what goes wrong, and deciding from the counts which evals to
+write. The "Everyone" section is for
 everyone; then pick one track and do its Level 2 part. The other tracks keep; come back to
 them after Level 3 of the first, or whenever a job needs one.
 
@@ -216,6 +226,9 @@ Read first:
       weakest screener topic.
 - [ ] 25 min: [Cost and routing](field-guide/cost-and-routing.md): token accounting per run
       and per row, the price table and the guards.
+- [ ] 25 min: [Error analysis](field-guide/error-analysis.md): open and axial coding, counting
+      failure categories with intervals, turning a category into a fix or an evaluator, and
+      agreement with yourself and with a model labeller, before lab 64.
 - [ ] 20 min: the other engine walkthroughs, [pydantic-ai](field-guide/walkthroughs/pydantic-ai.md),
       [lc-agent](field-guide/walkthroughs/lc-agent.md), [adk](field-guide/walkthroughs/adk.md)
       and [langgraph](field-guide/walkthroughs/langgraph.md): watch where each one validates,
@@ -253,6 +266,9 @@ Labs, in order:
       Point at the span that took the most time and the call that sent the largest prompt.
 - [ ] [Lab 32: a cost model: token accounting, projected spend and a budget guard](labs/32-cost-model.md): 3 h hands-on, 1 h GPU; after lab 04.
       A cloud key is optional; it is needed only to see the guard stop a paid run.
+- [ ] [Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies](labs/64-error-analysis.md): 6 h hands-on, 1 h GPU; after labs 04 and 08.
+      Read 100 answers, name what goes wrong, count it, then fix one category and write an
+      evaluator for another. Most of the hands-on time is the reading.
 
 Exercises:
 
@@ -269,7 +285,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.9 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.8 h at the keyboard.
+**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.3 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 34.2 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -321,11 +337,14 @@ Screener:
 
 ### Agents, Level 2
 
-Tools and protocols, memory, context management and human approval, in more than one
-framework so the differences show.
+The agent loop written once by hand, then tools and protocols, memory, context management
+and human approval, in more than one framework so the differences show.
 
 Read first:
 
+- [ ] 20 min: [The agent loop by hand](field-guide/agent-loop.md): the loop every framework
+      runs, the Chat Completions and Responses shapes, and what a thinking model's reasoning
+      needs between tool calls, before lab 66 writes the loop without a framework.
 - [ ] 20 min: [Agent memory](field-guide/agent-memory.md): session state, checkpointers and
       stores, and recalled memory as untrusted input.
 - [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
@@ -339,6 +358,9 @@ Read first:
 
 Labs, in order:
 
+- [ ] [Lab 66: an agent loop by hand against the raw model API](labs/66-agent-loop-by-hand.md): 5 h hands-on, 1 h GPU; after lab 26.
+      The loop the rest of the track runs inside a framework, written once without one and
+      measured against two of them.
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md): 3 h hands-on, 0.5 h GPU; after lab 26.
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
 - [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
@@ -361,7 +383,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
-**Time:** 21 h of labs plus 6.5 h of unattended GPU time, 1 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 26 h at the keyboard.
+**Time:** 26 h of labs plus 7.5 h of unattended GPU time, 1.3 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 31.3 h at the keyboard.
 
 ### Evals, Level 2
 
@@ -370,9 +392,10 @@ the judge itself goes under audit at Level 3.
 
 Read first:
 
-- [ ] 25 min: [Judge statistics](field-guide/judge-statistics.md) in full this time: how
-      wide an interval is at a given case count, why the paired diff is tighter, and how many
-      cases a shift of a given size needs.
+- [ ] 35 min: [Judge statistics](field-guide/judge-statistics.md) in full this time: how
+      wide an interval is at a given case count, why the paired diff is tighter, how many
+      cases a shift of a given size needs, and the repeated-trials section (pass^k, flaky
+      cases) that lab 36's second part builds on.
 - [ ] 15 min: the [dataset changelog](evals/dataset-changelog.md): which case ids to leave
       out when comparing runs recorded across a fix.
 - [ ] 10 min: design rationale: [named experiments](design-rationale.md#named-experiments),
@@ -385,7 +408,8 @@ Labs, in order:
       Builds on the hand labels from lab 04.
 - [ ] [Lab 11: run the same eval with RAGAS or DeepEval and compare the numbers](labs/11-ragas-or-deepeval.md): 2 h hands-on, 1 h GPU; after lab 04.
 - [ ] [Lab 33: prompt management: versioned prompts, a registry and A/B by experiment](labs/33-prompt-management.md): 3 h hands-on, 1 h GPU; after lab 04.
-- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md): 3 h hands-on, 1 h GPU; after lab 26.
+- [ ] [Lab 36: trajectory evals: score the path, not just the answer](labs/36-trajectory-evals.md): 5 h hands-on, 2 h GPU; after lab 26.
+      Part 2 repeats every case five times: pass^k, flaky cases and a gate on repeats.
 
 Exercises:
 
@@ -402,7 +426,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t evals -t judge-statistics -q 5`.
 
-**Time:** 11 h of labs plus 5 h of unattended GPU time, 0.8 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 16.8 h at the keyboard.
+**Time:** 13 h of labs plus 6 h of unattended GPU time, 1 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 19 h at the keyboard.
 
 ### Safety, Level 2
 
@@ -495,7 +519,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 90 h of labs plus 33 h of unattended GPU time, 11.5 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 130.8 h at the keyboard.
+**Level 2 in total:** 103 h of labs plus 36 h of unattended GPU time, 12.4 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 144.8 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -682,7 +706,8 @@ Screener:
 ### Safety, Level 3
 
 Replace a regex with a model trained for the attacks in front of you, let a model write the
-attacks, then turn a hostile tool server on the guards.
+attacks, turn a hostile tool server on the guards, then stop relying on detection and bound
+what an injection that gets through can do.
 
 Read first:
 
@@ -694,6 +719,15 @@ Read first:
 - [ ] 20 min: [tool poisoning](field-guide/tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
       in the tool protocols page: the four attack shapes, the tool guard stage, and what the
       description scanner catches and misses, before lab 63.
+- [ ] 10 min: [agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md), "The
+      concept" only: the confused deputy and the lethal trifecta, before lab 67. The rest of
+      the page belongs to the Agents track.
+- [ ] 25 min: [structural defences against prompt injection](field-guide/guardrails-and-safety.md#structural-defences-against-prompt-injection)
+      in the guardrails page: least agency and the lethal trifecta, data marking, a
+      quarantined second model, plan-then-execute, and what each one leaves open, before
+      lab 67.
+- [ ] 10 min: [the OWASP Top 10 lists, mapped to the labs](field-guide/guardrails-and-safety.md#the-owasp-top-10-lists-mapped-to-the-labs)
+      in the same page: which id each lab answers, and which ids nothing here covers.
 
 Labs, in order:
 
@@ -705,12 +739,16 @@ Labs, in order:
       your track. Its 3 h hands-on and 0.5 h GPU are not counted in this section's totals. The
       MCP packages go into an optional `mcp` extra of the project, and the hostile servers are
       in-process test fixtures under `tests/`.
+- [ ] [Lab 67: structural prompt-injection defences, measured on an agent that can be robbed](labs/67-structural-injection-defences.md): 8 h hands-on, 1 h GPU; after lab 06.
+      Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and
+      nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive
+      attacks.
 
 Screener:
 
 - [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
 
-**Time:** 18 h of labs plus 3.5 h of unattended GPU time, 0.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 19.2 h at the keyboard.
+**Time:** 26 h of labs plus 4.5 h of unattended GPU time, 1.5 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 28 h at the keyboard.
 
 ### Serving, Level 3
 
@@ -757,7 +795,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 164 h of labs plus 63.5 h of unattended GPU time, 7.4 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 179.9 h at the keyboard.
+**Level 3 in total:** 172 h of labs plus 64.5 h of unattended GPU time, 8.2 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 188.7 h at the keyboard.
 
 ## Tracks at a glance
 
@@ -768,9 +806,9 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
-| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
-| Evals | labs 19, 11, 33, 36: 11 h + 5 h GPU; 16.8 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
-| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63: 18 h + 3.5 h GPU; 19.2 h at the keyboard |
+| Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
+| Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
+| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67: 26 h + 4.5 h GPU; 28 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
 
 ## Two paces, as examples
@@ -783,12 +821,12 @@ table above.
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
-| Level 1 | 20.6 h | 2.5 h | 4 days | 7 evenings |
-| Level 2, everyone | 27.8 h | 7 h | 5 days | 10 evenings |
-| Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
+| Level 1 | 25.9 h | 3.2 h | 5 days | 9 evenings |
+| Level 2, everyone | 34.2 h | 8 h | 6 days | 12 evenings |
+| Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 333.5 h | 99.5 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 361.5 h | 104.2 h | 61 days (about 12 weeks) | 121 evenings (about 28 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

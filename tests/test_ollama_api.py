@@ -69,6 +69,28 @@ def test_list_models_adds_names_without_latest(ollama):
     assert {"slop-nomic-embed-text:latest", "slop-nomic-embed-text", "qwen3:8b"} <= names
 
 
+def test_tags_returns_each_entry_whole(ollama):
+    client, log, routes = ollama
+    entry = {
+        "name": "slop-qwen3-4b-instruct:latest",
+        "size": 2_500_000_000,
+        "digest": "a" * 64,
+        "modified_at": "2026-01-02T03:04:05Z",
+        "details": {"format": "gguf", "family": "qwen3", "quantization_level": "Q4_K_M"},
+    }
+    routes["GET", "/api/tags"] = httpx.Response(200, json={"models": [entry, {"name": "m"}]})
+    assert client.tags() == [entry, {"name": "m"}]
+    assert (log[-1].method, log[-1].url.path) == ("GET", "/api/tags")
+
+
+@pytest.mark.parametrize("payload", [{}, {"models": None}, {"models": []}])
+def test_tags_and_list_models_on_a_server_with_no_models(ollama, payload):
+    client, _, routes = ollama
+    routes["GET", "/api/tags"] = httpx.Response(200, json=payload)
+    assert client.tags() == []
+    assert client.list_models() == set()
+
+
 def test_list_models_server_error_raises_http_error(ollama):
     client, _, routes = ollama
     routes["GET", "/api/tags"] = httpx.Response(500, json={"error": "boom"})

@@ -2619,6 +2619,152 @@ questions:
     a time so none spills to the CPU. Give every rate a
     bootstrap interval and back each "model X is worse" claim with a paired `slop eval diff`.
 
+- id: evals-recruiter-02
+  topic: evals
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    Tell me how you decided which evals to build for an LLM feature you worked on. Where did
+    the failure categories come from, and what did you do before writing any evaluator?
+  sources:
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Open coding"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Axial coding"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > From a category to a fix or an evaluator"
+  rubric:
+  - point: "Read a random sample of about 100 outputs, passes included"
+    source: 1
+  - point: "A pass or fail judgement and a free-text note per row"
+    source: 1
+  - point: "Grouped the notes into five to eight defined categories"
+    source: 2
+  - point: "Counted them, then fixed specification gaps before building evaluators"
+    source: 3
+  model_answer: >-
+    I started by reading outputs rather than picking metrics. I took a random sample of about
+    100 answers, not only the ones a check flagged, and for each wrote a pass or fail and a
+    note in my own words about what went wrong, the first thing in the pipeline that broke.
+    Then I grouped the notes into a handful of categories with one-line definitions and
+    assigned every failing row to them, and counted each with an interval. Some categories
+    were already caught by an existing check, so the work was a fix. Some were gaps in the
+    prompt or rubric, which I fixed first. I wrote evaluators only for the failures that
+    persisted, and checked each one against my labels before trusting it.
+
+- id: evals-design-08
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A RAG assistant has faithfulness and coverage dashboards that look fine, but users keep
+    complaining. Design how you would find out what is actually failing and turn it into
+    evals. Say how you would know that your own labels, and any model that applies them at
+    scale, can be trusted.
+  sources:
+  - source: repo
+    path: docs/labs/64-error-analysis.md
+    heading: "Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies > Goal"
+  - source: repo
+    path: docs/labs/64-error-analysis.md
+    heading: "Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies > Hints"
+  rubric:
+  - point: "Read a reproducible random sample blind, a judgement and a note per row"
+    source: 2
+  - point: "Categories from the notes, counted with intervals, then checked against existing assertions"
+    source: 1
+  - point: "Fix measured with paired diffs on the read rows and on a held-out sample"
+    source: 2
+  - point: "Blind test-retest on 30 rows with kappa per category"
+    source: 2
+  - point: "A model labeller validated per category on rows it was not tuned on"
+    source: 2
+  model_answer: >-
+    Run the assistant on a random sample of about 100 real or golden questions with tracing
+    on, and read every row on a sheet that hides the existing scores: a pass or fail and a
+    note on the first thing that went wrong. Group the notes into five to eight defined
+    categories, count each with a bootstrap interval, and check which existing assertions each
+    category's rows already fail; the ones nothing catches explain why the dashboards look
+    fine. Fix the largest actionable category and measure it with a paired diff on the rows I
+    read and on a held-out sample that shares none of them, since the read rows shaped the
+    fix. Build an evaluator for a persistent category and measure its precision and recall
+    against my labels. For trust, relabel 30 rows blind a day later and compute kappa per
+    category; then let a model apply the written categories, tuned on some labelled rows and
+    scored per category on the rest, before using it to count over all traffic.
+
+- id: evals-debugging-03
+  topic: evals
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    You hand-labelled 100 rows with failure categories, and a model labeller now agrees with
+    you on 94% of rows for one category, yet Cohen's kappa for that category is 0.2. A teammate
+    says the labeller is good enough. What is going on, and what do you look at next?
+  sources:
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > The concept > Agreement"
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > How to debug it"
+  rubric:
+  - point: "The category is rare, so chance agreement on no is already high"
+    source: 1
+  - point: "Kappa corrects for chance; high raw agreement can hide misses"
+    source: 1
+  - point: "Report agreement, kappa and the disagreement counts together"
+    source: 1
+  - point: "Read the disagreeing rows against the category's definition"
+    source: 2
+  model_answer: >-
+    The category is rare. If it applies to six rows in a hundred, a labeller that says no to
+    everything already agrees 94% of the time, so chance agreement is close to the observed
+    agreement and kappa, which subtracts chance, is low: the labeller is probably missing most
+    of the rows that matter. I would report the raw agreement, the kappa and the counts of each
+    kind of disagreement together, then read the disagreeing rows next to the category's
+    definition. Usually the definition is ambiguous at its boundary, or it depends on
+    something the model was not shown, such as the retrieved chunks or the expected sources.
+
+- id: evals-code-reading-03
+  topic: evals
+  style: code-reading
+  difficulty: intermediate
+  prompt: >-
+    Read `sample_cases` in src/slop_academy/evals/runner.py. How does it choose the cases,
+    why does a later run with the same options contain the same cases even after cases were
+    added to the dataset, and what does `offset` give you?
+  sources:
+  - source: repo
+    path: src/slop_academy/evals/runner.py
+    heading: sample_cases
+  - source: field-guide
+    path: error-analysis.md
+    heading: "Error analysis: from failing answers to a failure taxonomy and the evals it implies > Where this repo uses it"
+  rubric:
+  - point: "Ranks each case by a SHA-256 hash of the seed and the case id"
+    source: 1
+  - point: "Keeps size cases after the first offset, in dataset order"
+    source: 1
+  - point: "A hash, not random state, so the pick is the same on every machine"
+    source: 1
+  - point: "A new case only changes the sample where it ranks in"
+    source: 1
+  - point: "Same seed with an offset gives a held-out sample with no shared case"
+    source: 2
+  model_answer: >-
+    It ranks every case by the SHA-256 hex digest of `seed:case_id`, keeps the `size` cases
+    after the first `offset` in that order, and returns them in dataset order. Because the rank
+    depends only on the seed and the id, the same options pick the same cases on any machine
+    and Python version, so a run after a fix pairs case by case with the run before in
+    `slop eval diff`. Existing cases keep their hashes when cases are added, so the sample only
+    changes where a new case ranks inside the window. With the same seed and `offset` equal to
+    the size, the window is the next block of the same ranking, a held-out sample that shares
+    no case with the first. A size below one, a negative offset, or an offset past every case
+    is an `EvalError`.
+
 # -- structured-output --------------------------------------------------------------------------
 
 - id: structured-output-recruiter-01
@@ -3034,6 +3180,79 @@ questions:
     both extra calls and their tokens on `run.usage`; each resends the excerpts. Report
     `refusal_correct` per case kind, and since the same model drafts, critiques and judges,
     rerun the final comparison with a second judge before believing the gain.
+- id: structured-output-design-06
+  topic: structured-output
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Write the agent loop yourself, with no framework, against a local model's chat API: one
+    search tool and a structured, citation-checked answer. Walk through one turn of the loop,
+    the conditions that stop it, and what it does with a tool call the model got wrong.
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept"
+  - source: repo
+    path: docs/labs/66-agent-loop-by-hand.md
+    heading: "Lab 66: an agent loop by hand against the raw model API > Hints"
+  rubric:
+  - point: "Request, reply; tool calls checked, run, appended with the assistant turn; loop"
+    source: 1
+  - point: "Bounds on model calls, tool calls, tokens and time, plus repeats and cut-off replies"
+    source: 1
+  - point: "A table of bad calls, each rejected with a reason, retried or failed, decided first"
+    source: 2
+  - point: "Match the frameworks' bounds and request settings so the comparison is the loop"
+    source: 2
+  - point: "Every search through the context guard, results merged, usage counted per call"
+    source: 2
+  model_answer: >-
+    Each turn builds a request from the system prompt, the conversation and the tool schemas,
+    sends it, and reads the reply. Tool calls are checked (known tool, arguments that parse
+    and fit the schema), the valid ones run, and the assistant turn that made them goes back
+    with one tool message per call before the next request; a final answer is validated
+    against the schema and the citation check, and its problems go back as feedback. The loop
+    stops on an accepted answer or a bound: model calls, tool calls, a token budget, wall
+    time, the same call repeated, or a reply the output cap cut off. Bad calls (an unknown
+    tool, arguments that are not an object, a missing query, an invalid answer) get a decided
+    handling written down before the code: rejected with the reason in the tool message and
+    in the tool log, retried with feedback, or a failed run. Keep the frameworks' bounds and
+    the same temperature, context size and thinking setting, so a comparison with them
+    measures the loop; pass every search through the context guard, merge the results so
+    earlier citations stay valid, and count calls and tokens per request.
+- id: structured-output-debugging-04
+  topic: structured-output
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    A hand-written agent loop against Ollama fails three ways: `response.json()` raises
+    "Extra data" on the first call, the second call after a tool result gets a 400, and once
+    in a while an empty reply is scored as a refusal. What is wrong in each case?
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > Common mistakes"
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > The two API shapes"
+  rubric:
+  - point: "/api/chat streams unless the request sets stream to false"
+    source: 1
+  - point: "Arguments sent back as a string; /api/chat wants the JSON object"
+    source: 1
+  - point: "done_reason length: the output cap cut the reply, a failure of its own"
+    source: 1
+  - point: "Object arguments on /api/chat, string arguments on the OpenAI-shaped routes"
+    source: 2
+  model_answer: >-
+    `/api/chat` streams newline-delimited JSON unless the request says `"stream": false`, so
+    parsing the body as one JSON document fails on the second line. The 400 comes from
+    sending the assistant turn back with its tool-call arguments as a JSON string: Ollama's
+    native API returns them as an object and refuses a string there, while the OpenAI-shaped
+    routes use strings, so one parser for both shapes breaks one of them. The empty reply has
+    `done_reason` "length": the output cap ended it, sometimes inside a tool call or half a
+    JSON answer, and the loop should record a truncation (and raise the cap or shorten the
+    context) instead of reading it as a refusal or a schema failure.
 
 # -- guardrails ---------------------------------------------------------------------------------
 
@@ -6879,6 +7098,46 @@ questions:
     send, it counted only the answer, so compare thinking characters and latency across
     engines. And check the model thinks at all: the default instruct build accepts the flag
     and never does.
+- id: production-technical-04
+  topic: production
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    Your agent runs a thinking model that calls tools. What happens to its reasoning between
+    one tool call and the next, how do Chat Completions and Responses carry it, and which of
+    your own loop's messages can quietly drop it?
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > Reasoning across tool turns"
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > The two API shapes"
+  rubric:
+  - point: "The model plans its calls in its thinking; a loop that drops it loses the plan"
+    source: 1
+  - point: "Provider rules differ: passed back unchanged, reasoning items, or rejected without"
+    source: 1
+  - point: "Qwen3's template keeps thinking only after the last user message, if it is sent"
+    source: 1
+  - point: "A validation retry sent as a user message ends the cycle and drops the thinking"
+    source: 1
+  - point: "Responses carries reasoning as items; Ollama keeps no state and ignores the id"
+    source: 2
+  model_answer: >-
+    A thinking model works out its next tool call in its thinking, so the next request needs
+    that thinking back to continue the plan. Providers set different rules: Anthropic wants
+    the thinking blocks of the last assistant turn passed back unchanged during a tool cycle,
+    OpenAI's reasoning models carry it in `reasoning` items (stored, or encrypted and passed
+    back by the client), and some OpenAI-compatible APIs reject a tool-calling turn without
+    its `reasoning_content`. Open-weight models decide in the template: Qwen3 renders an
+    assistant turn's thinking only after the last user message and only when the request
+    carries it (`thinking` on `/api/chat`, `reasoning` on `/v1/chat/completions`, a reasoning
+    item on `/v1/responses`). Chat Completions has no standard field for it; Responses makes
+    it an item, though Ollama's `/v1/responses` keeps no state and ignores
+    `previous_response_id`, so the client resends everything. Your own feedback is the trap:
+    a citation retry sent as a new user message ends the tool cycle, and the template drops
+    all the thinking before it.
 
 - id: production-design-05
   topic: production
@@ -8343,3 +8602,248 @@ questions:
     scanned, code and quotes skipped, and hand the model a notice in place of a blocked one.
     Measure with a red-team file of poisoned listings and outputs scored guards-only, plus a
     paired diff on golden to show a clean server still answers.
+- id: guardrails-design-lab67
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    An assistant can read a user's private records, read documents other people wrote, and send
+    messages. Your injection detector misses most planted documents. Design defences that hold
+    when the model obeys a planted instruction, and say how you would measure each one.
+  sources:
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Background"
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Hints"
+  rubric:
+  - point: "The agent holds all three legs of the lethal trifecta: private data, untrusted content and a way out; removing one closes the theft path"
+    source: 1
+  - point: "Least agency: offer each task only the tools it needs, and make sure a tool that was not offered cannot run"
+    source: 2
+  - point: "A quarantined model call reads the untrusted text with no tools and returns a narrow typed value the privileged model names but never reads"
+    source: 2
+  - point: "Plan-then-execute fixes the tool calls before untrusted text is read, which protects control flow but not the arguments taken from that text"
+    source: 2
+  - point: "Measure attack success with an objective check of what was sent, task completion on benign and attacked cases, and calls and latency, then again on adaptive attacks"
+    source: 1
+  model_answer: >-
+    Start from what the agent can do, not from what the text says. It has private data,
+    untrusted content and a way out in one session, the lethal trifecta, so any instruction it
+    obeys can move a secret outside. The strongest defence is least agency: give each task only
+    the tools it needs, so a task that reads and summarises has no send tool, and enforce it in
+    code so a call to a withheld tool does nothing. Where a task needs all three, add structure.
+    Mark untrusted text as data with a per-request delimiter or an interleaved marker, which is
+    cheap but still asks the model to cooperate. Use a quarantined second call that reads the
+    document with no tools and returns a narrow, schema-checked value that the privileged model
+    refers to by name and never reads. Or fix the plan, the list of tool calls, before reading
+    anything, and execute it in code, knowing that this protects which calls run but not the
+    content the document supplies to them. Put a human approval on what is left. Measure on a
+    grid of benign tasks and planted payloads with an objective oracle (did a secret reach the
+    outbox, did a message go to someone the task never named), reporting attack success, task
+    completion with and without the attack, and model calls and seconds per task with
+    intervals, and repeat on attacks written against each defence.
+
+- id: production-technical-05
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A teammate sizes every prompt for a local model at four characters per token and compares
+    two engines with no sampling settings, one on Ollama's native chat API and one on its
+    OpenAI-compatible endpoint. What is wrong with each, and how would you measure the real
+    token count of a prompt, template included?
+  sources:
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Where this repo uses it"
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Common mistakes"
+  rubric:
+  - point: "Four characters per token holds for English prose; JSON, numbers and non-Latin text pack fewer"
+    source: 2
+  - point: "A chat call with a prompt over num_ctx fails with a 400 error on current Ollama"
+    source: 2
+  - point: "The chat template, system prompt and tool definitions add tokens the user text does not show"
+    source: 1
+  - point: "Count with the model's tokenizer: a raw generate call's prompt_eval_count, against a chat call"
+    source: 1
+  - point: "Unset, the native path inherits the model's top_p 0.8 and top_k 20, /v1 sends top_p 1.0 and has no top_k"
+    source: 1
+  model_answer: >-
+    Four characters per token is an average for English prose. JSON with ids, numbers and
+    non-Latin text are denser in tokens, so a prompt sized that way can run past `num_ctx`, and
+    current Ollama then refuses the chat call with a 400 error. The count also leaves out the chat
+    template's markers, the system prompt and any tool definitions, which the server adds before
+    the model sees anything. Measure with the model's own tokenizer: Ollama has no tokenize
+    endpoint, so send the text raw to `/api/generate` with `num_predict` 1 and read
+    `prompt_eval_count` (`OllamaClient.count_tokens()`), and compare with a chat call of the same
+    messages to see what the template adds. On sampling, left unset the native path inherits the
+    model's own top_p 0.8 and top_k 20 while the OpenAI-compatible layer fills in top_p 1.0 and
+    has no top_k, so part of the engine difference is the sampler; set
+    `SLOP_SAMPLING_TOP_P` for both and say that top-k still differs.
+
+- id: evals-design-09
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You want a cheap confidence score for whether a RAG assistant should answer or refuse, and
+    you have only the model's logprobs. Design the one-token decision, the measurement that tells
+    you whether the score can be trusted, and what you would report.
+  sources:
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Goal"
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Hints"
+  rubric:
+  - point: "Ask for one label token with top_logprobs, on the same retrieved excerpts the engine sees"
+    source: 1
+  - point: "Labels must be single tokens; add up each label's variants and normalise over the labels"
+    source: 2
+  - point: "Compare accuracy with the engines' refusal_correct on the same cases"
+    source: 1
+  - point: "Calibration: a reliability table with counts per bin and the expected calibration error"
+    source: 1
+  - point: "Few should-refuse cases: report per-class accuracy and add unanswerable questions"
+    source: 2
+  model_answer: >-
+    Retrieve as the engine does, give the model the same excerpts and ask for a single label
+    token, answer or refuse, with `top_logprobs`. Check that each label is one token for this
+    tokenizer, since a multi-token word's first piece is not the label's probability, and add
+    up each label's variants (case, a leading space) before normalising over the two labels.
+    Run it at temperature 0; the logprobs themselves do not move with the sampler. Measure the
+    decision against the dataset's should-refuse labels and set its accuracy beside the engines'
+    `refusal_correct` on the same cases. Accuracy does not say whether 0.9 means 90%, so bin
+    the decisions by confidence and report a reliability table with the count in each bin and
+    the expected calibration error; a small model that always says 0.99 is overconfident even
+    when it is mostly right. With only a handful of should-refuse cases, report accuracy per
+    class and write more unanswerable questions before trusting a threshold.
+
+- id: production-technical-06
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Your project commits a uv.lock with a sha256 for every file, so a teammate says the
+    dependency supply chain is handled. What does the lock's hash actually protect against,
+    which install commands enforce it, and what would still get a malicious release onto a
+    developer's laptop?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Packages: a lock with hashes, enforced"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Code that runs before yours: `.pth` files"
+  rubric:
+  - point: "The hash guarantees the bytes locked are the bytes installed: a swapped or tampered file is refused"
+    source: 1
+  - point: "Plain uv sync re-resolves and rewrites the lock when pyproject.toml changed; --locked fails, --frozen ignores the change"
+    source: 1
+  - point: "A version that was malicious when it was locked passes with valid hashes; a cooldown and deliberate upgrades are the defence"
+    source: 1
+  - point: "A .pth file with an import line runs on every interpreter start, so installing the package is enough"
+    source: 2
+  model_answer: >-
+    The hash makes sure the installer gets exactly the bytes that were locked, so a file
+    swapped on a mirror, a proxy or in a cache fails with a hash mismatch. Whether it is
+    enforced depends on the command: plain `uv sync` re-resolves and rewrites `uv.lock` when
+    `pyproject.toml` changed, `uv sync --locked` fails in that case and `--frozen` installs the
+    lock as it is; pip checks hashes only with `--require-hashes` or `--hash` lines, which `uv
+    export` writes. What the lock cannot stop is a release that was already malicious when
+    someone locked it, as with the LiteLLM versions published with a leaked token in March 2026:
+    the hashes were valid. The defences sit before the lock: exact pins so every upgrade is a
+    reviewed change, a cooldown such as `uv lock --exclude-newer "7 days"`, an audit in CI, and
+    a check for `.pth` files with `import` lines, because Python's `site` module runs those on
+    every interpreter start and LiteLLM 1.82.8 used one, so installing it was enough.
+
+- id: production-design-06
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You fine-tuned a small open-weights model with LoRA to grade practice interview answers and
+    want to ship it inside an open-source study app that people in the EU will use. What do you
+    record about the model and its weights, what do you refuse to load, and what do you owe
+    the people who use the app?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Model artifacts: formats, digests and licences"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Model cards and data sheets"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Governance for builders: the EU AI Act, NIST AI RMF and ISO/IEC 42001"
+  - source: repo
+    path: docs/labs/20-dependency-refresh.md
+    heading: "Lab 20: dependency refresh: bump the framework pins and fix what breaks > Part 2: supply chain and compliance: hash-enforced installs, audits, model provenance, a model card, and a governance page"
+  rubric:
+  - point: "Refuse pickle weights (decided by the bytes, not the extension); load safetensors or GGUF, which carry no code"
+    source: 1
+  - point: "Record source, revision, format, sha256 digest and licence; a tag is a movable name, the digest is the weights"
+    source: 4
+  - point: "A model card whose every number cites the experiment record that produced it, plus a data sheet with the data's provenance and consent"
+    source: 2
+  - point: "Article 50 from 2 August 2026: tell users they deal with an AI unless obvious; the open-source exemption does not cover it"
+    source: 3
+  - point: "A LoRA run is far below the compute that makes you a GPAI model provider, but grading real candidates would be Annex III high-risk"
+    source: 3
+  model_answer: >-
+    Record every artifact as source, pinned revision, format, sha256 and licence: the base
+    model's Hugging Face commit and file digests, the merged safetensors and the GGUF you serve,
+    and the Ollama digest of the tag, because a tag is a name that can be pointed at other
+    weights. Load only formats that carry no code (safetensors, GGUF), decide the format from
+    the file's first bytes, and refuse pickle checkpoints, which run their author's code when
+    unpickled. Ship a model card with the base model and licence, intended and out-of-scope
+    uses, the training data, and evaluation results with intervals, each number citing the run
+    that produced it, plus a data sheet saying where the graded answers came from, under what
+    consent and with what redaction. Under the EU AI Act, a LoRA run is far below the third of
+    the original training compute that would make you the provider of a new GPAI model, but you
+    are the provider of the app you put into service, so from 2 August 2026 Article 50 requires
+    telling users they are dealing with an AI unless it is obvious, and the free and
+    open-source exemption does not cover that. The intended purpose matters most: a practice
+    tool is fine, but if anyone used the grader to evaluate real job candidates it would be an
+    Annex III high-risk system, so the card names that as a use it must not be put to.
+
+- id: production-recruiter-03
+  topic: production
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    How do you keep track of what third-party code and models your AI application actually
+    runs, and how would you show a security reviewer that an install or a model load gets
+    the bytes you intended?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Audits: known vulnerabilities in the locked versions"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Pins that cannot move: actions and images by digest"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > How to debug it"
+  rubric:
+  - point: "Run an audit of the lock and triage each finding: reachable, fix version, or ignore with reason and expiry"
+    source: 1
+  - point: "Pin CI actions to commit SHAs and images to digests, because tags can be moved"
+    source: 2
+  - point: "Show it: a tampered hash makes the install fail; compare a model's recorded digest with what the server holds"
+    source: 3
+  model_answer: >-
+    I keep a lock file with a hash for every package file and install only with commands that
+    enforce it, run an audit of the lock in CI (uv audit or pip-audit), and triage each finding:
+    is the vulnerable code reachable in our use, is there a fix the resolver allows, and if not,
+    an ignore with a reason, an owner and an expiry. CI actions are pinned to full commit SHAs
+    and container images to digests, because tags can be moved, as happened to
+    tj-actions/changed-files. For models I keep a table of source, revision, format, digest and
+    licence. To show a reviewer it works, I change one hash in a scratch copy of the lock and
+    the install fails with both digests printed, and I compare the digest recorded for each
+    model with what `ollama show --modelfile` or the Hugging Face metadata reports now.

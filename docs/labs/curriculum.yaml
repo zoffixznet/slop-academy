@@ -40,10 +40,11 @@ tracks:
   - key: agents
     title: Agents
     why: >-
-      Tools and protocols, memory, context management and human approval across the four
-      frameworks, then orchestration, migration, self-critique, tools that run code or
-      browse inside a sandbox, agents that call each other over A2A, and a tool-calling
-      benchmark across the frameworks.
+      The agent loop written by hand against the raw model API, then tools and protocols,
+      memory, context management and human approval across the four frameworks, then
+      orchestration, migration, self-critique, tools that run code or browse inside a
+      sandbox, agents that call each other over A2A, and a tool-calling benchmark across the
+      frameworks.
   - key: evals
     title: Evals
     why: >-
@@ -100,13 +101,20 @@ levels:
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
         reading: [ollama.md]
+      - lab: 65
+        hours: {hands_on: 5, gpu: 0.75}
+        after: [1]
+        guide: [tokens-and-sampling.md, structured-output.md, evals.md, judge-statistics.md]
+        reading: [ollama.md]
+        note: Logprobs need Ollama 0.12.11 or later; nothing to install.
 
   - level: 2
     title: Practitioner
     why: >-
       The four frameworks as working tools: agents that call tools reliably and pause for a
-      person, traces that show where time and tokens go, and a cost model. The core is for
-      everyone; each track then goes deeper in one area.
+      person, traces that show where time and tokens go, a cost model, and error analysis that
+      turns failing answers into the evals worth writing. The core is for everyone; each track
+      then goes deeper in one area.
     done: >-
       The core labs and one track's Level 2 part, each with a named run before and after the
       change and a `slop eval diff` between them, and a screener session on the track's topics
@@ -138,6 +146,12 @@ levels:
         guide: [cost-and-routing.md, evals.md, vram-budget.md]
         reading: [pydantic-evals.md, pydantic-ai.md, litellm.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
+      - lab: 64
+        hours: {hands_on: 6, gpu: 1}
+        after: [4, 8]
+        guide: [error-analysis.md, evals.md, judge-statistics.md, tracing.md]
+        reading: [pydantic-evals.md]
+        note: Most of the hands-on time is reading and noting 100 answers by hand.
 
       - lab: 2
         track: rag
@@ -174,6 +188,12 @@ levels:
         guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
 
+      - lab: 66
+        track: agents
+        hours: {hands_on: 5, gpu: 1}
+        after: [26]
+        guide: [agent-loop.md, tool-protocols.md, structured-output.md]
+        reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
         hours: {hands_on: 3, gpu: 0.5}
@@ -228,7 +248,7 @@ levels:
         reading: [pydantic-evals.md]
       - lab: 36
         track: evals
-        hours: {hands_on: 3, gpu: 1}
+        hours: {hands_on: 5, gpu: 2}
         after: [26]
         guide: [judge-statistics.md, evals.md, google-adk.md]
         reading: [google-adk.md, pydantic-evals.md]
@@ -488,6 +508,13 @@ levels:
         guide: [tool-protocols.md, guardrails-and-safety.md, evals.md]
         reading: [pydantic-ai.md, google-adk.md]
         note: Builds on lab 10's MCP client (Agents, Level 2); the MCP packages go into an optional `mcp` extra of the project, and the hostile servers are in-process test fixtures under tests/.
+      - lab: 67
+        track: safety
+        hours: {hands_on: 8, gpu: 1}
+        after: [6]
+        guide: [guardrails-and-safety.md, agent-tools-and-sandboxing.md, tool-protocols.md, structured-output.md, evals.md]
+        reading: [langchain.md]
+        note: Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive attacks.
 
       - lab: 17
         track: serving

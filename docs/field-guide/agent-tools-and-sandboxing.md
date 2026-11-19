@@ -26,7 +26,9 @@ trifecta: access to private data, exposure to untrusted content, and a way to se
 A browsing tool brings the second and third at once (it reads hostile pages and every URL it
 requests can carry data in its query string). A code tool brings the third, and the first if
 it can read the host's files or environment. Remove any one ingredient and the theft path
-closes; guardrails on text only make it less likely.
+closes; guardrails on text only make it less likely. The designs that remove an ingredient
+(least agency, a quarantined second model, a plan fixed before untrusted text is read) are in
+[guardrails and AI safety](guardrails-and-safety.md#structural-defences-against-prompt-injection).
 
 **What a sandbox has to bound.**
 

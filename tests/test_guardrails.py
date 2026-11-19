@@ -267,8 +267,9 @@ def test_pii_behind_an_escape_is_redacted_in_text_that_is_not_json(text, expecte
         ("'jane\\x40example.com'", "'[EMAIL]'"),
         # A line break still separates, decoded or not.
         ('{"a": "x\\njane\\u0040example.com', '{"a": "x\\n[EMAIL]'),
-        # PII the first pass finds stays redacted when the second pass finds more.
-        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]1 [EMAIL]'),
+        # PII one reading finds stays redacted when another finds more, and the escapes
+        # around it stay as they were written.
+        ('{"a": "' + PHONE + "\\u0031 jane\\u0040example.com", '{"a": "[PHONE]\\u0031 [EMAIL]'),
     ],
 )
 def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, expected):
@@ -280,10 +281,11 @@ def test_pii_spelled_with_escapes_is_redacted_in_json_that_does_not_parse(text, 
     [
         # JSON held in a JSON string and cut short: the escape has its backslash doubled.
         ('{"x": "{\\"a\\": \\"jane\\\\u0040example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
-        # Quoted once more, after a line break: the result is the reading that found it.
+        # Quoted once more, after a line break: the number is replaced where it was
+        # written, and every quote and line break keeps all of its backslashes.
         (
             '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n555-123-\\\\\\\\u0034567',
-            '{"x": "{\\"y\\": \\"{\\"a\\": \\"x\\n[PHONE]',
+            '{"x": "{\\"y\\": \\"{\\\\\\"a\\\\\\": \\\\\\"x\\\\\\\\n[PHONE]',
         ),
         # A line break alone needs no other reading, and the text keeps its backslashes.
         ('{"x": "{\\"a\\": \\"x\\\\n' + PHONE, '{"x": "{\\"a\\": \\"x\\\\n[PHONE]'),
@@ -421,6 +423,34 @@ def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
     assert checks.redact_pii_json(plain) is plain
 
 
+def _held_in_strings(text: str, levels: int) -> str:
+    """`text` as a JSON string, that as a JSON string, and so on `levels` times, with each
+    backslash and quote spelled as an escape that takes a few characters more at each level,
+    not twice as many."""
+    for _ in range(levels):
+        text = '"' + text.replace("\\", "\\u005c").replace('"', "\\u0022") + '"'
+    return text
+
+
+def test_json_held_in_strings_too_deep_is_withheld_instead_of_growing():
+    # Written back, each string doubles the backslashes and quotes of the ones inside it, so
+    # redacting the address at the bottom would make the text millions of characters long.
+    import json
+
+    text = _held_in_strings(json.dumps({"mail": EMAIL}), 24)
+    assert len(text) < 4_000
+    got = checks.redact_pii_json(text)
+    assert len(got) < 2 * len(text)
+    assert EMAIL not in got and checks.TOO_DEEP_TO_REDACT in got
+    assert isinstance(json.loads(got), str)
+    # As deep as the limit, the address is redacted where it was written.
+    at_limit = checks.redact_pii_json(
+        _held_in_strings(json.dumps({"mail": EMAIL}), checks.MAX_STRING_DEPTH)
+    )
+    assert EMAIL not in at_limit and "[EMAIL]" in at_limit
+    assert checks.TOO_DEEP_TO_REDACT not in at_limit
+
+
 CARD = 4111111111111111
 
 
@@ -539,3 +569,344 @@ def test_values_nested_too_deeply_raise_instead_of_passing_unredacted():
     assert PHONE not in str(checks.redact_pii_values(value))
     with pytest.raises(RecursionError):
         checks.redact_pii_values([value])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A long run of words and dots with no "@" in it at all.
+        "a." * 100_000,
+        # An "@" at either end of the run, with no domain after it or a domain at the far end.
+        "a." * 100_000 + "@",
+        "@" + "a." * 100_000,
+        "a." * 100_000 + "@example.com",
+        # Many "@" signs, none of them part of an address.
+        "a@" * 100_000,
+    ],
+    ids=["no-at", "at-last", "at-first", "address-last", "many-at"],
+)
+def test_email_matching_takes_linear_time_on_long_runs(text):
+    import time
+
+    started = time.perf_counter()
+    got = checks.redact_pii(text)[0]
+    checks.redact_pii_json(text)
+    assert time.perf_counter() - started < 0.5
+    assert ("[EMAIL]" in got) == text.endswith("example.com")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Letters of any script before the "@" and in the domain, accents composed or not.
+        ("josé@example.com", "[EMAIL]"),
+        ("josé@example.com", "[EMAIL]"),
+        ("Jöran.Müller@bücher.de", "[EMAIL]"),
+        ("用户@例子.广告", "[EMAIL]"),
+        ("δοκιμή@παράδειγμα.δοκιμή", "[EMAIL]"),
+        ("उपयोगकर्ता@उदाहरण.कॉम", "[EMAIL]"),
+        ("user١٢@example.com", "[EMAIL]"),
+        # A top-level domain in its ASCII form, and an underscore in the domain.
+        ("jane@xn--e1afmkfd.xn--p1ai", "[EMAIL]"),
+        ("jane_doe@example_corp.com", "[EMAIL]"),
+        # Symbols, emoji and punctuation of any script are not part of the address.
+        ("Mail «josé@example.com» today", "Mail «[EMAIL]» today"),
+        ("📧josé@example.com.", "📧[EMAIL]."),
+        ("josé@example.com→next", "[EMAIL]→next"),
+        ("（jane@例子.中国）", "（[EMAIL]）"),
+        # Still no address without a dot and a top-level domain of letters.
+        ("naïve@例子", "naïve@例子"),
+        ("café@home", "café@home"),
+        ("5@3.50 each", "5@3.50 each"),
+    ],
+)
+def test_email_addresses_in_any_script_are_redacted(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.redact_pii_json(json.dumps({"to": text}, ensure_ascii=False)) == json.dumps(
+        {"to": expected}, ensure_ascii=False
+    )
+
+
+@pytest.mark.parametrize("cut_short", [True, False])
+@pytest.mark.parametrize("levels", [1, 2, 3, 4])
+def test_pii_found_a_level_of_quoting_deeper_is_replaced_where_it_was_written(levels, cut_short):
+    # Cut-short JSON held in a JSON string as many times as `levels`, the innermost holding
+    # an address with its "@" as an escape, a quote and a line break. Only the address
+    # changes: the rest keeps every backslash it had.
+    def nest(inner: str) -> str:
+        text = 'note: "hi"\nmail ' + inner + " or " + PHONE
+        for _ in range(levels):
+            text = json.dumps({"x": text})[:-2]
+        return text if cut_short else json.dumps({"y": text})
+
+    text = nest("jane\\u0040example.com")
+    assert checks.redact_pii_json(text) == nest("[EMAIL]").replace(PHONE, "[PHONE]")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Octal escapes, as C and Python write them, in text that does not parse.
+        ('{"a": "jane\\100example.com', '{"a": "[EMAIL]'),
+        ('{"a": "call 555\\055123\\0554567', '{"a": "call [PHONE]'),
+        ("'card \\064111 1111 1111 1111'", "'card [CREDIT_CARD]'"),
+        # Escapes with the code in braces, as JavaScript and Rust write them.
+        ('{"a": "jane\\u{40}example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u{0040}example\\u{2e}com", "b', '{"a": "[EMAIL]", "b'),
+        ('{"a": "call 555-123-\\u{34}567', '{"a": "call [PHONE]'),
+        # Either kind with its backslash doubled, in JSON held in a string.
+        ('{"x": "{\\"a\\": \\"jane\\\\100example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        ('{"x": "{\\"a\\": \\"jane\\\\u{40}example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # A number found right after a backslash, which may start an octal escape: the
+        # placeholder takes the whole escape, so no lone backslash runs into it.
+        ("C:\\bin\\4111111111111111", "C:\\bin[CREDIT_CARD]"),
+        # Nothing to redact, or a code past the last character: left as written.
+        ('{"a": "\\101\\u{42} caf\\351 \\u{110000}', '{"a": "\\101\\u{42} caf\\351 \\u{110000}'),
+    ],
+)
+def test_octal_and_braced_escapes_are_decoded_in_text_that_does_not_parse(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A character of the address or the number written as a character reference, by
+        # its code in decimal or hex (with or without the ";", with leading zeros) or by name.
+        ("mail jane&#64;example.com", "mail [EMAIL]"),
+        ("mail jane&#x40;example.com", "mail [EMAIL]"),
+        ("mail jane&#X40;example.com", "mail [EMAIL]"),
+        ("mail jane&#64example.com", "mail [EMAIL]"),
+        ("mail jane&#0000064;example.com", "mail [EMAIL]"),
+        ("mail jane&commat;example&period;com", "mail [EMAIL]"),
+        ("call 555&#45;123&#x2d;4567", "call [PHONE]"),
+        ("card &#52;111 1111 1111 1111", "card [CREDIT_CARD]"),
+        ("card 4111&#32;1111&#32;1111&#32;1111", "card [CREDIT_CARD]"),
+        # A name HTML lets go without its ";" is read as browsers read it, also when more
+        # letters follow it.
+        ("jos&eacutesmith@example.com", "[EMAIL]"),
+        ("jane@ex&eacuteample.com", "[EMAIL]"),
+        ("caf&eacute jane&#64;example.com", "caf&eacute [EMAIL]"),
+        ("jane&commatexample.com", "jane&commatexample.com"),
+        # Every other reference stays as it was written, also right next to what changes.
+        ("&lt;jane&#64;example.com&gt; &amp; caf&eacute;", "&lt;[EMAIL]&gt; &amp; caf&eacute;"),
+        ("AT&amp;T &copy; 2024, &#169; &#9731;", "AT&amp;T &copy; 2024, &#169; &#9731;"),
+        # A reference to no character, or to a code past the last one.
+        (
+            "jane&#99999999999;example.com &bogus; &#x;",
+            "jane&#99999999999;example.com &bogus; &#x;",
+        ),
+    ],
+)
+def test_pii_written_with_html_character_references_is_redacted(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.check_pii(text, "input")[0] == expected
+    assert checks.redact_pii_json(json.dumps({"a": text})) == json.dumps({"a": expected})
+    # In JSON cut short, with the "&" itself written as an escape.
+    cut = json.dumps({"a": text})[:-2].replace("&", "\\u0026")
+    assert checks.redact_pii_json(cut) == json.dumps({"a": expected})[:-2].replace("&", "\\u0026")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A reference written with references, as text escaped for HTML twice has it.
+        ("mail jane&amp;#64;example.com", "mail [EMAIL]"),
+        ("mail jane&amp;amp;#x40;example.com", "mail [EMAIL]"),
+        ("mail jane&#38;#64;example.com", "mail [EMAIL]"),
+        ("call 555&amp;#45;123-4567", "call [PHONE]"),
+        # Other references stay as written, however many times they were escaped.
+        ("&amp;lt;b&amp;gt; &amp;amp;", "&amp;lt;b&amp;gt; &amp;amp;"),
+    ],
+)
+def test_references_written_with_references_are_decoded_in_turn(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.redact_pii_json(json.dumps({"a": text})) == json.dumps({"a": expected})
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An escape that stands for the "&" of a reference, and a reference that stands for
+        # the backslash of an escape, in text that does not parse.
+        ('{"a": "jane\\u0026#64;example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane&#92;u0040example.com', '{"a": "[EMAIL]'),
+        ("'jane&#92;x40example.com'", "'[EMAIL]'"),
+        # One level of quoting further down, and the reference escaped for HTML once more.
+        ('{"x": "{\\"a\\": \\"jane\\\\u0026amp;#64;example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # Nothing to redact: every escape and reference stays as written.
+        ('{"a": "&amp;amp; caf\\u00e9 &#92;n x', '{"a": "&amp;amp; caf\\u00e9 &#92;n x'),
+    ],
+)
+def test_escapes_and_references_written_with_each_other_are_decoded_in_turn(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A backslash given by its code and the letters after it are an escape one level of
+        # quoting further down, whichever way the code is written.
+        ('{"a": "jane\\u005cu0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "mail jane\\x5cu0040example.com now', '{"a": "mail [EMAIL] now'),
+        ('{"a": "jane\\134u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u{5c}x40example.com', '{"a": "[EMAIL]'),
+        # A line break written that way does not glue its letter to the number after it.
+        ('{"a": "call\\x5cn555-123-4567 now', '{"a": "call\\x5cn[PHONE] now'),
+        # Nothing to redact: the backslash stays as it was written.
+        ('{"a": "C:\\u005cnew\\x5ctmp', '{"a": "C:\\u005cnew\\x5ctmp'),
+    ],
+)
+def test_a_backslash_given_by_its_code_starts_an_escape_of_the_next_level(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # "&#411" reads as a reference only until the escapes after it are decoded into more
+        # digits: read with the escapes alone decoded, the digits are a card number.
+        ('{"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111', '{"a": "[CREDIT_CARD]'),
+        (
+            json.dumps({"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111"}),
+            json.dumps({"a": "[CREDIT_CARD]"}),
+        ),
+        # A card number after a backslash written as a reference, one level of quoting
+        # down: decoded along with the escapes, the backslash and "411" read as an octal
+        # escape at the next level.
+        (
+            '{"a": "C:&#92\\\\u0062\\\\u0069\\\\u006e&#92;411111111111\\\\u0031111',
+            '{"a": "C:&#92\\\\u0062\\\\u0069\\\\u006e[CREDIT_CARD]',
+        ),
+        # Nothing to redact: escapes and references stay as written in every order.
+        (
+            '{"a": "&#411\\u0031 &amp;\\u0023 \\u0026amp; x',
+            '{"a": "&#411\\u0031 &amp;\\u0023 \\u0026amp; x',
+        ),
+    ],
+)
+def test_escapes_and_references_are_decoded_in_either_order(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A reference that stands for a backslash, then a letter. Read with the escape that
+        # makes as a break, the address loses its first letter; read with the references
+        # decoded after the escapes are read as breaks, it keeps it.
+        ('{"a": "&#92;nancy&#64;example.com', '{"a": "[EMAIL]'),
+        ("'see &#92;nancy&#64;example.com'", "'see [EMAIL]'"),
+        # Nothing to redact: every escape and reference stays as written.
+        ('{"a": "&#92;new &amp; \\n x', '{"a": "&#92;new &amp; \\n x'),
+    ],
+)
+def test_references_are_also_decoded_after_escapes_are_read_as_breaks(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A backslash written as an escape, then a letter: read once, a backslash and the
+        # first letter of the address; read again, an escape. Every reading took the letter
+        # off the address, as one escape or the other.
+        ('{"a": "\\\\nancy@example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\u005cnancy\\u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\x5ctom\\x40example.com", "b', '{"a": "[EMAIL]", "b'),
+        ("'CORP\\\\alice@example.com'", "'CORP[EMAIL]'"),
+        # A card number right after a letter given by its code in octal.
+        ("'x\\1014111 1111 1111 1111'", "'x\\101[CREDIT_CARD]'"),
+        # Escapes written in the text are still breaks: a line break in front of an address
+        # stays as written, and a "\0" in front of a phone number does not hide it.
+        ('{"a": "x\\njane@example.com', '{"a": "x\\n[EMAIL]'),
+        ("'x\\0555-123-4567'", "'x[PHONE]'"),
+    ],
+)
+def test_an_escape_that_can_also_be_a_backslash_and_text_is_read_both_ways(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(monkeypatch):
+    # The address shows whole only with the references decoded after the escapes are read
+    # as breaks, which takes a further reading. With none allowed, the text is withheld.
+    monkeypatch.setattr(checks, "_MAX_ORDER_READINGS", 0)
+    assert checks.redact_pii_json('{"a": "&#92;nancy&#64;example.com') == (
+        checks.TOO_ENCODED_TO_REDACT
+    )
+
+
+def test_each_stretch_found_is_widened_once_per_level(monkeypatch):
+    # Every reading of this text finds the same addresses, in the same places. Widening each
+    # again for every reading that found it made 200,000 characters of such text take
+    # seconds to redact.
+    calls = []
+    widen = checks._widen
+
+    def counting(start, end, escapes, starts):
+        calls.append((start, end, id(escapes)))
+        return widen(start, end, escapes, starts)
+
+    monkeypatch.setattr(checks, "_widen", counting)
+    text = "\\\\\\\\ " + "1@a.bc &amp;1@a.bc " * 50
+    assert "@" not in checks.redact_pii_escaped(text)
+    assert calls and len(calls) == len(set(calls))
+
+
+def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
+    import time
+
+    # Escapes and references written with each other many levels deep: each order of
+    # decoding them gives another reading, and only so many are taken. The text still
+    # decodes when they run out, so it is withheld.
+    text = "&#92;\\\\u0026#92;\\x5c&amp;amp;#x5c;" * 6_000
+    assert len(text) > 200_000
+    start = time.perf_counter()
+    assert checks.redact_pii_escaped(text) == checks.TOO_ENCODED_TO_REDACT
+    assert time.perf_counter() - start < 2.0
+
+
+def test_references_still_decoding_after_the_last_level_are_withheld():
+    # Sixteen levels of "&amp;" and then "&#64;": the "@" shows only at the seventeenth
+    # level, one past the last that is decoded. What it would show is not known, so none of
+    # the text leaves; one level less, the address is found as before.
+    deep = "mail jane&" + "amp;" * 16 + "#64;example.com"
+    assert checks.redact_pii(deep) == (checks.TOO_ENCODED_TO_REDACT, [checks.WITHHELD])
+    redacted, verdict = checks.check_pii(deep, "input")
+    assert redacted == checks.TOO_ENCODED_TO_REDACT
+    assert verdict.status == "warn" and "withheld" in verdict.reason.lower()
+    assert checks.redact_pii("mail jane&" + "amp;" * 15 + "#64;example.com")[0] == "mail [EMAIL]"
+
+
+@pytest.mark.parametrize(("depth", "expected"), [(14, '{"a": "[EMAIL]'), (15, None), (40, None)])
+def test_escapes_still_decoding_after_the_last_level_are_withheld(depth, expected):
+    # A backslash given by its code, written that way level after level: the "@" shows
+    # after depth + 2 levels. Past the last level decoded, the text is withheld.
+    text = '{"a": "jane\\u005c' + "u005c" * depth + "u0040example.com"
+    assert checks.redact_pii_json(text) == (expected or checks.TOO_ENCODED_TO_REDACT)
+
+
+def test_text_still_decoding_when_the_order_readings_run_out_is_withheld(monkeypatch):
+    # The card number shows only when the escapes are decoded without the reference in
+    # front of them, which takes a reading in another order. With none of those allowed,
+    # the readings run out while the text still decodes, so it is withheld.
+    text = '{"a": "&#411\\u00311\\u0031\\u0031\\u00311111\\u0031111'
+    assert checks.redact_pii_json(text) == '{"a": "[CREDIT_CARD]'
+    monkeypatch.setattr(checks, "_MAX_ORDER_READINGS", 0)
+    assert checks.redact_pii_json(text) == checks.TOO_ENCODED_TO_REDACT
+
+
+def test_decoding_references_nested_without_end_takes_bounded_time():
+    import time
+
+    text = "jane&" + "amp;" * 25_000 + "#64;example.com " + "\\\\" * 25_000
+    started = time.perf_counter()
+    checks.redact_pii(text)
+    checks.redact_pii_json(text)
+    assert time.perf_counter() - started < 1.0

@@ -26,6 +26,7 @@ from ..citations import citation_problems
 from ..guardrails import checks
 from ..guardrails.policy import REFUSAL_BLOCKED, Guardrails
 from ..llm import (
+    Sampling,
     langchain_chat_model,
     thinking_from_langchain,
     translate_errors,
@@ -156,7 +157,10 @@ class LCAgentEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or langchain_chat_model(
-            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+            self.settings.chat,
+            self.settings,
+            reasoning=self.settings.reasoning,
+            sampling=Sampling.from_settings(self.settings),
         )
         self._system_prompt = system_prompt(self.rt.guardrails, self.settings) + FINAL_STEP_HINT
 

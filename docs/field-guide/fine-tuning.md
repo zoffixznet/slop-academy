@@ -395,6 +395,11 @@ this budget and this serving path invite, each with the place it would show up.
 - **Model registry and versioned tags.** `qwen3-grader-ft:2026-10-01` rather than `:latest`,
   with the old tag kept for rollback, and the tag recorded on every eval row and answer
   (`EngineResult.model`).
+- **A model card, a data sheet and a licence position.** The fine-tuned model ships with a
+  card that cites the experiment record behind every number, a data sheet for the training
+  set, and the base model's licence terms, which a derivative inherits; fine-tuning also
+  changes your role under the EU AI Act. See
+  [Supply chain and governance](supply-chain-and-governance.md#model-cards-and-data-sheets).
 - **Drift and retraining.** The prompt, the index and the users change; a model trained on
   last quarter's prompt format degrades when the format changes. Re-run the held-out eval on
   every prompt change, and retrain from fresh data on a schedule, not on a hunch.

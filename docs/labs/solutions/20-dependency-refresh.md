@@ -492,8 +492,9 @@ way.
 - A `uv sync` replaces the virtualenv that any queued or running eval will import from. The
   before-arm has to run from the committed pins on a clean tree, so run it from a second
   worktree with its own `.venv` (`git worktree add --detach <dir> lab-20-start`, `uv sync`
-  there, `SLOP_HOME` set to the first checkout so both arms use one index) and keep bumping
-  in the first. Its `experiment.json` then carries the old commit and `dirty: false`, and the
+  there, `SLOP_HOME` set to the first checkout so both arms use one index, and that tree's
+  own `./slop`, because a `slop` on the PATH runs the checkout it was installed from) and
+  keep bumping in the first. Its `experiment.json` then carries the old commit and `dirty: false`, and the
   after-arm's carries the new one.
 - The after-arm records the tree's git state when it writes its report, so anything you edit
   while it runs (these notes, for instance) marks the run dirty. Draft elsewhere and copy in

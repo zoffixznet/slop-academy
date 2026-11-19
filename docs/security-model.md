@@ -341,7 +341,9 @@ reached over HTTPS with your key.
   the GPU.
 - A model or package that is not what it claims: a tampered model from a registry, or a
   dependency release with a payload (the LiteLLM incident in the
-  [guardrails guide](field-guide/guardrails-and-safety.md#the-litellm-supply-chain-incident)).
+  [guardrails guide](field-guide/guardrails-and-safety.md#the-litellm-supply-chain-incident);
+  locks, audits, weight formats and digests in
+  [Supply chain and governance](field-guide/supply-chain-and-governance.md)).
 - `SLOP_OLLAMA_BASE_URL` pointed at someone else's server sends every prompt there.
 - With a cloud model configured, the question and the retrieved documentation leave your
   computer.

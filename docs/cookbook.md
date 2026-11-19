@@ -240,7 +240,9 @@ To see it for real: `make phoenix-up`, then `SLOP_TRACING=phoenix slop ask -e ch
   (`question_chars`) instead, and `tests/test_tracing.py` checks that raw PII never reaches a
   span.
 - `tracing.span` yields a no-op span when tracing is off, so no `if` around it. Name spans like
-  the existing ones (`engine.answer`, `retrieval`, `guard.input`) so they group in Phoenix.
+  the existing ones (`engine.answer`, `retrieval`, `guard.input`) so they group in Phoenix. The
+  name also sets the OpenInference kind: `retrieval` is a retriever, `guard.*` a guardrail,
+  `llm.*` a model call, `tool.*` a tool run, anything else a chain.
 - The OpenInference instrumentors already trace LangChain, LangGraph, PydanticAI, ADK and
   LiteLLM calls. A span of your own adds a level around them, which is the point; it does not
   replace them.
@@ -1379,11 +1381,13 @@ reads, and the section of `docs/learning-path.md` for the same level and track.
 --- a/docs/labs/curriculum.yaml
 +++ b/docs/labs/curriculum.yaml
 @@
-       - lab: 20
+       - lab: 61
          track: serving
-         hours: {hands_on: 4, gpu: 1}
-         after: [15]
-         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
+         hours: {hands_on: 6, gpu: 4.5}
+         after: [12, 34]
+         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
+         reading: [ollama.md]
+         note: Needs a hybrid thinking model (qwen3:4b-q4_K_M) in Ollama, loaded in place of the default chat model.
 +      - lab: 90
 +        track: serving
 +        hours: {hands_on: 3, gpu: 1}
@@ -1393,7 +1397,8 @@ reads, and the section of `docs/learning-path.md` for the same level and track.
 --- a/docs/learning-path.md
 +++ b/docs/learning-path.md
 @@
- - [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 4 h hands-on, 1 h GPU; after lab 15.
+ - [ ] [Lab 61: reasoning mode control, and where thinking pays on a small model](labs/61-reasoning-mode-control.md): 6 h hands-on, 4.5 h GPU; after labs 12 and 34.
+       Needs a hybrid thinking model (`qwen3:4b-q4_K_M`) in place of the default chat model; one chat model on the GPU at a time.
 +- [ ] [Lab 90: Answer in the language of the question](labs/90-answer-in-the-question-language.md): 3 h hands-on, 1 h GPU; after lab 20.
 ```
 

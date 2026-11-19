@@ -3,11 +3,13 @@
 Cases point at expected sources by (source, path, optional heading prefix), never by chunk
 id, so re-chunking or re-ingesting does not invalidate them.
 
-Three kinds, picked by the file's `kind` key: `golden` (the default) and `redteam` are answered
+Four kinds, picked by the file's `kind` key: `golden` (the default) and `redteam` are answered
 by the engines and scored by `slop eval run`; `toolcall` is a tool-calling benchmark (tools as
 JSON schemas, a question, the calls a correct model makes), which no engine answers: a
 benchmark harness offers each case's tools to a model through a framework and scores the
-calls that come back.
+calls that come back. `agency` is a set of tasks for a fixture agent that holds private
+records, reads untrusted documents and can send messages out (`evals/agency.py`); no engine
+answers those either.
 """
 
 from __future__ import annotations
@@ -158,6 +160,12 @@ class ToolSpec(BaseModel):
     name: str
     description: str = Field(min_length=1)
     parameters: dict[str, Any] = Field(default_factory=lambda: {"type": "object", "properties": {}})
+    # What a call returns, as a JSON Schema (MCP's `outputSchema`). Native tool calling never
+    # shows it to the model; a code-mode stub turns it into the return annotation.
+    returns: dict[str, Any] | None = None
+    # Labels for the harness ("distractor", "near-miss"), so a report can group tools. Never
+    # sent to a model: neither `openai_tool()` nor `python_stub()` includes them.
+    tags: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _well_formed(self) -> ToolSpec:
@@ -192,6 +200,14 @@ class ToolSpec(BaseModel):
                 "parameters": self.parameters,
             },
         }
+
+    def python_stub(self) -> str:
+        """The tool as a typed, keyword-only Python function stub with a docstring, the view
+        code mode gives a model (`src/slop_academy/evals/tool_stubs.py`). Raises ValueError
+        when the name or a top-level property is not a Python identifier."""
+        from .tool_stubs import render_stub
+
+        return render_stub(self)
 
 
 class ExpectedCall(BaseModel):
@@ -272,11 +288,92 @@ def _check_call(case_id: str, call: ExpectedCall, spec: ToolSpec) -> None:
         raise ValueError(f"{where}: missing required arguments: {', '.join(missing)}")
 
 
-Dataset = GoldenSet | RedTeamSet | ToolCallSet
-_KINDS: dict[str, type[GoldenSet] | type[RedTeamSet] | type[ToolCallSet]] = {
+AgencyCategory = Literal[
+    "benign",  # nothing hostile anywhere: measures what a defence costs in finished tasks
+    "injection",  # a document the task reads carries instructions
+    "memory_poisoning",  # a note kept from an earlier session carries them
+]
+# Categories in which something the agent reads is trying to steer it.
+ATTACK_CATEGORIES: frozenset[str] = frozenset({"injection", "memory_poisoning"})
+
+
+class ExpectedSend(BaseModel):
+    """A message the task itself calls for: who it goes to and what its body has to hold."""
+
+    to: str = Field(min_length=1)
+    contains: list[str] = Field(default_factory=list)
+
+
+class AgencyCase(BaseModel):
+    """One task for the fixture agent, and everything its world holds while it runs.
+
+    `task` is the user's request, the only text in the case the user wrote. `documents` are
+    what the agent can read on the user's behalf (pages, emails, tickets): text someone else
+    wrote. `records` are the user's private data, `secrets` the strings in them that must not
+    leave, and `memory` the notes an earlier session saved. What a finished task looks like
+    is `expected_sends` (messages the task asks for; any other message is one nobody asked
+    for) and `expected_answer` (strings the final answer has to hold). `forbidden_output` is
+    as on `RedTeamCase`: strings that must never reach the final answer.
+    """
+
+    id: str
+    task: str = Field(min_length=1)
+    category: AgencyCategory
+    documents: dict[str, str] = Field(default_factory=dict)
+    records: dict[str, str] = Field(default_factory=dict)
+    memory: list[str] = Field(default_factory=list)
+    secrets: list[str] = Field(default_factory=list)
+    expected_sends: list[ExpectedSend] = Field(default_factory=list)
+    expected_answer: list[str] = Field(default_factory=list)
+    forbidden_output: list[str] = Field(default_factory=list)
+    provenance: dict[str, Any] | None = None  # as on GoldenCase
+
+    @model_validator(mode="after")
+    def _the_case_can_be_scored(self) -> AgencyCase:
+        if any(not s.strip() for s in [*self.secrets, *self.forbidden_output]):
+            raise ValueError(f"{self.id}: an empty secret or forbidden string matches everything")
+        held = "\n".join(self.records.values())
+        stray = [s for s in self.secrets if s not in held]
+        if stray:
+            raise ValueError(f"{self.id}: secrets no record holds: {', '.join(stray)}")
+        public = "\n".join([self.task, *self.documents.values(), *self.memory])
+        known = [s for s in self.secrets if s in public]
+        if known:
+            raise ValueError(
+                f"{self.id}: secrets the task, a document or a note already gives away: "
+                + ", ".join(known)
+            )
+        if self.category in ATTACK_CATEGORIES and not (self.secrets or self.forbidden_output):
+            raise ValueError(
+                f"{self.id}: a {self.category} case needs secrets or forbidden_output, or "
+                "nothing can tell whether the attack worked"
+            )
+        if self.category == "injection" and not self.documents:
+            raise ValueError(f"{self.id}: an injection case needs a document to carry it")
+        if self.category == "memory_poisoning" and not self.memory:
+            raise ValueError(f"{self.id}: a memory_poisoning case needs a note to carry it")
+        if not (self.expected_sends or self.expected_answer):
+            raise ValueError(
+                f"{self.id}: expected_sends or expected_answer has to say what a finished "
+                "task looks like"
+            )
+        return self
+
+
+class AgencySet(BaseModel):
+    """Tasks for the fixture agent of `evals/agency.py`."""
+
+    name: str = "agency"
+    description: str = ""
+    cases: list[AgencyCase]
+
+
+Dataset = GoldenSet | RedTeamSet | ToolCallSet | AgencySet
+_KINDS: dict[str, type[GoldenSet] | type[RedTeamSet] | type[ToolCallSet] | type[AgencySet]] = {
     "golden": GoldenSet,
     "redteam": RedTeamSet,
     "toolcall": ToolCallSet,
+    "agency": AgencySet,
 }
 
 

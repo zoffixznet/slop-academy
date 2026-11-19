@@ -8,6 +8,11 @@ Do the monthly refresh from a fixed starting point: read the changelogs, bump `g
 `litellm` / `openai` constraint as the first puzzle, run the whole suite, and prove with a
 named experiment and `slop eval diff` that nothing regressed.
 
+[Part 2](#part-2-supply-chain-and-compliance-hash-enforced-installs-audits-model-provenance-a-model-card-and-a-governance-page),
+after the checkpoint questions, asks what the refresh cannot: whether every install and every
+model load checks that it got the bytes it meant to, and what the project would have to write
+down to ship them.
+
 ## Starting point
 
 This lab does not start from `master`. `master` tracks current releases, so its pins move,
@@ -24,13 +29,36 @@ uv sync
 To keep `master` checked out as well, work in a second tree instead:
 `git worktree add -b lab-20 ../slop-lab-20 lab-20-start`, then `uv sync` in it, with
 `SLOP_HOME` set to your first checkout so both trees share its `.env`, index and run history.
-Either way, read the guides listed below in the `lab-20` tree: there they describe the pins
-at the tag, while `master`'s copies already describe newer ones.
+Run that tree's own launcher there (`./slop`, or `uv run slop`): a `slop` that
+`make install-cli` put on your PATH is a link to the first checkout, and it runs `master`'s
+code on `master`'s pins from any directory, so a before-arm run with it would measure the
+wrong side. In a single tree the same holds for the environment: after `git switch master`,
+`uv sync` again before running anything. Either way, read the guides listed below in the
+`lab-20` tree: there they describe the pins at the tag, while `master`'s copies already
+describe newer ones.
 
 Then refresh to whatever is newest on the day you do the lab. The releases, and with them the
 blockers, will have moved on since the tag, which is the point: the puzzle is finding out
 what holds each pin back now. Leave `git diff lab-20-start master -- pyproject.toml` until you
 have finished; it shows where `master` went.
+
+## Time and requirements
+
+- About 8 hours hands-on: 4 for part 1 (the changelogs, one bump per family with its fixes,
+  the docs that name versions, and the before and after runs) and 4 for part 2 (the install
+  paths and the tampered hash, the audit and its triage, the `.pth` and pin checks, the model
+  table and the format check, the model card and the governance page).
+- Unattended GPU time is about an hour for part 1 (the before and after arms, each a chain
+  run and a comparison of every engine on 40 golden questions plus the red team) and about
+  30 minutes for part 2 (the model card's runs: 100 sampled golden questions and golden-hard
+  with the judge, and the red team through the guards).
+- GPU: the budgeted chat model, which is also the judge, and the embedding model, one call at
+  a time, as for every eval run; nothing else loads. Part 2 reads model metadata from Ollama
+  (`/api/tags`, `/api/show`), which loads no model.
+- Dependencies: part 1 installs the releases it bumps to. Part 2 installs nothing into the
+  project: `uv audit` comes with uv (the version CI and the `Dockerfile` pin has it; with an
+  older uv, `uvx pip-audit` does the same job). The audit and the Hugging Face lookups need the
+  network.
 
 ## Before you start
 
@@ -63,6 +91,13 @@ have finished; it shows where `master` went.
 - [Design rationale](../design-rationale.md#named-experiments): why the record carries the
   commit and the dirty flag, and [The shared Engine interface](../design-rationale.md#the-shared-engine-interface),
   the contract every engine must still meet afterwards.
+- For part 2: [Supply chain and governance](../field-guide/supply-chain-and-governance.md)
+  in full, on `master` (the page is newer than the tag), with "Packages: a lock with hashes,
+  enforced", "Model artifacts: formats, digests and licences" and "Governance for builders:
+  the EU AI Act, NIST AI RMF and ISO/IEC 42001" read closely; the
+  [security model](../security-model.md)'s "6. Ollama and cloud providers"; and in
+  [Guardrails and safety](../field-guide/guardrails-and-safety.md), "The LiteLLM supply-chain
+  incident".
 - Related: [lab 31](31-framework-migration.md) ports a graph between frameworks and proves
   it behaves the same, with the same diff discipline; [lab 17](17-provider-swap.md) adds the
   provider packages a cloud run needs, which this lab's pins must keep resolvable.
@@ -182,6 +217,186 @@ instead of a blank terminal. Then try `requires-python = ">=3.13"`.
    the experiment record would betray a mistake there?
 3. What does `slop eval diff` pair when both records are comparisons, and why is a red-team
    row that moved the first one to chase after a bump?
+
+## Part 2: supply chain and compliance: hash-enforced installs, audits, model provenance, a model card, and a governance page
+
+### Goal
+
+Part 1 changed what the project installs. This part checks that what it installs and loads is
+what it meant to install and load, and writes down what it ships. Work on a branch from
+`master`, not from the tag (`git switch -c lab-20-supply master`): the field-guide page and the
+Ollama metadata this part uses are newer than `lab-20-start`. Hand in six things:
+
+1. A table of every install path in the repository (the `make` targets, CI, the `Dockerfile`,
+   the install commands in the README and the docs, and a requirements file exported for pip):
+   does it check the lock's hashes, and when `pyproject.toml` and `uv.lock` disagree, does it
+   fail, ignore the difference, or rewrite the lock? Prove the hash check with a tampered hash,
+   and change the paths that do not enforce the lock.
+2. A vulnerability audit of the lock at three points (at `lab-20-start`, after your part 1, and
+   on `master`), with every finding on `master` triaged: upgraded, not reachable here (and
+   why), or ignored with a reason, an owner and an expiry.
+3. A check the test suite runs that fails on a `.pth` file with executable lines that is not on
+   an allow-list, and on any action, container image or downloaded tool that is not pinned to
+   something immutable.
+4. A model table: every model the app loads and every model the labs you have done pull, with
+   source, version or revision, format, digest and licence; and a check that refuses
+   pickle-format weights by their bytes, without unpickling them.
+5. A model card for the chat model the app ships (`slop-qwen3-4b-instruct`), in which every
+   number names the experiment record it came from.
+6. A governance page for the app: who would be its provider and its deployer, what Article 50
+   of the EU AI Act asks of each surface a person reads model output on and whether the app
+   meets it, what would make any part of it a high-risk system, and when to check again.
+
+### Background
+
+The concepts are in [Supply chain and governance](../field-guide/supply-chain-and-governance.md);
+this is what the repository gives you to work with.
+
+`uv.lock` records a sha256 for every sdist and wheel it can install. Whether a command checks
+those, and whether it may rewrite the lock before it does, depends on the command and its
+flags (the field guide's table). CI and the `Dockerfile` install with `uv sync --frozen`. The
+other paths are for you to read: the `install` and `setup` targets of the `Makefile`, how CI
+gets uv itself, the README's quick start, `docs/deploying.md`, and the tool installers the
+`deps` target and the docs point people at.
+
+`uv audit --frozen` checks the lock against OSV without touching the environment;
+`--output-format json` gives you `summary.vulnerabilities` and one entry per finding, with its
+`fix_versions`. To audit the tag's lock, check it out on its own
+(`git worktree add --detach ../slop-lab-20-tag lab-20-start`) and run the audit there. Even a
+freshly refreshed lock can carry findings in the dozens, almost all in transitive packages, so
+expect the triage to take most of the time.
+
+CI pins each action to a commit and the `Dockerfile` its two base images to a digest. Not every
+image reference or downloaded tool in the repository is pinned that way: finding the rest is
+part of the check.
+
+The app's three Ollama tags are built by `make models` from `ollama/*.Modelfile`, each `FROM`
+a registry tag pulled by name. `OllamaClient.tags()` returns every tag the server holds with
+its manifest digest, size, format and quantization; `OllamaClient.show()` returns the `license`
+text and the `modelfile`, whose FROM line names the weights blob by its sha256. Hybrid search
+also loads a BM25 model that fastembed downloads from Hugging Face on first use. The labs pull
+more: base models for fine-tuning, rerankers, late-interaction and sparse encoders, vision
+models; each lab page names what it pulls. From Hugging Face they come as safetensors, ONNX or
+GGUF, and some older repositories hold only pickle `.bin` weights.
+
+`experiment_record()` writes the commit, the dirty flag, the effective settings and the dataset
+versions next to every run, and the settings name each model by its tag. Whether that is
+enough for a model card to say which weights it describes is one of this part's questions.
+
+### Where to work
+
+- `Makefile`, `.github/workflows/ci.yml`, `Dockerfile`, `docker-compose.yml`, and the install
+  commands in `README.md`, `START-HERE.md` and `docs/`.
+- A test module of your own under `tests/` for the `.pth`, pin and weight-format checks, each with a fixture that must fail it: a `.pth` with an `import` line
+  in a temporary directory, a workflow step that uses an action by tag, a pickle that would
+  create a file if anything ever unpickled it.
+- A script, or a `slop` subcommand, that builds the Ollama rows of the model table from
+  `OllamaClient.tags()` and `OllamaClient.show()`. A new subcommand also changes `docs/cli.md`,
+  which is generated: regenerate it the way the `Makefile` does.
+- `src/slop_academy/evals/experiments.py`, if you decide the record should say which weights
+  ran.
+- The table, the model card and the governance page as pages under `docs/`, where someone
+  installing the app would look for them, and the audit decisions where the next refresh will
+  find them.
+
+### Hints
+
+- Start with the install table, not the audit: it decides what the audit is an audit of. For
+  each path, ask what happens on a fresh clone and what happens after someone edits
+  `pyproject.toml` without re-locking.
+- Prove the hash check in a scratch project, never in the repository's lock: lock one small
+  package, change one character of a wheel's hash in `uv.lock`, run `uv cache clean <package>`
+  so the install has to fetch and check the file, and run each command you want to test. The
+  error names both digests. Then export a requirements file with hashes and try
+  `pip install --require-hashes` against it the same way.
+- Triage by package, not by advisory: one upgrade often clears a dozen findings.
+  `uv tree --invert --package <name>` shows who pulled a package in, which tells you whether
+  the vulnerable part can be reached (a server-side parser in a package the app only uses as
+  a client) and whose cap blocks the fix. Compare the three audits by package and finding,
+  not only by total: what did part 1's refresh fix, and what did it bring in?
+- `uv lock --exclude-newer "7 days" --dry-run` shows which of today's pins are younger than a
+  week, which is the question a cooldown asks. Decide whether the project should have one.
+- The `.pth` check reads files and never imports them. Flag lines that start with `import`
+  followed by a space or a tab. Record the allow-list (name and sha256) from a fresh
+  environment built from the lock, not from the one you have been working in, and run the
+  check's tests against a temporary directory, never your real site-packages. Remember that a
+  PyTorch checkpoint can also end in `.pth`.
+- For pins, the immutable forms are a 40-character commit for an action, `@sha256:` for an
+  image, and a hash for a downloaded file. An image the repository builds itself is not
+  pulled; a tool installed from a pinned version without a hash is pinned but not checked.
+  Ollama tags cannot be pinned by digest in a Modelfile: record the digests and compare them
+  after every `make models`.
+- Decide formats by their first bytes (the field guide lists them), never by the extension.
+  Build the pickle fixture with a `__reduce__` that would create a marker file, and assert the
+  marker never appears: the check must refuse the file without loading it.
+- Read each licence, not just its name. Record the base model behind each derived tag, and for
+  a Hugging Face model the commit you pinned and the file's sha256 from the repository's
+  metadata, not from a download you made later.
+- Generate the card's numbers from the records, never by hand: `slop eval list --json` finds
+  the runs, and each run directory holds its report and `experiment.json`. Give every number
+  its run, commit, dataset version, n and interval. Cite the upstream model card for the
+  training data rather than restating it, and say what the evals do not cover (the language,
+  the corpus, the hardware the latencies were measured on).
+- Write the app's intended purpose before anything else on the governance page: roles and risk
+  follow from it. Then three scenarios: you running it on your own computer for your own
+  study, a company running it for its engineers, and the open-source release. For Article
+  50(1), go surface by surface (the CLI commands, the web app's pages, the screener in both)
+  and argue whether being an AI system is "obvious from the context" for a first-time user. For
+  50(2), decide what a machine-readable mark could be for text the app returns over its API or
+  exports. For the screener, say what change of purpose would put it in Annex III.
+
+### Measurement
+
+```sh
+uv lock --check
+uv audit --frozen --output-format json > audit-master.json
+(cd ../slop-lab-20 && uv audit --frozen --output-format json) > audit-part1.json
+(cd ../slop-lab-20-tag && uv audit --frozen --output-format json) > audit-tag.json
+make test
+slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
+slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
+slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
+slop eval list --json
+```
+
+Success is:
+
+- the install table with the number of paths that do not check hashes, and of paths that can
+  rewrite the lock, before and after your changes, and the tampered-hash failure from each
+  path that checks;
+- the three audits side by side (findings and affected packages from each JSON), and on
+  `master` every finding triaged, with no ignore that lacks a reason and an expiry;
+- the number of unpinned references (actions, images, downloaded tools, models) before and
+  after, and your checks failing on every planted fixture and passing on a fresh environment;
+- the model table with no row missing its source, format, digest or licence, and the format
+  check refusing the pickle fixture without the marker file appearing;
+- a model card in which every number names its run, with a script or test that finds each
+  number in that run's report;
+- the governance page with a finding per surface, the three scenarios, and a review date.
+
+### Stretch goal
+
+If you did [lab 46](46-fine-tune-the-grader.md), write the fine-tuned grader's model card and a
+data sheet for its training set: where the recorded grades came from, whose answers they grade
+and under what terms, what redaction they went through, the base model's licence and revision,
+the GGUF's digest, the results with intervals from lab 46's records, and the uses it must
+never be put to (grading real candidates is the one that changes its legal category). Then
+export a CycloneDX SBOM of the lock (`uv export --format cyclonedx1.5`), add the models from
+your table to it as components, and check that a diff of two SBOMs shows what a refresh
+changed.
+
+### Checkpoint questions
+
+1. Which install paths checked the lock's hashes before your changes, which could rewrite the
+   lock first, and which of them would have stopped a malicious release that was published an
+   hour before you locked?
+2. How many audit findings did the lock carry at `lab-20-start`, after your part 1 and on
+   `master`, how many could be reached in this app, and what did you do with one you could not
+   fix?
+3. For one row of your model table, how do you know its digest is of the weights that produced
+   your model card's numbers, and what would the card have to say if the tag were pulled again
+   tomorrow? Who would be the provider of this app under the AI Act, and what single change
+   would make the screener high-risk?
 
 ---
 

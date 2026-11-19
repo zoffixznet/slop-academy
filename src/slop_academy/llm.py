@@ -8,6 +8,12 @@ the engines pass Settings.reasoning (SLOP_REASONING):
   - ADK: LiteLlm(..., think=...) is passed through to Ollama's chat API.
 "unset" sends nothing on any path. Thinking slows each call and spends output tokens, and
 its text can break JSON parsing on a path that does not separate it, so off is the default.
+
+The factories also take a `sampling` (Sampling: top-p, top-k and a seed on top of the
+temperature), None unless the caller passes one; the engines pass
+`Sampling.from_settings(settings)` (SLOP_SAMPLING_TOP_P, SLOP_SAMPLING_TOP_K,
+SLOP_SAMPLING_SEED). Ollama's native API takes all three as options; its OpenAI-compatible
+endpoint, which PydanticAI uses, takes top_p and seed and has no top_k.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ import contextlib
 import logging
 import os
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from .config import ModelSpec, Reasoning, Settings, cpu_base
@@ -92,6 +99,49 @@ def thinking_from_langchain(msg: Any) -> str:
     return text if isinstance(text, str) else ""
 
 
+# --- sampling -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Sampling:
+    """The sampler options a model gets on top of its temperature. None leaves an option out
+    of the request, so that path's default applies (the model's own parameters on Ollama's
+    native API). `top_k` is the sampler's: how many of the most likely next tokens stay in the
+    draw, nothing to do with retrieval's top-k."""
+
+    top_p: float | None = None
+    top_k: int | None = None
+    seed: int | None = None
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Sampling:
+        """The engines' sampling: SLOP_SAMPLING_TOP_P, SLOP_SAMPLING_TOP_K, SLOP_SAMPLING_SEED."""
+        return cls(settings.sampling_top_p, settings.sampling_top_k, settings.sampling_seed)
+
+    def options(self) -> dict[str, Any]:
+        """The options that are set, by their Ollama names (`top_p`, `top_k`, `seed`)."""
+        values = {"top_p": self.top_p, "top_k": self.top_k, "seed": self.seed}
+        return {k: v for k, v in values.items() if v is not None}
+
+
+def _sampling_ignored(spec: ModelSpec, sampling: Sampling | None, path: str, *names: str) -> None:
+    """Say that sampling options (all that are set, or only `names`) do not reach a model."""
+    dropped = {
+        f"sampling_{k}": v
+        for k, v in (sampling.options() if sampling else {}).items()
+        if not names or k in names
+    }
+    if dropped:
+        log_event(
+            log,
+            "llm.settings_ignored",
+            level=logging.WARNING,
+            path=path,
+            model=str(spec),
+            **dropped,
+        )
+
+
 # --- model HTTP transport ------------------------------------------------------------
 
 # Where the LangChain and PydanticAI model clients send their HTTP requests. None (the
@@ -100,8 +150,9 @@ def thinking_from_langchain(msg: Any) -> str:
 # paths make and can answer it itself: an `httpx.MockTransport` in a test, or a recorder that
 # writes requests and responses to a file and replays them later. The object must handle
 # both sync and async requests (`handle_request` and `handle_async_request`), since ChatOllama
-# uses a sync client for `invoke` and an async one for `ainvoke`. ADK models go through
-# LiteLLM's own clients and do not use it; neither do cloud providers or the embedder.
+# uses a sync client for `invoke` and an async one for `ainvoke`. A client from
+# `ollama_http_client()` uses it too. ADK models go through LiteLLM's own clients and do not
+# use it; neither do cloud providers or the embedder.
 _transport: Any = None
 
 
@@ -135,6 +186,26 @@ def _async_http_client(settings: Settings):
     return httpx.AsyncClient(transport=_transport, timeout=settings.llm_timeout_s)
 
 
+def ollama_http_client(settings: Settings):
+    """An httpx.Client for code that calls the Ollama server's HTTP API itself, with no
+    framework in between (lab 66): native `/api/chat`, or the OpenAI-shaped
+    `/v1/chat/completions` and `/v1/responses` the same server answers.
+
+    The base URL is Settings.ollama_base_url, so request paths are relative
+    (`client.post("/api/chat", json=body)`); the timeout is Settings.llm_timeout_s, as on every
+    other path; and the transport is the one `model_transport()` installed, if any, so a test's
+    MockTransport or a recorder sees these requests the way it sees the LangChain and
+    PydanticAI ones. A client built outside the block keeps httpx's own transport. Nothing is
+    retried and no status is checked: an HTTP error comes back as a response. Close the client
+    when done, or keep one per engine."""
+    import httpx
+
+    through = {"transport": _transport} if _transport is not None else {}
+    return httpx.Client(
+        base_url=settings.ollama_base_url, timeout=settings.llm_timeout_s, **through
+    )
+
+
 # --- LangChain ---------------------------------------------------------------------
 
 
@@ -143,12 +214,14 @@ def langchain_chat_model(
     settings: Settings,
     temperature: float | None = None,
     reasoning: Reasoning = "off",
+    sampling: Sampling | None = None,
 ):
     temp = settings.temperature if temperature is None else temperature
     if spec.provider == "ollama":
         from langchain_ollama import ChatOllama
 
         through = {"transport": _transport} if _transport is not None else {}
+        # ChatOllama leaves out of the request every option that is None.
         return ChatOllama(
             model=settings.ollama_tag(spec.name),
             keep_alive=settings.ollama_keep_alive,
@@ -160,9 +233,11 @@ def langchain_chat_model(
             client_kwargs={"timeout": settings.llm_timeout_s},
             sync_client_kwargs=dict(through),
             async_client_kwargs=dict(through),
+            **(sampling or Sampling()).options(),
         )
     _require_key(spec, settings)
     _reasoning_ignored(spec, reasoning, "langchain")
+    _sampling_ignored(spec, sampling, "langchain")
     package = {
         "google": "langchain-google-genai",
         "anthropic": "langchain-anthropic",
@@ -209,7 +284,12 @@ def profile_model_name(tag: str) -> str:
     return DERIVED_TAG_BASES.get(name, tag)
 
 
-def pydantic_ai_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off"):
+def pydantic_ai_model(
+    spec: ModelSpec,
+    settings: Settings,
+    reasoning: Reasoning = "off",
+    sampling: Sampling | None = None,
+):
     import pydantic_ai
 
     # Since 2.43 PydanticAI prints a banner (version, agent, a Logfire invitation) to stderr on a
@@ -256,6 +336,13 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning 
         effort = openai_reasoning_effort(reasoning)
         if effort is not None:
             model_settings["openai_reasoning_effort"] = effort
+        # /v1 takes top_p and seed; it has no top_k and ignores one sent as an extra field.
+        chosen = (sampling or Sampling()).options()
+        if "top_p" in chosen:
+            model_settings["top_p"] = chosen["top_p"]
+        if "seed" in chosen:
+            model_settings["seed"] = chosen["seed"]
+        _sampling_ignored(spec, sampling, "pydantic-ai /v1", "top_k")
         tag = settings.ollama_tag(spec.name)
         base = profile_model_name(tag)
         # A derived tag needs its base model's profile. Any other tag is left to OllamaModel,
@@ -264,6 +351,7 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning 
         profile = provider.model_profile(base) if base != tag else None
         return OllamaModel(tag, provider=provider, profile=profile, settings=model_settings)
     _reasoning_ignored(spec, reasoning, "pydantic-ai")
+    _sampling_ignored(spec, sampling, "pydantic-ai")
     if spec.provider == "openai" and settings.openai_base_url:
         return _openai_compatible_model(spec, settings)
     _require_key(spec)
@@ -334,9 +422,15 @@ def _cloud_model_class(provider: str) -> type:
 # --- Google ADK ---------------------------------------------------------------------
 
 
-def adk_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off"):
+def adk_model(
+    spec: ModelSpec,
+    settings: Settings,
+    reasoning: Reasoning = "off",
+    sampling: Sampling | None = None,
+):
     if spec.provider != "ollama":
         _reasoning_ignored(spec, reasoning, "adk")
+        _sampling_ignored(spec, sampling, "adk")
     if spec.provider == "google":
         _require_key(spec)
         return spec.name  # ADK talks to Gemini natively
@@ -348,6 +442,8 @@ def adk_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off")
         think = ollama_think(reasoning)
         if think is not None:  # LiteLLM passes it through to /api/chat as it is
             extra["think"] = think
+        # LiteLLM's ollama_chat provider puts top_p, top_k and seed in the request's options.
+        extra.update((sampling or Sampling()).options())
         return LiteLlm(
             model=f"ollama_chat/{settings.ollama_tag(spec.name)}",
             api_base=settings.ollama_base_url,

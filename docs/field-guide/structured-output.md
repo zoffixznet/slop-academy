@@ -136,7 +136,8 @@ same rule.
 
 **Constrained decoding vs. tool calling vs. prompted JSON.** Constrained decoding
 (`json_schema` on Ollama, native structured outputs on OpenAI/Gemini) guarantees the shape
-at the token level but, on Ollama specifically, silently drops fields that aren't marked
+at the token level (the sampler only chooses among tokens the schema allows; see
+[tokens, sampling and logprobs](tokens-and-sampling.md)) but, on Ollama specifically, silently drops fields that aren't marked
 required (see Gotchas), and it competes with tool calling for the model's attention (see the
 PydanticAI gotcha below). Tool calling (PydanticAI's `ToolOutput`, `create_agent`'s
 `ToolStrategy`) reuses the same mechanism the model already uses for `search_docs`, which in
