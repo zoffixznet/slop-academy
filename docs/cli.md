@@ -43,7 +43,7 @@ examples use `slop`.
 - **Same flag, same meaning.** `-e/--engine` picks the engine, `-n/--limit` caps how many
   cases or runs, `-k/--top-k` sets how many chunks retrieval returns (default `SLOP_TOP_K`),
   `-x/--experiment` names a run, and `--json` prints machine-readable output on stdout.
-- **Engines** are a closed set: `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. A
+- **Engines** are a closed set: `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `raw`. A
   wrong name is a usage error (exit 2) that lists the valid ones, and the shell completes them
   once `slop --install-completion` has run.
 - **Help everywhere.** `slop` on its own, `slop eval`, `slop corpus`, and any command with
@@ -523,7 +523,7 @@ Ask one question and get a cited answer.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `raw` | `chain` | Which engine answers. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--json` | flag |  | Print the full engine result as JSON. |
 | `--context` | flag |  | List retrieved chunks. |
@@ -614,7 +614,7 @@ Interactive study REPL with cited answers. Switch engines on the fly.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `raw` | `chain` | Which engine answers. |
 
 Examples from `slop study --help`:
 
@@ -861,7 +861,7 @@ paired 95% interval that excludes zero.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `raw` | `chain` | Which engine answers. |
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
@@ -1097,7 +1097,7 @@ Run engines (and optionally several chat models) over the eval sets side by side
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` |  | Engines to include (repeatable; default: all). |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `raw` |  | Engines to include (repeatable; default: all). |
 | `--dataset`, `-d` | text |  | Datasets: golden, redteam, another dataset name or a path (repeatable; default: golden and redteam). |
 | `--limit`, `-n` | integer |  | Golden cases per engine. |
 | `--judge` / `--no-judge` | flag | `--judge` | Use the LLM judge on the golden set. |

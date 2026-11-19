@@ -53,6 +53,7 @@ ENGINE_NOTES = {
     "pydantic-ai": "PydanticAI agent + tool",
     "adk": "Google ADK agent in a Workflow",
     "lc-agent": "LangChain create_agent + middleware",
+    "raw": "hand-written loop on /api/chat",
 }
 NAV = [
     ("study", "/", "Study"),

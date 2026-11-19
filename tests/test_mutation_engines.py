@@ -95,7 +95,7 @@ def test_unknown_engine_names_the_choices():
     with pytest.raises(ConfigError) as err:
         engine_class("nope")
     assert err.value.message == (
-        "unknown engine 'nope'; choose from chain, langgraph, pydantic-ai, adk, lc-agent"
+        "unknown engine 'nope'; choose from chain, langgraph, pydantic-ai, adk, lc-agent, raw"
     )
 
 

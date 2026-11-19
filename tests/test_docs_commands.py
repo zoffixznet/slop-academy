@@ -100,7 +100,6 @@ ADDS: dict[str, set[str]] = {
     "docs/labs/53-browsing-tool.md": {"engine:lc-browse"},
     "docs/labs/55-a2a-agent.md": {"engine:lg-a2a", "slop a2a"},
     "docs/labs/57-automated-red-teaming.md": {"slop eval attack"},
-    "docs/labs/66-agent-loop-by-hand.md": {"engine:raw"},
 }
 
 

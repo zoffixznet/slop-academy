@@ -208,12 +208,12 @@ def test_the_fake_answers_async_clients_too():
     assert asyncio.run(go()).json()["message"]["content"] == "async"
 
 
-# --- the lab stays a lab ------------------------------------------------------------------------
+# --- the engine the lab adds ---------------------------------------------------------------------
 
 
-def test_no_hand_written_engine_ships():
-    assert "raw" not in REGISTRY
-    assert importlib.util.find_spec("slop_academy.engines.raw") is None
+def test_the_hand_written_engine_is_registered():
+    assert REGISTRY["raw"] == "slop_academy.engines.raw:RawEngine"
+    assert importlib.util.find_spec("slop_academy.engines.raw") is not None
 
 
 # --- the lab page -------------------------------------------------------------------------------
@@ -287,10 +287,10 @@ def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]
 
 
 def test_the_lab_asks_for_the_engine_it_measures():
-    """The eval commands run an engine named `raw`, which the lab adds: the command check
-    lets them through only for this page."""
+    """The eval commands run the `raw` engine, which parses against the CLI now that it is
+    registered, so the command check needs no exception for this page."""
     from test_docs_commands import ADDS
 
-    assert ADDS[str(LAB.relative_to(ROOT))] == {"engine:raw"}
+    assert str(LAB.relative_to(ROOT)) not in ADDS
     block = base.section(base.read(LAB), "Eval command")
     assert "-e raw" in block and "slop eval diff" in block
