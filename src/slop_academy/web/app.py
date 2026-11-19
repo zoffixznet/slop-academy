@@ -52,8 +52,8 @@ ENGINE_NOTES = {
     "langgraph": "LangGraph corrective RAG",
     "pydantic-ai": "PydanticAI agent + tool",
     "adk": "Google ADK agent in a Workflow",
-    "lc-agent": "LangChain create_agent + middleware",
     "raw": "hand-written loop on /api/chat",
+    "lc-agent": "LangChain create_agent + middleware",
 }
 NAV = [
     ("study", "/", "Study"),
