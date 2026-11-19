@@ -17,10 +17,11 @@
 {% for kind in ("golden", "redteam") %}{% set subset = results|selectattr("kind", "equalto", kind)|list %}{% if subset %}
 <section class="sheet scroll-x"><h2>{{ "Golden set: answer quality" if kind == "golden" else "Red team: guardrails" }}</h2>
 <table><thead><tr><th>Run</th><th class="num">Cases</th>{% for key, label, better in columns[kind] %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
-<tbody>{% for r in subset %}<tr><td><strong>{{ r.label }}</strong></td><td class="num">{{ r.summary.cases }}</td>
+<tbody>{% for r in subset %}<tr><td><strong>{{ r.label }}</strong></td><td class="num">{{ r.summary.cases }}{% if (r.repeats or 1) > 1 %} x{{ r.repeats }}{% endif %}</td>
 {% for key, label, better in columns[kind] %}{% set vals = subset|map(attribute="summary")|map(attribute=key)|reject("none")|list %}{% set v = r.summary.get(key) %}
 {% set top = v is not none and subset|length > 1 and vals|length > 1 and v == (vals|max if better == 'up' else vals|min) %}<td class="num{% if top %} best{% endif %}">{{ v|num }}{% if top %}{{ flag("best") }}{% endif %}{% set b = (r.summary.intervals or {}).get(key) %}{% if b and v is not none %} <span class="ci">[{{ b[0]|num }}, {{ b[1]|num }}]</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
 <p class="small muted">Mean over cases with its 95% bootstrap interval in brackets ({{ subset[0].summary.resamples or "n/a" }} resamples). Overlapping intervals mean the runs are not distinguishable at this sample size.</p>
+{% set repeats = subset|map(attribute="repeats", default=1)|max %}{% if repeats > 1 %}<p class="small muted">Every case ran {{ repeats }} times (the trial number is next to each case below). A case's value is the mean of its trials, and the means and intervals are over cases: {{ repeats }} trials of one case are not {{ repeats }} cases' worth of evidence.</p>{% endif %}
 </section>{% endif %}{% endfor %}
 
 {% for r in results %}{% set diff = diffs[r.label ~ "/" ~ r.dataset] %}
@@ -33,7 +34,7 @@
   {% else %}<p class="muted small">No baseline entry for this engine, dataset and case count.</p>{% endif %}
   <h3 style="margin-top:1rem">Cases</h3>
   {% for c in r.cases %}
-  <details class="case"><summary>{{ state(c.status) }}<strong>{{ c.id }}</strong>{% for k, v in c.assertions.items() if not v %}<span class="state warn"><span class="visually-hidden">failed: </span>{{ k }}</span>{% endfor %}<span class="small muted">{{ c.question or "" }}</span></summary>
+  <details class="case"><summary>{{ state(c.status) }}<strong>{{ c.id }}</strong>{% if c.repeat %} <span class="small muted">trial {{ c.repeat }}</span>{% endif %}{% for k, v in c.assertions.items() if not v %}<span class="state warn"><span class="visually-hidden">failed: </span>{{ k }}</span>{% endfor %}<span class="small muted">{{ c.question or "" }}</span></summary>
     <div class="case-body">
       {% if c.question %}<div><h4>Input</h4><p>{{ c.question }}</p></div>{% endif %}
       <div><h4>Output</h4>{% if c.answer %}<p class="rich" style="white-space:pre-wrap">{{ c.answer|code }}</p>{% else %}<p class="muted">{{ c.error or "No answer." }}</p>{% endif %}</div>

@@ -5,6 +5,8 @@ means, pass^k, the flake rate and the gate are the lab's to write. Fakes only.""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -23,6 +25,7 @@ from slop_academy.evals.report import (
 from slop_academy.evals.runner import aggregate, run_eval
 from test_eval_cli import fake_eval  # noqa: F401  (the fixture)
 from test_evals import Q1, Q2, golden
+from test_web import client  # noqa: F401  (the fixture)
 
 
 def _answers(runtime, passes: int) -> FakeStructuredChat:
@@ -233,6 +236,21 @@ def test_the_reports_show_the_trials():
     md = render_run(result)
     assert "| x [1] |" in md and "| x [2] |" in md
     assert "Every case ran 2 times" in md
+
+
+def test_the_web_pages_show_the_trials(client, settings):  # noqa: F811
+    rows = [_row("x", 1, True), _row("x", 2, False), _row("y", 1, True), _row("y", 2, True)]
+    names = ["20260101-000000-lc-agent-mini", "20260102-000000-lc-agent-mini"]
+    for name in names:
+        (settings.runs_dir / name).mkdir(parents=True)
+        report = _repeated("lc-agent", rows, 2)
+        (settings.runs_dir / name / "report.json").write_text(json.dumps(report))
+    page = client.get(f"/evals/{names[0]}").text
+    assert '<td class="num">2 x2</td>' in page and "Every case ran 2 times" in page
+    # Each case's trials are told apart, not listed as the same case twice.
+    assert page.count("trial 1</span>") == 2 and page.count("trial 2</span>") == 2
+    diff = client.get(f"/evals/diff?run={names[0]}&run={names[1]}").text
+    assert "Trials per case: A 2, B 2" in diff
 
 
 # --- the command -----------------------------------------------------------------------------
