@@ -424,6 +424,26 @@ def test_slop_eval_sheet_writes_the_default_path_and_keeps_annotations(settings)
     assert retest.blind and len(retest.rows) == 1 and not retest.rows[0].failed
 
 
+def test_slop_eval_sheet_picks_its_rows_by_the_sample_seed(settings):
+    """A retest sheet is drawn with its own seed, so the command has to hand the seed on."""
+    run = write_stored_run(settings)
+    write_answers(settings, 6)
+    rows = build_sheet(settings, run, answers=6).rows
+
+    def pick(seed: int) -> list[str]:
+        return ids(sample_cases(rows, 3, seed))
+
+    seed = next(s for s in range(1, 50) if pick(s) != pick(0))
+    out = settings.data_path / "seeded.yaml"
+    args = ["eval", "sheet", run, "--answers", "6", "--sample", "3", "-o", str(out)]
+    res = CliRunner().invoke(app, [*args, "--sample-seed", str(seed)])
+    assert res.exit_code == 0, res.output
+    assert [r.id for r in read_sheet(out).rows] == pick(seed)
+    res = CliRunner().invoke(app, [*args, "--force"])
+    assert res.exit_code == 0, res.output
+    assert [r.id for r in read_sheet(out).rows] == pick(0)
+
+
 def test_the_sheet_models_hold_no_counting_or_agreement():
     """The sheet is a record to fill in. Counting categories, intervals on the counts,
     agreement between readers and the model labeller are the lab's to write."""
