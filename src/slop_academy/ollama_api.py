@@ -2,7 +2,7 @@
 
 The engines' chat paths go through each framework's own Ollama integration; this module
 covers what the shared core needs, and turns connection problems into SlopErrors.
-`generate()` and `chat()` make one call on the native API and return what the frameworks
+`generate()` and `chat_once()` make one call on the native API and return what the frameworks
 keep out of sight: the prompt's token count, and per-token log probabilities when asked.
 """
 
@@ -164,8 +164,8 @@ class OllamaClient:
         keep_alive: str | None,
         think: bool | str | None,
     ) -> dict[str, Any]:
-        if top_logprobs < 0:
-            raise ValueError("top_logprobs must be zero or more")
+        if not 0 <= top_logprobs <= 20:  # Ollama's own limit
+            raise ValueError(f"top_logprobs must be between 0 and 20, not {top_logprobs}")
         body: dict[str, Any] = {}
         if options:
             body["options"] = dict(options)
@@ -209,7 +209,7 @@ class OllamaClient:
             body["system"] = system
         return self._generation("/api/generate", model, body)
 
-    def chat(
+    def chat_once(
         self,
         model: str,
         messages: list[dict[str, Any]],
