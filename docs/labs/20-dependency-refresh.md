@@ -262,9 +262,9 @@ gets uv itself, the README's quick start, `docs/deploying.md`, and the tool inst
 `uv audit --frozen` checks the lock against OSV without touching the environment;
 `--output-format json` gives you `summary.vulnerabilities` and one entry per finding, with its
 `fix_versions`. To audit the tag's lock, check it out on its own
-(`git worktree add --detach ../slop-lab-20-tag lab-20-start`) and run the audit there. On the
-day of writing, the audit of a freshly refreshed lock still listed findings in the dozens,
-almost all in transitive packages, so expect triage to be most of the time.
+(`git worktree add --detach ../slop-lab-20-tag lab-20-start`) and run the audit there. Even a
+freshly refreshed lock can carry findings in the dozens, almost all in transitive packages, so
+expect the triage to take most of the time.
 
 CI pins each action to a commit and the `Dockerfile` its two base images to a digest. Not every
 image reference or downloaded tool in the repository is pinned that way: finding the rest is
