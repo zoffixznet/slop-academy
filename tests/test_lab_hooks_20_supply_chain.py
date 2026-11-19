@@ -2,8 +2,7 @@
 
 `OllamaClient.tags()` returns every model the server holds with its manifest digest and
 details, and `OllamaClient.show()` the licence text and the Modelfile that names the weights
-blob. Nothing in the repository scans `.pth` files, checks pins, sniffs weight formats, records
-weight digests with a run, or holds a model card or a governance page: that is the lab."""
+blob."""
 
 from __future__ import annotations
 
@@ -68,14 +67,3 @@ def test_the_part_names_the_hooks_it_builds_on():
 def test_the_measurement_names_its_runs_after_the_lab():
     names = re.findall(r"-x (\S+)", subsection("Measurement"))
     assert names and all(n.startswith("lab20-") for n in names), names
-
-
-def test_the_lab_leaves_the_supply_chain_work_to_the_learner():
-    source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "src").rglob("*.py")))
-    for word in ("pth", "pickle", "safetensors", "weights_format", "model_card"):
-        assert not re.search(rf"^\s*(?:def|class)\s+\w*{word}\w*", source, re.M | re.I), word
-    record = (ROOT / "src" / "slop_academy" / "evals" / "experiments.py").read_text()
-    # The record names models by tag; making it name the weights is the lab's decision.
-    assert not re.search(r"\b(?:tags|show)\(\)|model_digest|weights", record)
-    docs = {p.name for p in (ROOT / "docs").glob("*.md")}
-    assert not {n for n in docs if re.search(r"governance|model-card|sbom|artifacts", n)}

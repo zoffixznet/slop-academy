@@ -169,18 +169,59 @@ def effective_settings(settings: Settings) -> dict[str, Any]:
     return values
 
 
+def ollama_models(settings: Settings) -> list[str]:
+    """The Ollama tags a run can call: the chat model, the judge, the embedding model and the
+    guard model, each as `ollama_tag()` resolves it, in that order, without repeats."""
+    names = []
+    for spec in (settings.chat, settings.judge):
+        if spec.provider == "ollama":
+            names.append(settings.ollama_tag(spec.name))
+    if settings.embed_provider == "ollama":
+        names.append(settings.ollama_tag(settings.embed_model))
+    if settings.guard_provider == "ollama" and settings.guard_model:
+        names.append(settings.ollama_tag(settings.guard_model))
+    return list(dict.fromkeys(names))
+
+
+def model_weights(settings: Settings, client: Any = None) -> dict[str, str | None]:
+    """`{tag: manifest digest}` for every Ollama tag the run can call, from `/api/tags` (one
+    request, which loads no model). The settings name a model by its tag, and a tag is
+    mutable: `ollama pull` or `make models` can put new weights behind the same name, and only
+    the digest says which ones ran. A tag the server does not hold maps to None; an
+    unreachable server gives `{}`, so a record never fails for want of it."""
+    from ..ollama_api import OllamaClient
+
+    tags = ollama_models(settings)
+    if not tags:
+        return {}
+    try:
+        listed = (client or OllamaClient(settings.ollama_base_url, timeout=5.0)).tags()
+    except Exception:  # provenance is best effort; the run itself matters more
+        return {}
+    digests: dict[str, str] = {}
+    for entry in listed:
+        name = entry.get("name") or entry.get("model") or ""
+        digests[name] = entry.get("digest")
+        if name.endswith(":latest"):
+            digests.setdefault(name.removesuffix(":latest"), entry.get("digest"))
+    return {tag: digests.get(tag) for tag in tags}
+
+
 def experiment_record(
     settings: Settings,
     datasets: list[str],
     name: str | None = None,
     note: str | None = None,
+    weights: dict[str, str | None] | None = None,
 ) -> dict[str, Any]:
+    """`weights` defaults to `model_weights(settings)`; pass `{}` to skip the lookup."""
     return {
         "name": name,
         "note": note or "",
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "git": git_state(),
         "settings": effective_settings(settings),
+        "weights": model_weights(settings) if weights is None else weights,
         "datasets": [dataset_version(d) for d in datasets],
     }
 
@@ -211,4 +252,11 @@ def settings_differences(a: dict[str, Any] | None, b: dict[str, Any] | None) -> 
         k: (sa.get(k, SETTING_DEFAULTS.get(k)), sb.get(k, SETTING_DEFAULTS.get(k)))
         for k in sorted(set(sa) | set(sb))
     }
+    # Weights only compare when both records carry them: a tag one record lacks, or a record
+    # written before digests were kept, says nothing about whether the weights changed.
+    wa = (a or {}).get("weights") or {}
+    wb = (b or {}).get("weights") or {}
+    for tag in sorted(set(wa) & set(wb)):
+        if wa[tag] and wb[tag]:
+            pairs[f"weights:{tag}"] = (wa[tag], wb[tag])
     return {k: (va, vb) for k, (va, vb) in pairs.items() if va != vb}
