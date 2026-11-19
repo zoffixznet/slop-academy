@@ -55,7 +55,7 @@ def _sheet() -> AnnotationSheet:
 
 
 def _verdict(applies: bool, reason: str = "because") -> object:
-    return ai({"reason": reason, "applies": applies})
+    return ai({"reason": reason, "failure": "present" if applies else "absent"})
 
 
 def test_the_prompt_carries_the_row_and_category_but_never_the_reader_notes():
@@ -116,3 +116,16 @@ def test_load_taxonomy_takes_definitions_with_or_without_examples(tmp_path):
     path.write_text("[]\n", encoding="utf-8")
     with pytest.raises(EvalError):
         load_taxonomy(path)
+
+
+def test_the_verdict_is_a_named_choice_not_a_bool():
+    prompt = build_prompt(_sheet().rows[0], "missed-point", TAXONOMY["missed-point"])
+    assert '"present"' in prompt and '"absent"' in prompt
+    llm = FakeStructuredChat(
+        responses=[ai({"reason": "r", "applies": True}), ai({"reason": "r", "applies": True})]
+        + [_verdict(False)] * 3
+    )
+    labelled, stats = label_sheet(_sheet(), TAXONOMY, llm)
+    # A reply in the old true/false shape does not parse: it is retried, then counted as "no".
+    assert stats.parse_failures == 2 and stats.unanswered == [("a-01", "missed-point")]
+    assert labelled.rows[0].labels == []

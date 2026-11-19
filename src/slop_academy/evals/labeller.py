@@ -18,7 +18,7 @@ import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -41,8 +41,9 @@ Example: {example}
 The answer to check:
 {row}
 
-Does this failure apply to this answer? Judge only this failure, not any other problem the
-answer may have. Reply with a one-sentence reason, then applies: true or false."""
+Does this answer have this failure? Judge only this failure, not any other problem the answer
+may have. Give a one-sentence reason first, then failure: "present" if the answer has this
+failure or "absent" if it does not. When your reason says the failure is there, it is present."""
 
 
 class Category(BaseModel):
@@ -54,8 +55,13 @@ class Category(BaseModel):
 
 
 class CategoryVerdict(BaseModel):
-    reason: str = Field(description="One sentence: why the failure does or does not apply.")
-    applies: bool
+    """A self-describing choice instead of a bool: asked for `applies: true/false`, the small
+    model often wrote a reason that found the failure and then answered false."""
+
+    reason: str = Field(description="One sentence: why the failure is present or absent.")
+    failure: Literal["present", "absent"] = Field(
+        description='"present" when the answer has this failure, "absent" when it does not.'
+    )
 
 
 @dataclass
@@ -167,7 +173,7 @@ def label_sheet(
                 log_event(log, "labeller.unanswered", level=logging.WARNING, row=row.id, cat=name)
                 continue
             stats.reasons.setdefault(row.id, {})[name] = verdict.reason
-            if verdict.applies:
+            if verdict.failure == "present":
                 labels.append(name)
         out_rows.append(
             row.model_copy(
