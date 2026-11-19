@@ -133,3 +133,5 @@ lab works on each failure.
 61. [Reasoning mode control, and where thinking pays on a small model](61-reasoning-mode-control.md)
 62. [A tool-calling benchmark across the five frameworks](62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](63-mcp-tool-poisoning.md)
+66. [An agent loop by hand against the raw model API](66-agent-loop-by-hand.md)
+67. [Structural prompt-injection defences, measured on an agent that can be robbed](67-structural-injection-defences.md)

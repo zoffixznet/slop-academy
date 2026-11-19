@@ -40,10 +40,11 @@ tracks:
   - key: agents
     title: Agents
     why: >-
-      Tools and protocols, memory, context management and human approval across the four
-      frameworks, then orchestration, migration, self-critique, tools that run code or
-      browse inside a sandbox, agents that call each other over A2A, and a tool-calling
-      benchmark across the frameworks.
+      The agent loop written by hand against the raw model API, then tools and protocols,
+      memory, context management and human approval across the four frameworks, then
+      orchestration, migration, self-critique, tools that run code or browse inside a
+      sandbox, agents that call each other over A2A, and a tool-calling benchmark across the
+      frameworks.
   - key: evals
     title: Evals
     why: >-
@@ -174,6 +175,12 @@ levels:
         guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
 
+      - lab: 66
+        track: agents
+        hours: {hands_on: 5, gpu: 1}
+        after: [26]
+        guide: [agent-loop.md, tool-protocols.md, structured-output.md]
+        reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
         hours: {hands_on: 3, gpu: 0.5}
@@ -228,7 +235,7 @@ levels:
         reading: [pydantic-evals.md]
       - lab: 36
         track: evals
-        hours: {hands_on: 3, gpu: 1}
+        hours: {hands_on: 5, gpu: 2}
         after: [26]
         guide: [judge-statistics.md, evals.md, google-adk.md]
         reading: [google-adk.md, pydantic-evals.md]
@@ -488,6 +495,13 @@ levels:
         guide: [tool-protocols.md, guardrails-and-safety.md, evals.md]
         reading: [pydantic-ai.md, google-adk.md]
         note: Builds on lab 10's MCP client (Agents, Level 2); the MCP packages go into an optional `mcp` extra of the project, and the hostile servers are in-process test fixtures under tests/.
+      - lab: 67
+        track: safety
+        hours: {hands_on: 8, gpu: 1}
+        after: [6]
+        guide: [guardrails-and-safety.md, agent-tools-and-sandboxing.md, tool-protocols.md, structured-output.md, evals.md]
+        reading: [langchain.md]
+        note: Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive attacks.
 
       - lab: 17
         track: serving

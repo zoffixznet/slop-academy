@@ -289,10 +289,18 @@ def _clean(attrs: dict[str, Any]) -> dict[str, Any]:
 
 
 def _span_kind(name: str) -> str:
+    """The OpenInference span kind an app span gets from its name. `llm.*` and `tool.*` are
+    for code that makes model calls and runs tools itself instead of through a framework (an
+    engine written against the raw model API, lab 66), so its calls show up in Phoenix as the
+    framework instrumentors' LLM and TOOL spans do."""
     if name == "retrieval":
         return "RETRIEVER"
     if name.startswith("guard."):
         return "GUARDRAIL"
+    if name.startswith("llm."):
+        return "LLM"
+    if name.startswith("tool."):
+        return "TOOL"
     return "CHAIN"
 
 
@@ -300,7 +308,11 @@ def _span_kind(name: str) -> str:
 def span(name: str, **attributes: Any) -> Iterator[Any]:
     """Open a span when tracing is on; yield a no-op otherwise. Attribute values that are not
     primitives are stringified; None values are dropped. An exception leaving the block is
-    recorded on the span and marks it as failed."""
+    recorded on the span and marks it as failed.
+
+    The name sets the span's OpenInference kind (`_span_kind`): `retrieval`, `guard.*`,
+    `llm.*`, `tool.*`, and CHAIN for anything else. An app span's attributes are exported as
+    they are set, with no PII redaction, so record sizes and counts on it, not the prompt."""
     tracer = _tracer()
     if tracer is None:
         yield _NoSpan()

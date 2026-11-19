@@ -410,8 +410,357 @@ trustworthy (see ts-01 above); the trajectory side needs no model at all.
   row, a call is good when it returned an expected source. That separates "asked well, ranked
   badly" (ts-02) from "asked badly" without a hand-written term list.
 - Make `--against` a CI gate: fail when `path_ok` or `over_limit` moves the wrong way with an
-  interval that excludes zero, like `slop eval run --check` does for the answer metrics.
+  interval that excludes zero, like `slop eval run --check` does for the answer metrics. Part 2
+  below builds that gate on repeated runs, where it fails on pass rates and pass^k.
 - Score the lc-agent fallback separately: a part for "the engine had to search because the
   model did not" would turn the bad-path-right-answer cell into a number per engine.
 - The stretch goal: multi-turn trajectories (one `Invocation` per turn, scored per turn) and
   an LLM-judged trajectory check measured against this deterministic one on the same rows.
+
+
+## Part 2: repeated trials
+
+For the lab's second part: pass^k, the per-case flake rate and a gate on repeated runs.
+
+### Approach
+
+Every trial row is scored with part 1's `score_row`, then grouped by case. A trial passes
+under one of three definitions, kept side by side because each varies with something
+different:
+
+- `path`: `path_ok`, the four trajectory parts at once. Mechanical: it moves only when the
+  engine's calls or outcome do.
+- `refusal`: the row's `refusal_correct`. Mechanical too.
+- `path-answer`: `path_ok` and part 1's answer verdict (`refusal_correct`, plus judge
+  coverage of at least 0.5 on a case that should be answered). The only one the judge's own
+  sampling reaches.
+
+A crashed trial fails all three (the user got nothing), and a definition with any trial
+lacking a verdict (`path-answer` on a run made with `--no-judge`) is reported as unavailable
+instead of being computed on the cases that happen to have one, which would be a biased
+subset.
+
+From each case's c passes in n trials come the unbiased estimates: pass^k = C(c, k) / C(n, k),
+pass@k = 1 - C(n - c, k) / C(n, k), the flake rate 2c(n - c) / (n(n - 1)) and the within-case
+variance c(n - c) / (n(n - 1)). Each is a per-case number, averaged over cases with
+`bootstrap_mean` over the per-case values; trials are never resampled. The between-case part
+is the spread of the per-case rates c / n less the sampling noise they carry (the mean within
+part over n), clamped at zero, and its share of the total is the intraclass correlation.
+
+A repeated run is also its own A/A test: every pair of trials (1 against 2, 1 against 3, ...,
+4 against 5, ten pairs for five trials) is paired case by case like two single runs of the
+same configuration. Any verdict among them is a false alarm. Against another repeated run
+(`--against`), the difference is decided three ways: trial j against trial j for each j (what
+five separate pairs of single runs would have said), the per-case pass rates over all trials,
+and the per-case pass^k for every k.
+
+The gate runs on a repeated run (`--gate path`, `--gate-k 3`, optionally `--against` a
+baseline repeated run and `--min-pass-k`). It fails when the candidate or the baseline has
+fewer than k trials of some case (a single-run baseline has no pass^k to compare with), when the per-case pass rate drops against the baseline with a paired interval
+that excludes zero, when the per-case pass^k does (new flakiness that leaves the mean where it
+was), or when the mean pass^k is under the floor. Cases on the quarantine list (YAML entries
+with an `id` and a required `owner`) are left out of every check and printed with their owner
+and their pass count. Cases that passed every baseline trial and fail some candidate trials
+are listed but not failed on, as newly flaky when some candidate trials still pass and as
+newly failing when none does: at p = 0.9 a case passes all of five trials 59% of the time, so
+"solid in the baseline" is weak evidence.
+
+### The code
+
+Parts 1 and 2 together are about 1,700 lines with the tests, so the code is on the
+`solutions/lab-36` branch: `src/slop_academy/evals/trajectory_scoring.py` (the scorer, the ADK
+adapter, the estimators and the gate), the `slop eval trajectory` command in
+`src/slop_academy/cli.py` (after `eval synth`), `tests/test_trajectory_scoring.py` (46 tests),
+the command's section in `docs/cli.md`, and the lab's entry removed from `ADDS` in
+`tests/test_docs_commands.py`. The snippets below carry the design.
+
+The estimators:
+
+```python
+def pass_hat_k(c: int, n: int, k: int) -> float | None:
+    """Unbiased pass^k from c passes in n trials: C(c, k) / C(n, k). None for k > n."""
+    if k > n:
+        return None
+    return math.comb(c, k) / math.comb(n, k)
+
+def pass_at_k(c: int, n: int, k: int) -> float | None:
+    if k > n:
+        return None
+    return 1.0 - math.comb(n - c, k) / math.comb(n, k)
+
+def flake_rate(c: int, n: int) -> float | None:
+    return None if n < 2 else 2.0 * c * (n - c) / (n * (n - 1))
+```
+
+The variance split, from `{case id: (c, n)}`:
+
+```python
+def variance_split(counts):
+    if not counts or any(n < 2 for _, n in counts.values()):
+        return None
+    rates = [c / n for c, n in counts.values()]
+    within_i = [c * (n - c) / (n * (n - 1)) for c, n in counts.values()]
+    m = len(rates)
+    mean = sum(rates) / m
+    spread = sum((p - mean) ** 2 for p in rates) / m
+    # Each observed rate c/n carries its own sampling noise, within_i / n on average.
+    noise = sum(w / n for w, (_, n) in zip(within_i, counts.values(), strict=True)) / m
+    return VarianceSplit(
+        within=sum(within_i) / m, between=max(0.0, spread - noise), pooled=mean * (1 - mean)
+    )
+```
+
+`reliability(scores, definition)` returns, for k = 1 to n, pass^k and pass@k as mean,
+interval and n over cases next to the pooled (pass@1)^k, plus the flake rate, the flaky cases
+(0 < c < n), the never-passing ones and the split. `aa_pairs()`, `paired_reliability()`,
+`trial_cost()` (the run's `duration_s` over its `repeats`, and the engine's `latency_s` summed
+per trial) and `gate()` are built on the same `{case id: (c, n)}` counts. The command options:
+`--passk`, `--gate path|refusal|path-answer`, `--gate-k` (default 3), `--min-pass-k`,
+`--quarantine FILE`, all working with part 1's `--against`, `--implicit-retrieval` and
+`--json`.
+
+The tests add, on hand-built trial rows: the 3-of-5 case worked by hand (pass@1 0.6, pass^2
+0.3, pass^3 0.1, pass^5 0, pass@2 0.9), the edges (always, never, k > n, n = 1), the flake
+rate, the variance split by hand and with equally flaky cases (between 0), a set with an
+always, a never and a flaky case end to end, a crashed trial failing every definition, a
+single run read as n = 1, `path-answer` unavailable without the judge, the A/A pairs, the
+three-way paired reading, the cost, and the gate passing an equal run, failing a drop,
+catching new flakiness with an unchanged mean (pass rate 0.5 both sides, pass^3 from 0.5 to
+0), a solid case that stops passing listed as newly failing rather than flaky, refusing too few
+trials in the candidate and saying so when the baseline has too few, the floor, the quarantine and its required owner, and the command with `--passk`,
+`--gate` (exit 7 and its quarantined pass).
+
+### Measurement
+
+Four repeated runs on the committed 24-case set, same settings as part 1 (the budgeted local
+chat model, the same model as judge, top-k 5), the default `SLOP_TEMPERATURE` of 0.1 and no
+seed unless noted: `lab36-rep-lc` (`20261119-145017-lc-agent-trajectories`, 5 trials),
+`lab36-rep-pai` (`20261119-154921-pydantic-ai-trajectories`, 5 trials), `lab36-rep-adk`
+(`20261119-160336-adk-trajectories`, 5 trials) and the control `lab36-rep-lc-t0`
+(`20261119-155447-lc-agent-trajectories`, lc-agent at temperature 0, 3 trials, `--no-judge`).
+No row was a cache hit. The four runs took about 50 minutes of GPU time together; the temperature
+0.7 run from the hints was left out to keep the measurement under an hour. Every interval is a
+95% bootstrap over the 24 cases.
+
+```sh
+slop eval run -e lc-agent -d trajectories --repeat 5 -x lab36-rep-lc
+slop eval run -e pydantic-ai -d trajectories --repeat 5 -x lab36-rep-pai
+slop eval run -e adk -d trajectories --repeat 5 -x lab36-rep-adk
+SLOP_TEMPERATURE=0 slop eval run -e lc-agent -d trajectories --repeat 3 --no-judge -x lab36-rep-lc-t0
+slop eval trajectory <run> --passk
+slop eval trajectory <adk run> --passk --implicit-retrieval
+slop eval trajectory <pydantic-ai run> --passk --against <lc-agent run>
+slop eval diff <lc-agent run> <pydantic-ai run>
+```
+
+#### pass^k, per engine and definition
+
+`path` (judge-free):
+
+| engine | pass@1 | pass^2 | pass^3 | pass^4 | pass^5 | (pass@1)^5 | pass@5 |
+|---|---|---|---|---|---|---|---|
+| lc-agent | 0.41 [0.23, 0.59] | 0.38 [0.20, 0.55] | 0.35 [0.17, 0.54] | 0.34 [0.17, 0.53] | 0.33 [0.17, 0.50] | 0.01 | 0.46 [0.25, 0.67] |
+| pydantic-ai | 0.77 [0.59, 0.92] | 0.75 [0.57, 0.91] | 0.73 [0.55, 0.89] | 0.72 [0.54, 0.88] | 0.71 [0.54, 0.88] | 0.26 | 0.79 [0.62, 0.96] |
+| adk (model calls) | 0.17 [0.04, 0.33] | 0.17 [0.04, 0.33] | 0.17 [0.04, 0.33] | 0.17 [0.04, 0.33] | 0.17 [0.04, 0.33] | 0.00 | 0.17 [0.04, 0.33] |
+| adk (implicit retrieval) | 0.74 [0.56, 0.91] | 0.73 [0.54, 0.90] | 0.72 [0.54, 0.89] | 0.72 [0.53, 0.88] | 0.71 [0.50, 0.88] | 0.22 | 0.75 [0.58, 0.92] |
+
+`refusal` (mechanical; the adk readings are the same, the retrieval node does not change a
+status):
+
+| engine | pass@1 | pass^2 | pass^3 | pass^4 | pass^5 | (pass@1)^5 | pass@5 |
+|---|---|---|---|---|---|---|---|
+| lc-agent | 0.84 [0.68, 0.97] | 0.83 [0.67, 0.96] | 0.83 [0.67, 0.96] | 0.83 [0.67, 0.96] | 0.83 [0.67, 0.96] | 0.42 | 0.88 [0.75, 1.00] |
+| pydantic-ai | 0.96 [0.91, 1.00] | 0.93 [0.84, 1.00] | 0.90 [0.79, 1.00] | 0.88 [0.76, 1.00] | 0.88 [0.75, 1.00] | 0.81 | 1.00 [1.00, 1.00] |
+| adk | 0.95 [0.88, 1.00] | 0.92 [0.82, 1.00] | 0.91 [0.79, 1.00] | 0.89 [0.76, 1.00] | 0.88 [0.71, 1.00] | 0.77 | 1.00 [1.00, 1.00] |
+
+`path-answer` (path plus the judged answer verdict; adk on model calls only is 0.17 [0.04,
+0.33] at every k, as for `path`):
+
+| engine | pass@1 | pass^2 | pass^3 | pass^4 | pass^5 | (pass@1)^5 | pass@5 |
+|---|---|---|---|---|---|---|---|
+| lc-agent | 0.37 [0.18, 0.55] | 0.33 [0.16, 0.51] | 0.31 [0.13, 0.50] | 0.30 [0.12, 0.47] | 0.29 [0.12, 0.46] | 0.01 | 0.42 [0.21, 0.62] |
+| pydantic-ai | 0.57 [0.38, 0.74] | 0.50 [0.29, 0.68] | 0.47 [0.26, 0.67] | 0.46 [0.25, 0.67] | 0.46 [0.25, 0.67] | 0.06 | 0.71 [0.50, 0.88] |
+| adk (implicit retrieval) | 0.58 [0.38, 0.77] | 0.57 [0.36, 0.75] | 0.56 [0.35, 0.75] | 0.55 [0.34, 0.75] | 0.54 [0.33, 0.75] | 0.07 | 0.62 [0.42, 0.79] |
+
+pass^k falls slowly here: from pass@1 to pass^5 the largest drop is pydantic-ai's
+`path-answer`, 0.11. The pooled (pass@1)^5 next to it is off by a factor of about 30 for
+lc-agent's path (0.01 against 0.33), because the failures are not spread over the cases: 13 of lc-agent's
+24 cases never pass the path and 8 always do. That is the between-case variance showing, and
+the reason pass^k is computed per case.
+
+#### Flake rate and the variance split
+
+Mean flake rate (the chance two trials of a case disagree, with its interval), flaky cases
+with their passes, never-passing cases, and the variance of a trial's outcome split:
+
+| run, definition | flake rate | flaky cases, of 24 in 5 trials | never | within | between | between share |
+|---|---|---|---|---|---|---|
+| lc-agent, path | 0.07 [0.00, 0.15] | 3: ts-02 2/5, ts-04 4/5, ts-05 3/5 | 13 | 0.033 | 0.208 | 0.86 |
+| lc-agent, refusal | 0.02 [0.00, 0.05] | 1: tr-01 1/5 | 3 | 0.008 | 0.125 | 0.94 |
+| lc-agent, path-answer | 0.07 [0.00, 0.14] | 3: tc-04 4/5, ts-04 2/5, ts-05 3/5 | 14 | 0.033 | 0.199 | 0.86 |
+| pydantic-ai, path | 0.04 [0.00, 0.10] | 2: tn-02 3/5, tr-02 4/5 | 5 | 0.021 | 0.158 | 0.88 |
+| pydantic-ai, refusal | 0.07 [0.00, 0.14] | 3: tc-01 3/5, tn-02 3/5, tr-02 4/5 | 0 | 0.033 | 0.007 | 0.17 |
+| pydantic-ai, path-answer | 0.14 [0.05, 0.24] | 6: tn-02 3/5, ts-01 3/5, tr-01 2/5, tr-02 2/5, ts-04 2/5, tr-03 1/5 | 7 | 0.071 | 0.175 | 0.71 |
+| adk (model calls), path | 0.00 [0.00, 0.00] | 0 | 20 | 0.000 | 0.139 | 1.00 |
+| adk (implicit), path | 0.02 [0.00, 0.05] | 1: ts-06 4/5 | 6 | 0.008 | 0.183 | 0.96 |
+| adk, refusal | 0.05 [0.00, 0.12] | 3: tc-02 1/5, tc-04 4/5, ts-06 4/5 | 0 | 0.025 | 0.022 | 0.47 |
+| adk (implicit), path-answer | 0.03 [0.00, 0.08] | 2: ts-06 4/5, tr-03 1/5 | 9 | 0.017 | 0.226 | 0.93 |
+| control (T 0, 3 trials), path | 0.03 [0.00, 0.08] | 1 in 3 trials: ts-02 1/3 | 15 | 0.014 | 0.213 | 0.94 |
+| control (T 0, 3 trials), refusal | 0.00 [0.00, 0.00] | 0 in 3 trials | 5 | 0.000 | 0.165 | 1.00 |
+
+Read as decisions:
+
+- **Between-case variance decides almost everything.** For every engine's path, and for
+  lc-agent's refusals, more than 85% of the variance is which case it is: the engines are
+  reliable about what they can and cannot do. More trials per case would not change these
+  numbers much; more cases, or a better engine on the cases that never pass (the `tc-` cases
+  for every engine), would.
+- **pydantic-ai's refusals are the exception**, with a between share of 0.17: it never fails
+  a refusal case outright, and its 5 failing trials of 120 sit on three cases it gets right
+  most of the time. tn-02 (a question the corpus cannot answer) is refused in 3 of 5 trials and
+  answered in 2; tc-01's two failures are crashed trials (below). That is the one place where
+  more trials per case is the measurement.
+- **The judge adds within-case variance.** pydantic-ai's within part is 0.021 on `path` and
+  0.071 on `path-answer`, and its flaky cases go from 2 to 6: the four new ones (ts-01,
+  ts-04, tr-01, tr-03) pass the path in every trial and flip on the judged coverage.
+  lc-agent's two definitions have the same within part (0.033) by coincidence, not because
+  the judge left it alone: the judge made tc-04 flaky (4 of 5, its path passed every trial) and
+  took ts-04 from 4 of 5 to 2 of 5, while ts-02's two passing paths both failed on the answer,
+  which took that case off the flaky list.
+- **lc-agent's path flakiness is its retry loop.** In all three flaky cases a failing trial
+  made three searches where the limit is two, one per structuring retry: ts-02 and ts-04
+  searched again for things like `exact quote from chunk f6011bb64b95 about interrupt`, ts-05
+  repeated its first query with "with exact quotes" and then "with exact character spans from
+  documents" appended. The passing trials had one retry or none. (ts-02's other two
+  failing trials made no call and left the search to the engine's fallback.)
+  Part 1's gotcha now has a rate: fixing the retry prompt is what would take lc-agent's within
+  part towards zero.
+- **adk's refusal flakes are not decisions.** All six failing trials are `error` rows ("model
+  output failed validation after 2 retries"): the structuring step, not the refusal choice.
+
+#### The temperature-0 control
+
+lc-agent at temperature 0, three trials, no judge: the path flipped on one case (ts-02, the
+retry loop again, 3, 3 and 2 calls) and the refusal on none, so the control's flake rate is
+0.03 [0.00, 0.08] on the path against 0.07 [0.00, 0.15] at the default temperature, and 0.00
+against 0.02 on refusals. The mean flake rate does not depend on n, so 3 trials against 5 is a
+fair comparison; the flaky shares (1/24 in 3 trials, 3/24 in 5) are not. Temperature 0 was
+not deterministic: the answer text differed between trials in 11 of 24 cases and the search
+queries in 1 (at 0.1 over five trials: 18 and 5). The verdicts stayed put while the text
+moved, which is why the mechanical definitions are the ones to gate on.
+
+The control is also a different operating point, not the same model with the noise taken out:
+at temperature 0 lc-agent refused tc-04 and tc-05 in all three trials, two cases it answered,
+on the right path, in all five trials at 0.1. Part 1's single lc-agent run also refused five
+`tc-` cases; at 0.1 lc-agent now refuses three in every trial, so that run differed by more
+than sampling (the index and the engines have changed since) or sat at the unlikely end of it,
+and five trials cannot say which.
+
+#### The A/A pairs
+
+Every pair of trials within one run (ten pairs for five trials, three for three), paired case
+by case like two single runs of one configuration: on `path` and `refusal`, no pair earned a
+verdict in any run (0 of 10, 0 of 3 for the control), and the first pair's difference was
++0.00 or +0.04 with intervals reaching at most +0.12. On `path-answer`, lc-agent and adk had 0
+of 10 and pydantic-ai 1 of 10 (a false alarm by construction), with its first pair at +0.12
+[+0.00, +0.29]: a judged single-run difference of that size can be the noise alone.
+
+#### Re-deciding part 1's difference: pydantic-ai against lc-agent
+
+Part 1's single runs called pydantic-ai better than lc-agent on `path_ok`, +0.29 [+0.12,
++0.50], and on `outcome_ok` (the same as refusal on this set), +0.21 [+0.04, +0.38]. With five
+trials per case (B minus A, pydantic-ai minus lc-agent):
+
+| definition | trial j against trial j, j = 1 to 5 | per-case pass rate | per-case pass^5 |
+|---|---|---|---|
+| path | better in all 5: +0.33, +0.38, +0.38, +0.29, +0.42 | better by 0.36 [+0.12, +0.58] | better by 0.38 [+0.12, +0.62] |
+| refusal | no verdict in any: +0.08 to +0.12, every interval reaching zero | +0.12 [-0.03, +0.28], no detectable difference | +0.04 [-0.17, +0.25], no detectable difference |
+| path-answer | better in 1 of 5 (trial 5, +0.38 [+0.12, +0.58]) | +0.20 [-0.00, +0.39], no detectable difference | +0.17 [+0.00, +0.33], no detectable difference |
+
+The path difference survived: every single-trial pairing agrees, and per-case pass^5 differs
+as much as the pass rate (+0.38 against +0.36), so pydantic-ai's better path is not bought with
+flakiness.
+The refusal difference did not survive. Today's lc-agent refuses three `tc-` cases in every
+trial rather than five, and pydantic-ai's own refusal flakes shrink its advantage as k grows
+(+0.12 at pass^1, +0.04 at pass^5). Between-case variance decided the path verdict (the same
+cases pass every time, so a single run already had it right); within-case variance, small as
+it is, decided the refusal one. On `path-answer`, one single-trial pairing in five would have
+reported a "better" the repeats do not support.
+
+`slop eval diff` on the same two repeated runs (per-case means over trials) for the judged
+metrics: coverage -0.07 [-0.15, -0.00] and faithfulness -0.07 [-0.13, -0.02], both "B worse";
+part 1's single runs had both as no detectable difference. Trial j against trial j, coverage
+was "worse" in 2 pairings of 5 and faithfulness in 2 (trial 5 had coverage at +0.06): averaging
+five trials per case removed enough judge and engine noise to reach a verdict a single run
+gets only some of the time (coverage only just: its interval ends at -0.00). `refusal_correct` there reads +0.13 [-0.01, +0.29], the same "no
+detectable difference" as the trajectory command's pass rate.
+
+#### The cost of a repeat
+
+| run | GPU time | per extra trial | engine latency per trial |
+|---|---|---|---|
+| lc-agent, with the judge | 863 s for 5 | 2.9 min | 2.1 to 2.5 min |
+| lc-agent, temperature 0, no judge | 324 s for 3 | 1.8 min | 1.7 to 1.9 min |
+| pydantic-ai, with the judge | 1,311 s for 5 | 4.4 min | 2.7 to 3.3 min, plus two 120 s timeouts |
+| adk, with the judge | 525 s for 5 | 1.8 min | 1.1 to 1.2 min |
+
+The judge costs about 35 to 45 s per pass over the 24 cases (a run's time per trial less its
+engine latency; the run without the judge has no gap). A gate at k = 3 on lc-agent's
+mechanical definitions, run with `--no-judge`, is about 7 minutes of GPU per check (three
+passes of 2.1 to 2.5 minutes of engine time); with the judge, needed for `path-answer` only,
+about 9.
+
+#### The gate
+
+`--gate path --gate-k 3` with `--against` (the baseline first):
+
+| candidate against baseline | definition | pass rate | pass^3 | result |
+|---|---|---|---|---|
+| pydantic-ai against lc-agent | path | +0.36 [+0.12, +0.58] | +0.38 [+0.13, +0.61] | passed (exit 0); newly failing: tc-04, tc-05 |
+| lc-agent against pydantic-ai | path | -0.36 [-0.58, -0.12] | -0.38 [-0.61, -0.13] | failed (exit 7) on both checks |
+| control (T 0) against lc-agent | path | -0.06 [-0.20, +0.04] | -0.02 [-0.17, +0.12] | passed; newly failing: tc-04, tc-05 |
+| control (T 0) against lc-agent | refusal | -0.05 [-0.17, +0.07] | -0.04 [-0.17, +0.08] | passed; newly failing: tc-04, tc-05 |
+| lc-agent against pydantic-ai | path-answer | -0.20 [-0.39, +0.00] | -0.15 [-0.33, +0.03] | passed |
+
+And with a floor and no baseline: pydantic-ai under `--min-pass-k 0.8` fails at pass^3 0.73
+(exit 7), and still fails at 0.77 with its two flaky path cases quarantined (tn-02 and tr-02,
+each with an owner): the quarantine takes flakiness out of the gate, and what keeps pydantic-ai
+under the floor is the five `tc-` cases that never pass, which no quarantine should hide.
+
+The rule I would run in CI: `path` and `refusal`, k = 3, `--no-judge`, against the last
+accepted repeated run, failing on a pass rate or pass^3 drop whose interval excludes zero, and
+a human reading the newly flaky and newly failing lists on every run. The temperature-0 rows
+show why the lists matter: two cases went from 5 of 5 to 0 of 3 and the gate passed, because
+two cases out of 24 are inside a 24-case interval. `path-answer` belongs in a nightly report
+rather than the gate: a drop of 0.20 still left its interval touching zero.
+
+### Gotchas
+
+- **A timeout is a failing trial that has nothing to do with sampling.** pydantic-ai's tc-01
+  crashed in trials 1 and 2 with `LLMTimeout` (the 120 s limit), which makes it one of the three
+  flaky refusal cases. A pass count cannot tell a serving problem from a model problem; read
+  the rows' `error` before blaming the model, and keep other GPU work off the machine during a
+  measured run.
+- **"Newly flaky" needs a pass in the candidate.** Listing every case that was solid in the
+  baseline and failed some candidate trial as newly flaky put tc-04 and tc-05 (0 of 3 at
+  temperature 0) on the flaky list. A case that never passes is a regression, not a flake, so
+  the gate lists newly failing cases separately.
+- **The pooled curve is the wrong curve.** (pass@1)^k assumes every case is equally flaky;
+  with a between share of 0.86 it predicted 0.01 for lc-agent's path at k = 5 where the
+  per-case estimate is 0.33.
+- **pass@k saturates fast on this set** (pydantic-ai's refusal pass@3 is already 1.00): with
+  few flaky cases, best-of-k says very little, and pass^k is the number that moves.
+- **`slop eval diff` lists flipped checks for first trials only** on repeated runs; its tables
+  of flips and status changes describe trial 1, not the run. The metric rows are per-case means.
+
+### What to try next
+
+- Fail on a collapse the mean hides: a per-case exact test for "solid in the baseline, failing
+  now" (5 of 5 against 0 of 3 has a one-sided Fisher p of about 0.02) with a correction for
+  testing 24 cases, so two cases breaking do not pass the gate on a 24-case interval.
+- Stop repeating a case once its outcome is clear: an always-passing or never-passing case
+  after three trials needs no fourth, and adaptive k would cut the gate's cost on a set where
+  between-case variance dominates.
+- The temperature-0.7 run and the stretch goal: re-judge every stored trial once to take the
+  judge's test-retest share out of `path-answer`'s within part, which is where this set's
+  within-case variance is largest.

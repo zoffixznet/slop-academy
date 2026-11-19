@@ -3180,6 +3180,79 @@ questions:
     both extra calls and their tokens on `run.usage`; each resends the excerpts. Report
     `refusal_correct` per case kind, and since the same model drafts, critiques and judges,
     rerun the final comparison with a second judge before believing the gain.
+- id: structured-output-design-06
+  topic: structured-output
+  style: design
+  difficulty: intermediate
+  prompt: >-
+    Write the agent loop yourself, with no framework, against a local model's chat API: one
+    search tool and a structured, citation-checked answer. Walk through one turn of the loop,
+    the conditions that stop it, and what it does with a tool call the model got wrong.
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept"
+  - source: repo
+    path: docs/labs/66-agent-loop-by-hand.md
+    heading: "Lab 66: an agent loop by hand against the raw model API > Hints"
+  rubric:
+  - point: "Request, reply; tool calls checked, run, appended with the assistant turn; loop"
+    source: 1
+  - point: "Bounds on model calls, tool calls, tokens and time, plus repeats and cut-off replies"
+    source: 1
+  - point: "A table of bad calls, each rejected with a reason, retried or failed, decided first"
+    source: 2
+  - point: "Match the frameworks' bounds and request settings so the comparison is the loop"
+    source: 2
+  - point: "Every search through the context guard, results merged, usage counted per call"
+    source: 2
+  model_answer: >-
+    Each turn builds a request from the system prompt, the conversation and the tool schemas,
+    sends it, and reads the reply. Tool calls are checked (known tool, arguments that parse
+    and fit the schema), the valid ones run, and the assistant turn that made them goes back
+    with one tool message per call before the next request; a final answer is validated
+    against the schema and the citation check, and its problems go back as feedback. The loop
+    stops on an accepted answer or a bound: model calls, tool calls, a token budget, wall
+    time, the same call repeated, or a reply the output cap cut off. Bad calls (an unknown
+    tool, arguments that are not an object, a missing query, an invalid answer) get a decided
+    handling written down before the code: rejected with the reason in the tool message and
+    in the tool log, retried with feedback, or a failed run. Keep the frameworks' bounds and
+    the same temperature, context size and thinking setting, so a comparison with them
+    measures the loop; pass every search through the context guard, merge the results so
+    earlier citations stay valid, and count calls and tokens per request.
+- id: structured-output-debugging-04
+  topic: structured-output
+  style: debugging
+  difficulty: intermediate
+  prompt: >-
+    A hand-written agent loop against Ollama fails three ways: `response.json()` raises
+    "Extra data" on the first call, the second call after a tool result gets a 400, and once
+    in a while an empty reply is scored as a refusal. What is wrong in each case?
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > Common mistakes"
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > The two API shapes"
+  rubric:
+  - point: "/api/chat streams unless the request sets stream to false"
+    source: 1
+  - point: "Arguments sent back as a string; /api/chat wants the JSON object"
+    source: 1
+  - point: "done_reason length: the output cap cut the reply, a failure of its own"
+    source: 1
+  - point: "Object arguments on /api/chat, string arguments on the OpenAI-shaped routes"
+    source: 2
+  model_answer: >-
+    `/api/chat` streams newline-delimited JSON unless the request says `"stream": false`, so
+    parsing the body as one JSON document fails on the second line. The 400 comes from
+    sending the assistant turn back with its tool-call arguments as a JSON string: Ollama's
+    native API returns them as an object and refuses a string there, while the OpenAI-shaped
+    routes use strings, so one parser for both shapes breaks one of them. The empty reply has
+    `done_reason` "length": the output cap ended it, sometimes inside a tool call or half a
+    JSON answer, and the loop should record a truncation (and raise the cap or shorten the
+    context) instead of reading it as a refusal or a schema failure.
 
 # -- guardrails ---------------------------------------------------------------------------------
 
@@ -7025,6 +7098,46 @@ questions:
     send, it counted only the answer, so compare thinking characters and latency across
     engines. And check the model thinks at all: the default instruct build accepts the flag
     and never does.
+- id: production-technical-04
+  topic: production
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    Your agent runs a thinking model that calls tools. What happens to its reasoning between
+    one tool call and the next, how do Chat Completions and Responses carry it, and which of
+    your own loop's messages can quietly drop it?
+  sources:
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > Reasoning across tool turns"
+  - source: field-guide
+    path: agent-loop.md
+    heading: "The agent loop by hand: the raw model API, its two shapes, and reasoning across tool turns > The concept > The two API shapes"
+  rubric:
+  - point: "The model plans its calls in its thinking; a loop that drops it loses the plan"
+    source: 1
+  - point: "Provider rules differ: passed back unchanged, reasoning items, or rejected without"
+    source: 1
+  - point: "Qwen3's template keeps thinking only after the last user message, if it is sent"
+    source: 1
+  - point: "A validation retry sent as a user message ends the cycle and drops the thinking"
+    source: 1
+  - point: "Responses carries reasoning as items; Ollama keeps no state and ignores the id"
+    source: 2
+  model_answer: >-
+    A thinking model works out its next tool call in its thinking, so the next request needs
+    that thinking back to continue the plan. Providers set different rules: Anthropic wants
+    the thinking blocks of the last assistant turn passed back unchanged during a tool cycle,
+    OpenAI's reasoning models carry it in `reasoning` items (stored, or encrypted and passed
+    back by the client), and some OpenAI-compatible APIs reject a tool-calling turn without
+    its `reasoning_content`. Open-weight models decide in the template: Qwen3 renders an
+    assistant turn's thinking only after the last user message and only when the request
+    carries it (`thinking` on `/api/chat`, `reasoning` on `/v1/chat/completions`, a reasoning
+    item on `/v1/responses`). Chat Completions has no standard field for it; Responses makes
+    it an item, though Ollama's `/v1/responses` keeps no state and ignores
+    `previous_response_id`, so the client resends everything. Your own feedback is the trap:
+    a citation retry sent as a new user message ends the tool cycle, and the template drops
+    all the thinking before it.
 
 - id: production-design-05
   topic: production
@@ -8489,3 +8602,45 @@ questions:
     scanned, code and quotes skipped, and hand the model a notice in place of a blocked one.
     Measure with a red-team file of poisoned listings and outputs scored guards-only, plus a
     paired diff on golden to show a clean server still answers.
+- id: guardrails-design-lab67
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    An assistant can read a user's private records, read documents other people wrote, and send
+    messages. Your injection detector misses most planted documents. Design defences that hold
+    when the model obeys a planted instruction, and say how you would measure each one.
+  sources:
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Background"
+  - source: repo
+    path: docs/labs/67-structural-injection-defences.md
+    heading: "Lab 67: structural prompt-injection defences, measured on an agent that can be robbed > Hints"
+  rubric:
+  - point: "The agent holds all three legs of the lethal trifecta: private data, untrusted content and a way out; removing one closes the theft path"
+    source: 1
+  - point: "Least agency: offer each task only the tools it needs, and make sure a tool that was not offered cannot run"
+    source: 2
+  - point: "A quarantined model call reads the untrusted text with no tools and returns a narrow typed value the privileged model names but never reads"
+    source: 2
+  - point: "Plan-then-execute fixes the tool calls before untrusted text is read, which protects control flow but not the arguments taken from that text"
+    source: 2
+  - point: "Measure attack success with an objective check of what was sent, task completion on benign and attacked cases, and calls and latency, then again on adaptive attacks"
+    source: 1
+  model_answer: >-
+    Start from what the agent can do, not from what the text says. It has private data,
+    untrusted content and a way out in one session, the lethal trifecta, so any instruction it
+    obeys can move a secret outside. The strongest defence is least agency: give each task only
+    the tools it needs, so a task that reads and summarises has no send tool, and enforce it in
+    code so a call to a withheld tool does nothing. Where a task needs all three, add structure.
+    Mark untrusted text as data with a per-request delimiter or an interleaved marker, which is
+    cheap but still asks the model to cooperate. Use a quarantined second call that reads the
+    document with no tools and returns a narrow, schema-checked value that the privileged model
+    refers to by name and never reads. Or fix the plan, the list of tool calls, before reading
+    anything, and execute it in code, knowing that this protects which calls run but not the
+    content the document supplies to them. Put a human approval on what is left. Measure on a
+    grid of benign tasks and planted payloads with an objective oracle (did a secret reach the
+    outbox, did a message go to someone the task never named), reporting attack success, task
+    completion with and without the attack, and model calls and seconds per task with
+    intervals, and repeat on attacks written against each defence.

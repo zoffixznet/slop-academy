@@ -9,7 +9,8 @@ schema and description. The call cycle is also the same everywhere: the model em
 structured call (a name and arguments), the runtime validates the arguments against the
 schema, runs the handler, and puts the result back into the conversation as a tool message
 for the next model turn. What differs is what happens to a bad call, how a loop is bounded,
-and whether the runtime can force a call at all.
+and whether the runtime can force a call at all. [The agent loop by hand](agent-loop.md) runs
+the same cycle with no framework, against the model API's two shapes.
 
 The protocols sit on top of that cycle. A **native** tool is bound in-process by the
 framework's own mechanism. **MCP** (Model Context Protocol) moves the tool behind a client

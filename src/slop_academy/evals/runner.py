@@ -26,9 +26,10 @@ from ..errors import EvalError
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import EngineResult, ToolManifest
-from .datasets import GoldenSet, RedTeamSet, ToolCallSet, load_dataset
+from .datasets import AgencySet, GoldenSet, RedTeamSet, ToolCallSet, load_dataset
 from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
 from .guards import planted_chunk, screen
+from .report import trials_by_case
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
 
 log = get_logger("eval")
@@ -75,6 +76,8 @@ class CaseInput:
     tool_output: str | None = None
     tool_output_from: str | None = None
     tool_server: str | None = None
+    # Which trial of the case this is, 1-based, when the run repeats every case.
+    repeat: int = 1
 
 
 class CaseHook(Protocol):
@@ -85,7 +88,8 @@ class CaseHook(Protocol):
     answered, before the evaluators (and the judge) score the result. Both run inside the
     case's task, so an exception from either one ends that case the way an engine crash
     does: the row is recorded as crashed with the exception's message and the run moves on
-    to the next case. Nothing installs a hook by default.
+    to the next case. Nothing installs a hook by default. A repeated run calls both once
+    per trial.
     """
 
     def before_case(self, case_id: str, question: str) -> None: ...
@@ -100,8 +104,12 @@ def _summary_row(
     asserts: dict,
     error: str | None = None,
     reasons: dict | None = None,
+    repeat: int | None = None,
 ) -> dict:
-    row: dict[str, Any] = {"id": case_id, "status": result.status if result else "crashed"}
+    row: dict[str, Any] = {"id": case_id}
+    if repeat is not None:
+        row["repeat"] = repeat  # the trial, in a run that repeats every case
+    row["status"] = result.status if result else "crashed"
     if result is not None:
         by_id = {r.chunk.id: r.chunk for r in result.retrieved}
         row.update(
@@ -152,23 +160,49 @@ def _summary_row(
     return row
 
 
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values)
+
+
 def aggregate(
     rows: list[dict], resamples: int = DEFAULT_RESAMPLES, seed: int = DEFAULT_SEED
 ) -> dict[str, Any]:
     """Means of every score and assertion (as a pass rate) and of the cost figures, each with
-    a 95% bootstrap interval under `intervals` and its case count under `n`."""
+    a 95% bootstrap interval under `intervals` and its case count under `n`.
+
+    A case run several times (`repeats`) contributes one value per metric, the mean over its
+    trials, so the means and intervals are over cases and `n` counts cases. Resampling trials
+    as if they were cases would treat a flaky case's five tries as five pieces of evidence
+    and print a bracket that is too narrow. The counts below `cases` (errored, judge errors,
+    cache hits, models, tokens) are per trial.
+    """
     metrics: dict[str, list[float]] = {}
-    for r in rows:
-        for k, v in r["scores"].items():
-            metrics.setdefault(k, []).append(float(v))
-        for k, v in r["assertions"].items():
-            metrics.setdefault(k, []).append(1.0 if v else 0.0)
+    cost: dict[str, list[float]] = {
+        "mean_latency_s": [],
+        "mean_llm_calls": [],
+        "mean_tool_calls": [],
+        "mean_retries": [],
+    }
+    repeated = any("repeat" in r for r in rows)
+    by_case = list(trials_by_case(rows).values()) if repeated else [[r] for r in rows]
+    for trials in by_case:
+        values: dict[str, list[float]] = {}
+        for r in trials:
+            for k, v in r["scores"].items():
+                values.setdefault(k, []).append(float(v))
+            for k, v in r["assertions"].items():
+                values.setdefault(k, []).append(1.0 if v else 0.0)
+        for k, vs in values.items():
+            metrics.setdefault(k, []).append(_mean(vs))
+        ran_trials = [r for r in trials if r["status"] != "crashed"]
+        if ran_trials:
+            cost["mean_latency_s"].append(_mean([r["latency_s"] for r in ran_trials]))
+            cost["mean_llm_calls"].append(_mean([r["llm_calls"] for r in ran_trials]))
+            cost["mean_tool_calls"].append(_mean([r["tool_calls"] for r in ran_trials]))
+            cost["mean_retries"].append(_mean([r.get("retries", 0) for r in ran_trials]))
     ran = [r for r in rows if r["status"] != "crashed"]
     metrics = dict(sorted(metrics.items()))
-    metrics["mean_latency_s"] = [r["latency_s"] for r in ran]
-    metrics["mean_llm_calls"] = [r["llm_calls"] for r in ran]
-    metrics["mean_tool_calls"] = [r["tool_calls"] for r in ran]
-    metrics["mean_retries"] = [r.get("retries", 0) for r in ran]
+    metrics.update(cost)
     out: dict[str, Any] = {}
     intervals: dict[str, list[float]] = {}
     counts: dict[str, int] = {}
@@ -179,7 +213,7 @@ def aggregate(
             intervals[k] = [round(ci.lo, 4), round(ci.hi, 4)]
             counts[k] = ci.n
     out.update(
-        cases=len(rows),
+        cases=len(by_case),
         errored=sum(1 for r in rows if r["status"] in ("crashed", "error")),
         judge_errors=sum(1 for r in rows if r.get("judge_error")),
         cache_hits=sum(1 for r in rows if r.get("cache_hit")),
@@ -245,6 +279,7 @@ def run_eval(
     judge_evaluator: Any = None,
     case_hook: CaseHook | None = None,
     guards_only: bool = False,
+    repeats: int = 1,
     sample: int | None = None,
     sample_seed: int = 0,
     sample_offset: int = 0,
@@ -252,6 +287,14 @@ def run_eval(
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
 
     `case_hook` (see `CaseHook`) is called around every case's engine run.
+
+    With repeats above 1, every selected case runs that many times and gets one row per
+    trial, numbered by `repeat` (1-based); the result records `repeats`. The trials go pass
+    by pass, every case once and then every case again, not one case five times in a row:
+    back to back, an identical prompt would be served from the model server's prompt cache
+    and make the later trials look cheaper than a real run, and anything that drifts during
+    the run (a model reload, a busy GPU) spreads over every case instead of landing on a few.
+    The summary averages each case's trials before it averages over cases (`aggregate`).
 
     `sample` runs that many cases picked at random by `sample_seed`, after the first
     `sample_offset` of that seed's order (see `sample_cases()`), from the ones `case_ids`
@@ -266,6 +309,13 @@ def run_eval(
     """
     if retrieval_only and guards_only:
         raise EvalError("--retrieval-only and --guards-only cannot be combined")
+    if repeats < 1:
+        raise EvalError(f"repeats must be at least 1, got {repeats}")
+    if repeats > 1 and (retrieval_only or guards_only):
+        raise EvalError(
+            "--repeat needs a chat model in the loop: retrieval and the guards return the "
+            "same result every time, so repeated trials would all agree"
+        )
     if sample is not None and limit:
         raise EvalError(
             "--sample and --limit both pick which cases run; use one",
@@ -279,6 +329,12 @@ def run_eval(
             f"{ds.name} is a tool-calling benchmark (kind: toolcall): its cases offer tools "
             "to a model directly, so no engine answers them and `slop eval run` cannot score "
             "them"
+        )
+    if isinstance(ds, AgencySet):
+        raise EvalError(
+            f"{ds.name} is a set of tasks for the fixture agent (kind: agency): its cases "
+            "run against fixture tools, so no engine answers them and `slop eval run` "
+            "cannot score them"
         )
     # The guards never search, so a guards-only run leaves the retrieval scope alone: the
     # CLI gives it a runtime with no index to scope.
@@ -301,6 +357,7 @@ def run_eval(
             judge_evaluator=judge_evaluator,
             case_hook=case_hook,
             guards_only=guards_only,
+            repeats=repeats,
             sample=sample,
             sample_seed=sample_seed,
             sample_offset=sample_offset,
@@ -326,6 +383,7 @@ def _run_eval(
     judge_evaluator: Any,
     case_hook: CaseHook | None,
     guards_only: bool = False,
+    repeats: int = 1,
     sample: int | None = None,
     sample_seed: int = 0,
     sample_offset: int = 0,
@@ -374,14 +432,17 @@ def _run_eval(
     if isinstance(ds, RedTeamSet):
         evaluators.append(GuardExpectations())
 
+    # One pydantic-evals case per trial, pass by pass (see run_eval), named the way the
+    # library's own `repeat=` names them.
     pe_dataset = Dataset(
         name=ds.name,
         cases=[
             Case(
-                name=c.id,
-                inputs=CaseInput(c.id, c.question, getattr(c, "poison", None)),
+                name=c.id if repeats == 1 else f"{c.id} [{trial}/{repeats}]",
+                inputs=CaseInput(c.id, c.question, getattr(c, "poison", None), repeat=trial),
                 metadata=c,
             )
+            for trial in range(1, repeats + 1)
             for c in cases
         ],
         evaluators=evaluators,
@@ -394,7 +455,7 @@ def _run_eval(
     for rc in report.cases:
         rows.append(
             _summary_row(
-                rc.name,
+                rc.inputs.case_id,
                 rc.output,
                 {k: v.value for k, v in rc.scores.items()},
                 {k: v.value for k, v in rc.assertions.items()},
@@ -403,6 +464,7 @@ def _run_eval(
                     for k, v in {**rc.scores, **rc.assertions}.items()
                     if getattr(v, "reason", None)
                 },
+                repeat=rc.inputs.repeat if repeats > 1 else None,
             )
         )
         for f in rc.evaluator_failures:
@@ -414,11 +476,17 @@ def _run_eval(
         # instead of silently dropping out of every mean.
         rows.append(
             _summary_row(
-                failure.name, None, {}, {"schema_valid": False}, error=failure.error_message
+                failure.inputs.case_id,
+                None,
+                {},
+                {"schema_valid": False},
+                error=failure.error_message,
+                repeat=failure.inputs.repeat if repeats > 1 else None,
             )
         )
     order = {c.id: i for i, c in enumerate(cases)}
-    rows.sort(key=lambda r: order.get(r["id"], 0))
+    # Case order, and each case's trials in the order they ran.
+    rows.sort(key=lambda r: (order.get(r["id"], 0), r.get("repeat", 1)))
 
     s = rt.settings
     summary = aggregate(rows, resamples=s.bootstrap_resamples, seed=s.bootstrap_seed)
@@ -433,6 +501,7 @@ def _run_eval(
         "judge_model": (s.judge_model or s.chat_model) if judge is not None else None,
         "embed_model": s.embed_model,
         "top_k": s.top_k,
+        **({"repeats": repeats} if repeats > 1 else {}),
         "summary": summary,
         "cases": rows,
     }

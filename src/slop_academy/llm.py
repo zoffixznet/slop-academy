@@ -100,8 +100,9 @@ def thinking_from_langchain(msg: Any) -> str:
 # paths make and can answer it itself: an `httpx.MockTransport` in a test, or a recorder that
 # writes requests and responses to a file and replays them later. The object must handle
 # both sync and async requests (`handle_request` and `handle_async_request`), since ChatOllama
-# uses a sync client for `invoke` and an async one for `ainvoke`. ADK models go through
-# LiteLLM's own clients and do not use it; neither do cloud providers or the embedder.
+# uses a sync client for `invoke` and an async one for `ainvoke`. A client from
+# `ollama_http_client()` uses it too. ADK models go through LiteLLM's own clients and do not
+# use it; neither do cloud providers or the embedder.
 _transport: Any = None
 
 
@@ -133,6 +134,26 @@ def _async_http_client(settings: Settings):
     import httpx
 
     return httpx.AsyncClient(transport=_transport, timeout=settings.llm_timeout_s)
+
+
+def ollama_http_client(settings: Settings):
+    """An httpx.Client for code that calls the Ollama server's HTTP API itself, with no
+    framework in between (lab 66): native `/api/chat`, or the OpenAI-shaped
+    `/v1/chat/completions` and `/v1/responses` the same server answers.
+
+    The base URL is Settings.ollama_base_url, so request paths are relative
+    (`client.post("/api/chat", json=body)`); the timeout is Settings.llm_timeout_s, as on every
+    other path; and the transport is the one `model_transport()` installed, if any, so a test's
+    MockTransport or a recorder sees these requests the way it sees the LangChain and
+    PydanticAI ones. A client built outside the block keeps httpx's own transport. Nothing is
+    retried and no status is checked: an HTTP error comes back as a response. Close the client
+    when done, or keep one per engine."""
+    import httpx
+
+    through = {"transport": _transport} if _transport is not None else {}
+    return httpx.Client(
+        base_url=settings.ollama_base_url, timeout=settings.llm_timeout_s, **through
+    )
 
 
 # --- LangChain ---------------------------------------------------------------------

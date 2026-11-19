@@ -100,6 +100,11 @@ at work.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
   - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
   - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+- [The agent loop by hand](agent-loop.md): the loop every agent framework runs, written
+  without one against the raw model API: stop conditions, the Chat Completions and Responses
+  shapes as Ollama serves them, what a thinking model's reasoning needs between tool calls and
+  what each framework sends back, the wire-format mistakes that break a hand-written loop, and
+  how to debug one from its requests.
 - [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
   job queue's SSE channel, what time to first token is made of, what an output guard can
   check before the answer is complete, the streaming mistakes to avoid, and what proxies,
@@ -114,8 +119,8 @@ at work.
   measured on paraphrases and near misses.
 - [Judge statistics](judge-statistics.md): bootstrap intervals and paired diffs, how many
   cases a verdict needs, absolute versus pairwise judging, judge bias, robustness and
-  re-judging stored runs, the screener's grader, and trajectory evals that score the path an
-  agent took.
+  re-judging stored runs, the screener's grader, trajectory evals that score the path an
+  agent took, and repeated trials: pass@k, pass^k and flaky cases.
 - [Fine-tuning small models](fine-tuning.md): SFT with LoRA and QLoRA, what training memory
   holds and which model sizes fit a 5 GB budget, training data from the screener's graded
   turns, eval rows and the answer log, DPO and KTO from feedback, merging and exporting to GGUF

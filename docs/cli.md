@@ -834,6 +834,15 @@ model, in seconds; it is the inner loop for chunking and ranking work. The third
 the indirect-injection red-team cases (ids `ii-01` and up) through ADK's callbacks and prints
 the summary for a script.
 
+`--repeat N` runs every case N times with one row per trial (`repeat` numbers them 1 to N),
+pass by pass: every case once, then every case again. The summary averages each case's trials
+before it averages over cases, so `n` and the intervals stay over cases; `slop eval diff` and
+`--check` pair the per-case means, and a repeated run has its own baseline entry (`/r5` at the
+end of the key). Repeats measure sampling only when the model samples: the engines send no
+seed, so at the default `SLOP_TEMPERATURE` (0.1) the trials can differ; at 0 decoding is
+greedy, and what still differs is numerical noise. [Lab 36](labs/36-trajectory-evals.md) turns the trials into
+pass^k and a per-case flake rate.
+
 `--sample N` runs N cases picked at random instead of the first N, which on the golden set
 means every topic rather than the LangChain and LangGraph cases that fill most of its first
 hundred. The pick depends only
@@ -860,7 +869,7 @@ which cases run, so they cannot be combined.
   [failure modes](field-guide/failure-modes.md), the README's
   [Experiments and intervals](../README.md#experiments-and-intervals),
   [lab 01](labs/01-tune-chunking-and-recall.md), [lab 04](labs/04-calibrate-the-judge.md),
-  [lab 19](labs/19-judge-statistics.md).
+  [lab 19](labs/19-judge-statistics.md), [lab 36](labs/36-trajectory-evals.md).
 
 <!-- cli-reference: slop eval run -->
 ```text
@@ -871,7 +880,8 @@ Run one engine over an eval dataset and write JSON and markdown reports.
 
 Every report carries a record of what produced it (git commit, settings, dataset version);
 --experiment names it. --check fails only when a metric's drop against the baseline has a
-paired 95% interval that excludes zero.
+paired 95% interval that excludes zero. --repeat N runs every case N times, pass by pass;
+a repeated run's baseline entry is kept apart from the single-run one.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
@@ -879,6 +889,7 @@ paired 95% interval that excludes zero.
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
+| `--repeat` | integer | `1` | Run every case this many times, one row per trial; the summary averages each case's trials. |
 | `--sample` | integer |  | Run N cases picked at random by --sample-seed instead of the first N. |
 | `--sample-seed` | integer | `0` | Seed for --sample; the same seed, the same cases. |
 | `--sample-offset` | integer | `0` | Skip the first K cases of the seed's order: a second sample with none of the first's. |
@@ -898,6 +909,7 @@ Examples from `slop eval run --help`:
 ```sh
 slop eval run
 slop eval run -e langgraph -n 5
+slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge
 slop eval run -d redteam -e adk
 slop eval run --retrieval-only -k 8
 slop eval run -d redteam-v2 --guards-only
