@@ -129,9 +129,13 @@ These pieces exist:
   tokenizer is off.
 - `num_predict` 0 is not "count only". Ollama reads it as no limit and generates until the
   context fills. `count_tokens()` uses 1.
-- A prompt over `num_ctx` no longer gets cut quietly: current Ollama answers with a 400
-  error, "exceeds the available context size". Find that boundary with your census ratios
-  before an engine finds it on a long excerpt.
+- The two endpoints treat a prompt over `num_ctx` differently. `/api/chat`, which every
+  engine uses, answers with a 400 error, "exceeds the available context size".
+  `/api/generate` cuts the prompt, answers 200 and reports the length of what was left as
+  `prompt_eval_count`, unless the request says `truncate` false. `count_tokens()` sends that,
+  so a text that does not fit raises a `ValueError` with the server's message; `generate()`
+  takes `truncate` too. Count window-sized texts with the offline tokenizer, and find the
+  boundary with your census ratios before an engine finds it on a long excerpt.
 - The template is Jinja. `jinja2` renders it with `messages` and `add_generation_prompt`.
   Tools change it completely: with tools, the system turn grows a block of JSON. Count that
   block for one tool and for five.
@@ -152,9 +156,10 @@ These pieces exist:
   on this model. Variants split the probability ("Yes", "yes", " yes"), so add up each label's
   variants among the alternatives and normalise over the labels. Record how often neither
   label is in the top 20 at all.
-- Logprobs do not move with temperature, top-k or top-p: Ollama reports them before sampling.
-  Run the classifier at temperature 0 anyway, so the label it prints is the label with the
-  highest probability.
+- Logprobs do not move with temperature, top-k, top-p or a seed: Ollama reports them before
+  sampling. They can still differ a little between two calls that look identical, so before
+  you blame an option, repeat the call and alternate the settings. Run the classifier at
+  temperature 0 anyway, so the label it prints is the label with the highest probability.
 - Only 16 of those 103 cases should be refused (12 in `golden-hard`, 4 in the first 40 of
   `golden`), and a reliability table on 16 refusals says little about refusals. Report accuracy per class, the count in every bin,
   and consider writing 20 more unanswerable questions into a dataset file of your own (`kind:
@@ -215,9 +220,10 @@ on the other half before and after.
 
 ## Checkpoint questions
 
-1. Your census says JSON runs at about half the characters per token of English prose. What
-   does that do to an engine that puts long JSON tool results back into the prompt, and where
-   in this repository would you look first for the call that would fail?
+1. Which kinds in your census run at clearly fewer characters per token than English prose,
+   and by how much? What does that do to an engine that puts long JSON tool results back into
+   the prompt, and where in this repository would you look first for the call that would
+   fail?
 2. The two runs of `lab65-t01-seed` differ on one case. Name two things other than the random
    draw that can change between two calls with the same seed, and how you would tell which
    one it was.

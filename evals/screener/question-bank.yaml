@@ -8361,9 +8361,9 @@ questions:
     path: tokens-and-sampling.md
     heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Common mistakes"
   rubric:
-  - point: "Four characters per token holds for English prose; code, JSON and non-Latin text pack fewer"
+  - point: "Four characters per token holds for English prose; JSON, numbers and non-Latin text pack fewer"
     source: 2
-  - point: "A prompt over num_ctx fails with a 400 error on current Ollama"
+  - point: "A chat call with a prompt over num_ctx fails with a 400 error on current Ollama"
     source: 2
   - point: "The chat template, system prompt and tool definitions add tokens the user text does not show"
     source: 1
@@ -8372,9 +8372,9 @@ questions:
   - point: "Unset, the native path inherits the model's top_p 0.8 and top_k 20, /v1 sends top_p 1.0 and has no top_k"
     source: 1
   model_answer: >-
-    Four characters per token is an average for English prose. Code, JSON with ids, numbers and
+    Four characters per token is an average for English prose. JSON with ids, numbers and
     non-Latin text are denser in tokens, so a prompt sized that way can run past `num_ctx`, and
-    current Ollama then refuses the call with a 400 error. The count also leaves out the chat
+    current Ollama then refuses the chat call with a 400 error. The count also leaves out the chat
     template's markers, the system prompt and any tool definitions, which the server adds before
     the model sees anything. Measure with the model's own tokenizer: Ollama has no tokenize
     endpoint, so send the text raw to `/api/generate` with `num_predict` 1 and read

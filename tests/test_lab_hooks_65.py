@@ -210,6 +210,37 @@ def test_every_engine_builds_its_model_with_the_settings_sampling(
     assert asked == [SET]
 
 
+def test_the_adk_web_entry_point_builds_its_model_with_the_settings_sampling(runtime, monkeypatch):
+    """`adk web` imports slop_study.agent, which builds its own model beside ADKEngine's."""
+    import sys
+
+    from slop_academy import runtime as runtime_module
+    from slop_academy.store.embeddings import HashingBM25
+
+    monkeypatch.setattr(runtime_module, "FastEmbedBM25", HashingBM25)
+    monkeypatch.setenv("SLOP_SAMPLING_TOP_P", "0.8")
+    monkeypatch.setenv("SLOP_SAMPLING_TOP_K", "20")
+    monkeypatch.setenv("SLOP_SAMPLING_SEED", "7")
+    from slop_academy.config import get_settings
+
+    get_settings.cache_clear()
+    asked: list = []
+
+    def fake(spec, settings, *args, sampling=None, **kwargs):
+        asked.append(sampling)
+        return ScriptedAdkModel(model="fake-adk", script=[])
+
+    monkeypatch.setattr(llm, "adk_model", fake)
+    name = "slop_academy.engines.adk.web.slop_study.agent"
+    sys.modules.pop(name, None)  # it builds on import, so import it under these settings
+    try:
+        importlib.import_module(name)
+    finally:
+        sys.modules.pop(name, None)
+        get_settings.cache_clear()
+    assert asked == [SET]
+
+
 # --- experiment records -----------------------------------------------------------------------
 
 
@@ -271,6 +302,41 @@ def test_count_tokens_is_a_raw_call_that_stops_after_one_token(ollama):  # noqa:
     assert sent["raw"] is True and sent["stream"] is False
     assert sent["options"] == {"num_predict": 1}
     assert "system" not in sent and "logprobs" not in sent
+    # Without this /api/generate cuts a text longer than the window and counts what is left.
+    assert sent["truncate"] is False
+
+
+OVER_WINDOW = (
+    '{"error":{"code":400,"message":"request (23830 tokens) exceeds the available context '
+    'size (8192 tokens), try increasing it","type":"exceed_context_size_error"}}'
+)
+
+
+@pytest.mark.parametrize("error", [OVER_WINDOW, "prompt too long"])
+def test_count_tokens_of_a_text_over_the_window_is_an_error_not_a_smaller_count(ollama, error):  # noqa: F811
+    client, _, routes = ollama
+    routes["POST", "/api/generate"] = httpx.Response(400, json={"error": error})
+    wanted = "23830 tokens.*context size" if error is OVER_WINDOW else "prompt too long"
+    with pytest.raises(ValueError, match=wanted) as caught:
+        client.count_tokens("m", "x" * 100_000)
+    assert "{" not in str(caught.value)  # the message, not the JSON around it
+
+
+def test_count_tokens_passes_other_server_errors_on(ollama):  # noqa: F811
+    client, _, routes = ollama
+    routes["POST", "/api/generate"] = httpx.Response(500, json={"error": "boom"})
+    with pytest.raises(httpx.HTTPStatusError):
+        client.count_tokens("m", "hi")
+
+
+def test_generate_sends_truncate_only_when_asked(ollama):  # noqa: F811
+    client, log, routes = ollama
+    routes["POST", "/api/generate"] = _generated()
+    client.generate("m", "hello")
+    client.generate("m", "hello", truncate=False)
+    client.generate("m", "hello", truncate=True)
+    assert ["truncate" in body(r) for r in log] == [False, True, True]
+    assert (body(log[1])["truncate"], body(log[2])["truncate"]) == (False, True)
 
 
 def test_count_tokens_of_nothing_makes_no_call(ollama):  # noqa: F811
@@ -424,6 +490,21 @@ def test_the_lab_names_the_extension_points_it_gives():
     ):
         assert name in text, name
     assert "tokens-and-sampling.md" in text
+
+
+def test_both_pages_tell_the_two_endpoints_apart_on_a_prompt_over_the_window(ollama):  # noqa: F811
+    """/api/chat refuses such a prompt and /api/generate cuts it unless told `truncate` false,
+    which is what `count_tokens()` sends. The pages say so rather than "Ollama refuses it"."""
+    client, log, routes = ollama
+    routes["POST", "/api/generate"] = _generated()
+    client.count_tokens("m", "hi")
+    assert body(log[0])["truncate"] is False
+    for path in (LAB, PAGE):
+        text = " ".join(base.read(path).split())
+        assert "`/api/chat`, which every engine uses" in text, path.name
+        assert "`truncate` false" in text and "`/api/generate`" in text, path.name
+    assert "`ValueError`" in " ".join(base.read(LAB).split())
+    assert "off by a third on code" not in " ".join(base.read(PAGE).split())
 
 
 # --- the field-guide page ---------------------------------------------------------------------

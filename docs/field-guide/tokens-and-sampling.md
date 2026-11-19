@@ -8,8 +8,8 @@ byte-level BPE (byte-pair encoding): start from bytes and merge the most frequen
 longer pieces, so every string can be encoded and common words become one token each. The
 default chat model here, Qwen3 4B instruct, has a vocabulary of 151,936 entries. Text the
 tokenizer saw a lot of while it was trained, such as English prose, packs about four characters
-into a token. Code, JSON full of ids and punctuation, numbers and most non-Latin scripts pack
-fewer, sometimes one or two. Everything that has a size in an LLM system is counted in tokens:
+into a token. JSON full of ids and punctuation, numbers and most non-Latin scripts pack
+fewer, sometimes one or two, and code falls anywhere between, depending on the code. Everything that has a size in an LLM system is counted in tokens:
 the context window (`num_ctx`), the KV cache in VRAM, the output cap, the price of a cloud call
 and its latency. So "four characters per token" is an estimate for English and nothing more.
 
@@ -97,7 +97,9 @@ Token counts show up in three places:
 - `src/slop_academy/ollama_api.py:OllamaClient.count_tokens` counts a string with the model's
   own tokenizer. Ollama has no tokenize endpoint, so it sends the text to `/api/generate` with
   `raw` set (no template), stops after one generated token and reads `prompt_eval_count`. That
-  loads the model.
+  loads the model, and the text has to fit the window: the call says `truncate` false, so a
+  longer text is a `ValueError` with the server's message rather than a count of what was
+  left after a cut.
 - `src/slop_academy/ollama_api.py:OllamaClient.generate` and `OllamaClient.chat_once` make one
   native call and return a `Generation`: the text, `prompt_tokens`, `output_tokens` and, when
   asked with `logprobs` or `top_logprobs` (at most 20), one `TokenLogprob` per generated token
@@ -137,8 +139,9 @@ tool-calling engines get no such constraint: the call is text the server parses 
   model loaded. The same tokenizer offline (`tokenizers` (0.23.2) with the base model's
   `tokenizer.json` from the Hugging Face Hub) is exact if it really is the same tokenizer, and
   needs no GPU; check it against the server once. Another family's tokenizer (`tiktoken`
-  (0.14.0) is OpenAI's) is an approximation that can be off by a third on code. Characters
-  divided by four is free and wrong by text type.
+  (0.14.0) is OpenAI's) is an approximation: it can land within a few percent on English and
+  a fifth off on another language, in either direction. Characters divided by four is free
+  and wrong by text type.
 - **Confidence from logprobs or from elsewhere.** Logprobs cost nothing extra but cover one
   token, and small models are often overconfident. Asking the model to state its confidence
   ("from 1 to 10") costs a few tokens and is usually worse calibrated. Sampling the answer
@@ -148,11 +151,13 @@ tool-calling engines get no such constraint: the call is text the server parses 
 
 ## Common mistakes
 
-- **Budgeting a context window in characters.** A prompt sized as 8,192 × 4 characters of code
-  or JSON is well over 8,192 tokens. Current Ollama refuses it with a 400 error ("request
-  exceeds the available context size"), so the call fails instead of answering; older releases
-  cut the start of the prompt instead, without an error. Count with the model's tokenizer, or
-  use a ratio measured on your own text type with a margin.
+- **Budgeting a context window in characters.** A prompt sized as 8,192 × 4 characters of
+  JSON, numbers or Chinese is well over 8,192 tokens. On `/api/chat`, which every engine
+  uses, current Ollama refuses it with a 400 error ("request exceeds the available context
+  size"), so the call fails instead of answering; older releases cut the prompt instead,
+  without an error. `/api/generate` still cuts it and answers 200, with `prompt_eval_count`
+  the length of what was left, unless the request says `truncate` false. Count with the
+  model's tokenizer, or use a ratio measured on your own text type with a margin.
 - **Counting the user's text and nothing else.** The template's markers, the system prompt and
   the tool definitions are tokens too. A single small tool definition costs over a hundred.
   `prompt_tokens` from `chat_once()` against `count_tokens()` of the parts shows where they go.
@@ -173,8 +178,10 @@ tool-calling engines get no such constraint: the call is text the server parses 
   normalising over the labels.
 - **Expecting the sampler in the logprobs.** Ollama reports them from the model's distribution
   before temperature, top-k and top-p: the same prompt at temperature 0.7 or 1.5, top-k 1 or
-  top-p 0.5 gives the same numbers. They also move slightly between identical requests, in the
-  second decimal place. Compare confidences in bins, not to the last digit.
+  top-p 0.5 gives the same numbers, and so does a seed. What does move them is the server's
+  own state: the first call with a new prompt can come back a few hundredths away from every
+  repeat of it, and a token the model finds very unlikely by much more. Repeat a call before
+  blaming an option, and compare confidences in bins, not to the last digit.
 - **Calling a model calibrated from accuracy alone.** A classifier that is right 90% of the
   time and says 0.99 every time is badly calibrated. Report the reliability table with the
   count in each bin, since a bin of three decisions says nothing.
@@ -223,8 +230,9 @@ tool-calling engines get no such constraint: the call is text the server parses 
 - **Why is "four characters per token" a poor way to size a prompt of code or JSON?** It is an
   average for English prose. Code, JSON with ids, numbers and non-Latin text pack fewer
   characters per token, so the same character count is more tokens, and a prompt sized at four
-  characters per token can overflow `num_ctx`. Current Ollama then fails the call with a 400
-  error; older releases dropped the start of the prompt without saying so.
+  characters per token can overflow `num_ctx`. Current Ollama then fails a chat call with a
+  400 error, where older releases cut the prompt without saying so and `/api/generate` still
+  does unless told `truncate` false.
 - **What does a chat template add to a prompt, and how do you measure it here?** Special tokens
   around each turn, the role names and the opening of the assistant's turn, plus any system
   prompt and tool definitions. Compare `prompt_tokens` of a `chat_once()` or templated
@@ -249,7 +257,8 @@ tool-calling engines get no such constraint: the call is text the server parses 
   replies are the only reproducibility a test can rely on.
 - **Are Ollama's logprobs affected by temperature or top-p?** No. They come from the model's
   distribution before the sampling options apply, so the same prompt gives the same logprobs at
-  any temperature, and they can still differ slightly between identical requests.
+  any temperature. They can still differ slightly between identical requests, most of all
+  between the first call with a prompt and its repeats.
 - **How do you turn logprobs into a confidence for an answer-or-refuse decision?** Ask for one
   label token with `top_logprobs`, add up the probabilities of each label's variants among the
   alternatives, and normalise over the labels. Check first that each label is a single token,
