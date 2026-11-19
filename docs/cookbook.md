@@ -240,7 +240,9 @@ To see it for real: `make phoenix-up`, then `SLOP_TRACING=phoenix slop ask -e ch
   (`question_chars`) instead, and `tests/test_tracing.py` checks that raw PII never reaches a
   span.
 - `tracing.span` yields a no-op span when tracing is off, so no `if` around it. Name spans like
-  the existing ones (`engine.answer`, `retrieval`, `guard.input`) so they group in Phoenix.
+  the existing ones (`engine.answer`, `retrieval`, `guard.input`) so they group in Phoenix. The
+  name also sets the OpenInference kind: `retrieval` is a retriever, `guard.*` a guardrail,
+  `llm.*` a model call, `tool.*` a tool run, anything else a chain.
 - The OpenInference instrumentors already trace LangChain, LangGraph, PydanticAI, ADK and
   LiteLLM calls. A span of your own adds a level around them, which is the point; it does not
   replace them.
