@@ -18,7 +18,7 @@ eval runs and builds the sweep table. `classify` asks the model for one label to
 with logprobs; `calibrate` turns that into accuracy per class, a reliability table and the
 expected calibration error, next to the chain engine's refusal_correct on the same cases.
 `answer-confidence` reads the probability of the `refused` value inside the chain engine's own
-schema-constrained answer instead. `determinism` sends one seeded call with and without the
+schema-constrained answer instead. `determinism` repeats one seeded call with and without the
 server's prompt cache in between, to see why two seeded runs differ.
 
 The tokenizer files come from the Hugging Face Hub (Qwen/Qwen3-4B-Instruct-2507, the base of
@@ -1083,11 +1083,12 @@ FLUSH_PROMPT = "List three colours."
 
 
 def cmd_determinism(args: argparse.Namespace) -> None:
-    """The chain engine's first call for a few golden questions, sent with a fixed seed in
-    three ways: twice with the server's prompt cache replaced in between (cold, cold), and
-    once right after the first (warm, the whole prompt already cached). Same text for cold
-    against cold but not cold against warm means the cache changes the arithmetic, not the
-    draw."""
+    """The chain engine's first call for a few golden questions, three times per setting with
+    a fixed seed: the first time the server sees the prompt, once more straight after (warm,
+    the whole prompt cached) and once after a prompt that replaces the cache (later). The
+    draw cannot explain a difference here, and the cache explains it only if `later` differs
+    from `warm`. Half the cases run the seeded block first and half the greedy block, so each
+    setting has cases where it is the first to see the prompt."""
     from slop_academy.config import get_settings
     from slop_academy.engines.common import system_prompt, user_prompt
     from slop_academy.runtime import build_runtime
@@ -1103,20 +1104,28 @@ def cmd_determinism(args: argparse.Namespace) -> None:
         "loaded": [[m.get("name"), m.get("context_length")] for m in ps],
         "cases": [],
     }
+    settings_by_label = {"t07-seed": 0.7, "greedy": 0.0}
+    pairs = ("first_vs_warm", "first_vs_later", "warm_vs_later")
 
     def flush() -> None:  # a prompt sharing no prefix with the next one replaces the cache
         client.generate(tag, FLUSH_PROMPT, raw=True, options={"num_predict": 1})
 
+    cases = [c for _, _, c in dataset_cases("golden")][args.skip : args.skip + args.cases]
     try:
-        for _, _, case in dataset_cases(f"golden:{args.cases}"):
+        for n, case in enumerate(cases):
             chunks = rt.retriever.search(case.question)
             messages = [
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_prompt(case.question, chunks)},
             ]
-            row: dict[str, Any] = {"id": case.id}
-            for label, temperature in (("t07-seed", 0.7), ("greedy", 0.0)):
-                options = {"temperature": temperature, "seed": args.seed, "num_predict": 400}
+            order = list(settings_by_label) if n % 2 == 0 else list(settings_by_label)[::-1]
+            row: dict[str, Any] = {"id": case.id, "order": order}
+            for label in order:
+                options = {
+                    "temperature": settings_by_label[label],
+                    "seed": args.seed,
+                    "num_predict": 400,
+                }
 
                 def call(messages: list[dict[str, Any]] = messages, options=options) -> Any:
                     return client.chat_once(
@@ -1124,22 +1133,29 @@ def cmd_determinism(args: argparse.Namespace) -> None:
                     )
 
                 flush()
-                cold1 = call()
+                first = call()
                 warm = call()
                 flush()
-                cold2 = call()
+                later = call()
                 row[label] = {
-                    "cold_vs_cold": compare_replies(cold1, cold2),
-                    "cold_vs_warm": compare_replies(cold1, warm),
+                    "first_vs_warm": compare_replies(first, warm),
+                    "first_vs_later": compare_replies(first, later),
+                    "warm_vs_later": compare_replies(warm, later),
+                    "first_token_logprob": [
+                        g.logprobs[0].logprob if g.logprobs else None for g in (first, warm, later)
+                    ],
                 }
             result["cases"].append(row)
             print(json.dumps(row), flush=True)
     finally:
         rt.close()
-    for label in ("t07-seed", "greedy"):
-        for pair in ("cold_vs_cold", "cold_vs_warm"):
-            same = sum(1 for r in result["cases"] if r[label][pair]["same_text"])
-            result[f"{label} {pair} same"] = f"{same}/{len(result['cases'])}"
+    for label in settings_by_label:
+        for opened in (True, False):
+            group = [r for r in result["cases"] if (r["order"][0] == label) == opened]
+            for pair in pairs:
+                same = sum(1 for r in group if r[label][pair]["same_text"])
+                key = f"{label} ({'first' if opened else 'second'} block) {pair} same"
+                result[key] = f"{same}/{len(group)}"
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2) + "\n")
@@ -1181,6 +1197,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("determinism", help="seeded reruns with and without the prompt cache")
     p.add_argument("--out", default="lab65/determinism.json")
     p.add_argument("--cases", type=int, default=6)
+    p.add_argument("--skip", type=int, default=0, help="start after this many golden cases")
     p.add_argument("--seed", type=int, default=1)
     p.set_defaults(func=cmd_determinism)
     p = sub.add_parser("calibrate", help="accuracy, reliability table and ECE of a JSONL file")
