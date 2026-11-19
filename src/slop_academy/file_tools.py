@@ -398,19 +398,23 @@ class FileTools:
 
     def fallback(self, question: str) -> bool:
         """Search and read on the model's behalf when it answered without reading anything,
-        as lc-agent searches the index for a model that never searched: the question's most
-        distinctive term (`question_term`) as a whole word, then 80 lines around the first
-        match in the file with the most matches. True when it read something."""
-        term = question_term(question)
-        if not term:
+        as lc-agent searches the index for a model that never searched. Of the question's
+        candidate terms (`question_terms`, at most six), the one matching the fewest lines,
+        but some, as a whole word, the way a rare word is the telling one; then
+        `Caps.read_lines` lines from a little before the first match in the file with the
+        most matches. Logged as one search and one read. True when it read something."""
+        best: tuple[int, str, list[tuple[str, list[tuple[int, str]]]]] | None = None
+        for term in question_terms(question)[:6]:
+            pattern = rf"\b{regex.escape(term)}\b"
+            per_file, _, _, _ = self._search(pattern)
+            count = sum(len(h) for _, h in per_file)
+            if count and (best is None or count < best[0]):
+                best = (count, pattern, per_file)
+        if best is None:
             return False
-        pattern = rf"\b{regex.escape(term)}\b"
+        count, pattern, per_file = best
         self.run.usage.tool_calls += 1
-        per_file, _, _, _ = self._search(pattern)
-        hits = sum(len(h) for _, h in per_file)
-        self.run.record_tool_call("search_files", {"pattern": pattern}, hits=hits, by=self.by)
-        if not per_file:
-            return False
+        self.run.record_tool_call("search_files", {"pattern": pattern}, hits=count, by=self.by)
         address, lines = max(per_file, key=lambda item: (len(item[1]), -len(item[0])))
         first = max(1, lines[0][0] - self.caps.read_lines // 4)
         self.read_file(address, first, first + self.caps.read_lines - 1)
@@ -525,19 +529,24 @@ _SHAPES = (
 )
 
 
-def question_term(question: str) -> str:
-    """The term a fallback search looks for: backticked text if there is any, else the
-    longest identifier-shaped token (a call, snake_case or dotted, a private name, a path,
-    CamelCase, an acronym), else the longest word that is not a stop word. Empty when there
-    is nothing to search for."""
+def question_terms(question: str) -> list[str]:
+    """What a fallback search may look for: the backticked text if there is any, else the
+    identifier-shaped tokens (a call, snake_case or dotted, a private name, a path, CamelCase,
+    an acronym, a hyphenated name), else the words that are not stop words."""
     if code := [c.strip() for c in _CODE.findall(question) if c.strip()]:
-        return max(code, key=len)
+        return list(dict.fromkeys(code))
     shaped = [m for shape in _SHAPES for m in shape.findall(question)]
     shaped = [m for m in shaped if m.lower() not in _STOP and not m.lower().endswith("'s")]
     if shaped:
-        return max(shaped, key=len)
+        return list(dict.fromkeys(shaped))
     words = [w for w in re.findall(r"[A-Za-z][\w-]{3,}", question) if w.lower() not in _STOP]
-    return max(words, key=len) if words else ""
+    return list(dict.fromkeys(words))
+
+
+def question_term(question: str) -> str:
+    """The longest of `question_terms`, or "" when there are none."""
+    terms = question_terms(question)
+    return max(terms, key=len) if terms else ""
 
 
 def _merge(existing: list[RetrievedChunk], new: list[RetrievedChunk]) -> list[RetrievedChunk]:

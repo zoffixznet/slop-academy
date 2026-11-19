@@ -334,6 +334,13 @@ def test_the_fallback_searches_the_questions_most_distinctive_term(question, ter
     assert question_term(question) == term
 
 
+def test_the_fallback_picks_the_rarest_term_that_matches(tmp_path):
+    tools, run = _tools(tmp_path)
+    tools.fallback("How do `needle` and `second line` and `absent words` relate?")
+    assert run.log[0].args == {"pattern": r"\bsecond\ line\b"} and run.log[0].hits == 1
+    assert run.retrieved[0].chunk.path == "guide/intro.md"
+
+
 def test_the_fallback_reads_around_the_first_match_in_the_busiest_file(tmp_path):
     tools, run = _tools(tmp_path, Caps(read_lines=8))
     tools.by = "engine"
@@ -515,7 +522,7 @@ def test_lc_files_searches_on_the_models_behalf_when_it_never_reads(runtime):
 
 def test_a_retry_after_reading_nothing_names_the_file_tools(runtime):
     model = FakeToolCallingChat(responses=[AIMessage(content="No idea.")] * 3)
-    result = LCFilesEngine(runtime, model=model).answer("How does the qqqzzz agent work?")
+    result = LCFilesEngine(runtime, model=model).answer("How does `qqqzzz` work in RAG?")
     assert "fallback_file_search" in result.trace
     assert result.status == "error" and NO_READ_PROBLEM in (result.error or "")
     assert NO_READ_PROBLEM in model.seen[1][-1].content
