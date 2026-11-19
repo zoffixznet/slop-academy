@@ -93,6 +93,21 @@ def test_lab_20_starts_from_its_tag_not_from_master():
     assert background.lstrip().startswith("At `lab-20-start`, `pyproject.toml` pins")
 
 
+def test_lab_20_runs_the_second_tree_with_its_own_launcher():
+    """`make install-cli` links `slop` to the checkout it ran in, and the launcher runs that
+    checkout's environment from any directory. In a second tree at the tag the linked command
+    would run master's code on master's pins, so the page has to send the learner to the tree's
+    own launcher."""
+    launcher = (ROOT / "slop").read_text(encoding="utf-8")
+    assert 'exe="$root/.venv/bin/slop"' in launcher  # the link's target decides the environment
+    assert "install-cli:" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    start = section(read(ROOT / "docs" / "labs" / "20-dependency-refresh.md"), "Starting point")
+    after_worktree = start.split("git worktree add", 1)[1]
+    assert "`./slop`" in after_worktree and "`uv run slop`" in after_worktree
+    assert "`make install-cli`" in after_worktree
+    assert "`uv sync` again" in after_worktree  # the single tree, back on master
+
+
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
 def test_links_and_anchors_resolve(lab: Path):
     broken = []

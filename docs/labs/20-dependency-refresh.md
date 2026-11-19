@@ -24,8 +24,13 @@ uv sync
 To keep `master` checked out as well, work in a second tree instead:
 `git worktree add -b lab-20 ../slop-lab-20 lab-20-start`, then `uv sync` in it, with
 `SLOP_HOME` set to your first checkout so both trees share its `.env`, index and run history.
-Either way, read the guides listed below in the `lab-20` tree: there they describe the pins
-at the tag, while `master`'s copies already describe newer ones.
+Run that tree's own launcher there (`./slop`, or `uv run slop`): a `slop` that
+`make install-cli` put on your PATH is a link to the first checkout, and it runs `master`'s
+code on `master`'s pins from any directory, so a before-arm run with it would measure the
+wrong side. In a single tree the same holds for the environment: after `git switch master`,
+`uv sync` again before running anything. Either way, read the guides listed below in the
+`lab-20` tree: there they describe the pins at the tag, while `master`'s copies already
+describe newer ones.
 
 Then refresh to whatever is newest on the day you do the lab. The releases, and with them the
 blockers, will have moved on since the tag, which is the point: the puzzle is finding out
