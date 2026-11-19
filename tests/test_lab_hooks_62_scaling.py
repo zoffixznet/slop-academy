@@ -583,3 +583,33 @@ def test_the_context_engineering_page_points_at_the_section():
     anchor = base.github_anchor(SECTION)
     assert f"](tool-protocols.md#{anchor})" in page
     assert anchor in base.anchors(GUIDE / "tool-protocols.md")
+
+
+def test_what_ollama_does_past_the_window_reads_the_same_in_the_code_and_on_the_page():
+    """Ollama 0.32 refuses a single message past the window with a 400 and older releases cut
+    it; the docstring a learner reads in the editor says so too. PydanticAI files that 400 as
+    a rejected request, not as the context-window error it raises for overflows it recognises,
+    which is what the section tells a reader who catches that error to compact the history."""
+    from pydantic_ai._model_errors import openai_compatible_category
+    from pydantic_ai.exceptions import ModelRequestRejectedError
+
+    doc = " ".join((context_window.__doc__ or "").split())
+    assert "400" in doc and "instead of refusing" not in doc
+    # The /v1 body Ollama 0.32 sends for a 9,000-token prompt in an 8,192-token window.
+    message = json.dumps(
+        {
+            "error": {
+                "code": 400,
+                "message": "request (8847 tokens) exceeds the available context size "
+                "(8192 tokens), try increasing it",
+                "type": "exceed_context_size_error",
+                "n_prompt_tokens": 8847,
+                "n_ctx": 8192,
+            }
+        }
+    )
+    category = openai_compatible_category(400, None, "invalid_request_error", message)
+    assert category is ModelRequestRejectedError
+    body = " ".join(base.section(base.read(GUIDE / "tool-protocols.md"), SECTION).split())
+    assert "`ModelRequestRejectedError`" in body and "`ModelContextWindowExceededError`" in body
+    assert "total tokens by 53%" not in body
