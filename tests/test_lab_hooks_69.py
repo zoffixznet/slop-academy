@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 from langchain_core.messages import AIMessage, SystemMessage
 
+import test_field_guide_gap_sections as gap
+import test_lab_pages_27_38 as base
 from conftest import FIXTURE_MANIFEST
 from slop_academy.citations import citation_problems
 from slop_academy.config import Settings
@@ -244,3 +246,97 @@ def test_no_file_tool_or_file_search_engine_ships():
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
     assert not re.search(r"def (grep|glob|read_file|glob_files|grep_files)\b", source)
     assert "FilesystemFileSearchMiddleware(" not in source
+
+
+# --- the lab page -------------------------------------------------------------------------------
+
+LAB = ROOT / "docs" / "labs" / "69-agentic-search.md"
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M)
+    }
+    names = {a or b for a, b in base.CALL_RE.findall(base.read(LAB))}
+    assert names, "the lab names the functions it builds on"
+    assert not names - defined, sorted(names - defined)
+
+
+@pytest.mark.parametrize(
+    "path, symbols",
+    [
+        ("src/slop_academy/corpus/files.py", ["CorpusFiles", "excerpt", "from_settings"]),
+        (
+            "src/slop_academy/engines/lc_agent.py",
+            ["search_index", "final_step_hint", "FINAL_STEP_HINT"],
+        ),
+        ("src/slop_academy/engines/common.py", ["set_retrieved", "record_tool_call"]),
+        ("src/slop_academy/guardrails/checks.py", ["check_support"]),
+        ("src/slop_academy/evals/runner.py", ["peak_input_tokens", "tool_log"]),
+        ("src/slop_academy/engines/base.py", ["REGISTRY"]),
+        ("src/slop_academy/web/app.py", ["ENGINE_NOTES"]),
+        ("src/slop_academy/explain.py", ["top_dense"]),
+    ],
+)
+def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]):
+    assert f"`{path}`" in base.read(LAB), path
+    text = (ROOT / path).read_text(encoding="utf-8")
+    assert all(s in text for s in symbols), path
+
+
+def test_the_numbers_the_lab_quotes_are_the_repositorys():
+    """Golden-hard's size and its code-only cases, the search limit and the model-call limit
+    the hints and the time estimate lean on."""
+    from slop_academy.engines import lc_agent
+    from slop_academy.evals.datasets import load_dataset
+
+    hard = load_dataset("golden-hard").cases
+    page = " ".join(base.read(LAB).split())
+    assert f"Golden-hard has {len(hard)} cases" in page
+    assert f"{sum(c.id.startswith('hr-') for c in hard)} `hr-` cases" in page
+    assert lc_agent._TOOL_CALLS_LIMIT == 6 and "limit of 6" in page
+    assert lc_agent._REQUEST_LIMIT == 12 and "up to 12 model calls" in page
+    assert Settings().min_dense_score > 0  # the grounding floor the hints warn about
+
+
+def test_the_langchain_file_search_is_as_the_lab_describes():
+    from langchain.agents.middleware.file_search import FilesystemFileSearchMiddleware
+
+    tools = {t.name for t in FilesystemFileSearchMiddleware(root_path=str(ROOT)).tools}
+    assert tools == {"glob_search", "grep_search"}  # no read tool
+
+
+# --- the field-guide section --------------------------------------------------------------------
+
+SECTION = (
+    "rag-and-vector-databases",
+    "Agentic search: file tools instead of an index",
+    700,
+    6,
+    2,
+    [r"agentic search beat an index", r"file tool"],
+)
+
+
+def test_the_field_guide_section_sits_has_substance_and_is_asked_about():
+    gap.test_section_sits_between_the_repo_section_and_the_mistakes(SECTION)
+    gap.test_section_has_substance_and_pointers(SECTION)
+    gap.test_page_asks_about_the_section(SECTION)
