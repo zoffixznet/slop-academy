@@ -214,10 +214,10 @@ def ollama_wire(monkeypatch):
     return calls, state
 
 
-def _generate(model) -> list[LlmResponse]:
+def _generate(model, config: types.GenerateContentConfig | None = None) -> list[LlmResponse]:
     request = LlmRequest(
         contents=[types.Content(role="user", parts=[types.Part(text="hi")])],
-        config=types.GenerateContentConfig(),
+        config=config or types.GenerateContentConfig(),
     )
 
     async def go():
@@ -255,6 +255,26 @@ def test_an_ollama_model_cannot_take_a_schema_and_tools_so_the_agent_sets_none(
 
     engine = build_engine("adk", runtime, model=model)
     assert engine.agent.output_schema is None
+
+
+def test_litellm_sends_a_request_that_carries_a_tool(ollama_wire):
+    """Every adk engine request carries search_docs, and LiteLLM takes a separate code path
+    when a request has tools (its MCP handling among them), so a release that breaks only
+    that path passes every plain-chat check. Send one with a tool through the real LiteLlm."""
+    calls, _ = ollama_wire
+    s = Settings()
+    query = types.Schema(type="OBJECT", properties={"query": types.Schema(type="STRING")})
+    search = types.FunctionDeclaration(
+        name="search_docs", description="Search the documentation.", parameters=query
+    )
+    config = types.GenerateContentConfig(tools=[types.Tool(function_declarations=[search])])
+    [response] = _generate(adk_model(s.chat, s), config)
+
+    [call] = calls
+    body = json.loads(call["body"]) if isinstance(call["body"], str) else call["body"]
+    assert call["url"].endswith("/api/chat")
+    assert [t["function"]["name"] for t in body["tools"]] == ["search_docs"]
+    assert response.content.parts[0].text == "hello"
 
 
 def test_litellm_makes_one_attempt_and_its_timeout_is_classified(ollama_wire):

@@ -135,10 +135,6 @@ ADDED: dict[str, set[str]] = {
         "slop eval pairwise",
         "slop eval agreement",
     },
-    # The tool-carrying LiteLLM test the November refresh added; it lives on solutions/lab-20.
-    "labs/20-dependency-refresh": {
-        "tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool",
-    },
     "labs/21-structured-output-modes": {
         "src/slop_academy/engines/output_modes.py",
         "tests/test_output_modes.py",
