@@ -363,11 +363,12 @@ def test_categories_and_labels_load_back(settings, tmp_path):
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     raw["categories"] = {"quote-not-in-chunk": "a quote no retrieved chunk contains"}
     raw["rows"][0].update(judgement="fail", note="made-up quote", labels="quote-not-in-chunk")
-    raw["rows"][1].update(judgement="pass", note=None, labels=None)
+    raw["rows"][1].update(judgement="pass", note=None, labels=None, severity="low")
     path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
     sheet = read_sheet(path)
     assert sheet.rows[0].labels == ["quote-not-in-chunk"]  # one label may be written bare
     assert (sheet.rows[1].note, sheet.rows[1].labels) == ("", [])
+    assert sheet.rows[1].model_extra == {"severity": "low"}  # a reader's own field is kept
     assert sheet.annotated()
 
 

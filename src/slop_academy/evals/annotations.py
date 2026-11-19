@@ -22,7 +22,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from ..config import Settings
 from ..errors import EvalError
@@ -38,7 +45,10 @@ HEADER = """\
 
 
 class SheetRow(BaseModel):
-    """One answer to judge: a case of the run, or a logged answer (`answer:<id>`)."""
+    """One answer to judge: a case of the run, or a logged answer (`answer:<id>`). Fields a
+    reader adds of their own (a severity, a primary label) are kept."""
+
+    model_config = ConfigDict(extra="allow")
 
     id: str
     question: str = ""
@@ -80,6 +90,8 @@ class SheetRow(BaseModel):
 
 
 class AnnotationSheet(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     run: str = ""  # the run's directory name under the runs dir
     experiment: str | None = None
     engine: str = ""
@@ -169,7 +181,11 @@ def run_rows(result: dict[str, Any], settings: Settings, *, blind: bool = False)
             if blind
             else {
                 "failed": [k for k, v in (row.get("assertions") or {}).items() if not v],
-                "scores": {k: round(float(v), 3) for k, v in (row.get("scores") or {}).items()},
+                "scores": {
+                    k: round(float(v), 3)
+                    for k, v in (row.get("scores") or {}).items()
+                    if v is not None
+                },
                 "reasons": {k: str(v) for k, v in (row.get("reasons") or {}).items()},
             }
         )
