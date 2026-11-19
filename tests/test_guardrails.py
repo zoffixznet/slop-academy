@@ -716,6 +716,26 @@ def test_escapes_and_references_written_with_each_other_are_decoded_in_turn(text
     assert checks.redact_pii_json(expected) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A backslash given by its code and the letters after it are an escape one level of
+        # quoting further down, whichever way the code is written.
+        ('{"a": "jane\\u005cu0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "mail jane\\x5cu0040example.com now', '{"a": "mail [EMAIL] now'),
+        ('{"a": "jane\\134u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u{5c}x40example.com', '{"a": "[EMAIL]'),
+        # A line break written that way does not glue its letter to the number after it.
+        ('{"a": "call\\x5cn555-123-4567 now', '{"a": "call\\x5cn[PHONE] now'),
+        # Nothing to redact: the backslash stays as it was written.
+        ('{"a": "C:\\u005cnew\\x5ctmp', '{"a": "C:\\u005cnew\\x5ctmp'),
+    ],
+)
+def test_a_backslash_given_by_its_code_starts_an_escape_of_the_next_level(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
 def test_decoding_references_nested_without_end_takes_bounded_time():
     import time
 

@@ -644,9 +644,9 @@ def _escape_edit(m: re.Match[str]) -> tuple[int, int, str] | None:
     code = int(m["octal"], 8) if m["octal"] else int(m["x"] or m["braced"] or m["u"] or m["U"], 16)
     if code > 0x10FFFF:
         return None
-    # A backslash given by its code is not read as the start of another escape, so it takes
-    # a new level of quoting to make a new escape.
-    return (*m.span(), _SEPARATOR if code == 0x5C else chr(code))
+    # A backslash given by its code is a backslash like any other: with what follows it, it
+    # can be an escape of the next level (`\\u005cu0040` is `\\u0040`, and then `@`).
+    return (*m.span(), chr(code))
 
 
 _ESCAPE_OR_REFERENCE = re.compile(f"{_DECODE.pattern}|{_CHAR_REF.pattern}")
