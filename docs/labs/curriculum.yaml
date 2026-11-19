@@ -106,8 +106,9 @@ levels:
     title: Practitioner
     why: >-
       The four frameworks as working tools: agents that call tools reliably and pause for a
-      person, traces that show where time and tokens go, and a cost model. The core is for
-      everyone; each track then goes deeper in one area.
+      person, traces that show where time and tokens go, a cost model, and error analysis that
+      turns failing answers into the evals worth writing. The core is for everyone; each track
+      then goes deeper in one area.
     done: >-
       The core labs and one track's Level 2 part, each with a named run before and after the
       change and a `slop eval diff` between them, and a screener session on the track's topics
@@ -139,6 +140,12 @@ levels:
         guide: [cost-and-routing.md, evals.md, vram-budget.md]
         reading: [pydantic-evals.md, pydantic-ai.md, litellm.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
+      - lab: 64
+        hours: {hands_on: 6, gpu: 1}
+        after: [4, 8]
+        guide: [error-analysis.md, evals.md, judge-statistics.md, tracing.md]
+        reading: [pydantic-evals.md]
+        note: Most of the hands-on time is reading and noting 100 answers by hand.
 
       - lab: 2
         track: rag

@@ -50,6 +50,10 @@ at work.
   to read a report, how to calibrate one, the mistakes made here, and evals as a CI gate.
   - [How eval cases are reviewed](evals.md#how-eval-cases-are-reviewed)
   - [Record-and-replay tests for model calls](evals.md#record-and-replay-tests-for-model-calls)
+- [Error analysis](error-analysis.md): reading a random sample of answers, open and axial
+  coding into a failure taxonomy, counting categories with intervals, choosing between a
+  fix and a new evaluator, test-retest and model-labeller agreement with Cohen's kappa, and
+  the sample and annotation-sheet commands that support it.
 - [Failure modes seen in the evals](failure-modes.md): unfounded citations, paraphrased
   quotes, wrong refusals both ways, skipped tool calls, malformed output, judge optimism,
   injection misses, over-blocking, multi-hop retrieval misses and latency outliers, each with a

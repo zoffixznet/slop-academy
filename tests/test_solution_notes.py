@@ -435,6 +435,13 @@ ADDED: dict[str, set[str]] = {
         "tests/test_mcp_tool_poisoning.py",
         "tests/test_redteam_tools_dataset.py",
     },
+    "labs/64-error-analysis": {
+        "scripts/error_analysis.py",
+        "src/slop_academy/evals/labeller.py",
+        "tests/test_citation_feedback.py",
+        "tests/test_labeller.py",
+        "tests/test_prose_citations.py",
+    },
     "labs/66-agent-loop-by-hand": {
         "scripts/lab66_report.py",
         "setting:raw_thinking",

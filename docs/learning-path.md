@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-five labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-six labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -191,7 +191,9 @@ misses on the red-team sets.
 ## Level 2: practitioner
 
 The four frameworks as working tools: agents that call tools reliably and pause for a person,
-traces that show where time and tokens go, and a cost model. The "Everyone" section is for
+traces that show where time and tokens go, a cost model, and error analysis: reading failing
+answers until you can name what goes wrong, and deciding from the counts which evals to
+write. The "Everyone" section is for
 everyone; then pick one track and do its Level 2 part. The other tracks keep; come back to
 them after Level 3 of the first, or whenever a job needs one.
 
@@ -216,6 +218,9 @@ Read first:
       weakest screener topic.
 - [ ] 25 min: [Cost and routing](field-guide/cost-and-routing.md): token accounting per run
       and per row, the price table and the guards.
+- [ ] 25 min: [Error analysis](field-guide/error-analysis.md): open and axial coding, counting
+      failure categories with intervals, turning a category into a fix or an evaluator, and
+      agreement with yourself and with a model labeller, before lab 64.
 - [ ] 20 min: the other engine walkthroughs, [pydantic-ai](field-guide/walkthroughs/pydantic-ai.md),
       [lc-agent](field-guide/walkthroughs/lc-agent.md), [adk](field-guide/walkthroughs/adk.md)
       and [langgraph](field-guide/walkthroughs/langgraph.md): watch where each one validates,
@@ -253,6 +258,9 @@ Labs, in order:
       Point at the span that took the most time and the call that sent the largest prompt.
 - [ ] [Lab 32: a cost model: token accounting, projected spend and a budget guard](labs/32-cost-model.md): 3 h hands-on, 1 h GPU; after lab 04.
       A cloud key is optional; it is needed only to see the guard stop a paid run.
+- [ ] [Lab 64: error analysis, from failing answers to a failure taxonomy and the evals it implies](labs/64-error-analysis.md): 6 h hands-on, 1 h GPU; after labs 04 and 08.
+      Read 100 answers, name what goes wrong, count it, then fix one category and write an
+      evaluator for another. Most of the hands-on time is the reading.
 
 Exercises:
 
@@ -269,7 +277,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 18 h of labs plus 7 h of unattended GPU time, 5.9 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 27.8 h at the keyboard.
+**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.3 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 34.2 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -503,7 +511,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 97 h of labs plus 35 h of unattended GPU time, 12 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 138.3 h at the keyboard.
+**Level 2 in total:** 103 h of labs plus 36 h of unattended GPU time, 12.4 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 144.8 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -806,11 +814,11 @@ table above.
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 20.6 h | 2.5 h | 4 days | 7 evenings |
-| Level 2, everyone | 27.8 h | 7 h | 5 days | 10 evenings |
-| Level 2, everyone plus Agents | 59.1 h | 14.5 h | 10 days | 20 evenings (about 5 months) |
+| Level 2, everyone | 34.2 h | 8 h | 6 days | 12 evenings |
+| Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 349.7 h | 102.5 h | 59 days (about 12 weeks) | 117 evenings (about 27 months) |
+| Everything | 356.2 h | 103.5 h | 60 days (about 12 weeks) | 119 evenings (about 27 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

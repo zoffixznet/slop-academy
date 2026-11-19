@@ -202,10 +202,12 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
+| `slop eval run --sample N [--sample-seed S] [--sample-offset K]` | N cases picked at random by the seed instead of the first N; the same options pick the same cases, so runs before and after a change pair up, and an offset of N gives a second sample with none of the first one's cases |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval run -d DATASET --guards-only` | A red-team set scored against the input and context guards alone: no chat model call and no index opened (the optional safety classifier still runs when it is on). For checking a guard change in seconds, or for scoring generated attacks (lab 57) |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
 | `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
+| `slop eval sheet RUN [--answers N] [--sample N [--sample-seed S]] [--blind] [-o PATH] [--force]` | An annotation sheet for error analysis: the run's rows (and the newest logged answers) as YAML, each with what the case expected, to judge pass or fail, note and label with your own failure categories; `--blind` leaves out the run's scores and failed checks (lab 64) |
 | `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
 | `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
 | `slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
@@ -865,6 +867,7 @@ named after it (`slop eval run -x lab07-first-try`).
 61. [Reasoning mode control, and where thinking pays on a small model](docs/labs/61-reasoning-mode-control.md)
 62. [A tool-calling benchmark across the five frameworks](docs/labs/62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](docs/labs/63-mcp-tool-poisoning.md)
+64. [Error analysis, from failing answers to a failure taxonomy and the evals it implies](docs/labs/64-error-analysis.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
 
@@ -874,7 +877,7 @@ Measure every lab the same way: a named experiment before the change, one after,
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
-have reference notes (currently 1-7, 9-16, 18-42, 46-63, 66 and 67) end with a
+have reference notes (currently 1-7, 9-16, 18-42, 46-64, 66 and 67) end with a
 pointer to them; open them only after attempting the lab, since reading the solution first defeats
 the purpose. Solutions never change the code or the baselines on the main branch; the few that are
 too large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its
