@@ -66,10 +66,10 @@ The whole change is about 2,800 lines with the tests and the 60-case set, so it 
 `solutions/lab-62` branch: `evals/datasets/toolcall.yaml`,
 `src/slop_academy/evals/toolcalls.py` (scorer and aggregation),
 `src/slop_academy/evals/toolbench.py` (paths and the wire recorder), `scripts/tool_bench.py`
-(harness), `tests/test_toolcalls.py` and `tests/test_toolbench.py`, the fix in
-`src/slop_academy/llm.py`, and `jsonschema==4.26.0` as a direct dependency. The branch also
-drops the test in `tests/test_lab_hooks_62.py` that checks these files do not exist. The
-snippets below carry the design.
+(harness), `tests/test_toolcalls.py` and `tests/test_toolbench.py`, the fix
+`src/slop_academy/llm.py:keep_ollama_tool_schemas`, and `jsonschema==4.26.0` as a direct
+dependency. The branch also drops the test in `tests/test_lab_hooks_62.py` that checks these
+files do not exist. The snippets below carry the design.
 
 Equality and the argument check, the part every number depends on:
 
@@ -473,3 +473,8 @@ run directory names, so the experiment names are given in brackets.
   undeclared keywords. `keep_ollama_tool_schemas()` reaches into a private module.
 - A pydantic `args_schema` built from each JSON Schema for the LangGraph stubs, so the
   `ToolNode` row shows what real validation would have caught.
+
+## Changelog
+
+- 2026-11-18: the tool-schema fix is named by its symbol,
+  `src/slop_academy/llm.py:keep_ollama_tool_schemas`. No figure changed.

@@ -1,10 +1,13 @@
 """Model factories per framework. Ollama by default; cloud providers only when configured.
 
-Qwen3 is a hybrid thinking model. Thinking is switched off on every path because it slows
-each call and its output can break JSON parsing:
-  - LangChain: ChatOllama(reasoning=False) sends `think: false` to Ollama.
-  - PydanticAI: the OpenAI-compatible endpoint gets reasoning_effort "none".
-  - ADK: LiteLlm(..., think=False) is passed through to Ollama's chat API.
+Qwen3 is a hybrid thinking model. Every factory takes a `reasoning` mode (config.Reasoning)
+and turns it into its path's own option; it is "off" unless the caller passes another, and
+the engines pass Settings.reasoning (SLOP_REASONING):
+  - LangChain: ChatOllama(reasoning=...) sends Ollama's `think` (false, true or a level).
+  - PydanticAI: the OpenAI-compatible endpoint gets `reasoning_effort` ("none" for off).
+  - ADK: LiteLlm(..., think=...) is passed through to Ollama's chat API.
+"unset" sends nothing on any path. Thinking slows each call and spends output tokens, and
+its text can break JSON parsing on a path that does not separate it, so off is the default.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import os
 from collections.abc import Iterator
 from typing import Any
 
-from .config import ModelSpec, Settings, cpu_base
+from .config import ModelSpec, Reasoning, Settings, cpu_base
 from .errors import (
     ConfigError,
     LLMTimeout,
@@ -48,6 +51,45 @@ def _local_openai_key(settings: Settings) -> str:
     server started with an API key wants one. Never OPENAI_API_KEY, which belongs to OpenAI's
     cloud API and would otherwise reach whatever server the base URL names."""
     return settings.openai_base_url_api_key or "unused"
+
+
+# --- reasoning (thinking) mode ------------------------------------------------------
+
+
+def ollama_think(reasoning: Reasoning) -> bool | str | None:
+    """Ollama's `think` value for a reasoning mode: False, True, a level ("low", "medium",
+    "high"), or None for "unset", which leaves the field out of the request. A model without
+    levels treats any level as True."""
+    return {"off": False, "on": True, "unset": None}.get(reasoning, reasoning)
+
+
+def openai_reasoning_effort(reasoning: Reasoning) -> str | None:
+    """`reasoning_effort` for an OpenAI-compatible endpoint: "none" for off, the level as it
+    is, and "medium" for on, since the field has no plain "on" (Ollama's /v1 maps any level to
+    `think`). None for "unset": the field is not sent."""
+    return {"off": "none", "on": "medium", "unset": None}.get(reasoning, reasoning)
+
+
+def _reasoning_ignored(spec: ModelSpec, reasoning: Reasoning, path: str) -> None:
+    """Say that a reasoning mode other than off does not reach a non-Ollama model."""
+    if reasoning != "off":
+        log_event(
+            log,
+            "llm.settings_ignored",
+            level=logging.WARNING,
+            path=path,
+            model=str(spec),
+            reasoning=reasoning,
+        )
+
+
+def thinking_from_langchain(msg: Any) -> str:
+    """The thinking text ChatOllama separated from a reply (`reasoning_content`), or "".
+    ChatOllama keeps it only when its `reasoning` is set (on or a level): with "unset" the
+    model may still think, and the tokens are counted, but the text is dropped."""
+    extra = getattr(msg, "additional_kwargs", None) or {}
+    text = extra.get("reasoning_content")
+    return text if isinstance(text, str) else ""
 
 
 # --- model HTTP transport ------------------------------------------------------------
@@ -130,7 +172,12 @@ def keep_ollama_tool_schemas() -> None:
         model.model_rebuild(force=True)
 
 
-def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float | None = None):
+def langchain_chat_model(
+    spec: ModelSpec,
+    settings: Settings,
+    temperature: float | None = None,
+    reasoning: Reasoning = "off",
+):
     temp = settings.temperature if temperature is None else temperature
     if spec.provider == "ollama":
         from langchain_ollama import ChatOllama
@@ -144,12 +191,13 @@ def langchain_chat_model(spec: ModelSpec, settings: Settings, temperature: float
             temperature=temp,
             num_ctx=settings.num_ctx,
             num_predict=2048,
-            reasoning=False,
+            reasoning=ollama_think(reasoning),
             client_kwargs={"timeout": settings.llm_timeout_s},
             sync_client_kwargs=dict(through),
             async_client_kwargs=dict(through),
         )
     _require_key(spec, settings)
+    _reasoning_ignored(spec, reasoning, "langchain")
     package = {
         "google": "langchain-google-genai",
         "anthropic": "langchain-anthropic",
@@ -196,7 +244,14 @@ def profile_model_name(tag: str) -> str:
     return DERIVED_TAG_BASES.get(name, tag)
 
 
-def pydantic_ai_model(spec: ModelSpec, settings: Settings):
+def pydantic_ai_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off"):
+    import pydantic_ai
+
+    # Since 2.43 PydanticAI prints a banner (version, agent, a Logfire invitation) to stderr on a
+    # process's first agent run when stderr is a terminal or a coding agent runs the process.
+    # Every agent here gets its model from this function, and the CLI and the web app own their
+    # output, so it is switched off before any run can show it.
+    pydantic_ai.BANNER_ENABLED = False
     if spec.provider == "ollama":
         from pydantic_ai.models.ollama import OllamaModel
         from pydantic_ai.models.openai import OpenAIChatModelSettings
@@ -228,13 +283,14 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
                 model=spec.name,
                 **ignored,
             )
-        # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort "none" is
-        # forwarded as-is and Ollama honours it.
+        # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort is
+        # forwarded as-is and Ollama turns it into `think` ("none" is false).
         model_settings = OpenAIChatModelSettings(
-            temperature=settings.temperature,
-            timeout=settings.llm_timeout_s,
-            openai_reasoning_effort="none",
+            temperature=settings.temperature, timeout=settings.llm_timeout_s
         )
+        effort = openai_reasoning_effort(reasoning)
+        if effort is not None:
+            model_settings["openai_reasoning_effort"] = effort
         tag = settings.ollama_tag(spec.name)
         base = profile_model_name(tag)
         # A derived tag needs its base model's profile. Any other tag is left to OllamaModel,
@@ -242,6 +298,7 @@ def pydantic_ai_model(spec: ModelSpec, settings: Settings):
         # (Cloud accepts the schema without enforcing it).
         profile = provider.model_profile(base) if base != tag else None
         return OllamaModel(tag, provider=provider, profile=profile, settings=model_settings)
+    _reasoning_ignored(spec, reasoning, "pydantic-ai")
     if spec.provider == "openai" and settings.openai_base_url:
         return _openai_compatible_model(spec, settings)
     _require_key(spec)
@@ -312,7 +369,9 @@ def _cloud_model_class(provider: str) -> type:
 # --- Google ADK ---------------------------------------------------------------------
 
 
-def adk_model(spec: ModelSpec, settings: Settings):
+def adk_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off"):
+    if spec.provider != "ollama":
+        _reasoning_ignored(spec, reasoning, "adk")
     if spec.provider == "google":
         _require_key(spec)
         return spec.name  # ADK talks to Gemini natively
@@ -321,10 +380,12 @@ def adk_model(spec: ModelSpec, settings: Settings):
     if spec.provider == "ollama":
         os.environ.setdefault("OLLAMA_API_BASE", settings.ollama_base_url)
         extra: dict[str, Any] = {"num_ctx": settings.num_ctx} if settings.num_ctx else {}
+        think = ollama_think(reasoning)
+        if think is not None:  # LiteLLM passes it through to /api/chat as it is
+            extra["think"] = think
         return LiteLlm(
             model=f"ollama_chat/{settings.ollama_tag(spec.name)}",
             api_base=settings.ollama_base_url,
-            think=False,
             temperature=settings.temperature,
             timeout=settings.llm_timeout_s,
             keep_alive=settings.ollama_keep_alive,
@@ -384,6 +445,11 @@ def classify_error(
                 f"model {settings.ollama_tag(spec.name)!r} is not available in Ollama",
                 hint="run `make models`"
                 + (" and `make models-cpu`" if settings.ollama_device == "cpu" else ""),
+            )
+        if "does not support thinking" in msg:
+            return ConfigError(
+                f"model {settings.ollama_tag(spec.name)!r} does not support thinking",
+                hint="set SLOP_REASONING=off, or pick a chat model with the thinking capability",
             )
         if name in (
             "ConnectError",

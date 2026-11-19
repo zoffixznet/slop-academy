@@ -247,8 +247,9 @@ scored by.
   high until it skipped the last attempt[^pai-toolcount][^c-pai-retrycount].
 - **A denial is a prompt.** A small model rephrased and asked again: 22 denials over 20
   cases before the handler refused repeats[^l15-pai-deny].
-- **It is pinned behind LiteLLM.** `pydantic-ai-slim` 2.31.1 is the last release that can share
-  a process with the `litellm` the ADK engine needs[^l20-pai-pin].
+- **Its pin used to wait on LiteLLM.** `pydantic-ai-slim` 2.31.1 was the last release that
+  could share a process with the `litellm` the ADK engine needs, until LiteLLM accepted
+  `openai` 3[^l20-pai-pin].
 
 ### What it cost
 

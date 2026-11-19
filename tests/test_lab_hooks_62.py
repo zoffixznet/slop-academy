@@ -479,8 +479,8 @@ def test_the_field_guide_section_and_its_questions():
     for name in ("BFCL", "parallel", "elevance detection", "AST", "JSON mode", "tool_choice"):
         assert name in body, name
     # Versions, so a reader knows which code the table describes.
-    for version in ("langchain-ollama 1.1.0", "LangGraph 1.2.11", "PydanticAI 2.31.1",
-                    "LiteLLM 1.101.0", "ADK 2.9.1"):  # fmt: skip
+    for version in ("langchain-ollama 1.1.0", "LangGraph 1.2.22", "PydanticAI 2.70.0",
+                    "LiteLLM 1.110.0", "ADK 2.14.1"):  # fmt: skip
         assert version in body, version
     assert len(re.findall(r"`src/slop_academy/[\w/]+\.py:\w+`", body)) >= 4
     assert (
@@ -495,8 +495,8 @@ def test_the_field_guide_section_and_its_questions():
 
 def test_the_versions_the_section_quotes_are_the_pinned_ones():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    for pin in ("langchain-ollama==1.1.0", "langgraph==1.2.11", "pydantic-ai-slim[openai]==2.31.1",
-                "litellm==1.101.0", "google-adk==2.9.1"):  # fmt: skip
+    for pin in ("langchain-ollama==1.1.0", "langgraph==1.2.22", "pydantic-ai-slim[openai]==2.70.0",
+                "litellm==1.110.0", "google-adk==2.14.1"):  # fmt: skip
         assert f'"{pin}"' in pyproject, pin
 
 
@@ -517,3 +517,71 @@ def test_the_installed_repairs_the_section_describes():
     assert _parse_arguments_from_tool_call(raw) == {"ids": [1, 2]}
     call = tracing.report_tool_call("f", "{'city': 'Paris'}")
     assert call.arguments is None, "the hook itself does not repair"
+
+
+def test_the_tool_node_checks_arguments_only_against_a_pydantic_schema():
+    """The table, the questions and the lab say `ToolNode` rejects unknown names and checks
+    arguments only when the tool's `args_schema` is a pydantic model; a JSON Schema dict, as a
+    tool built from a dataset or an MCP listing carries, runs with whatever it is given."""
+    from langchain_core.messages import AIMessage
+    from langchain_core.tools import StructuredTool
+    from langgraph.graph import END, START, MessagesState, StateGraph
+    from langgraph.prebuilt import ToolNode
+    from pydantic import BaseModel
+
+    class Count(BaseModel):
+        count: int
+
+    seen: list[dict] = []
+
+    def record(**arguments) -> str:
+        seen.append(arguments)
+        return "ok"
+
+    schema = {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}
+    tools = [
+        StructuredTool.from_function(record, name="typed", description="d", args_schema=Count),
+        StructuredTool.from_function(record, name="loose", description="d", args_schema=schema),
+    ]
+    graph = StateGraph(MessagesState)
+    graph.add_node("tools", ToolNode(tools))
+    graph.add_edge(START, "tools")
+    graph.add_edge("tools", END)
+    bad = {"count": "many"}
+    calls = [{"name": name, "args": bad, "id": name, "type": "tool_call"}
+             for name in ("typed", "loose", "missing")]  # fmt: skip
+    out = graph.compile().invoke({"messages": [AIMessage("", tool_calls=calls)]})
+    replies = {message.tool_call_id: message for message in out["messages"][1:]}
+    assert replies["typed"].status == "error" and "valid integer" in replies["typed"].content
+    assert replies["loose"].status == "success" and seen == [bad]
+    assert replies["missing"].status == "error"
+    assert "is not a valid tool" in replies["missing"].content
+    page = base.read(GUIDE / "tool-protocols.md")
+    assert "a JSON Schema dict" in base.section(page, "Benchmarking tool calling")
+    assert "LangGraph's `ToolNode` does so only for a pydantic" in " ".join(page.split())
+    lab = " ".join(base.read(LAB).split())
+    assert "checks arguments only against a pydantic `args_schema`" in lab
+
+
+def test_chat_ollama_keeps_a_string_it_cannot_parse_and_raises_only_on_the_payload():
+    """The `ChatOllama` row: a string value that parses into an object or array is replaced,
+    any other string stays as sent, and only a whole `arguments` string that does not parse
+    raises; nothing goes to `invalid_tool_calls`."""
+    from langchain_core.exceptions import OutputParserException
+    from langchain_ollama.chat_models import _parse_arguments_from_tool_call
+
+    values = {"tags": "{'a': 1}", "note": "not json {", "count": "42"}
+    raw = {"function": {"name": "f", "arguments": values}}
+    assert _parse_arguments_from_tool_call(raw) == {
+        "tags": {"a": 1},
+        "note": "not json {",
+        "count": "42",
+    }
+    with pytest.raises(OutputParserException):
+        _parse_arguments_from_tool_call({"function": {"name": "f", "arguments": "not json {"}})
+    row = next(
+        line
+        for line in base.read(GUIDE / "tool-protocols.md").splitlines()
+        if line.startswith("| LangChain `ChatOllama`")
+    )
+    assert "keeps any other string unchanged" in row and "raises instead" not in row

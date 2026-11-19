@@ -19,6 +19,8 @@ at work.
   here, and how to read `slop search`, the retrieval span and the retrieval-only eval.
   - [Vector index tuning](rag-and-vector-databases.md#vector-index-tuning)
   - [Multimodal retrieval](rag-and-vector-databases.md#multimodal-retrieval)
+  - [Multi-vector and learned sparse retrieval](rag-and-vector-databases.md#multi-vector-and-learned-sparse-retrieval)
+  - [Chunk context: contextual retrieval, late chunking and RAPTOR](rag-and-vector-databases.md#chunk-context-contextual-retrieval-late-chunking-and-raptor)
 - [LangChain](langchain.md): LCEL runnables, `create_agent` and middleware, the agent-loop and
   output-mode mistakes made here, and what a cloud provider changes.
 - [LangGraph](langgraph.md): the corrective-RAG `StateGraph`, and the mock screener's
@@ -65,6 +67,11 @@ at work.
   it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
   settings reach which API path, the estimator mistakes made here and how to spot them, and
   what replaces the budget with a cloud provider.
+- [Reasoning models](reasoning-models.md): hybrid, thinking-only and non-thinking models, the
+  four thinking controls (flag, soft switch, level, token budget) and how each framework path
+  sends them, where the thinking and its cost show up in results, eval rows and spans, the
+  traps measured on a small Qwen3 (output caps, temperature, the soft switch, token counts
+  that hide thinking), and when thinking pays.
 - [The serving layer](serving-layer.md): how the web app wraps the engines, SSE progress,
   the job queue that keeps model work inside the VRAM budget, why Compare runs
   sequentially, how the app keeps other web pages out (Origin and Host checks), the two
@@ -91,6 +98,8 @@ at work.
   small models call tools and the fallbacks that forces, the mistakes made here, and the
   trajectory set that scores the path.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
+  - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
+  - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
 - [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
   job queue's SSE channel, what time to first token is made of, what an output guard can
   check before the answer is complete, the streaming mistakes to avoid, and what proxies,
@@ -124,6 +133,11 @@ at work.
   a subprocess up to a microVM, SSRF and the local services a tool could reach, what ADK's code
   executors and PydanticAI's fetch tool actually isolate, and the guard points `search_docs`
   already has.
+- [Prompt optimization](prompt-optimization.md): DSPy signatures, modules and adapters, the
+  optimizers (BootstrapFewShot, MIPROv2, GEPA) and what a compile costs, metrics built from the
+  evals' own scorers, assertions as Refine and BestOfN, what a small local model can absorb
+  from a compiled prompt, the `SLOP_ANSWER_PROMPT` hook that runs one through every engine,
+  and when hand-tuning wins.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.

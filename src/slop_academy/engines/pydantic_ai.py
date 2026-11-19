@@ -18,7 +18,7 @@ prose is then structured by a second, tool-free agent with `output_type=NativeOu
 with its own bounded retry. On the default local model the prose path is the one that
 usually runs.
 
-Input guard placement: PydanticAI 2.31.1 has hooks that could host the guard. A capability's
+Input guard placement: PydanticAI 2.70.0 has hooks that could host the guard. A capability's
 `wrap_run` can skip the run entirely by not calling its handler, and `before_model_request`
 can rewrite the messages before they are sent. (`before_run` is observe-only: changing
 `ctx.prompt` there has no effect.) The guard still runs before `agent.run()` by choice: the
@@ -44,7 +44,7 @@ from pydantic_ai import (
     UsageLimits,
     capture_run_messages,
 )
-from pydantic_ai.messages import ModelMessage, ModelResponse
+from pydantic_ai.messages import ModelMessage, ModelResponse, ThinkingPart
 
 from ..citations import citation_problems
 from ..guardrails import checks
@@ -54,6 +54,7 @@ from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
 
 if TYPE_CHECKING:
+    from ..config import Settings
     from ..guardrails.policy import Guardrails
     from ..runtime import Runtime
 
@@ -88,10 +89,12 @@ class Deps:
 
 
 def _note_prompts(run: RunState, messages: list[ModelMessage]) -> None:
-    """Record each model call's prompt size: the run's usage only has the totals."""
+    """Record each model call's prompt size (the run's usage only has the totals) and the
+    thinking it returned (the `reasoning` field of Ollama's /v1 reply, as `ThinkingPart`s)."""
     for m in messages:
         if isinstance(m, ModelResponse):
             run.usage.note_prompt(m.usage.input_tokens)
+            run.note_thinking("\n".join(p.content for p in m.parts if isinstance(p, ThinkingPart)))
 
 
 def _record_usage(run: RunState, usage: RunUsage, messages: list[ModelMessage]) -> None:
@@ -110,7 +113,11 @@ def _searched(run: RunState) -> bool:
 
 
 def _build_agent(
-    model: Any, guardrails: Guardrails, output_retries: int, output_type: Any = None
+    model: Any,
+    guardrails: Guardrails,
+    output_retries: int,
+    output_type: Any = None,
+    settings: Settings | None = None,
 ) -> Agent[Deps, Answer | str]:
     agent: Agent[Deps, Answer | str] = Agent(
         model,
@@ -120,7 +127,7 @@ def _build_agent(
         # Ollama cannot force a tool call (nor enforce a JSON schema while tools are in the
         # request). Prose is structured afterwards by a tool-free agent, see _structure().
         output_type=output_type or [ToolOutput(Answer), str],
-        instructions=system_prompt(guardrails) + SEARCH_FIRST,
+        instructions=system_prompt(guardrails, settings) + SEARCH_FIRST,
         retries={"tools": _SEARCH_RETRIES, "output": output_retries},
         # Named so its spans (`invoke_agent search_agent`) are told apart from the structurer's.
         name="search_agent",
@@ -201,14 +208,20 @@ class PydanticAIEngine(Engine):
 
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
-        self.model = model or pydantic_ai_model(self.settings.chat, self.settings)
+        self.model = model or pydantic_ai_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         self.agent = _build_agent(
-            self.model, self.rt.guardrails, self.settings.output_retries, self.output_type()
+            self.model,
+            self.rt.guardrails,
+            self.settings.output_retries,
+            self.output_type(),
+            settings=self.settings,
         )
         self.structurer: Agent[None, Answer] = Agent(
             self.model,
             output_type=self.structurer_output_type(),
-            instructions=system_prompt(self.rt.guardrails),
+            instructions=system_prompt(self.rt.guardrails, self.settings),
             retries={"output": 1},
             name="structurer",
         )

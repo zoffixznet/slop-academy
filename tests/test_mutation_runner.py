@@ -112,6 +112,7 @@ def test_a_case_row_carries_every_field_of_the_result():
         "input_tokens": 40,
         "output_tokens": 9,
         "peak_input_tokens": 30,
+        "thinking_chars": 0,
         "answer": "f does nothing.",
         "citations": ["c1", "zz"],
         "flagged": ["output/pii:warn"],
@@ -349,6 +350,7 @@ def test_a_retrieval_only_run_scores_cases_with_expected_sources(runtime, tmp_pa
     hits = runtime.retriever.search(Q1)
     assert row == {
         "id": "lg-01",
+        "question": Q1,
         "status": "retrieved",
         "top": [f"{h.chunk.source}:{h.chunk.path} > {h.chunk.heading}" for h in hits],
         "scores": row["scores"],
@@ -356,6 +358,7 @@ def test_a_retrieval_only_run_scores_cases_with_expected_sources(runtime, tmp_pa
         "latency_s": 0.0,
         "llm_calls": 0,
         "tool_calls": 0,
+        "retries": 0,
     }
     assert set(row["scores"]) >= {"mrr"}
     summary = result["summary"]

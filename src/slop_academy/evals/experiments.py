@@ -26,22 +26,45 @@ SETTING_KEYS = (
     "chat_model",
     "judge_model",
     "embed_model",
+    "vector_config",
     "guard_model",
     "guard_classifier",
     "guard_provider",
+    "tool_pinning",
+    "tool_pinning_mode",
+    "tool_allowlist",
+    "tool_trusted_output",
     "temperature",
+    "reasoning",
     "num_ctx",
     "output_retries",
+    "answer_prompt",
     "llm_timeout_s",
     "top_k",
     "fetch_k",
     "min_dense_score",
     "chunk_size",
     "chunk_overlap",
+    "chunk_transform",
     "max_question_chars",
     "bootstrap_resamples",
     "bootstrap_seed",
 )
+
+# What a record written before a setting existed implies for it: the behaviour every run had
+# then. Without these, `slop eval diff` against an older run lists each newer setting as a
+# change and buries the one that matters.
+SETTING_DEFAULTS: dict[str, Any] = {
+    "vector_config": "hybrid",
+    "guard_provider": "ollama",
+    "tool_pinning": False,
+    "tool_pinning_mode": "strict",
+    "tool_allowlist": "",
+    "tool_trusted_output": "",
+    "reasoning": "off",
+    "answer_prompt": None,
+    "chunk_transform": "none",
+}
 
 
 def git_state(root: Path | None = None) -> dict[str, Any]:
@@ -76,13 +99,34 @@ def dataset_label(name: str, root: Path | None = None) -> str:
     """
     if Path(name).suffix not in (".yaml", ".yml"):
         return name
+    return checkout_relative(Path(name), root)
+
+
+def checkout_relative(path: Path, root: Path | None = None) -> str:
+    """`path` relative to the checkout when it is inside one, else as given."""
     root = root or checkout_root()
     if root is None:
-        return name
+        return str(path)
     try:
-        return Path(name).resolve().relative_to(root.resolve()).as_posix()
+        return path.resolve().relative_to(root.resolve()).as_posix()
     except (OSError, ValueError):
-        return name
+        return str(path)
+
+
+def answer_prompt_version(settings: Settings) -> str | None:
+    """How a record names the answer prompt: None for the built-in one, otherwise the file
+    (relative to the checkout) and a short hash of its text, `prompts/v2.md@1a2b3c4d5e6f`,
+    so two runs whose prompt file was edited in between still differ in the record. A file
+    that cannot be read is named without a hash: the run itself fails on it."""
+    path = settings.answer_prompt
+    if path is None:
+        return None
+    label = checkout_relative(Path(path).expanduser())
+    try:
+        raw = Path(path).expanduser().read_bytes()
+    except OSError:
+        return label
+    return f"{label}@{hashlib.sha256(raw).hexdigest()[:12]}"
 
 
 def relative_dataset_names(record: dict[str, Any]) -> dict[str, Any]:
@@ -114,7 +158,9 @@ def dataset_version(name: str, directory: Path | None = None) -> dict[str, Any]:
 
 
 def effective_settings(settings: Settings) -> dict[str, Any]:
-    return {key: getattr(settings, key) for key in SETTING_KEYS}
+    values = {key: getattr(settings, key) for key in SETTING_KEYS}
+    values["answer_prompt"] = answer_prompt_version(settings)
+    return values
 
 
 def experiment_record(
@@ -151,7 +197,12 @@ def read_record(run_dir: Path) -> dict[str, Any] | None:
 
 
 def settings_differences(a: dict[str, Any] | None, b: dict[str, Any] | None) -> dict[str, tuple]:
-    """`{setting: (a, b)}` for every effective setting that differs between two records."""
+    """`{setting: (a, b)}` for every effective setting that differs between two records. A
+    setting a record lacks counts as its `SETTING_DEFAULTS` value, if it has one."""
     sa = (a or {}).get("settings") or {}
     sb = (b or {}).get("settings") or {}
-    return {k: (sa.get(k), sb.get(k)) for k in sorted(set(sa) | set(sb)) if sa.get(k) != sb.get(k)}
+    pairs = {
+        k: (sa.get(k, SETTING_DEFAULTS.get(k)), sb.get(k, SETTING_DEFAULTS.get(k)))
+        for k in sorted(set(sa) | set(sb))
+    }
+    return {k: (va, vb) for k, (va, vb) in pairs.items() if va != vb}

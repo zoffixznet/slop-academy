@@ -29,10 +29,12 @@ process that holds nothing.
 ## The code
 
 Dependencies (`pyproject.toml`): the `mcp` extra brings the client side only, and the server
-side is a second extra of the same package.
+side is a second extra of the same package. `pydantic-ai-slim` keeps the version the project
+already pins (the branch was written at 2.31.1, the pin of the time), because a second pin of
+the same package at another version does not resolve.
 
 ```toml
-"pydantic-ai-slim[mcp,openai]==2.31.1",
+"pydantic-ai-slim[mcp,openai]==2.70.0",
 "fastmcp-slim[server]==4.1.3",
 ```
 
@@ -192,7 +194,19 @@ class MCPAgentEngine(PydanticAIEngine):
                 result = await client.call_tool(TOOL_NAME, {"query": query})
             return hits_from_result(result.structured_content)
 
-        return asyncio.run(search())
+        return _agent_loop().run_until_complete(search())
+
+
+def _agent_loop() -> asyncio.AbstractEventLoop:
+    # the loop run_sync reuses; asyncio.run() would close it under the model's HTTP client
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = None
+    if loop is None or loop.is_closed():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    return loop
 ```
 
 `process_tool_call` wraps every call the model makes through the toolset: `call_tool` returns
@@ -339,6 +353,12 @@ in-process) sits three orders of magnitude below the interval.
   a 100 ms call.
 - The MCP SDK 2.x renamed tool schema fields (`inputSchema` to `input_schema`); reading the old
   names works but warns. Test code reads the new ones.
+- `asyncio.run()` in a sync engine strands the model's HTTP client. It creates a loop and
+  closes it, while PydanticAI's `run_sync` reuses the thread's current loop between the search
+  agent and the structurer, and the model's async HTTP client is bound to that loop. Every run
+  in which the model never searched (the fallback's whole purpose) then fails at the
+  structuring step with "bound to a different event loop", reported as Ollama being
+  unreachable. Run the fallback on the thread's current loop, as above.
 - The fallback search (the model never called the tool, so the engine searches on its behalf)
   is a second retrieval path. Route it through the server too, or the claim "every chunk this
   engine sees crossed the protocol" is false for exactly the cases where the model misbehaved.

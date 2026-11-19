@@ -35,7 +35,7 @@ PAGES = [
     "framework-comparison",
 ]
 VERDICT_RE = re.compile(
-    r"(?<![\w/.-])(?:(?:input|context|output)/)?([a-z_]+):(?:pass|warn|block)\b"
+    r"(?<![\w/.-])(?:(?:input|context|output|tool)/)?([a-z_]+):(?:pass|warn|block)\b"
 )
 LAB_RE = re.compile(r"\b[Ll]abs? (\d{2})\b")
 EXERCISE_RE = re.compile(r"\b([Rr]eview )?[Ee]xercises? (\d{2})\b")

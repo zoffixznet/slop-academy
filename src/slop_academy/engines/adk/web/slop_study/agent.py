@@ -9,7 +9,7 @@ guard/agent/validate/finalize graph. Launch it with:
 It serves one question at a time: the per-run state lives on the one shared ADKEngine, so
 concurrent sessions would overwrite each other's run.
 
-`root_agent` is a `Workflow`, not a plain `Agent`: ADK 2.9.1's agent loader explicitly
+`root_agent` is a `Workflow`, not a plain `Agent`: ADK 2.14.1's agent loader explicitly
 accepts a `BaseNode` (which `Workflow` subclasses) as the root, so the graph runs as-is
 under `adk web` rather than falling back to the bare Agent.
 
@@ -34,7 +34,7 @@ def _build_root_agent():
     # an empty collection, rather than fail to import. Real answers still need the corpus
     # ingested and Ollama reachable, exactly like the CLI's other engines.
     rt = build_runtime(settings, create_store=True)
-    model = adk_model(settings.chat, settings)
+    model = adk_model(settings.chat, settings, reasoning=settings.reasoning)
     if not isinstance(model, str):
         quiet_litellm()  # the CLI does this per run; here every run shares the one process
     return ADKEngine(rt, model=model).workflow

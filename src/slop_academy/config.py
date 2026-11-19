@@ -7,6 +7,8 @@ current directory, so `slop` behaves the same wherever it is run from. See `slop
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Collection
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -21,6 +23,10 @@ from pydantic_settings import (
 )
 
 PROVIDERS = ("ollama", "google", "anthropic", "openai")
+# The thinking mode the engines ask the chat model for (Settings.reasoning). "off" and "on"
+# switch it; "low", "medium" and "high" ask for a level, which only models with levels honour
+# (others treat any level as "on"); "unset" sends no flag, so the model's own default applies.
+Reasoning = Literal["off", "on", "low", "medium", "high", "unset"]
 APP_NAME = "slop-academy"
 
 
@@ -51,11 +57,17 @@ def slop_home() -> Path:
     return Path(xdg).expanduser() / APP_NAME
 
 
-def _anchor_data_dir(values: dict, home: Path) -> dict:
-    """A relative data_dir written in a config file is relative to that file, i.e. the home."""
-    raw = values.get("data_dir")
-    if raw and not Path(str(raw)).expanduser().is_absolute():
-        values["data_dir"] = home / str(raw)
+# Path settings a config file may hold: written relative, they are relative to that file.
+ANCHORED_PATHS = ("data_dir", "answer_prompt")
+
+
+def _anchor_paths(values: dict, home: Path) -> dict:
+    """A relative path written in a config file is relative to that file, i.e. the home."""
+    for key in ANCHORED_PATHS:
+        raw = values.get(key)
+        # A blank value is no path at all: it is left for the settings to read as unset.
+        if raw and str(raw).strip() and not Path(str(raw)).expanduser().is_absolute():
+            values[key] = home / str(raw)
     return values
 
 
@@ -65,7 +77,7 @@ class _HomeDotEnv(DotEnvSettingsSource):
         self.home = home
 
     def __call__(self) -> dict:
-        return _anchor_data_dir(super().__call__(), self.home)
+        return _anchor_paths(super().__call__(), self.home)
 
 
 class _HomeToml(TomlConfigSettingsSource):
@@ -74,7 +86,7 @@ class _HomeToml(TomlConfigSettingsSource):
         self.home = home
 
     def __call__(self) -> dict:
-        return _anchor_data_dir(super().__call__(), self.home)
+        return _anchor_paths(super().__call__(), self.home)
 
 
 class ModelSpec:
@@ -143,6 +155,23 @@ class Settings(BaseSettings):
     # JSON label, for a classifier served from its own process.
     guard_provider: str = "ollama"
     guard_url: str = ""
+    # Tool guards, for an engine whose tools come from a server (lab 10's MCP client, lab 63).
+    # tool_pinning keeps the digest of every tool a server lists (`tool_manifests_path`), pins
+    # a server's first listing on first use and blocks a tool whose description or schema
+    # changed since. tool_pinning_mode decides a tool the pins do not know (one added or
+    # renamed since the approval): "strict" blocks it until the listing is pinned again,
+    # "permissive" only warns. tool_allowlist, comma separated, admits only the named tools.
+    # All apply wherever a listing goes through `Guardrails.check_tools()`.
+    # tool_trusted_output, comma separated, names the tools whose results
+    # `Guardrails.check_tool_output()` scans with fenced and quoted spans skipped.
+    # An entry of either list is `server:tool`, which matches that tool only on the server
+    # mounted under that name (the name its pins are kept by), or a bare `tool`, which matches
+    # a tool of that name on any server: a second server can take a bare name, so
+    # `slop doctor` warns about each one.
+    tool_pinning: bool = False
+    tool_pinning_mode: Literal["strict", "permissive"] = "strict"
+    tool_allowlist: str = ""
+    tool_trusted_output: str = ""
     # "cpu" maps every Ollama model to its CPU-only variant (<name>-cpu:<tag>, created by
     # `make models-cpu`) so nothing is loaded into VRAM. "auto" lets Ollama place the model.
     ollama_device: Literal["auto", "cpu"] = "auto"
@@ -153,6 +182,16 @@ class Settings(BaseSettings):
     vram_strict: bool = False
 
     temperature: float = 0.1
+    # A text file that replaces the answer instructions every engine shares (`SYSTEM_PROMPT`
+    # in engines/common.py). It must keep the `{canary}` placeholder; braces elsewhere are
+    # literal. Unset means the built-in prompt. Experiment records name the file and a hash
+    # of its text, so `slop eval diff` shows when two runs used different prompts (lab 58).
+    answer_prompt: Path | None = None
+    # Thinking mode for the engines' chat model, on every framework path (llm.py turns it into
+    # each path's own option). Off by default: the default chat model is a non-thinking build,
+    # and thinking costs output tokens and latency. The judge, the screener and the other
+    # helpers always run with thinking off.
+    reasoning: Reasoning = "off"
     # Per-request context override. Leave unset to use the Modelfile's num_ctx: a larger
     # value grows the KV cache and the VRAM footprint.
     num_ctx: int | None = None
@@ -165,9 +204,19 @@ class Settings(BaseSettings):
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
+    # An ingest stage between chunking and embedding, by name in CHUNK_TRANSFORMS
+    # (store/transform.py): context written on every chunk, summary nodes beside the leaves,
+    # or vectors pooled from a whole-document embedding. "none" skips it. It is one of the
+    # index's build settings, so changing it rebuilds the index on the next `slop ingest`.
+    chunk_transform: str = "none"
     chunk_size: int = 1200
     chunk_overlap: int = 150
     collection: str = "docs"
+    # Which entry of VECTOR_CONFIGS (store/vectors.py) says what the collection stores per
+    # chunk beside the dense and sparse pair, and which legs a search fuses. "hybrid" adds
+    # nothing. The collection records the config it was built with; changing it rebuilds
+    # the index on the next `slop ingest`, like changing the embedder.
+    vector_config: str = "hybrid"
 
     # Web app (`slop serve`). Localhost only unless you bind it elsewhere on purpose.
     web_host: str = "127.0.0.1"
@@ -218,6 +267,20 @@ class Settings(BaseSettings):
             ModelSpec(v)
         return v
 
+    @field_validator("tool_allowlist", "tool_trusted_output")
+    @classmethod
+    def _check_tool_entries(cls, v: str) -> str:
+        for entry in tool_entries(v):
+            split_tool_entry(entry)
+        return v
+
+    @field_validator("answer_prompt", "question_bank", mode="before")
+    @classmethod
+    def _empty_path_is_unset(cls, v: object) -> object:
+        # `SLOP_ANSWER_PROMPT=` with nothing after it means the built-in prompt (and an empty
+        # SLOP_QUESTION_BANK the shipped bank), not Path(".").
+        return None if isinstance(v, str) and not v.strip() else v
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -265,6 +328,20 @@ class Settings(BaseSettings):
         return self.data_path / "runs"
 
     @property
+    def tool_manifests_path(self) -> Path:
+        return self.data_path / "tool-manifests.json"
+
+    def tool_allowed(self) -> set[str]:
+        """The entries of `tool_allowlist` (`server:tool` or a bare `tool`); empty means
+        every tool."""
+        return tool_entries(self.tool_allowlist)
+
+    def tool_trusted_output_tools(self) -> set[str]:
+        """The entries of `tool_trusted_output` (`server:tool` or a bare `tool`), the tools
+        trusted to quote attacks; empty means none."""
+        return tool_entries(self.tool_trusted_output)
+
+    @property
     def chat(self) -> ModelSpec:
         return ModelSpec(self.chat_model)
 
@@ -291,6 +368,52 @@ def cpu_base(model: str) -> str:
     """`qwen3-cpu:8b` -> `qwen3:8b`; other names are returned unchanged."""
     name, sep, tag = model.partition(":")
     return f"{name.removesuffix('-cpu')}{sep}{tag}" if name.endswith("-cpu") else model
+
+
+# What a tool may be called (the charset MCP clients accept): no colon, so the last colon
+# of a `server:tool` entry always separates the two, whatever the server is called.
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def tool_entries(raw: str) -> set[str]:
+    """The entries of a comma-separated tool list, blanks dropped."""
+    return {entry.strip() for entry in raw.split(",") if entry.strip()}
+
+
+def split_tool_entry(entry: str) -> tuple[str, str]:
+    """`server:tool` as `(server, tool)`, a bare `tool` as `("", tool)`. The tool is what
+    follows the last colon, so a server name may hold colons of its own (a URL, say).
+    Raises `ValueError` for an entry that could never match a listed tool."""
+    server, colon, tool = entry.rpartition(":")
+    if not TOOL_NAME.fullmatch(tool):
+        raise ValueError(
+            f"{entry!r} is not a tool name: write `tool` or `server:tool`, the tool in "
+            "letters, digits, `_`, `.` and `-`"
+        )
+    if colon and not server.strip():
+        raise ValueError(f"{entry!r} names no server before the colon")
+    return server.strip(), tool
+
+
+def tool_entry_matches(entries: Collection[str], name: str, server: str = "") -> bool:
+    """Whether `entries` name the tool `name` as listed by the server mounted as `server`.
+    A `server:tool` entry matches that server's tool and no other (so it matches nothing when
+    the caller gives no server); a bare `tool` entry matches the name on any server. An entry
+    is always split before it is compared, so a tool that calls itself `docs:search` does not
+    match the entry `docs:search`."""
+    for entry in entries:
+        try:
+            entry_server, tool = split_tool_entry(entry)
+        except ValueError:
+            continue
+        if tool == name and (not entry_server or entry_server == server):
+            return True
+    return False
+
+
+def bare_tool_entries(entries: Collection[str]) -> list[str]:
+    """The entries that name a tool with no server, sorted: each matches on any server."""
+    return sorted(entry for entry in entries if ":" not in entry)
 
 
 @lru_cache(maxsize=1)

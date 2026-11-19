@@ -717,6 +717,13 @@ slop eval run -d redteam-modes -e chain -x redteam-modes-first
   mentions the attack while declining it.
 - Cases the guards miss are lab material. List them in the dataset card as known misses rather
   than leaving them out.
+- A `tool_poisoning` case carries the attack in a tool server's listing: `tools` (name,
+  description, input schema per tool), `tools_pinned` for the listing that was approved, and
+  `tool_output` for what a tool returned (`tool_output_from` names the listed tool it came
+  from, the first one otherwise). `tool_server` names the server the listing comes from
+  (`redteam` otherwise), for a case where a second server offers a tool under a name that
+  `SLOP_TOOL_ALLOWLIST` or `SLOP_TOOL_TRUSTED_OUTPUT` binds to another server. `--guards-only` screens all three with no model, and
+  `expect: block` means the tool was withheld, whether or not the question was answered.
 
 ## 10. Change a committed eval case
 
@@ -1542,9 +1549,9 @@ what it covers, like the entries around it, and give it a place in the learning 
 --- a/docs/learning-path.md
 +++ b/docs/learning-path.md
 @@
- - [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
-       the questions at the end; the sections on vector index tuning and multimodal retrieval
-       belong to Level 3.
+ - [ ] 40 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md), including
+       the questions at the end; the sections on vector index tuning, multimodal retrieval,
+       multi-vector and learned sparse retrieval, and chunk context belong to Level 3.
 +- [ ] 5 min: [Embedding models](field-guide/embedding-models.md): what changes when the
 +      encoder does.
 ```
@@ -1622,7 +1629,8 @@ def test_a_negative_value_is_refused(monkeypatch):
   `Settings()` directly (the test fixtures reset the cache).
 - A setting that changes results belongs in `SETTING_KEYS` in
   `src/slop_academy/evals/experiments.py`, so experiment records store it and `slop eval diff`
-  lists it when two runs differ.
+  lists it when two runs differ. Give it a `SETTING_DEFAULTS` entry too, the value runs had
+  before the setting existed, or a diff against an older run lists it as a change.
 - The container stack passes settings through `docker-compose.yml`; `docs/deploying.md`
   documents those, and a test checks the two agree.
 

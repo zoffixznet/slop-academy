@@ -43,10 +43,10 @@ identical boilerplate chunks inside one document collapse into one (the `unique`
 The last entry in `sources.yaml`, `repo`, is a `kind: local` source with `path: .` and
 `format: auto`: the checkout itself. Its `include` list is `src/**/*.py`, `README.md`,
 `Makefile`, `docs/**/*.md` and `evals/*.md` (the judge rubric); `exclude` drops
-`docs/field-guide/**`, which is already its own source, `docs/assets/**`, and the lab and
-exercise solution notes (`docs/labs/solutions/**`, `docs/exercises/solutions/**`,
-`docs/exercises/review/solutions/**`, `docs/exercises/design/solutions/**`), so `slop ask`
-and the screener cannot hand out a
+`docs/field-guide/**` (its own source), `docs/assets/**`, `docs/first-hour.md` (its sample
+answers would outrank the docs) and the solution notes (`docs/labs/solutions/**`,
+`docs/exercises/solutions/**`, `docs/exercises/review/solutions/**`,
+`docs/exercises/design/solutions/**`), so `slop ask` and the screener cannot hand out a
 solution before the lab or exercise is attempted. The eval
 datasets (`evals/datasets/*.yaml`) are not included on purpose: indexing the golden set would
 put every case's expected sources and key points into retrieval, and the engines would answer
@@ -171,7 +171,10 @@ ingest, the whole collection is dropped and rebuilt (`ingest_documents` checks
 unless every source already in the index is being reloaded, because a rebuild drops every
 source and the ones not loaded this time would otherwise vanish from retrieval. What gets
 embedded is not the bare chunk text: `_embed_text()` puts the document title and heading path
-(`title > heading`) above it, so a short chunk carries its section into the vector.
+(`title > heading`) above it, so a short chunk carries its section into the vector. Between
+chunking and embedding sits one more stage, off by default: a chunk transform
+(`SLOP_CHUNK_TRANSFORM`, the "Chunk context" section below), which can rewrite what the
+embedder sees, add nodes beside the chunks or supply the vectors itself.
 
 ## Vector index tuning
 
@@ -225,9 +228,9 @@ in the background). [Lab 54](../labs/54-vector-index-tuning.md) measures recall,
 memory across them on the real index. Only the dense leg has a graph: the sparse leg is an inverted index, and quantization does
 not apply to it.
 
-**The scale question.** The default corpus is about 8,700 chunks (lab 54 counted 8731; lab 39
-counted 8311 before the later pages and labs were added). At 768 float32 values each that is 27 MB
-of vectors; `int8` would make it about 7 MB, one-bit binary under 1 MB, and an HNSW graph at
+**The scale question.** The default corpus is about 9,000 chunks (lab 54's index held 8731;
+lab 39 counted 8311 before the later pages and labs were added). At 768 float32 values each
+that is 27 MB of vectors; `int8` would make it about 7 MB, one-bit binary under 1 MB, and an HNSW graph at
 `m=16` adds roughly another megabyte of links. A brute-force pass over 27 MB is a few
 milliseconds of a retrieval lab 39 timed at around 120 ms per query. At
 this size an approximate index is a solution looking for a problem, and a server may not even
@@ -317,9 +320,9 @@ bytes. The context guard scans captions like any other chunk, which matters: tex
 image is an injection channel, and the caption carries it into the prompt as text. The citation
 check verifies a quote against the caption
 (`src/slop_academy/guardrails/checks.py:check_citations`), so a cited image proves the caption,
-not the pixels. A shared-space or late-interaction design needs more: a second embedder, a
-third named vector beside `dense` and `sparse` in `VectorStore.ensure()`, a second dense
-search, and a third ranking into `rrf_fuse`.
+not the pixels. A shared-space or late-interaction design needs more: a second embedder and a
+third named vector beside `dense` and `sparse`, searched and fused as one more ranking, which
+is what a vector config adds (the next section).
 
 **The VRAM budget.** A 2B to 4B vision-language model in a 4-bit quantization fits the
 [5 GB budget](vram-budget.md) on its own, not next to the chat model. Caption at ingest time
@@ -337,6 +340,241 @@ before trusting the numbers. A vision model invents labels it cannot read, and a
 that matches the question retrieves well and answers wrongly. `evals/datasets/multimodal.yaml`
 is that question set for the web app's screenshots, and
 [lab 56](../labs/56-multimodal-retrieval.md) builds the caption path and measures it.
+
+## Multi-vector and learned sparse retrieval
+
+**The concept.** The hybrid pair represents a chunk twice: a single dense vector, which averages
+the whole chunk into one point, and a bag of BM25 term weights, which knows only the exact
+tokens. Two families of model keep more. *Late interaction* (ColBERT and its descendants) keeps
+one vector per token on both sides and scores a query against a chunk with MaxSim: for each
+query token, the largest cosine similarity among the chunk's token vectors, summed over the
+query tokens. The chunk is never averaged, so a passage that answers the question in one
+sentence and discusses something else in five is scored on the sentence; a question that
+hinges on one phrase is scored on the phrase. *Learned sparse retrieval* (SPLADE and its
+relatives) keeps the sparse shape and lets a model choose the weights: a BERT-sized encoder
+reads the text and emits, over its whole word-piece vocabulary, how much each piece should
+count for retrieval, including pieces the text never contains (expansion, which is how
+"pausing a graph" can match a chunk about `interrupt`). Both are "learned" where BM25 is
+counted, and both are still a vector per chunk in Qdrant, which is what lets them sit beside
+the pair as more legs of the same fusion.
+
+**The models that fit a small machine.** `fastembed==0.9.1` ships both families as ONNX
+models with no PyTorch. `fastembed/late_interaction/late_interaction_text_embedding.py:LateInteractionTextEmbedding`
+offers `answerdotai/answerai-colbert-small-v1` (33M parameters, 96-dimensional token vectors,
+about 130 MB) and `colbert-ir/colbertv2.0` (110M, 128 dimensions, about 440 MB); both are
+English and truncate at 512 tokens. `fastembed/sparse/sparse_text_embedding.py:SparseTextEmbedding`
+offers `prithivida/Splade_PP_en_v1` (BERT-base sized, about 530 MB, English, 512 tokens)
+beside the `Qdrant/bm25` the pair already uses. The ColBERT implementation
+(`fastembed/late_interaction/colbert.py:Colbert`) inserts a query or document marker token
+after `[CLS]`, drops punctuation tokens from documents, L2-normalises every token vector
+(`fastembed/late_interaction/colbert.py:Colbert._post_process_onnx_output`) and pads every
+query to 32 tokens with `[MASK]`, the query augmentation from the ColBERT paper, so a short
+query is not a cheap one; longer queries are kept up to the document limit. The SPLADE
+implementation (`fastembed/sparse/splade_pp.py:SpladePP._post_process_onnx_output`) takes
+`log(1 + relu(logit))` per vocabulary entry, masks padding and keeps the maximum over the
+token positions, so a chunk's vector is one weight per word piece over a 30,522-entry
+vocabulary, stored sparse. Everything runs on the CPU by default; the `fastembed-gpu`
+distribution swaps in the CUDA build of ONNX Runtime and `cuda=True` on the model puts it on
+the card, where its weights plus a workspace count against the [VRAM budget](vram-budget.md)
+and `slop vram` does not see them (measure with `nvidia-smi`).
+
+**How Qdrant stores them.** A multivector is a named dense vector whose `VectorParams` carries
+a `qdrant_client/http/models/models.py:MultiVectorConfig` with the comparator
+`qdrant_client/http/models/models.py:MultiVectorComparator.MAX_SIM`; a point then holds a list
+of vectors under that name and a query is a list of vectors. A learned sparse vector is a
+`qdrant_client/http/models/models.py:SparseVectorParams` like BM25's, with one difference that
+matters: `qdrant_client/http/models/models.py:Modifier.IDF` must stay off it. BM25 weights are
+term frequencies and Qdrant applies IDF at query time; SPLADE's weights already encode how
+much a piece matters, and IDF on top counts rarity twice. The embedded store supports both:
+`qdrant_client/local/local_collection.py:LocalCollection` keeps each point's token vectors as
+NumPy arrays in memory and scores MaxSim with
+`qdrant_client/local/multi_distances.py:calculate_multi_distance`, one matrix product per
+candidate, and it rejects an empty multivector or an empty sub-vector at write time
+(`qdrant_client/local/local_collection.py:validate_multivector`). A server also builds its HNSW
+over the token vectors and can keep the originals on disk and quantize them; the embedded
+store does none of that and scans.
+
+**What they cost on this corpus.** Measured on a sample of the default corpus (about 9,000
+chunks of 1,200 characters with their heading path) on one CPU, one process, so take the
+times as rough: the small ColBERT produces about 160 token vectors per chunk (the longest
+about 320), 60 KB in float32 against 3 KB for the 768-dimensional dense vector, and encodes a
+chunk in about 65 ms, so the whole corpus takes around ten minutes and its multivectors come to
+roughly half a gigabyte where the dense vectors are 27 MB. SPLADE++ produces about 140 nonzero
+weights per chunk (BM25 about 50) and takes about 280 ms per chunk, around 40 minutes for the
+corpus. Queries are cheap on either: 15 to 20 ms to encode, then a scan of the embedded
+collection for MaxSim. The embedded store loads every vector into memory when the collection
+opens and pickles the points into its `storage.sqlite`, so a half-gigabyte leg is half a
+gigabyte of resident memory in every `slop` process that opens the index, and seconds of
+start-up. At this scale the question is not whether late interaction can be afforded but
+whether it buys anything the pair does not; past a few hundred thousand chunks it is a server,
+on-disk multivectors and quantized token vectors, or late interaction as a reranker over a
+cheap first stage, which is the common production shape.
+
+**Where the pieces go here.** A *vector config* (`src/slop_academy/store/vectors.py:VectorConfig`)
+names the legs a collection stores beyond the pair and which legs a search fuses. Each
+`src/slop_academy/store/vectors.py:VectorLeg` is a named vector with its Qdrant parameters
+(`params()` returns a `VectorParams`, with a multivector config for a late-interaction leg, or
+a `SparseVectorParams`) and an encoder for documents and queries. Configs are registered by
+name in `src/slop_academy/store/vectors.py:VECTOR_CONFIGS` and `SLOP_VECTOR_CONFIG` selects one
+(`src/slop_academy/store/vectors.py:vector_config`); only `hybrid`, which adds nothing, ships.
+The store creates every leg's named vector when the collection is made
+(`src/slop_academy/store/qdrant.py:VectorStore.ensure`), writes them with the pair
+(`src/slop_academy/store/qdrant.py:VectorStore.upsert`), queries one at a time
+(`src/slop_academy/store/qdrant.py:VectorStore.leg_search`) and records the config in the
+collection's metadata with its legs, so a search whose config needs a leg the collection
+lacks raises `StoreMismatch` (`src/slop_academy/store/qdrant.py:VectorStore.check_vector_config`)
+and an ingest under a config with other legs rebuilds, the same rule as a changed embedder; a
+collection with more legs than a config queries serves it, so one index built with every leg
+serves the configs that fuse subsets of them. `src/slop_academy/store/ingest.py:ingest_documents`
+encodes each leg from the same `title > heading` text the embedder sees and times it
+separately (`timings["embed:<leg>"]`), since a leg can cost more than the embedder.
+`src/slop_academy/store/retriever.py:Retriever._search` queries every leg with `fetch_k`
+candidates, fuses the rankings the config names with the same `rrf_fuse`, and records each
+leg's rank on `src/slop_academy/schemas.py:RetrievedChunk` (`leg_ranks`), which `slop search`
+prints beside the dense and sparse ranks and the `retrieval` log record times per leg
+(`leg_ms`). The dense leg always runs, fused or not, because the refusal floor reads its best
+score. `fuse` is what makes "the leg alone" and "the leg instead of BM25" measurable on one
+index. [Lab 59](../labs/59-multi-vector-and-learned-sparse-retrieval.md) adds the ColBERT and
+SPLADE legs and measures the configurations.
+
+**What goes wrong with small models.** The three ColBERT and SPLADE models above are English
+models trained on web passages. Code identifiers become word pieces (`OLLAMA_KV_CACHE_TYPE` is
+six or seven of them), which is soft matching where BM25 was exact; SPLADE's expansion adds
+pieces the text never had, good for paraphrase and bad for an identifier that must match
+exactly. RRF weights every leg the same, so four legs outvote the pair two to one; a leg that
+is better alone can still make the fusion worse, and `leg_ranks` on the cases that flipped in
+`slop eval diff` shows which leg put the right chunk outside the `fetch_k` pool. The ONNX
+runtime takes every core by default (`threads=` on the model limits it) and fastembed's
+`parallel=` starts worker processes that each load the model, so memory grows with the worker
+count. A leg that is loaded eagerly loads on every `slop search`, including ones under a
+config that never queries it; load lazily. And the numbers that matter are paired differences
+on `golden` and `golden-hard` at the depth the retriever consumes, not a model card's
+benchmark: on a corpus this size and this specific, "no measurable gain for twenty times the
+index" is a common and legitimate finding.
+## Chunk context: contextual retrieval, late chunking and RAPTOR
+
+**The problem.** A chunk is embedded on its own. `src/slop_academy/store/ingest.py:_embed_text`
+puts `title > heading` above the text, and that is the whole context the dense and the sparse
+vector get: not the page's opening paragraph, not the definitions two sections up, not which
+of two frameworks a comparison chunk is about when the heading is "Resuming". Pronouns and bare
+references ("the second argument", "this callback") embed as nothing in particular. A count
+made when lab 60 was written makes the size of it concrete: 462 documents, about 8,300 chunks
+of around 720 characters, the median page about 9,500 characters and 72 pages longer than the
+chat model's 8K window (it has grown since). Three published methods restore the context, and
+the ingest pipeline has one hook for all three.
+
+**The hook.** `src/slop_academy/store/transform.py:ChunkTransform` is a stage between
+chunking and embedding. `src/slop_academy/store/ingest.py:ingest_documents` hands it each new
+or changed document with the chunks `chunk_document` cut from it, and indexes what comes
+back. Two methods, both no-ops in the base class: `transform(doc, chunks)` returns the chunks
+to index (rewritten, with extra nodes, or both), and `embed(doc, chunks, texts)` may return
+their dense vectors, or `None` to let the encoder embed `texts` as usual. Three fields on
+`src/slop_academy/schemas.py:Chunk` carry the results: `context`, a line `_embed_text` places
+between the heading path and the text, so both vectors see it and the citation check never
+does; `kind`, `"chunk"` for a piece of the document and anything else for a node the
+transform added; and `children`, the ids a node stands for. The transform's `name` is written
+into the collection's metadata beside the chunk size (`src/slop_academy/store/qdrant.py:BUILD_DEFAULTS`
+says what a collection built before the setting existed is taken to have), so a different
+name rebuilds the index and the same name does not: chunk ids come from the text, a context
+line is not part of it, and a new prompt under an old name leaves every unchanged document
+with its old lines. `SLOP_CHUNK_TRANSFORM` names a factory in `CHUNK_TRANSFORMS` (empty on a
+fresh checkout), `src/slop_academy/evals/experiments.py:SETTING_KEYS` records it with every
+run so `slop eval diff` lists it when two runs differ, and the ingest report carries the
+transform's name, its model calls and the seconds the stage took.
+`tests/test_lab_hooks_60.py:test_synthetic_nodes_are_indexed_beside_the_leaves_and_follow_their_document`
+shows the part people get wrong: a node keeps its document's `source`, `path` and
+`doc_hash`, so the next ingest deletes and rebuilds it with the document, and a document that
+disappears takes its nodes along.
+
+**Contextual retrieval** (Anthropic, 2024). For every chunk, a model is shown the whole
+document and the chunk and asked for one or two sentences that situate it; the line is
+prepended before embedding and before BM25. Their report puts the top-20 retrieval failure
+rate 35% lower with contextual embeddings, 49% lower with contextual BM25 as well, and 67%
+lower with a reranker on top, on their benchmarks and with a frontier model writing the lines.
+Here the line goes into `Chunk.context`, the transform is `transform()` alone, and the cost is
+one chat-model call per chunk with the document in the prompt. The economy their numbers
+assume is prompt caching: the document's tokens are paid once per document, not once per
+chunk. Ollama gives the same economy for free as long as the requests cooperate: it keeps the
+KV cache of the last prompt on each parallel slot and reuses the longest shared prefix, so the
+document goes first in the prompt, the instructions and the chunk last, a document's chunks go
+through back to back, and nothing else (a `slop study` session, an eval) talks to the model
+in between. The response (`ChatResponse` in the `ollama` package's `_types.py`) reports
+`prompt_eval_count` and `prompt_eval_duration`, which
+`langchain_ollama/chat_models.py:ChatOllama` passes through in `response_metadata`. The
+duration is the evidence of reuse: on a document's second chunk it should be clearly shorter
+than on the first. Recent Ollama (0.32.x) reports the full prompt in `prompt_eval_count` even
+when the prefix came from the KV cache, so the count is the prompt's size, not the tokens
+evaluated. Pages longer than the window get a
+window, the first part of the page plus the chunk's own section, and the notes say what was
+dropped; a per-request `num_ctx` above the Modelfile's is not the answer, because the KV cache
+grows with it and the budget does not.
+
+What a 4B model gets wrong is specific. It restates the chunk instead of situating it, which
+adds nothing to the vector and doubles the sparse terms. It names the wrong framework for a
+chunk that compares two, and the line then retrieves for the wrong questions with a confident
+dense score. It writes "this code" or "the repository" for a chunk of the project's own source
+with no clue which module. And it drifts long: a context line longer than its chunk moves the
+vector towards the line. A line is a model's claim about a document, text the injection
+scanner never saw; the first measurement is thirty lines read against their chunks, before any
+metric. With `fastembed==0.9.1`'s BM25 and Qdrant's IDF modifier, a term the line shares with
+hundreds of other lines ("LangGraph") weighs little; the sparse gain is in the identifiers a
+good line adds (the option name, the class the section is about).
+
+**Late chunking** (Jina AI, 2024) leaves the text alone and changes the vector. The embedder
+reads the whole document once and produces one vector per token; each chunk's vector is the
+mean over its token span, and those tokens attended to the rest of the document before they
+were pooled. No model writes anything, one forward pass per document, and what gets cited is
+still the chunk. The requirements are what make it a lab rather than a setting. It needs
+token-level output, which Ollama's `/api/embed` does not return, so the encoder runs in
+process (`sentence-transformers` returns it with `output_value="token_embeddings"`; in a
+dependency group of its own with `"sentence-transformers<6"` and `"transformers<5"`, since
+nomic's model code does not load on `transformers` 5). It needs a
+window that holds the document: `nomic-embed-text-v1.5` and `jina-embeddings-v2-small-en` take
+8,192 tokens, and longer pages are embedded in overlapping windows. Read the trained length
+from the config, though: nomic's has `max_trained_positions: 2048` and
+`rotary_scaling_factor: null`, so keep windows at or under 2,048 tokens or load it with
+`model_kwargs={"rotary_scaling_factor": 2}`. It needs the span map to
+be right, and a markdown chunk is not a verbatim slice of the page:
+`langchain_text_splitters/markdown.py:MarkdownHeaderTextSplitter` strips every line, drops the
+heading and blank lines and joins paragraphs with `"  \n"`, so `str.find` misses any chunk
+that crosses a paragraph break, and the span has to be found with the whitespace collapsed
+and mapped back. The first check is that a chunk's pooled vector and the same chunk embedded
+alone are close (cosine well above 0.8); near zero means an off-by-one, or the
+`search_document: ` prefix pooled in. And it needs the same model on the query side: the Ollama
+tag and the Hugging Face checkpoint are the same weights in different runtimes (fp16 GGUF
+against the checkpoint's precision), and whether the two embed a string to the same place is
+measured, not assumed. If they do not, the query encoder is the in-process one too
+(`SLOP_EMBED_PROVIDER` with a provider registered in `DENSE_PROVIDERS`), and the collection's
+`embed_model` metadata is what refuses the mix. In the hook this is `embed()` alone:
+`transform()` returns the chunks unchanged and `embed()` returns the pooled vectors.
+
+**RAPTOR** (Sarthi et al., 2024) adds nodes. Cluster the chunks, summarize each cluster with a
+model, embed the summaries, cluster and summarize again until one root remains, and search
+all levels at once (the paper's "collapsed tree", which beat walking down from the root). A
+question whose answer is spread across a section finds the section's summary. In the hook a
+summary is a `Chunk` with `kind` `"summary"`, its `children` set, and the document's `source`,
+`path` and `doc_hash`, which is what makes it a synthetic node the ingest keeps in step with
+the document. Per document the tree is cheap: the chunks under one heading become a section
+summary and the sections a page summary, about 4,600 sections and 488 pages here, minus the
+sections that are one chunk long and have nothing to summarize. Across documents it is the
+paper's design and the lab's stretch: a Gaussian mixture over a UMAP projection of the leaf
+vectors, or k-means, then summaries of clusters that mix pages. Two consequences are easy to
+miss. A summary has the page's path but no heading an eval case expects, so a summary at rank
+1 scores nothing for `hit@5` until an `src/slop_academy/store/retriever.py:Expander` (lab 28's
+hook) swaps its children in or adds them beside it. And an answer that cites a summary quotes a
+sentence the documentation never contained: the citation check passes, because the quote is in
+the chunk, and a reader following the citation finds nothing. A summary a small model writes
+is also generic, and a generic node retrieves for everything, including the questions the
+corpus cannot answer; the `hn-` cases of `golden-hard` are where to look for that.
+
+**Measuring it.** All three are index changes, so the comparison is one collection per method
+(`SLOP_COLLECTION`) in one data dir and retrieval-only runs on `golden-hard` diffed pairwise,
+which need no chat model; then the answers themselves for the method that won, since a better
+`recall@5` has to show up as `coverage` to matter. With 63 cases the intervals are wide, and a
+method whose interval straddles zero is not promoted. The cost row sits next to the metric row:
+model calls, prompt tokens, output tokens and minutes for the `transform` and `embed` phases
+from `slop ingest --json`, and the collection's size. Lab 60 builds all three and reports both
+rows.
 
 ## Design trade-offs and alternatives
 
@@ -615,7 +853,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   Oversampling pulls extra candidates with the compressed vectors and rescoring re-ranks them
   with the originals, which recovers most of the loss as long as the originals are in RAM.
 - **At what scale does index tuning matter for this project?** Not at the default corpus: about
-  8,700 vectors of 768 floats are 27 MB, a scan of them takes milliseconds, and a server may
+  9,000 vectors of 768 floats are 27 MB, a scan of them takes milliseconds, and a server may
   not even build an index below its `indexing_threshold`. It matters at hundreds of thousands
   to millions of vectors, or when RAM rather than latency is the limit.
 - **How would you make diagrams and screenshots retrievable from a text question?** Caption
@@ -628,3 +866,54 @@ Each of these was made, planted or measured in this repository; the pointer is w
   caption's text, so a vision model's invented label passes every check. Captions need reading
   before the numbers are trusted, and text inside images needs the same injection scan as any
   chunk.
+- **What does late interaction keep that a single embedding loses, and what does it cost?**
+  One vector per token instead of one per chunk, scored by MaxSim (each query token's best
+  match among the chunk's tokens, summed), so a chunk is scored on the sentence that answers
+  rather than on its average. The index grows with the token count: about 160 vectors of 96
+  floats per chunk with the small ColBERT here, 60 KB against 3 KB, half a gigabyte for the
+  corpus, all of it resident in the embedded store, and a scan of it per query.
+- **Why must the IDF modifier stay off a SPLADE vector?** BM25's weights are term frequencies
+  and Qdrant's `Modifier.IDF` supplies the rarity term at query time. SPLADE's weights come
+  out of the model with the importance of each word piece already in them (and pieces the
+  text never had, from expansion); IDF on top counts rarity twice and skews the ranking toward
+  rare pieces.
+- **How do you add a new kind of vector to the collection here?** Implement `VectorLeg`
+  (`params()` with the Qdrant vector or sparse parameters, `encode_documents()` and
+  `encode_query()`), put it in a `VectorConfig` registered in `VECTOR_CONFIGS` with the legs
+  `fuse` should take, and select it with `SLOP_VECTOR_CONFIG`. The store creates and writes
+  the named vector, ingest encodes and times it, the retriever queries it and fuses its rank,
+  and the collection records the config so a mismatch is refused.
+- **A ColBERT leg scores better alone and worse fused with the pair. What happened?** RRF
+  weights every leg equally and only sees each leg's top `fetch_k`. A leg whose top few are
+  right but whose next fifteen are noise lifts wrong chunks that the other legs then
+  outvote the right one with, or the pair's agreement on a near miss outweighs the leg's
+  lone first place. `leg_ranks` on the flipped cases shows which; the fixes are a smaller
+  `fuse` set, a larger pool, or the leg as a reranker over the pair's candidates instead.
+- **A chunk says "the second argument is the value the model returned" and nothing else. Name
+  three ways to give it its document back, and what each costs at ingest and at query time.**
+  Contextual retrieval: a model writes a line of context per chunk, embedded above the text in
+  both vectors; one model call per chunk at ingest (with the document prefix reused), nothing at
+  query time. Late chunking: a long-context embedder reads the whole document and each chunk's
+  vector is pooled from its token span; one forward pass per document at ingest, and the same
+  in-process model on the query side. RAPTOR: summaries of sections, pages or clusters indexed
+  beside the chunks; one model call per node at ingest, and at query time something to turn a
+  summary hit into the chunks it stands for.
+- **Why is the chunk transform's name part of the collection's build settings, and what would
+  go wrong without it?** Chunk ids are hashed from the text, and a context line is not part of
+  the text, so a new prompt under the old name leaves every unchanged document with its old
+  lines; the name in the metadata is what makes a changed prompt rebuild the index, and a
+  collection built before the setting existed counts as `none`.
+- **Where does the context line go, and what does the citation check see?** Into
+  `Chunk.context`, which `_embed_text` places between the heading path and the text before
+  either encoder runs; the stored `text` is unchanged, so a citation still quotes the document
+  and the line, a model's claim the injection scanner never saw, can never be quoted.
+- **What makes late chunking work with a local setup, and what is the first thing to check?**
+  Token-level embeddings, which Ollama's `/api/embed` does not return, so the embedder runs in
+  process and the same model serves the query side; the first check is that a chunk's pooled
+  vector and the same chunk embedded alone are close, and the second that the in-process model
+  and the Ollama tag embed one string to the same place before their vectors are mixed.
+- **A RAPTOR summary is at rank 1 for a question whose answer is in two of its children. What
+  do the retrieval metrics say, and what does a user see?** Nothing for `hit@5` or `recall@5`,
+  because the node has the page's path but no heading the case expects, until an expander
+  swaps the children in; and if the answer cites the summary, the citation check passes while
+  the reader finds a sentence the documentation never contained.

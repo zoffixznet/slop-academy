@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import Settings, cloud_keys_present
+from .config import Settings, bare_tool_entries, cloud_keys_present
 from .errors import SlopError
 from .ollama_api import OllamaClient
 
@@ -105,6 +105,9 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     if guard is not None:
         checks.append(guard)
 
+    # Tool lists that name a tool without its server.
+    checks.extend(_tool_binding_checks(settings))
+
     # Vector store.
     if check_store:
         store = _store_check(settings)
@@ -116,6 +119,31 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():
         checks.append(Check(key, present, "set" if present else "not set (optional)", False))
+    return checks
+
+
+def _tool_binding_checks(settings: Settings) -> list[Check]:
+    """A warning for each tool list with a bare tool name in it. `server:tool` matches the
+    tool on the server mounted under that name; a bare name matches it on any server, so a
+    second server that lists a tool of that name is allowed, or trusted, along with the
+    first. Nothing is reported for a list that is unset."""
+    lists = (
+        ("tool allow-list", "SLOP_TOOL_ALLOWLIST", settings.tool_allowed()),
+        ("tool trusted output", "SLOP_TOOL_TRUSTED_OUTPUT", settings.tool_trusted_output_tools()),
+    )
+    checks = []
+    for name, key, entries in lists:
+        if not entries:
+            continue
+        bare = bare_tool_entries(entries)
+        if bare:
+            detail = (
+                f"{key}: {', '.join(bare)} matched by name on any server; "
+                f"write <server>:{bare[0]} to bind it to one"
+            )
+        else:
+            detail = f"{key}: every entry names its server"
+        checks.append(Check(name, not bare, detail, False))
     return checks
 
 
@@ -163,6 +191,7 @@ def _index_embedder_check(settings: Settings) -> Check | None:
     None when there is no index to compare with (the store check reports that)."""
     from .store.embeddings import encoder_name
     from .store.qdrant import VectorStore, open_client, rebuild_hint
+    from .store.vectors import vector_config
 
     configured = encoder_name(settings)
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
@@ -187,7 +216,25 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"built with {built}{size}, but SLOP_EMBED_MODEL is {settings.embed_model} "
             f"({rebuild_hint(meta.get('embed_model'))})",
         )
-    return Check("index embedder", True, f"{built}{size}")
+    vectors = str(meta.get("vector_config") or "hybrid")
+    legs = [str(name) for name in meta.get("legs") or []]
+    try:
+        config = vector_config(settings)
+    except SlopError as exc:
+        return Check("index embedder", False, str(exc))
+    if not config.searchable_on(legs):
+        return Check(
+            "index embedder",
+            False,
+            f"{built}{size}, built with the {vectors} vector config "
+            f"({', '.join(legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
+            f"{settings.vector_config}, which needs the "
+            f"{', '.join(n for n in config.leg_names if n not in legs)} leg(s) "
+            "(run `slop ingest` to rebuild, or build one index per vector config in its own "
+            "data dir)",
+        )
+    extra = f" + {', '.join(legs)}" if legs else ""
+    return Check("index embedder", True, f"{built}{size}{extra}")
 
 
 def _store_check(settings: Settings) -> Check:

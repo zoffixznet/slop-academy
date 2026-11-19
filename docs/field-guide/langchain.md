@@ -12,8 +12,8 @@ complete, configured with `middleware` that hooks into fixed points in that loop
 (`before_agent`, `before_model`, `after_model`, `after_agent`) or wraps a call entirely
 (`wrap_model_call`, `wrap_tool_call`), each with an async twin (`abefore_agent`, and so on).
 LangChain 1.0 moved legacy chains, several retrievers and the indexing API into a separate
-`langchain-classic` package. This project depends on `langchain` (1.4.1, for `create_agent`,
-its middleware and `init_chat_model`), `langchain-core` (1.6.3, the LCEL primitives and
+`langchain-classic` package. This project depends on `langchain` (1.5.2, for `create_agent`,
+its middleware and `init_chat_model`), `langchain-core` (1.8.3, the LCEL primitives and
 message types), `langchain-text-splitters` and `langchain-ollama`, and not on
 `langchain-classic`. `langchain-qdrant` is pinned as well but nothing imports it: the store
 talks to `qdrant-client` directly (see the RAG page), so no LangChain vector-store wrapper
@@ -89,7 +89,8 @@ screener graph and `slop eval synth` (at temperature 0.4 instead of the default 
 eval judge is a PydanticAI agent instead. The `ChatOllama` it builds carries the settings
 that matter on a local model: `num_predict=2048` (the output cap that ends a runaway
 generation), `reasoning=False` (sent as `think: false`, because Qwen3's thinking slows every
-call and can break JSON parsing), `num_ctx` when `SLOP_NUM_CTX` is set, `keep_alive`, and
+call and can break JSON parsing; the engines pass `SLOP_REASONING` instead, off by default, see
+[reasoning models](reasoning-models.md)), `num_ctx` when `SLOP_NUM_CTX` is set, `keep_alive`, and
 `client_kwargs={"timeout": llm_timeout_s}` (120 s per call). A cloud provider goes through
 `init_chat_model(name, model_provider=...)` from `langchain.chat_models` instead and needs the
 provider package (`langchain-openai`, `langchain-anthropic`, `langchain-google-genai`), which
@@ -261,11 +262,11 @@ concrete comparison for the same task.
 - **Multi-turn.** `create_agent` compiles a LangGraph graph, so it takes a checkpointer and a
   `thread_id` the same way the screener does; lab 14 adds memory across sessions. Without one,
   each `answer()` is a fresh conversation, which is what the eval harness wants.
-- **Observability.** `openinference-instrumentation-langchain` (0.1.79) produces the spans;
+- **Observability.** `openinference-instrumentation-langchain` (0.1.87) produces the spans;
   LangGraph nodes recorded from callbacks are not the active OpenTelemetry span for app code,
   so app spans attach to the engine span. Trace ids land on eval rows (`trace_id`) and
   Phoenix or any OTLP collector receives them (`docs/field-guide/tracing.md`).
-- **Upgrades.** The pins (`langchain==1.4.1`, `langchain-core==1.6.3`,
+- **Upgrades.** The pins (`langchain==1.5.2`, `langchain-core==1.8.3`,
   `langchain-ollama==1.1.0`) are exact on purpose; `create_agent`, the middleware hook names
   and `ToolStrategy` all moved during the 1.0 line. Lab 20 is the refresh drill: bump, run
   the suite, read what broke.

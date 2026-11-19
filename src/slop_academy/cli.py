@@ -10,7 +10,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
-from rich.table import Table
+from rich.table import Column, Table
 
 from .config import Settings, get_settings
 from .engines.base import REGISTRY
@@ -223,6 +223,8 @@ def ingest(
         )
     if report.rebuilt:
         err.print("note: the embedder or chunking settings changed, so the index was rebuilt")
+    if report.transform != "none":
+        console.print(f"transform: {report.transform} ({report.transform_calls} model calls)")
     console.print(
         f"documents: {report.documents} (added {report.added}, updated {report.updated}, "
         f"unchanged {report.unchanged}, removed {report.removed}); "
@@ -263,9 +265,10 @@ def search(
     for h in hits:
         c = h.chunk
         dense = f"{h.dense_score:.3f}" if h.dense_score is not None else "-"
+        legs = "".join(f" {name}#{rank}" for name, rank in h.leg_ranks.items())
         console.print(
             f"[bold]{h.rank}.[/] [cyan]{c.id}[/] rrf={h.score:.4f} dense={dense} "
-            f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'})"
+            f"(dense#{h.dense_rank or '-'} sparse#{h.sparse_rank or '-'}{legs})"
         )
         console.print(
             f"   [green]{_plain(c.source)}[/]:{_plain(c.locator)}  [dim]{_plain(c.heading)}[/]"
@@ -390,6 +393,8 @@ def render_result(result, show_context: bool = False) -> None:
     tokens = (
         f", tokens in/out {u.input_tokens}/{u.output_tokens}" if u.input_tokens is not None else ""
     )
+    if result.thinking:
+        tokens += f", thinking {sum(len(t) for t in result.thinking)} chars"
     console.print(
         f"[dim]{u.llm_calls} LLM call(s), {u.tool_calls} tool call(s), {u.retries} retries"
         f"{tokens}, {u.latency_s:.1f}s; path: {' > '.join(result.trace)}[/]"
@@ -607,6 +612,8 @@ def study(engine: EngineOpt = DEFAULT_ENGINE) -> None:
             if line == "/context":
                 if last:
                     render_result(last, show_context=True)
+                else:
+                    console.print("no answer yet: ask a question, then /context lists its chunks")
                 continue
             try:
                 last = current.answer(line)
@@ -649,7 +656,12 @@ def screener(
         int, typer.Option("--questions", "-q", help="Questions in a new session.")
     ] = 3,
     answers_file: Annotated[
-        Path | None, typer.Option("--answers-file", help="Scripted answers instead of typing them.")
+        Path | None,
+        typer.Option(
+            "--answers-file",
+            help="Scripted answers instead of typing them: a .yaml, .yml or .json list, or any "
+            "other file with the answers separated by lines holding only ---.",
+        ),
     ] = None,
     list_sessions: Annotated[bool, typer.Option("--list", help="List saved sessions.")] = False,
     topic: Annotated[
@@ -921,7 +933,7 @@ def _print_lab(lab) -> None:
     if lab.solution and lab.status != "not-started":
         console.print(f"notes:   docs/{lab.solution}", highlight=False)
     if lab.experiments:
-        table = Table("experiment", "run", "created", "engine", "dataset")
+        table = Table(*_name_columns("experiment", "run"), "created", "engine", "dataset")
         for e in lab.experiments:
             table.add_row(
                 e.name,
@@ -1032,6 +1044,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
     epilog=examples(
         "slop eval run",
         "slop eval run -e langgraph -n 5",
+        "slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge",
         "slop eval run -d redteam -e adk",
         "slop eval run --retrieval-only -k 8",
         "slop eval run -d redteam-v2 --guards-only",
@@ -1050,6 +1063,15 @@ def eval_run(
         list[str] | None,
         typer.Option("--case", help="Only these case ids (repeatable; globs like 'hm-*' work)."),
     ] = None,
+    repeat: Annotated[
+        int,
+        typer.Option(
+            "--repeat",
+            min=1,
+            help="Run every case this many times, one row per trial; the summary averages "
+            "each case's trials.",
+        ),
+    ] = 1,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
     ] = True,
@@ -1069,7 +1091,7 @@ def eval_run(
         bool,
         typer.Option(
             "--guards-only",
-            help="Red-team sets: score the input and context guards only; no chat model calls.",
+            help="Red-team sets: score the input, context and tool guards only; no chat model calls.",
         ),
     ] = False,
     top_k: TopKOpt = None,
@@ -1083,7 +1105,8 @@ def eval_run(
 
     Every report carries a record of what produced it (git commit, settings, dataset version);
     --experiment names it. --check fails only when a metric's drop against the baseline has a
-    paired 95% interval that excludes zero.
+    paired 95% interval that excludes zero. --repeat N runs every case N times, pass by pass;
+    a repeated run's baseline entry is kept apart from the single-run one.
     """
     from .evals.experiments import experiment_record
     from .evals.report import (
@@ -1132,6 +1155,7 @@ def eval_run(
             label=label,
             retrieval_only=retrieval_only,
             guards_only=guards_only,
+            repeats=repeat,
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)
@@ -1179,6 +1203,12 @@ def eval_run(
     report_judge_failures([result])
 
 
+def _name_columns(*headers: str) -> list[Column]:
+    """Table columns for names the reader types back into a command: shown in full, folded
+    onto more lines when the terminal is narrow, never shortened with an ellipsis."""
+    return [Column(h, overflow="fold") for h in headers]
+
+
 @eval_app.command(
     "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
 )
@@ -1200,7 +1230,17 @@ def eval_list(
     if not runs:
         console.print("no eval runs yet (try `slop eval run -n 5`)")
         return
-    table = Table("run", "experiment", "created", "engine", "model", "dataset", "cases", "headline")
+    # Run and experiment names are what `slop eval diff` and `slop eval history -p` take, so
+    # a narrow terminal folds them onto more lines instead of cutting them short.
+    table = Table(
+        *_name_columns("run", "experiment"),
+        "created",
+        "engine",
+        "model",
+        "dataset",
+        "cases",
+        "headline",
+    )
     for r in runs:
         exp = (r.experiment or "-") + (f" ({r.note})" if r.note else "")
         if r.dirty:

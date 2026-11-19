@@ -327,6 +327,35 @@ def test_structured_call_feeds_back_a_schema_error_with_the_raw_output():
     )
 
 
+@pytest.mark.parametrize(
+    ("reply", "detail"),
+    [
+        (
+            '{"topic": "words from the reply", "style": "chatty"}',
+            "style: Input should be 'recruiter', 'technical', 'debugging', 'design' or "
+            "'code-reading'; prompt: Field required; rubric: Field required",
+        ),
+        ("words from the reply, not JSON", "invalid JSON: Expecting value at line 1 column 1"),
+    ],
+)
+def test_a_schema_error_names_the_fields_and_never_quotes_the_reply(reply, detail):
+    """The parser's own message prints the whole completion. The problem fed back to the
+    model, and raised once no attempt parses, is built from where and what went wrong."""
+    from langchain_core.output_parsers import PydanticOutputParser
+
+    with pytest.raises(Exception) as caught:
+        PydanticOutputParser(pydantic_object=Question).parse(reply)
+    assert "words from the reply" in str(caught.value)
+    chat = _Scripted(
+        [{"raw": AIMessage(content=reply), "parsed": None, "parsing_error": caught.value}]
+    )
+    with pytest.raises(g.ScreenerGenerationError) as exc:
+        g._structured_call(chat, Question, [HumanMessage("go")], lambda q: [], 0)
+    assert "words from the reply" not in str(exc.value)
+    problem = f"output did not match the Question schema ({detail})"
+    assert str(exc.value) == f"model never produced a valid Question: {[problem]}"
+
+
 def test_structured_call_keeps_an_ai_message_and_falls_back_to_the_last_valid_object():
     first = Question(topic="t", style="technical", prompt="first", rubric=[])
     last = Question(topic="t", style="technical", prompt="last", rubric=[])

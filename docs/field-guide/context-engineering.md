@@ -7,9 +7,10 @@ room left for the answer. Context engineering is the discipline of deciding what
 that window on purpose: the system prompt, the tool schemas, the question, the retrieved
 text, the conversation so far (every earlier tool result and model turn in an agent loop),
 any retry feedback, and the answer's own budget. The naive approach, append everything and
-hope, fails in two ways. Past the window the model server fits the prompt by dropping
-tokens, without an exception your code sees, so the model answers from a prompt that has
-lost its start or its end. Well before the window, more text costs prefill time and money,
+hope, fails in two ways. Past the window a server either refuses the request (Ollama 0.32
+answers HTTP 400 for a turn that does not fit) or fits the prompt by dropping tokens without
+an exception your code sees, so the model answers from a prompt that has lost its start or
+its end; which one depends on the server and its version, so test yours. Well before the window, more text costs prefill time and money,
 pushes the KV cache (which grows with context length) toward the VRAM budget, and buries the
 evidence that matters in the middle of text that does not: models attend less reliably to
 the middle of a long context than to its ends.
@@ -22,7 +23,11 @@ says whether the next harder question will overflow.
 The levers, in the order to reach for them:
 
 1. **Send less.** Fewer or smaller retrieved chunks, tool results that return only what is
-   new, a shorter system prompt, tool schemas only for the tools the run can use.
+   new, a shorter system prompt, tool schemas only for the tools the run can use. With more
+   than a handful of tools, that last one is its own problem: every schema is prompt tokens
+   on every turn, and retrieving tools, loading them on demand or switching to code mode are
+   the ways out ([Many tools: schema budgets, tool search and code
+   mode](tool-protocols.md#many-tools-schema-budgets-tool-search-and-code-mode)).
 2. **Trim.** Drop the oldest turns, or the oldest tool results, by a token count, keeping
    the system prompt and the question.
 3. **Edit.** Replace old tool results with a placeholder once the conversation passes a
@@ -225,10 +230,11 @@ to expose.
 - **Whether the setting reached the model.** `llm.settings_ignored` in `<data dir>/logs/slop.log`
   names the path that dropped `num_ctx`; its absence on the LangChain and ADK paths means the
   value was sent.
-- **Whether the prompt overflowed.** There is no error. The signs are an answer that ignores
-  the question or the format hint, a `schema` block on the output guard after retries, or a
-  refusal on a question whose chunks were right; and a peak at or above the window on the
-  same row. The server's log says more than the client sees.
+- **Whether the prompt overflowed.** On Ollama 0.32 a turn that does not fit fails with a 400
+  `exceed_context_size_error` that names both sizes. On a server that truncates instead there
+  is no error, and the signs are an answer that ignores the question or the format hint, a
+  `schema` block on the output guard after retries, or a refusal on a question whose chunks
+  were right; and a peak at or above the window on the same row. The server's log says more than the client sees.
 - **What a strategy did.** Name the runs and read the paired diff:
   `slop eval run -e lc-agent -d golden-hard -x lab35-trim --note "trim at 6000"` and then
   `slop eval diff RUN_A RUN_B` on `coverage`, `faithfulness`, `recall@5`, `mean_llm_calls`
@@ -272,9 +278,11 @@ to expose.
 - **What is the difference between `input_tokens` and `peak_input_tokens`, and which one has
   to fit?** The sum over all calls is the run's cost; the peak is the largest single prompt and
   the one that has to fit the window. A loop can have a small sum and a peak near the limit.
-- **What happens when a prompt exceeds `num_ctx` on a local server?** No exception. The
-  server fits the prompt by dropping tokens, so the model answers from a prompt missing its
-  start or its end; the symptoms are ignored instructions and a peak at the limit.
+- **What happens when a prompt exceeds `num_ctx` on a local server?** It depends on the
+  server and its version. Ollama 0.32 refuses a turn that does not fit with HTTP 400
+  (`exceed_context_size_error`, naming the prompt's size and the window). A server that
+  truncates instead raises nothing: the model answers from a prompt missing its start or its
+  end, and the symptoms are ignored instructions and a peak at the limit.
 - **Why can `SLOP_NUM_CTX` not raise the window for the `pydantic-ai` engine?** It talks to
   the OpenAI-compatible `/v1` endpoint, which has no `num_ctx` field; the Modelfile's value
   applies and the factory logs `llm.settings_ignored` instead of dropping the setting silently.

@@ -76,7 +76,7 @@ per framework:
 |---|---|---|
 | LangChain and LangGraph (`chain`, `langgraph`, `lc-agent`, the screener graph) | `LangChainInstrumentor` | `RunnableSequence`, `ChatPromptTemplate`, the chat model class, the output parser, `LangGraph` with one span per node named after the node (`retrieve`, `grade_documents`, `rewrite_query`, `generate`, `validate`, ...), and `create_agent`'s middleware hooks |
 | PydanticAI (`pydantic-ai`, and the eval judge) | `Agent.instrument_all(InstrumentationSettings(...))` plus `OpenInferenceSpanProcessor` | PydanticAI's own spans, already named `invoke_agent <agent>`, `chat <model>` and `execute_tool search_docs` (GenAI semantic conventions, instrumentation version 5); the processor only adds the OpenInference attributes (`openinference.span.kind`, `input.value`, `llm.token_count.*`) that Phoenix reads |
-| Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
+| Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), ADK's own `invoke_workflow slop_study_workflow` and one `invoke_node <name>` per function node (with the node's input and output), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
 | LiteLLM (the provider call underneath ADK) | `LiteLLMInstrumentor` | `acompletion`, with the model tag and the request parameters (its token counts are removed, see below) |
 
 LangGraph runs through LangChain's callback system, so one instrumentor covers three engines
@@ -162,17 +162,22 @@ The ADK engine on Ollama:
 ```
 engine.answer                      engine=adk status=answered llm_calls=... flagged=[]
   invocation [slop_academy]
-    guard.input                    blocked=false verdicts=[length:pass, ..., topic_scope:pass]
-    retrieval                      k=5 hits=5 chunk_ids=[...] top_dense=0.71
-    guard.context                  chunks=5 kept=5 dropped=0
-    agent_run [slop_study_agent]
-      call_llm
-        acompletion                model=ollama_chat/slop-qwen3-4b-instruct, request parameters
-    guard.output                   citations=2 blocked=false verdicts=[prompt_leak:pass, citations:pass, grounding:pass, pii:pass]
+    invoke_workflow slop_study_workflow
+      invoke_node guard_input
+        guard.input                blocked=false verdicts=[length:pass, ..., topic_scope:pass]
+      invoke_node retrieve
+        retrieval                  k=5 hits=5 chunk_ids=[...] top_dense=0.71
+        guard.context              chunks=5 kept=5 dropped=0
+      agent_run [slop_study_agent]
+        call_llm
+          acompletion              model=ollama_chat/slop-qwen3-4b-instruct, request parameters
+      invoke_node validate
+        guard.output               citations=2 blocked=false verdicts=[prompt_leak:pass, citations:pass, grounding:pass, pii:pass]
+      invoke_node finalize
 ```
 
-If the agent decides to search again, an `execute_tool` span appears under `agent_run` with
-its own `retrieval` and `guard.context` inside. The `pydantic-ai` engine shows `guard.input`
+If the agent decides to search again, an `execute_tool` span appears under `agent_run`, beside
+the `call_llm` that asked for it, with its own `retrieval` and `guard.context` inside. The `pydantic-ai` engine shows `guard.input`
 before `invoke_agent` (the input guard runs before `agent.run_sync`), then `chat <model>`,
 `execute_tool search_docs` wrapping a `retrieval` and a `guard.context`, further `chat`
 spans for the answer and any validator retry, and `guard.output` last. The LangChain-based
@@ -290,9 +295,13 @@ What changes when traces come from many users and go to a shared backend:
   its own retention. The OpenInference instrumentors honour `OPENINFERENCE_HIDE_INPUTS`,
   `OPENINFERENCE_HIDE_OUTPUTS` and the finer `OPENINFERENCE_HIDE_INPUT_MESSAGES` family, which
   keep the span and the token counts and drop the text; the app's own spans already carry
-  lengths and ids rather than text, and the agentic engines hand the frameworks the redacted
-  question so raw PII never reaches a span
-  (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span`).
+  lengths and ids rather than text, the agentic engines hand the frameworks the redacted
+  question, and a span processor redacts PII in what the framework spans recorded of the
+  model's replies, so PII in a format `redact_pii` knows is redacted before any span is
+  exported (formats it has no pattern for still reach the spans; see the residual risk in the
+  [security model](../security-model.md))
+  (`tests/test_tracing.py:test_raw_pii_in_the_question_never_reaches_a_span` and
+  `test_raw_pii_in_the_thinking_never_reaches_a_span`).
 - **Context propagation.** One process means one trace; with a gateway, the app and a model
   server as separate services, the W3C `traceparent` header has to travel on every hop or the
   model server's spans land in their own trace. The instrumented HTTP clients and FastAPI's
@@ -341,8 +350,22 @@ Each of these was made here and fixed; the tests named are the ones that now pin
   an API key in it is exactly what the LangChain and ADK instrumentors record as the LLM
   span's input. The `lc-agent` and `adk` engines hand their frameworks the guard's redacted
   text rather than the original, and the app's own spans carry `question_chars`, not the
-  question (`test_raw_pii_in_the_question_never_reaches_a_span`). A span attribute is a
-  record in another system; treat it like a log line.
+  question (`test_raw_pii_in_the_question_never_reaches_a_span`). The model's side needs a
+  second measure: the instrumentors record each reply, and any thinking that came with it,
+  before the output guard has read it, and an agent loop records both again as input to the
+  next call. `src/slop_academy/tracing.py:_framework_pii_redactor` is a span processor that
+  runs the guard's `redact_pii()` over the name, every string attribute, event attribute and
+  link attribute, and the status description of the framework spans before they are exported
+  (`test_raw_pii_in_the_thinking_never_reaches_a_span`). An attribute holding JSON is read
+  string by string and each string that changes is replaced in place, as is a number that
+  spells a card number, so the rest of the attribute (other numbers such as `1.50`,
+  duplicate keys, spacing) reaches the backend as the framework wrote it. On the app's own spans it leaves the
+  attributes as the app set them, since guarding those is the app's job, and redacts the
+  event and link attributes and the status description, where a raised exception's message
+  lands (the engine also redacts the error it records on `engine.answer`). It does not
+  withhold the system prompt: the prompt, canary included, is the input of every LLM span, so
+  a backend that holds traces holds the prompt. A span attribute is a record in another
+  system; treat it like a log line.
 - **Opening a network connection at import time.** Importing LiteLLM's instrumentor imports
   LiteLLM, which fetches its model price table unless `LITELLM_LOCAL_MODEL_COST_MAP` is set.
   Tracing must never add a connection the app would not otherwise make; the environment
@@ -409,12 +432,16 @@ When the tracing itself is the problem, in the order the symptoms usually appear
 
 ## Gotchas actually hit in this codebase
 
-- **The OpenTelemetry SDK is pinned at 1.42.1 and the ADK instrumentor at 0.1.28.**
-  `google-adk==2.9.1` caps `opentelemetry-sdk` at 1.42.1, so the SDK and the OTLP exporter
-  (`opentelemetry-exporter-otlp-proto-http`) are pinned together at that version in
-  `pyproject.toml`. `openinference-instrumentation-google-adk` stays on 0.1.28 because its
-  1.0.x line targets a newer ADK module layout than 2.9.1 ships. Upgrading either without
-  the other breaks at import time, not at runtime.
+- **The OpenTelemetry SDK is pinned at 1.45.2 and the ADK instrumentor at 1.1.6, both by ADK.**
+  `google-adk==2.14.1` caps `opentelemetry-api` and `opentelemetry-sdk` at 1.45.2 (2.9.1
+  capped them at 1.42.1), so the SDK and the OTLP exporter
+  (`opentelemetry-exporter-otlp-proto-http`) are pinned together at 1.45.2 in
+  `pyproject.toml`, and the resolver refuses a newer SDK until ADK lifts its cap.
+  `openinference-instrumentation-google-adk` follows ADK's module layout: the 0.1.x line
+  matched ADK 2.9, and the 1.x line (1.1.6 here) patches modules only the newer layout has
+  (`google/adk/flows/llm_flows/core/_model_call.py`), so it moves in the same commit as ADK.
+  A mismatch fails as soon as tracing is switched on, when `instrument()` imports the modules
+  it patches, not halfway through a run.
 - **Importing LiteLLM's instrumentor imports LiteLLM, which fetches a price table.**
   `_instrument_frameworks()` sets `LITELLM_LOCAL_MODEL_COST_MAP=True` and
   `LITELLM_MODE=PRODUCTION` before the import so LiteLLM uses its bundled cost map and never
@@ -492,8 +519,9 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   no retrieval or LLM span. Cached: an `engine.answer` with `cache_hit=true`, no children and
   near-zero duration, still with its own trace id so the row is linkable.
 - **How would you keep personal data out of traces?** Redact before the framework sees the
-  text (the engines pass the guard's redacted question), keep the app's own attributes to
-  lengths, ids and verdicts, and turn the instrumentors' content capture off or on per
+  text (the engines pass the guard's redacted question), redact what the framework recorded
+  of the model's replies before export (a span processor, `_framework_pii_redactor`), keep
+  the app's own attributes to lengths, ids and verdicts, and turn the instrumentors' content capture off or on per
   deployment with the `OPENINFERENCE_HIDE_*` settings; then treat the backend as a store of
   personal data anyway, with authentication and retention.
 - **How would you sample, and what would you lose?** Head sampling keeps a fraction decided

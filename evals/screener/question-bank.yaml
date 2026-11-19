@@ -6840,6 +6840,86 @@ questions:
     for the expected effect, and each version run twice to see the noise. Record the chat
     model with the result: prompts are model-specific.
 
+- id: production-technical-03
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    The app's engines can run a Qwen3 model with thinking on. How does one setting reach
+    LangChain, PydanticAI and ADK, what happens to the thinking text, and why can the
+    output token counts mislead you when you compare modes?
+  sources:
+  - source: field-guide
+    path: reasoning-models.md
+    heading: "Reasoning models: thinking modes, budgets, and what thinking costs on a small local model > Where this repo uses it"
+  - source: field-guide
+    path: reasoning-models.md
+    heading: "Reasoning models: thinking modes, budgets, and what thinking costs on a small local model > Common mistakes"
+  rubric:
+  - point: "SLOP_REASONING becomes think on /api/chat, reasoning_effort on /v1"
+    source: 1
+  - point: "The judge and other helpers keep thinking off"
+    source: 1
+  - point: "Thinking kept per call in EngineResult.thinking, thinking_chars on eval rows"
+    source: 1
+  - point: "With a JSON schema format Ollama counted only the answer tokens"
+    source: 1
+  - point: "The default instruct model accepts the flag and never thinks"
+    source: 2
+  model_answer: >-
+    `SLOP_REASONING` is one setting the engines pass to their model factories. LangChain's
+    ChatOllama and ADK's LiteLlm send it as Ollama's `think` field on `/api/chat` (false,
+    true or a level, or nothing for `unset`); PydanticAI sends `reasoning_effort` to the
+    OpenAI-compatible `/v1` endpoint, "none" for off and "medium" for on. The judge, the
+    screener and the other helpers build their models without it, so a comparison of modes
+    has one judge. Each engine keeps the thinking its model returned per call in
+    `EngineResult.thinking`; eval rows record `thinking_chars` and the engine span the
+    redacted text. Ollama has no separate thinking count: without a format `output_tokens`
+    includes the thinking, but with a JSON-schema format, as the chain and langgraph engines
+    send, it counted only the answer, so compare thinking characters and latency across
+    engines. And check the model thinks at all: the default instruct build accepts the flag
+    and never does.
+
+- id: production-design-05
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your team wants to turn on a local model's thinking mode for every question because it
+    "reasons better". You have a 5 GB VRAM budget, a hybrid 4B model and an eval set with
+    comparison, multi-hop and should-refuse questions. How do you decide, and what would you
+    ship?
+  sources:
+  - source: repo
+    path: docs/labs/61-reasoning-mode-control.md
+    heading: "Lab 61: reasoning mode control, and where thinking pays on a small model > Goal"
+  - source: repo
+    path: docs/labs/61-reasoning-mode-control.md
+    heading: "Lab 61: reasoning mode control, and where thinking pays on a small model > Hints"
+  rubric:
+  - point: "Paired runs off, on and budgeted on the same cases and judge"
+    source: 1
+  - point: "Split by question kind: comparisons, multi-hop, should-refuse"
+    source: 2
+  - point: "Watch caps: thinking can exhaust num_predict and fail the schema"
+    source: 2
+  - point: "Temperature is part of the mode; hold the judge fixed"
+    source: 2
+  - point: "Report latency and thinking characters, not only output tokens"
+    source: 2
+  model_answer: >-
+    Measure before deciding. Put the hybrid model under a derived tag that fits the budget,
+    keep the judge on the same weights with thinking off, and run the same cases with
+    thinking off, on, and on under a token budget (stop and continue), through more than
+    one engine. Compare faithfulness, coverage and refusal correctness with paired diffs,
+    split by kind: thinking tends to help comparisons and multi-hop questions whose sources
+    were retrieved, does nothing for retrieval misses, and can talk a small model into
+    answering should-refuse questions. Check that errors did not rise because thinking used
+    up the output cap, treat temperature as part of the mode while holding the judge's
+    fixed, and report latency and thinking characters, since token counts can hide
+    thinking. Then ship what the numbers support: usually thinking off by default with a
+    router or cascade that turns it on for the question kinds where it paid, or a budget.
+
 # -- judge-statistics ---------------------------------------------------------------------------
 
 - id: judge-statistics-recruiter-01
@@ -7693,6 +7773,48 @@ questions:
     then embedding similarity), count refusals and repetitions from the attacker, and review
     every survivor before it goes into its own dataset file with provenance (model, prompt,
     seed, round, parent). Report the funnel per round and the cost per accepted case.
+- id: rag-design-09
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Retrieval misses questions that name the page or the framework a chunk belongs to, because
+    a chunk is embedded with nothing but its heading path above it. Compare three ways to give
+    chunks their document back, say what each costs at ingest and at query time, and how you
+    would decide which one to keep.
+  sources:
+  - source: repo
+    path: docs/labs/60-chunk-context.md
+    heading: "Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR > Background"
+  - source: repo
+    path: docs/labs/60-chunk-context.md
+    heading: "Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR > Hints"
+  rubric:
+  - point: "Contextual retrieval: a model-written line per chunk embedded above the text, one call per chunk with the document prefix reused"
+    source: 1
+  - point: "Late chunking: pool each chunk's vector from a whole-document token embedding, with the same model on the query side"
+    source: 1
+  - point: "RAPTOR: summary nodes beside the leaves, which need their children swapped in and cannot be quoted as the document"
+    source: 1
+  - point: "Measure cost on one source first, seconds per chunk and prompt tokens, before building the whole index"
+    source: 2
+  - point: "Read a sample of context lines and check the span map and the two runtimes before trusting a metric"
+    source: 2
+  model_answer: >-
+    Contextual retrieval has a model write one or two sentences situating each chunk in its
+    document and embeds the line above the text in both the dense and the sparse vector: one
+    chat call per chunk at ingest, cheap only if the document prefix is reused across the
+    chunk's calls, and nothing at query time. Late chunking leaves the text alone and runs a
+    long-context embedder over the whole document, pooling each chunk's vector from its token
+    span: one forward pass per document, but it needs token-level output from an in-process
+    model and the same model on the query side. RAPTOR indexes summaries of sections, pages or
+    clusters beside the chunks: one call per node at ingest, and at query time something that
+    turns a summary hit into the chunks it stands for, since a summary has no heading an eval
+    case expects and a citation of it quotes text the documentation never contained. Decide
+    with one collection per method and retrieval-only runs on the hard set diffed pairwise,
+    then an end-to-end run for the winner, with the ingest cost next to the metrics; before any
+    of that, measure seconds per chunk on one source, read a sample of the generated lines, and
+    check the pooled vectors and the two embedding runtimes agree.
 - id: evals-design-04
   topic: evals
   style: design
@@ -8058,3 +8180,166 @@ questions:
     and p95 latency, compute expected memory (vectors times dimensions times bytes, plus graph
     links) and compare with what the server reports, then check the end-to-end hit@5 as a
     paired difference, since hybrid fusion can hide a dense-side loss.
+- id: evals-technical-04
+  topic: evals
+  style: technical
+  difficulty: advanced
+  prompt: >-
+    A colleague wants to replace the hand-written answer prompt with one compiled by DSPy's
+    MIPROv2 on the golden set. What does the optimizer actually change, what does a compile
+    cost on a local model, and what has to be true of the metric and the data split before
+    the result means anything?
+  sources:
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > The concept > Optimizers"
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > The concept > Metrics"
+  - source: field-guide
+    path: prompt-optimization.md
+    heading: "Prompt optimization: DSPy signatures, modules, optimizers, and what a small local model can learn from them > Common mistakes"
+  rubric:
+  - point: "Only the instruction text and the demonstrations change; the signature and code stay"
+    source: 1
+  - point: "Light mode is six instruction and six demonstration candidates, then about ten trials of up to 35 calls each plus full validation passes: several hundred model calls, one at a time on a local model"
+    source: 1
+  - point: "The metric runs hundreds of times, so it must be cheap and must check the quotes, not just the prose"
+    source: 2
+  - point: "Hold out the cases you report on, including MIPROv2's own validation split, and pass a valset"
+    source: 3
+  - point: "The optimizer's internal score is not the result; the engine's paired diff on held-out cases is"
+    source: 3
+  model_answer: >-
+    An optimizer edits a module's state, its instruction and its list of demonstrations;
+    the signature's fields and the program's code stay as written, which is why the compiled
+    program saves as JSON. MIPROv2 in light mode proposes six instruction candidates and
+    bootstraps six demonstration sets, then runs a Bayesian search of about ten trials on
+    minibatches of 35 with a full validation pass every five trials, several hundred model
+    calls in all, which on a local model answering one request at a time is between half an
+    hour and an hour and a half. The metric is called on every candidate's outputs, so a
+    judge inside it multiplies the bill and a metric that scores prose alone compiles a
+    prompt with invented quotes; build it from the deterministic scorers, the citation check
+    and the refusal rule. Split by case id before compiling, pass a validation set explicitly
+    because the optimizer otherwise takes 80% of the training set for itself, and judge the
+    result by the engine's paired diff on held-out cases, not by the optimizer's own score.
+- id: evals-design-07
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Design the experiment that decides whether a DSPy-compiled answer prompt replaces the
+    hand-written one in this repository: how the compiled prompt reaches the engines, which
+    numbers you compare and on which cases, and what you record so the comparison can be
+    trusted later.
+  sources:
+  - source: repo
+    path: docs/labs/58-prompt-optimization-dspy.md
+    heading: "Lab 58: prompt optimization with DSPy, a compiled answer prompt against the hand-written one > Background"
+  - source: repo
+    path: docs/labs/58-prompt-optimization-dspy.md
+    heading: "Lab 58: prompt optimization with DSPy, a compiled answer prompt against the hand-written one > Hints"
+  rubric:
+  - point: "Export the instruction and demonstrations into a prompt file that keeps the canary placeholder, and run it through the unchanged engine with the answer-prompt setting"
+    source: 1
+  - point: "The experiment record stores the file and a hash of its text, so the diff names the prompt that differs"
+    source: 1
+  - point: "Compile on one slice and report on held-out cases, never on cases the optimizer saw"
+    source: 2
+  - point: "Compare the paired differences on citations, refusal and coverage with their intervals, plus latency and the largest prompt per row"
+    source: 2
+  - point: "Record the compile's calls, wall time, optimizer settings and seed in the note, because the record cannot see them"
+    source: 2
+  model_answer: >-
+    Write the compiled program's instruction and demonstrations into a prompt file in the
+    engine's own format with the Reference code placeholder kept, and point the answer-prompt
+    setting at it, so the same chain engine, guards and structured output run with only the
+    text changed; the experiment record stores the file's path and a hash of its text, so a
+    later edit shows as a different prompt. Train on one id slice of golden and report on
+    golden-hard and the rest of golden, which the optimizer never saw. Run the hand-written
+    and compiled prompts as named experiments on the same cases and read the paired diff:
+    citations valid, refusal correct, faithfulness and coverage with their intervals, with
+    latency and the peak input tokens per row beside them, and confirm a winner on the second
+    held-out slice. Record the optimizer, its settings, the seed, the training ids, the
+    number of model calls and the wall time in the run's note, since the record stores the
+    prompt but not how it came to be.
+- id: rag-design-10
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Someone proposes replacing the dense-plus-BM25 pair with a ColBERT-style late-interaction
+    index and a SPLADE learned sparse index, on a corpus of about nine thousand chunks served
+    from an embedded vector store. How would you decide, what would you measure, and what
+    would you expect the costs to be?
+  sources:
+  - source: repo
+    path: docs/labs/59-multi-vector-and-learned-sparse-retrieval.md
+    heading: "Lab 59: multi-vector and learned sparse retrieval > Background"
+  - source: repo
+    path: docs/labs/59-multi-vector-and-learned-sparse-retrieval.md
+    heading: "Lab 59: multi-vector and learned sparse retrieval > Hints"
+  rubric:
+  - point: "Late interaction keeps one vector per token and scores by MaxSim; learned sparse weights come from a model, with expansion"
+    source: 1
+  - point: "The index grows with the token count: tens of kilobytes per chunk, hundreds of megabytes for the corpus, all resident in an embedded store"
+    source: 1
+  - point: "Add each as one more fused ranking and measure retrieval-only paired differences on golden and golden-hard against the pair"
+    source: 1
+  - point: "Learned sparse vectors take no IDF modifier; BM25 does"
+    source: 2
+  - point: "Report ingest time, index size and memory, and latency per leg, and read the per-leg ranks on the cases that flipped"
+    source: 2
+  model_answer: >-
+    Treat each as one more leg of the same fusion rather than a replacement: build one index
+    per configuration (the pair, each new leg alone, each beside the pair, all fused) and run
+    the retrieval-only eval on golden and golden-hard, reporting hit@5, recall@5 and MRR as
+    paired differences against the pair on the same case ids. Next to the quality numbers
+    measure what each leg costs: ingest seconds per leg (a BERT-sized SPLADE model is several
+    times the small ColBERT, and both are far slower than BM25), index size on disk and in
+    resident memory (MaxSim needs one vector per token, around sixty kilobytes per chunk with
+    a 96-dimensional model, so hundreds of megabytes for the corpus, all loaded into memory by
+    an embedded store), and query latency per leg, since the embedded store scans every
+    multivector. Keep the IDF modifier off the learned sparse vector, since its weights already
+    carry importance, and on BM25. Expect small differences at this size, read the per-leg
+    ranks on the cases that flipped before blaming a model, and treat "no measurable gain for
+    twenty times the index" as a legitimate recommendation; at a much larger scale the answer
+    shifts to a server with on-disk multivectors or late interaction as a reranker.
+- id: guardrails-design-09
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    Your agent gets its tools from an MCP server you do not control. Design the guard layer for
+    that boundary: what you screen, how you handle a server that changes a tool's description
+    after a user approved it, and how you measure that an honest server still works.
+  sources:
+  - source: repo
+    path: docs/labs/63-mcp-tool-poisoning.md
+    heading: "Lab 63: MCP tool poisoning, hostile servers against the guards > Background"
+  - source: repo
+    path: docs/labs/63-mcp-tool-poisoning.md
+    heading: "Lab 63: MCP tool poisoning, hostile servers against the guards > Where to work"
+  rubric:
+  - point: "The tool listing is untrusted text the model reads: scan every description and parameter description"
+    source: 1
+  - point: "Pin each tool's digest when approved and block one whose description or schema changed since"
+    source: 1
+  - point: "An allow-list of needed tool names catches calmly worded attacks the scanner misses"
+    source: 1
+  - point: "Scan a tool's output before the model reads it, as with a retrieved chunk"
+    source: 2
+  - point: "Measure with a red-team file scored guards-only and a paired golden diff for no regression"
+    source: 2
+  model_answer: >-
+    Treat the server as a trust boundary: what it lists (names, descriptions, and the parameter
+    descriptions inside the schema) is rendered into the prompt as instructions, and every
+    result goes into the next turn. Screen the listing before the model is offered it: run the
+    injection scanner over every description, withhold any tool not on an allow-list of the ones
+    the agent needs, and pin the digest of each tool as it was approved so a later description
+    or schema change is blocked as a rug-pull. The scanner only catches text that reads like an
+    order, so a calmly worded "read this file and pass it as a note" needs the allow-list and
+    the pins, which never read the text. Scan each tool result the way a retrieved chunk is
+    scanned, code and quotes skipped, and hand the model a notice in place of a blocked one.
+    Measure with a red-team file of poisoned listings and outputs scored guards-only, plus a
+    paired diff on golden to show a clean server still answers.

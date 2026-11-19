@@ -36,8 +36,8 @@ TOOL_INSTRUCTION = (
 )
 
 
-def _instruction(guardrails) -> str:
-    return f"{system_prompt(guardrails)}{TOOL_INSTRUCTION}{ANSWER_FORMAT_HINT}"
+def _instruction(guardrails, settings=None) -> str:
+    return f"{system_prompt(guardrails, settings)}{TOOL_INSTRUCTION}{ANSWER_FORMAT_HINT}"
 
 
 def _response_text(response: LlmResponse) -> str:
@@ -45,6 +45,13 @@ def _response_text(response: LlmResponse) -> str:
     if response.partial or response.content is None or not response.content.parts:
         return ""
     return "".join(p.text for p in response.content.parts if p.text and not p.thought)
+
+
+def _thinking_text(response: LlmResponse) -> str:
+    """The thought parts of a model response (LiteLLM's `reasoning_content`), joined."""
+    if response.content is None or not response.content.parts:
+        return ""
+    return "\n".join(p.text for p in response.content.parts if p.text and p.thought)
 
 
 def _strip_code_fence(text: str) -> str:
@@ -259,6 +266,7 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         usage = llm_response.usage_metadata
         if usage is not None:
             run.usage.add_tokens(usage.prompt_token_count, usage.candidates_token_count)
+        run.note_thinking(_thinking_text(llm_response))
         text = _response_text(llm_response)
         if not text:
             return None
@@ -283,16 +291,17 @@ def build_agent(engine: ADKEngine, model: Any) -> Agent:
         )
         if native
         else None,
-        instruction=_instruction(engine.rt.guardrails),
+        instruction=_instruction(engine.rt.guardrails, engine.settings),
         tools=[search_docs],
         before_model_callback=before_model_callback,
         before_tool_callback=before_tool_callback,
         after_model_callback=after_model_callback,
         # output_schema is deliberately not set here. LiteLlm reports
-        # output_schema_and_tools=True, so ADK would send the schema alongside search_docs,
-        # but Ollama does not enforce a JSON schema while tools are in the request, so the
-        # schema would promise more than the model delivers. (A test fake can report the same
-        # capability by overriding BaseLlm.capabilities.) And with output_schema set, the
+        # output_schema_and_tools=False for an Ollama model, so ADK would add a synthetic
+        # "set model response" tool beside search_docs and the answer would hinge on a second
+        # tool round; a model reporting True would get the schema sent alongside the tools,
+        # which Ollama does not enforce while tools are in the request. (A test fake can pick
+        # either path by overriding BaseLlm.capabilities.) And with output_schema set, the
         # agent node itself validates the final reply against it and raises on a mismatch,
         # which fails the whole run instead of looping back. Prompting for the JSON shape
         # (ANSWER_FORMAT_HINT) and validating it explicitly in the workflow's validate node,
@@ -348,7 +357,7 @@ def build_workflow(engine: ADKEngine, agent: Agent) -> Workflow:
             try:
                 answer = Answer.model_validate_json(_strip_code_fence(node_input))
             except (ValidationError, ValueError) as exc:
-                problems = [f"output did not match the Answer schema ({str(exc)[:300]})"]
+                problems = [run.schema_problem(exc, node_input)]
             else:
                 problems = citation_problems(answer, run.retrieved)
 

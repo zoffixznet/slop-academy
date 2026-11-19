@@ -1,6 +1,6 @@
 # Reading the source: Google ADK
 
-Read against `google-adk==2.9.1` (with `google-genai==2.24.0` for the `types` it builds on).
+Read against `google-adk==2.14.1` (with `google-genai==2.34.0` for the `types` it builds on).
 Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`). The
 package is wide (A2A, live audio, evaluation, deployment CLIs, many integrations); the parts
@@ -68,20 +68,23 @@ carries.
    `google/adk/flows/llm_flows/instructions.py` and
    `google/adk/flows/llm_flows/contents.py` from here: the second decides which past events
    the model sees, including how other agents' turns are rewritten as context.
-8. `google/adk/flows/llm_flows/_output_schema_processor.py`.
-   When the model does not report `output_schema_and_tools` (the plain `BaseLlm` default),
-   an agent with both `output_schema` and tools gets a `set_model_response` tool and an
-   instruction to call it. When it does, as `LiteLlm` does, the processor returns early and
-   the schema goes on the request next to the tools. Pair this with `LiteLlm.capabilities`
-   (item 11).
+8. `google/adk/flows/llm_flows/prompt/_schema.py`, `_OutputSchemaRequestProcessor`.
+   When the model does not report `output_schema_and_tools` (the plain `BaseLlm` default,
+   and what `LiteLlm` reports for an Ollama model), an agent with both `output_schema` and
+   tools gets a `set_model_response` tool and an instruction to call it. When it does, the
+   processor returns early and the schema goes on the request next to the tools. Pair this
+   with `LiteLlm.capabilities` (item 11).
 9. `google/adk/flows/llm_flows/functions.py`, then
-   `google/adk/flows/llm_flows/_tool_caller.py`, `_execute_single_prepared_call`, and
-   `google/adk/flows/llm_flows/_batch_tool_executor.py`.
+   `google/adk/flows/llm_flows/tools/_caller.py`, `_execute_single_prepared_call`, and
+   `google/adk/flows/llm_flows/tools/_batch_executor.py`.
+   `functions.py` is now a facade that re-exports these from the `tools/` package.
    Tool execution: function calls from one response run concurrently as asyncio tasks
    (`_gather_or_cancel`). A sync function tool, though, is called directly on the event loop
-   (`FunctionTool._invoke_callable`; the thread pool in `_tool_caller.py` is only used by the
-   live path when `RunConfig.tool_thread_pool_config` is set), so several slow sync tools in
-   one response run one after another. For each call: plugin
+   (`FunctionTool._invoke_callable` hands it to `_invoke_callable` in
+   `google/adk/utils/_sync_runner.py`) unless `RunConfig.tool_thread_pool_config` is set, so
+   with the default `RunConfig` several slow sync tools in one response run one after
+   another. With the setting, sync function tools run on a per-loop thread pool in live and
+   non-live runs alike (`google/adk/flows/llm_flows/tools/_thread_pool.py`). For each call: plugin
    `before_tool_callback`, agent `before_tool_callback` (a returned dict replaces the tool
    call), `tool.run_async`, `on_tool_error_callback` on an exception (otherwise it
    propagates), then plugin and agent `after_tool_callback`. An unknown tool name is offered
@@ -90,7 +93,7 @@ carries.
 10. `google/adk/tools/function_tool.py` and `google/adk/tools/_automatic_function_calling_util.py`.
     How a plain Python function becomes a `FunctionDeclaration` (the schema the model sees),
     how `tool_context` is injected by parameter name, and how a non-dict return value is
-    wrapped as `{"result": ...}` (`_normalize_tool_result` in `_tool_caller.py`).
+    wrapped as `{"result": ...}` (`_normalize_tool_result` in `_caller.py`).
 11. `google/adk/models/base_llm.py`, then `google/adk/models/lite_llm.py`, `LiteLlm`.
     `BaseLlm.generate_content_async` is the whole provider contract (an `LlmRequest` in, a
     stream of `LlmResponse` out) plus `capabilities`. In `LiteLlm`, read

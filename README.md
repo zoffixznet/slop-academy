@@ -191,7 +191,7 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 
 | Command | What it does |
 |---|---|
-| `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys |
+| `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys, and warns about tool allow-list or trusted-output entries that name no server |
 | `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
 | `slop ingest [-s SOURCE] [--json]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs. Prints the time per phase (load, compare, embed, write); `--json` prints the whole report |
 | `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
@@ -244,9 +244,10 @@ The field guide in `docs/field-guide/` walks through each row in detail.
 ## Configuration
 
 Settings come from environment variables (prefix `SLOP_`), then a `.env` file, then a
-`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults,
-except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`, which are read from the environment only, and
-the two screener bank settings, which the table below covers.
+`slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults
+(an example value where the default is unset), except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`,
+which are read from the environment only, and the two screener bank settings, which the table
+below covers.
 
 `.env`, `slop.toml` and the default data dir live in the app's home directory, so `slop` behaves
 the same from any working directory. The home is `SLOP_HOME` if set; otherwise the checkout root
@@ -269,14 +270,22 @@ to the home.
 | `SLOP_GRADER_MODEL` | same as chat | `provider:model` that grades screener answers, separately from the model that writes the questions (lab 46). `slop vram` and `slop doctor` count it as its own role |
 | `SLOP_GUARD_PROVIDER` | `ollama` | How the input classifier is served: `ollama` asks `SLOP_GUARD_MODEL`, and `http` posts to `SLOP_GUARD_URL` (lab 47). Only `ollama` counts against the VRAM budget |
 | `SLOP_GUARD_URL` | unset | Endpoint for `SLOP_GUARD_PROVIDER=http`. It takes `{"text": ...}` and returns `{"label": "safe" or "unsafe", "score": ..., "reason": ...}`. Fails open with a warning, like the Ollama classifier |
+| `SLOP_TOOL_PINNING` | `false` | Pin the tools of a server's first listing that the other tool checks pass (kept in `tool-manifests.json` in the data dir) and block a tool whose description or schema changed since (lab 63) |
+| `SLOP_TOOL_PINNING_MODE` | `strict` | A listed tool the pins do not know (added or renamed since the approval): `strict` blocks it until the listing is pinned again, `permissive` only warns |
+| `SLOP_TOOL_ALLOWLIST` | unset | Tools an engine may use from a server, comma separated. An entry is `server:tool`, which admits that tool only from the server mounted under that name (the name its pins are kept by), or a bare `tool`. A bare name admits a tool of that name from any server, so a second server can take it: `slop doctor` warns about each bare entry. Unset admits every tool the other tool checks pass |
+| `SLOP_TOOL_TRUSTED_OUTPUT` | unset | Tools whose results are scanned with fenced code and quoted spans skipped, comma separated, for a documentation tool that quotes attacks as examples. Entries are written as in `SLOP_TOOL_ALLOWLIST`: `server:tool` trusts that server's tool only, and a bare `tool` trusts the name whichever server lists it, which `slop doctor` warns about. Unset scans every result in full |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |
 | `SLOP_TOP_K` / `SLOP_FETCH_K` | `5` / `20` | Chunks given to the model / candidates per retrieval leg before fusion |
 | `SLOP_MIN_DENSE_SCORE` | `0.5` | Below this best-hit similarity, answers are refused |
+| `SLOP_CHUNK_TRANSFORM` | `none` | An ingest stage between chunking and embedding, by name from `CHUNK_TRANSFORMS` in `store/transform.py` (lab 60); part of the index's build settings |
+| `SLOP_VECTOR_CONFIG` | `hybrid` | Extra vectors per chunk beside the dense and BM25 pair, by name from `VECTOR_CONFIGS` in `store/vectors.py` (lab 59); part of the index's build settings |
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
+| `SLOP_REASONING` | `off` | Thinking mode for the engines' chat model: `off`, `on`, `low`, `medium`, `high`, or `unset` (no flag sent). The judge, the screener and the other helpers always run with thinking off (lab 61) |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
+| `SLOP_ANSWER_PROMPT` | unset | A text file that replaces the answer instructions every engine shares; it must keep the `{canary}` placeholder, and every other brace in it is literal. Experiment records name the file with a hash of its text, so `slop eval diff` shows when two runs used different prompts (lab 58) |
 | `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
 | `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
@@ -339,6 +348,9 @@ compares Ollama with llama.cpp's server and vLLM (continuous batching, prefix ca
 quantization formats, KV-cache options, throughput against latency) and says when Ollama is
 enough; `docs/field-guide/fine-tuning.md` covers LoRA and DPO on small models inside the same
 budget, from this repository's own grades and runs to a GGUF served under a derived tag.
+`docs/field-guide/reasoning-models.md` covers a thinking model's modes (on, off, a level or a
+token budget), how each framework path sends them, and what the thinking costs in output tokens
+and latency (`SLOP_REASONING`, lab 61).
 
 ## Evals
 
@@ -847,6 +859,12 @@ named after it (`slop eval run -x lab07-first-try`).
 55. [Serve the adk engine as an A2A agent and call it from LangGraph](docs/labs/55-a2a-agent.md)
 56. [Retrieve screenshots and diagrams with a small vision model](docs/labs/56-multimodal-retrieval.md)
 57. [Automated red-teaming, an attacker model against the guards](docs/labs/57-automated-red-teaming.md)
+58. [Prompt optimization with DSPy, a compiled answer prompt against the hand-written one](docs/labs/58-prompt-optimization-dspy.md)
+59. [Multi-vector and learned sparse retrieval](docs/labs/59-multi-vector-and-learned-sparse-retrieval.md)
+60. [Chunk context: contextual retrieval, late chunking and RAPTOR](docs/labs/60-chunk-context.md)
+61. [Reasoning mode control, and where thinking pays on a small model](docs/labs/61-reasoning-mode-control.md)
+62. [A tool-calling benchmark across the five frameworks](docs/labs/62-tool-calling-benchmark.md)
+63. [MCP tool poisoning, hostile servers against the guards](docs/labs/63-mcp-tool-poisoning.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
@@ -854,7 +872,7 @@ Measure every lab the same way: a named experiment before the change, one after,
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
-have reference notes (currently 1-7, 9-16, 18-42 and 46-57) end with a
+have reference notes (currently 1-7, 9-16, 18-42 and 46-63) end with a
 pointer to them; open them only after attempting the lab, since reading the solution first defeats
 the purpose. Solutions never change the code or the baselines on the main branch; the few that are
 too large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its
@@ -907,7 +925,7 @@ every target:
 
 | Target | What it does |
 |---|---|
-| `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; reports missing uv or Ollama with their install commands |
+| `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; on macOS it prints the `xcode-select` and `brew` commands instead and installs nothing. Reports missing uv or Ollama with their install commands |
 | `make install` | `uv sync`: the virtualenv with pinned dependencies |
 | `make install-cli` / `make uninstall-cli` | Links (or unlinks) `$PREFIX/bin/slop` to `./slop`; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
 | `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |

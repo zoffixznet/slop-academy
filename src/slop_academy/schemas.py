@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -21,6 +23,13 @@ class Chunk(BaseModel):
     # 1-based inclusive line range for chunks cut from source files; None for markdown.
     line_start: int | None = None
     line_end: int | None = None
+    # Written at ingest time by a chunk transform (store/transform.py): embedded above the
+    # text in both vectors and stored, never part of the text a citation quotes.
+    context: str = ""
+    # "chunk" for a piece of the document. A synthetic node a transform added beside the
+    # leaves (a summary, say) names its kind and lists the chunk ids it stands for.
+    kind: str = "chunk"
+    children: list[str] = Field(default_factory=list)
 
     @property
     def locator(self) -> str:
@@ -39,6 +48,8 @@ class RetrievedChunk(BaseModel):
     dense_score: float | None = None
     dense_rank: int | None = None
     sparse_rank: int | None = None
+    # Rank per extra leg of the vector config (store/vectors.py) that returned the chunk.
+    leg_ranks: dict[str, int] = Field(default_factory=dict)
 
 
 # --- answers -------------------------------------------------------------------
@@ -66,7 +77,9 @@ class Answer(BaseModel):
 
 # --- guardrails -----------------------------------------------------------------
 
-GuardStage = Literal["input", "context", "output"]
+# "tool" is the boundary a tool server sits at: what it lists (names, descriptions, schemas,
+# all of it text the model reads as instructions) and what its tools return.
+GuardStage = Literal["input", "context", "output", "tool"]
 GuardStatus = Literal["pass", "warn", "block"]
 
 
@@ -75,6 +88,9 @@ class GuardVerdict(BaseModel):
     stage: GuardStage
     status: GuardStatus
     reason: str = ""
+    # What the verdict is about, when that is one named thing: the tool name for every verdict
+    # of the tool stage. The policy decides what to withhold from this, never from `reason`.
+    subject: str | None = None
 
 
 # --- engine results ------------------------------------------------------------
@@ -117,9 +133,10 @@ class ToolCall(BaseModel):
 
     tool: str
     args: dict = Field(default_factory=dict)
-    status: Literal["ok", "rejected"] = "ok"
+    # "withheld": the tool ran but the tool guard replaced its result with a notice.
+    status: Literal["ok", "rejected", "withheld"] = "ok"
     hits: int = 0  # chunks the call returned to the model
-    reason: str = ""  # why a rejected call was rejected
+    reason: str = ""  # why a rejected call was rejected, or a result withheld
     # "engine" marks a search the engine ran on the model's behalf through the same tool
     # (lc-agent's fallback when the model never searched), so it is not credited to the model.
     by: Literal["model", "engine"] = "model"
@@ -151,6 +168,55 @@ class EmittedToolCall(BaseModel):
         return self.arguments is not None
 
 
+class ToolManifest(BaseModel):
+    """A tool as a server lists it, which is everything the model is shown about it before any
+    call: the name, the description, the input schema and the output schema (every string in
+    a schema, a property name, a title, an enum value or a default, is text the model reads).
+    The guards screen the text and a manifest store pins the digest."""
+
+    name: str
+    description: str = ""
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+
+    def digest(self) -> str:
+        """A stable hash of the listing: the same tool described the same way has the same
+        digest, and a description or schema that changed after the tool was approved does not."""
+        canonical = json.dumps(
+            {
+                "name": self.name,
+                "description": self.description,
+                "input_schema": self.input_schema,
+                "output_schema": self.output_schema,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def texts(self) -> list[str]:
+        """The name, the description and every string in the input and output schemas, keys
+        and values, at any depth, in order: everything a model reads about this tool."""
+        found = [text for text in (self.name, self.description) if text]
+        _schema_strings(self.input_schema, found)
+        _schema_strings(self.output_schema, found)
+        return found
+
+
+def _schema_strings(node: Any, out: list[str]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key != "":
+                out.append(str(key))
+            _schema_strings(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _schema_strings(item, out)
+    elif isinstance(node, str) and node:
+        out.append(node)
+
+
 class EngineResult(BaseModel):
     engine: str
     question: str
@@ -176,6 +242,10 @@ class EngineResult(BaseModel):
     # Set when the answer was kept in the answer log (answer_log.py: `slop ask` and the web
     # Study screen), so feedback can refer to it later.
     answer_id: str | None = None
+    # The thinking text the chat model returned beside its replies, one entry per model call
+    # that thought (SLOP_REASONING). Empty with thinking off, and on a path that drops the
+    # text: its tokens are still in `usage.output_tokens`.
+    thinking: list[str] = Field(default_factory=list)
 
     @property
     def blocked(self) -> bool:

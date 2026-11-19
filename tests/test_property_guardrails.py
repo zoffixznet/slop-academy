@@ -182,6 +182,25 @@ def test_email_addresses_are_redacted(address, before, after):
     assert redacted == in_sentence(before, "[EMAIL]", after)
 
 
+# Letters of any script, as an address spelled in it uses them.
+letters = st.characters(categories=["Lu", "Ll", "Lo"])
+unicode_label = st.text(st.one_of(letters, st.sampled_from("0123456789")), min_size=1, max_size=8)
+unicode_emails = st.builds(
+    lambda local, domain, tld: f"{local}@{domain}.{tld}",
+    unicode_label,
+    st.lists(unicode_label, min_size=1, max_size=3).map(".".join),
+    st.text(letters, min_size=2, max_size=6),
+)
+
+
+@SETTINGS
+@given(address=unicode_emails, before=prose, after=prose)
+def test_email_addresses_in_any_script_are_redacted(address, before, after):
+    redacted, found = redact_pii(in_sentence(before, address, after))
+    assert found == ["email"]
+    assert redacted == in_sentence(before, "[EMAIL]", after)
+
+
 three = st.from_regex(r"[0-9]{3}", fullmatch=True)
 four = st.from_regex(r"[0-9]{4}", fullmatch=True)
 phone_formats = st.sampled_from(

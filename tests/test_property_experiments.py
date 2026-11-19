@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from slop_academy.config import Settings, checkout_root
 from slop_academy.evals import experiments
 from slop_academy.evals.experiments import (
+    SETTING_DEFAULTS,
     SETTING_KEYS,
     dataset_label,
     experiment_record,
@@ -120,11 +121,15 @@ def _values_equal(a, b) -> bool:
 def test_settings_differences_are_exact_and_symmetric(a, b):
     ra, rb = {"settings": a}, {"settings": b}
     diff = settings_differences(ra, rb)
-    expected = {k for k in set(a) | set(b) if not _values_equal(a.get(k), b.get(k))}
+
+    def value(d, k):
+        return d.get(k, SETTING_DEFAULTS.get(k))
+
+    expected = {k for k in set(a) | set(b) if not _values_equal(value(a, k), value(b, k))}
     assert set(diff) == expected
     assert list(diff) == sorted(diff)
     for k, (va, vb) in diff.items():
-        assert (va, vb) == (a.get(k), b.get(k))
+        assert (va, vb) == (value(a, k), value(b, k))
     assert {k: (y, x) for k, (x, y) in diff.items()} == settings_differences(rb, ra)
     assert settings_differences(ra, ra) == {}
 

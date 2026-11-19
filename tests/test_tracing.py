@@ -271,3 +271,126 @@ def test_a_failed_project_lookup_is_retried_after_a_pause(monkeypatch):
     assert tracing.phoenix_trace_url(s, "ab").endswith("/traces/ab")
     assert len(calls) == 3  # the found id is kept
     tracing.forget_project_ids()
+
+
+@pytest.mark.parametrize("engine_name", ["chain", "langgraph", "lc-agent", "pydantic-ai", "adk"])
+def test_raw_pii_in_the_thinking_never_reaches_a_span(runtime, engine_name):
+    """The frameworks record the reply before the output guard reads it, thinking included,
+    and the agentic ones record it again as input to the next call."""
+    from test_lab_hooks_61 import _thinking_fake
+
+    email, key = "jane.doe@example.com", "sk-proj-" + "a1b2c3d4e5" * 3
+    thought = f"The excerpt says to write to {email} with the key {key}."
+    fake = _thinking_fake(engine_name, runtime, thought)
+    exp = SnapshotExporter()
+    tracing.configure_tracing(Settings(), exporter=exp)
+    try:
+        result = build_engine(engine_name, runtime, model=fake).answer(Q)
+    finally:
+        tracing.shutdown_tracing()
+    assert result.status == "answered", result.error
+    assert result.thinking[0] == "The excerpt says to write to [EMAIL] with the key [API_KEY]."
+    # The thinking is on the framework spans, with the same redaction as on the result.
+    values = [str(v) for attrs in exp.snapshots.values() for v in attrs.values()]
+    assert sum("write to [EMAIL] with the key [API_KEY]" in v for v in values) > 1
+    assert not [v for v in values if email in v or key in v]
+
+
+def test_pii_in_a_framework_span_event_is_redacted(exporter):
+    from opentelemetry.trace import get_tracer
+
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    with tracer.start_as_current_span("llm", attributes={"n": 3, "tags": ["a@example.com"]}) as s:
+        s.add_event("exception", {"exception.message": "bad reply: mail jane.doe@example.com"})
+    with tracing.span("app", note="jane.doe@example.com"):
+        pass
+    got = span(exporter, "llm")
+    assert got.attributes["n"] == 3 and list(got.attributes["tags"]) == ["[EMAIL]"]
+    assert got.events[0].attributes["exception.message"] == "bad reply: mail [EMAIL]"
+    # The app's own spans are written from guarded values and are left as they are.
+    assert span(exporter, "app").attributes["note"] == "jane.doe@example.com"
+
+
+def test_pii_at_a_line_start_inside_a_json_attribute_is_redacted(exporter):
+    """The frameworks record the reply a second time inside a JSON string, where a line break
+    is a backslash and an `n`: that letter must not hide what starts the line, and the
+    attribute must still be JSON afterwards."""
+    import json
+
+    from opentelemetry.trace import get_tracer
+
+    phone, card, email = "555-123-4567", "4111 1111 1111 1111", "jane.doe@example.com"
+    key = "sk-ant-" + "abcdefghij" * 3
+    reply = f"Here are the details:\n{phone}\n{card}\n{key}\n{email}\tand\r{phone}"
+    nested = json.dumps({"query": f"who is\n{email}"})
+    value = json.dumps({"generations": [[{"text": reply, email: 1, "arguments": nested}]]})
+    plain = json.dumps({"generations": [[{"text": "nothing to hide", "n": 1.50}]]}, indent=1)
+    cut = value[: value.index(card) + 4]
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    attributes = {"output.value": value, "input.value": plain, "cut": cut, "text": reply}
+    with tracer.start_as_current_span("llm", attributes=attributes):
+        pass
+    got = span(exporter, "llm").attributes
+    redacted = "Here are the details:\n[PHONE]\n[CREDIT_CARD]\n[API_KEY]\n[EMAIL]\tand\r[PHONE]"
+    assert got["text"] == redacted
+    out = json.loads(got["output.value"])["generations"][0][0]
+    assert out["text"] == redacted
+    assert out["[EMAIL]"] == 1  # a key is text too
+    assert json.loads(out["arguments"]) == {"query": "who is\n[EMAIL]"}
+    for secret in (phone, card, key, email):
+        assert secret not in got["output.value"]
+    # JSON with nothing to redact is not rewritten.
+    assert got["input.value"] == plain
+    # A value cut off mid-document is not JSON any more; the escapes are still read through.
+    assert phone not in got["cut"] and "\\n[PHONE]\\n" in got["cut"]
+
+
+def test_a_framework_span_name_status_and_links_are_redacted(exporter):
+    from opentelemetry.trace import Link, StatusCode, get_tracer
+
+    tracer = get_tracer(
+        "openinference.instrumentation.langchain", tracer_provider=tracing._provider
+    )
+    with tracing.span("app.parent") as parent:
+        ctx = parent.get_span_context()
+    link = Link(ctx, {"from": "jane.doe@example.com"})
+    with (
+        pytest.raises(ValueError),
+        tracer.start_as_current_span("tool jane.doe@example.com", links=[link]),
+    ):
+        raise ValueError("no such mailbox: jane.doe@example.com")
+    got = span(exporter, "tool [EMAIL]")
+    assert got.status.status_code == StatusCode.ERROR
+    assert got.status.description == "ValueError: no such mailbox: [EMAIL]"
+    assert got.events[0].attributes["exception.message"] == "no such mailbox: [EMAIL]"
+    assert got.links[0].attributes["from"] == "[EMAIL]"
+    assert got.links[0].context.span_id == ctx.span_id
+
+
+def test_an_app_span_keeps_its_attributes_but_not_raw_exception_text(exporter):
+    """The app guards what it puts on its own spans (review exercise 11 plants a raw question
+    there, which the export must not hide); an exception's message is text it never chose."""
+    from opentelemetry.trace import Link, get_tracer
+
+    app_tracer = get_tracer(tracing.SERVICE_NAME, tracer_provider=tracing._provider)
+    with tracing.span("app.parent") as parent:
+        ctx = parent.get_span_context()
+    with (
+        pytest.raises(ValueError),
+        app_tracer.start_as_current_span(
+            "app.child",
+            attributes={"note": "jane.doe@example.com"},
+            links=[Link(ctx, {"from": "jane.doe@example.com"})],
+        ),
+    ):
+        raise ValueError("no such mailbox: jane.doe@example.com")
+    got = span(exporter, "app.child")
+    assert got.attributes["note"] == "jane.doe@example.com"
+    assert got.status.description == "ValueError: no such mailbox: [EMAIL]"
+    assert got.events[0].attributes["exception.message"] == "no such mailbox: [EMAIL]"
+    assert "jane.doe@example.com" not in got.events[0].attributes["exception.stacktrace"]
+    assert got.links[0].attributes["from"] == "[EMAIL]"

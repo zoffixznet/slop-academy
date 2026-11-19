@@ -137,6 +137,7 @@ def _instrument_frameworks(provider: Any) -> None:
 
     provider.add_span_processor(OpenInferenceSpanProcessor())
     provider.add_span_processor(_nested_token_count_stripper())
+    provider.add_span_processor(_framework_pii_redactor())
     Agent.instrument_all(InstrumentationSettings(tracer_provider=provider))
     for cls in (LangChainInstrumentor, GoogleADKInstrumentor, LiteLLMInstrumentor):
         inst = cls()
@@ -170,6 +171,61 @@ def _nested_token_count_stripper() -> Any:
             }
 
     return NestedTokenCountStripper()
+
+
+def _framework_pii_redactor() -> Any:
+    """A span processor that redacts PII in the text the framework spans carry.
+
+    The frameworks record each model call as it happens: the reply, any thinking that came
+    with it, and the messages of the next call, which repeat both. The output guard only runs
+    once the reply is back, so what it redacts in the result is still raw on those spans.
+    This applies the same `redact_pii` to the name, every string attribute, event attribute
+    and link attribute, and the status description of a span the app did not open itself.
+    The frameworks also record the messages as JSON (`input.value`, `output.value`), where a
+    line break is an escape and would hide whatever starts the line, so an attribute holding
+    JSON is redacted string by string, each string that changes written back in place: the
+    attribute still parses, with its numbers, keys and spacing as the framework wrote them.
+
+    The app's own spans keep their attributes as the app set them: guarding a value before it
+    goes on a span is the app's job. Their event attributes (a recorded exception's message),
+    link attributes and status description come from exception text the app never chose, so
+    those are redacted on every span.
+
+    The system prompt, canary included, stays: it is part of the request each LLM span
+    records, so withholding a reply that repeats it would hide nothing.
+    """
+    from opentelemetry.sdk.trace import Event, SpanProcessor
+    from opentelemetry.trace import Link, Status
+
+    from .guardrails.checks import redact_pii_values
+
+    def redact(value: Any) -> Any:
+        # An attribute is a string, a number or a sequence of those; a string may hold JSON.
+        return redact_pii_values(value)
+
+    def redact_all(attributes: Any) -> dict[str, Any]:
+        return {k: redact(v) for k, v in (attributes or {}).items()}
+
+    class FrameworkPiiRedactor(SpanProcessor):
+        def on_end(self, span: Any) -> None:
+            scope = span.instrumentation_scope
+            if scope is None or scope.name != SERVICE_NAME:
+                span._name = redact(span.name)
+                if span.attributes:
+                    span._attributes = redact_all(span.attributes)
+            if any(e.attributes for e in span.events):
+                span._events = [
+                    Event(e.name, redact_all(e.attributes), e.timestamp) for e in span.events
+                ]
+            if any(link.attributes for link in span.links):
+                span._links = tuple(
+                    Link(link.context, redact_all(link.attributes)) for link in span.links
+                )
+            status = span.status
+            if status.description:
+                span._status = Status(status.status_code, redact(status.description))
+
+    return FrameworkPiiRedactor()
 
 
 def shutdown_tracing() -> None:

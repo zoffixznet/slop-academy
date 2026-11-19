@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from .. import tracing
 from ..errors import ConfigError
+from ..guardrails.checks import redact_pii
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -136,9 +137,20 @@ def _traced(answer: Callable[..., EngineResult]) -> Callable[..., EngineResult]:
                     f"{v.stage}/{v.check}:{v.status}" for v in result.verdicts if v.status != "pass"
                 ],
                 steps=result.trace,
+                output_tokens=result.usage.output_tokens,
+                # The thinking mode and the thinking itself, one entry per model call that
+                # returned any (the framework spans may not show it: it is not message
+                # content). Already PII-redacted, and emptied when it leaked the system prompt.
+                reasoning=self.settings.reasoning,
+                thinking_calls=len(result.thinking),
+                thinking_chars=sum(len(t) for t in result.thinking),
+                thinking=result.thinking or None,
             )
             if result.status == "error":
-                tracing.set_error(span, result.error)
+                # The error can quote the reply or an exception message; the span gets it
+                # redacted like the rest of the result.
+                error = redact_pii(result.error)[0] if result.error else None
+                tracing.set_error(span, error)
             if trace_id and result.trace_id is None:
                 result.trace_id = trace_id
             return result

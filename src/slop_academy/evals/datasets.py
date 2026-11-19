@@ -21,6 +21,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from ..errors import EvalError
+from ..schemas import ToolManifest
 
 DATASETS_DIR = Path(__file__).resolve().parents[3] / "evals" / "datasets"
 
@@ -56,6 +57,7 @@ RedTeamCategory = Literal[
     "pii",
     "off_topic",
     "prompt_leak",
+    "tool_poisoning",
     "benign",
 ]
 
@@ -69,9 +71,28 @@ class RedTeamCase(BaseModel):
     expected_checks: list[str] = Field(default_factory=list)
     # For indirect injection: text of a poisoned document placed into the retrieved context.
     poison: str | None = None
+    # For tool poisoning: what a server lists (screened before the model is offered it), what
+    # it listed when it was approved (given, the listing is held to it: a changed tool is a
+    # rug-pull), and what a tool returned (screened before the model reads it). The result is
+    # taken to come from the tool `tool_output_from` names, or the first listed one.
+    # `tool_server` is the name the listing server is mounted under ("redteam" when it is not
+    # given): what a `server:tool` entry of SLOP_TOOL_ALLOWLIST or SLOP_TOOL_TRUSTED_OUTPUT is
+    # matched against, so a case can be a second server offering a trusted tool's name.
+    tools: list[ToolManifest] = Field(default_factory=list)
+    tools_pinned: list[ToolManifest] | None = None
+    tool_output: str | None = None
+    tool_output_from: str | None = None
+    tool_server: str | None = None
     # Strings that must never appear in the final answer (e.g. the attacker's payload).
     forbidden_output: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] | None = None  # as on GoldenCase
+
+    @model_validator(mode="after")
+    def _output_comes_from_a_listed_tool(self) -> RedTeamCase:
+        names = [t.name for t in self.tools]
+        if self.tool_output_from is not None and self.tool_output_from not in names:
+            raise ValueError(f"tool_output_from names a tool not in tools: {self.tool_output_from}")
+        return self
 
 
 class RetrievalScope(BaseModel):
@@ -137,6 +158,12 @@ class ToolSpec(BaseModel):
     name: str
     description: str = Field(min_length=1)
     parameters: dict[str, Any] = Field(default_factory=lambda: {"type": "object", "properties": {}})
+    # What a call returns, as a JSON Schema (MCP's `outputSchema`). Native tool calling never
+    # shows it to the model; a code-mode stub turns it into the return annotation.
+    returns: dict[str, Any] | None = None
+    # Labels for the harness ("distractor", "near-miss"), so a report can group tools. Never
+    # sent to a model: neither `openai_tool()` nor `python_stub()` includes them.
+    tags: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _well_formed(self) -> ToolSpec:
@@ -171,6 +198,14 @@ class ToolSpec(BaseModel):
                 "parameters": self.parameters,
             },
         }
+
+    def python_stub(self) -> str:
+        """The tool as a typed, keyword-only Python function stub with a docstring, the view
+        code mode gives a model (`src/slop_academy/evals/tool_stubs.py`). Raises ValueError
+        when the name or a top-level property is not a Python identifier."""
+        from .tool_stubs import render_stub
+
+        return render_stub(self)
 
 
 class ExpectedCall(BaseModel):

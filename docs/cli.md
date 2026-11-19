@@ -102,12 +102,18 @@ has the full table and the defaults). Every command, before it does anything els
 
 The sections below list the settings each command reads on top of these. "The model
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
-`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`,
-`SLOP_OUTPUT_RETRIES` and `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:`
-models, lab 50); "the retrieval settings" means `SLOP_EMBED_MODEL`,
+`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_REASONING` (the engines' thinking mode,
+lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES`, `SLOP_ANSWER_PROMPT`
+(a file that replaces the answer instructions every engine shares, lab 58) and
+`SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:` models, lab 50); "the
+retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_EMBED_PROVIDER`, `SLOP_EMBED_TIMEOUT_S`, `SLOP_QDRANT_URL`, `SLOP_QDRANT_API_KEY`, `SLOP_COLLECTION`,
-`SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
-`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER` and `SLOP_GUARD_MODEL`; "the VRAM check"
+`SLOP_VECTOR_CONFIG`, `SLOP_TOP_K`, `SLOP_FETCH_K` and `SLOP_MIN_DENSE_SCORE`; "the guardrail settings" means
+`SLOP_MAX_QUESTION_CHARS`, `SLOP_GUARD_CLASSIFIER`, `SLOP_GUARD_MODEL`, `SLOP_TOOL_PINNING`,
+`SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
+the listing is pinned again; `permissive` only warns), `SLOP_TOOL_ALLOWLIST` and
+`SLOP_TOOL_TRUSTED_OUTPUT` (in both, `server:tool` binds an entry to the server mounted under
+that name and a bare `tool` matches the name on any server); "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop
@@ -175,8 +181,10 @@ Checks everything the other commands depend on and says what to run to fix each 
 data dir is writable, Ollama answers, the embedding, chat and judge models are pulled (and the
 chat model has the `tools` capability the agent engines need), the guard classifier when it is
 switched on (its Ollama model, or one request to `SLOP_GUARD_URL` for the `http` provider), the
-vector store, and which optional cloud API keys are set. Run it after setup, after changing
-models, and first whenever something else fails.
+vector store, and which optional cloud API keys are set. When `SLOP_TOOL_ALLOWLIST` or
+`SLOP_TOOL_TRUSTED_OUTPUT` is set, it also lists each entry that names no server: a bare tool
+name matches that tool on any server, where `server:tool` binds it to one. Run it after setup,
+after changing models, and first whenever something else fails.
 
 ```sh
 slop doctor
@@ -185,15 +193,15 @@ slop doctor --json | jq -r '.checks[] | select(.required and (.ok | not)) | .nam
 
 The second form prints only the failing required checks, one per line, which is what a CI
 step or a setup script wants. The JSON is `{"ok": bool, "checks": [{"name", "ok", "detail",
-"required"}]}`; optional checks (API keys, the guard classifier when it is off) never fail the
-command.
+"required"}]}`; optional checks (API keys, the guard classifier when it is off, the bare tool
+entries) never fail the command.
 
 - **Exit codes:** 0 when every required check passes, 1 when one fails. An unreachable Ollama
   is reported as a failed check, not as exit 3.
 - **Reads:** `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_JUDGE_MODEL`,
   `SLOP_EMBED_MODEL`, `SLOP_GUARD_MODEL`, `SLOP_GUARD_CLASSIFIER`, `SLOP_OLLAMA_DEVICE`,
-  `SLOP_QDRANT_URL`, `SLOP_COLLECTION`, and the presence (never the value) of
-  `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
+  `SLOP_QDRANT_URL`, `SLOP_COLLECTION`, `SLOP_TOOL_ALLOWLIST`, `SLOP_TOOL_TRUSTED_OUTPUT`, and
+  the presence (never the value) of `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
 - **See also:** [first hour, step 1](first-hour.md#1-set-up-20-to-60-minutes-mostly-downloads),
   [deploying](deploying.md) (doctor inside the container),
   [VRAM budget](field-guide/vram-budget.md).
@@ -316,8 +324,10 @@ slop corpus list
 
 Chunks the fetched documents, embeds them, and writes dense and BM25 sparse vectors to the
 vector store. Ingest is incremental: documents are compared by content hash, so only new and
-changed ones are re-embedded and removed ones are deleted. Changing the embedding model or the
-chunking settings rebuilds the whole index, which needs every indexed source loaded.
+changed ones are re-embedded and removed ones are deleted. Changing the embedding model, the
+chunking settings (the chunk transform included) or the vector config (`SLOP_VECTOR_CONFIG`,
+the extra vectors a chunk carries) rebuilds the whole index, which needs every indexed source
+loaded.
 
 ```sh
 slop ingest
@@ -336,6 +346,7 @@ this way.
   or when another process holds the index; 2 when a rebuild is needed but `-s` left sources
   out; 3 when the embedding model is not pulled; 9 over budget with `SLOP_VRAM_STRICT=true`.
 - **Reads:** the retrieval settings, `SLOP_CHUNK_SIZE`, `SLOP_CHUNK_OVERLAP`,
+  `SLOP_CHUNK_TRANSFORM` (an ingest stage between chunking and embedding, lab 60),
   `SLOP_OLLAMA_BASE_URL`, `SLOP_OLLAMA_KEEP_ALIVE`, the VRAM check. The BM25 model downloads
   once into `~/.cache/fastembed` (or `FASTEMBED_CACHE_PATH`).
 - **See also:** [RAG and vector databases](field-guide/rag-and-vector-databases.md),
@@ -660,7 +671,7 @@ Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume
 |---|---|---|---|
 | `--resume`, `-r` | text |  | Continue a saved session. |
 | `--questions`, `-q` | integer | `3` | Questions in a new session. |
-| `--answers-file` | path |  | Scripted answers instead of typing them. |
+| `--answers-file` | path |  | Scripted answers instead of typing them: a .yaml, .yml or .json list, or any other file with the answers separated by lines holding only ---. |
 | `--list` | flag |  | List saved sessions. |
 | `--topic`, `-t` | text |  | Only these topics (repeatable). Default: all. |
 | `--style`, `-s` | text |  | Only these question styles (repeatable): recruiter, technical, debugging, design, code-reading. Default: all. |
@@ -821,6 +832,15 @@ model, in seconds; it is the inner loop for chunking and ranking work. The third
 the indirect-injection red-team cases (ids `ii-01` and up) through ADK's callbacks and prints
 the summary for a script.
 
+`--repeat N` runs every case N times with one row per trial (`repeat` numbers them 1 to N),
+pass by pass: every case once, then every case again. The summary averages each case's trials
+before it averages over cases, so `n` and the intervals stay over cases; `slop eval diff` and
+`--check` pair the per-case means, and a repeated run has its own baseline entry (`/r5` at the
+end of the key). Repeats measure sampling only when the model samples: the engines send no
+seed, so at the default `SLOP_TEMPERATURE` (0.1) the trials can differ; at 0 decoding is
+greedy, and what still differs is numerical noise. [Lab 36](labs/36-trajectory-evals.md) turns the trials into
+pass^k and a per-case flake rate.
+
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
   has a paired 95% interval excluding zero, or when there is no baseline entry to check, or
   when the dataset is missing or invalid; 6 when the judge scored no case at all (a judge that
@@ -835,7 +855,7 @@ the summary for a script.
   [failure modes](field-guide/failure-modes.md), the README's
   [Experiments and intervals](../README.md#experiments-and-intervals),
   [lab 01](labs/01-tune-chunking-and-recall.md), [lab 04](labs/04-calibrate-the-judge.md),
-  [lab 19](labs/19-judge-statistics.md).
+  [lab 19](labs/19-judge-statistics.md), [lab 36](labs/36-trajectory-evals.md).
 
 <!-- cli-reference: slop eval run -->
 ```text
@@ -846,7 +866,8 @@ Run one engine over an eval dataset and write JSON and markdown reports.
 
 Every report carries a record of what produced it (git commit, settings, dataset version);
 --experiment names it. --check fails only when a metric's drop against the baseline has a
-paired 95% interval that excludes zero.
+paired 95% interval that excludes zero. --repeat N runs every case N times, pass by pass;
+a repeated run's baseline entry is kept apart from the single-run one.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
@@ -854,12 +875,13 @@ paired 95% interval that excludes zero.
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
+| `--repeat` | integer | `1` | Run every case this many times, one row per trial; the summary averages each case's trials. |
 | `--judge` / `--no-judge` | flag | `--judge` | Score faithfulness and coverage with the LLM judge. |
 | `--model` | text |  | Override the chat model (provider:model). |
 | `--check` | flag |  | Fail if metrics regressed vs the baseline. |
 | `--save-baseline` | flag |  | Record this run as the baseline. |
 | `--retrieval-only` | flag |  | Score retrieval only; no model calls. |
-| `--guards-only` | flag |  | Red-team sets: score the input and context guards only; no chat model calls. |
+| `--guards-only` | flag |  | Red-team sets: score the input, context and tool guards only; no chat model calls. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--experiment`, `-x` | text |  | Name this run so `slop eval list` can find it. |
 | `--note` | text |  | What this run tries (stored with the report). |
@@ -870,6 +892,7 @@ Examples from `slop eval run --help`:
 ```sh
 slop eval run
 slop eval run -e langgraph -n 5
+slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge
 slop eval run -d redteam -e adk
 slop eval run --retrieval-only -k 8
 slop eval run -d redteam-v2 --guards-only
@@ -966,7 +989,8 @@ A paired comparison of two runs on the cases they share: for each metric the dif
 95% interval and a verdict, the deterministic checks that flipped between the runs, status
 changes (answered to refused and so on), the cases whose score on a metric moved by 0.25 or
 more, the cases where the engine took a different path, and the settings that differ between
-the two experiment records.
+the two experiment records. A setting a record from an older version lacks counts as the
+value runs had before the setting existed, so only real changes are listed.
 
 ```sh
 slop eval diff 20261001-090000-chain-golden 20261001-093000-chain-golden

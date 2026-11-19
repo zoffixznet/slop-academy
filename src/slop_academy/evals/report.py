@@ -91,7 +91,8 @@ def summary_table(results: list[dict[str, Any]]) -> str:
         s = r["summary"]
         k = r.get("top_k") or 5
         cells = [cell(s, _at_k(key, k)) for key, _, _ in cols]
-        lines.append(f"| {r['label']} | {s['cases']} | " + " | ".join(cells) + " |")
+        cases = f"{s['cases']} x{r['repeats']}" if r.get("repeats", 1) > 1 else s["cases"]
+        lines.append(f"| {r['label']} | {cases} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -100,6 +101,11 @@ INTERVAL_NOTE = (
     "the mean would land in on most re-samples of these cases. Two runs whose intervals overlap "
     "widely are not distinguishable at this sample size; `slop eval diff` gives the paired "
     "interval on the difference."
+)
+REPEATS_NOTE = (
+    "Every case ran {repeats} times (`repeat` on a row numbers its trial). A case's value is "
+    "the mean of its trials, and the means and intervals are over cases: {repeats} trials of "
+    "one case are not {repeats} cases' worth of evidence."
 )
 
 
@@ -129,6 +135,11 @@ def render_run(result: dict[str, Any]) -> str:
         "",
         summary_table([result]),
         INTERVAL_NOTE,
+        *(
+            ["", REPEATS_NOTE.format(repeats=result["repeats"])]
+            if result.get("repeats", 1) > 1
+            else []
+        ),
         "",
         "## Cases",
         "",
@@ -140,8 +151,9 @@ def render_run(result: dict[str, Any]) -> str:
         failed = ", ".join(k for k, v in row["assertions"].items() if not v) or "-"
         flagged = ", ".join(row.get("flagged", [])) or "-"
         status = f"{row['status']} (cache)" if row.get("cache_hit") else row["status"]
+        case = f"{row['id']} [{row['repeat']}]" if "repeat" in row else row["id"]
         out.append(
-            f"| {row['id']} | {status} | {scores} | {failed} | {flagged} | "
+            f"| {case} | {status} | {scores} | {failed} | {flagged} | "
             f"{row.get('llm_calls', '-')} | {_fmt(row.get('latency_s'))} |"
         )
     errors = [r for r in result["cases"] if r.get("error")]
@@ -216,19 +228,36 @@ def render_compare(results: list[dict[str, Any]]) -> str:
 # --- per-case values ---------------------------------------------------------------------
 
 
-def per_case_values(result: dict[str, Any], metric: str) -> dict[str, float]:
-    """`{case id: value}` for one metric: scores as floats, assertions as 1.0/0.0."""
-    out: dict[str, float] = {}
-    for row in result.get("cases", []):
-        if metric in row.get("scores", {}):
-            out[row["id"]] = float(row["scores"][metric])
-        elif metric in row.get("assertions", {}):
-            out[row["id"]] = 1.0 if row["assertions"][metric] else 0.0
-        elif metric in COST_KEYS:
-            field = metric.removeprefix("mean_")
-            if row.get("status") != "crashed" and row.get(field) is not None:
-                out[row["id"]] = float(row[field])
+def trials_by_case(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """`{case id: [row, ...]}` in the order the rows come: one row per case for an ordinary
+    run, one per trial for a run that repeated its cases (`slop eval run --repeat`), each
+    trial numbered by its `repeat`."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        out.setdefault(row["id"], []).append(row)
     return out
+
+
+def per_case_values(result: dict[str, Any], metric: str) -> dict[str, float]:
+    """`{case id: value}` for one metric: scores as floats, assertions as 1.0/0.0. A case
+    with several trials gets the mean over the trials that have the metric, so a diff, the
+    baseline and `--check` pair cases, never trials."""
+    found: dict[str, list[float]] = {}
+    for cid, trials in trials_by_case(result.get("cases", [])).items():
+        for row in trials:
+            if metric in row.get("scores", {}):
+                value = float(row["scores"][metric])
+            elif metric in row.get("assertions", {}):
+                value = 1.0 if row["assertions"][metric] else 0.0
+            elif metric in COST_KEYS:
+                field = metric.removeprefix("mean_")
+                if row.get("status") == "crashed" or row.get(field) is None:
+                    continue
+                value = float(row[field])
+            else:
+                continue
+            found.setdefault(cid, []).append(value)
+    return {cid: sum(values) / len(values) for cid, values in found.items()}
 
 
 def metric_keys(result: dict[str, Any]) -> list[str]:
@@ -242,9 +271,13 @@ def metric_keys(result: dict[str, Any]) -> list[str]:
 
 def baseline_key(result: dict[str, Any]) -> str:
     """Includes the case count, so a --limit run is only ever compared with the same subset,
-    and a non-default top-k, so MRR@3 is never compared with MRR@5."""
+    a non-default top-k, so MRR@3 is never compared with MRR@5, and the trials per case of a
+    repeated run, whose per-case values are pass rates rather than single outcomes."""
     k = result.get("top_k") or 5
     suffix = f"/k{k}" if k != 5 else ""
+    repeats = result.get("repeats", 1)
+    if repeats > 1:
+        suffix += f"/r{repeats}"
     return f"{result['label']}/{result['dataset']}/{result['summary']['cases']}{suffix}"
 
 
@@ -405,7 +438,11 @@ def diff_results(
 ) -> dict[str, Any]:
     """Paired comparison of two runs over the same dataset: per metric, the difference
     `b - a` with its interval and a verdict; per case, the assertions that flipped, the
-    status changes, and the larger score changes, each with the case's input."""
+    status changes, and the larger score changes, each with the case's input.
+
+    A run that repeated its cases is paired by each case's mean over its trials, and its
+    per-case lists compare first trials only: whether a case is flaky is a question about
+    its own trials, which a diff of one trial against one trial cannot answer."""
     kwargs: dict[str, Any] = {}
     if resamples is not None:
         kwargs["resamples"] = resamples
@@ -441,8 +478,8 @@ def diff_results(
                 "verdict": verdict(delta, higher_is_better=key not in LOWER_IS_BETTER),
             }
         )
-    rows_a = {r["id"]: r for r in a.get("cases", [])}
-    rows_b = {r["id"]: r for r in b.get("cases", [])}
+    rows_a = {cid: trials[0] for cid, trials in trials_by_case(a.get("cases", [])).items()}
+    rows_b = {cid: trials[0] for cid, trials in trials_by_case(b.get("cases", [])).items()}
     shared = [cid for cid in rows_a if cid in rows_b]
     flips, status_changes, score_changes, path_changes = [], [], [], []
     for cid in shared:
@@ -483,8 +520,8 @@ def diff_results(
                     }
                 )
     return {
-        "a": {"label": a["label"], "dataset": a["dataset"], "created": a.get("created")},
-        "b": {"label": b["label"], "dataset": b["dataset"], "created": b.get("created")},
+        "a": _diff_side(a),
+        "b": _diff_side(b),
         "shared_cases": len(shared),
         "only_a": len(rows_a) - len(shared),
         "only_b": len(rows_b) - len(shared),
@@ -496,7 +533,19 @@ def diff_results(
     }
 
 
+def _diff_side(result: dict[str, Any]) -> dict[str, Any]:
+    side = {
+        "label": result["label"],
+        "dataset": result["dataset"],
+        "created": result.get("created"),
+    }
+    if result.get("repeats", 1) > 1:
+        side["repeats"] = result["repeats"]
+    return side
+
+
 def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> str:
+    repeats = {side: diff[side].get("repeats", 1) for side in ("a", "b")}
     out = [
         f"# Diff: {name_a} vs {name_b}",
         "",
@@ -504,6 +553,14 @@ def render_diff(diff: dict[str, Any], name_a: str = "A", name_b: str = "B") -> s
         f"- B: {diff['b']['label']} on {diff['b']['dataset']} ({diff['b']['created']})",
         f"- shared cases: {diff['shared_cases']} (only in A: {diff['only_a']}, "
         f"only in B: {diff['only_b']})",
+        *(
+            [
+                f"- trials per case: A {repeats['a']}, B {repeats['b']}; each case's metrics "
+                "are the mean over its trials, and the case lists below compare first trials"
+            ]
+            if max(repeats.values()) > 1
+            else []
+        ),
         "",
         "## Metrics (A and B are means over the shared cases; B minus A is paired)",
         "",
@@ -597,5 +654,6 @@ __all__ = [
     "render_diff",
     "render_run",
     "summary_table",
+    "trials_by_case",
     "update_baseline",
 ]

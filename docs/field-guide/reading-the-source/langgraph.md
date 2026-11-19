@@ -1,7 +1,7 @@
 # Reading the source: LangGraph
 
-Read against `langgraph==1.2.11`, `langgraph-checkpoint==4.2.0` and
-`langgraph-checkpoint-sqlite==3.1.1`. Every path below is relative to the virtualenv's
+Read against `langgraph==1.2.22`, `langgraph-checkpoint==4.3.2` and
+`langgraph-checkpoint-sqlite==3.1.3`. Every path below is relative to the virtualenv's
 site-packages directory:
 
 ```sh

@@ -135,6 +135,10 @@ ADDED: dict[str, set[str]] = {
         "slop eval pairwise",
         "slop eval agreement",
     },
+    # The tool-carrying LiteLLM test the November refresh added; it lives on solutions/lab-20.
+    "labs/20-dependency-refresh": {
+        "tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool",
+    },
     "labs/21-structured-output-modes": {
         "src/slop_academy/engines/output_modes.py",
         "tests/test_output_modes.py",
@@ -379,6 +383,58 @@ ADDED: dict[str, set[str]] = {
         "tests/test_attack.py",
         "tests/test_guardrails_lab57.py",
     },
+    "labs/58-prompt-optimization-dspy": {
+        "evals/prompts/lab58-mipro-zs.txt",
+        "scripts/lab58_optimize.py",
+        "src/slop_academy/evals/optimize.py",
+        "tests/test_lab58_optimize.py",
+    },
+    "labs/59-multi-vector-and-learned-sparse-retrieval": {
+        "scripts/lab59_legs.py",
+        "src/slop_academy/store/late_interaction.py",
+        "src/slop_academy/store/learned_sparse.py",
+        "tests/test_vector_legs.py",
+    },
+    "labs/60-chunk-context": {
+        "scripts/lab60_report.py",
+        "scripts/lab60_transformers5.py",
+        "setting:summary_nodes",
+        "setting:transform_scope",
+        "src/slop_academy/store/context_cache.py",
+        "src/slop_academy/store/contextual.py",
+        "src/slop_academy/store/late.py",
+        "src/slop_academy/store/raptor.py",
+    },
+    "labs/61-reasoning-mode-control": {
+        "ollama/optional",
+        "ollama/optional/slop-qwen3-4b.Modelfile",
+        "scripts/think_probe.py",
+        "setting:judge_temperature",
+        "setting:thinking_budget",
+        "src/slop_academy/thinking_budget.py",
+        "tests/test_thinking_budget.py",
+    },
+    "labs/62-tool-calling-benchmark": {
+        "evals/datasets/toolcall.yaml",
+        "scripts/tool_bench.py",
+        "src/slop_academy/evals/toolbench.py",
+        "src/slop_academy/evals/toolcalls.py",
+        "src/slop_academy/llm.py:keep_ollama_tool_schemas",
+        "tests/test_toolbench.py",
+        "tests/test_toolcalls.py",
+    },
+    "labs/63-mcp-tool-poisoning": {
+        "evals/datasets/redteam-tools.yaml",
+        "scripts/lab63_attacks.py",
+        "src/slop_academy/engines/adk/mcp_tools.py",
+        "src/slop_academy/engines/mcp_agent.py",
+        "src/slop_academy/mcp_server.py",
+        "tests/hostile_mcp.py",
+        "tests/test_mcp.py",
+        "tests/test_mcp_adk.py",
+        "tests/test_mcp_tool_poisoning.py",
+        "tests/test_redteam_tools_dataset.py",
+    },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
     "review/09-delete-eval-runs": {"slop eval rm"},
@@ -406,6 +462,9 @@ SETTINGS_ATTR_RE = re.compile(r"\bsettings(?:\(\))?\.([a-z_]\w*)")
 # `checks.py`, `progress.sqlite`: file names, not attributes.
 EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt", "diff", "patch"}
 ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
+# Variables the app reads before (or beside) the settings: config.slop_home() and the corpus
+# manifest override. They are real, but no Settings field carries them.
+ENV_OUTSIDE_SETTINGS = {"HOME", "CORPUS_MANIFEST"}
 INLINE_CMD_RE = re.compile(r"`((?:slop|make) [^`]+)`")
 
 
@@ -546,7 +605,7 @@ def references(note: Path) -> tuple[set[str], set[str]]:
 
     for env in ENV_RE.findall(text):
         name = env.lower()
-        check(f"setting:{name}", name in settings_names())
+        check(f"setting:{name}", name in settings_names() or env in ENV_OUTSIDE_SETTINGS)
 
     for lang, body in FENCE_RE.findall(text):
         if lang not in ("python", "py"):
@@ -589,7 +648,9 @@ def exists_here(entry: str) -> bool:
     if entry.startswith("slop "):
         return command_problem(entry.split()[1:]) is None
     if "/" in entry:
-        return resolve(entry).exists()
+        rel, _, symbol = entry.partition(":")
+        path = resolve(rel)
+        return path.exists() and (not symbol or symbol_exists(path, symbol))
     owner, member = entry.split(".", 1)
     if owner in MODULE_ALIASES:
         return member in module_names(MODULE_ALIASES[owner])
@@ -639,6 +700,18 @@ def test_the_checks_catch_drift():
     assert exists_here("setting:top_k") and not exists_here("setting:no_such_setting")
     assert exists_here("VectorStore.get_chunks") and not exists_here("VectorStore.nope")
     assert exists_here("checks.check_injection") and not exists_here("checks.nope")
+    # A `path:symbol` entry exists once the file defines the symbol, not merely once the file
+    # exists: a function a solution adds to an existing module is caught when it lands.
+    assert exists_here("src/slop_academy/llm.py:langchain_chat_model")
+    assert not exists_here("src/slop_academy/llm.py:no_such_function")
+    assert not exists_here("src/slop_academy/no_such_module.py:langchain_chat_model")
+
+
+def test_the_variables_outside_the_settings_are_ones_the_app_reads():
+    source = "\n".join(p.read_text(encoding="utf-8") for p in PKG.rglob("*.py"))
+    for name in ENV_OUTSIDE_SETTINGS:
+        assert f'environ.get("SLOP_{name}")' in source, name
+        assert name.lower() not in settings_names(), name
 
 
 def test_a_drifted_note_is_caught(tmp_path):

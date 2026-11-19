@@ -1,6 +1,7 @@
 """The sections added to existing field-guide pages for topics the labs did not cover yet: A2A
-in the tool-protocols page, automated red-teaming in the guardrails page, vector index tuning
-and multimodal retrieval in the RAG page, and record-and-replay tests in the evals page.
+and tool poisoning in the tool-protocols page, automated red-teaming in the guardrails page,
+vector index tuning, multimodal retrieval and chunk context in the RAG page, and
+record-and-replay tests in the evals page.
 
 Each section sits between the page's "Where this repo uses it" and its gotchas or common
 mistakes, carries its weight in pointers (path and symbol resolution is the whole-guide test's
@@ -42,6 +43,14 @@ SECTIONS = [
         [r"\bA2A\b.*card", r"to_a2a", r"input"],
     ),
     (
+        "tool-protocols",
+        "Tool poisoning: hostile servers and the guards for them",
+        900,
+        8,
+        6,
+        [r"tool poisoning", r"rug-pull", r"shadow"],
+    ),
+    (
         "guardrails-and-safety",
         "Automated red-teaming",
         700,
@@ -66,12 +75,38 @@ SECTIONS = [
         [r"diagrams and screenshots", r"cited image"],
     ),
     (
+        "rag-and-vector-databases",
+        "Chunk context: contextual retrieval, late chunking and RAPTOR",
+        900,
+        6,
+        2,
+        [
+            r"three ways to give it its document back",
+            r"transform's name",
+            r"late chunking",
+            r"RAPTOR summary",
+        ],
+    ),
+    (
         "evals",
         "Record-and-replay tests for model calls",
         800,
         6,
         6,
         [r"cassette", r"layer", r"exact-match cassette"],
+    ),
+    (
+        "rag-and-vector-databases",
+        "Multi-vector and learned sparse retrieval",
+        1000,
+        10,
+        10,
+        [
+            r"late interaction",
+            r"IDF modifier.*SPLADE",
+            r"new kind of vector",
+            r"fused with the pair",
+        ],
     ),
 ]
 
@@ -213,7 +248,7 @@ def test_the_a2a_request_converter_drops_the_call_cap():
     assert all("max_llm_calls" not in {k.arg for k in call.keywords} for call in calls)
 
     default = _constant("google/adk/agents/run_config.py", "_DEFAULT_MAX_LLM_CALLS")
-    timeout = _constant("google/adk/agents/remote_a2a_agent.py", "DEFAULT_TIMEOUT")
+    timeout = _constant("google/adk/a2a/agent/_remote_a2a_agent.py", "DEFAULT_TIMEOUT")
     from slop_academy.engines.adk.engine import _REQUEST_LIMIT
 
     body = flat(section("tool-protocols", "A2A: delegating to a remote agent"))

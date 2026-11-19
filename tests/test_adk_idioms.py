@@ -241,6 +241,22 @@ def test_litellm_sends_the_configured_ollama_settings(ollama_wire):
     assert response.usage_metadata.candidates_token_count == 3
 
 
+def test_an_ollama_model_cannot_take_a_schema_and_tools_so_the_agent_sets_none(
+    runtime, monkeypatch
+):
+    """ADK asks the model whether one request can carry output_schema and tools. LiteLlm
+    answers per provider and says no for an Ollama model, so a schema on the agent would make
+    ADK add a synthetic "set model response" tool and a second tool round. The engine sets no
+    schema and validates the prompted JSON in its own validate node instead."""
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    s = runtime.settings
+    model = adk_model(s.chat, s)
+    assert model.capabilities.output_schema_and_tools is False
+
+    engine = build_engine("adk", runtime, model=model)
+    assert engine.agent.output_schema is None
+
+
 def test_litellm_makes_one_attempt_and_its_timeout_is_classified(ollama_wire):
     calls, state = ollama_wire
     state["raise"] = httpx.ReadTimeout

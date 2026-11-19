@@ -288,6 +288,32 @@ def test_repo_source_never_indexes_solution_notes():
     assert not [p for p in paths if "/solutions/" in p]
 
 
+def test_repo_source_leaves_out_the_first_hour_guide():
+    """The guide prints sample answers to its own example questions; indexed, it would be
+    the top hit for them and the first answer a newcomer sees would quote the sample."""
+    import slop_academy.corpus.manifest as m
+    from slop_academy.corpus.load import iter_source_files
+    from slop_academy.corpus.manifest import local_source_dir
+
+    manifest = load_manifest(m.DEFAULT_MANIFEST)
+    repo = manifest.get("repo")
+    paths = {rel for _, rel in iter_source_files(local_source_dir(manifest, repo), repo)}
+    assert "docs/learning-path.md" in paths
+    assert "docs/first-hour.md" not in paths
+
+
+def test_the_field_guide_names_every_path_the_repo_source_leaves_out():
+    """The field guide section on indexing the `repo` source spells out the exclude list, so a
+    pattern added to the manifest is added to the page too."""
+    from slop_academy.corpus.manifest import DEFAULT_MANIFEST
+
+    root = Path(__file__).resolve().parents[1]
+    page = (root / "docs" / "field-guide" / "rag-and-vector-databases.md").read_text()
+    section = page.split("### Indexing source code: the `repo` source", 1)[1].split("\n#", 1)[0]
+    repo = load_manifest(DEFAULT_MANIFEST).get("repo")
+    assert repo.exclude and not [p for p in repo.exclude if f"`{p}`" not in section]
+
+
 def test_field_guide_source_covers_its_subdirectories_and_the_repo_source_leaves_them():
     """The walkthroughs and reading-the-source guides are field-guide pages: one source
     indexes them, and the repo source (which excludes the whole directory) does not."""

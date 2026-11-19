@@ -60,6 +60,20 @@ def test_ingest_is_idempotent_and_tracks_changes():
     assert r4.removed == 1 and store.count() == 1
 
 
+def test_a_document_too_small_to_chunk_is_unchanged_on_the_next_run():
+    """Nothing of it is stored, so without care every incremental ingest reported it as
+    added, on a checkout where nothing had changed."""
+    store = VectorStore(QdrantClient(":memory:"), "t")
+    dense, sparse = HashEmbedder(), HashingBM25()
+    stub = Document(
+        "s", "pkg/__init__.py", "init", None, 'from . import agent\n\n__all__ = ["agent"]\n'
+    )
+    first = ingest_documents([*_docs(), stub], store, dense, sparse)
+    assert (first.added, first.unchanged, first.chunks_written) == (3, 0, 2)
+    again = ingest_documents([*_docs(), stub], store, dense, sparse)
+    assert (again.added, again.unchanged, again.chunks_written) == (0, 3, 0)
+
+
 def test_reranker_hook_reorders():
     class Reverse:
         def rerank(self, query, candidates):

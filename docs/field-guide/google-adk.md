@@ -22,7 +22,7 @@ or a `Workflow` (anything that subclasses `BaseNode`) the same way.
 return Agent(
     name="slop_study_agent",
     model=model,
-    instruction=_instruction(engine.rt.guardrails),
+    instruction=_instruction(engine.rt.guardrails, engine.settings),
     tools=[search_docs],
     before_model_callback=before_model_callback,
     before_tool_callback=before_tool_callback,
@@ -78,7 +78,7 @@ than the other agentic engines. `validate` parses the agent's final text as JSON
 `Answer` schema, runs the same citation checks every other engine runs
 (`citation_problems()` from `citations.py`), and routes to `"retry"` (loop back into the
 agent with the validation problem as feedback, bounded by `settings.output_retries`) or
-`"done"`. ADK 2.9.1 rejects two routes from one node to the same target ("Duplicate edge
+`"done"`. ADK 2.14.1 rejects two routes from one node to the same target ("Duplicate edge
 found"), so success and a spent retry budget share the single `"done"` route. The agent node itself is a node in this
 graph, not a separate framework object being driven from outside it. `finalize` reads
 whatever `engine.final` was set to by whichever terminal node ran (`refuse` or `validate`)
@@ -118,16 +118,20 @@ counts recorded.
 
 ### `output_schema` was deliberately left unset
 
-`build_agent()`'s comment explains the choice. In ADK 2.9.1, `output_schema` and tools can be
-combined on one agent. `LiteLlm` reports `output_schema_and_tools=True`, so ADK would send the
-schema with the request, but Ollama does not enforce a JSON schema while tools are in the
-request (the same limit the PydanticAI engine works around), so the schema would promise more
-than the model delivers. For a model that reports `False` (the default for a plain `BaseLlm`)
-ADK instead injects a synthetic "set model response" tool; a test fake can opt out of that by
-overriding `BaseLlm.capabilities` to return `LlmCapabilities(output_schema_and_tools=True)`.
-Instead, the agent is prompted for the exact JSON shape (`ANSWER_FORMAT_HINT`, from
-`engines/common.py`) and the Workflow's `validate` node parses and checks it explicitly, with
-a bounded retry, the same guarantee the other engines get some other way.
+`build_agent()`'s comment explains the choice. ADK asks the model whether one request can
+carry `output_schema` and tools together (`BaseLlm.capabilities`). In ADK 2.14.1 `LiteLlm`
+resolves that per provider and reports `output_schema_and_tools=False` for an Ollama model
+(ADK 2.9.1 reported `True` for every model). With `False`, ADK injects a synthetic "set model
+response" tool beside `search_docs` and tells the model to answer through it, so the answer
+would hinge on a second tool round
+(`google/adk/flows/llm_flows/prompt/_schema.py:_OutputSchemaRequestProcessor`). With `True`,
+ADK would send the schema with the request, but Ollama does not enforce a JSON schema while
+tools are in the request (the same limit the PydanticAI engine works around), so the schema
+would promise more than the model delivers. A test fake picks either path by overriding
+`BaseLlm.capabilities`. Under either answer, the agent is prompted for the exact JSON shape
+(`ANSWER_FORMAT_HINT`, from `engines/common.py`) and the Workflow's `validate` node parses and
+checks it explicitly, with a bounded retry, the same guarantee the other engines get some
+other way (`tests/test_adk_idioms.py:test_an_ollama_model_cannot_take_a_schema_and_tools_so_the_agent_sets_none`).
 
 ### Local models through LiteLLM
 
@@ -135,7 +139,9 @@ a bounded retry, the same guarantee the other engines get some other way.
 `LiteLlm(model=f"ollama_chat/{settings.ollama_tag(spec.name)}", api_base=..., think=False,
 ...)`. The `ollama_chat/` prefix (not `ollama/`) is what routes LiteLLM through Ollama's
 chat-completions-shaped endpoint with correct tool-calling and context handling; `think=False`
-disables Qwen3's thinking mode over that path. The temperature, the timeout, `keep_alive` and
+disables Qwen3's thinking mode over that path. The engine passes `SLOP_REASONING`, so `think`
+can also be `True` or a level, or be left out (see
+[reasoning models](reasoning-models.md#where-this-repo-uses-it)). The temperature, the timeout, `keep_alive` and
 `num_ctx` travel in the `LiteLlm` object too (this path forwards the two Ollama options the
 PydanticAI path cannot). A `google:` model takes a different route: `adk_model()` returns the
 bare model name, ADK talks to Gemini natively, and `build_agent()` passes the temperature and
@@ -147,7 +153,7 @@ through `LiteLlm(model=f"{provider}/{name}")`.
 
 `src/slop_academy/engines/adk/web/slop_study/agent.py` exposes `root_agent`, built from
 `Settings` (the same configuration the CLI reads) by constructing an `ADKEngine` and taking
-its `.workflow`. `root_agent` is a `Workflow`, not a bare `Agent`, because ADK 2.9.1's agent
+its `.workflow`. `root_agent` is a `Workflow`, not a bare `Agent`, because ADK 2.14.1's agent
 loader accepts any `BaseNode` (which `Workflow` subclasses) as the root, so the guarded graph
 runs under `adk web` exactly as it does everywhere else, not a stripped-down agent-only
 fallback. Building it does not itself talk to Ollama (constructing the `Agent`/`Workflow`
@@ -282,8 +288,10 @@ Each of these was made here first and then fixed or measured; the pointers show 
   `output/citations:warn`). A `blocked` status with `model_guard_blocked` in the trace means the
   bare-agent fallback guard ran, which should not happen inside the Workflow.
 - **A trace.** `GoogleADKInstrumentor` emits `invocation [slop_academy]` (the `APP_NAME`),
-  `agent_run [slop_study_agent]`, `call_llm` and `execute_tool`; the function nodes show up as
-  the `retrieval`, `guard.context` and `guard.output` spans this project adds. In the
+  `agent_run [slop_study_agent]`, `call_llm` and `execute_tool`, and passes through ADK's own
+  `invoke_workflow` span and one `invoke_node` span per function node, with the node's input
+  and output; inside them sit the `retrieval`, `guard.context` and `guard.output` spans this
+  project adds. In the
   [walkthrough](walkthroughs/adk.md)'s run the one model call was 93% of 2.5 s, and the gap
   between `agent_run` and `call_llm` starting (about 45 ms) was ADK building the request.
 - **The dev UI.** `make adk-web` runs the same Workflow under `adk web` with in-memory sessions,
@@ -315,7 +323,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   prompted-JSON-plus-validate design from a workaround into a choice to re-measure (lab 21).
 - **Other providers through LiteLLM.** `LiteLlm(model=f"{provider}/{name}")` is the generic
   path; LiteLLM keeps its own `num_retries`, timeout and fallback settings, so a retry policy
-  (lab 18) has to count that layer. The exact `litellm==1.101.0` pin and the lockfile are there
+  (lab 18) has to count that layer. The exact `litellm==1.110.0` pin and the lockfile are there
   for the supply-chain reason in [guardrails-and-safety.md](guardrails-and-safety.md).
 - **Budgets and timeouts.** `RunConfig(max_llm_calls=...)` per run, `ADK_MAX_LLM_CALLS` for a
   process-wide default, the model's own timeout for a hung call. A token budget is not an ADK
@@ -374,7 +382,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **How do you keep PII out of ADK's traces?** Redact before the framework sees the text: the
   runner's `new_message` is the PII-redacted question, since instrumentation records it on the
   root span, and the guard node checks the original to keep the `pii` verdict.
-- **Why do success and a spent retry budget share one route?** ADK 2.9.1 rejects two edges
+- **Why do success and a spent retry budget share one route?** ADK 2.14.1 rejects two edges
   from one node to the same target. The graph only needs to distinguish "loop back" from
   "stop", and `engine.final` records which terminal outcome it was.
 - **What would you change to let `adk web` serve concurrent sessions?** Move the per-run state

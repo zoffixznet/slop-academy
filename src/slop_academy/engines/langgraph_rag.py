@@ -28,7 +28,12 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
 from ..citations import citation_problems
-from ..llm import langchain_chat_model, translate_errors, usage_from_langchain
+from ..llm import (
+    langchain_chat_model,
+    thinking_from_langchain,
+    translate_errors,
+    usage_from_langchain,
+)
 from ..schemas import Answer, EngineResult, RetrievedChunk
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
@@ -163,7 +168,9 @@ class LangGraphEngine(Engine):
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
-        llm = model or langchain_chat_model(self.settings.chat, self.settings)
+        llm = model or langchain_chat_model(
+            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+        )
         # json_schema is the with_structured_output method that actually enforces the
         # schema on Ollama; see llm.py and the other engines for the same choice.
         structured_answer = llm.with_structured_output(
@@ -244,6 +251,7 @@ class LangGraphEngine(Engine):
         )
         run.usage.llm_calls += 1
         run.usage.add_tokens(*usage_from_langchain(out.get("raw")))
+        run.note_thinking(thinking_from_langchain(out.get("raw")))
         graded = out.get("parsed")
         valid_ids = {r.chunk.id for r in pool}
         relevant_ids = {i for i in graded.relevant_ids if i in valid_ids} if graded else set()
@@ -257,6 +265,7 @@ class LangGraphEngine(Engine):
         out = self._rewrite_chain.invoke({"question": run.clean_question, "query": state["query"]})
         run.usage.llm_calls += 1
         run.usage.add_tokens(*usage_from_langchain(out.get("raw")))
+        run.note_thinking(thinking_from_langchain(out.get("raw")))
         parsed = out.get("parsed")
         new_query = parsed.query if parsed and parsed.query.strip() else state["query"]
         return {"query": new_query, "rewrites": state.get("rewrites", 0) + 1}
@@ -271,7 +280,7 @@ class LangGraphEngine(Engine):
         run.retrieved = relevant  # exactly what the model is about to see
         out = self._generate_chain.invoke(
             {
-                "system": system_prompt(self.rt.guardrails),
+                "system": system_prompt(self.rt.guardrails, self.settings),
                 "context": format_context(relevant),
                 "question": run.clean_question,
                 "feedback": state.get("feedback", []),
@@ -280,11 +289,12 @@ class LangGraphEngine(Engine):
         run.usage.llm_calls += 1
         raw = out.get("raw")
         run.usage.add_tokens(*usage_from_langchain(raw))
+        run.note_thinking(thinking_from_langchain(raw))
         parsed = out.get("parsed")
         schema_problems: list[str] = []
         if parsed is None:
             err = out.get("parsing_error")
-            schema_problems = [f"output did not match the Answer schema ({str(err)[:300]})"]
+            schema_problems = [run.schema_problem(err, raw)]
         return {
             "answer": parsed,
             "schema_problems": schema_problems,

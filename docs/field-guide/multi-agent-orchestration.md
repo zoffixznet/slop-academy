@@ -87,7 +87,7 @@ the `dynamic.md` page of the ADK corpus), and from 1.x the `SequentialAgent`, `P
 and `LoopAgent` (`google/adk/agents/parallel_agent.py:ParallelAgent`), `AgentTool`
 (`google/adk/tools/agent_tool.py:AgentTool`) for agent-as-tool, `transfer_to_agent`
 (`google/adk/tools/transfer_to_agent_tool.py:transfer_to_agent`) for LLM-driven hand-offs and
-`RemoteA2aAgent` (`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent`) for a worker that
+`RemoteA2aAgent` (`google/adk/a2a/agent/_remote_a2a_agent.py:RemoteA2aAgent`) for a worker that
 lives in another process or organisation. PydanticAI: delegation is a tool that calls another
 agent's `run` with `ctx.usage` so the calls are counted once, programmatic hand-off is plain
 code between runs, and `pydantic_graph` is the explicit state machine. LangChain's

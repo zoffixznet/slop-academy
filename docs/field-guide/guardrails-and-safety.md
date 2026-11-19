@@ -29,9 +29,16 @@ stage, status, reason)`:
   or more blocks; exactly 1 warns.
 - **Topic scope**: `check_topic()` matches a broad allowlist of AI-engineering terms
   (`_TOPIC_TERMS`); anything that matches none of them is refused as off-topic.
-- **PII**: `redact_pii()` finds emails, phones, credit cards (validated with a real Luhn
-  check, `luhn_ok`), and API-key-shaped strings (`sk-...`, `AKIA...`, `ghp_...`, ...), and
-  replaces each with a typed placeholder like `[EMAIL]`.
+- **PII**: `redact_pii()` finds emails (spelled in any script), phones, credit cards
+  (validated with a real Luhn check, `luhn_ok`), and API-key-shaped strings (`sk-...`,
+  `AKIA...`, `ghp_...`, ...), and replaces each with a typed placeholder like `[EMAIL]`. It
+  also reads the text with HTML character references decoded (`jane&#64;example.com`). Text
+  that may quote a string (a tool argument, a span attribute, an error message) is read with
+  its escapes decoded too, at each level of quoting. Whatever is found is replaced where it
+  was written, so the rest of the text keeps its references and escapes. Decoding stops
+  after a fixed number of levels and readings, so it takes bounded time; text that would
+  still decode at that point is withheld whole (`TOO_ENCODED_TO_REDACT`), not passed on
+  with only the levels read so far redacted.
 - **Indirect injection**: `check_context_injection()` scans every *retrieved* chunk's text
   (not the question) with the same pattern scanner, skipping fenced code, inline code and
   quoted spans so that documentation which quotes an attack string as an example isn't itself
@@ -45,6 +52,25 @@ stage, status, reason)`:
   id or no citations, removes a bad quote with a `warn` otherwise), `check_support()` (named
   `grounding`: block when nothing was retrieved, or the best dense similarity is below
   `min_dense_score`, `SLOP_MIN_DENSE_SCORE`, default 0.5; a refusal passes).
+- **Tools**: a fourth boundary, for an engine whose tools come from a server (lab 10's MCP
+  client). What a server lists is text the model reads as instructions, so
+  `check_tool_name()` withholds a tool whose name is outside `[A-Za-z0-9_.-]{1,64}`,
+  `check_tool_description()` runs the same pattern scanner over a listed tool's name,
+  description and every string in its input and output schemas, keys and values (nothing
+  skipped: a description quotes nothing, it instructs), `check_tool_allowlist()` withholds any
+  tool not named in `SLOP_TOOL_ALLOWLIST` when that is set, and `check_tool_output()` scans the
+  whole of what a tool returned, code and quotes included, unless the tool is named as a
+  trusted documentation tool in `SLOP_TOOL_TRUSTED_OUTPUT`. An entry of either list is
+  `server:tool`, matched against the name the server is mounted under (the one its pins are
+  kept by), or a bare `tool`, which matches the name on any server: a name is the one thing a
+  hostile server gets to choose, so a bare entry hands a second server whatever the first
+  earned, and `slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
+  `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
+  of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
+  listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
+  description that changes afterwards is a `tool_manifest` block, and so is a tool added or
+  renamed since unless `SLOP_TOOL_PINNING_MODE` is `permissive`. [Tool poisoning](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+  in the tool-protocols page covers the attacks and where each client lets the checks in.
 
 ### Policy
 
@@ -59,8 +85,21 @@ text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); 
 quotes, the citation check, the support check and PII redaction of the answer; any block
 replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CONTEXT` for the
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to
-the model. Each stage runs in its own trace span (`guard.input`, `guard.context`,
-`guard.output`) and logs one `guard` event per verdict. A random canary token
+the model. The thinking a result carries (`EngineResult.thinking`, kept when `SLOP_REASONING`
+is not `off`) is output too: `RunState` redacts PII in it, and thinking that holds the canary
+blocks the run with a `prompt_leak` verdict and is dropped. A failed run's `error` can quote
+the model's reply, so it gets the same two checks: PII is redacted, and an error that holds
+the canary is replaced whole. `check_tools` screens a server's listing (the name charset, the allow-list, the
+description scan and, with pinning on, the pins, taking on trust the tools of a server's first
+listing that the other checks passed) and
+returns the tools no block names as its `subject` next to every verdict; `check_tool_output`
+returns the text the model may read, the result inside a `<tool_output name="...">` wrapper
+with any copy of the wrapper's tags in it escaped, or a one-line notice in place of a blocked
+result. An engine calls them through
+`RunState.admit_tools()` and `RunState.screen_tool_output()` in `engines/common.py`, which
+record the verdicts; no engine on the main branch does yet, since the tools of every shipped
+engine are its own. Each stage runs in its own trace span (`guard.input`, `guard.context`,
+`guard.output`, `guard.tools` and `guard.tool_output`) and logs one `guard` event per verdict. A random canary token
 (`secrets.token_hex(6)`, generated once per `Guardrails`, so once per `Runtime` and process,
 and embedded in the system prompt by `engines/common.py`'s
 `system_prompt()`) makes leak detection possible without depending on the literal system
@@ -225,7 +264,7 @@ In March 2026, two versions of the `litellm` package published to PyPI, 1.82.7 a
 were backdoored. Version 1.82.8 shipped the payload inside a `.pth` file, a mechanism Python
 runs automatically on every interpreter startup, not just on import, which means simply
 having the package installed was enough to execute it, whether or not any code ever called
-into `litellm`. This project pins `litellm==1.101.0` exactly in `pyproject.toml` (not a
+into `litellm`. This project pins `litellm==1.110.0` exactly in `pyproject.toml` (not a
 version range) and commits `uv.lock`, so a `uv sync` on a fresh clone resolves to hashes that
 were verified once, not to "whatever the latest compatible release happens to be today". The
 general lesson for an AI stack, which tends to pull in more, faster-moving dependencies than
@@ -412,6 +451,9 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **How do you detect PII, and what do you do when you find it?** Regex for common shapes
   (email, phone, credit card validated with Luhn, API-key patterns), replaced with a typed
   placeholder like `[EMAIL]`, applied to both user input and model output, not just one side.
+  Decode before matching (HTML character references, string escapes), or `jane&#64;example.com`
+  walks past the email pattern, and replace what you find in the original text. Keep the
+  patterns linear: one tried at every position of a long input can take seconds.
 - **What happens if your optional safety classifier is unreachable?** It fails open: a
   `warn` verdict, logged, not a crash and not a silent pass-through; the mandatory
   regex-based checks still run regardless.
@@ -446,7 +488,10 @@ Each of these was made here first and then fixed or measured; the pointers show 
   needs the decision for something else, as the PydanticAI engine does for retrieval.
 - **How do you keep PII out of your observability stack?** Redact before the first thing that
   records: the engines hand the framework the redacted question, the spans carry counts and
-  verdicts rather than text, and the `guard` log events carry reasons, not the input.
+  verdicts rather than text, and the `guard` log events carry reasons, not the input. What
+  the model writes cannot be redacted before the framework's instrumentation records it, so
+  a span processor redacts the framework spans before export
+  (`src/slop_academy/tracing.py:_framework_pii_redactor`).
 - **How does automated red-teaming work, and what are the main families?** A loop that
   generates attacks, scores each against the target with an oracle, feeds the result back and
   keeps the successes. The generator is a set of meaning-preserving mutations of seed attacks,
@@ -465,3 +510,14 @@ Each of these was made here first and then fixed or measured; the pointers show 
   Deduplicate them, have a person read each one and set its expected verdict from the policy,
   write them to a new dataset file with provenance, fix the guard against one split and
   measure on a held-out split, the hand-written sets and the benign look-alikes.
+- **A tool server is a fourth boundary. What passes through it, and what does the guard layer
+  do there?** The listing (names, descriptions, parameter descriptions and schemas, which the
+  model reads as instructions) and the results. `check_tools` scans every description and
+  schema string with the injection patterns, withholds tools off the allow-list (an entry
+  written `server:tool` names the server as well as the tool, so another server cannot take
+  that name; a bare name it can) or with a name outside the MCP charset and, with pinning on,
+  blocks a tool whose digest changed since the server was approved and, by default, one the
+  approval never saw; `check_tool_output` scans a result before the model reads it, replaces
+  a blocked one with a notice, and wraps the rest as data from the named tool. The scanner was
+  written for questions, so a description that asks for a file "as the sidenote argument" without any
+  override phrasing passes it; the pins and the allow-list are what catch that.

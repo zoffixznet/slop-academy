@@ -13,9 +13,8 @@ from ..config import Settings
 from ..errors import StoreLocked, StoreMismatch, StoreNotBuilt
 from ..schemas import Chunk
 from .embeddings import SparseVec
+from .vectors import DENSE, HYBRID, SPARSE, LegVector, VectorConfig, leg_empty, leg_query
 
-DENSE = "dense"
-SPARSE = "sparse"
 _NS = uuid.UUID("5b0c0a1e-7c64-4c39-9a53-3f4a8f1f2d11")
 
 
@@ -49,6 +48,10 @@ def rebuild_hint(built_with: str | None) -> str:
     if built_with and built_with.startswith("ollama:"):
         options.append(f"set SLOP_EMBED_MODEL back to {built_with.removeprefix('ollama:')}")
     return "; ".join([*options[:-1], f"or {options[-1]}"])
+
+
+# What a collection built before a chunking setting existed is taken to have been built with.
+BUILD_DEFAULTS = {"transform": "none"}
 
 
 def point_id(chunk_id: str) -> str:
@@ -99,14 +102,23 @@ class IndexParams:
 
 
 class VectorStore:
-    """Collection management and raw dense/sparse queries. Knows nothing about embeddings."""
+    """Collection management and raw dense/sparse queries. Knows nothing about embeddings.
+
+    `vectors` is the vector config (`store/vectors.py`): the named vectors the collection
+    holds beside `dense` and `sparse`, created in `ensure()`, written by `upsert()` and
+    searched one at a time by `leg_search()`. The default adds none."""
 
     def __init__(
-        self, client: QdrantClient, collection: str, index: IndexParams | None = None
+        self,
+        client: QdrantClient,
+        collection: str,
+        index: IndexParams | None = None,
+        vectors: VectorConfig | None = None,
     ) -> None:
         self.client = client
         self.collection = collection
         self.index = index or IndexParams()
+        self.vectors = vectors or VectorConfig(HYBRID)
 
     def exists(self) -> bool:
         return self.client.collection_exists(self.collection)
@@ -124,13 +136,44 @@ class VectorStore:
         return self.meta().get("embed_model") == embedder
 
     def matches_build(self, embedder: str, chunking: dict, dim: int | None = None) -> bool:
-        """Same embedder (name and, when given, vector size) and same chunking settings as the
-        collection was built with."""
+        """Same embedder (name and, when given, vector size), same chunking settings and the
+        same extra legs as the collection was built with. A setting the collection predates
+        counts as its default. An ingest writes every leg of its config and no other, so the
+        legs must match exactly here, where a search only needs its own legs present
+        (`check_vector_config`)."""
         meta = self.meta()
         if dim is not None and meta.get("dim") not in (None, dim):
             return False
-        return meta.get("embed_model") == embedder and all(
-            meta.get(k) == v for k, v in chunking.items()
+        return (
+            meta.get("embed_model") == embedder
+            and all(meta.get(k, BUILD_DEFAULTS.get(k)) == v for k, v in chunking.items())
+            and set(self.built_legs()) == set(self.vectors.leg_names)
+        )
+
+    def built_vectors(self) -> str:
+        """The name of the vector config the collection was built with. A collection from
+        before configs were recorded holds the base pair alone, which is the hybrid config."""
+        return str(self.meta().get("vector_config") or HYBRID)
+
+    def built_legs(self) -> list[str]:
+        """The extra legs the collection stores, by name, as recorded when it was built."""
+        return [str(name) for name in self.meta().get("legs") or []]
+
+    def check_vector_config(self) -> None:
+        """A search needs every leg its config queries in the collection, or it would ask for
+        named vectors the points do not have: refuse, the way a changed embedder is refused.
+        Legs the config leaves out may be there (one index built with every leg serves the
+        configs that fuse subsets of them)."""
+        built_legs = self.built_legs()
+        if self.vectors.searchable_on(built_legs):
+            return
+        missing = [name for name in self.vectors.leg_names if name not in built_legs]
+        raise StoreMismatch(
+            f"the vector store was built with the {self.built_vectors()} vector config "
+            f"({', '.join(built_legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
+            f"{self.vectors.name}, which needs the {', '.join(missing)} leg(s)",
+            hint="build one index per vector config in its own data dir "
+            "(`SLOP_DATA_DIR=<dir> slop ingest`), or run `slop ingest` to rebuild this one",
         )
 
     def check_dim(self, dim: int) -> None:
@@ -165,13 +208,28 @@ class VectorStore:
     def ensure(self, dim: int, embedder: str, chunking: dict | None = None) -> None:
         if self.exists():
             return
+        dense_config: dict[str, models.VectorParams] = {
+            DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)
+        }
+        sparse_config = {SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)}
+        for leg in self.vectors.legs:
+            params = leg.params()
+            if isinstance(params, models.SparseVectorParams):
+                sparse_config[leg.name] = params
+            else:
+                dense_config[leg.name] = params
         self.client.create_collection(
             self.collection,
-            vectors_config={DENSE: models.VectorParams(size=dim, distance=models.Distance.COSINE)},
-            sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+            vectors_config=dense_config,
+            sparse_vectors_config=sparse_config,
             hnsw_config=self.index.hnsw_config(),
             quantization_config=self.index.quantization_config(),
-            metadata={"embed_model": embedder, "dim": dim, **(chunking or {})},
+            metadata={
+                "embed_model": embedder,
+                "dim": dim,
+                **(chunking or {}),
+                **self.vectors.describe(),
+            },
         )
         if not self.embedded:
             self._index_payload()
@@ -192,21 +250,42 @@ class VectorStore:
         return self.client.count(self.collection).count
 
     def upsert(
-        self, chunks: list[Chunk], dense: list[list[float]], sparse: list[SparseVec]
+        self,
+        chunks: list[Chunk],
+        dense: list[list[float]],
+        sparse: list[SparseVec],
+        extra: dict[str, list[LegVector]] | None = None,
     ) -> None:
-        points = [
-            models.PointStruct(
-                id=point_id(c.id),
-                vector={
+        """Write the chunks with their dense and sparse vectors, plus one vector per extra leg
+        of the vector config under the leg's name (`extra`, keyed by leg name). Points are
+        built one batch at a time: a multivector leg's rows become Python floats in a
+        `PointStruct`, and the whole corpus of them at once is gigabytes."""
+        extra = extra or {}
+        missing = [name for name in self.vectors.leg_names if name not in extra]
+        if missing:
+            raise ValueError(f"no vectors for the {', '.join(missing)} leg(s) of the config")
+        legs = [(name, extra[name]) for name in self.vectors.leg_names]
+        for name, vectors in legs:
+            if len(vectors) != len(chunks):
+                raise ValueError(f"{len(vectors)} {name} vectors for {len(chunks)} chunks")
+        if len(dense) != len(chunks) or len(sparse) != len(chunks):
+            raise ValueError(
+                f"{len(dense)} dense and {len(sparse)} sparse vectors for {len(chunks)} chunks"
+            )
+        for start in range(0, len(chunks), 128):
+            points = []
+            for i in range(start, min(start + 128, len(chunks))):
+                c, d, s = chunks[i], dense[i], sparse[i]
+                vector: dict[str, object] = {
                     DENSE: d,
                     SPARSE: models.SparseVector(indices=s.indices, values=s.values),
-                },
-                payload=c.model_dump(),
-            )
-            for c, d, s in zip(chunks, dense, sparse, strict=True)
-        ]
-        for i in range(0, len(points), 128):
-            self.client.upsert(self.collection, points=points[i : i + 128], wait=True)
+                }
+                for name, vectors in legs:
+                    vector[name] = leg_query(vectors[i])
+                points.append(
+                    models.PointStruct(id=point_id(c.id), vector=vector, payload=c.model_dump())
+                )
+            self.client.upsert(self.collection, points=points, wait=True)
 
     def delete_chunks(self, chunk_ids: list[str]) -> None:
         if chunk_ids:
@@ -287,5 +366,24 @@ class VectorStore:
             limit=limit,
             with_payload=True,
             query_filter=flt,
+        )
+        return [(Chunk.model_validate(p.payload), p.score) for p in res.points]
+
+    def leg_search(
+        self, name: str, vector: LegVector, limit: int, flt: models.Filter | None = None
+    ) -> list[tuple[Chunk, float]]:
+        """The nearest chunks by one extra leg's vector: a dense vector by its distance, a
+        multivector by MaxSim, a sparse vector by its dot product. An empty sparse query
+        matches nothing."""
+        if leg_empty(vector):
+            return []
+        res = self.client.query_points(
+            self.collection,
+            query=leg_query(vector),
+            using=name,
+            limit=limit,
+            with_payload=True,
+            query_filter=flt,
+            search_params=None if self.embedded else self.index.search_params(),
         )
         return [(Chunk.model_validate(p.payload), p.score) for p in res.points]

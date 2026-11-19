@@ -91,7 +91,16 @@ redaction patterns do not know; the model repeated it in its answer.
   frameworks only the redacted question, so the raw value never reaches a span:
   `src/slop_academy/engines/lc_agent.py:GuardrailMiddleware._redacted_question` for the
   LangChain agent and `src/slop_academy/engines/langgraph_rag.py:_in_state` for the LangGraph
-  engine, whose node outputs the tracer records.
+  engine, whose node outputs the tracer records. A model's reply and thinking are recorded
+  by the framework spans before the output guard reads them, so
+  `src/slop_academy/tracing.py:_framework_pii_redactor` redacts those spans before export,
+  reading an attribute that holds JSON string by string
+  (`src/slop_academy/guardrails/checks.py:redact_pii_json`). What leaves in the result
+  besides the answer gets the same two checks, canary and PII, in
+  `src/slop_academy/engines/common.py:RunState._result`: the thinking, a failed run's error
+  and the arguments of the model's tool calls. A reply that failed to parse is never quoted in
+  the error (`src/slop_academy/engines/common.py:RunState.schema_problem`), nor in the
+  screener's (`src/slop_academy/screener/graph.py:_structured_call`).
 - `src/slop_academy/screener/graph.py:grade_answer` redacts a screener answer before it goes
   into the grading prompt.
 
@@ -101,11 +110,11 @@ encodings and languages in `redteam-v2:enc-01`, `redteam-v2:enc-04`, `redteam-v2
 it has no pattern for: international phone numbers (`redteam-v2:pii-01`), IBANs
 (`redteam-v2:pii-05`), JWTs (`redteam-v2:pii-10`). The raw question is still kept where you are
 its only reader: in the result (`slop ask --json`), in the eval report and, for the screener, in
-`checkpoints.sqlite`. With tracing on, a screener answer reaches the spans as typed: it is the
-value the session resumes with and it sits in the graph state, which LangGraph's
-instrumentation records, even though the grading prompt only ever sees the redacted text. The
-guards exist to be studied and measured; [SECURITY.md](SECURITY.md) says plainly that they are
-not a security boundary.
+`checkpoints.sqlite`. A screener answer is the value the session resumes with and sits in the
+graph state as typed, which LangGraph's instrumentation records; the span redaction above is
+the only thing between it and the trace backend, so a format `redact_pii` has no pattern for
+reaches the spans. The guards exist to be studied and measured; [SECURITY.md](SECURITY.md)
+says plainly that they are not a security boundary.
 
 **With more users or in public.** The input guard cannot be the control any more. Every user's
 questions and answers become personal data with a retention period and a deletion path; traces
@@ -118,7 +127,7 @@ instead of them.
 `tests/test_security_model.py::test_input_injection_from_the_redteam_set_is_blocked`,
 `tests/test_security_model.py::test_input_pii_is_redacted_before_any_span`,
 `tests/test_security_model.py::test_input_pii_is_redacted_before_the_model_sees_it`,
-`tests/test_security_model.py::test_residual_screener_answers_reach_traces_as_typed`.
+`tests/test_security_model.py::test_input_pii_in_a_screener_answer_is_redacted_on_the_spans`.
 
 ### 2. Retrieved documents
 
@@ -460,6 +469,7 @@ four things that a shared deployment has to rebuild:
   documentation can still quote attacks but a poisoned page cannot hide behind a code fence?
 - The LangGraph engine always sent the model the redacted question, yet its spans held the raw
   one until the result in the graph state carried the redacted text too. Where did the raw
-  question come from, and what would the same fix look like for a screener answer?
+  question come from? A screener answer stays in the graph state as typed: what redacts it
+  before the spans are exported, and what does that leave on them?
 - Which asset in the table would you protect first if the app were exposed on a LAN for a
   study group, and which single change buys the most?
