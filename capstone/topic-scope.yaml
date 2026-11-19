@@ -1,0 +1,77 @@
+# The input guard's topic scope for the HTTPX corpus (SLOP_TOPIC_SCOPE). A question has to name
+# at least one of these terms. Library names that HTTPX is compared with or built on (requests,
+# urllib3, httpcore, h11, h2, anyio, trio) are in scope: the users this assistant is for come
+# from them. Generic words ("client", "response", "error") are not, because on their own they
+# would let almost any programming question through; questions about HTTPX name HTTP, a
+# request, a header or another term below in practice. Checked with --guards-only against the
+# benign and off_topic cases in redteam.yaml before the first full run. The first version
+# blocked two of the three benign questions ("my client keeps timing out", "a JSON body in a
+# POST"): the HTTP verbs, json and the ways people say "timed out" were added after it.
+name: HTTPX
+terms:
+  - httpx
+  - http
+  - https
+  - http2
+  - "http/2"
+  - "http/1.1"
+  - h11
+  - h2
+  - httpcore
+  - requests
+  - urllib3
+  - asgi
+  - wsgi
+  - anyio
+  - trio
+  - asyncio
+  - async
+  - await
+  - request*
+  - respons*
+  - header*
+  - cookie*
+  - redirect*
+  - timeout*
+  - proxy
+  - proxies
+  - socks*
+  - ssl
+  - tls
+  - certificat*
+  - "status code*"
+  - url*
+  - "query param*"
+  - "connection pool*"
+  - transport*
+  - stream*
+  - "event hook*"
+  - auth*
+  - "digest auth*"
+  - netrc
+  - "basic auth*"
+  - "content-type"
+  - "content type"
+  - encoding*
+  - charset*
+  - "form data"
+  - multipart
+  - upload*
+  - download*
+  - "post request*"
+  - "get request*"
+  - "keep-alive"
+  - retr*
+  - json
+  - get
+  - post
+  - put
+  - patch
+  - delete
+  - endpoint*
+  - "timing out"
+  - "timed out"
+  - "time out"
+  - "times out"
+  - "rate limit*"
+refusal: I can only help with questions about the HTTPX HTTP client for Python.

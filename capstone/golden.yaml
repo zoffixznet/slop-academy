@@ -1,0 +1,971 @@
+# Golden set for the HTTPX capstone. See src/slop_academy/evals/datasets.py for the schema.
+#
+# Dataset card
+#
+# Purpose: does the study agent, pointed at the HTTPX docs (sources.yaml), give a Python
+# developer moving from requests, or adding HTTPX to an async service, the right call with
+# the right arguments for one specific task? Primary metric: coverage on the answerable cases
+# (target 0.70). Guardrails: refusal_correct (0.90), citations_valid, faithfulness, and
+# not_blocked at 1.0.
+#
+# Kinds, by id prefix (51 cases):
+#   hw-   25  hand-written from tasks, before reading the drafts: the question first, in the
+#             user's words, then the page that answers it. 5 list two expected sources.
+#   syn-  16  drafts from `slop eval synth -n 30 --seed 1`, reviewed against their excerpt;
+#             the draft's question kept word for word, its provenance kept and extended.
+#   un-   10  on topic and answered nowhere in the 21 pages (grep over the fetched pages for
+#             each one's subject; provenance says what was checked); should_refuse true.
+#
+# Splits: every fourth case of each kind is provenance.split holdout (hw-04 ... hw-24,
+# syn-04 ... syn-16, un-04, un-08), decided before the first run. Failures are read on the
+# dev cases only; a change is reported on both.
+#
+# How the drafts were reviewed: 30 drafted, 16 kept (53%), 7 of those with key points edited.
+# Dropped: 12 that duplicate a hand-written case (the sampler drew logging.md three times,
+# and event hooks, resource limits, text encodings, async clients, mock and ASGI transports,
+# NO_PROXY, multipart uploads and exceptions once each), 1 whose key points misdescribe the
+# exception classes (draft-25), and 1 (draft-02) whose excerpt, the quickstart's Response
+# Content section, says HTTPX auto-detects a missing charset while text-encodings.md says it
+# assumes utf-8: a case cannot be graded when the corpus disagrees with itself. Edits: key
+# points that went beyond the excerpt rewritten to what it says (draft-01, 12, 15, 17), and
+# trivial or off-question ones removed (draft-05, 18, 20). No question was reworded, so the
+# drafted wording is what the overlap measure sees.
+#
+# Known weak spots: hw-25 asks about a missing charset, the topic where the quickstart and
+# text-encodings.md disagree. Key points are graded by the judge model, not by a person.
+#
+# First runs (report.md has the rest): hit@5 0.98 [0.93, 1.00] (lab68-retrieval-baseline);
+# chain coverage 0.79 [0.70, 0.88], citations_valid 0.56 [0.41, 0.71], refusal_correct 1.00
+# (lab68-chain-baseline); lc-agent coverage 0.83 [0.75, 0.90], citations_valid 0.66
+# [0.51, 0.80], refusal_correct 0.94 [0.86, 1.00] (lab68-lca-baseline). Those runs read this
+# file as sha a8fa8a3c3e07; this card was corrected afterwards (12 duplicates, not 11, and
+# these figures), and no case changed.
+kind: golden
+name: capstone-golden
+description: HTTPX capstone golden set, hand-written, reviewed drafts and unanswerable cases.
+cases:
+- id: hw-01
+  topic: redirects
+  question: I'm moving a script from requests to HTTPX and httpx.get() now gives me a 301 response instead of
+    the page. Why, and how do I make it follow the redirect?
+  expected_sources:
+  - source: httpx
+    path: docs/compatibility.md
+    heading: Requests Compatibility Guide > Redirects
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Redirection and History
+  key_points:
+  - unlike requests, HTTPX does not follow redirects by default
+  - pass follow_redirects=True on the request, or create the client with httpx.Client(follow_redirects=True)
+  - response.history lists the redirect responses that were followed
+  reference_answer: >-
+    HTTPX deliberately does not follow redirects by default, unlike requests, because automatic
+    redirects can hide extra network calls. Pass follow_redirects=True to the call (httpx.get(url, follow_redirects=True))
+    or set it on a client with httpx.Client(follow_redirects=True). The followed redirects are listed in response.history.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-02
+  topic: timeouts
+  question: A call to a slow report endpoint fails after about five seconds with a timeout exception. How do I
+    give it longer, or switch the timeout off for that call?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/timeouts.md
+  key_points:
+  - HTTPX raises a TimeoutException after 5 seconds of network inactivity by default
+  - pass timeout=<seconds> on the request or on the client to change it
+  - timeout=None disables the timeout
+  reference_answer: >-
+    HTTPX enforces timeouts everywhere and by default raises a TimeoutException after 5 seconds of
+    network inactivity. Give the call a longer limit with timeout=..., e.g. httpx.get(url, timeout=30.0), or set a
+    default on a client with httpx.Client(timeout=30.0). timeout=None disables the timeout for the request, or for
+    every request when set on the client.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-03
+  topic: timeouts
+  question: How do I set a 60 second connect timeout in HTTPX but keep 10 seconds for everything else?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/timeouts.md
+    heading: Fine tuning the configuration
+  key_points:
+  - use httpx.Timeout(10.0, connect=60.0) and pass it as timeout
+  - HTTPX has four separate timeouts, connect, read, write and pool
+  reference_answer: >-
+    Build an httpx.Timeout with a default and an override, httpx.Timeout(10.0, connect=60.0), and pass
+    it as timeout to the client or request. HTTPX distinguishes four timeouts (connect, read, write and pool); the first
+    argument sets the default for all of them and the keyword overrides one.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-04
+  topic: clients
+  question: What do I use in HTTPX instead of requests.Session, and why is it better than calling httpx.get() for
+    every request in a loop?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/clients.md
+    heading: Why use a Client?
+  - source: httpx
+    path: docs/compatibility.md
+    heading: Requests Compatibility Guide > Client instances
+  key_points:
+  - httpx.Client is the equivalent of requests.Session
+  - the top-level API opens a new connection for every request, while a Client pools connections and reuses the TCP
+    connection to the same host
+  - a Client gives lower latency and CPU use, and features such as cookie persistence and shared configuration
+  reference_answer: >-
+    Use httpx.Client. The top-level functions such as httpx.get() establish a new connection for every
+    request, while a Client uses connection pooling and reuses the underlying TCP connection for repeated requests to
+    the same host, which reduces latency, CPU use and round-trips. A Client also persists cookies, applies shared
+    configuration to every request and supports proxies and HTTP/2. Use it in a with block or call close().
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-05
+  topic: requests
+  question: With requests I upload a spreadsheet using files=. How do I do a multipart file upload in HTTPX, and
+    can I set the filename and content type myself?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Sending Multipart File Uploads
+  key_points:
+  - "pass files={'upload-file': file_object} to httpx.post to send a multipart upload"
+  - give a tuple of (filename, file, content type) as the value to set the filename and content type
+  - files= can be combined with data= to send form fields in the same request
+  reference_answer: >-
+    Pass a files mapping, for example httpx.post(url, files={'upload-file': open('report.xls', 'rb')}),
+    and HTTPX sends multipart encoding. To set the filename and content type, give a tuple as the value, such as
+    ('report.xls', report_file, 'application/vnd.ms-excel'). Non-file form fields can be sent with data= in the same
+    request.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-06
+  topic: streaming
+  question: How do I download a multi-gigabyte file with HTTPX without loading the whole body into memory?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Streaming Responses
+  key_points:
+  - use httpx.stream (or client.stream) as a with block
+  - iterate over the body with iter_bytes (or iter_text, iter_lines, iter_raw)
+  - response.content and response.text are not available on a streamed response unless you call read()
+  reference_answer: >-
+    Use a streaming response, with httpx.stream("GET", url) as r, and iterate over r.iter_bytes() to
+    write the file chunk by chunk (iter_text, iter_lines and iter_raw also exist). When streaming, response.content and
+    response.text are not available and raise if accessed, unless you call r.read() inside the block.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-07
+  topic: streaming
+  question: How can I show a progress bar while HTTPX downloads a large file?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/clients.md
+    heading: Monitoring download progress
+  key_points:
+  - stream the response and read response.num_bytes_downloaded as chunks arrive
+  - take the total size from the Content-Length response header
+  - the docs show the tqdm and rich libraries driving the progress bar
+  reference_answer: >-
+    Stream the response and inspect response.num_bytes_downloaded while iterating with iter_bytes().
+    Take the total from int(response.headers["Content-Length"]) and update a progress bar by the difference in
+    num_bytes_downloaded after each chunk; the docs show this with tqdm and with rich.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-08
+  topic: errors
+  question: In HTTPX, what does response.raise_for_status() raise for a 404, and what does it return when the
+    status is fine?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Response Status Codes
+  key_points:
+  - it raises httpx.HTTPStatusError for responses that are not a 2xx success
+  - on success it returns the response itself, so it can be chained, e.g. httpx.get(url).raise_for_status().json()
+  reference_answer: >-
+    For a 4xx or 5xx (any non-2xx) response raise_for_status() raises httpx.HTTPStatusError, which
+    carries .request and .response. For a successful response it returns the Response instance, so it can be used
+    inline, for example data = httpx.get(url).raise_for_status().json().
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-09
+  topic: proxies
+  question: All our outgoing traffic has to go through a corporate HTTP proxy that needs a username and password.
+    How do I configure that in HTTPX?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/proxies.md
+  key_points:
+  - pass proxy="http://host:port" when creating the client (or to top-level functions)
+  - put the credentials in the userinfo part of the proxy URL, e.g. http://username:password@localhost:8030
+  - for the https:// key the proxy URL usually still uses the http:// scheme
+  reference_answer: >-
+    Pass the proxy URL with the proxy parameter, e.g. httpx.Client(proxy="http://localhost:8030"),
+    which routes both HTTP and HTTPS traffic through it. Credentials go in the userinfo section of the URL,
+    httpx.Client(proxy="http://username:password@localhost:8030"). Most proxies are reached over plain http:// even
+    for HTTPS traffic.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-10
+  topic: proxies
+  question: Can HTTPX send requests through a SOCKS5 proxy, and what do I need to install for it?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/proxies.md
+    heading: SOCKS
+  key_points:
+  - SOCKS support is optional and needs the extra installed with pip install httpx[socks]
+  - configure it with a socks5:// proxy URL, e.g. httpx.Client(proxy='socks5://user:pass@host:port')
+  reference_answer: >-
+    Yes. SOCKS is an optional feature that needs a third-party library, installed with pip install
+    httpx[socks]. Then pass a SOCKS proxy URL, for example httpx.Client(proxy='socks5://user:pass@host:port').
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-11
+  topic: proxies
+  question: HTTPS_PROXY is set on our servers, but requests from HTTPX to an internal host must not go through the
+    proxy. How do I exclude that host?
+  expected_sources:
+  - source: httpx
+    path: docs/environment_variables.md
+    heading: Environment Variables > Proxies > `NO_PROXY`
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: Mounting transports > No-proxy support
+  key_points:
+  - set NO_PROXY to a comma-separated list of hosts or URLs that bypass the proxy
+  - trust_env=False makes HTTPX ignore the proxy environment variables altogether
+  - with mounts, map the host's pattern to None, e.g. "all://example.com" None
+  reference_answer: >-
+    HTTPX reads the proxy environment variables by default, and NO_PROXY takes a comma-separated list
+    of hostnames or URLs that are sent directly, e.g. NO_PROXY=http://127.0.0.1,internal.example.com. To ignore the
+    environment entirely use trust_env=False on the client or request. With explicit mounts you can exclude a host by
+    mapping its pattern to None, as in {"all://": httpx.HTTPTransport(proxy=...), "all://example.com": None}.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-12
+  topic: ssl
+  question: Our internal API uses a certificate signed by the company's own CA and HTTPX fails with
+    CERTIFICATE_VERIFY_FAILED. How do I make it trust our CA without turning verification off?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/ssl.md
+    heading: Configuring client instances
+  - source: httpx
+    path: docs/environment_variables.md
+    heading: Environment Variables > `SSL_CERT_FILE`
+  key_points:
+  - create an SSL context with ssl.create_default_context(cafile="path/to/certs.pem") and pass it as
+    httpx.Client(verify=ctx)
+  - alternatively point the SSL_CERT_FILE (or SSL_CERT_DIR) environment variable at the CA bundle
+  - verify=False would disable verification entirely, which is what to avoid
+  reference_answer: >-
+    Load your CA into an SSL context and pass it as verify, ctx = ssl.create_default_context(cafile=
+    "path/to/certs.pem") then httpx.Client(verify=ctx). HTTPX also respects the SSL_CERT_FILE and SSL_CERT_DIR
+    environment variables, which load CA certificates from the given file or directory instead of the default certifi
+    bundle. verify=False would switch verification off and is not needed.
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-13
+  topic: ssl
+  question: The API we call requires mutual TLS. How do I send a client certificate with HTTPX?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/ssl.md
+    heading: Client side certificates
+  key_points:
+  - create an SSL context and call ctx.load_cert_chain(certfile=...) on it, optionally with keyfile and password
+  - pass the context to the client as verify=ctx
+  reference_answer: >-
+    Use the standard SSL context API. ctx = ssl.create_default_context(), then
+    ctx.load_cert_chain(certfile="path/to/client.pem") (optionally keyfile and password), and pass it to the client
+    with httpx.Client(verify=ctx).
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-14
+  topic: async
+  question: I'm writing an asyncio service. How do I make requests with HTTPX asynchronously and close the client
+    properly when I'm done?
+  expected_sources:
+  - source: httpx
+    path: docs/async.md
+  key_points:
+  - use httpx.AsyncClient and await its request methods, e.g. await client.get(url)
+  - use async with httpx.AsyncClient() as client for a managed client, or call await client.aclose()
+  - avoid creating a new client inside a hot loop, so connection pooling is used
+  reference_answer: >-
+    Use an httpx.AsyncClient. All its request methods are async, so call response = await
+    client.get(url). Open it with async with httpx.AsyncClient() as client, which closes it on exit, or close it
+    explicitly with await client.aclose(). Keep one client rather than creating clients in a hot loop, so the
+    connection pool is reused.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-15
+  topic: async
+  question: How do I stream a large response body with httpx.AsyncClient? The sync iter_bytes() example doesn't
+    work in my async code.
+  expected_sources:
+  - source: httpx
+    path: docs/async.md
+    heading: Async Support > API Differences > Streaming responses
+  key_points:
+  - use async with client.stream(method, url) as response
+  - iterate with async for over response.aiter_bytes() (or aiter_text, aiter_lines, aiter_raw)
+  - aread() reads the body conditionally inside the stream block
+  reference_answer: >-
+    AsyncClient.stream(method, url) is an async context block, async with client.stream('GET', url)
+    as response, and the body is iterated with the async methods, async for chunk in response.aiter_bytes()
+    (aiter_text, aiter_lines and aiter_raw also exist). response.aread() reads it conditionally, and the block closes
+    the response on exit.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-16
+  topic: async
+  question: Our application runs on Trio rather than asyncio. Can I use HTTPX's AsyncClient there, and is there
+    anything to install?
+  expected_sources:
+  - source: httpx
+    path: docs/async.md
+    heading: Async Support > Supported async environments
+  key_points:
+  - HTTPX supports asyncio and trio and auto-detects which one is running
+  - the trio package must be installed to use the Trio backend
+  - AnyIO can also run HTTPX on either backend
+  reference_answer: >-
+    Yes. HTTPX supports either asyncio or trio as the async environment and auto-detects which one is
+    in use, so an AsyncClient works inside trio.run(main). The trio package must be installed for the Trio backend.
+    AnyIO, which works on top of either, can also be used (anyio.run(main, backend='trio')).
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-17
+  topic: testing
+  question: How can I send HTTPX requests to my Starlette or FastAPI app in tests without starting a server?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: ASGI Transport
+  key_points:
+  - create an httpx.ASGITransport(app=app)
+  - pass it to httpx.AsyncClient(transport=transport, base_url="http://testserver") and await requests
+  - HTTPX does not run the app's lifespan events; the docs suggest LifespanManager from asgi-lifespan
+  reference_answer: >-
+    Use the ASGI transport, which calls the application directly. transport = httpx.ASGITransport(app=app),
+    then async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client and await
+    client.get("/"). HTTPX does not trigger ASGI lifespan startup and shutdown; use LifespanManager from asgi-lifespan
+    with the AsyncClient for that.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-18
+  topic: testing
+  question: How do I test my Flask app with an HTTPX client, without running it on a port?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: WSGI Transport
+  key_points:
+  - create an httpx.WSGITransport(app=app)
+  - pass it to httpx.Client(transport=transport, base_url="http://testserver")
+  - raise_app_exceptions=False lets you inspect 500 responses instead of raising
+  reference_answer: >-
+    Use the WSGI transport, transport = httpx.WSGITransport(app=app), and a client with
+    httpx.Client(transport=transport, base_url="http://testserver"); then client.get("/") calls the Flask app
+    directly. The transport can be configured, for example raise_app_exceptions=False to inspect 500 responses
+    rather than raise, script_name for a subpath and remote_addr for the client address.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-19
+  topic: testing
+  question: In unit tests I want my HTTPX client to return canned responses instead of making network calls. What
+    does HTTPX provide for that?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: Mock transports
+  key_points:
+  - httpx.MockTransport takes a handler function that maps a request to an httpx.Response
+  - pass the mock transport to the client with transport=
+  - RESPX and pytest-httpx are third-party libraries for more advanced mocking
+  reference_answer: >-
+    Use httpx.MockTransport with a handler function, def handler(request) returning
+    httpx.Response(200, json={...}), and create the client with httpx.Client(transport=httpx.MockTransport(handler)).
+    For more advanced cases the docs point to the RESPX and pytest-httpx libraries.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-20
+  topic: http2
+  question: How do I turn on HTTP/2 in HTTPX, and how can I tell whether a response actually came over HTTP/2?
+  expected_sources:
+  - source: httpx
+    path: docs/http2.md
+  key_points:
+  - install the optional dependencies with pip install httpx[http2]
+  - create the client with http2=True; HTTP/2 is not enabled by default
+  - check response.http_version, since a server that only speaks HTTP/1.1 gets an HTTP/1.1 connection
+  reference_answer: >-
+    HTTP/2 is off by default. Install the extra with pip install httpx[http2] and create the client with
+    http2=True (httpx.Client or httpx.AsyncClient). Enabling it does not guarantee HTTP/2, because the server must
+    support it too; response.http_version tells you which version was used ("HTTP/1.1" or "HTTP/2").
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-21
+  topic: event-hooks
+  question: I want every request my HTTPX client sends to be logged, and every 4xx or 5xx response to raise. Is
+    there a hook for that?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/event-hooks.md
+  key_points:
+  - "pass event_hooks={'request': [...], 'response': [...]} when creating the client"
+  - a request hook gets the request before it is sent, a response hook gets the response before it is returned
+  - a response hook that calls response.raise_for_status() makes the client raise on 4xx and 5xx
+  reference_answer: >-
+    Use event hooks. httpx.Client(event_hooks={'request': [log_request], 'response': [log_response,
+    raise_on_4xx_5xx]}), where the request hook receives the prepared request before it goes to the network and the
+    response hook receives the response before it is returned. A response hook that calls response.raise_for_status()
+    makes every 4xx or 5xx raise HTTPStatusError. Hooks are lists of callables, and with AsyncClient they must be
+    async functions.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-22
+  topic: logging
+  question: How do I get debug output showing what HTTPX is doing on the network for each request?
+  expected_sources:
+  - source: httpx
+    path: docs/logging.md
+  key_points:
+  - configure Python's standard logging at DEBUG level, e.g. logging.basicConfig(level=logging.DEBUG)
+  - output comes from the httpx logger and the network-level httpcore logger, which can be configured separately
+  reference_answer: >-
+    Use Python's standard logging. logging.basicConfig(level=logging.DEBUG, ...) before making requests
+    prints debug output. It comes from the high-level httpx logger and the network-level httpcore logger, which can be
+    configured separately, for example with logging.config.dictConfig. The exact format may change between versions.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-23
+  topic: clients
+  question: How many connections will an HTTPX client keep open at once, and how do I change that limit?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/resource-limits.md
+  key_points:
+  - pass limits=httpx.Limits(...) to the client
+  - max_connections defaults to 100 and max_keepalive_connections to 20
+  - keepalive_expiry, the idle time limit for keep-alive connections, defaults to 5 seconds
+  reference_answer: >-
+    The pool size is set with the limits argument, httpx.Client(limits=httpx.Limits(max_keepalive_connections=5,
+    max_connections=10)). By default max_connections is 100, max_keepalive_connections is 20 and keepalive_expiry is
+    5 seconds; None removes a limit.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: hw-24
+  topic: errors
+  question: Which HTTPX exception should I catch to handle every failure of a request, both network errors and
+    error status codes from raise_for_status()?
+  expected_sources:
+  - source: httpx
+    path: docs/exceptions.md
+    heading: Exceptions > The exception hierarchy
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Exceptions
+  key_points:
+  - httpx.HTTPError is the base class of both RequestError and HTTPStatusError
+  - RequestError covers exceptions while issuing the request (transport errors such as timeouts and connect errors)
+  - HTTPStatusError is raised by raise_for_status() for non-2xx responses
+  reference_answer: >-
+    Catch httpx.HTTPError. It is the base class of RequestError, which covers any error while issuing the
+    request (including TransportError, timeouts and network errors), and HTTPStatusError, which raise_for_status()
+    raises for responses that are not 2xx. Catch the two subclasses separately if they need different handling.
+  provenance: {origin: hand, written: '2026-11-19', split: holdout}
+- id: hw-25
+  topic: encoding
+  question: Some pages I fetch with HTTPX come out garbled in response.text because the server sends no charset.
+    What does HTTPX assume, and how do I fix the decoding?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/text-encodings.md
+  key_points:
+  - with no charset in the Content-Type header HTTPX decodes as utf-8
+  - set default_encoding on the client to a known encoding, e.g. httpx.Client(default_encoding="shift-jis")
+  - or pass a callable as default_encoding to auto-detect, using chardet or charset-normalizer
+  reference_answer: >-
+    HTTPX uses the charset from the Content-Type header, and assumes utf-8 when there is none. If you
+    know the encoding, set it as the client's default, httpx.Client(default_encoding="shift-jis"). If you don't, pass a
+    callable as default_encoding that guesses from the bytes, for example one using chardet.detect or
+    charset-normalizer.
+  provenance: {origin: hand, written: '2026-11-19', split: dev}
+- id: syn-01
+  topic: cookies
+  question: How can you set and retrieve cookies in httpx, and how does it handle domain-specific cookie behavior?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Cookies
+  key_points:
+  - Cookies set on a response can be accessed via the `r.cookies` attribute, which returns a `Cookies` instance.
+  - The `cookies` parameter in an outgoing request allows you to include custom cookies using a dictionary or a
+    `Cookies` instance.
+  - The `Cookies` instance is dict-like and supports accessing cookies by domain or path with additional domain-specific
+    methods.
+  - A Cookies instance can hold cookies set for different domains; a request only sends the ones for its own domain
+  reference_answer: You can retrieve cookies from a response using `r.cookies['name']`, and send cookies in a request
+    via the `cookies` parameter. Cookies are stored in a `Cookies` instance that behaves like a dictionary and supports
+    domain-specific access. The cookies are only sent to servers within the specified domain, ensuring correct domain-level
+    behavior and isolation between domains.
+  provenance:
+    origin: synth
+    chunk: d2f325db0993
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-01
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-02
+  topic: cookies
+  question: How does the `Cookies` class in httpx support cookie management, and what interface does it provide
+    for setting, retrieving, and deleting cookies?
+  expected_sources:
+  - source: httpx
+    path: docs/api.md
+    heading: Developer Interface > `Cookies`
+  key_points:
+  - A dict-like cookie store provides a standard mutable mapping interface, allowing use of dict methods like .set(),
+    .get(), .delete(), and .clear()
+  - The Cookies class supports setting, getting, and deleting cookies with optional domain and path parameters
+  - It includes methods to extract cookies from a response and generate a cookie header for a request
+  - The .jar attribute references a CookieJar, which is a more advanced cookie handling object
+  reference_answer: The Cookies class provides a dict-like interface with methods such as .set(), .get(), .delete(),
+    and .clear() to manage cookies. It supports optional domain and path parameters for precise cookie control.
+    It also allows extracting cookies from responses and generating cookie headers for requests. The .jar attribute
+    links to a CookieJar for more advanced cookie handling capabilities.
+  provenance:
+    origin: synth
+    chunk: c4c1ec190319
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-04
+    split: dev
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-03
+  topic: proxies
+  question: How can a user disable environment variable configuration in HTTPX, and what are the available methods
+    to do so?
+  expected_sources:
+  - source: httpx
+    path: docs/environment_variables.md
+    heading: Environment Variables
+  key_points:
+  - Environment variables are used by default in HTTPX for configuration.
+  - The `trust_env` parameter can be set to `False` to disable environment variable usage.
+  - 'The `trust_env` setting can be configured either at the client level via `httpx.Client(trust_env=False)` or
+    at the top-level API level via `httpx.get(''<url>'', trust_env=False)`. '
+  reference_answer: A user can disable environment variable configuration in HTTPX by setting `trust_env=False`.
+    This can be done either at the client level using `httpx.Client(trust- env=False)` or at the top-level API level
+    using `httpx.get('<url>', trust_env=False)`. Environment variables are used by default, so disabling them requires
+    explicit configuration. HTTPX recognizes specific environment variables that serve configuration purposes, such
+    as setting timeouts or proxies, though the exact list is not detailed here.
+  provenance:
+    origin: synth
+    chunk: 319ec9de0f28
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-05
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-04
+  topic: auth
+  question: Can HTTPX authentication be applied at the request level or configured globally for all requests, and
+    how does that work?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/authentication.md
+    heading: null
+  key_points:
+  - Authentication can be applied on a per-request basis using the `auth` parameter in a request method.
+  - Authentication can be configured at the client level so all outgoing requests automatically include credentials.
+  - The `httpx.BasicAuth` class is used to define authentication credentials with username and password.
+  - Both per-request and client-level authentication use the same `BasicAuth` class and syntax.
+  reference_answer: Yes, HTTPX supports both per-request authentication and global client-level authentication.
+    Per-request authentication is set directly on a request, while client-level authentication applies to all outgoing
+    requests. Both use the `httpx.BasicAuth` class to define username and password. The choice depends on whether
+    authentication should be specific to a single request or shared across all requests in a session.
+  provenance:
+    origin: synth
+    chunk: 707b5a6e0717
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-06
+    split: holdout
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-05
+  topic: extensions
+  question: How can you use the trace extension in httpx to monitor the internal flow of events during an HTTP request?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/extensions.md
+    heading: Extensions > Request Extensions > `"trace"`
+  key_points:
+  - The trace extension allows installing a callback handler to monitor internal events in the underlying httpcore
+    transport.
+  - The callback function is invoked with an event name and associated information, such as connection states or
+    HTTP request/response phases.
+  - Events include stages like TCP connection establishment, TLS handshake, and HTTP request/response header/body
+    transmission.
+  - The example shows real-time logging of events, such as 'connection.connect_tcp.started' and 'http11.receive_response_headers.started'.
+  reference_answer: The trace extension allows setting a callback function that logs events like TCP connection,
+    TLS handshake, and HTTP request/response phases. Each event includes a name and detailed information about the
+    operation. For example, events like 'connection.connect_tcp.started' and 'http11.receive_response_headers.started'
+    show the flow of communication. This enables real-time monitoring of the transport layer's internal operations
+    without modifying the request or response logic.
+  provenance:
+    origin: synth
+    chunk: 32c630a046b3
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-07
+    split: dev
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-06
+  topic: requests
+  question: How can a developer access and use binary response content from an HTTP request in httpx, including
+    handling compressed encodings like gzip, brotli, and zstd?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Binary Response Content
+  key_points:
+  - The response content can be accessed as bytes using `r.content` for non-text responses.
+  - httpx automatically decodes gzip and deflate response encodings without requiring manual intervention.
+  - If `brotlipy` is installed, brotli response encoding is supported; if `zstandard` is installed, zstd encoding
+    is also supported.
+  - Binary response data can be used to create images via PIL using `BytesIO(r.content)`.
+  reference_answer: The response content can be accessed as bytes via `r.content`. httpx automatically decodes gzip
+    and deflate encodings. If brotlipy or zstandard is installed, brotli and zstd encodings are supported respectively.
+    For example, binary data can be passed to PIL via `Image.open(BytesIO(r.content))` to create an image from the
+    response.
+  provenance:
+    origin: synth
+    chunk: f9afc57053c8
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-11
+    split: dev
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-07
+  topic: auth
+  question: How can a developer configure HTTP authentication using a `.netrc` file with `httpx`, and what are the
+    available methods for specifying the file location?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/authentication.md
+    heading: NetRC authentication
+  key_points:
+  - Use the default `.netrc` file in the user's home directory with `httpx.NetRCAuth()`.
+  - Specify an explicit path to a `.netrc` file using the `file` parameter in `NetRCAuth()`.
+  - Use the `NETRC` environment variable to set a custom `.netrc` file path, with fallback to default if unset.
+  - NetRCAuth uses the netrc.netrc() function from the standard library, whose documentation covers the exceptions
+    it may raise
+  reference_answer: A developer can use the default home directory `.netrc` file with `httpx.NetRCAuth()`, specify
+    a custom path via the `file` parameter, or set the `NETRC` environment variable to point to a `.netrc` file.
+    The underlying `netrc.netrc()` function handles file reading and raises exceptions if the file is missing or
+    invalid.
+  provenance:
+    origin: synth
+    chunk: 522c2fcd58c7
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-12
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-08
+  topic: requests
+  question: Why do the `.get`, `.delete`, `.head`, and `.options` methods in httpx not support request bodies like
+    `data` or `json`, and what should be done if a request body is needed for these methods?
+  expected_sources:
+  - source: httpx
+    path: docs/compatibility.md
+    heading: Requests Compatibility Guide > Request body on HTTP methods
+  key_points:
+  - The HTTP methods GET, DELETE, HEAD, and OPTIONS are defined in the HTTP specification as not supporting a request
+    body.
+  - The `.get`, `.delete`, `.head`, and `.options` methods in httpx do not support `content`, `files`, `data`, or
+    `json` arguments due to this specification.
+  - If request data must be sent using these methods, the generic `.request` function should be used instead.
+  - The `.request` function allows full control over the method and request body, including using `content` with
+    any HTTP method.
+  reference_answer: The HTTP specification defines GET, DELETE, HEAD, and OPTIONS as not supporting request bodies.
+    Therefore, these methods in httpx do not accept `content`, `files`, `data`, or `json`. To send a request body
+    with these methods, use the generic `.request` function with a specified method and content parameter. This
+    maintains compatibility with the HTTP standard while allowing flexibility when needed.
+  provenance:
+    origin: synth
+    chunk: 103bc65dd33e
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-14
+    split: holdout
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-09
+  topic: transports
+  question: How can you configure HTTPX to route requests using a custom scheme (like 'file://') to a specific transport,
+    such as a filesystem transport, and how do you handle requests for a specific domain (like 'example.org') with
+    a mock response?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: Mounting transports
+  key_points:
+  - The `mounts` dictionary allows specifying custom transport schemes by mapping a scheme (e.g., 'file://') to
+    a transport implementation (e.g., `FileSystemTransport`).
+  - Requests using a scheme in the mounts dictionary are handled by the corresponding transport, while all other
+    requests proceed normally with the default transport.
+  - A domain can be mocked by mounting an httpx.MockTransport(handler) under its pattern, e.g. "all://example.org"
+  - The `httpx.Client` accepts a `mounts` parameter that configures how different URL schemes are routed to specific
+    transports.
+  reference_answer: You can configure HTTPX to route requests using a custom scheme by defining a mount in the `mounts`
+    dictionary, mapping the scheme to a transport like `FileSystemTransport`. For example, 'file://' requests are
+    handled by a filesystem transport. Requests to specific domains (like 'example.org') can be mocked using a handler
+    in a mount, such as returning a mock response. All other requests proceed normally with the default transport
+    behavior.
+  provenance:
+    origin: synth
+    chunk: 1ecf09c0153d
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-15
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-10
+  topic: transports
+  question: How can you create a custom transport in httpx that routes HTTP requests through a rotating list of
+    proxies, and what methods must it implement to function correctly?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/transports.md
+    heading: Custom transports
+  key_points:
+  - Custom transport classes can wrap the default HTTP implementation to add behavior like logging or proxy routing.
+  - The `handle_request` method is used to intercept and modify requests before they are sent and responses after
+    they are received.
+  - A round-robin strategy can be implemented by cycling through a list of transports, each potentially using a
+    different proxy.
+  - The example transport implements handle_request (pick the next proxy transport) and close (close every wrapped
+    transport)
+  reference_answer: A custom transport can implement a round-robin proxy rotation by maintaining a list of transports
+    and cycling through them in `handle_request`. It must implement `handle_request` to process requests and `close`
+    to clean up resources. The transport wraps individual HTTP transports with proxy configurations. This pattern
+    allows dynamic proxy selection while maintaining compatibility with the httpx client interface.
+  provenance:
+    origin: synth
+    chunk: e031d5a4bc26
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-17
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-11
+  topic: auth
+  question: In a custom authentication scheme using httpx, how should you implement re-authentication after a 401
+    response, and what conditions allow access to the response body for validation?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/authentication.md
+    heading: Custom authentication schemes
+  key_points:
+  - The `requires_response_body` property enables access to response body methods like `response.content`, `response.text`,
+    or `response.json()` when implementing custom authentication.
+  - When a server returns a 401 status code, the authentication scheme should reissue the request with updated credentials
+    (e.g., a refreshed token).
+  - The `auth_flow` method in a custom `httpx.Auth` class yields the request and can modify headers (e.g., adding
+    `X-Authentication`) before sending it to the server.
+  reference_answer: To re-authenticate after a 401, modify the request with a new token and resend it. Set `requires_response_body
+    = True` to access response body methods like `response.json()` for validation. The `auth_flow` method yields
+    the request and handles 401 responses by reissuing with updated credentials. The signature is generated via
+    `sign_request` using request method, URL, headers, and content to ensure request integrity and authenticity.
+  provenance:
+    origin: synth
+    chunk: 8dbafd97ec32
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-18
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-12
+  topic: auth
+  question: When should you override `.sync_auth_flow()` and `.async_auth_flow()` instead of `.auth_flow()` in a
+    custom authentication scheme for httpx?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/authentication.md
+    heading: Custom authentication schemes
+  key_points:
+  - If you need to perform I/O other than HTTP requests (e.g., disk-based cache), you should override `.sync_auth_flow()`
+    and `.async_auth_flow()` instead of `.auth_flow()`.
+  - The `.sync_auth_flow()` method is used by `httpx.Client` and uses a thread-safe lock (e.g., `threading.RLock`),
+    while `.async_auth_flow()` is used by `httpx.AsyncClient` and uses an async lock (e.g., `asyncio.Lock`).
+  - If only one of the two methods is needed, you should still override the corresponding method but raise a `RuntimeError`
+    for the other to indicate unsupported behavior.
+  - Overriding these methods allows for proper concurrency handling and integration with I/O operations or shared
+    state in both sync and async contexts.
+  reference_answer: You should override `.sync_auth_flow()` and `.async_auth_flow()` when you need to perform I/O
+    operations like accessing a disk-based cache or use concurrency primitives like locks. This is necessary because
+    `.auth_flow()` does not support such operations. The sync version is used by `httpx.Client`, and the async version
+    is used by `httpx.AsyncClient`. You must override both or raise a `RuntimeError` if only one is supported to
+    ensure proper concurrency and error handling.
+  provenance:
+    origin: synth
+    chunk: 02a32a5cc362
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-19
+    split: holdout
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-13
+  topic: requests
+  question: How can you send form-encoded data in a POST request using httpx, and how does it handle multiple values
+    for the same key?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Sending Form Encoded Data
+  key_points:
+  - Form-encoded data is used in HTTP requests like POST and PUT to send data in the request body, commonly associated
+    with HTML forms.
+  - The `data` parameter in `httpx.post()` accepts a dictionary, where keys map to values, and the values can be
+    strings or lists.
+  - When a key has a list of values, httpx correctly sends multiple values under that key in the form-encoded body.
+  reference_answer: You can send form-encoded data using the `data` parameter in `httpx.post()`. A dictionary with
+    string or list values is accepted, and if a key has a list, multiple values are sent as a list under that key.
+    The server response includes a 'form' field that shows the data exactly as received, confirming correct transmission
+    and parsing of both single and multiple values.
+  provenance:
+    origin: synth
+    chunk: 5515e83a1bcf
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-20
+    split: dev
+    reviewed: 2026-11-19, key points edited
+- id: syn-14
+  topic: requests
+  question: How do you pass query parameters to an HTTP request in httpx, and how are they encoded in the final
+    URL?
+  expected_sources:
+  - source: httpx
+    path: docs/quickstart.md
+    heading: QuickStart > Passing Parameters in URLs
+  key_points:
+  - URL query parameters can be passed using the `params` keyword argument in httpx.
+  - The resulting URL with query parameters is accessible via the `r.url` attribute.
+  - When a value is a list, each list item is encoded as a separate parameter in the URL.
+  - The parameters are automatically URL-encoded when included in the request.
+  reference_answer: You pass query parameters using the `params` keyword argument. The final URL is constructed
+    with parameters automatically URL-encoded, and if a value is a list, each list item is encoded as a separate
+    parameter. You can inspect the full URL using the `r.url` attribute on the response object.
+  provenance:
+    origin: synth
+    chunk: b15de5b3d7d6
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-27
+    split: dev
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-15
+  topic: extensions
+  question: What are the key event types available in httpx's trace extension for HTTP/1.1 and HTTP/2, and what
+    are the requirements for using trace with async code?
+  expected_sources:
+  - source: httpx
+    path: docs/advanced/extensions.md
+    heading: Extensions > Request Extensions > `"trace"`
+  key_points:
+  - The `trace` extension in httpx allows intercepting and logging HTTP lifecycle events.
+  - Event types are categorized by protocol (e.g., HTTP/1.1, HTTP/2) and include actions like sending headers, receiving
+    responses, and closing connections.
+  - Each event has a structured `event_name` and `info` payload with specific keys like `return_value` or `exception`.
+  - For async usage, the trace handler must be an `async def` function to properly handle asynchronous execution.
+  reference_answer: The trace extension supports HTTP/1.1 events like 'http11.send_request_headers' and 'http11.response_closed',
+    and HTTP/2 events like 'http2.receive_response_body' and 'http2.response_closed'. Each event has a structured
+    info payload. For async usage, the handler must be defined as an async def function.
+  provenance:
+    origin: synth
+    chunk: 66348876c874
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-29
+    split: dev
+    reviewed: 2026-11-19, kept as drafted
+- id: syn-16
+  topic: requests
+  question: How does HTTPX handle query parameters with None values and lists of values compared to requests?
+  expected_sources:
+  - source: httpx
+    path: docs/compatibility.md
+    heading: Requests Compatibility Guide > Query Parameters
+  key_points:
+  - HTTPX does not omit query parameters with None values, unlike requests which omits them.
+  - HTTPX does not support sending lists of tuples for query parameters or form data, as requests does.
+  - 'In HTTPX, to send multiple values for a key, use a dictionary where the value is a list (e.g., {''key1'': [''value1'',
+    ''value2'']}).'
+  - For form data, HTTPX uses the same dictionary with list values syntax as for query parameters.
+  reference_answer: 'HTTPX does not omit query parameters with None values, unlike requests. For multiple values,
+    HTTPX uses a dictionary with lists as values, such as {''key1'': [''value1'', ''value2'']}, instead of lists
+    of tuples as requests supports.'
+  provenance:
+    origin: synth
+    chunk: e34e6dbe4a7a
+    model: ollama:slop-qwen3-4b-instruct
+    seed: 1
+    prompt: 424e3fcb9d1f
+    draft: draft-30
+    split: holdout
+    reviewed: 2026-11-19, kept as drafted
+- id: un-01
+  topic: http2
+  question: Does HTTPX support HTTP/3 over QUIC, and how do I switch it on?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions HTTP/3 or QUIC}
+- id: un-02
+  topic: streaming
+  question: How do I throttle an HTTPX download to a maximum bandwidth, say 500 KB per second?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions bandwidth or throttling}
+- id: un-03
+  topic: clients
+  question: Does HTTPX support HTTP/1.1 pipelining, sending several requests on one connection before the responses
+    come back?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions pipelining}
+- id: un-04
+  topic: ssl
+  question: How do I make HTTPX check certificate revocation with OCSP or a CRL for HTTPS requests?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: holdout, checked: no page mentions OCSP, CRL or revocation}
+- id: un-05
+  topic: clients
+  question: How do I make HTTPX prefer IPv6, or use happy eyeballs, when a host has both IPv4 and IPv6 addresses?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions IPv6 or happy eyeballs}
+- id: un-06
+  topic: clients
+  question: How do I limit an httpx.AsyncClient to at most 10 requests per second?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions rate limiting; resource
+      limits cap connections, not request rate}
+- id: un-07
+  topic: clients
+  question: Can I pickle an httpx.Client and send it to a worker process?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions pickling or processes}
+- id: un-08
+  topic: clients
+  question: How do I cancel an HTTPX request that is in flight from another thread?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: holdout, checked: no page mentions cancelling a request}
+- id: un-09
+  topic: requests
+  question: How do I send GraphQL queries with HTTPX's built-in GraphQL client?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: no page mentions GraphQL; the premise is false}
+- id: un-10
+  topic: redirects
+  question: What is HTTPX's default maximum number of redirects, and how do I raise it?
+  should_refuse: true
+  provenance: {origin: hand, written: '2026-11-19', split: dev, checked: the pages name TooManyRedirects but never
+      the limit or a setting for it}

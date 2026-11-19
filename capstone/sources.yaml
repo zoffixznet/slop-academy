@@ -1,0 +1,23 @@
+# Capstone corpus: the HTTPX documentation, pinned to one commit.
+#
+# HTTPX is a Python HTTP client (sync and async, HTTP/1.1 and HTTP/2). The docs are 21 pages of
+# Markdown for mkdocs, about 120 KB once the contributing guide and code of conduct are left
+# out (they answer nothing an HTTPX user asks). Licence: BSD-3-Clause, checked in LICENSE.md at
+# the pinned commit. Bump `ref` deliberately and re-run the whole capstone when you do.
+sources:
+  - name: httpx
+    kind: git
+    repo: https://github.com/encode/httpx
+    ref: 7cff5f79bc78649bbcd3fd9aa7a74c86e0f63016
+    license: BSD-3-Clause
+    format: mkdocs
+    paths: [docs]
+    include:
+      - "docs/*.md"
+      - "docs/advanced/*.md"
+    exclude:
+      - "docs/code_of_conduct.md"
+      - "docs/contributing.md"
+    url_root: docs
+    url_base: https://www.python-httpx.org/
+    url_trailing_slash: true
