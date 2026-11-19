@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import operator
 import random
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -274,10 +275,36 @@ def _invalid_rubric_numbers(grade: Grade, points: int) -> list[str]:
     return problems
 
 
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
+def _covered(grade: Grade, points: int) -> list[int]:
+    """The rubric points a grade counts as covered: in range, and not also listed as missed."""
+    return sorted({n for n in grade.covered if 1 <= n <= points} - set(grade.missed))
+
+
+def _echoed_answer(grade: Grade, answer: str, points: int) -> list[str]:
+    """A small grader sometimes copies the candidate's reply into model_answer, most often a
+    short one ("no idea"), and the candidate is then shown their own words as the strong
+    answer. A reply the grade says covers every rubric point is a strong answer, so it may
+    stand as the model answer: grading one (a test-retest of the grader feeds it its own model
+    answer) costs no retries and keeps the model answer."""
+    if len(_covered(grade, points)) == points:
+        return []
+    words = _words(grade.model_answer)
+    if words and words == _words(answer):
+        return [
+            "model_answer repeats the candidate's answer word for word; write a strong answer "
+            "to the question from the documents instead"
+        ]
+    return []
+
+
 def _tidy_grade(grade: Grade, points: int, known_ids: set[str]) -> Grade:
     """The grade as stored: each rubric point in exactly one list (a point the grader left out,
     or put in both, counts as missed), and prose without raw chunk ids or stray fences."""
-    covered = sorted({n for n in grade.covered if 1 <= n <= points} - set(grade.missed))
+    covered = _covered(grade, points)
     notes = clean_notes(grade.feedback, grade.follow_up, known_ids)
     summary = first_sentences(scrub_chunk_ids(grade.summary, known_ids)) or first_sentences(notes)
     follow_up = (grade.follow_up or "").strip() or None
@@ -379,9 +406,13 @@ def grade_answer(
         lambda g: [
             *_invalid_grade_citations(g, retrieved),
             *_invalid_rubric_numbers(g, len(question.rubric)),
+            *_echoed_answer(g, redacted, len(question.rubric)),
         ],
         max_retries,
     )
+    # Still a copy of a reply that missed a point after the retries: show no model answer.
+    if _echoed_answer(grade_obj, redacted, len(question.rubric)):
+        grade_obj = grade_obj.model_copy(update={"model_answer": ""})
     by_id = {r.chunk.id: r.chunk for r in retrieved}
     kept = [
         c

@@ -111,6 +111,70 @@ def test_a_grade_with_nothing_to_drop_keeps_its_citations_on_the_first_call():
     assert out.grade.citations == [good] and out.grade.covered == [1, 2]
 
 
+def _echo_grade(model_answer: str) -> Grade:
+    return Grade(
+        score=0,
+        summary="Nothing useful.",
+        covered=[],
+        missed=[1, 2],
+        feedback="No mechanism named.",
+        model_answer=model_answer,
+        citations=[],
+    )
+
+
+class EchoThenAnswer(StubbornGrader):
+    """Copies the candidate's reply into model_answer once, then writes a real one."""
+
+    def invoke(self, messages):
+        if self.prompts:
+            self.grade = _echo_grade("Dense and sparse queries, fused with RRF.")
+        return super().invoke(messages)
+
+
+def test_a_model_answer_that_copies_the_reply_is_sent_back():
+    chat = EchoThenAnswer(_echo_grade("No idea."))
+    out = grade_answer(chat, QUESTION, RETRIEVED, "no idea", topic="rag", style="technical")
+    assert out.llm_calls == 2
+    assert "model_answer repeats the candidate's answer" in chat.prompts[1][-1].content
+    assert out.grade.model_answer == "Dense and sparse queries, fused with RRF."
+
+
+def test_a_model_answer_still_copying_the_reply_after_the_retries_is_not_shown():
+    chat = StubbornGrader(_echo_grade("I am not sure, I think it retries the call."))
+    out = grade_answer(
+        chat,
+        QUESTION,
+        RETRIEVED,
+        "I am not sure... I think it retries the call",
+        topic="rag",
+        style="technical",
+        max_retries=1,
+    )
+    assert out.llm_calls == 2
+    assert out.grade.model_answer == ""
+    # A model answer that merely shares words with the reply is left alone.
+    chat = StubbornGrader(_echo_grade("Hybrid search runs dense and sparse queries."))
+    out = grade_answer(
+        chat, QUESTION, RETRIEVED, "dense and sparse", topic="rag", style="technical"
+    )
+    assert out.llm_calls == 1 and out.grade.model_answer.startswith("Hybrid search")
+
+
+def test_a_copied_reply_that_covers_every_point_stands_as_the_model_answer():
+    """Grading a strong answer (a test-retest of the grader feeds it its own model answer)
+    costs no retries, and the model answer it echoes is kept."""
+    strong = "Hybrid search runs dense and sparse queries and fuses them with RRF."
+    grade = _echo_grade(strong).model_copy(update={"score": 5, "covered": [1, 2], "missed": []})
+    chat = StubbornGrader(grade)
+    out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
+    assert out.llm_calls == 1 and out.grade.model_answer == strong
+    # One point missed: the copy is not a strong answer, so it is sent back and then dropped.
+    chat = StubbornGrader(grade.model_copy(update={"score": 3, "covered": [1], "missed": [2]}))
+    out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
+    assert out.llm_calls == 3 and out.grade.model_answer == ""
+
+
 def _bank(path: Path, topic: str, style: str) -> Path:
     path.write_text(
         yaml.safe_dump(

@@ -13,7 +13,7 @@
   </div>
   {% if g.sources %}<div class="sources">{% for s in g.sources %}{{ source_card(key ~ "-src-" ~ s.n, s.n, s, s.quote, s.chunk_id) }}{% endfor %}</div>{% endif %}
   {% if show_follow_up and g.follow_up %}<div class="followup" data-follow-up><h3>Follow-up question</h3><p>{{ g.follow_up }}</p>{% if g.follow_up_answer %}<p class="small"><strong>Your reply:</strong> {{ g.follow_up_answer }}</p>{% endif %}</div>{% endif %}
-  <details class="more"><summary>Model answer</summary><div class="rich">{{ g.model_answer|code }}{% for n in g.answer_sources %} {{ cite_chip(n, key ~ "-src-" ~ n, "Show the source") }}{% endfor %}</div></details>
+  {% if g.model_answer %}<details class="more"><summary>Model answer</summary><div class="rich">{{ g.model_answer|code }}{% for n in g.answer_sources %} {{ cite_chip(n, key ~ "-src-" ~ n, "Show the source") }}{% endfor %}</div></details>{% endif %}
   {% if g.notes %}<details class="more" data-notes><summary>Grader notes</summary><div class="rich">{{ g.notes|code }}</div></details>{% endif %}
 </section>
 {% endmacro %}

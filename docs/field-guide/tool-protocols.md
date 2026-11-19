@@ -356,7 +356,8 @@ string in both schemas, keys and values at any depth, so an instruction in a tit
 value, a default, an example or a property name is scanned too (nothing skipped, since a tool
 description quotes nothing, it instructs);
 `src/slop_academy/guardrails/checks.py:check_tool_allowlist` withholds any tool that is
-not in `SLOP_TOOL_ALLOWLIST` when that is set; and
+not in `SLOP_TOOL_ALLOWLIST` when that is set, with a block reason that names the server the
+tool came through; and
 `src/slop_academy/guardrails/checks.py:check_tool_output` scans the whole of a result, fenced
 code and quoted spans included, because the model reads those too (a documentation tool that
 quotes attacks as examples can be named as trusted in `SLOP_TOOL_TRUSTED_OUTPUT`, which gives it the retrieved-chunk scan

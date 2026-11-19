@@ -2,7 +2,9 @@
 
 A guided first session, from a fresh checkout to your first measured lab result. It assumes
 the requirements from the README are installed (Python 3.12, uv, Ollama, git and make) and
-that you are in the checkout's root directory. Nothing here needs an API key. This page is
+that you are in the checkout's root directory. Two optional commands pipe JSON into
+[jq](https://jqlang.org); install it from your package manager to run them. Nothing here
+needs an API key. This page is
 Level 0 of [the learning path](learning-path.md): nothing here needs to be understood yet, it
 needs to work. If you have not read [START-HERE.md](../START-HERE.md), it explains the words
 this page uses.
@@ -241,11 +243,13 @@ The grade comes back in this order:
 - `score: N/5` and a one-line verdict,
 - `covered:` the rubric points you hit (`+`) and `missed:` the ones you did not (`-`), each
   with a `[n]` marker pointing at a source,
-- `model answer:` a reference answer, then `sources:` the cited chunks with their quotes,
+- `model answer:` a reference answer, then `sources:` the chunks the rubric points and the
+  model answer rest on, with the quote the grader copied from a chunk when it cited one,
 - `grader notes:` last.
 
 Sometimes the grader has a follow-up question. It comes right after the grade, tagged
-`follow-up`, and you answer it at the same prompt.
+`follow-up`, and you answer it at the same prompt. Your reply is saved with that grade rather
+than scored on its own, so the session moves straight on to the next question.
 
 The session ends with a summary and the mean score. Ctrl-C at any point saves the session;
 `slop screener --list` shows saved sessions and `slop screener --resume ID` continues one.
@@ -306,7 +310,7 @@ slop curriculum 1
 ```
 
 Record the baseline. `--retrieval-only` scores retrieval on every golden case (hit@5,
-recall@5, MRR) in seconds, without calling the chat model:
+recall@5, MRR) in under a minute, without calling the chat model:
 
 ```sh
 slop eval run --retrieval-only -x lab01-baseline --note "default chunking, 1200/150"
@@ -350,7 +354,7 @@ Mark the lab and put the index back when you are done exploring:
 
 ```sh
 slop curriculum 1 --set attempted
-sed -i '/^SLOP_CHUNK_SIZE=800$/d' .env && slop ingest
+sed -i.bak '/^SLOP_CHUNK_SIZE=800$/d' .env && rm .env.bak && slop ingest
 ```
 
 The rest of the lab (confirming the generation side with `slop eval run -e chain -n 15`, and

@@ -99,7 +99,9 @@ sources:
   # The eval datasets are deliberately left out: indexing the golden set would hand the
   # engines its reference answers and key points through retrieval. The lab and exercise
   # solution notes are left out for the same reason: ask, study, explain and the screener
-  # would otherwise serve them before the learner has tried the lab.
+  # would otherwise serve them before the learner has tried the lab. The first-hour guide is
+  # left out because it prints sample answers to its own example questions: indexed, it
+  # outranks the documentation for exactly those questions, and the answer quotes the sample.
   - name: repo
     kind: local
     path: .
@@ -114,6 +116,7 @@ sources:
     exclude:
       - "docs/field-guide/**"
       - "docs/assets/**"
+      - "docs/first-hour.md"
       - "docs/labs/solutions/**"
       - "docs/exercises/solutions/**"
       - "docs/exercises/review/solutions/**"
