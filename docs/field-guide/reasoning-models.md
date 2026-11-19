@@ -26,7 +26,9 @@ not have to parse tags. Ollama's native `/api/chat` returns it as `message.think
 field on the message. DeepSeek's API and LiteLLM call it `reasoning_content`. OpenAI's hosted
 reasoning models do not return it at all: the tokens are counted in
 `usage.completion_tokens_details.reasoning_tokens` and billed, and only a summary can be
-requested. Anthropic returns `thinking` content blocks; Gemini returns thought parts.
+requested. Anthropic returns `thinking` content blocks; Gemini returns thought parts. Whether
+the thinking goes back to the model on the next call of a tool cycle is a separate choice,
+measured in [the agent loop by hand](agent-loop.md#reasoning-across-tool-turns).
 
 **How it is controlled.** Four kinds of control exist, and a provider offers some of them:
 

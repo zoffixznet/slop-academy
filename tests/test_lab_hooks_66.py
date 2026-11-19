@@ -12,11 +12,13 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import httpx
 import pytest
 
+import test_lab_pages_27_38 as base
 from fake_ollama import (
     ScriptedOllama,
     chat_reply,
@@ -212,3 +214,83 @@ def test_the_fake_answers_async_clients_too():
 def test_no_hand_written_engine_ships():
     assert "raw" not in REGISTRY
     assert importlib.util.find_spec("slop_academy.engines.raw") is None
+
+
+# --- the lab page -------------------------------------------------------------------------------
+
+LAB = ROOT / "docs" / "labs" / "66-agent-loop-by-hand.md"
+# Library calls the page names in call form: pydantic's schema export.
+LIBRARY_CALLS = {"model_json_schema"}
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+
+
+def test_reading_guide_items_the_lab_names_exist():
+    text = base.read(LAB)
+    links = list(base.GUIDE_LINK_RE.finditer(text))
+    refs, bad = 0, []
+    for i, link in enumerate(links):
+        end = links[i + 1].start() if i + 1 < len(links) else len(text)
+        segment = text[link.end() : end].split("\n- ")[0]
+        for kind, numbers in base.NUMBERS_RE.findall(segment):
+            for n in re.findall(r"\d+", numbers):
+                refs += 1
+                if int(n) > base.guide_count(link.group(1), kind):
+                    bad.append(f"{link.group(1)} {kind} {n}")
+    assert refs >= 5 and not bad, bad
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M)
+    }
+    names = {a or b for a, b in base.CALL_RE.findall(base.read(LAB))}
+    assert names, "the lab names the functions it builds on"
+    assert not names - defined - LIBRARY_CALLS, sorted(names - defined - LIBRARY_CALLS)
+
+
+@pytest.mark.parametrize(
+    "path, symbols",
+    [
+        ("src/slop_academy/engines/base.py", ["REGISTRY", "Engine"]),
+        ("src/slop_academy/engines/common.py", ["RunState", "retry_feedback", "user_prompt"]),
+        ("src/slop_academy/llm.py", ["ollama_http_client", "translate_errors", "ollama_think"]),
+        ("src/slop_academy/tracing.py", ["span", "report_tool_call"]),
+        ("src/slop_academy/citations.py", ["citation_problems"]),
+        ("src/slop_academy/evals/trajectories.py", ["load_trajectories", "run_tool_calls"]),
+        ("src/slop_academy/web/app.py", ["ENGINE_NOTES"]),
+        ("tests/fake_ollama.py", ["ScriptedOllama", "chat_reply", "responses_reply"]),
+    ],
+)
+def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]):
+    page = base.read(LAB)
+    assert f"`{path}" in page, path
+    text = (ROOT / path).read_text(encoding="utf-8")
+    for symbol in symbols:
+        assert re.search(rf"^(?:def|class|async def)? ?{symbol}\b", text, re.M), (path, symbol)
+
+
+def test_the_lab_asks_for_the_engine_it_measures():
+    """The eval commands run an engine named `raw`, which the lab adds: the command check
+    lets them through only for this page."""
+    from test_docs_commands import ADDS
+
+    assert ADDS[str(LAB.relative_to(ROOT))] == {"engine:raw"}
+    block = base.section(base.read(LAB), "Eval command")
+    assert "-e raw" in block and "slop eval diff" in block
