@@ -17,8 +17,9 @@ The run has two stages, and the split is the main design decision.
    `ChatOllama` sends for `lc-agent`'s tool, byte for byte. Each reply with tool calls is sent
    back as it came (the `id`, the `function.index`, the thinking when the setting keeps it),
    followed by one `tool` message per call with `tool_name` and `tool_call_id`. The loop ends
-   when a reply has no calls. Bounds: 12 model calls and 6 searches that ran, the frameworks'
-   numbers.
+   when a reply has no calls. Bounds: 12 model calls and 6 searches that ran, the numbers
+   `lc-agent` and `pydantic-ai` use (`adk` has the 12 and no search limit). The 12 bound this
+   stage only: the answer stage adds one call and up to `SLOP_OUTPUT_RETRIES` more.
 2. **Answer.** One tool-free call on the same conversation, with the `Answer` JSON schema as
    `format` and a last user message asking for the JSON. The draft from stage 1 stays in the
    conversation as the assistant's turn. Citation problems and schema problems go back as a
@@ -359,10 +360,10 @@ Where each difference comes from:
 - **Coverage and faithfulness, against `pydantic-ai` only.** `lc-agent` structures prose the same
   way `pydantic-ai` does (a tool-free schema call with the excerpts, the question and the draft)
   and shows no detectable difference from `raw`, so the gap is on `pydantic-ai`'s side rather
-  than in `raw`'s loop. Its answers are the longest (90 words against `raw`'s 60) and its
-  structurer starts a new conversation on every attempt; which of the two costs the coverage
-  is not something these runs can say. Running `raw`'s answer stage with `pydantic-ai`'s
-  structuring prompt would.
+  than in `raw`'s loop. Answer length is not it: `pydantic-ai`'s answers average 90 words
+  against `raw`'s 60, but `lc-agent`'s average 89 and show no gap. What `pydantic-ai` alone
+  does is start a new conversation on every structuring attempt; these runs do not isolate
+  that. Running `raw`'s answer stage with `pydantic-ai`'s structuring prompt would.
 
 ### Malformed calls in the real runs
 
@@ -393,6 +394,9 @@ without a check firing. `pydantic-ai`'s error is a 120 s timeout on `bn-01`. Thi
 first prompt; the prompt is not in the input guard's path, so the second version was not re-run.
 
 ### Stretch: keep or strip the thinking
+
+Only the second stretch goal was run. The first, the loop against `/v1/responses`, has no
+engine on the branch and no run behind it; what would change is listed under What to try next.
 
 The hybrid `qwen3:4b-q4_K_M` under a derived tag with `num_ctx` 8192 (4.0 GB of VRAM loaded),
 `SLOP_REASONING=on`, the 24 trajectory cases, no judge, the first prompt:
