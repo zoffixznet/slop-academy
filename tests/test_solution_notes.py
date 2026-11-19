@@ -442,6 +442,14 @@ ADDED: dict[str, set[str]] = {
         "tests/test_labeller.py",
         "tests/test_prose_citations.py",
     },
+    "labs/65-tokens-sampling-logprobs": {
+        "evals/datasets/unanswerable.yaml",
+        "scripts/lab65_non_english.yaml",
+        "scripts/lab65_tokens.py",
+        "src/slop_academy/evals/calibration.py",
+        "tests/test_calibration.py",
+        "tests/test_lab65_tokens.py",
+    },
     "labs/66-agent-loop-by-hand": {
         "scripts/lab66_report.py",
         "setting:raw_thinking",

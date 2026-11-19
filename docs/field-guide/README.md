@@ -71,6 +71,10 @@ at work.
   it, the knobs for fitting a model inside a fixed budget instead of spilling to CPU, which
   settings reach which API path, the estimator mistakes made here and how to spot them, and
   what replaces the budget with a cloud provider.
+- [Tokens, sampling and logprobs](tokens-and-sampling.md): tokenizers and why characters per
+  token depend on the text, what a chat template adds to every call, temperature, top-k,
+  top-p and seeds and which engine path sends which, logprobs as a confidence and how to check
+  its calibration, and the counting and sampling mistakes that skew a comparison.
 - [Reasoning models](reasoning-models.md): hybrid, thinking-only and non-thinking models, the
   four thinking controls (flag, soft switch, level, token budget) and how each framework path
   sends them, where the thinking and its cost show up in results, eval rows and spans, the

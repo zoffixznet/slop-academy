@@ -284,6 +284,9 @@ to the home.
 | `SLOP_CHUNK_TRANSFORM` | `none` | An ingest stage between chunking and embedding, by name from `CHUNK_TRANSFORMS` in `store/transform.py` (lab 60); part of the index's build settings |
 | `SLOP_VECTOR_CONFIG` | `hybrid` | Extra vectors per chunk beside the dense and BM25 pair, by name from `VECTOR_CONFIGS` in `store/vectors.py` (lab 59); part of the index's build settings |
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
+| `SLOP_SAMPLING_TOP_P` | unset | Top-p (nucleus sampling) for the engines' chat model. Unset leaves each path's default: the model's own on Ollama's native API, 1.0 on its OpenAI-compatible `/v1` endpoint, which the `pydantic-ai` engine uses. The judge and the other helpers never get it (lab 65) |
+| `SLOP_SAMPLING_TOP_K` | unset | The engines' sampler top-k, not retrieval's `SLOP_TOP_K`. Ollama's native API only: `/v1` has no such field, so the `pydantic-ai` engine drops it with an `llm.settings_ignored` warning (lab 65) |
+| `SLOP_SAMPLING_SEED` | unset | Seed for the engines' sampling draw. It makes a repeated call repeatable, not a whole run: lab 65 measures what else changes between two runs |
 | `SLOP_REASONING` | `off` | Thinking mode for the engines' chat model: `off`, `on`, `low`, `medium`, `high`, or `unset` (no flag sent). The judge, the screener and the other helpers always run with thinking off (lab 61) |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
@@ -868,6 +871,7 @@ named after it (`slop eval run -x lab07-first-try`).
 62. [A tool-calling benchmark across the five frameworks](docs/labs/62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](docs/labs/63-mcp-tool-poisoning.md)
 64. [Error analysis, from failing answers to a failure taxonomy and the evals it implies](docs/labs/64-error-analysis.md)
+65. [Tokens, sampling and logprobs, the model below the API](docs/labs/65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
 
@@ -877,7 +881,7 @@ Measure every lab the same way: a named experiment before the change, one after,
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
-have reference notes (currently 1-7, 9-16, 18-42, 46-64, 66 and 67) end with a
+have reference notes (currently 1-7, 9-16, 18-42 and 46-67) end with a
 pointer to them; open them only after attempting the lab, since reading the solution first defeats
 the purpose. Solutions never change the code or the baselines on the main branch; the few that are
 too large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its

@@ -101,6 +101,12 @@ levels:
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
         reading: [ollama.md]
+      - lab: 65
+        hours: {hands_on: 5, gpu: 0.75}
+        after: [1]
+        guide: [tokens-and-sampling.md, structured-output.md, evals.md, judge-statistics.md]
+        reading: [ollama.md]
+        note: Logprobs need Ollama 0.12.11 or later; nothing to install.
 
   - level: 2
     title: Practitioner

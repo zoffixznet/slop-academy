@@ -134,5 +134,6 @@ lab works on each failure.
 62. [A tool-calling benchmark across the five frameworks](62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](63-mcp-tool-poisoning.md)
 64. [Error analysis, from failing answers to a failure taxonomy and the evals it implies](64-error-analysis.md)
+65. [Tokens, sampling and logprobs, the model below the API](65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](67-structural-injection-defences.md)
