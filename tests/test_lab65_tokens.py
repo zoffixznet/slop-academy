@@ -215,3 +215,21 @@ def test_calibration_report_on_hand_made_rows():
     assert e["engine_wrong_classifier_right"] == 1 and e["engine_right_classifier_wrong"] == 1
     assert sum(n for _, _, n, _, _ in r["table_10"]) == 3
     assert r["selective"][0] == [0.5, 3, pytest.approx(2 / 3)]
+
+
+def test_first_divergence_and_logprob_drift():
+    a = [tok("{", 0.9), tok('"', 0.8), tok("answer", 0.5)]
+    b = [tok("{", 0.9), tok('"', 0.7), tok("refused", 0.4)]
+    assert lab65.first_divergence(a, b) == 2
+    assert lab65.logprob_drift(a, b) == pytest.approx(abs(math.log(0.8) - math.log(0.7)))
+    assert lab65.first_divergence(a, a[:2]) is None
+    assert lab65.logprob_drift(a, a) == 0.0
+    same = lab65.compare_replies(
+        Generation("x", 1, 3, "stop", tuple(a)), Generation("x", 1, 3, "stop", tuple(a))
+    )
+    assert same == {
+        "same_text": True,
+        "first_divergence": None,
+        "tokens": [3, 3],
+        "logprob_drift": 0.0,
+    }

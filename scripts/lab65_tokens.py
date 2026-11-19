@@ -6,8 +6,9 @@ Every subcommand that calls the model makes one call at a time on the budgeted c
     uv run python scripts/lab65_tokens.py template --out lab65/template.json
     uv run python scripts/lab65_tokens.py sweep
     uv run python scripts/lab65_tokens.py classify --out lab65/classify.jsonl
-    uv run python scripts/lab65_tokens.py calibrate lab65/classify.jsonl --hard lab65-hard-chain
+    uv run python scripts/lab65_tokens.py calibrate lab65/classify.jsonl --engine-run lab65-hard-chain
     uv run python scripts/lab65_tokens.py answer-confidence --out lab65/answer-conf.jsonl
+    uv run python scripts/lab65_tokens.py determinism --out lab65/determinism.json
 
 `census` counts samples of prose, code, JSON and non-English text with the server
 (`OllamaClient.count_tokens()`), the base model's own `tokenizer.json` and tiktoken's
@@ -17,7 +18,8 @@ eval runs and builds the sweep table. `classify` asks the model for one label to
 with logprobs; `calibrate` turns that into accuracy per class, a reliability table and the
 expected calibration error, next to the chain engine's refusal_correct on the same cases.
 `answer-confidence` reads the probability of the `refused` value inside the chain engine's own
-schema-constrained answer instead.
+schema-constrained answer instead. `determinism` sends one seeded call with and without the
+server's prompt cache in between, to see why two seeded runs differ.
 
 The tokenizer files come from the Hugging Face Hub (Qwen/Qwen3-4B-Instruct-2507, the base of
 the default chat model) on first use; tiktoken downloads its encoding the same way.
@@ -1048,6 +1050,102 @@ def cmd_answer_confidence(args: argparse.Namespace) -> None:
         rt.close()
 
 
+# --- why a seeded rerun differs ---------------------------------------------------------
+
+
+def first_divergence(a: Sequence[Any], b: Sequence[Any]) -> int | None:
+    """Index of the first generated token where two replies differ, or None when one is a
+    prefix of the other (the same reply, or one stopped earlier)."""
+    for i, (x, y) in enumerate(zip(a, b, strict=False)):
+        if x.token != y.token:
+            return i
+    return None
+
+
+def logprob_drift(a: Sequence[Any], b: Sequence[Any]) -> float:
+    """The largest difference between the two replies' logprobs of the same chosen token,
+    over the tokens before they first differ."""
+    end = first_divergence(a, b)
+    pairs = list(zip(a, b, strict=False))[: end if end is not None else None]
+    return max((abs(x.logprob - y.logprob) for x, y in pairs), default=0.0)
+
+
+def compare_replies(a: Any, b: Any) -> dict[str, Any]:
+    return {
+        "same_text": a.text == b.text,
+        "first_divergence": first_divergence(a.logprobs, b.logprobs),
+        "tokens": [len(a.logprobs), len(b.logprobs)],
+        "logprob_drift": logprob_drift(a.logprobs, b.logprobs),
+    }
+
+
+FLUSH_PROMPT = "List three colours."
+
+
+def cmd_determinism(args: argparse.Namespace) -> None:
+    """The chain engine's first call for a few golden questions, sent with a fixed seed in
+    three ways: twice with the server's prompt cache replaced in between (cold, cold), and
+    once right after the first (warm, the whole prompt already cached). Same text for cold
+    against cold but not cold against warm means the cache changes the arithmetic, not the
+    draw."""
+    from slop_academy.config import get_settings
+    from slop_academy.engines.common import system_prompt, user_prompt
+    from slop_academy.runtime import build_runtime
+    from slop_academy.schemas import Answer
+
+    settings = get_settings()
+    client, tag = client_and_tag()
+    rt = build_runtime(settings)
+    schema = Answer.model_json_schema()
+    sys_prompt = system_prompt(rt.guardrails, settings)
+    ps = httpx.get(f"{settings.ollama_base_url}/api/ps").json().get("models", [])
+    result: dict[str, Any] = {
+        "loaded": [[m.get("name"), m.get("context_length")] for m in ps],
+        "cases": [],
+    }
+
+    def flush() -> None:  # a prompt sharing no prefix with the next one replaces the cache
+        client.generate(tag, FLUSH_PROMPT, raw=True, options={"num_predict": 1})
+
+    try:
+        for _, _, case in dataset_cases(f"golden:{args.cases}"):
+            chunks = rt.retriever.search(case.question)
+            messages = [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_prompt(case.question, chunks)},
+            ]
+            row: dict[str, Any] = {"id": case.id}
+            for label, temperature in (("t07-seed", 0.7), ("greedy", 0.0)):
+                options = {"temperature": temperature, "seed": args.seed, "num_predict": 400}
+
+                def call(messages: list[dict[str, Any]] = messages, options=options) -> Any:
+                    return client.chat_once(
+                        tag, messages, format=schema, options=options, logprobs=True
+                    )
+
+                flush()
+                cold1 = call()
+                warm = call()
+                flush()
+                cold2 = call()
+                row[label] = {
+                    "cold_vs_cold": compare_replies(cold1, cold2),
+                    "cold_vs_warm": compare_replies(cold1, warm),
+                }
+            result["cases"].append(row)
+            print(json.dumps(row), flush=True)
+    finally:
+        rt.close()
+    for label in ("t07-seed", "greedy"):
+        for pair in ("cold_vs_cold", "cold_vs_warm"):
+            same = sum(1 for r in result["cases"] if r[label][pair]["same_text"])
+            result[f"{label} {pair} same"] = f"{same}/{len(result['cases'])}"
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps({k: v for k, v in result.items() if k != "cases"}, indent=1))
+
+
 # --- entry point --------------------------------------------------------------------------
 
 
@@ -1080,6 +1178,11 @@ def main(argv: list[str] | None = None) -> int:
             " default golden-hard and golden:40)",
         )
         p.set_defaults(func=func)
+    p = sub.add_parser("determinism", help="seeded reruns with and without the prompt cache")
+    p.add_argument("--out", default="lab65/determinism.json")
+    p.add_argument("--cases", type=int, default=6)
+    p.add_argument("--seed", type=int, default=1)
+    p.set_defaults(func=cmd_determinism)
     p = sub.add_parser("calibrate", help="accuracy, reliability table and ECE of a JSONL file")
     p.add_argument("rows")
     p.add_argument(
