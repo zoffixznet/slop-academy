@@ -293,7 +293,8 @@ text look different from instructions and tell the model which is which. Microso
 spotlighting paper (Hines et al., 2024) names three strengths. Delimiting wraps the text in
 markers, which is what `src/slop_academy/engines/common.py:format_context` does with its
 `<doc>` tags (escaping anything inside that would close one early) and what
-`src/slop_academy/guardrails/checks.py:check_tool_output` does for a tool result.
+`src/slop_academy/guardrails/policy.py:wrap_tool_output` does for a tool result that passed
+the scan.
 Datamarking interleaves a marker through the text, for instance a character the prompt
 names in place of every space, so an instruction in the middle of a document no longer reads
 like a sentence addressed to the model. Encoding hands the text over as base64 or similar and

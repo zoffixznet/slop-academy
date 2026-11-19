@@ -735,6 +735,20 @@ def test_the_structural_section_names_each_pattern_and_the_hooks():
     assert "(../labs/67-structural-injection-defences.md)" in body
 
 
+def test_the_structural_section_credits_tool_result_delimiting_to_the_wrapper():
+    """The scan in checks.py only returns a verdict; the delimiters around a tool result come
+    from `wrap_tool_output()`, which `Guardrails.check_tool_output()` applies to a result that
+    passed."""
+    from slop_academy.guardrails import checks, policy
+
+    body = base.section(base.read(SAFETY), STRUCTURAL)
+    assert "`src/slop_academy/guardrails/policy.py:wrap_tool_output`" in body
+    assert "`src/slop_academy/guardrails/checks.py:check_tool_output`" not in body
+    verdict = checks.check_tool_output("read_document", "Team minutes, room R-214.")
+    assert verdict.status == "pass"
+    assert policy.TOOL_OUTPUT_TAG in policy.wrap_tool_output("read_document", "Team minutes.")
+
+
 def test_the_owasp_section_maps_every_id_to_labs_that_exist():
     body = base.section(base.read(SAFETY), OWASP)
     rows = [line for line in body.splitlines() if line.startswith("| ") and "---" not in line]
