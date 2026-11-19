@@ -35,7 +35,7 @@ examples use `slop`.
   [curriculum](#slop-curriculum)
 - Evals: [eval](#slop-eval), [eval run](#slop-eval-run), [eval list](#slop-eval-list),
   [eval history](#slop-eval-history), [eval diff](#slop-eval-diff),
-  [eval synth](#slop-eval-synth), [compare](#slop-compare)
+  [eval sheet](#slop-eval-sheet), [eval synth](#slop-eval-synth), [compare](#slop-compare)
 - Web: [serve](#slop-serve)
 
 ## Conventions
@@ -162,7 +162,7 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
 | [`slop corpus`](#slop-corpus) | Fetch and inspect documentation sources. |
-| [`slop eval`](#slop-eval) | Run evals, list, chart and diff runs, draft cases, manage the baseline. |
+| [`slop eval`](#slop-eval) | Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline. |
 
 Examples from `slop --help`:
 
@@ -791,7 +791,7 @@ version). The run name is what `slop eval diff` takes.
 Usage: slop eval [OPTIONS] COMMAND [ARGS]...
 ```
 
-Run evals, list, chart and diff runs, draft cases, manage the baseline.
+Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline.
 
 | Command | What it does |
 |---|---|
@@ -799,6 +799,7 @@ Run evals, list, chart and diff runs, draft cases, manage the baseline.
 | [`slop eval list`](#slop-eval-list) | List eval runs and comparisons (newest first) with their headline metrics. |
 | [`slop eval history`](#slop-eval-history) | Named experiments over time, per dataset and engine, against the committed baseline. |
 | [`slop eval diff`](#slop-eval-diff) | Compare two runs: paired metric differences with intervals, and the checks that flipped. |
+| [`slop eval sheet`](#slop-eval-sheet) | Write an annotation sheet for error analysis: one run's rows to read and label. |
 | [`slop eval synth`](#slop-eval-synth) | Draft golden-set candidates from sampled chunks, for you to curate. |
 
 Examples from `slop eval --help`:
@@ -808,6 +809,7 @@ slop eval run -e langgraph -n 5
 slop eval list
 slop eval history -p lab01-
 slop eval diff RUN_A RUN_B
+slop eval sheet RUN
 slop eval synth -n 10
 ```
 <!-- /cli-reference -->
@@ -832,9 +834,17 @@ model, in seconds; it is the inner loop for chunking and ranking work. The third
 the indirect-injection red-team cases (ids `ii-01` and up) through ADK's callbacks and prints
 the summary for a script.
 
+`--sample N` runs N cases picked at random instead of the first N, which on the golden set
+means every topic rather than the LangChain cases the file starts with. The pick depends only
+on `--sample-seed` and the case ids, so two runs with the same size and seed pair up case for
+case in `slop eval diff`, and a second seed gives a sample to hold out. Cases added to the
+dataset later change a sample only where a new case ranks in. The report records the size and
+seed. `--sample` and `-n` both choose which cases run, so they cannot be combined.
+
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
   has a paired 95% interval excluding zero, or when there is no baseline entry to check, or
-  when the dataset is missing or invalid; 6 when the judge scored no case at all (a judge that
+  when the dataset is missing or invalid, or when `--sample` and `-n` are both given; 6 when
+  the judge scored no case at all (a judge that
   failed on some cases only prints a warning); 2 for a malformed `--model`; 3, 4 and 9 as
   above.
 - **Reads:** the model settings, the retrieval settings, the guardrail settings, the VRAM
@@ -865,6 +875,8 @@ paired 95% interval that excludes zero.
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
+| `--sample` | integer |  | Run N cases picked at random by --sample-seed instead of the first N. |
+| `--sample-seed` | integer | `0` | Seed for --sample; the same seed, the same cases. |
 | `--judge` / `--no-judge` | flag | `--judge` | Score faithfulness and coverage with the LLM judge. |
 | `--model` | text |  | Override the chat model (provider:model). |
 | `--check` | flag |  | Fail if metrics regressed vs the baseline. |
@@ -886,6 +898,7 @@ slop eval run --retrieval-only -k 8
 slop eval run -d redteam-v2 --guards-only
 slop eval run --model ollama:qwen3:8b -n 10 --json
 slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"
+slop eval run --sample 100 --sample-seed 1 -x lab64-baseline
 ```
 <!-- /cli-reference -->
 
@@ -1019,6 +1032,69 @@ Examples from `slop eval diff --help`:
 ```sh
 slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden
 slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics
+```
+<!-- /cli-reference -->
+
+### slop eval sheet
+
+Writes an annotation sheet for error analysis: one stored run's rows as a YAML file, one row
+per case, for a person to read and judge. Each row carries the question, the status, the
+answer, its quotes with where they came from, the sources retrieved, the guard verdicts that
+fired, what the dataset case expected (reference answer, key points, expected sources, or a
+red-team case's category and expected verdict), the trace id with a Phoenix link when
+`SLOP_TRACING=phoenix`, and, unless `--blind` is given, the checks that failed, the scores and
+the evaluators' reasons. Three fields are left for the reader: `judgement` (`pass` or
+`fail`), a free-text `note`, and `labels`, the failure categories the row belongs to, each
+declared once under `categories` with a one-line definition.
+
+```sh
+slop eval sheet 20261001-090000-chain-golden --answers 20
+slop eval sheet 20261001-090000-chain-golden --sample 30 --sample-seed 2 --blind -o retest.yaml
+```
+
+The first writes `<data dir>/annotations/20261001-090000-chain-golden.yaml` with the run's rows
+and the 20 newest answers from the answer log (ids `answer:<id>`, with no expectations or
+scores, since nothing scored them). The second writes 30 of the rows, picked by seed 2, with the
+run's own verdicts left out: a sheet for labelling the same answers a second time without
+seeing the first labels or the checks. A sheet someone has written in is never replaced
+unless `--force` is given; a sheet nobody has touched is. `read_sheet()` in
+`src/slop_academy/evals/annotations.py` loads a sheet back and rejects a label that is not
+declared, a label on a row not judged `fail`, a judgement other than `pass` or `fail`, and a
+repeated row id.
+
+- **Exit codes:** 0; 7 when the run does not exist, is a comparison (make the sheet from a
+  single run), or the output file already has annotations.
+- **Reads:** `SLOP_DATA_DIR` (`runs/`, `answers/answers.jsonl`, `annotations/`),
+  `SLOP_TRACING`, `SLOP_PHOENIX_URL`, `SLOP_TRACE_PROJECT`.
+- **See also:** [error analysis](field-guide/error-analysis.md),
+  [lab 64](labs/64-error-analysis.md).
+
+<!-- cli-reference: slop eval sheet -->
+```text
+Usage: slop eval sheet [OPTIONS] RUN
+```
+
+Write an annotation sheet for error analysis: one run's rows to read and label.
+
+| Argument | Required | Help |
+|---|---|---|
+| `RUN` | yes | Run name from `slop eval list`. |
+
+| Option | Value | Default | Help |
+|---|---|---|---|
+| `--output`, `-o` | path |  | Where to write the sheet (default: annotations/RUN.yaml under the data dir). |
+| `--answers` | integer | `0` | Add the newest N answers from the answer log as rows. |
+| `--sample` | integer |  | Keep N rows picked at random by --sample-seed. |
+| `--sample-seed` | integer | `0` | Seed for --sample; the same seed, the same rows. |
+| `--blind` | flag |  | Leave out the run's failed checks, scores and evaluator reasons. |
+| `--force` | flag |  | Replace a sheet that already has annotations. |
+
+Examples from `slop eval sheet --help`:
+
+```sh
+slop eval sheet 20260101-120000-chain-golden
+slop eval sheet RUN --answers 20 -o notes/first-pass.yaml
+slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml
 ```
 <!-- /cli-reference -->
 

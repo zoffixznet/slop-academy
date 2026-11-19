@@ -114,6 +114,13 @@ def _experiment_lines(result: dict[str, Any]) -> list[str]:
     return out
 
 
+def _sample_lines(result: dict[str, Any]) -> list[str]:
+    sample = result.get("sample")
+    if not sample:
+        return []
+    return [f"- sample: {sample['size']} cases picked by seed {sample['seed']}"]
+
+
 def render_run(result: dict[str, Any]) -> str:
     out = [
         f"# Eval: {result['label']} on {result['dataset']}",
@@ -123,6 +130,7 @@ def render_run(result: dict[str, Any]) -> str:
         f"embeddings: `{result.get('embed_model')}`, "
         f"top-k: {result.get('top_k')}",
         f"- judge: `{result['judge_model']}`" if result.get("judge_model") else "- judge: off",
+        *_sample_lines(result),
         *_experiment_lines(result),
         "",
         "## Summary",

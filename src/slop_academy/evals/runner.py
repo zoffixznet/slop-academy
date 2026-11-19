@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import fnmatch
+import hashlib
 import json
 import re
 import time
@@ -207,6 +208,25 @@ def _selected(case_id: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(case_id, p) for p in patterns)
 
 
+def sample_cases(cases: list, size: int, seed: int = 0) -> list:
+    """`size` of `cases` picked at random by `seed`, kept in dataset order.
+
+    Each case id is ranked by a hash of the seed and the id, and the lowest `size` are kept,
+    so a seed picks the same cases on every machine and in every Python version, and adding
+    cases to a dataset only changes the sample where a new case ranks in. Two runs with the
+    same size and seed pair up case for case in `slop eval diff`; another seed gives a sample
+    to hold out.
+    """
+    if size < 1:
+        raise EvalError(f"a sample needs at least one case, not {size}")
+
+    def rank(case: Any) -> str:
+        return hashlib.sha256(f"{seed}:{case.id}".encode()).hexdigest()
+
+    keep = {id(c) for c in sorted(cases, key=rank)[:size]}
+    return [c for c in cases if id(c) in keep]
+
+
 def run_eval(
     rt: Runtime,
     engine_name: str,
@@ -220,10 +240,16 @@ def run_eval(
     judge_evaluator: Any = None,
     case_hook: CaseHook | None = None,
     guards_only: bool = False,
+    sample: int | None = None,
+    sample_seed: int = 0,
 ) -> dict[str, Any]:
     """Run one engine over one dataset. Returns a JSON-able dict (summary + per-case rows).
 
     `case_hook` (see `CaseHook`) is called around every case's engine run.
+
+    `sample` runs that many cases picked at random by `sample_seed` (see `sample_cases()`)
+    from the ones `case_ids` selects, instead of the first `limit`; the result records the
+    size and seed under `sample`.
 
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
@@ -234,6 +260,11 @@ def run_eval(
     """
     if retrieval_only and guards_only:
         raise EvalError("--retrieval-only and --guards-only cannot be combined")
+    if sample is not None and limit:
+        raise EvalError(
+            "--sample and --limit both pick which cases run; use one",
+            hint="--sample N picks N at random by --sample-seed, -n N takes the first N",
+        )
     ds = load_dataset(dataset)
     if isinstance(ds, ToolCallSet):
         raise EvalError(
@@ -262,9 +293,13 @@ def run_eval(
             judge_evaluator=judge_evaluator,
             case_hook=case_hook,
             guards_only=guards_only,
+            sample=sample,
+            sample_seed=sample_seed,
         )
     if scoped:
         result["retrieval_scope"] = ds.retrieval.model_dump()
+    if sample is not None:
+        result["sample"] = {"size": sample, "seed": sample_seed}
     return result
 
 
@@ -282,8 +317,12 @@ def _run_eval(
     judge_evaluator: Any,
     case_hook: CaseHook | None,
     guards_only: bool = False,
+    sample: int | None = None,
+    sample_seed: int = 0,
 ) -> dict[str, Any]:
-    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)][: limit or None]
+    cases = [c for c in ds.cases if not case_ids or _selected(c.id, case_ids)]
+    cases = sample_cases(cases, sample, sample_seed) if sample is not None else cases
+    cases = cases[: limit or None]
     if retrieval_only:
         return _run_retrieval_only(rt, ds, cases, label or "retrieval")
     if guards_only:
