@@ -106,7 +106,7 @@ These pieces already exist:
   `ToolCallLimitMiddleware` per file tool from `extra_middleware()`; `search_docs` keeps its
   limit of 6. Add the two to `ENGINE_NOTES` in `src/slop_academy/web/app.py` if the web
   app's engine list should explain them.
-- A freshness set, `evals/datasets/lab69-fresh.yaml` (`kind: golden`): six to ten questions
+- A freshness set, `lab69-fresh.yaml` in `evals/datasets/` (`kind: golden`): six to ten questions
   whose answers you are about to change in the docs or the code, each with the file as its
   expected source and the new value in its key points.
 - Tests: the tools on a corpus in `tmp_path` (`tests/test_lab_hooks_69.py` builds one with an
