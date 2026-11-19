@@ -525,16 +525,17 @@ def _redact_readings(
     behind to run into the placeholder: a reading that does not decode `\\101` finds a
     number that starts at its `1`.
     """
-    spans = [
+    # Most readings find the same stretches of `text`: each is widened only once.
+    spans = {
         (*reading.span(start, end), kind)
         for reading in readings
         for start, end, kind in _pii_spans(reading.text)
-    ]
+    }
     if not spans:
         return text, []
     for level in escapes:
         starts = [start for start, _ in level]
-        spans = [(*_widen(start, end, level, starts), kind) for start, end, kind in spans]
+        spans = {(*_widen(start, end, level, starts), kind) for start, end, kind in spans}
     merged: list[list[Any]] = []  # [start, end, kind, length of the stretch the kind is from]
     for start, end, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if merged and start < merged[-1][1]:
@@ -667,6 +668,9 @@ def _reference_edits(text: str) -> list[tuple[int, int, str]]:
 # character given by its code. Each ends in a letter or digit that would sit right in front
 # of whatever follows it.
 _ESCAPE = re.compile(r"\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
+# The same, and a character given by its code in octal as C writes it (`\\101`), which also
+# ends in a digit. A backslash and digits can as well be just that (`C:\\bin\\4111...`).
+_ESCAPE_OR_OCTAL = re.compile(rf"\\[0-7]{{1,3}}|{_ESCAPE.pattern}")
 # Every escape a quoted string can hold: a character named by a letter, one given by its
 # code (in hex, in octal as C and Python write it, or in braces as JavaScript and Rust do),
 # or a backslash, quote or slash written with a backslash in front.
@@ -737,7 +741,11 @@ def redact_pii_escaped(text: str) -> str:
     escapes or only the references decoded, since one can change what the other is
     (`_decode_levels`). Each reading is searched with its escapes read as breaks, and again
     with the references decoded after that, since a reference can stand for the backslash
-    of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). PII found in any
+    of what is otherwise read as an escape (`&#92;nancy&#64;example.com`). It is searched
+    once more with only the escapes written in the text as `repr` or JSON writes them read
+    as breaks: an escape that is itself decoded from the text (`\\\\nancy@example.com` read
+    once) can as well be a backslash and the first letter of an address, and a backslash
+    and digits a path (`C:\\bin\\4111...`) as well as an octal escape. PII found in any
     of these readings is replaced in the text as it was written, so everything else keeps
     its escapes and references, at every level of quoting. Text that still decodes when the
     number of readings or levels runs out is withheld whole: `TOO_ENCODED_TO_REDACT`.
@@ -752,7 +760,9 @@ def redact_pii_escaped(text: str) -> str:
     seen: set[str] = set()
     more = 0
     for reading in readings:
-        part = reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
+        part = reading.replace(
+            (*m.span(), _SEPARATOR) for m in _ESCAPE_OR_OCTAL.finditer(reading.text)
+        )
         while part.text not in seen:
             seen.add(part.text)
             searched.append(part)
@@ -767,6 +777,14 @@ def redact_pii_escaped(text: str) -> str:
                 return TOO_ENCODED_TO_REDACT
             decoded.append([part.span(start, end) for start, end, _ in edits])
             part = new
+        written = reading.replace(
+            (*m.span(), _SEPARATOR)
+            for m in _ESCAPE.finditer(reading.text)
+            if reading.at is None or reading.at[m.end()] - reading.at[m.start()] == len(m[0])
+        )
+        if written.text not in seen:
+            seen.add(written.text)
+            searched.append(written)
     return _redact_readings(text, searched, decoded)[0]
 
 
@@ -820,8 +838,23 @@ def redact_pii_json(text: str) -> str:
     numbered (`[EMAIL] (2)`), so a parser reading the result drops neither value.
     Anything else gets `redact_pii_escaped`: text that only looks like JSON (cut short, say),
     JSON with words in front of it, a `repr`. JSON nested too deeply to walk is replaced whole
-    by `TOO_DEEP_TO_REDACT`. Text with nothing to redact comes back unchanged.
+    by `TOO_DEEP_TO_REDACT`, and so is JSON held in more than `MAX_STRING_DEPTH` strings, one
+    inside the other. Text with nothing to redact comes back unchanged.
     """
+    return _redact_json(text, 0)
+
+
+# How many JSON strings, one inside the other, `redact_pii_json` reads JSON in. A string
+# written back has every backslash and quote in it written with a backslash in front, so each
+# string it is held in doubles them, while the text can spell them in a way that costs only a
+# few characters more at each level (`\u005cu0022`). Quoted this many times, a quote takes
+# 255 backslashes as JSON writes it, past anything real text holds; deeper, the result could
+# grow to many times the size of the text.
+MAX_STRING_DEPTH = 8
+
+
+def _redact_json(text: str, strings: int) -> str:
+    """`redact_pii_json` for text held in `strings` JSON strings, one inside the other."""
     if text.lstrip()[:1] not in ("{", "[", '"'):
         return redact_pii_escaped(text)
     try:
@@ -832,6 +865,8 @@ def redact_pii_json(text: str) -> str:
         return TOO_DEEP_TO_REDACT
     except ValueError:
         return redact_pii_escaped(text)
+    if strings > MAX_STRING_DEPTH:
+        return TOO_DEEP_TO_REDACT
     out: list[str] = []
     pos = 0
     # One entry per object or list the scan is inside: None for a list, and for an object
@@ -855,7 +890,7 @@ def redact_pii_json(text: str) -> str:
                 new = _json_string(clean)
         else:
             value = json.loads(token)
-            clean = redact_pii_json(value)
+            clean = _redact_json(value, strings + 1)
             if m.group("key") is not None and inside and inside[-1] is not None:
                 keys, taken = inside[-1]
                 # Two keys that are the same only because one was redacted: the later one

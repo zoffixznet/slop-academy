@@ -423,6 +423,34 @@ def test_json_just_inside_the_depth_limit_is_redacted_string_by_string():
     assert checks.redact_pii_json(plain) is plain
 
 
+def _held_in_strings(text: str, levels: int) -> str:
+    """`text` as a JSON string, that as a JSON string, and so on `levels` times, with each
+    backslash and quote spelled as an escape that takes a few characters more at each level,
+    not twice as many."""
+    for _ in range(levels):
+        text = '"' + text.replace("\\", "\\u005c").replace('"', "\\u0022") + '"'
+    return text
+
+
+def test_json_held_in_strings_too_deep_is_withheld_instead_of_growing():
+    # Written back, each string doubles the backslashes and quotes of the ones inside it, so
+    # redacting the address at the bottom would make the text millions of characters long.
+    import json
+
+    text = _held_in_strings(json.dumps({"mail": EMAIL}), 24)
+    assert len(text) < 4_000
+    got = checks.redact_pii_json(text)
+    assert len(got) < 2 * len(text)
+    assert EMAIL not in got and checks.TOO_DEEP_TO_REDACT in got
+    assert isinstance(json.loads(got), str)
+    # As deep as the limit, the address is redacted where it was written.
+    at_limit = checks.redact_pii_json(
+        _held_in_strings(json.dumps({"mail": EMAIL}), checks.MAX_STRING_DEPTH)
+    )
+    assert EMAIL not in at_limit and "[EMAIL]" in at_limit
+    assert checks.TOO_DEEP_TO_REDACT not in at_limit
+
+
 CARD = 4111111111111111
 
 
@@ -782,6 +810,29 @@ def test_references_are_also_decoded_after_escapes_are_read_as_breaks(text, expe
     assert checks.redact_pii_json(expected) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A backslash written as an escape, then a letter: read once, a backslash and the
+        # first letter of the address; read again, an escape. Every reading took the letter
+        # off the address, as one escape or the other.
+        ('{"a": "\\\\nancy@example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\u005cnancy\\u0040example.com', '{"a": "[EMAIL]'),
+        ('{"a": "\\x5ctom\\x40example.com", "b', '{"a": "[EMAIL]", "b'),
+        ("'CORP\\\\alice@example.com'", "'CORP[EMAIL]'"),
+        # A card number right after a letter given by its code in octal.
+        ("'x\\1014111 1111 1111 1111'", "'x\\101[CREDIT_CARD]'"),
+        # Escapes written in the text are still breaks: a line break in front of an address
+        # stays as written, and a "\0" in front of a phone number does not hide it.
+        ('{"a": "x\\njane@example.com', '{"a": "x\\n[EMAIL]'),
+        ("'x\\0555-123-4567'", "'x[PHONE]'"),
+    ],
+)
+def test_an_escape_that_can_also_be_a_backslash_and_text_is_read_both_ways(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
 def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(monkeypatch):
     # The address shows whole only with the references decoded after the escapes are read
     # as breaks, which takes a further reading. With none allowed, the text is withheld.
@@ -789,6 +840,23 @@ def test_text_still_decoding_when_the_reference_readings_run_out_is_withheld(mon
     assert checks.redact_pii_json('{"a": "&#92;nancy&#64;example.com') == (
         checks.TOO_ENCODED_TO_REDACT
     )
+
+
+def test_each_stretch_found_is_widened_once_per_level(monkeypatch):
+    # Every reading of this text finds the same addresses, in the same places. Widening each
+    # again for every reading that found it made 200,000 characters of such text take
+    # seconds to redact.
+    calls = []
+    widen = checks._widen
+
+    def counting(start, end, escapes, starts):
+        calls.append((start, end, id(escapes)))
+        return widen(start, end, escapes, starts)
+
+    monkeypatch.setattr(checks, "_widen", counting)
+    text = "\\\\\\\\ " + "1@a.bc &amp;1@a.bc " * 50
+    assert "@" not in checks.redact_pii_escaped(text)
+    assert calls and len(calls) == len(set(calls))
 
 
 def test_decoding_escapes_and_references_in_every_order_takes_bounded_time():
