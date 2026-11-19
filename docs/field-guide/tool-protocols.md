@@ -349,10 +349,9 @@ or the answer.
 
 **What Ollama does with a prompt past the window.** It depends on the version, which is
 reason enough to test it rather than assume. Ollama 0.32 refuses a single turn that does not
-fit: `/api/chat` and the OpenAI-compatible `/v1/chat/completions` both answer HTTP 400 with
-`exceed_context_size_error` and a message that names both numbers ("request (9161 tokens)
-exceeds the available context size (8192 tokens)"), tools or no tools, and the `truncate`
-request option does not change that. Older releases cut an over-long prompt to fit and
+fit: `/api/chat` answers HTTP 400 with `exceed_context_size_error` and a message that names
+both numbers ("request (9161 tokens) exceeds the available context size (8192 tokens)"), and
+the `truncate` request option does not change that. Older releases cut an over-long prompt to fit and
 answered from what was left, and many other servers still do; there the only sign is a
 `prompt_eval_count` that stops growing however many tools you add. Through a framework the
 400 becomes an exception (an `ollama.ResponseError` under `ChatOllama`, a `ModelHTTPError` in
