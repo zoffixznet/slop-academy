@@ -48,7 +48,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ThinkingPart
 
 from ..citations import citation_problems
 from ..guardrails import checks
-from ..llm import pydantic_ai_model, translate_errors
+from ..llm import Sampling, pydantic_ai_model, translate_errors
 from ..schemas import Answer, EngineResult
 from .base import Engine
 from .common import RunState, format_context, retry_feedback, system_prompt
@@ -209,7 +209,10 @@ class PydanticAIEngine(Engine):
     def __init__(self, rt: Runtime, model: Any = None) -> None:
         super().__init__(rt, model)
         self.model = model or pydantic_ai_model(
-            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+            self.settings.chat,
+            self.settings,
+            reasoning=self.settings.reasoning,
+            sampling=Sampling.from_settings(self.settings),
         )
         self.agent = _build_agent(
             self.model,

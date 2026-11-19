@@ -1,16 +1,76 @@
-"""Thin Ollama REST client used for health checks and embeddings.
+"""Thin Ollama REST client used for health checks, embeddings and single model calls.
 
-The chat paths go through each framework's own Ollama integration; this module only
+The engines' chat paths go through each framework's own Ollama integration; this module
 covers what the shared core needs, and turns connection problems into SlopErrors.
+`generate()` and `chat()` make one call on the native API and return what the frameworks
+keep out of sight: the prompt's token count, and per-token log probabilities when asked.
 """
 
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from .errors import LLMTimeout, ModelNotPulled, OllamaUnavailable
+
+
+@dataclass(frozen=True)
+class TokenLogprob:
+    """One token of a reply with its log probability, as Ollama reports it: the token's text,
+    its natural-log probability, its UTF-8 bytes (a token can be part of a character) and,
+    when `top_logprobs` was asked for, the most likely tokens at that position, this one
+    included. Ollama computes these from the model's distribution before temperature, top-k
+    and top-p are applied, so they do not change with the sampling options."""
+
+    token: str
+    logprob: float
+    bytes: tuple[int, ...] = ()
+    top: tuple[TokenLogprob, ...] = ()
+
+    @property
+    def prob(self) -> float:
+        return math.exp(self.logprob)
+
+    @classmethod
+    def from_wire(cls, item: dict[str, Any]) -> TokenLogprob:
+        return cls(
+            token=item.get("token", ""),
+            logprob=float(item.get("logprob", 0.0)),
+            bytes=tuple(item.get("bytes") or ()),
+            top=tuple(cls.from_wire(t) for t in item.get("top_logprobs") or ()),
+        )
+
+
+@dataclass(frozen=True)
+class Generation:
+    """One finished call to /api/generate or /api/chat.
+
+    `prompt_tokens` is Ollama's `prompt_eval_count`, the tokens of the prompt as the model saw
+    it (after the chat template unless the call was raw), and `output_tokens` its
+    `eval_count`. Either is None when the server left it out. `logprobs` has one entry per
+    generated token when the call asked for them, otherwise it is empty."""
+
+    text: str
+    prompt_tokens: int | None
+    output_tokens: int | None
+    done_reason: str | None
+    logprobs: tuple[TokenLogprob, ...] = ()
+    thinking: str = ""
+
+    @classmethod
+    def from_wire(cls, data: dict[str, Any]) -> Generation:
+        message = data.get("message") or {}
+        return cls(
+            text=message.get("content", data.get("response", "")) or "",
+            prompt_tokens=data.get("prompt_eval_count"),
+            output_tokens=data.get("eval_count"),
+            done_reason=data.get("done_reason"),
+            logprobs=tuple(TokenLogprob.from_wire(t) for t in data.get("logprobs") or ()),
+            thinking=message.get("thinking", data.get("thinking", "")) or "",
+        )
 
 
 class OllamaClient:
@@ -88,6 +148,103 @@ class OllamaClient:
             )
         resp.raise_for_status()
         return resp.json()["embeddings"]
+
+    def _generation(self, path: str, model: str, body: dict[str, Any]) -> Generation:
+        resp = self._request("POST", path, json={"model": model, "stream": False, **body})
+        if resp.status_code == 404:
+            raise ModelNotPulled(f"model {model!r} is not pulled", hint="run `make models`")
+        resp.raise_for_status()
+        return Generation.from_wire(resp.json())
+
+    @staticmethod
+    def _call_fields(
+        options: dict[str, Any] | None,
+        logprobs: bool,
+        top_logprobs: int,
+        keep_alive: str | None,
+        think: bool | str | None,
+    ) -> dict[str, Any]:
+        if top_logprobs < 0:
+            raise ValueError("top_logprobs must be zero or more")
+        body: dict[str, Any] = {}
+        if options:
+            body["options"] = dict(options)
+        if logprobs or top_logprobs:
+            body["logprobs"] = True
+        if top_logprobs:
+            body["top_logprobs"] = top_logprobs
+        if keep_alive:
+            body["keep_alive"] = keep_alive
+        if think is not None:
+            body["think"] = think
+        return body
+
+    def generate(
+        self,
+        model: str,
+        prompt: str,
+        *,
+        raw: bool = False,
+        system: str | None = None,
+        options: dict[str, Any] | None = None,
+        logprobs: bool = False,
+        top_logprobs: int = 0,
+        keep_alive: str | None = None,
+        think: bool | str | None = None,
+    ) -> Generation:
+        """One completion from /api/generate. With `raw=True` the prompt goes to the model
+        exactly as given, with no chat template and no system prompt, so `prompt_tokens` counts
+        the text's own tokens; without it Ollama wraps the prompt (and `system`) in the
+        model's template first. `options` are Ollama's model options (`temperature`,
+        `top_p`, `top_k`, `seed`, `num_predict`, ...), sent as given: `num_predict` 0 does not
+        mean "evaluate the prompt only", it leaves the length unlimited. `top_logprobs` above
+        zero implies `logprobs`. `think` is sent only when it is not None."""
+        body = {
+            "prompt": prompt,
+            **self._call_fields(options, logprobs, top_logprobs, keep_alive, think),
+        }
+        if raw:
+            body["raw"] = True
+        if system is not None:
+            body["system"] = system
+        return self._generation("/api/generate", model, body)
+
+    def chat(
+        self,
+        model: str,
+        messages: list[dict[str, Any]],
+        *,
+        format: str | dict[str, Any] | None = None,
+        options: dict[str, Any] | None = None,
+        logprobs: bool = False,
+        top_logprobs: int = 0,
+        keep_alive: str | None = None,
+        think: bool | str | None = None,
+    ) -> Generation:
+        """One reply from /api/chat for `messages` (`{"role": ..., "content": ...}` dicts),
+        through the model's chat template. `format` is "json" or a JSON schema, as on the
+        engines' structured-output paths. The other arguments are as for `generate()`."""
+        body: dict[str, Any] = {
+            "messages": list(messages),
+            **self._call_fields(options, logprobs, top_logprobs, keep_alive, think),
+        }
+        if format is not None:
+            body["format"] = format
+        return self._generation("/api/chat", model, body)
+
+    def count_tokens(self, model: str, text: str) -> int:
+        """How many tokens `model`'s tokenizer makes of `text`, as `prompt_eval_count` of a raw
+        /api/generate call that stops after one generated token. Ollama has no tokenize
+        endpoint, so this loads the model and runs the prompt through it. The count includes
+        any token the model's tokenizer adds in front of every input (a BOS token on some
+        families). An empty text returns 0 without a call: Ollama reads an empty prompt as a
+        request to load the model."""
+        if not text:
+            return 0
+        g = self.generate(model, text, raw=True, options={"num_predict": 1})
+        if g.prompt_tokens is None:
+            raise ValueError(f"Ollama returned no prompt_eval_count for {model!r}")
+        return g.prompt_tokens
 
     def require_model(self, model: str) -> None:
         if model not in self.list_models():
