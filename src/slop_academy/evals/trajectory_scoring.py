@@ -759,7 +759,8 @@ def gate(
     """A CI gate on repeated trials. Fails when:
 
     - the candidate ran fewer than k trials of some case (a gate on pass^k needs them all,
-      and re-running only the failures until they pass would measure pass@k instead);
+      and re-running only the failures until they pass would measure pass@k instead), or the
+      baseline did, which leaves no pass^k to compare with;
     - against a baseline, the per-case pass rate drops with a paired interval that
       excludes zero (what `--check` does for a single run);
     - against a baseline, the per-case pass^k drops the same way: new flakiness that
@@ -803,14 +804,23 @@ def gate(
             out.fail(f"{definition}: the baseline has trials without a verdict")
             return out
         base = {cid: cn for cid, cn in base.items() if cid not in quarantine}
-        for name, before, after in (
+        compared = [
             (
                 "pass rate",
                 {cid: c / n for cid, (c, n) in base.items()},
                 {cid: c / n for cid, (c, n) in counts.items()},
-            ),
-            (f"pass^{k}", per_case_pass_hat(base, k), hats),
-        ):
+            )
+        ]
+        base_short = sorted(cid for cid, (_, n) in base.items() if cid in counts and n < k)
+        if base_short:
+            # Its pass^k is undefined, not missing: say so rather than "no case in common".
+            out.fail(
+                f"the baseline ran fewer than {k} trials of {len(base_short)} cases "
+                f"({', '.join(base_short[:5])}): pass^{k} needs {k} on both sides"
+            )
+        else:
+            compared.append((f"pass^{k}", per_case_pass_hat(base, k), hats))
+        for name, before, after in compared:
             delta = paired_bootstrap(before, after, resamples=resamples, seed=seed)
             failed = delta is not None and not delta.contains_zero() and delta.mean < 0
             out.checks.append(

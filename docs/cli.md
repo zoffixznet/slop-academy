@@ -1102,8 +1102,8 @@ variance split into within-case and between-case parts, the run against itself (
 trials), and the time one more trial per case costs. With `--against` it also decides the
 difference three ways: each trial on its own, the per-case pass rates, and the per-case
 pass^k. `--gate` fails (exit 7) when the per-case pass rate or pass^k at `--gate-k` drops
-against `--against` with an interval that excludes zero, or when the mean pass^k is below
-`--min-pass-k`. `--quarantine` names a YAML list of cases to leave out of the gate, each with
+against `--against` with an interval that excludes zero, when the mean pass^k is below
+`--min-pass-k`, or when either run has fewer than `--gate-k` trials of a case. `--quarantine` names a YAML list of cases to leave out of the gate, each with
 an `id` and an `owner`; they are listed in the output, not skipped silently.
 
 - **Exit codes:** 0; 7 when the gate fails, a run name does not exist, a run is a comparison,

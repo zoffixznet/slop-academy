@@ -415,6 +415,18 @@ def test_the_gate_needs_k_trials_and_a_verdict():
     assert not g.passed and "no verdict" in g.failures[0]
 
 
+def test_the_gate_says_when_the_baseline_ran_too_few_trials():
+    two = {"a": _expected(["pii"]), "b": _expected(["pii"])}
+    single = [_trial(c, 1, True) for c in two]  # an ordinary run: one trial per case
+    cand = [_trial(c, r, True) for c in two for r in range(1, 4)]
+    g = ts.gate(ts.score_run({"cases": cand}, two), ts.score_run({"cases": single}, two), k=3)
+    assert not g.passed
+    assert g.failures == [
+        "the baseline ran fewer than 3 trials of 2 cases (a, b): pass^3 needs 3 on both sides"
+    ]
+    assert [c["check"] for c in g.checks] == ["pass rate against the baseline"]
+
+
 def test_the_gate_floor_and_the_quarantine():
     scores = ts.score_run(_repeated(), EXP)
     assert not ts.gate(scores, k=3, min_pass_hat=0.5).passed  # (1 + 0 + 0.1) / 3
