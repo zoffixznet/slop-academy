@@ -613,3 +613,29 @@ def test_pii_found_a_level_of_quoting_deeper_is_replaced_where_it_was_written(le
 
     text = nest("jane\\u0040example.com")
     assert checks.redact_pii_json(text) == nest("[EMAIL]").replace(PHONE, "[PHONE]")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Octal escapes, as C and Python write them, in text that does not parse.
+        ('{"a": "jane\\100example.com', '{"a": "[EMAIL]'),
+        ('{"a": "call 555\\055123\\0554567', '{"a": "call [PHONE]'),
+        ("'card \\064111 1111 1111 1111'", "'card [CREDIT_CARD]'"),
+        # Escapes with the code in braces, as JavaScript and Rust write them.
+        ('{"a": "jane\\u{40}example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane\\u{0040}example\\u{2e}com", "b', '{"a": "[EMAIL]", "b'),
+        ('{"a": "call 555-123-\\u{34}567', '{"a": "call [PHONE]'),
+        # Either kind with its backslash doubled, in JSON held in a string.
+        ('{"x": "{\\"a\\": \\"jane\\\\100example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        ('{"x": "{\\"a\\": \\"jane\\\\u{40}example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # A number found right after a backslash, which may start an octal escape: the
+        # placeholder takes the whole escape, so no lone backslash runs into it.
+        ("C:\\bin\\4111111111111111", "C:\\bin[CREDIT_CARD]"),
+        # Nothing to redact, or a code past the last character: left as written.
+        ('{"a": "\\101\\u{42} caf\\351 \\u{110000}', '{"a": "\\101\\u{42} caf\\351 \\u{110000}'),
+    ],
+)
+def test_octal_and_braced_escapes_are_decoded_in_text_that_does_not_parse(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected

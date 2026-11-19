@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -495,10 +496,33 @@ def _pii_spans(text: str) -> list[tuple[int, int, str]]:
     return spans
 
 
-def _redact_readings(text: str, readings: Iterable[_Reading]) -> tuple[str, list[str]]:
+def _widen(
+    start: int, end: int, escapes: list[tuple[int, int]], starts: list[int]
+) -> tuple[int, int]:
+    """(start, end) widened to the whole of any of `escapes` (sorted spans that do not overlap,
+    `starts` their starts) that it starts or ends inside."""
+    i = bisect_right(starts, start) - 1
+    if i >= 0 and start < escapes[i][1]:
+        start = escapes[i][0]
+    i = bisect_left(starts, end) - 1
+    if i >= 0 and end < escapes[i][1]:
+        end = escapes[i][1]
+    return start, end
+
+
+def _redact_readings(
+    text: str, readings: Iterable[_Reading], escapes: Iterable[list[tuple[int, int]]] = ()
+) -> tuple[str, list[str]]:
     """`text` with each stretch of it that holds PII in any of `readings` replaced by a
     placeholder, and the kinds found. Stretches that overlap become one placeholder, of the
-    kind of the longest of them."""
+    kind of the longest of them.
+
+    `escapes` are the spans of `text` that read as one character, for each level of quoting
+    in turn (each span of a level covers whole spans of the levels before it). A placeholder
+    that would start or end inside one takes all of it, so no part of an escape is left
+    behind to run into the placeholder: a reading that does not decode `\\101` finds a
+    number that starts at its `1`.
+    """
     spans = [
         (*reading.span(start, end), kind)
         for reading in readings
@@ -506,6 +530,9 @@ def _redact_readings(text: str, readings: Iterable[_Reading]) -> tuple[str, list
     ]
     if not spans:
         return text, []
+    for level in escapes:
+        starts = [start for start, _ in level]
+        spans = [(*_widen(start, end, level, starts), kind) for start, end, kind in spans]
     merged: list[list[Any]] = []  # [start, end, kind, length of the stretch the kind is from]
     for start, end, kind in sorted(spans, key=lambda span: (span[0], -span[1])):
         if merged and start < merged[-1][1]:
@@ -530,12 +557,14 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
 # of whatever follows it.
 _ESCAPE = re.compile(r"\\(?:[nrtbfv0a]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})")
 # Every escape a quoted string can hold: a character named by a letter, one given by its
-# code, or a backslash, quote or slash written with a backslash in front.
+# code (in hex, in octal as C and Python write it, or in braces as JavaScript and Rust do),
+# or a backslash, quote or slash written with a backslash in front.
 _DECODE = re.compile(
-    r"\\(?:(?P<named>[nrtbfv0a])|(?P<kept>[\\\"'/])"
-    r"|x(?P<x>[0-9a-fA-F]{2})|u(?P<u>[0-9a-fA-F]{4})|U(?P<U>[0-9a-fA-F]{8}))"
+    r"\\(?:(?P<named>[nrtbfva])|(?P<kept>[\\\"'/])|(?P<octal>[0-7]{1,3})"
+    r"|x(?P<x>[0-9a-fA-F]{2})|u\{(?P<braced>[0-9a-fA-F]{1,6})\}"
+    r"|u(?P<u>[0-9a-fA-F]{4})|U(?P<U>[0-9a-fA-F]{8}))"
 )
-_NAMED = dict(zip("nrtbfv0a", "\n\r\t\b\f\v\0\a", strict=True))
+_NAMED = dict(zip("nrtbfva", "\n\r\t\b\f\v\a", strict=True))
 # What stands in for an escape where its character is not read: no pattern matches it, and it
 # is not a letter, a digit or a space.
 _SEPARATOR = "\0"
@@ -547,7 +576,7 @@ def _decoded(m: re.Match[str]) -> str | None:
         return _NAMED[m["named"]]
     if m["kept"]:
         return m["kept"]
-    code = int(m["x"] or m["u"] or m["U"], 16)
+    code = int(m["octal"], 8) if m["octal"] else int(m["x"] or m["braced"] or m["u"] or m["U"], 16)
     if code > 0x10FFFF:
         return None
     # A backslash given by its code is not read as the start of another escape: each
@@ -577,6 +606,7 @@ def redact_pii_escaped(text: str) -> str:
     if "\\" not in text:
         return redact_pii(text)[0]
     readings: list[_Reading] = []
+    escapes: list[list[tuple[int, int]]] = []
     reading = _Reading(text)
     while True:
         readings.append(
@@ -591,8 +621,9 @@ def redact_pii_escaped(text: str) -> str:
         ]
         if not decoded:
             break
+        escapes.append([reading.span(start, end) for start, end, _ in decoded])
         reading = reading.replace(decoded)
-    return _redact_readings(text, readings)[0]
+    return _redact_readings(text, readings, escapes)[0]
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a
