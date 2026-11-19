@@ -185,6 +185,32 @@ def collect(settings: Settings, client: OllamaClient | None = None) -> VramRepor
     return build_report(settings, shows, sizes, client.loaded(), kv_bytes_per_element())
 
 
+def context_window(client: OllamaClient, tag: str) -> int | None:
+    """The context window, in tokens, that prompt and reply share on `tag`.
+
+    While the model is loaded this is `context_length` from `/api/ps`, the context the running
+    instance was actually given (a request with another `num_ctx` reloads the model, so read it
+    after the request you are measuring). Otherwise it is the Modelfile's `num_ctx` from
+    `/api/show`, which is what the next load gets when no request overrides it, and None when
+    the Modelfile sets none and the server's own default applies. What happens to a prompt
+    longer than this window depends on the server: Ollama 0.32 refuses a single message with
+    HTTP 400 (`exceed_context_size_error`), older releases cut it to fit. Keep each response's
+    status, and compare `prompt_eval_count` with this window.
+    """
+    for m in client.loaded():
+        if _norm(m.get("name") or m.get("model", "")) == _norm(tag) and m.get("context_length"):
+            return int(m["context_length"])
+    return parse_num_ctx(client.show(tag).get("parameters"))
+
+
+def chat_context_window(settings: Settings, client: OllamaClient | None = None) -> int | None:
+    """`context_window()` for the configured chat model, or None for a cloud chat model."""
+    if settings.chat.provider != "ollama":
+        return None
+    client = client or OllamaClient(settings.ollama_base_url)
+    return context_window(client, settings.ollama_tag(settings.chat.name))
+
+
 def preflight(settings: Settings, warn=None) -> VramReport | None:
     """Before loading models: warn (or refuse with vram_strict) if the plan exceeds the budget.
 

@@ -101,6 +101,12 @@ levels:
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
         reading: [ollama.md]
+      - lab: 65
+        hours: {hands_on: 5, gpu: 0.75}
+        after: [1]
+        guide: [tokens-and-sampling.md, structured-output.md, evals.md, judge-statistics.md]
+        reading: [ollama.md]
+        note: Logprobs need Ollama 0.12.11 or later; nothing to install.
 
   - level: 2
     title: Practitioner
@@ -422,11 +428,11 @@ levels:
         note: Needs the a2a-sdk package, installed as an optional extra.
       - lab: 62
         track: agents
-        hours: {hands_on: 6, gpu: 0.5}
+        hours: {hands_on: 10, gpu: 1.5}
         after: [26]
-        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md]
+        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md, context-engineering.md]
         reading: [ollama.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
-        note: One model turn per case through five frameworks and the raw Ollama API; nothing to install.
+        note: One model turn per case through five frameworks and the raw Ollama API, then up to 100 tool schemas, tool retrieval and code mode; nothing to install.
 
       - lab: 22
         track: evals

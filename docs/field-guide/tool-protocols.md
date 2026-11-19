@@ -305,10 +305,13 @@ together and rely on the schema: Ollama does not enforce it while tools are in t
   the call and can change whether it calls at all. Turn thinking off on every path (the
   factories in `src/slop_academy/llm.py` already do), or treat it as a variable you
   measure.
-- Context size is a hidden variable. Every tool schema is prompt tokens. Ten tools with
-  nested schemas can take a few thousand tokens, and a prompt past `num_ctx` is cut to fit
-  rather than rejected. Use the derived tags, whose `num_ctx` is pinned, and check
-  `prompt_eval_count` in the response.
+- Context size is a hidden variable. Every tool schema is prompt tokens: a flat one with
+  described parameters is about 130 in Qwen3's template, and a nested one more. What happens
+  to a prompt past `num_ctx` depends on the server: Ollama 0.32 refuses a single message
+  that does not fit with a 400 and drops the oldest messages of a longer conversation, older
+  releases cut a single message to fit. Use the derived tags, whose `num_ctx` is pinned, and check
+  `prompt_eval_count` in the response
+  ([Many tools](#many-tools-schema-budgets-tool-search-and-code-mode) has the numbers).
 - Determinism is not free. Fix `temperature` 0 and a `seed`, repeat every case, and report
   how many results changed. Ten cases per category give intervals near plus or minus 0.3, so
   compare paths over the whole set, paired by case.
@@ -324,6 +327,178 @@ arguments, the strictly parsed object or the reason it failed, the reporting lay
 eval case. Each record lands in every open `capture_tool_calls()` block and, with tracing
 on, as a `tool_call.emitted` span event. [Lab 62](../labs/62-tool-calling-benchmark.md)
 builds the dataset, the scorer and the six adapters on top of that.
+## Many tools: schema budgets, tool search and code mode
+
+**Every schema is prompt text, on every turn.** The chat template renders each offered tool's
+name, description and JSON Schema into the system turn, ahead of the conversation, and sends
+the whole list again on every request of an agent loop. Count it from the server, not with a
+tokenizer of your own: `prompt_eval_count` in an Ollama response is the number of prompt
+tokens the model evaluated, so the same request with and without the tools gives their cost
+exactly. In Qwen3's template a flat schema with a few described parameters costs on the order
+of 100 to 150 tokens, and a nested one several times that. Framework paths can differ from
+the raw API here: a client that rewrites or drops schema keywords on the way out sends fewer
+tokens and a different tool, and the count is how you notice. At deployment scale the numbers
+are large: a few MCP servers' tool definitions can take tens of thousands of tokens, a large
+share of a 200K window, before the user has typed anything. Anthropic's write-up on tool search
+describes 58 tools taking about 55K. On a local model with an 8K window the cliff comes at a
+few dozen tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
+with three-parameter tools that each carry descriptions, measured about 130 prompt tokens per
+tool: 20 tools took 2,681 tokens, 50 took 6,597, 60 took 7,878, and 70 (9,161) no longer fit
+the 8,192-token window. Thirteen small tools with a few nested objects took 1,551.
+
+Do the budget before you add tools. The window holds the system prompt, the tools, the
+conversation and the reply together, so what is left for schemas is the window minus the
+system prompt, minus the longest conversation the agent has to carry, minus a reserve for the
+reply. On an 8,192-token window with a 500-token system prompt, a 1,500-token conversation
+and 1,000 tokens kept for the answer, about 5,000 tokens remain: under forty flat tools, or
+a dozen with nested arguments. Every tool past that budget is paid for by evidence, history
+or the answer.
+
+**What Ollama does with a prompt past the window.** It depends on the version and on the
+shape of the request, which is reason enough to test it rather than assume. Ollama 0.32
+refuses a single message that does not fit: `/api/chat` answers HTTP 400 with
+`exceed_context_size_error` and a message that names both numbers ("request (9161 tokens)
+exceeds the available context size (8192 tokens)"), and the `truncate` request option does
+not change that. A conversation is another matter. Before it renders the prompt, Ollama drops
+the oldest messages until the rest fits, keeping the system messages and the last one
+(`chatPrompt` in Ollama's `server/prompt.go`), and answers with a 200. A 34-message
+conversation too long for the 8,192-token window came back with a `prompt_eval_count` of
+7,903 and a model that no longer knew what the first message said, through `/api/chat` and
+`/v1` alike. Every candidate prompt carries the whole tool list, so an agent loop whose tools
+crowd the window does not fail when its history grows: it loses the user's question first,
+and fails only once the system prompt, the tools and the last message alone are too long.
+Older releases also cut a single over-long message to fit, and many other servers do; there
+the only sign is a `prompt_eval_count` that stops growing however many tools you add.
+Through a framework the 400 becomes an exception (an `ollama.ResponseError` under
+`ChatOllama`, a `ModelHTTPError` in PydanticAI). PydanticAI files this one as a
+`ModelRequestRejectedError`, not as the `ModelContextWindowExceededError`
+(`pydantic_ai/exceptions.py:ModelContextWindowExceededError`) it raises for an overflow it
+recognises: `openai_compatible_category`
+(`pydantic_ai/_model_errors.py:openai_compatible_category`) looks for OpenAI's
+`context_length_exceeded` code or a few known phrasings, and Ollama's message is none of them,
+so code that catches the context-window error to compact the history never sees this one.
+Read the window with `context_window()` rather than assuming it, and keep the
+reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the
+whole prompt even when the server reused a cached prefix (the same 209-token request sent
+twice reported 209 both times), so the reuse shows in the latency, not the count.
+
+**Accuracy falls before the window fills.** A longer list means more candidates, and
+near-miss names (`get_weather_forecast` beside `get_weather`) fail differently from unrelated
+tools: unrelated ones cost tokens, near-misses cost selection. Position matters too. Models
+use the start and the end of a long context more reliably than its middle ("lost in the
+middle", Liu et al., 2023), so the right tool's place in a 50-tool list is a variable to
+control or measure. Relevance detection gets harder as well: with more tools offered, one of
+them is more likely to look close enough to call on a question no tool fits. None of this is
+only a small-model problem. Anthropic reported its own models' tool-selection accuracy on an
+MCP evaluation rising from 49% to 74% (Opus 4) and from 79.5% to 88.1% (Opus 4.5) when the
+tools were searched for instead of all loaded.
+
+**Tool retrieval.** Treat the tool descriptions as a corpus. Embed each tool's name and
+description (and perhaps its parameter descriptions) once as documents, embed the question as
+a query, and offer the top-k tools by cosine similarity. With `nomic-embed-text` that means
+the same `search_document: ` and `search_query: ` prefixes the docs index uses
+(`src/slop_academy/store/embeddings.py:OllamaEncoder`). Measure retrieval on its own before
+end to end: recall@k of each case's expected tools is the ceiling on accuracy, because a tool
+that is not offered cannot be called. Exact names matter more for tools than for prose, so a
+lexical score beside the dense one (as in hybrid search) helps when users name the tool. Key
+the stored embeddings by a hash of the schema, so a changed description is re-embedded and a
+changed manifest is noticed (lab 63 pins manifests by hash for the same reason). Retrieval
+before the first turn costs no model call and fails silently.
+
+**Tool search on demand.** Give the model a small set of tools plus one that searches for the
+rest, say `search_tools(query)`. When nothing offered fits, the model searches, the harness
+replies with the matching tools' names and one-line descriptions, and their schemas join the
+next turn. Hosted platforms now ship this as deferred tools. With Anthropic's tool search,
+tools marked `defer_loading: true` stay out of the context until a search tool (regex or BM25
+over names and descriptions) returns them, and Anthropic reported an 85% cut in tokens. Claude
+Code turns its own MCP tool search on once tool descriptions pass 10% of the context. The
+costs are a model turn every time the model searches, and the old "tool not called" failure
+in a new place: a model that does not think to search never finds the tool. Where the
+schemas go matters for the prompt cache. A server that reuses a cached prompt prefix (Ollama
+does, for a request whose start matches the previous one) has to re-read everything after
+the first change, and the tool list sits at the start of the prompt. Appending loaded tools
+later in the conversation keeps the prefix. Rewriting the list at the top throws it away. A
+search result is also a tool result, which makes it untrusted input: a poisoned description
+now reaches the model through the search reply.
+
+**Code mode.** Instead of schemas and one round trip per call, show the model the tools as a
+typed API and ask for one program that calls them. The program runs in a sandbox, and only
+what it prints comes back. Three savings stack up. An API listing is shorter than JSON Schema
+for the same tools. Intermediate results (a list to filter, a join across two calls, a loop
+over ids) stay in the sandbox instead of passing through the model's context. And several
+calls cost one model turn. Cloudflare introduced the name with a TypeScript API over MCP
+tools (2025), and later reported covering an API of more than 2,500 endpoints in about 1,000
+tokens with two tools, one to search the API and one to run code, against an estimated 1.17
+million for the equivalent MCP tool listing. Anthropic's "Code execution with MCP" (November
+2025) describes a workflow going from 150,000 tokens to 2,000. A measured comparison from Red
+Hat (38 tools over four MCP servers, a hosted model) cut schema tokens per turn from about
+15,000 to about 220 and what it calls token overhead by 53% (the post does not say of what),
+but took more turns (25 against 21) and more calls (15 against 10), for discovery and
+retries. In a three-call test the sandbox read 5,984 characters of responses and returned 147.
+
+The costs are real too. The program is model output, so it runs in a sandbox with limits on
+time, memory, processes, files, network and output ([agent tools and
+sandboxing](agent-tools-and-sandboxing.md)). Code has failure modes calls do not: syntax
+errors, a wrong function name (`list_events` for `list-events`), positional arguments, a key
+read from a result that has none. A program can only chain calls if it knows what they
+return, so the stubs need return types, which MCP's optional `outputSchema` provides and
+native calling never shows the model. Every call inside the program still needs its own
+record and span, or the trace shows one opaque step. Per-call approval has to move into the
+stub's body. And a small model writes worse code than it fills in arguments, so measure
+before you switch.
+
+What a code-mode prompt shows the model, rendered by `ToolSpec.python_stub()` from a schema
+with a nested object, an enum, a pattern and a `returns` schema:
+
+```python
+class CreateTicketAssignee(TypedDict):
+    team: str  # Owning team, for example "web".
+    user: NotRequired[str]
+
+
+class CreateTicketResult(TypedDict):
+    ticket_id: str
+    url: NotRequired[str]
+
+
+def create_ticket(
+    *,
+    title: str,
+    priority: Literal['low', 'medium', 'high'],
+    assignee: CreateTicketAssignee | None = None,
+    due: str | None = None,
+) -> CreateTicketResult:
+    r"""File a support ticket.
+
+    Args:
+        due: Due date. (pattern ^\d{4}-\d{2}-\d{2}$)
+    """
+    ...
+```
+
+Keyword-only parameters make every call name its arguments, so a recorded call maps back to
+the schema without guessing. The thirteen small tools that took 1,551 tokens as native tools
+took 917 as stubs in the system prompt, about 60%. In the same probe, asked for one program
+per question, the 4B model wrote clean keyword calls for a two-city weather question. On
+"track two parcels and email me their status" it called both trackers and then wrote the email
+with statuses it made up instead of using what the calls returned, and asked to book a table
+with no date or time, it invented both. The failure moved from the call to the program. The
+model still reads every stub it is shown, so code mode over a large API usually adds a search
+step too, as Cloudflare's two-tool design does.
+
+**What this repository provides.** `ToolSpec` (`src/slop_academy/evals/datasets.py:ToolSpec`)
+takes a `returns` schema and harness-only `tags`, neither of which `openai_tool()` sends.
+`render_stub()` (`src/slop_academy/evals/tool_stubs.py:render_stub`), behind
+`ToolSpec.python_stub()`, and `render_stubs()`
+(`src/slop_academy/evals/tool_stubs.py:render_stubs`) produce the keyword-only stubs above.
+`context_window()` (`src/slop_academy/vram.py:context_window`) reads the window a model runs
+with from `/api/ps`, or the Modelfile's `num_ctx` when it is not loaded, and
+`chat_context_window()` (`src/slop_academy/vram.py:chat_context_window`) does it for the
+configured chat model. [Lab 62's second
+part](../labs/62-tool-calling-benchmark.md#part-2-tool-context-scaling-many-tool-schemas-tool-search-on-demand-and-code-mode)
+pads its benchmark to 100 tools, measures the cliff, and builds retrieval, search on demand
+and, as a stretch, code mode on top of these.
+
 ## Tool poisoning: hostile servers and the guards for them
 
 **Why a tool server is a trust boundary.** An MCP server is a third party whose text the model
@@ -604,6 +779,16 @@ ignores it, so the prompt carries the instruction and the validator carries the 
 This is also why `ToolOutput` plus a prose path is the `pydantic-ai` engine's output mode
 ([structured-output.md](structured-output.md)).
 
+**All tools up front, retrieved, searched for, or called from code.** Up front is simplest,
+and a tool list that never changes is a prefix the server can reuse from one request to the
+next. It stops working once the schemas crowd out the conversation or the window, which on an
+8K local model happens at a few dozen tools. Retrieving the top-k per question costs no model
+call, changes the prompt's start on every question, and fails silently on a retrieval miss.
+Search on demand recovers from a miss at the price of a turn whenever the model searches.
+Code mode saves the most on multi-step work and adds a sandbox, a new class of failures and
+a weaker trace. Measure the first two against each other on the same pool before reaching
+for the third.
+
 **Schema design.** One required string parameter with a plain description is what a small
 model calls reliably; constraints are promises the model has to keep. Exercise 08's
 `pattern="^\S+$"` on the query is a schema no real query satisfies
@@ -680,6 +865,17 @@ fix.
   prompt the model reads about the tool; lab 10's diff is designed so a real drop in
   `mean_tool_calls` between the native and the MCP engine means the description changed what
   the model does, which is a finding, not noise.
+- **Estimating what the tools cost.** Characters divided by four misses the template's
+  own wrapping and any keyword a client drops on the way out. Send the request with and
+  without the tools and subtract the two `prompt_eval_count`s.
+- **Assuming what happens past the window.** Ollama 0.32 refuses a single message that does
+  not fit with a 400 but drops the oldest messages of a conversation without a word; older
+  releases and other servers cut the prompt and answer. A benchmark that padded
+  to 100 tools without recording each response's status and `prompt_eval_count` measured
+  either an error rate or a model that saw some other list, and could not say which.
+- **Testing tool retrieval only end to end.** Recall@k of the expected tools is the ceiling
+  on accuracy without a search tool; measure it first, and report the cases with no expected
+  tool apart.
 - **Injection in the model's own query.** The model can be talked into putting instructions
   into its search query; the length and injection checks run inside every native tool and on
   the server, and the rejection lands in `tool_log` with its reason, which lab 26's red-team
@@ -728,6 +924,11 @@ fix.
   the ranking-fidelity check (same chunk ids in order, native against in-process against
   stdio) says whether the transport changed anything, and a warm-up call before timing keeps
   the embedding model's load out of the numbers.
+- **How much of the window the tools take.** The same request with and without `tools`,
+  the difference of the two `prompt_eval_count`s, and the window from `/api/ps`
+  (`context_length`, which `context_window()` reads) or `slop vram`. A 400 with
+  `exceed_context_size_error` names the prompt's size and the window; on a server that cuts
+  instead, a count that stops growing as tools are added is the sign.
 - **The eval columns.** `mean_tool_calls`, `mean_retries`, `schema_valid` and `mean_latency_s`
   per engine and model, each assertion of a `ToolUse` evaluator as a rate with its interval,
   and a paired `slop eval diff` behind every "this model is worse at calling tools" claim;
@@ -782,6 +983,13 @@ fix.
   `TrajectoryEvaluator` (`google/adk/evaluation/trajectory_evaluator.py:TrajectoryEvaluator`)
   score which tools were called in which order; a model or schema change that keeps answer
   quality and doubles the calls shows up there first.
+- **A tool catalogue is a search index.** Past a few dozen tools, keep the descriptions'
+  embeddings keyed by a hash of each schema, re-embed on change, pin them like manifests, and
+  evaluate retrieval with recall@k on real requests. Give each agent a token budget for
+  schemas, and alert when a new server pushes it over.
+- **Code mode moves the trust boundary into the sandbox.** The program is model output that
+  can read every tool result it fetches. Limits, an allow-list of the stubs it may call,
+  approval inside the stubs that write, and a span per call inside the program come with it.
 - **Agents as tools across a boundary.** `to_mcp_server` makes an agent one MCP tool, A2A
   makes it a peer with an agent card; both move orchestration out of the process and need
   the same budgets, traces and guards as a tool, plus discovery and trust.
@@ -901,6 +1109,34 @@ fix.
   allow-list that admits only the tools an engine actually needs is the defence that does not
   depend on reading the text. Write its entries as `server:tool`: a list of bare names admits
   the same name from any server, and a name is what a hostile server copies first.
+- **How many tool schemas fit in an 8K window, and how do you find out?** Fewer than the
+  window divided by a schema's size, because the system prompt, the conversation and the
+  reply share it. Measure a schema's cost as the difference of `prompt_eval_count` with and
+  without it (on the order of 100 to 150 tokens for a flat schema in Qwen3's template, far more
+  for nested ones), then budget: a few dozen flat tools at most, before any history.
+- **What happens on Ollama when the prompt is longer than `num_ctx`?** It depends on the
+  version and on the shape of the request. Ollama 0.32 drops the oldest messages of a
+  conversation until the rest fits, keeping the system messages and the last one, and
+  answers as if nothing happened; it refuses with HTTP 400 and `exceed_context_size_error`
+  only when the system messages, the tools and the last message alone do not fit. Older
+  releases and many other servers truncate the prompt and answer, and a `prompt_eval_count`
+  that stops growing is then the only sign. Test your server once, and record every
+  response's status and count.
+- **What does tool search on demand add over retrieving the top-k tools before the first
+  turn?** A way back from a retrieval miss: the model can ask for tools the retriever did not
+  offer. It costs a model turn whenever the model searches, and fails the old way when the
+  model does not think to search. Hosted platforms ship it as deferred tools that load when a
+  search returns them.
+- **What is code mode, and when does it save more than it costs?** The tools shown as a typed
+  API, one program per task, run in a sandbox, with only what it prints coming back. It saves
+  most on multi-step work whose intermediate results the model does not need to read, and it
+  costs a sandbox, code failures (syntax, wrong names, missing keys), return types for every
+  tool and a trace that needs a span per call. On a small local model, measure the failure
+  rate before switching.
+- **Why do near-miss tools hurt accuracy more than unrelated ones?** An unrelated tool costs
+  tokens and is easy to rule out; a near-miss (`get_weather_forecast` beside `get_weather`)
+  competes for the same questions, and on a question no tool fits it is the one that looks
+  close enough to call.
 - **What did the 2026-07-28 revision change for a remote MCP server?** The `initialize`
   handshake and `Mcp-Session-Id` are gone, so every request carries its version and client
   capabilities in `_meta` and any replica can answer it; Streamable HTTP lost its GET stream and
