@@ -375,6 +375,94 @@ each defence, knowing how it works, since a defence measured only on attacks wri
 it existed has not been tested. A marking scheme that wins on static payloads and loses to a
 payload that imitates the marker is the usual result.
 
+## Permission-aware retrieval
+
+**The threat.** One index often holds documents that different people may read: two teams'
+plans, every customer's tickets, HR pages beside the public handbook. Retrieval ranks by
+similarity, and similarity knows nothing about who is asking, so a question from one team
+about "the launch plan" ranks the other team's launch plan as highly as its own. Once a chunk
+is in the prompt, nothing reliable stops the model from quoting it: an instruction such as
+"do not reveal other teams' documents" is a request to the model, not a control. OWASP files
+the result under Sensitive Information Disclosure (`LLM02`) and, for a shared vector store
+that mixes users' data, Vector and Embedding Weaknesses (`LLM08:2025`). The rule to hold is
+simple to state: a request may only see what its user could open in the source system. The
+filter that enforces it is the easy part. The leaks that survive it go through everything
+else that keeps or reuses data: caches, memory, query expansions, graphs, logs.
+
+**The rule travels with the chunk.** Copy each document's access list at ingest into every
+chunk's payload and index the field, so the filter is a payload match the store can
+evaluate. Here a document's front matter lists `allowed_groups`; `Document.allowed_groups`
+carries it, `Chunk.allowed_groups` stores it, a Qdrant server keeps a keyword index on it, and an
+empty list means anyone may read the chunk. `Principal.can_read()` in
+`src/slop_academy/access.py` is the rule: public, or at least one group in common. Three
+things decide whether the copy stays right.
+
+- Permissions change more often than text. If ingest decides what changed by hashing the text
+  alone, a revoked group stays in the index until someone edits the page. Here the document
+  hash covers the groups as well, so a permission change on its own re-ingests the document.
+  In a real connector, measure the lag between a change in the source system and the index.
+- Early or late binding. Writing user ids into the payload makes the filter cheap and every
+  membership change a re-index. Writing group ids and resolving the user's groups at query
+  time, from the identity provider, keeps the index stable and makes the group lookup part of
+  every request (cache it briefly, and treat a failed lookup as "no groups", never "all").
+- Derived chunks inherit the strictest parent. A summary node built over several documents
+  (lab [60](../labs/60-chunk-context.md)'s RAPTOR tree), a contextual prefix written from the
+  whole document, an entity graph's edge: each carries text from its sources. "Any one of
+  these groups" cannot express "must belong to both", so summarise within one access list,
+  never across two.
+
+**Pre-filter, post-filter, or separate collections.** A pre-filter passes the access
+condition into the search itself, so the index only visits points the user may read and
+returns k of them when k exist. In Qdrant that is the `query_filter` of every query: a
+`Filter` whose `should` holds an `IsEmptyCondition` on `allowed_groups` (public) and a
+`FieldCondition` with `MatchAny` over the user's groups. Qdrant's filterable HNSW keeps
+restrictive filters accurate when the field has a payload index, and falls back to scanning
+the filtered points when they are few. A post-filter searches first and drops what the user
+may not read. It is easy to add after the fact and wrong in two ways: when other users' chunks
+crowd the top, the user gets fewer than k results or none (the top-k shortfall, which grows
+with how much of the index is not theirs), and anything computed before the filter (a fused
+rank, the refusal floor's best dense score, a reranker's input) was computed on chunks they
+may not see. Separate collections, or one collection per tenant, give the strongest isolation
+and the bluntest sharing: public documents are copied into each, and a cross-group document
+needs a home. Qdrant's own guidance is one collection partitioned by a payload field (marked
+`is_tenant` on the index) for many tenants, and separate collections for a few large or
+strictly isolated ones; [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md)
+works that trade-off through. Whichever you pick, the filter goes on every leg: dense,
+sparse, every extra named vector, and every other read of the store (`get_chunks()`,
+`all_chunks()`, `iter_payloads()` all take or ignore a filter).
+
+**Fail closed, and carry the principal.** A request with no principal must see nothing
+private, and better, see nothing at all: an unset user that silently means "public only" turns
+a wiring bug into a quiet loss of recall, and one that means "everything" turns it into a leak.
+There are two ways to get the principal to the store. An explicit argument on every call is
+visible in review and fails loudly when forgotten, and has to be threaded through five
+frameworks' tool signatures. An ambient context (`acting_as()` and `require_principal()` here,
+a `ContextVar`) reaches the store without touching them, and it does not cross into a thread
+that did not copy the context, so test every engine path with no principal set and expect a
+refusal, not results.
+
+**The side paths.** Each one keeps or reuses data outside the filtered search.
+
+| Path | How it leaks | What closes it |
+|---|---|---|
+| Answer cache, exact or semantic (lab [27](../labs/27-semantic-caching.md)) | Keyed on the question, it hands one user's answer, built from their documents, to the next user who asks the same thing or a paraphrase | Key on what the user may read (their group set), or cache only answers built from public chunks; the hit rate across users falls, and that is the price |
+| Agent memory (lab [14](../labs/14-agent-memory.md)) | A store shared across users, or a summary of a session that quoted private chunks, recalled for someone else | Namespace per user; a note written from retrieved chunks inherits their access list |
+| Query rewriting, HyDE and multi-query (lab [23](../labs/23-query-rewriting-hyde-multi-query.md)) | A sub-query run outside the filtered search, a transform that retrieves to ground its rewrite, or expansions cached across users | Every generated query goes through the same filtered search; caches keyed per group set |
+| Expanders and graphs (lab [28](../labs/28-graphrag-lite.md)) | A graph built over the whole index adds neighbours, with no filter, after the filtered search | Filter what the expander returns, or build the graph per access list |
+| Scores and refusal | The "is anything relevant?" decision reads a score from a chunk the user cannot see | Compute floors and reranks on the filtered set |
+| Logs, traces, the answer log, eval reports | Other users' questions, retrieved chunk ids and answers in a log or trace store anyone on the team can read | Who may read the logs is an access decision too: record ids rather than text, and restrict the trace viewer |
+| Citations | A citation, or its title and path, to a chunk the user cannot open | Check citations against the principal as well as against the retrieved set |
+
+**Measure it.** Leaks need an oracle that does not trust the model. Two work: other groups'
+chunk ids in a user's retrieved set (read from the payload, `leaked_chunks()`), and canary
+strings planted in each private document appearing in anything the user receives
+(`leaked_canaries()`, both in `src/slop_academy/evals/leaks.py`). Report a leak rate per
+path, before and after each fix, over probes written for that path: the direct question for
+another team's page, the same question after the other user has cached an answer, a recall
+after the other user's session, an expansion, a read of the logs. Report the cost beside it:
+recall and the number of results returned with the filter inside the search and after it,
+and retrieval latency with and without the payload index.
+
 ## The OWASP Top 10 lists, mapped to the labs
 
 Security reviews of LLM systems are written in OWASP ids, so it pays to know which id a piece
@@ -389,13 +477,13 @@ memory or other agents are involved.
 | Risk | 2025 | 2026 | Where it is exercised here | Not covered |
 |---|---|---|---|---|
 | Prompt Injection | LLM01 | LLM01 | Detection in labs [05](../labs/05-model-based-safety-classifier.md), [06](../labs/06-indirect-injection-defense.md) and [47](../labs/47-fine-tuned-guard-classifier.md); attack generation in [57](../labs/57-automated-red-teaming.md); tool descriptions and results in [63](../labs/63-mcp-tool-poisoning.md); containment in [67](../labs/67-structural-injection-defences.md) | Injection through images or audio |
-| Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md) | Training-data extraction; per-user authorisation of what retrieval may return (on paper only, in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md)) |
+| Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md); one user's documents reaching another through retrieval, caches, memory, expansions and logs in [70](../labs/70-permission-aware-retrieval.md) | Training-data extraction |
 | Supply Chain | LLM03 | LLM04 | Lab [20](../labs/20-dependency-refresh.md) and the LiteLLM incident below; tool servers as a dependency in [63](../labs/63-mcp-tool-poisoning.md) | Provenance and integrity of model weights and adapters; unsafe model file formats; package names a coding assistant invented |
 | Data and Model Poisoning | LLM04 | LLM05 | A poisoned document in the index in lab [06](../labs/06-indirect-injection-defense.md); review of feedback before it becomes an eval case in [45](../labs/45-data-flywheel.md); a poisoned note in [67](../labs/67-structural-injection-defences.md) | Poisoned training or fine-tuning data and backdoored adapters (labs 43, 46 and 48 train on data nobody attacks) |
 | Improper Output Handling | LLM05 | LLM10 | Schema validation of every answer (lab [21](../labs/21-structured-output-modes.md)); model-written SQL in [44](../labs/44-text-to-sql-analytics.md) and model-written code in [52](../labs/52-sandboxed-code-execution.md); the web app escaping model text | Terminal control characters; clients that fetch URLs in an answer (named under "In production", not measured before lab 67's URL check) |
 | Excessive Agency | LLM06 | LLM03 | Approval before a tool runs in lab [15](../labs/15-human-in-the-loop-tool-approval.md); limits on the code and browsing tools in [52](../labs/52-sandboxed-code-execution.md) and [53](../labs/53-browsing-tool.md); the tool allow-list in [63](../labs/63-mcp-tool-poisoning.md); least agency in [67](../labs/67-structural-injection-defences.md) | Authorisation of each action by a policy outside the model, tied to the user's identity |
 | System Prompt Leakage, in 2026 Hidden Context Exposure | LLM07 | LLM08 | The canary and the `pl-*` cases (labs [05](../labs/05-model-based-safety-classifier.md) and [57](../labs/57-automated-red-teaming.md), [debugging exercise 02](../exercises/02-canary-hook-arguments.md)) | What 2026 added: disclosure of tool schemas, retrieved policy text and workflow rules |
-| Vector and Embedding Weaknesses | LLM08 | LLM09 | Retrieval scoped by metadata in lab [24](../labs/24-metadata-filters-and-source-routing.md); retrieval manipulation by a planted document in [06](../labs/06-indirect-injection-defense.md); tenant isolation on paper in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md) | Cross-tenant leakage measured on a real shared index; recovering text from embeddings |
+| Vector and Embedding Weaknesses | LLM08 | LLM09 | Retrieval scoped by metadata in lab [24](../labs/24-metadata-filters-and-source-routing.md); retrieval manipulation by a planted document in [06](../labs/06-indirect-injection-defense.md); tenant isolation on paper in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md); per-user filters and cross-user leakage measured on a shared index in [70](../labs/70-permission-aware-retrieval.md) | Recovering text from embeddings; tenants in separate collections or on separate servers |
 | Misinformation | LLM09 | LLM07 | Citation and support checks on every answer; faithfulness scored by a calibrated judge in labs [04](../labs/04-calibrate-the-judge.md) and [19](../labs/19-judge-statistics.md); citations a reader can check in [42](../labs/42-span-level-citations.md) | Wrong output that triggers an automated action, since nothing downstream acts on an answer |
 | Unbounded Consumption | LLM10 | LLM06 | A token budget in lab [09](../labs/09-fastapi-streaming.md); rate limits and timeouts in [18](../labs/18-production-concerns.md); a budget guard in [32](../labs/32-cost-model.md); the cost of thinking in [61](../labs/61-reasoning-mode-control.md) | Model extraction through the API |
 
@@ -715,6 +803,27 @@ Each of these was made here first and then fixed or measured; the pointers show 
   LLM03 and widened System Prompt Leakage into Hidden Context Exposure. The second list is
   the Top 10 for Agentic Applications, ASI01 (Agent Goal Hijack) to ASI10 (Rogue Agents),
   for systems where the model acts through tools, memory or other agents.
+- **Your RAG app filters retrieval by the user's groups. Where else can one user's documents
+  reach another?** Through everything that keeps or reuses data outside the filtered search:
+  an answer cache keyed on the question (one user's answer served to the next), memory shared
+  or summarised across users, query expansions run or cached outside the filter, a graph or
+  expander that adds neighbours after it, a refusal floor or reranker computed before it,
+  citations, and the logs and traces that record questions and retrieved text. Each needs its
+  own probe and its own fix, and the filter belongs on every leg of the search (dense, sparse,
+  any extra vector) and every other read of the store.
+- **Pre-filter or post-filter for access control, and what does each cost?** Pre-filter: the
+  access condition goes into the vector search, so it returns k readable results when they
+  exist, at the cost of a payload index and a slower search when the filter is very
+  restrictive. Post-filter: search, then drop what the user may not read; easy to add, but it
+  returns fewer than k (or nothing) when other users' chunks crowd the top, and any score or
+  floor computed before the drop was computed on chunks the user cannot see. Measure both as
+  recall and results returned, against retrieval latency.
+- **A user loses access to a document. How long until retrieval stops returning it, and what
+  decides that?** Whatever propagates permissions into the index: the access list must be
+  part of what ingest compares, or a permission change with no text change is never seen,
+  and the lag is the connector's sync interval. Writing groups rather than users into the
+  payload, and resolving the user's groups at query time, makes membership changes
+  immediate and leaves only changes to the document's own list behind the sync.
 - **Which OWASP risks does this project not exercise?** Identity and privilege abuse (ASI03)
   and rogue agents (ASI10) not at all; inter-agent attacks (ASI07) and cascading failures
   (ASI08) only as channels and limits; and, on the LLM list, poisoned training data, model

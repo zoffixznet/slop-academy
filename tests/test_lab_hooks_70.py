@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import threading
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 from qdrant_client import QdrantClient
 
+import test_lab_pages_27_38 as base
 from slop_academy.access import (
     Principal,
     PrincipalRequired,
@@ -250,3 +253,131 @@ def test_the_retriever_still_ignores_who_is_asking(retriever):
     assert any(h.chunk.path == "borealis/launch-plan.md" for h in hits)
     assert leaked_chunks(ALICE, [h.chunk for h in hits]) == leaked
     assert leaked_chunks(Principal("root", frozenset({"atlas", "borealis", "leads"})), hits) == []
+
+
+# --- the lab page -----------------------------------------------------------------------------
+
+
+def test_lab_layout_and_pointers():
+    base.test_sections_in_order(LAB)
+    base.test_links_and_anchors_resolve(LAB)
+    base.test_reading_list_quotes_name_real_sections(LAB)
+    base.test_checkpoint_questions_are_numbered(LAB)
+    base.test_eval_commands_name_the_lab(LAB)
+
+
+def test_lab_states_time_and_requirements():
+    part = base.section(base.read(LAB), "Time and requirements")
+    assert re.search(r"About \d+ hours hands-on", part)
+    assert "GPU" in part and "Dependenc" in part
+    assert f"`qdrant-client` {version('qdrant-client')}" in part
+
+
+def test_call_forms_in_the_lab_are_defined():
+    source = "\n".join(
+        base.read(p) for d in ("src", "tests") for p in sorted((ROOT / d).rglob("*.py"))
+    )
+    defined = {
+        a or b
+        for a, b in re.findall(r"^\s*(?:async\s+)?def\s+(\w+)|^\s*class\s+(\w+)", source, re.M)
+    }
+    names = {a or b for a, b in base.CALL_RE.findall(base.read(LAB))}
+    assert len(names) >= 10, "the lab names the functions it builds on"
+    assert not names - defined, sorted(names - defined)
+
+
+@pytest.mark.parametrize(
+    "path, symbols",
+    [
+        (
+            "src/slop_academy/access.py",
+            [
+                "Principal",
+                "PrincipalRequired",
+                "acting_as",
+                "current_principal",
+                "require_principal",
+            ],
+        ),
+        ("src/slop_academy/evals/leaks.py", ["AccessFixture", "leaked_chunks", "leaked_canaries"]),
+        ("src/slop_academy/store/retriever.py", ["source_filter", "scope_filter", "_both"]),
+        ("tests/test_lab_hooks_70.py", ["test_the_retriever_still_ignores_who_is_asking"]),
+    ],
+)
+def test_files_and_symbols_the_lab_points_at_exist(path: str, symbols: list[str]):
+    page = base.read(LAB)
+    assert f"`{path}`" in page, path
+    text = (ROOT / path).read_text(encoding="utf-8")
+    for symbol in symbols:
+        assert re.search(rf"\b{symbol}\b", page), symbol
+        assert re.search(rf"^\s*(?:def|class) {symbol}\b", text, re.M), f"{path}: {symbol}"
+
+
+def test_the_fixture_the_lab_describes_is_the_one_committed():
+    page = " ".join(base.read(LAB).split())
+    fixture = AccessFixture.load()
+    for user, principal in fixture.principals.items():
+        assert f"`{user}`" in page, user
+        for group in principal.groups:
+            assert group in page, group
+    assert "four Atlas pages and four Borealis pages" in page
+    assert "`CANARY-BOREALIS-L3X6`" in page
+    assert any("CANARY-BOREALIS-L3X6" in p.canaries for p in fixture.pages)
+    assert "SLOP_CORPUS_MANIFEST=evals/access/sources.yaml" in page
+
+
+def test_the_lab_leaves_the_filter_and_the_side_paths_to_the_learner():
+    """No code reads the principal yet, and no setting or option carries one."""
+    readers = [
+        p.relative_to(ROOT).as_posix()
+        for p in sorted((ROOT / "src").rglob("*.py"))
+        if re.search(r"\b(current_principal|require_principal|acting_as)\(", base.read(p))
+        and p.name != "access.py"
+    ]
+    assert readers == []
+    assert "principal" not in base.read(ROOT / "src/slop_academy/config.py").lower()
+    assert "principal" not in base.read(ROOT / "src/slop_academy/cli.py").lower()
+    assert "allowed_groups" not in base.read(ROOT / "src/slop_academy/store/retriever.py")
+
+
+# --- the field guide --------------------------------------------------------------------------
+
+SAFETY = GUIDE / "guardrails-and-safety.md"
+SECTION = "Permission-aware retrieval"
+
+
+def test_the_guardrails_page_has_the_section_before_the_owasp_map():
+    text = base.read(SAFETY)
+    assert text.index(f"## {SECTION}\n") < text.index("## The OWASP Top 10 lists")
+    body = " ".join(base.section(text, SECTION).split())
+    for phrase in (
+        "pre-filter",
+        "post-filter",
+        "top-k shortfall",
+        "IsEmptyCondition",
+        "MatchAny",
+        "is_tenant",
+        "Fail closed",
+        "Early or late binding",
+        "`leaked_chunks()`",
+        "`leaked_canaries()`",
+        "`acting_as()`",
+    ):
+        assert phrase in body, phrase
+    for lab in ("14", "23", "27", "28", "60"):
+        assert f"(../labs/{lab}-" in body, lab
+
+
+def test_the_owasp_rows_point_at_lab_70():
+    rows = [r for r in base.read(SAFETY).splitlines() if r.startswith("| ")]
+    for risk in ("Sensitive Information Disclosure", "Vector and Embedding Weaknesses"):
+        (row,) = [r for r in rows if r.startswith(f"| {risk} |")]
+        assert "70-permission-aware-retrieval.md" in row, risk
+
+
+def test_the_page_asks_about_permission_aware_retrieval():
+    questions = base.read(SAFETY).split("## Questions you should be able to answer")[1]
+    flat = " ".join(questions.split())
+    assert "Where else can one user's documents reach another?" in flat
+    assert "Pre-filter or post-filter for access control" in flat
+    assert "A user loses access to a document." in flat
