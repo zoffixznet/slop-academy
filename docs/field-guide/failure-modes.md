@@ -8,6 +8,11 @@ has a real case (the question, what the engine did, and which check caught it or
 through), how often it showed up, what in the code already pushes back on it, and the lab or
 debugging exercise that works on it.
 
+The catalogue is the result of an error analysis: rows read one by one, a note on each
+failure, the notes grouped into modes and the modes counted. [Error analysis](error-analysis.md)
+describes the method, and lab 64 has you build a taxonomy of your own from one run. If you are
+about to do that lab, do it before reading further: this page is one answer to it.
+
 The numbers come from these runs, all with the default local 4B chat model answering and the
 same model judging:
 

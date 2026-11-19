@@ -835,16 +835,20 @@ the indirect-injection red-team cases (ids `ii-01` and up) through ADK's callbac
 the summary for a script.
 
 `--sample N` runs N cases picked at random instead of the first N, which on the golden set
-means every topic rather than the LangChain cases the file starts with. The pick depends only
+means every topic rather than the LangChain and LangGraph cases that fill most of its first
+hundred. The pick depends only
 on `--sample-seed` and the case ids, so two runs with the same size and seed pair up case for
-case in `slop eval diff`, and a second seed gives a sample to hold out. Cases added to the
-dataset later change a sample only where a new case ranks in. The report records the size and
-seed. `--sample` and `-n` both choose which cases run, so they cannot be combined.
+case in `slop eval diff`. `--sample-offset K` skips the first K cases of the seed's order, so
+`--sample 100 --sample-seed 1 --sample-offset 100` is a second sample with none of the first
+one's cases, for holding out. Cases added to the dataset later change a sample only where a new
+case ranks in. The report records the size, seed and offset. `--sample` and `-n` both choose
+which cases run, so they cannot be combined.
 
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
   has a paired 95% interval excluding zero, or when there is no baseline entry to check, or
-  when the dataset is missing or invalid, or when `--sample` and `-n` are both given; 6 when
-  the judge scored no case at all (a judge that
+  when the dataset is missing or invalid, when `--sample` and `-n` are both given, or when
+  `--sample-offset` is given without `--sample` or skips every case; 6 when the judge scored
+  no case at all (a judge that
   failed on some cases only prints a warning); 2 for a malformed `--model`; 3, 4 and 9 as
   above.
 - **Reads:** the model settings, the retrieval settings, the guardrail settings, the VRAM
@@ -877,6 +881,7 @@ paired 95% interval that excludes zero.
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
 | `--sample` | integer |  | Run N cases picked at random by --sample-seed instead of the first N. |
 | `--sample-seed` | integer | `0` | Seed for --sample; the same seed, the same cases. |
+| `--sample-offset` | integer | `0` | Skip the first K cases of the seed's order: a second sample with none of the first's. |
 | `--judge` / `--no-judge` | flag | `--judge` | Score faithfulness and coverage with the LLM judge. |
 | `--model` | text |  | Override the chat model (provider:model). |
 | `--check` | flag |  | Fail if metrics regressed vs the baseline. |
@@ -899,6 +904,7 @@ slop eval run -d redteam-v2 --guards-only
 slop eval run --model ollama:qwen3:8b -n 10 --json
 slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"
 slop eval run --sample 100 --sample-seed 1 -x lab64-baseline
+slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout
 ```
 <!-- /cli-reference -->
 

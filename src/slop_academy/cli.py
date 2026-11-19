@@ -1051,6 +1051,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
         "slop eval run --model ollama:qwen3:8b -n 10 --json",
         'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
         "slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
+        "slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout",
     ),
 )
 def eval_run(
@@ -1074,6 +1075,14 @@ def eval_run(
     ] = None,
     sample_seed: Annotated[
         int, typer.Option("--sample-seed", help="Seed for --sample; the same seed, the same cases.")
+    ] = 0,
+    sample_offset: Annotated[
+        int,
+        typer.Option(
+            "--sample-offset",
+            min=0,
+            help="Skip the first K cases of the seed's order: a second sample with none of the first's.",
+        ),
     ] = 0,
     judge: Annotated[
         bool, typer.Option(help="Score faithfulness and coverage with the LLM judge.")
@@ -1159,6 +1168,7 @@ def eval_run(
             guards_only=guards_only,
             sample=sample,
             sample_seed=sample_seed,
+            sample_offset=sample_offset,
         )
     record = experiment_record(s, [dataset], name=experiment, note=note)
     out = write_run(result, s.runs_dir, experiment=record)

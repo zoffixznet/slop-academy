@@ -118,7 +118,10 @@ def _sample_lines(result: dict[str, Any]) -> list[str]:
     sample = result.get("sample")
     if not sample:
         return []
-    return [f"- sample: {sample['size']} cases picked by seed {sample['seed']}"]
+    line = f"- sample: {sample['size']} cases picked by seed {sample['seed']}"
+    if sample.get("offset"):
+        line += f", after the first {sample['offset']}"
+    return [line]
 
 
 def render_run(result: dict[str, Any]) -> str:

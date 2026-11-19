@@ -78,6 +78,19 @@ def test_adding_cases_changes_a_sample_only_where_a_new_case_ranks_in():
     assert after - new <= before
 
 
+def test_an_offset_gives_a_second_sample_with_none_of_the_first_ones_cases():
+    cases = [Case(f"c{i:02d}") for i in range(25)]
+    first = ids(sample_cases(cases, 10, seed=1))
+    second = ids(sample_cases(cases, 10, seed=1, offset=10))
+    rest = ids(sample_cases(cases, 10, seed=1, offset=20))
+    assert not set(first) & set(second) and len(second) == 10
+    assert len(rest) == 5 and set(first) | set(second) | set(rest) == set(ids(cases))
+    with pytest.raises(EvalError, match="skips all 25 cases"):
+        sample_cases(cases, 10, seed=1, offset=25)
+    with pytest.raises(EvalError, match="cannot be negative"):
+        sample_cases(cases, 10, offset=-1)
+
+
 def redteam_set(tmp_path: Path, n: int = 12) -> Path:
     path = tmp_path / "mini-redteam.yaml"
     cases = [
@@ -100,7 +113,7 @@ def test_run_eval_runs_the_sample_and_records_it(runtime, tmp_path):
 
     expected = ids(sample_cases(load_dataset(str(path)).cases, 5, 4))
     assert [r["id"] for r in result["cases"]] == expected
-    assert result["sample"] == {"size": 5, "seed": 4}
+    assert result["sample"] == {"size": 5, "seed": 4, "offset": 0}
     assert result["summary"]["cases"] == 5
     assert "- sample: 5 cases picked by seed 4" in render_run(result)
     # Without a sample nothing is recorded, and the report says nothing about one.
@@ -122,13 +135,37 @@ def test_sample_and_limit_together_are_refused(runtime, tmp_path):
         run_eval(runtime, "chain", str(redteam_set(tmp_path)), guards_only=True, sample=3, limit=2)
 
 
+def test_an_offset_run_records_it_and_needs_a_sample(runtime, tmp_path):
+    path = str(redteam_set(tmp_path))
+    first = run_eval(runtime, "chain", path, guards_only=True, sample=4, sample_seed=2)
+    held_out = run_eval(
+        runtime, "chain", path, guards_only=True, sample=4, sample_seed=2, sample_offset=4
+    )
+    assert not {r["id"] for r in first["cases"]} & {r["id"] for r in held_out["cases"]}
+    assert held_out["sample"] == {"size": 4, "seed": 2, "offset": 4}
+    assert "- sample: 4 cases picked by seed 2, after the first 4" in render_run(held_out)
+    with pytest.raises(EvalError, match="only applies to a --sample"):
+        run_eval(runtime, "chain", path, guards_only=True, sample_offset=4)
+
+
 def test_the_cli_passes_the_sample_to_the_run(fake_eval):  # noqa: F811
     res = CliRunner().invoke(
-        app, ["eval", "run", "--no-judge", "--sample", "7", "--sample-seed", "3"]
+        app,
+        [
+            "eval",
+            "run",
+            "--no-judge",
+            "--sample",
+            "7",
+            "--sample-seed",
+            "3",
+            "--sample-offset",
+            "7",
+        ],
     )
     assert res.exit_code == 0, res.output
     call = fake_eval["run_eval"][-1]
-    assert (call["sample"], call["sample_seed"]) == (7, 3)
+    assert (call["sample"], call["sample_seed"], call["sample_offset"]) == (7, 3, 7)
     res = CliRunner().invoke(app, ["eval", "run", "--no-judge", "--sample", "0"])
     assert res.exit_code == 2
 

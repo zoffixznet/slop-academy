@@ -301,6 +301,13 @@ cases and reconciles the two. `src/slop_academy/evals/runner.py`'s per-case rows
 `cases[i].scores`) carry the judge's `faithfulness`/`coverage` per case, so hand-labeling the
 same cases and diffing is direct. Lab 04 is exactly this exercise.
 
+Hand labels on scores check the judge. Hand labels on causes decide what to measure in the
+first place: reading a random sample of rows, noting what went wrong in each, grouping the
+notes into failure categories and counting them shows which failures dominate, which ones
+the evaluators above already catch, and which need an evaluator of their own.
+[Error analysis](error-analysis.md) covers the method, `slop eval run --sample` and
+`slop eval sheet`, and lab 64 practises it.
+
 ## How eval cases are reviewed
 
 A bad case is worse than no case: it fails a correct answer, or passes a wrong one, every time
