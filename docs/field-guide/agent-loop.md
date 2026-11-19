@@ -56,13 +56,13 @@ reading it. OpenAI shut down its Assistants API, the older stateful API with thr
 in August 2026 in favour of Responses.
 
 **What Ollama's `/v1/responses` does.** Ollama 0.32.11 answers it with the same model and
-template as `/api/chat`. Measured against that version: tools, `instructions`, `temperature`,
+template as `/api/chat`. Measured against that version: tools, `instructions`,
 `max_output_tokens` and a JSON-schema `text.format` are honoured, and a thinking model returns
 a `reasoning` item whose `summary` and `encrypted_content` both hold the plain thinking text.
-It keeps no state. `store: true` comes back as `false`, and a request with
-`previous_response_id` and only a `function_call_output` was answered as if that output were
-the whole conversation (164 input tokens, against 224 for the same turn with the history
-resent). `reasoning_tokens` is reported as 0 even when the model thought.
+It keeps no state: a request with `previous_response_id` and only a `function_call_output`
+came back with `previous_response_id: null` and was answered as if that output were the whole
+conversation (164 input tokens, against 224 for the same turn with the history resent).
+`reasoning_tokens` is reported as 0 even when the model thought.
 
 ### Reasoning across tool turns
 
@@ -224,8 +224,9 @@ the answer depends on how much each step needs the reasoning behind the previous
 - **The prompt on your own span.** The framework spans are redacted before export; the app's
   own spans are exported as the app wrote them (`src/slop_academy/tracing.py:_framework_pii_redactor`
   skips them). An `llm.chat` span of yours records counts and sizes, never the messages.
-- **Missing counters as zero.** A reply can lack `prompt_eval_count` or `eval_count`. Pass
-  None to `Usage.add_tokens()`, which leaves the totals unknown instead of wrong.
+- **Missing counters as zero.** The counters come on the reply's closing line, so a stream
+  that broke off has none, and other servers name them differently. Pass None to
+  `Usage.add_tokens()`, which leaves the totals unknown instead of wrong.
 
 ## How to debug it
 
@@ -291,9 +292,9 @@ the answer depends on how much each step needs the reasoning behind the previous
   items that carry a model's reasoning between calls (encrypted for hosted models), flat tool
   definitions, separate `instructions`, built-in provider tools and optional server-side state
   through `store` and `previous_response_id`.
-- **What state does Ollama's `/v1/responses` keep?** None. `store: true` comes back as false
-  and `previous_response_id` is ignored, so the client resends every item; a request that
-  relies on the stored history is answered without it.
+- **What state does Ollama's `/v1/responses` keep?** None. `previous_response_id` is ignored
+  (the reply echoes it as null), so the client resends every item; a request that relies on
+  the stored history is answered without it.
 - **What happens to a thinking model's earlier reasoning when the loop leaves it out?** The
   next call starts from the bare tool call and its result. In Qwen3's template the thinking is
   rendered only for turns after the last user message, and only if the request carries it; with
