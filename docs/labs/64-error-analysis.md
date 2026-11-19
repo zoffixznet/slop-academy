@@ -64,8 +64,8 @@ detect.
 
 ## Background
 
-Every lab so far has handed you a metric and asked you to move it. This one asks where the
-metrics come from. A score like coverage or `citations_valid` was chosen because someone
+Most labs hand you a metric and ask you to move it. This one asks where the metrics come
+from. A score like coverage or `citations_valid` was chosen because someone
 read outputs and saw that failure often enough to want it counted. The checks this
 repository has catch the failures its authors saw. They cannot catch a failure nobody named.
 Error analysis is the way to name them. Read a random sample and write down what went wrong,
