@@ -40,10 +40,11 @@ tracks:
   - key: agents
     title: Agents
     why: >-
-      Tools and protocols, memory, context management and human approval across the four
-      frameworks, then orchestration, migration, self-critique, tools that run code or
-      browse inside a sandbox, agents that call each other over A2A, and a tool-calling
-      benchmark across the frameworks.
+      The agent loop written by hand against the raw model API, then tools and protocols,
+      memory, context management and human approval across the four frameworks, then
+      orchestration, migration, self-critique, tools that run code or browse inside a
+      sandbox, agents that call each other over A2A, and a tool-calling benchmark across the
+      frameworks.
   - key: evals
     title: Evals
     why: >-
@@ -174,6 +175,12 @@ levels:
         guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
 
+      - lab: 66
+        track: agents
+        hours: {hands_on: 5, gpu: 1}
+        after: [26]
+        guide: [agent-loop.md, tool-protocols.md, structured-output.md]
+        reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
         hours: {hands_on: 3, gpu: 0.5}

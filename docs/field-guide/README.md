@@ -100,6 +100,11 @@ at work.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
   - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
   - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+- [The agent loop by hand](agent-loop.md): the loop every agent framework runs, written
+  without one against the raw model API: stop conditions, the Chat Completions and Responses
+  shapes as Ollama serves them, what a thinking model's reasoning needs between tool calls and
+  what each framework sends back, the wire-format mistakes that break a hand-written loop, and
+  how to debug one from its requests.
 - [Streaming](streaming.md): token and event streams, the `Engine.stream()` hook and the
   job queue's SSE channel, what time to first token is made of, what an output guard can
   check before the answer is complete, the streaming mistakes to avoid, and what proxies,

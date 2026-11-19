@@ -77,10 +77,10 @@ and is time you spend reading.
 |---|---|---|
 | Level 0: get it running | Everything is installed, you have asked your first question and read the whole answer, and you have measured one change. | 2.2 h, plus the downloads |
 | Level 1: foundations | You can measure retrieval, tell a trustworthy answer from a confident one, calibrate a judge before believing it, and say what the guardrails miss. | 20.6 h |
-| Level 2: practitioner | You can build an agent in any of the four frameworks that calls tools reliably and pauses for a person, read a trace, and put a price on an answer. | 27.8 h for the shared part, then 7.7 h to 28.1 h for one track |
+| Level 2: practitioner | You can build an agent in any of the four frameworks that calls tools reliably and pauses for a person, read a trace, and put a price on an answer. | 27.8 h for the shared part, then 7.7 h to 31.3 h for one track |
 | Level 3: advanced | You can orchestrate several agents, audit a judge for bias, run the loop that turns real feedback into test cases, and fine-tune, serve or attack a model inside the same budget. | 11.2 h for the shared part, then 19.2 h to 47.4 h for one track |
 
-Everything, every track included, is about 335.7 h at the keyboard: eleven weeks full time, or
+Everything, every track included, is about 341 h at the keyboard: eleven weeks full time, or
 about two years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.

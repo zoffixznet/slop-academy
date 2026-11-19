@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-three labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-four labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -321,11 +321,14 @@ Screener:
 
 ### Agents, Level 2
 
-Tools and protocols, memory, context management and human approval, in more than one
-framework so the differences show.
+The agent loop written once by hand, then tools and protocols, memory, context management
+and human approval, in more than one framework so the differences show.
 
 Read first:
 
+- [ ] 20 min: [The agent loop by hand](field-guide/agent-loop.md): the loop every framework
+      runs, the Chat Completions and Responses shapes, and what a thinking model's reasoning
+      needs between tool calls, before lab 66 writes the loop without a framework.
 - [ ] 20 min: [Agent memory](field-guide/agent-memory.md): session state, checkpointers and
       stores, and recalled memory as untrusted input.
 - [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
@@ -339,6 +342,9 @@ Read first:
 
 Labs, in order:
 
+- [ ] [Lab 66: an agent loop by hand against the raw model API](labs/66-agent-loop-by-hand.md): 5 h hands-on, 1 h GPU; after lab 26.
+      The loop the rest of the track runs inside a framework, written once without one and
+      measured against two of them.
 - [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md): 3 h hands-on, 0.5 h GPU; after lab 26.
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
 - [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
@@ -361,7 +367,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
-**Time:** 21 h of labs plus 6.5 h of unattended GPU time, 1 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 26 h at the keyboard.
+**Time:** 26 h of labs plus 7.5 h of unattended GPU time, 1.3 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 31.3 h at the keyboard.
 
 ### Evals, Level 2
 
@@ -497,7 +503,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 92 h of labs plus 34 h of unattended GPU time, 11.7 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 133 h at the keyboard.
+**Level 2 in total:** 97 h of labs plus 35 h of unattended GPU time, 12 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 138.3 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -770,7 +776,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
-| Agents | labs 10, 14, 35, 41, 07: 21 h + 6.5 h GPU; 26 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
+| Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 35 h + 7 h GPU; 38.2 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63: 18 h + 3.5 h GPU; 19.2 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
@@ -787,10 +793,10 @@ table above.
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 20.6 h | 2.5 h | 4 days | 7 evenings |
 | Level 2, everyone | 27.8 h | 7 h | 5 days | 10 evenings |
-| Level 2, everyone plus RAG depth | 55.8 h | 14.5 h | 10 days | 19 evenings (about 4 months) |
+| Level 2, everyone plus Agents | 59.1 h | 14.5 h | 10 days | 20 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 335.7 h | 100.5 h | 56 days (about 11 weeks) | 112 evenings (about 26 months) |
+| Everything | 341 h | 101.5 h | 57 days (about 11 weeks) | 114 evenings (about 26 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

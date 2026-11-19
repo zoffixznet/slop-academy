@@ -435,6 +435,13 @@ ADDED: dict[str, set[str]] = {
         "tests/test_mcp_tool_poisoning.py",
         "tests/test_redteam_tools_dataset.py",
     },
+    "labs/66-agent-loop-by-hand": {
+        "scripts/lab66_report.py",
+        "setting:raw_thinking",
+        "src/slop_academy/engines/raw.py",
+        "tests/test_engine_raw.py",
+        "tests/test_lab66_report.py",
+    },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
     "review/09-delete-eval-runs": {"slop eval rm"},
