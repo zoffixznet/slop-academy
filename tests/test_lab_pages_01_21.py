@@ -69,8 +69,14 @@ def measure_section(lab: Path) -> str:
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
 def test_sections_in_order(lab: Path):
     found = [("Eval command" if h in MEASURE else h) for h in headings(lab)]
-    # A lab that starts from a tagged commit instead of master (lab 20) says how, after the goal.
-    start = ["Starting point"] if "Starting point" in found else []
+    # A second part (lab 20's) follows the first part's checkpoint questions, with its own
+    # subsections, so only its heading is at this level.
+    parts = [h for h in found if re.match(r"Part \d+: ", h)]
+    assert found[len(found) - len(parts) :] == parts
+    found = found[: len(found) - len(parts)]
+    # A lab that starts from a tagged commit instead of master (lab 20) says how, after the goal,
+    # and a lab with a time section puts it next.
+    start = [h for h in ("Starting point", "Time and requirements") if h in found]
     first = ["Before you start", "Background"]
     after_start = 1 + len(start)
     if found[after_start : after_start + 2] == first[::-1]:
