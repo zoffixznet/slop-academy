@@ -23,13 +23,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from .errors import SlopError
+from .errors import ConfigError
 
 _CURRENT: ContextVar[Principal | None] = ContextVar("slop_principal", default=None)
 
 
-class PrincipalRequired(SlopError):
-    """Data was read with no principal set, by code that refuses to guess."""
+class PrincipalRequired(ConfigError):
+    """Data was read with no principal set, by code that refuses to guess. A wiring or
+    configuration fault rather than a bad request, so it exits like one (code 2)."""
 
 
 @dataclass(frozen=True)

@@ -83,8 +83,9 @@ def test_a_malformed_principal_is_refused(user, groups):
 
 def test_acting_as_sets_the_principal_for_the_block_and_restores_the_previous_one():
     assert current_principal() is None
-    with pytest.raises(PrincipalRequired, match="no principal"):
+    with pytest.raises(PrincipalRequired, match="no principal") as refused:
         require_principal()
+    assert refused.value.exit_code == 2  # a wiring fault, reported like a bad setting
     with acting_as(ALICE):
         assert require_principal() is ALICE
         with acting_as(BOB):
