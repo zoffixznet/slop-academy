@@ -231,9 +231,9 @@ came out 2 tokens over the server's 877 against 875; the other sets matched exac
 
 The `chain` engine on the first 20 golden questions, judge off, two runs per arm. "Distinct"
 is the number of the 20 cases whose answer text differs between the arm's two runs; flips are
-the cases whose `citations_valid` differs between them (`schema_valid` and `refusal_correct`
-never flipped in any pair). The other columns are per case means over the two runs, with
-intervals:
+the cases whose `citations_valid` differs between them (`schema_valid` never flipped in any
+pair, `refusal_correct` once, at 1.5). The other columns are per case means over the two runs,
+with intervals. "Unset" is the model's own top-k 20 and top-p 0.8:
 
 | arm | distinct /20 | citation flips | `schema_valid` | `citations_valid` | `refusal_correct` | latency s | `output_tokens` |
 |---|---|---|---|---|---|---|---|
@@ -241,26 +241,44 @@ intervals:
 | 0.1, seed 1 | 18 | 7 | 1.00 | 0.55 [0.37, 0.71] | 0.95 [0.85, 1.00] | 5.6 [4.4, 6.8] | 604 [456, 755] |
 | 0.7 | 20 | 6 | 1.00 | 0.63 [0.45, 0.79] | 0.95 [0.85, 1.00] | 5.1 [4.3, 5.9] | 523 [437, 612] |
 | 0.7, seed 1 | 18 | 3 | 1.00 | 0.55 [0.34, 0.74] | 0.95 [0.85, 1.00] | 6.1 [4.8, 7.8] | 594 [447, 784] |
-| 1.0, top-p 1.0 (one run) | | | 1.00 | 0.63 [0.42, 0.84] | 0.95 [0.85, 1.00] | | |
+| 1.0, top-p 1.0 | 19 | 6 | 1.00 | 0.68 [0.50, 0.84] | 0.95 [0.85, 1.00] | 5.5 [4.6, 6.7] | 543 [435, 674] |
+| 1.0, top-p 0.8 | 17 | 6 | 1.00 | 0.63 [0.45, 0.79] | 0.95 [0.85, 1.00] | 5.0 [4.0, 6.0] | 513 [399, 636] |
+| 1.5 | 18 | 4 | 1.00 | 0.58 [0.37, 0.76] | 0.93 [0.80, 1.00] | 5.2 [4.2, 6.2] | 560 [441, 687] |
 
-The rest of the lab's sweep (the second run at 1.0 with top-p 1.0, both runs at 1.0 with
-top-p 0.8, both at 1.5, and the two `pydantic-ai` runs) is not in these notes yet.
-
-Paired differences between arms (per case, the mean of each arm's runs): temperature 0.1 to
-0.7, `citations_valid` +0.03 [-0.16, 0.24], latency -1.2 s [-3.7, 0.6], `output_tokens` -122
-[-393, 77]; no seed to seed 1 at 0.1, `citations_valid` -0.05 [-0.24, 0.13], and at 0.7,
--0.08 [-0.26, 0.08]; temperature 0.1 to 1.0 with top-p 1.0 (one run), `citations_valid`
-+0.03 [-0.18, 0.24]. None is clear of zero, and `schema_valid` and `refusal_correct` did not
-move at all: every answer was schema-valid at every setting (the JSON schema constrains the
-draw, so a high temperature changes the words, not the structure), and `refusal_correct` stayed at
-19 of 20 in every run.
+Paired differences between arms (per case, the mean of each arm's two runs). The lab's two:
+temperature 0.1 to 1.5, `citations_valid` -0.03 [-0.24, 0.16], `refusal_correct` -0.03
+[-0.08, 0.00], latency -1.1 s [-3.5, 0.4], `output_tokens` -85 [-334, 83]; top-p 1.0 to 0.8 at
+temperature 1.0, `citations_valid` -0.05 [-0.24, 0.11], latency -0.6 s [-1.5, 0.3],
+`output_tokens` -30 [-136, 73]. And the rest: 0.1 to 0.7, `citations_valid` +0.03 [-0.16,
+0.24], latency -1.2 s [-3.7, 0.6], `output_tokens` -122 [-393, 77]; 0.1 to 1.0 with top-p 1.0,
+`citations_valid` +0.08 [-0.05, 0.21]; no seed to seed 1 at 0.1, -0.05 [-0.24, 0.13], and at
+0.7, -0.08 [-0.26, 0.08]. None is clear of zero. Every answer was schema-valid at every
+setting (the JSON schema constrains the draw, so a high temperature changes the words, not the
+structure). The same case (`lg-01`) was refused wrongly in every run, and at 1.5 one twin
+refused a second one (`lc-03`): the only `refusal_correct` flip in the sweep, and the reason
+the 1.5 row and its paired interval touch zero from below.
 
 What the sweep does show is that the answer text is not reproducible at any setting. At 0.1,
 the nearest to greedy, 12 of 20 answers differ between two runs; with a seed, 18 of 20 at 0.1
-and 18 at 0.7. The seed made no run reproducible, and the twins' differences in
-`citations_valid` (3 to 7 of 19 cases flipping) are as large as anything between arms. With
-20 questions and this much noise between identical settings, no sampler setting here can be
-told apart from another on these metrics; the noise floor is the finding.
+and 18 at 0.7; at 1.0 and 1.5, 17 to 19. The seed made no run reproducible, and the twins'
+differences in `citations_valid` (3 to 7 of 19 cases flipping) are as large as anything between
+arms. With 20 questions and this much noise between identical settings, no sampler setting
+here can be told apart from another on these metrics; the noise floor is the finding. Every
+one of the 14 `chain` runs retrieved the same chunk ids for every case, so all of that noise is
+in the generation.
+
+The two `pydantic-ai` runs at temperature 1.0 (top-p unset, which `/v1` fills in as 1.0,
+against top-p 0.8; one run each): `slop eval diff` names `sampling_top_p: None -> 0.8` as the
+only setting that changed and finds no detectable difference on any metric, `citations_valid`
+0.00 [-0.21, 0.21], `schema_valid` -0.05 [-0.15, 0.00] (one case ran into the 120-second
+timeout at top-p 0.8, the pair's only failure), latency -0.25 s [-1.71, 1.32]. All 20 answers
+differ, which by itself says nothing: the `chain` twins at 1.0 differ in 19. What this engine
+shows that `chain` cannot is the sampler reaching retrieval. The agent writes its own search
+query, so 9 of the 20 cases retrieved different chunks between the two runs (`hit@5` changed
+on two of the 19 that answered in both), and 10 of those 19 took a different number of output
+retries (mean 1.16 against 1.00, paired -0.16 [-0.63, 0.26]). On a tool-calling engine a
+sampling change moves the path as well as the words, so comparing it with `chain` "at the same
+temperature" also compares top-p 1.0 with 0.8 unless you set it.
 
 ### Why two seeded runs differ
 
@@ -374,8 +392,8 @@ engine and was not measured here.
 
 ### GPU time
 
-About 50 minutes of model time in all: nine of the sweep's 20-case runs at about 2 minutes each,
-the three refusal runs (63, 40 and 20 cases, 8.5 minutes), the classifier (123 calls, under a
+About 65 minutes of model time in all: the sweep's fourteen 20-case `chain` runs at about 2
+minutes each and its two `pydantic-ai` runs at about 3, the three refusal runs (63, 40 and 20 cases, 8.5 minutes), the classifier (123 calls, under a
 minute), the stretch (123 schema-constrained answers, 5 minutes), the census and the template
 check (a few minutes), and the determinism checks (about 8 minutes). The chat model and the
 embedder were the only models loaded.
@@ -397,8 +415,10 @@ embedder were the only models loaded.
    from one call to the next (see the determinism check). Tell them apart by holding one
    fixed: the same process with the same canary and the cache replaced in between isolates
    the server; one process sending two canaries isolates the prompt. Retrieval was not it
-   here (every sweep run retrieved the same chunk ids for every case), and neither were
-   retries, which only amplify a difference that already exists.
+   here (every `chain` run retrieved the same chunk ids for every case), and neither were
+   retries, which only amplify a difference that already exists. On a tool-calling engine
+   both of those do move: the `pydantic-ai` pair retrieved different chunks for 9 of 20 cases
+   because the model writes the search query.
 3. No. 0.85 right at a mean confidence of 0.99 is an ECE of 0.15, and the reliability table
    shows why: 120 of 123 cases sit in the top bin, so the confidence ranks nothing. Twelve of
    the 19 errors were at 0.9999 or more, so no threshold separates them; temperature scaling
@@ -431,6 +451,13 @@ embedder were the only models loaded.
   token the schema forces can come back at -26. The logprob of an unlikely token is also not
   stable: the forced `{` came back between -25.5 and -28.0 for the same prompt, a factor of
   ten in probability. Read logprobs for tokens the model actually considers.
+- Logprobs are not quite independent of the sampler options. Temperature alone did not move
+  them (greedy and unseeded 0.7 reported the same values), but the natural first token of a
+  raw prompt came back at -1.4637 with the model's top-k 20 and top-p 0.8 and at -1.4369 with
+  top-k 0 and top-p 1.0 (three calls each, identical within each setting). A seed moved them
+  too: in one sequence of calls on the same prompt every seeded call put the forced `{` at
+  -27.96, and the unseeded and greedy calls after the first at -26.73. Small next to the
+  classifier's margins, but compare logprobs only between calls with the same options.
 - The classifier's ten and five bins give the same ECE because only two bins are occupied.
   The interval on the ECE (a bootstrap over cases) is the honest number with 123 cases; the
   point estimate of one bin of three cases is not.
