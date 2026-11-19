@@ -456,7 +456,7 @@ SECTION = "Many tools: schema budgets, tool search and code mode"
 
 def test_the_field_guide_section_and_its_questions():
     page = base.read(GUIDE / "tool-protocols.md")
-    body = base.section(page, SECTION)
+    body = " ".join(base.section(page, SECTION).split())
     assert len(body.split()) >= 900
     for needle in (
         "prompt_eval_count",

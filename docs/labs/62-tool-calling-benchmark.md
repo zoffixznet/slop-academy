@@ -44,8 +44,8 @@ on demand gets it back.
   client are all project dependencies already. `jsonschema` (4.26) is installed only because
   another package depends on it. If your scorer validates arguments with it, add it to the
   project's dependencies. Part 2's code-mode stretch runs the model's programs in the sandbox
-  from [lab 52](52-sandboxed-code-execution.md) (yours, or `src/slop_academy/sandbox.py` from
-  the `solutions/lab-52` branch), with whatever that sandbox needs.
+  from [lab 52](52-sandboxed-code-execution.md) (yours, or the `sandbox.py` module on the
+  `solutions/lab-52` branch), with whatever that sandbox needs.
 
 ## Before you start
 
@@ -360,10 +360,10 @@ These pieces exist:
   token count each framework path reports: `input_tokens` in LangChain's `usage_metadata`,
   PydanticAI's run usage, `usage.prompt_tokens` from LiteLLM), with `chat_context_window()` as
   the denominator, read after the run.
-- Tool retrieval: a module of your own, say `src/slop_academy/evals/toolsearch.py`. Index the
-  pool and the set's tools once with `embed_documents()`, rank by cosine similarity against
-  `embed_query()` of the question, and return the top k. Then the search turn: a `ToolSpec`
-  of your own for `search_tools` with one `query` string. When the model calls it, reply with
+- Tool retrieval: a module of your own in `src/slop_academy/evals/` (say `toolsearch.py`).
+  Index the pool and the set's tools once with `embed_documents()`, rank by cosine similarity
+  against `embed_query()` of the question, and return the top k. Then the search turn: a
+  `ToolSpec` of your own for `search_tools` with one `query` string. When the model calls it, reply with
   the matches' names and one-line descriptions, add their schemas to the offered list, and
   give the model one more turn.
 - Tests: the padding (deterministic for a seed, never drops or repeats one of the case's own
