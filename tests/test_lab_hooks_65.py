@@ -210,6 +210,37 @@ def test_every_engine_builds_its_model_with_the_settings_sampling(
     assert asked == [SET]
 
 
+def test_the_adk_web_entry_point_builds_its_model_with_the_settings_sampling(runtime, monkeypatch):
+    """`adk web` imports slop_study.agent, which builds its own model beside ADKEngine's."""
+    import sys
+
+    from slop_academy import runtime as runtime_module
+    from slop_academy.store.embeddings import HashingBM25
+
+    monkeypatch.setattr(runtime_module, "FastEmbedBM25", HashingBM25)
+    monkeypatch.setenv("SLOP_SAMPLING_TOP_P", "0.8")
+    monkeypatch.setenv("SLOP_SAMPLING_TOP_K", "20")
+    monkeypatch.setenv("SLOP_SAMPLING_SEED", "7")
+    from slop_academy.config import get_settings
+
+    get_settings.cache_clear()
+    asked: list = []
+
+    def fake(spec, settings, *args, sampling=None, **kwargs):
+        asked.append(sampling)
+        return ScriptedAdkModel(model="fake-adk", script=[])
+
+    monkeypatch.setattr(llm, "adk_model", fake)
+    name = "slop_academy.engines.adk.web.slop_study.agent"
+    sys.modules.pop(name, None)  # it builds on import, so import it under these settings
+    try:
+        importlib.import_module(name)
+    finally:
+        sys.modules.pop(name, None)
+        get_settings.cache_clear()
+    assert asked == [SET]
+
+
 # --- experiment records -----------------------------------------------------------------------
 
 
