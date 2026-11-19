@@ -448,13 +448,19 @@ def cmd_template(args: argparse.Namespace) -> None:
     settings = get_settings()
     client, tag = client_and_tag()
     hub = hub_tokenizer()
-    template = hub_chat_template()
+    hub_template = hub_chat_template()
     show = httpx.post(f"{settings.ollama_base_url}/api/show", json={"model": tag}).json()
     server_template = show.get("template", "")
+    # Recent Ollama keeps the GGUF's own Jinja template; older releases (and models imported
+    # without one) carry a Go text/template instead, which jinja2 cannot render.
+    jinja = "{%" in server_template
+    template = server_template if jinja else hub_template
     result: dict[str, Any] = {
         "server_template_head": server_template[:400],
-        "server_template_is_go": "{{" in server_template and ".Messages" in server_template,
-        "server_template_has_tools": ".Tools" in server_template,
+        "server_template_is_jinja": jinja,
+        "server_template_equals_hub": server_template.strip() == hub_template.strip(),
+        "rendered_with": "server" if jinja else "hub",
+        "parameters": show.get("parameters", ""),
     }
 
     def server_chat(messages, tools=None) -> int:
@@ -497,6 +503,8 @@ def cmd_template(args: argparse.Namespace) -> None:
             contents = [m["content"] for m in messages]
             turns[name] = {
                 "rendered_head": rendered[:200],
+                "hub_template_renders_the_same": render_template(hub_template, messages)
+                == rendered,
                 "raw_server": client.count_tokens(tag, rendered),
                 "chat_server": client.chat_once(
                     tag, messages, options={"num_predict": 1, "temperature": 0}
@@ -542,10 +550,12 @@ def cmd_template(args: argparse.Namespace) -> None:
         tools_out = {}
         for name, tools in sets.items():
             rendered = render_template(template, sent_messages, tools=tools or None)
+            hub_rendered = render_template(hub_template, sent_messages, tools=tools or None)
             tools_out[name] = {
+                "hub_template_renders_the_same": hub_rendered == rendered,
                 "names": [t["function"]["name"] for t in tools],
                 "server": server_chat(sent_messages, tools or None),
-                "hub_rendered": hub_count(rendered),
+                "rendered": hub_count(rendered),
                 "tool_json_tokens": sum(hub_count(json.dumps(t)) for t in tools),
             }
         result["tools"] = tools_out
