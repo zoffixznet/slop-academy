@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
@@ -303,30 +304,43 @@ _API_KEY = re.compile(
 
 
 def _address_char(ch: str) -> bool:
-    """A letter or digit an email address can be spelled with."""
-    return ch.isascii() and ch.isalnum()
+    """A letter or digit of any script, or a combining mark (the accent of a decomposed `é`,
+    the vowel signs of Devanagari): what an email address is spelled with besides its dots,
+    dashes and the like. Not a symbol, an emoji or punctuation, so an address in quotes or
+    brackets of any kind ends where they start."""
+    return ch.isalnum() or unicodedata.category(ch).startswith("M")
 
 
 def _word_char(ch: str) -> bool:
     """A character a word goes on with: an address that runs into one does not end there."""
-    return ch.isalnum() or ch == "_"
+    return _address_char(ch) or ch == "_"
+
+
+def _tld_char(ch: str) -> bool:
+    return ch.isalpha() or unicodedata.category(ch).startswith("M")
 
 
 def _domain_end(text: str, start: int) -> int:
     """Where the domain that starts at `start` (just after an "@") ends, or 0 if none does.
 
-    A domain is letters, digits, dots and dashes, and ends in a dot and two or more letters
-    that no other letter or digit follows. The last such dot in the run is the one that
-    counts, so the domain is as long as it can be.
+    A domain is letters and digits of any script, dots, dashes and underscores, and ends in a
+    dot and two or more letters (`.com`, `.рф`, `.कॉम`), or a top-level domain in its ASCII
+    form (`.xn--p1ai`), that no other letter or digit follows. The last such dot in the run
+    is the one that counts, so the domain is as long as it can be.
     """
     end = start
-    while end < len(text) and (_address_char(text[end]) or text[end] in ".-"):
+    while end < len(text) and (text[end] in ".-" or _word_char(text[end])):
         end += 1
     dot = text.rfind(".", start + 1, end)
     while dot != -1:
         tld = dot + 1
-        while tld < end and text[tld].isascii() and text[tld].isalpha():
-            tld += 1
+        if text[tld : tld + 4].lower() == "xn--":
+            tld += 4
+            while tld < end and text[tld].isascii() and (text[tld].isalnum() or text[tld] == "-"):
+                tld += 1
+        else:
+            while tld < end and _tld_char(text[tld]):
+                tld += 1
         if tld - dot > 2 and (tld == len(text) or not _word_char(text[tld])):
             return tld
         dot = text.rfind(".", start + 1, dot)
@@ -348,9 +362,9 @@ def _email_spans(text: str) -> list[tuple[int, int]]:
         end = _domain_end(text, at + 1)
         if end:
             start = at
-            while start > done and (_address_char(text[start - 1]) or text[start - 1] in "._%+-"):
+            while start > done and (text[start - 1] in "._%+-" or _address_char(text[start - 1])):
                 start -= 1
-            # The part before the "@" starts with a letter or digit, not a dot or a plus.
+            # The part before the "@" starts with a letter, digit or underscore, not a dot.
             while start < at and not _word_char(text[start]):
                 start += 1
             if start < at:

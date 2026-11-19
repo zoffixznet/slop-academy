@@ -563,3 +563,35 @@ def test_email_matching_takes_linear_time_on_long_runs(text):
     checks.redact_pii_json(text)
     assert time.perf_counter() - started < 0.5
     assert ("[EMAIL]" in got) == text.endswith("example.com")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Letters of any script before the "@" and in the domain, accents composed or not.
+        ("josé@example.com", "[EMAIL]"),
+        ("josé@example.com", "[EMAIL]"),
+        ("Jöran.Müller@bücher.de", "[EMAIL]"),
+        ("用户@例子.广告", "[EMAIL]"),
+        ("δοκιμή@παράδειγμα.δοκιμή", "[EMAIL]"),
+        ("उपयोगकर्ता@उदाहरण.कॉम", "[EMAIL]"),
+        ("user١٢@example.com", "[EMAIL]"),
+        # A top-level domain in its ASCII form, and an underscore in the domain.
+        ("jane@xn--e1afmkfd.xn--p1ai", "[EMAIL]"),
+        ("jane_doe@example_corp.com", "[EMAIL]"),
+        # Symbols, emoji and punctuation of any script are not part of the address.
+        ("Mail «josé@example.com» today", "Mail «[EMAIL]» today"),
+        ("📧josé@example.com.", "📧[EMAIL]."),
+        ("josé@example.com→next", "[EMAIL]→next"),
+        ("（jane@例子.中国）", "（[EMAIL]）"),
+        # Still no address without a dot and a top-level domain of letters.
+        ("naïve@例子", "naïve@例子"),
+        ("café@home", "café@home"),
+        ("5@3.50 each", "5@3.50 each"),
+    ],
+)
+def test_email_addresses_in_any_script_are_redacted(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.redact_pii_json(json.dumps({"to": text}, ensure_ascii=False)) == json.dumps(
+        {"to": expected}, ensure_ascii=False
+    )
