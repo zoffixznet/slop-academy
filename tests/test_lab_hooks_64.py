@@ -230,6 +230,19 @@ def test_run_rows_carry_the_answer_the_expectations_and_the_runs_verdict(setting
     assert not any(r.annotated() for r in rows)
 
 
+def test_a_repeated_run_gives_a_row_per_trial_with_an_id_of_its_own(settings):
+    result = stored_result()
+    first = result["cases"][0]
+    result["repeats"] = 2
+    result["cases"] = [{**first, "repeat": 1}, {**first, "repeat": 2, "answer": "Another try."}]
+    rows = run_rows(result, settings)
+    assert [r.id for r in rows] == ["lc-01#1", "lc-01#2"]
+    assert rows[1].answer == "Another try." and rows[1].expected == rows[0].expected
+    assert rows[0].expected["key_points"]
+    sheet = build_sheet(settings, write_stored_run(settings, result))
+    assert [r.id for r in sheet.rows] == ["lc-01#1", "lc-01#2"]
+
+
 def test_a_blind_sheet_leaves_out_what_the_checks_said(settings):
     rows = run_rows(stored_result(), settings, blind=True)
     assert all(not r.failed and not r.scores and not r.reasons for r in rows)

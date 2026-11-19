@@ -1072,9 +1072,10 @@ slop eval sheet 20261001-090000-chain-golden --sample 30 --sample-seed 2 --blind
 
 The first writes `<data dir>/annotations/20261001-090000-chain-golden.yaml` with the run's rows
 and the 20 newest answers from the answer log (ids `answer:<id>`, with no expectations or
-scores, since nothing scored them). The second writes 30 of the rows, picked by seed 2, with the
-run's own verdicts left out: a sheet for labelling the same answers a second time without
-seeing the first labels or the checks. A sheet someone has written in is never replaced
+scores, since nothing scored them). A run made with `--repeat` gives one row per trial, with the
+trial number after the case id (`lc-01#2`). The second writes 30 of the rows, picked by seed 2,
+with the run's own verdicts left out: a sheet for labelling the same answers a second time
+without seeing the first labels or the checks. A sheet someone has written in is never replaced
 unless `--force` is given; a sheet nobody has touched is. `read_sheet()` in
 `src/slop_academy/evals/annotations.py` loads a sheet back and rejects a label that is not
 declared, a label on a row not judged `fail`, a judgement other than `pass` or `fail`, and a

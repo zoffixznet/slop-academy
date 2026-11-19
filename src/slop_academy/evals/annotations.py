@@ -170,7 +170,9 @@ def _dataset_cases(name: str) -> dict[str, Any]:
 
 
 def run_rows(result: dict[str, Any], settings: Settings, *, blind: bool = False) -> list[SheetRow]:
-    """A sheet row for each case of one run's result (`report.json`), in the run's order."""
+    """A sheet row for each case of one run's result (`report.json`), in the run's order. A
+    run that repeated its cases (`slop eval run --repeat`) gives one row per trial, with the
+    trial number after the case id (`lc-01#2`), so every row keeps an id of its own."""
     from ..tracing import phoenix_trace_url
 
     cases = _dataset_cases(result.get("dataset", ""))
@@ -191,7 +193,7 @@ def run_rows(result: dict[str, Any], settings: Settings, *, blind: bool = False)
         )
         rows.append(
             SheetRow(
-                id=row["id"],
+                id=f"{row['id']}#{row['repeat']}" if row.get("repeat") else row["id"],
                 question=row.get("question") or "",
                 status=row.get("status") or "",
                 answer=row.get("answer"),
