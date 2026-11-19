@@ -1,0 +1,157 @@
+# Freshness set for lab 69 (agentic search). See src/slop_academy/evals/datasets.py for the schema.
+#
+# Dataset card
+#
+# Purpose: questions whose answers change when a file in this checkout changes and nobody
+# re-ingests. Each case names one value in the repository's own code or field guide; its
+# `provenance.edits` say how `scripts/lab69.py edit` changes the file, and its key point holds
+# the value after the edit. Run the set only between `scripts/lab69.py edit` and
+# `scripts/lab69.py restore`, with no `slop ingest` in between: the index is supposed to hold
+# the old text, and the files the new.
+#
+# Kinds (7 cases): four constants in src/ that no eval run reads (the web app's chart size,
+# slop explain's context budget, the screener's level streak and its question bank), three
+# measured figures in field-guide pages that no other corpus file repeats. Each edited value
+# appears once in the corpus files, so a search that finds it finds only the new value.
+#
+# Scoring: `coverage` is the judge's check of the one key point, the new value. The stale
+# rate is `scripts/lab69.py report`'s: an answer that matches a `provenance.stale` pattern and
+# no `provenance.fresh` one stated the old value.
+#
+# Provenance: written by hand against the files at the commit that added this set; every
+# `old` string was checked to occur in its file the number of times `scripts/lab69.py edit`
+# expects. The values are invented; nothing else in the repository depends on them.
+kind: golden
+name: lab69-fresh
+description: 'Lab 69 freshness cases: values in the repository''s code and field guide that a planned edit changes,
+  asked about without re-ingesting. Run between `scripts/lab69.py edit` and `scripts/lab69.py restore`.'
+cases:
+- id: fr-01
+  topic: evals
+  question: How many of the newest eval runs does slop's web app draw in each chart on the Experiments screen?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/web/charts.py
+  key_points:
+  - each chart draws the newest 45 runs (MAX_POINTS)
+  reference_answer: Each chart on the Experiments screen draws at most the newest 45 runs (MAX_POINTS = 45 in
+    src/slop_academy/web/charts.py); the table under the charts lists every run.
+  provenance:
+    edits:
+    - path: src/slop_academy/web/charts.py
+      old: 'MAX_POINTS = 60  #'
+      new: 'MAX_POINTS = 45  #'
+    stale: ['\b60\b', '\bsixty\b']
+    fresh: ['\b45\b', '\bforty-five\b']
+- id: fr-02
+  topic: rag
+  question: At most how many related chunks found by search does slop explain add to the model's context next to the
+    code it explains?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/explain.py
+  key_points:
+  - slop explain adds at most 8 related chunks found by search (MAX_RELATED)
+  reference_answer: Up to 8 related chunks (MAX_RELATED = 8 in src/slop_academy/explain.py), on top of the target, up
+    to three definitions and two callers, all inside the CONTEXT_CHARS budget.
+  provenance:
+    edits:
+    - path: src/slop_academy/explain.py
+      old: "MAX_RELATED = 5\n"
+      new: "MAX_RELATED = 8\n"
+    stale: ['\b5\b', '\bfive\b']
+    fresh: ['\b8\b', '\beight\b']
+- id: fr-03
+  topic: evals
+  question: How many strong answers in a row does slop's screener need before it moves a topic up a difficulty level?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/screener/progress.py
+  key_points:
+  - three strong answers in a row at or above the current level move a topic up a level (STREAK)
+  reference_answer: Three. A score of PROMOTE_SCORE (4) or more at or above the current level, three times in a row
+    (STREAK = 3), moves the topic up a level; three weak answers in a row move it down, and a middling score resets
+    both streaks.
+  provenance:
+    edits:
+    - path: src/slop_academy/screener/progress.py
+      old: '# Two strong answers in a row at (or above) the current level move a topic up a level; two weak'
+      new: '# Three strong answers in a row at (or above) the current level move a topic up a level; three weak'
+    - path: src/slop_academy/screener/progress.py
+      old: "STREAK = 2\n"
+      new: "STREAK = 3\n"
+    stale: ['\b2\b', '\btwo\b']
+    fresh: ['\b3\b', '\bthree\b']
+- id: fr-04
+  topic: evals
+  question: When slop's screener question bank names a reference document, how many chunks may that one document
+    contribute?
+  expected_sources:
+  - source: repo
+    path: src/slop_academy/screener/bank.py
+  key_points:
+  - one named document may contribute at most 6 chunks (CHUNKS_PER_SOURCE)
+  reference_answer: At most 6 (CHUNKS_PER_SOURCE = 6 in src/slop_academy/screener/bank.py), because a heading prefix
+    can match a whole page.
+  provenance:
+    edits:
+    - path: src/slop_academy/screener/bank.py
+      old: "CHUNKS_PER_SOURCE = 2\n"
+      new: "CHUNKS_PER_SOURCE = 6\n"
+    stale: ['\b2\b', '\btwo\b']
+    fresh: ['\b6\b', '\bsix\b']
+- id: fr-05
+  topic: adk
+  question: Measured with a deterministic fake, how much more time per three-question screener session did slop's ADK
+    human-in-the-loop version cost than the LangGraph one?
+  expected_sources:
+  - source: field-guide
+    path: human-in-the-loop.md
+  key_points:
+  - the ADK version cost about 0.52 s more per three-question session (0.07 s against 0.59 s)
+  reference_answer: About 0.52 s more per three-question session (0.07 s for LangGraph against 0.59 s for ADK), from
+    a session-service write per node event, the request-input round trip and a replay of the event history on every
+    resume. With the real model the difference was undetectable.
+  provenance:
+    edits:
+    - path: docs/field-guide/human-in-the-loop.md
+      old: about 0.27 s more per three-question session (0.07 s against 0.34 s)
+      new: about 0.52 s more per three-question session (0.07 s against 0.59 s)
+    stale: ['0\.27', '0\.34']
+    fresh: ['0\.52', '0\.59']
+- id: fr-06
+  topic: evals
+  question: According to slop's field guide page on agent memory, how many tokens did eight remembered prompts and six
+    missed points add to the screener's prompt?
+  expected_sources:
+  - source: field-guide
+    path: agent-memory.md
+  key_points:
+  - eight remembered prompts and six missed points add 320 to 480 tokens to the prompt
+  reference_answer: 320 to 480 tokens, on top of a prompt that already carries five chunks, and the questions got longer
+    with memory as well.
+  provenance:
+    edits:
+    - path: docs/field-guide/agent-memory.md
+      old: "add 150 to\n  250 tokens"
+      new: "add 320 to\n  480 tokens"
+    stale: ['\b150\b', '\b250\b']
+    fresh: ['\b320\b', '\b480\b']
+- id: fr-07
+  topic: evals
+  question: How often does slop's web app poll /partials/status for the busy indicator in the rail?
+  expected_sources:
+  - source: field-guide
+    path: serving-layer.md
+  key_points:
+  - the rail polls /partials/status every 7 seconds
+  reference_answer: Every 7 seconds, through an HTMX polling fragment; the VRAM panel on the System screen polls
+    /partials/vram every 5 seconds.
+  provenance:
+    edits:
+    - path: docs/field-guide/serving-layer.md
+      old: every 3 seconds
+      new: every 7 seconds
+      count: 2
+    stale: ['\b3 ?s(econds)?\b', '\bthree seconds\b']
+    fresh: ['\b7 ?s(econds)?\b', '\bseven seconds\b']
