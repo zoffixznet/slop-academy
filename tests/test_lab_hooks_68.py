@@ -98,6 +98,7 @@ def test_a_question_that_names_a_term_passes(tmp_path, question):
         "Who won the world cup?",
         "Is sqlitebrowser any good?",  # a term without * is a whole word, not a prefix
         "What does foreign_keys do?",  # ... and so is the last word of a phrase
+        "Is mysql faster than postgres?",  # ... and a term inside a longer word is no match
     ],
 )
 def test_a_question_outside_the_scope_is_blocked_with_its_name(tmp_path, question):
