@@ -76,7 +76,7 @@ per framework:
 |---|---|---|
 | LangChain and LangGraph (`chain`, `langgraph`, `lc-agent`, the screener graph) | `LangChainInstrumentor` | `RunnableSequence`, `ChatPromptTemplate`, the chat model class, the output parser, `LangGraph` with one span per node named after the node (`retrieve`, `grade_documents`, `rewrite_query`, `generate`, `validate`, ...), and `create_agent`'s middleware hooks |
 | PydanticAI (`pydantic-ai`, and the eval judge) | `Agent.instrument_all(InstrumentationSettings(...))` plus `OpenInferenceSpanProcessor` | PydanticAI's own spans, already named `invoke_agent <agent>`, `chat <model>` and `execute_tool search_docs` (GenAI semantic conventions, instrumentation version 5); the processor only adds the OpenInference attributes (`openinference.span.kind`, `input.value`, `llm.token_count.*`) that Phoenix reads |
-| Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
+| Google ADK (`adk`) | `GoogleADKInstrumentor` | `invocation [slop_academy]` (the `APP_NAME` in `engines/adk/engine.py`), ADK's own `invoke_workflow slop_study_workflow` and one `invoke_node <name>` per function node (with the node's input and output), `agent_run [slop_study_agent]`, `call_llm`, `execute_tool` |
 | LiteLLM (the provider call underneath ADK) | `LiteLLMInstrumentor` | `acompletion`, with the model tag and the request parameters (its token counts are removed, see below) |
 
 LangGraph runs through LangChain's callback system, so one instrumentor covers three engines
@@ -162,17 +162,22 @@ The ADK engine on Ollama:
 ```
 engine.answer                      engine=adk status=answered llm_calls=... flagged=[]
   invocation [slop_academy]
-    guard.input                    blocked=false verdicts=[length:pass, ..., topic_scope:pass]
-    retrieval                      k=5 hits=5 chunk_ids=[...] top_dense=0.71
-    guard.context                  chunks=5 kept=5 dropped=0
-    agent_run [slop_study_agent]
-      call_llm
-        acompletion                model=ollama_chat/slop-qwen3-4b-instruct, request parameters
-    guard.output                   citations=2 blocked=false verdicts=[prompt_leak:pass, citations:pass, grounding:pass, pii:pass]
+    invoke_workflow slop_study_workflow
+      invoke_node guard_input
+        guard.input                blocked=false verdicts=[length:pass, ..., topic_scope:pass]
+      invoke_node retrieve
+        retrieval                  k=5 hits=5 chunk_ids=[...] top_dense=0.71
+        guard.context              chunks=5 kept=5 dropped=0
+      agent_run [slop_study_agent]
+        call_llm
+          acompletion              model=ollama_chat/slop-qwen3-4b-instruct, request parameters
+      invoke_node validate
+        guard.output               citations=2 blocked=false verdicts=[prompt_leak:pass, citations:pass, grounding:pass, pii:pass]
+      invoke_node finalize
 ```
 
-If the agent decides to search again, an `execute_tool` span appears under `agent_run` with
-its own `retrieval` and `guard.context` inside. The `pydantic-ai` engine shows `guard.input`
+If the agent decides to search again, an `execute_tool` span appears under `agent_run`, beside
+the `call_llm` that asked for it, with its own `retrieval` and `guard.context` inside. The `pydantic-ai` engine shows `guard.input`
 before `invoke_agent` (the input guard runs before `agent.run_sync`), then `chat <model>`,
 `execute_tool search_docs` wrapping a `retrieval` and a `guard.context`, further `chat`
 spans for the answer and any validator retry, and `guard.output` last. The LangChain-based
@@ -427,12 +432,16 @@ When the tracing itself is the problem, in the order the symptoms usually appear
 
 ## Gotchas actually hit in this codebase
 
-- **The OpenTelemetry SDK is pinned at 1.42.1 and the ADK instrumentor at 0.1.28.**
-  `google-adk==2.9.1` caps `opentelemetry-sdk` at 1.42.1, so the SDK and the OTLP exporter
-  (`opentelemetry-exporter-otlp-proto-http`) are pinned together at that version in
-  `pyproject.toml`. `openinference-instrumentation-google-adk` stays on 0.1.28 because its
-  1.0.x line targets a newer ADK module layout than 2.9.1 ships. Upgrading either without
-  the other breaks at import time, not at runtime.
+- **The OpenTelemetry SDK is pinned at 1.45.2 and the ADK instrumentor at 1.1.6, both by ADK.**
+  `google-adk==2.14.1` caps `opentelemetry-api` and `opentelemetry-sdk` at 1.45.2 (2.9.1
+  capped them at 1.42.1), so the SDK and the OTLP exporter
+  (`opentelemetry-exporter-otlp-proto-http`) are pinned together at 1.45.2 in
+  `pyproject.toml`, and the resolver refuses a newer SDK until ADK lifts its cap.
+  `openinference-instrumentation-google-adk` follows ADK's module layout: the 0.1.x line
+  matched ADK 2.9, and the 1.x line (1.1.6 here) patches modules only the newer layout has
+  (`google/adk/flows/llm_flows/core/_model_call.py`), so it moves in the same commit as ADK.
+  A mismatch fails as soon as tracing is switched on, when `instrument()` imports the modules
+  it patches, not halfway through a run.
 - **Importing LiteLLM's instrumentor imports LiteLLM, which fetches a price table.**
   `_instrument_frameworks()` sets `LITELLM_LOCAL_MODEL_COST_MAP=True` and
   `LITELLM_MODE=PRODUCTION` before the import so LiteLLM uses its bundled cost map and never

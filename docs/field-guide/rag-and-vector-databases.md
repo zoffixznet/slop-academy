@@ -358,7 +358,7 @@ count for retrieval, including pieces the text never contains (expansion, which 
 counted, and both are still a vector per chunk in Qdrant, which is what lets them sit beside
 the pair as more legs of the same fusion.
 
-**The models that fit a small machine.** `fastembed==0.8.0` ships both families as ONNX
+**The models that fit a small machine.** `fastembed==0.9.1` ships both families as ONNX
 models with no PyTorch. `fastembed/late_interaction/late_interaction_text_embedding.py:LateInteractionTextEmbedding`
 offers `answerdotai/answerai-colbert-small-v1` (33M parameters, 96-dimensional token vectors,
 about 130 MB) and `colbert-ir/colbertv2.0` (110M, 128 dimensions, about 440 MB); both are
@@ -516,7 +516,7 @@ dense score. It writes "this code" or "the repository" for a chunk of the projec
 with no clue which module. And it drifts long: a context line longer than its chunk moves the
 vector towards the line. A line is a model's claim about a document, text the injection
 scanner never saw; the first measurement is thirty lines read against their chunks, before any
-metric. With `fastembed==0.8.0`'s BM25 and Qdrant's IDF modifier, a term the line shares with
+metric. With `fastembed==0.9.1`'s BM25 and Qdrant's IDF modifier, a term the line shares with
 hundreds of other lines ("LangGraph") weighs little; the sparse gain is in the identifiers a
 good line adds (the option name, the class the section is about).
 

@@ -248,7 +248,7 @@ def test_the_a2a_request_converter_drops_the_call_cap():
     assert all("max_llm_calls" not in {k.arg for k in call.keywords} for call in calls)
 
     default = _constant("google/adk/agents/run_config.py", "_DEFAULT_MAX_LLM_CALLS")
-    timeout = _constant("google/adk/agents/remote_a2a_agent.py", "DEFAULT_TIMEOUT")
+    timeout = _constant("google/adk/a2a/agent/_remote_a2a_agent.py", "DEFAULT_TIMEOUT")
     from slop_academy.engines.adk.engine import _REQUEST_LIMIT
 
     body = flat(section("tool-protocols", "A2A: delegating to a remote agent"))

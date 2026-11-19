@@ -16,8 +16,8 @@ lines them up feature by feature, as they are used here:
 Every cell names the code that shows it. `src/...:Name` is a symbol in this repository
 (dotted for methods and nested functions); a path without `src/`, such as
 `langgraph/types.py:interrupt`, is a file inside the installed package. The package pointers
-were read against `langchain==1.4.1`, `langchain-core==1.6.3`, `langgraph==1.2.11`,
-`pydantic-ai-slim==2.31.1`, `pydantic-evals==2.31.1` and `google-adk==2.9.1`; a test checks
+were read against `langchain==1.5.2`, `langchain-core==1.8.3`, `langgraph==1.2.22`,
+`pydantic-ai-slim==2.70.0`, `pydantic-evals==2.70.0` and `google-adk==2.14.1`; a test checks
 that every pointer still resolves and that those are the installed versions, so a dependency
 bump that moves something fails loudly instead of leaving this page wrong. "Not used here"
 means the framework has it and the repository does not wire it in; the lab named in the

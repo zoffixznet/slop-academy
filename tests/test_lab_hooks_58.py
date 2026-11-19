@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from pydantic_ai.models.test import TestModel
+from pydantic_ai.models.function import FunctionModel
 from typer.testing import CliRunner
 
 import test_lab_pages_27_38 as base
@@ -36,6 +36,7 @@ from slop_academy.evals.experiments import (
     read_record,
     settings_differences,
 )
+from test_engine_props_pydantic_ai import Script, cited, search, text
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = next(iter((ROOT / "docs" / "labs").glob("58-*.md")), None)
@@ -173,9 +174,16 @@ def test_the_agents_build_their_instructions_from_the_file(runtime, tmp_path):
     rt = with_prompt(runtime, prompt_file(tmp_path))
     lc = build_engine("lc-agent", rt, model=FakeStructuredChat(responses=[]))
     assert lc._system_prompt.startswith(MARKER) and rt.guardrails.canary in lc._system_prompt
-    pai = build_engine("pydantic-ai", rt, model=TestModel())
-    assert pai.agent._instructions[0].startswith(MARKER)
-    assert pai.structurer._instructions[0].startswith(MARKER)
+    # Read the instructions off the requests the two PydanticAI agents send: the search
+    # agent's (it offers search_docs) and the structurer's (prose is structured afterwards).
+    chunk = runtime.retriever.search(Q)[0].chunk
+    script = Script(
+        lambda messages, n: search() if n == 1 else text("PydanticAI validates outputs."),
+        lambda messages, n: text(json.dumps(cited(chunk))),
+    )
+    assert build_engine("pydantic-ai", rt, model=FunctionModel(script.respond)).answer(Q).answer
+    for messages in (script.main_messages[0], script.structurer_messages[0]):
+        assert messages[-1].instructions.startswith(MARKER)
     adk = _instruction(rt.guardrails, rt.settings)
     assert adk.startswith(MARKER) and adk.endswith(_instruction(rt.guardrails)[-40:])
 

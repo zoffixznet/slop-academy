@@ -124,7 +124,7 @@ model can call tools at all), the rates get bootstrap intervals and `slop eval d
 them by case.
 
 **A2A, as installed.** ADK ships both sides: `RemoteA2aAgent`
-(`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent`) takes an agent card (an object, a
+(`google/adk/a2a/agent/_remote_a2a_agent.py:RemoteA2aAgent`) takes an agent card (an object, a
 URL or a file) and behaves like a local sub-agent, and `google/adk/a2a/` holds the executor
 that exposes an ADK agent as an A2A server; the ADK corpus's A2A introduction
 (`data/corpus/adk/docs/a2a/intro.md`) lists when to prefer a local sub-agent. Nothing in this
@@ -159,9 +159,9 @@ extra, so `google.adk.a2a` does not import until you add it.
 **Consuming one.** `RemoteA2aAgent` takes a card object, a URL or a file, resolves it on first
 use and then behaves like a local sub-agent. Two checks are worth knowing before you rely on
 it. It strips credential parts from the history it forwards
-(`google/adk/agents/remote_a2a_agent.py:_without_credential_parts`). And a card fetched over
+(`google/adk/a2a/agent/_remote_a2a_agent.py:_without_credential_parts`). And a card fetched over
 the network must aim every RPC URL at the origin it was fetched from, over https unless the
-host is loopback (`google/adk/agents/remote_a2a_agent.py:RemoteA2aAgent._validate_card_rpc_targets`);
+host is loopback (`google/adk/a2a/agent/_remote_a2a_agent.py:RemoteA2aAgent._validate_card_rpc_targets`);
 anything else is an `AgentCardResolutionError`, not a silent redirect. Its default timeout is
 600 seconds. Outside ADK, LiteLLM ships a client (`litellm/a2a_protocol/main.py:asend_message`,
 `litellm/a2a_protocol/main.py:create_a2a_client`) that runs A2A calls through its own logging
@@ -258,10 +258,10 @@ through different code on the way in and out, so record which layer you read:
 |---|---|---|---|---|
 | Raw `/api/chat` (Ollama 0.32) | native | a JSON object | `message.tool_calls` | nothing; text Ollama's template parser could not turn into a call stays in `content` |
 | LangChain `ChatOllama` (langchain-ollama 1.1.0) | native | a JSON object | `AIMessage.tool_calls` | replaces a string value that parses (as JSON, or failing that as a Python literal) into an object or array with the parsed structure, keeps any other string unchanged, and drops a `functionName` key that echoes the name (`langchain_ollama/chat_models.py:_parse_arguments_from_tool_call`); it never fills `invalid_tool_calls`, and only an `arguments` payload that is itself an unparseable string raises (`OutputParserException`) |
-| LangGraph 1.2.11 | native (through `ChatOllama`) | as LangChain | as LangChain, then the `ToolNode` | rejects an unknown name with an "is not a valid tool" tool message (`langgraph/prebuilt/tool_node.py:ToolNode._validate_tool_call`); validates arguments only when the tool's `args_schema` is a pydantic model (`langchain_core/tools/base.py:BaseTool._parse_input`), returning the error to the model as a tool message (`langgraph/prebuilt/tool_node.py:ToolInvocationError`); a tool whose `args_schema` is a JSON Schema dict (a `StructuredTool` built from a dataset or an MCP listing) runs with whatever arguments it is given |
-| PydanticAI 2.31.1 | OpenAI-compatible `/v1` | a JSON string | `ToolCallPart` in the `ModelResponse` (`pydantic_ai/messages.py:ToolCallPart`) | validates with pydantic and sends a retry prompt on failure; external tools (`pydantic_ai/toolsets/external.py:ExternalToolset`) end the run with `DeferredToolRequests` (`pydantic_ai/_deferred.py:DeferredToolRequests`) instead of running anything |
-| LiteLLM 1.101.0, `ollama_chat/` | native | a JSON string, after LiteLLM converts the response to the OpenAI shape | `choices[0].message.tool_calls` | converts the native message (`litellm/llms/ollama/chat/transformation.py:OllamaChatConfig.transform_response`) |
-| Google ADK 2.9.1, `LiteLlm` | native (through LiteLLM) | as LiteLLM | `function_call` parts of the `LlmResponse` | tries strict JSON, then a Python literal, then quotes unquoted keys (`google/adk/models/lite_llm.py:_parse_tool_call_arguments`); when there are no structured calls, it turns JSON objects in the text into calls (`google/adk/models/lite_llm.py:_split_message_content_and_tool_calls`) |
+| LangGraph 1.2.22 | native (through `ChatOllama`) | as LangChain | as LangChain, then the `ToolNode` | rejects an unknown name with an "is not a valid tool" tool message (`langgraph/prebuilt/tool_node.py:ToolNode._validate_tool_call`); validates arguments only when the tool's `args_schema` is a pydantic model (`langchain_core/tools/base.py:BaseTool._parse_input`), returning the error to the model as a tool message (`langgraph/prebuilt/tool_node.py:ToolInvocationError`); a tool whose `args_schema` is a JSON Schema dict (a `StructuredTool` built from a dataset or an MCP listing) runs with whatever arguments it is given |
+| PydanticAI 2.70.0 | OpenAI-compatible `/v1` | a JSON string | `ToolCallPart` in the `ModelResponse` (`pydantic_ai/messages.py:ToolCallPart`) | validates with pydantic and sends a retry prompt on failure; external tools (`pydantic_ai/toolsets/external.py:ExternalToolset`) end the run with `DeferredToolRequests` (`pydantic_ai/_deferred.py:DeferredToolRequests`) instead of running anything |
+| LiteLLM 1.110.0, `ollama_chat/` | native | a JSON string, after LiteLLM converts the response to the OpenAI shape | `choices[0].message.tool_calls` | converts the native message (`litellm/llms/ollama/chat/transformation.py:OllamaChatConfig.transform_response`) |
+| Google ADK 2.14.1, `LiteLlm` | native (through LiteLLM) | as LiteLLM | `function_call` parts of the `LlmResponse` | tries strict JSON, then a Python literal, then quotes unquoted keys (`google/adk/models/lite_llm.py:_parse_tool_call_arguments`); when there are no structured calls, it turns JSON objects in the text into calls (`google/adk/models/lite_llm.py:_split_message_content_and_tool_calls`) |
 
 Two of these change the score without the model doing anything better. ADK recovers calls
 the model wrote as plain JSON text, and both LangChain and ADK repair arguments the raw API

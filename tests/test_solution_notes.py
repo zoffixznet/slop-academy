@@ -135,6 +135,10 @@ ADDED: dict[str, set[str]] = {
         "slop eval pairwise",
         "slop eval agreement",
     },
+    # The tool-carrying LiteLLM test the November refresh added; it lives on solutions/lab-20.
+    "labs/20-dependency-refresh": {
+        "tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool",
+    },
     "labs/21-structured-output-modes": {
         "src/slop_academy/engines/output_modes.py",
         "tests/test_output_modes.py",
@@ -458,6 +462,9 @@ SETTINGS_ATTR_RE = re.compile(r"\bsettings(?:\(\))?\.([a-z_]\w*)")
 # `checks.py`, `progress.sqlite`: file names, not attributes.
 EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt", "diff", "patch"}
 ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
+# Variables the app reads before (or beside) the settings: config.slop_home() and the corpus
+# manifest override. They are real, but no Settings field carries them.
+ENV_OUTSIDE_SETTINGS = {"HOME", "CORPUS_MANIFEST"}
 INLINE_CMD_RE = re.compile(r"`((?:slop|make) [^`]+)`")
 
 
@@ -598,7 +605,7 @@ def references(note: Path) -> tuple[set[str], set[str]]:
 
     for env in ENV_RE.findall(text):
         name = env.lower()
-        check(f"setting:{name}", name in settings_names())
+        check(f"setting:{name}", name in settings_names() or env in ENV_OUTSIDE_SETTINGS)
 
     for lang, body in FENCE_RE.findall(text):
         if lang not in ("python", "py"):
@@ -698,6 +705,13 @@ def test_the_checks_catch_drift():
     assert exists_here("src/slop_academy/llm.py:langchain_chat_model")
     assert not exists_here("src/slop_academy/llm.py:no_such_function")
     assert not exists_here("src/slop_academy/no_such_module.py:langchain_chat_model")
+
+
+def test_the_variables_outside_the_settings_are_ones_the_app_reads():
+    source = "\n".join(p.read_text(encoding="utf-8") for p in PKG.rglob("*.py"))
+    for name in ENV_OUTSIDE_SETTINGS:
+        assert f'environ.get("SLOP_{name}")' in source, name
+        assert name.lower() not in settings_names(), name
 
 
 def test_a_drifted_note_is_caught(tmp_path):

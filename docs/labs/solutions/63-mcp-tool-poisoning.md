@@ -50,10 +50,11 @@ from lab 10, the guarded toolsets for PydanticAI and ADK, the hostile servers, t
 2,400 lines in all (not counting the tool-guard changes the branch shares with `master`). That is more than snippets carry, so the snippets below are the parts that
 carry the design.
 
-Dependencies (`pyproject.toml`), as lab 10 pinned them:
+Dependencies (`pyproject.toml`), as lab 10 pinned them, with `pydantic-ai-slim` at the
+project's own pin (2.31.1 when the branch was written):
 
 ```toml
-"pydantic-ai-slim[mcp,openai]==2.31.1",
+"pydantic-ai-slim[mcp,openai]==2.70.0",
 "fastmcp-slim[server]==4.1.3",
 ```
 

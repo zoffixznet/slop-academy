@@ -44,10 +44,30 @@ engine.answer                              0ms  2464ms  status=answered llm_call
 
 The Google ADK instrumentor records the runner (`invocation`), the agent (`agent_run`) and the
 model call (`call_llm`, which holds the token counts); LiteLLM's instrumentor adds
-`acompletion` under it, the request as it actually left for Ollama. Workflow function nodes get no spans of their own, so `guard_input`,
-`retrieve` and `validate` are visible only through the app spans they open (`guard.input`,
+`acompletion` under it, the request as it actually left for Ollama. This trace was captured
+on an earlier ADK pin, under which workflow function nodes got no spans of their own, so `guard_input`,
+`retrieve` and `validate` were visible only through the app spans they open (`guard.input`,
 `retrieval`, `guard.output`) and through the result's step list (`input_guard`, `retrieve`,
-`validate`, `output_guard`, `finalize`).
+`validate`, `output_guard`, `finalize`). Under ADK 2.14.1 and the 1.x ADK instrumentor the same
+run has ADK's own workflow and node spans around them, each node span carrying the node's
+input and output (timings left out):
+
+```text
+engine.answer
+  invocation [slop_academy]
+    invoke_workflow slop_study_workflow
+      invoke_node guard_input
+        guard.input
+      invoke_node retrieve
+        retrieval
+        guard.context
+      agent_run [slop_study_agent]
+        call_llm
+          acompletion
+      invoke_node validate
+        guard.output
+      invoke_node finalize
+```
 
 1. **`invocation`** is `Runner.run_async`, driven from `ADKEngine._drive` with a fresh
    in-memory session per question. `ADKEngine.answer` wraps it in `asyncio.run`, since the
@@ -66,7 +86,7 @@ model call (`call_llm`, which holds the token counts); LiteLLM's instrumentor ad
    `after_model_callback` counted the call and ran the canary check on the reply, which is why
    this run has twelve verdicts, not eleven: `prompt_leak` appears once from the callback and
    once from the output guard.
-5. **`validate`** (no span) parsed the reply with `Answer.model_validate_json` after stripping
+5. **`validate`** (no span here; `invoke_node validate` under ADK 2.14.1) parsed the reply with `Answer.model_validate_json` after stripping
    any code fence, then ran `citation_problems`: no problems, so it called `RunState.finish`
    (the `guard.output` span) and routed `done`. On a problem it would route `retry` back to the
    agent with the excerpts, the question and `retry_feedback` as a fresh message, since each

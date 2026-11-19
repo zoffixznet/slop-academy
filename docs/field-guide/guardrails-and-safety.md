@@ -264,7 +264,7 @@ In March 2026, two versions of the `litellm` package published to PyPI, 1.82.7 a
 were backdoored. Version 1.82.8 shipped the payload inside a `.pth` file, a mechanism Python
 runs automatically on every interpreter startup, not just on import, which means simply
 having the package installed was enough to execute it, whether or not any code ever called
-into `litellm`. This project pins `litellm==1.101.0` exactly in `pyproject.toml` (not a
+into `litellm`. This project pins `litellm==1.110.0` exactly in `pyproject.toml` (not a
 version range) and commits `uv.lock`, so a `uv sync` on a fresh clone resolves to hashes that
 were verified once, not to "whatever the latest compatible release happens to be today". The
 general lesson for an AI stack, which tends to pull in more, faster-moving dependencies than

@@ -29,10 +29,12 @@ process that holds nothing.
 ## The code
 
 Dependencies (`pyproject.toml`): the `mcp` extra brings the client side only, and the server
-side is a second extra of the same package.
+side is a second extra of the same package. `pydantic-ai-slim` keeps the version the project
+already pins (the branch was written at 2.31.1, the pin of the time), because a second pin of
+the same package at another version does not resolve.
 
 ```toml
-"pydantic-ai-slim[mcp,openai]==2.31.1",
+"pydantic-ai-slim[mcp,openai]==2.70.0",
 "fastmcp-slim[server]==4.1.3",
 ```
 

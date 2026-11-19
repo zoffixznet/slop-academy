@@ -69,12 +69,85 @@ def measure_section(lab: Path) -> str:
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)
 def test_sections_in_order(lab: Path):
     found = [("Eval command" if h in MEASURE else h) for h in headings(lab)]
+    # A lab that starts from a tagged commit instead of master (lab 20) says how, after the goal.
+    start = ["Starting point"] if "Starting point" in found else []
     first = ["Before you start", "Background"]
-    if found[1:3] == first[::-1]:
+    after_start = 1 + len(start)
+    if found[after_start : after_start + 2] == first[::-1]:
         first = first[::-1]  # labs 01 to 06 give the background first
     middle = ["Where to work", EXTENSION_POINTS] if EXTENSION_POINTS in found else ["Where to work"]
     rest = ["Hints", "Eval command", "Stretch goal", "Checkpoint questions"]
-    assert found == ["Goal", *first, *middle, *rest]
+    assert found == ["Goal", *start, *first, *middle, *rest]
+
+
+def test_lab_20_starts_from_its_tag_not_from_master():
+    """master moves to current releases, so lab 20's refresh starts from fixed pins: the page
+    branches from the `lab-20-start` tag before anything else, and its background quotes the
+    pins at that tag rather than the ones `pyproject.toml` has now."""
+    lab = ROOT / "docs" / "labs" / "20-dependency-refresh.md"
+    assert headings(lab)[:2] == ["Goal", "Starting point"]
+    start = section(read(lab), "Starting point")
+    assert "git switch -c lab-20 lab-20-start" in start
+    assert "git worktree add -b lab-20 ../slop-lab-20 lab-20-start" in start
+    background = section(read(lab), "Background")
+    assert background.lstrip().startswith("At `lab-20-start`, `pyproject.toml` pins")
+
+
+PIN_RE = re.compile(r"([a-z0-9-]+(?:\[[a-z]+\])?)==([0-9][0-9.]*)")
+
+
+def pins_at(ref: str) -> dict[str, str] | None:
+    """The exact pins `pyproject.toml` carries at a git ref, or None when the ref is not here
+    (a clone without the tag, or a source tree without git)."""
+    import subprocess
+
+    try:
+        shown = subprocess.run(
+            ["git", "show", f"{ref}:pyproject.toml"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return dict(PIN_RE.findall(shown.stdout)) if shown.returncode == 0 else None
+
+
+def test_pins_at_reads_a_ref_and_reports_a_missing_one():
+    assert pins_at("no-such-ref-anywhere") is None
+    head = pins_at("HEAD")
+    if head is None:
+        pytest.skip("not a git checkout")
+    assert head == dict(PIN_RE.findall((ROOT / "pyproject.toml").read_text(encoding="utf-8")))
+
+
+def test_lab_20_background_quotes_the_pins_its_tag_carries():
+    """The page promises that the pins in its background are the ones at `lab-20-start`. Where
+    the tag exists, every `name==version` the background quotes must be that commit's pin, so a
+    tag put on the wrong commit (one after the pins moved) fails here."""
+    tagged = pins_at("lab-20-start")
+    if tagged is None:
+        pytest.skip("no lab-20-start tag in this clone")
+    background = section(read(ROOT / "docs" / "labs" / "20-dependency-refresh.md"), "Background")
+    quoted = PIN_RE.findall(background.lstrip().split("\n\n", 1)[0])
+    assert len(quoted) >= 10
+    assert {name: tagged.get(name) for name, _ in quoted} == dict(quoted)
+
+
+def test_lab_20_runs_the_second_tree_with_its_own_launcher():
+    """`make install-cli` links `slop` to the checkout it ran in, and the launcher runs that
+    checkout's environment from any directory. In a second tree at the tag the linked command
+    would run master's code on master's pins, so the page has to send the learner to the tree's
+    own launcher."""
+    launcher = (ROOT / "slop").read_text(encoding="utf-8")
+    assert 'exe="$root/.venv/bin/slop"' in launcher  # the link's target decides the environment
+    assert "install-cli:" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    start = section(read(ROOT / "docs" / "labs" / "20-dependency-refresh.md"), "Starting point")
+    after_worktree = start.split("git worktree add", 1)[1]
+    assert "`./slop`" in after_worktree and "`uv run slop`" in after_worktree
+    assert "`make install-cli`" in after_worktree
+    assert "`uv sync` again" in after_worktree  # the single tree, back on master
 
 
 @pytest.mark.parametrize("lab", LABS, ids=lambda p: p.name)

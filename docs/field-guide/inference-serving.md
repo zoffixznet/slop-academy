@@ -164,7 +164,7 @@ builds the Responses-API model class (`src/slop_academy/llm.py:_cloud_model_clas
 key from `src/slop_academy/llm.py:KEY_ENV`. `SLOP_OPENAI_BASE_URL`
 (`src/slop_academy/config.py:Settings.openai_base_url`) turns `openai:<name>` into a local
 OpenAI-compatible server instead: a chat-completions client for each framework (LangChain's
-`ChatOpenAI` with `base_url`; PydanticAI's `pydantic_ai/models/openai.py:OpenAIChatModel` with
+`ChatOpenAI` with `base_url`; PydanticAI's `pydantic_ai/models/openai/_chat_model.py:OpenAIChatModel` with
 a `pydantic_ai/providers/openai.py:OpenAIProvider` given a `base_url`; LiteLLM's `openai/`
 prefix with `api_base`), with no API key needed. `slop vram` still only knows about Ollama's
 models, so a second server's memory is yours to account for.

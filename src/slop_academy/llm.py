@@ -210,6 +210,13 @@ def profile_model_name(tag: str) -> str:
 
 
 def pydantic_ai_model(spec: ModelSpec, settings: Settings, reasoning: Reasoning = "off"):
+    import pydantic_ai
+
+    # Since 2.43 PydanticAI prints a banner (version, agent, a Logfire invitation) to stderr on a
+    # process's first agent run when stderr is a terminal or a coding agent runs the process.
+    # Every agent here gets its model from this function, and the CLI and the web app own their
+    # output, so it is switched off before any run can show it.
+    pydantic_ai.BANNER_ENABLED = False
     if spec.provider == "ollama":
         from pydantic_ai.models.ollama import OllamaModel
         from pydantic_ai.models.openai import OpenAIChatModelSettings

@@ -1,6 +1,6 @@
 # Reading the source: pydantic-evals
 
-Read against `pydantic-evals==2.31.1`. Paths are relative to site-packages
+Read against `pydantic-evals==2.70.0`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`). At about
 nine thousand lines it is the one framework here you can read completely in an evening, and
 it is worth doing: every eval harness has to make the same decisions (what a case is, how a

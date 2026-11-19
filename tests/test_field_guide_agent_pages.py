@@ -214,3 +214,24 @@ def test_served_labs_point_back_at_the_page(page: Path):
     """The other direction: each lab the page serves lists it in the curriculum and, when
     the lab has a reading list, under "Before you start"."""
     assert_served_labs_point_back(page, SERVED[page.stem])
+
+
+def test_the_pydantic_ai_page_names_both_retry_fences():
+    """A retry that answers no tool call reaches the model fenced, and which fence depends on
+    what caused it: validation errors in one, a validator's own retry text in the other. The
+    page has to name both, with the tags the installed version writes."""
+    from pydantic_ai import _framing
+    from pydantic_ai.messages import RetryFeedbackPart, RetryInfo
+
+    page = (GUIDE / "pydantic-ai.md").read_text(encoding="utf-8")
+    named = set(re.findall(r"`<(pyai:[a-z_]+)>`", page))
+    assert named == {_framing.VALIDATION_ERRORS_TAG, _framing.RETRY_FEEDBACK_TAG}
+    shown = {
+        cause: RetryFeedbackPart(content=content, retry=RetryInfo(cause)).model_response()
+        for cause, content in (
+            ("validation_error", [{"type": "missing", "loc": ("answer",), "msg": "m", "input": 1}]),
+            ("model_retry", "quote the excerpt"),
+        )
+    }
+    assert f"<{_framing.VALIDATION_ERRORS_TAG}>" in shown["validation_error"]
+    assert f"<{_framing.RETRY_FEEDBACK_TAG}>" in shown["model_retry"]

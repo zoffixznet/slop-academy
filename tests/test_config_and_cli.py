@@ -326,6 +326,52 @@ def test_pydantic_ai_ollama_path_makes_no_transport_retries():
     assert model.client.max_retries == 0
 
 
+# A first agent run in a fresh process, through the model factory and a canned transport, in an
+# environment where PydanticAI would show its first-run banner (a coding agent's marker, and none
+# of the pytest or CI variables that hide it). argv[1] says whether to turn the switch back on.
+_FIRST_RUN = """
+import sys, httpx, pydantic_ai, pydantic_ai.models
+from pydantic_ai import Agent
+from slop_academy import llm
+from slop_academy.config import ModelSpec, Settings
+pydantic_ai.models.ALLOW_MODEL_REQUESTS = True
+reply = {"id": "c", "object": "chat.completion", "created": 0, "model": "m",
+         "choices": [{"index": 0, "finish_reason": "stop",
+                      "message": {"role": "assistant", "content": "ok"}}],
+         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}
+with llm.model_transport(httpx.MockTransport(lambda request: httpx.Response(200, json=reply))):
+    model = llm.pydantic_ai_model(ModelSpec("ollama:m"), Settings())
+if sys.argv[1] == "on":
+    pydantic_ai.BANNER_ENABLED = True
+print(Agent(model, name="probe").run_sync("hi").output)
+"""
+
+
+@pytest.mark.parametrize("switch", ["as built", "on"])
+def test_pydantic_ai_first_run_banner_stays_out_of_the_output(tmp_path, switch):
+    """PydanticAI prints an ASCII-art banner to stderr on a process's first agent run, to a
+    terminal or to a coding agent. pydantic_ai_model() turns it off; with the switch turned back
+    on the same run shows it, so the check would notice a banner that found another way out."""
+    import os
+    import subprocess
+    import sys
+
+    hidden = {"PYTEST_VERSION", "PYTEST_XDIST_WORKER", "CI", "PYDANTIC_AI_NO_BANNER"}
+    env = {k: v for k, v in os.environ.items() if k not in hidden}
+    env.update(AI_AGENT="1", SLOP_HOME=str(tmp_path))
+    done = subprocess.run(
+        [sys.executable, "-c", _FIRST_RUN, switch],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "ok"
+    shown = "agent: probe" in done.stderr
+    assert shown is (switch == "on"), done.stderr
+
+
 def test_pydantic_ai_ollama_path_keeps_the_cloud_guard_for_plain_tags():
     from slop_academy.llm import pydantic_ai_model
 

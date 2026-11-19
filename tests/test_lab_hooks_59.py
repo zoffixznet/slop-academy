@@ -340,7 +340,7 @@ def test_the_lab_states_time_gpu_and_dependencies():
     part = base.section(base.read(LAB), "Time and requirements")
     assert re.search(r"About \d+ hours hands-on", part)
     assert "GPU" in part and "Dependenc" in part
-    assert "fastembed==0.8.0" in part, "the lab pins the library it names"
+    assert "fastembed==0.9.1" in part, "the lab pins the library it names"
 
 
 def test_the_lab_names_the_models_and_the_placement_rule():

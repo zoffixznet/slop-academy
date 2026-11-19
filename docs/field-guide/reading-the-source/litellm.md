@@ -1,6 +1,6 @@
 # Reading the source: LiteLLM
 
-Read against `litellm==1.101.0`. Paths are relative to site-packages
+Read against `litellm==1.110.0`. Paths are relative to site-packages
 (`uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])'`).
 
 LiteLLM is the translation layer under the ADK engine here: ADK's `LiteLlm` model calls
@@ -94,12 +94,15 @@ for most providers, the sync code path run in a thread pool that returns a corou
     fetches the table from the network unless `LITELLM_LOCAL_MODEL_COST_MAP=True`, in which
     case it reads `litellm/model_prices_and_context_window_backup.json`. Local Ollama tags are
     not in it, so cost is zero or unknown for them.
-13. Optional: `litellm/router.py`, `Router.acompletion`, `async_function_with_fallbacks`,
-    `async_function_with_retries`, `should_retry_this_error`, `_time_to_sleep_before_retry`,
-    and `litellm/router_utils/cooldown_handlers.py`.
-    Load balancing across deployments, retries with backoff that honour `Retry-After`,
-    fallbacks to other model groups, and cooldowns that take a failing deployment out of
-    rotation. This is the production feature set that the plain `completion` call lacks.
+13. Optional: `litellm/router.py`, `Router`, then
+    `litellm/router_rust/surface/retries.py`, `RustRetries.should_retry_this_error`, and
+    `litellm/router_utils/cooldown_handlers.py`.
+    Load balancing across deployments, retries, fallbacks to other model groups, and
+    cooldowns that take a failing deployment out of rotation. The routing and retry
+    decisions now live in a native core (`litellm/router_rust/`); the Python modules under
+    `surface/` keep the old `Router` API over it and only describe each failure to the core
+    and read its answer back, so the rules themselves are no longer readable Python. This is
+    the production feature set that the plain `completion` call lacks.
 
 ## How to read it
 
