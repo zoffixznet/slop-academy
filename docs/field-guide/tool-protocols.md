@@ -301,8 +301,9 @@ together and rely on the schema: Ollama does not enforce it while tools are in t
   measure.
 - Context size is a hidden variable. Every tool schema is prompt tokens: a flat one with
   described parameters is about 130 in Qwen3's template, and a nested one more. What happens
-  to a prompt past `num_ctx` depends on the server: Ollama 0.32 refuses the turn with a 400,
-  older releases cut it to fit. Use the derived tags, whose `num_ctx` is pinned, and check
+  to a prompt past `num_ctx` depends on the server: Ollama 0.32 refuses a single message
+  that does not fit with a 400 and drops the oldest messages of a longer conversation, older
+  releases cut a single message to fit. Use the derived tags, whose `num_ctx` is pinned, and check
   `prompt_eval_count` in the response
   ([Many tools](#many-tools-schema-budgets-tool-search-and-code-mode) has the numbers).
 - Determinism is not free. Fix `temperature` 0 and a `seed`, repeat every case, and report
@@ -347,21 +348,30 @@ and 1,000 tokens kept for the answer, about 5,000 tokens remain: under forty fla
 a dozen with nested arguments. Every tool past that budget is paid for by evidence, history
 or the answer.
 
-**What Ollama does with a prompt past the window.** It depends on the version, which is
-reason enough to test it rather than assume. Ollama 0.32 refuses a single turn that does not
-fit: `/api/chat` answers HTTP 400 with `exceed_context_size_error` and a message that names
-both numbers ("request (9161 tokens) exceeds the available context size (8192 tokens)"), and
-the `truncate` request option does not change that. Older releases cut an over-long prompt to fit and
-answered from what was left, and many other servers still do; there the only sign is a
-`prompt_eval_count` that stops growing however many tools you add. Through a framework the
-400 becomes an exception (an `ollama.ResponseError` under `ChatOllama`, a `ModelHTTPError` in
-PydanticAI), so an agent that grows its tool list at run time fails at the first request past
-the line. PydanticAI files this one as a `ModelRequestRejectedError`, not as the
-`ModelContextWindowExceededError` (`pydantic_ai/exceptions.py:ModelContextWindowExceededError`)
-it raises for an overflow it recognises: `openai_compatible_category`
+**What Ollama does with a prompt past the window.** It depends on the version and on the
+shape of the request, which is reason enough to test it rather than assume. Ollama 0.32
+refuses a single message that does not fit: `/api/chat` answers HTTP 400 with
+`exceed_context_size_error` and a message that names both numbers ("request (9161 tokens)
+exceeds the available context size (8192 tokens)"), and the `truncate` request option does
+not change that. A conversation is another matter. Before it renders the prompt, Ollama drops
+the oldest messages until the rest fits, keeping the system messages and the last one
+(`chatPrompt` in Ollama's `server/prompt.go`), and answers with a 200. A 34-message
+conversation too long for the 8,192-token window came back with a `prompt_eval_count` of
+7,903 and a model that no longer knew what the first message said, through `/api/chat` and
+`/v1` alike. Every candidate prompt carries the whole tool list, so an agent loop whose tools
+crowd the window does not fail when its history grows: it loses the user's question first,
+and fails only once the system prompt, the tools and the last message alone are too long.
+Older releases also cut a single over-long message to fit, and many other servers do; there
+the only sign is a `prompt_eval_count` that stops growing however many tools you add.
+Through a framework the 400 becomes an exception (an `ollama.ResponseError` under
+`ChatOllama`, a `ModelHTTPError` in PydanticAI). PydanticAI files this one as a
+`ModelRequestRejectedError`, not as the `ModelContextWindowExceededError`
+(`pydantic_ai/exceptions.py:ModelContextWindowExceededError`) it raises for an overflow it
+recognises: `openai_compatible_category`
 (`pydantic_ai/_model_errors.py:openai_compatible_category`) looks for OpenAI's
-`context_length_exceeded` code or a few known phrasings, and Ollama's message is none of them.
-Code that catches the context-window error to compact the history never sees this one. Read the window with `context_window()` rather than assuming it, and keep the
+`context_length_exceeded` code or a few known phrasings, and Ollama's message is none of them,
+so code that catches the context-window error to compact the history never sees this one.
+Read the window with `context_window()` rather than assuming it, and keep the
 reply's room in the budget: prompt and reply share the window. `prompt_eval_count` counts the
 whole prompt even when the server reused a cached prefix (the same 209-token request sent
 twice reported 209 both times), so the reuse shows in the latency, not the count.
@@ -695,8 +705,9 @@ fix.
 - **Estimating what the tools cost.** Characters divided by four misses the template's
   own wrapping and any keyword a client drops on the way out. Send the request with and
   without the tools and subtract the two `prompt_eval_count`s.
-- **Assuming what happens past the window.** Ollama 0.32 refuses a turn that does not fit with
-  a 400; older releases and other servers cut the prompt and answer. A benchmark that padded
+- **Assuming what happens past the window.** Ollama 0.32 refuses a single message that does
+  not fit with a 400 but drops the oldest messages of a conversation without a word; older
+  releases and other servers cut the prompt and answer. A benchmark that padded
   to 100 tools without recording each response's status and `prompt_eval_count` measured
   either an error rate or a model that saw some other list, and could not say which.
 - **Testing tool retrieval only end to end.** Recall@k of the expected tools is the ceiling
@@ -909,8 +920,10 @@ fix.
   without it (on the order of 100 to 150 tokens for a flat schema in Qwen3's template, far more
   for nested ones), then budget: a few dozen flat tools at most, before any history.
 - **What happens on Ollama when the prompt is longer than `num_ctx`?** It depends on the
-  version. Ollama 0.32 refuses a single turn that does not fit with HTTP 400 and
-  `exceed_context_size_error`, naming the prompt's size and the window. Older
+  version and on the shape of the request. Ollama 0.32 drops the oldest messages of a
+  conversation until the rest fits, keeping the system messages and the last one, and
+  answers as if nothing happened; it refuses with HTTP 400 and `exceed_context_size_error`
+  only when the system messages, the tools and the last message alone do not fit. Older
   releases and many other servers truncate the prompt and answer, and a `prompt_eval_count`
   that stops growing is then the only sign. Test your server once, and record every
   response's status and count.

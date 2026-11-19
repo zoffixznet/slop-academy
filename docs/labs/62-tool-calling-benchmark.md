@@ -308,8 +308,10 @@ report counts 67,000 for the tool listings of seven MCP servers). The budgeted t
 few dozen tools, not a few hundred.
 
 What happens past the window depends on the server and its version, so find out rather than
-assume. Ollama 0.32 refuses a turn that does not fit with HTTP 400 and an
-`exceed_context_size_error` that names the prompt's token count. Older releases, and other
+assume. Ollama 0.32 refuses a single message that does not fit with HTTP 400 and an
+`exceed_context_size_error` that names the prompt's token count. A longer conversation, such
+as the second request of a search turn, is not refused: Ollama drops its oldest messages,
+keeping the system prompt and the last message, until the rest fits. Older releases, and other
 servers, cut the prompt to fit and answer as if nothing happened, and then
 `prompt_eval_count`, the number of prompt tokens the model evaluated, is the only sign that it
 saw less than you sent. Either way a padded benchmark has to record what came back for every

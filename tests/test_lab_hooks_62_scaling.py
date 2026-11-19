@@ -620,3 +620,21 @@ def test_what_ollama_does_past_the_window_reads_the_same_in_the_code_and_on_the_
     body = " ".join(base.section(base.read(GUIDE / "tool-protocols.md"), SECTION).split())
     assert "`ModelRequestRejectedError`" in body and "`ModelContextWindowExceededError`" in body
     assert "total tokens by 53%" not in body
+
+
+def test_the_pages_tell_a_refused_message_from_a_trimmed_conversation():
+    """Ollama 0.32 refuses one message that cannot fit, but answers a conversation that does not
+    fit with a 200 after dropping its oldest messages. Lab 35's agent loops are conversations,
+    so a page that promised a 400 for every overflow would send a reader looking for an error
+    that never comes."""
+    ce = " ".join(base.read(GUIDE / "context-engineering.md").split())
+    tp_page = base.read(GUIDE / "tool-protocols.md")
+    tp = " ".join(base.section(tp_page, SECTION).split())
+    questions = " ".join(base.section(tp_page, "Questions you should be able to answer").split())
+    background = " ".join(part("Background").split())
+    assert ce.count("oldest messages") >= 3  # the concept, the debugging list, the answer
+    for text in (tp, questions, background):
+        assert "oldest messages" in text
+    for text in (ce, tp, questions, background):
+        assert "refuses a turn that does not fit" not in text
+        assert "refuses a single turn" not in text
