@@ -183,8 +183,9 @@ JSON, the same picture.
   `truncate`. `/api/generate`, raw or templated, answered 200 with `prompt_eval_count` 4,098
   and `done_reason` "length": it cut the prompt to about half the window without a word, and
   only `"truncate": false` turned that into the same 400. The engines all go through the chat
-  endpoint, so they fail loudly; `count_tokens()` goes through `/api/generate` and so reported
-  4,098 for a 9,775-token text (see Gotchas).
+  endpoint, so they fail loudly. `count_tokens()` goes through `/api/generate`; without
+  `truncate` it reported 4,098 for this 9,775-token text, which is why it now sends
+  `"truncate": false` and raises instead (see Gotchas).
 
 ### The template
 
@@ -400,8 +401,10 @@ embedder were the only models loaded.
 
 ### Checkpoint questions, briefly
 
-1. Here only JSON that is mostly keys and numbers runs at half the characters per token of
-   prose (2.12 against 4.18); indented JSON is at 0.8 of prose and compact JSON at 0.85. An
+1. JSON that is mostly keys and numbers runs at half the characters per token of prose (2.12
+   against 4.18) and Chinese and Japanese at 0.38 of it; indented JSON is at 0.8 of prose,
+   Russian at 0.82 and compact JSON at 0.85, while Python and the Latin-script languages are
+   within 3%. An
    engine that puts JSON tool results back into its prompt grows faster than any character
    budget says, round after round, and on `/api/chat` the round that crosses `num_ctx` fails
    with a 400 rather than answering. The tool-calling engines are where to look: the
@@ -429,11 +432,13 @@ embedder were the only models loaded.
 
 ## Gotchas
 
-- `count_tokens()` of a text longer than the window does not fail: it goes through
-  `/api/generate`, which cuts an over-long prompt to about half the window and reports the
-  cut length (4,098 for a 9,775-token text). Anything that sizes a prompt with it needs the
-  text to be under `num_ctx`, or the call needs `"truncate": false` so the cut becomes a 400.
-  The census counts its 32,768-character texts with the Hub tokenizer for that reason.
+- A raw `/api/generate` call with a text longer than the window does not fail: the server
+  cuts the prompt to about half the window and reports the cut length (4,098 for a
+  9,775-token text). `count_tokens()` did exactly that when the census was first run. It now
+  sends `"truncate": false` and turns the server's 400 into a `ValueError` whose message
+  names the real count, so it can only count a text that fits `num_ctx`; the census records
+  that error for its window-sized sample and counts the 32,768-character texts with the Hub
+  tokenizer. Your own `generate()` calls still need `truncate=False` to get the refusal.
 - `/api/chat` behaves the other way: a single message over the window is a 400 even with
   `"truncate": true`. The engines all use the chat endpoint, so an over-long excerpt block
   fails the call loudly instead of losing its start.
@@ -442,8 +447,11 @@ embedder were the only models loaded.
   sizes it within 1% of the window; the JSON an agent gets back is what overflows.
 - `o200k_base` agrees with Qwen within 1% on English and code and is 16 to 22% off on
   European languages and 18% the other way on CJK. Measure with the model's own tokenizer.
-- The JSON-numbers samples are the summary blocks of whatever eval reports are in the data
-  directory, so that row moves a little from one checkout to another.
+- The JSON rows depend on what is in the data directory: the indented, compact and `Answer`
+  samples come from the newest `chain` report, and the JSON-numbers samples from the summary
+  blocks of whatever reports are there. A second census after more runs gave 3.37, 3.53, 4.16
+  and 2.14 where the table has 3.35, 3.54, 4.10 and 2.12; the prose, code and non-English rows
+  came back identical.
 - `slop eval run` with `SLOP_SAMPLING_SEED` does not give reproducible runs (see above). If a
   test needs a reproducible answer, it needs a fixed prompt as well as a seed, and greedy
   decoding gets closer than a seed at 0.7.
@@ -451,13 +459,28 @@ embedder were the only models loaded.
   token the schema forces can come back at -26. The logprob of an unlikely token is also not
   stable: the forced `{` came back between -25.5 and -28.0 for the same prompt, a factor of
   ten in probability. Read logprobs for tokens the model actually considers.
-- Logprobs are not quite independent of the sampler options. Temperature alone did not move
-  them (greedy and unseeded 0.7 reported the same values), but the natural first token of a
-  raw prompt came back at -1.4637 with the model's top-k 20 and top-p 0.8 and at -1.4369 with
-  top-k 0 and top-p 1.0 (three calls each, identical within each setting). A seed moved them
-  too: in one sequence of calls on the same prompt every seeded call put the forced `{` at
-  -27.96, and the unseeded and greedy calls after the first at -26.73. Small next to the
-  classifier's margins, but compare logprobs only between calls with the same options.
+- Logprobs looked as if they moved with the sampler options, and they do not. In one
+  sequence the first token of a raw prompt came back at -1.4637 with the model's top-k 20 and
+  top-p 0.8 and at -1.4369 with top-k 0 and top-p 1.0, and a seeded call put the forced `{`
+  at -27.96 where the unseeded ones had -26.73. Each setting had been sent in a block of its
+  own, so the option was confounded with the order of the calls. With the settings
+  alternated (greedy, 0.7, 1.5, top-k 1, top-p 0.5, top-k 0 with top-p 1.0, top-k 20 with
+  top-p 0.8, and seed 1, three or four rounds on each of two raw prompts, then five of them
+  for four rounds on a free and a schema-constrained chat call with 40-token replies) every
+  call reported the same first-token logprobs to five decimals, except the very first call
+  with each prompt: 0.012 to 0.014 nats away for the likeliest token of the raw prompts, up
+  to 0.22 for an alternative near -2.5 and up to 0.65 for one near -17. That is the
+  first-pass effect of the determinism check, not the sampler. Repeat a call and alternate
+  the settings before reading a difference in logprobs as an option's.
+- The classifier and stretch numbers are one run each, and temperature 0 does not make them
+  a fixed function: on a fresh run every prompt is a first pass, and the stretch's system
+  prompt carries a new canary. A second run of the classifier gave the same accuracy per
+  class, the same T = 8.1 and ECE 0.148 [0.093, 0.216], but its three low-confidence cases
+  fell into other bins (one at 0.72, two between 0.8 and 0.9) and the held-out ECE after
+  scaling was 0.060 where the first run had 0.040. A second run of the stretch got 109 of
+  122 right where the first got 111 (ECE 0.107, T = 7.6, held-out ECE 0.107 to 0.009), again
+  with every case in the top bin and `hm-01` cut off. The conclusions hold; the second
+  decimals do not.
 - The classifier's ten and five bins give the same ECE because only two bins are occupied.
   The interval on the ECE (a bootstrap over cases) is the honest number with 123 cases; the
   point estimate of one bin of three cases is not.
