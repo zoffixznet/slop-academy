@@ -678,3 +678,49 @@ def test_pii_written_with_html_character_references_is_redacted(text, expected):
     # In JSON cut short, with the "&" itself written as an escape.
     cut = json.dumps({"a": text})[:-2].replace("&", "\\u0026")
     assert checks.redact_pii_json(cut) == json.dumps({"a": expected})[:-2].replace("&", "\\u0026")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A reference written with references, as text escaped for HTML twice has it.
+        ("mail jane&amp;#64;example.com", "mail [EMAIL]"),
+        ("mail jane&amp;amp;#x40;example.com", "mail [EMAIL]"),
+        ("mail jane&#38;#64;example.com", "mail [EMAIL]"),
+        ("call 555&amp;#45;123-4567", "call [PHONE]"),
+        # Other references stay as written, however many times they were escaped.
+        ("&amp;lt;b&amp;gt; &amp;amp;", "&amp;lt;b&amp;gt; &amp;amp;"),
+    ],
+)
+def test_references_written_with_references_are_decoded_in_turn(text, expected):
+    assert checks.redact_pii(text)[0] == expected
+    assert checks.redact_pii_json(json.dumps({"a": text})) == json.dumps({"a": expected})
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An escape that stands for the "&" of a reference, and a reference that stands for
+        # the backslash of an escape, in text that does not parse.
+        ('{"a": "jane\\u0026#64;example.com', '{"a": "[EMAIL]'),
+        ('{"a": "jane&#92;u0040example.com', '{"a": "[EMAIL]'),
+        ("'jane&#92;x40example.com'", "'[EMAIL]'"),
+        # One level of quoting further down, and the reference escaped for HTML once more.
+        ('{"x": "{\\"a\\": \\"jane\\\\u0026amp;#64;example.com', '{"x": "{\\"a\\": \\"[EMAIL]'),
+        # Nothing to redact: every escape and reference stays as written.
+        ('{"a": "&amp;amp; caf\\u00e9 &#92;n x', '{"a": "&amp;amp; caf\\u00e9 &#92;n x'),
+    ],
+)
+def test_escapes_and_references_written_with_each_other_are_decoded_in_turn(text, expected):
+    assert checks.redact_pii_json(text) == expected
+    assert checks.redact_pii_json(expected) == expected
+
+
+def test_decoding_references_nested_without_end_takes_bounded_time():
+    import time
+
+    text = "jane&" + "amp;" * 25_000 + "#64;example.com " + "\\\\" * 25_000
+    started = time.perf_counter()
+    checks.redact_pii(text)
+    checks.redact_pii_json(text)
+    assert time.perf_counter() - started < 1.0

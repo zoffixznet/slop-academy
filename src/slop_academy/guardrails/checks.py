@@ -553,12 +553,34 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
     """Replace PII with typed placeholders. Returns (redacted text, list of PII kinds found).
 
     PII written with HTML character references (`jane&#64;example.com`, `&commat;`) is found
-    in the text read with them decoded, and replaced as it was written: every other
-    reference stays as it is.
+    in the text read with them decoded, again for references written with references
+    (`&amp;#64;`), and replaced as it was written: every other reference stays as it is.
     """
+    readings, references = _decode_levels(text, _reference_edits)
+    return _redact_readings(text, readings, references)
+
+
+# How many times text is decoded in turn: references written with references (`&amp;#64;`),
+# escapes and references written with each other, quoting inside quoting. Each level of
+# quoting doubles the backslashes, so this is past what any real text holds, and the time
+# decoding takes stays bounded however deep the text nests.
+_MAX_DECODE_LEVELS = 16
+
+
+def _decode_levels(
+    text: str, edits_of: Callable[[str], list[tuple[int, int, str]]]
+) -> tuple[list[_Reading], list[list[tuple[int, int]]]]:
+    """`text` as it is, then with what `edits_of` finds in it decoded, then that decoded in
+    turn, while anything decodes; and for each level the spans of `text` it decoded."""
     readings = [_Reading(text)]
-    decoded, references = _html_readings(readings)
-    return _redact_readings(text, readings + decoded, references)
+    decoded: list[list[tuple[int, int]]] = []
+    for _ in range(_MAX_DECODE_LEVELS):
+        edits = edits_of(readings[-1].text)
+        if not edits:
+            break
+        decoded.append([readings[-1].span(start, end) for start, end, _ in edits])
+        readings.append(readings[-1].replace(edits))
+    return readings, decoded
 
 
 # A character reference as HTML writes one: a code in decimal or hex, or a name. The ";" can
@@ -588,21 +610,11 @@ def _reference_edit(m: re.Match[str]) -> tuple[int, int, str] | None:
     return None
 
 
-def _html_readings(
-    readings: list[_Reading],
-) -> tuple[list[_Reading], list[list[tuple[int, int]]]]:
-    """Each of `readings` that holds an HTML character reference, read with each decoded, and
-    for each of those the spans of the original its references cover."""
-    decoded: list[_Reading] = []
-    references: list[list[tuple[int, int]]] = []
-    for reading in readings:
-        if "&" not in reading.text:
-            continue
-        edits = [edit for m in _CHAR_REF.finditer(reading.text) if (edit := _reference_edit(m))]
-        if edits:
-            decoded.append(reading.replace(edits))
-            references.append([reading.span(start, end) for start, end, _ in edits])
-    return decoded, references
+def _reference_edits(text: str) -> list[tuple[int, int, str]]:
+    """Each HTML character reference in `text` and the character it stands for."""
+    if "&" not in text:
+        return []
+    return [edit for m in _CHAR_REF.finditer(text) if (edit := _reference_edit(m))]
 
 
 # An escape as `repr` or JSON writes it: a line break, tab or other control character, or a
@@ -623,18 +635,32 @@ _NAMED = dict(zip("nrtbfva", "\n\r\t\b\f\v\a", strict=True))
 _SEPARATOR = "\0"
 
 
-def _decoded(m: re.Match[str]) -> str | None:
-    """The character an escape stands for, or None if it stands for none."""
+def _escape_edit(m: re.Match[str]) -> tuple[int, int, str] | None:
+    """The span of an escape and the character it stands for, or None if it stands for none."""
     if m["named"]:
-        return _NAMED[m["named"]]
+        return (*m.span(), _NAMED[m["named"]])
     if m["kept"]:
-        return m["kept"]
+        return (*m.span(), m["kept"])
     code = int(m["octal"], 8) if m["octal"] else int(m["x"] or m["braced"] or m["u"] or m["U"], 16)
     if code > 0x10FFFF:
         return None
-    # A backslash given by its code is not read as the start of another escape: each
-    # reading then has at most half the backslashes of the one before it.
-    return _SEPARATOR if code == 0x5C else chr(code)
+    # A backslash given by its code is not read as the start of another escape, so it takes
+    # a new level of quoting to make a new escape.
+    return (*m.span(), _SEPARATOR if code == 0x5C else chr(code))
+
+
+_ESCAPE_OR_REFERENCE = re.compile(f"{_DECODE.pattern}|{_CHAR_REF.pattern}")
+
+
+def _escape_and_reference_edits(text: str) -> list[tuple[int, int, str]]:
+    """Each escape and HTML character reference in `text` and the character it stands for."""
+    if "\\" not in text and "&" not in text:
+        return []
+    return [
+        edit
+        for m in _ESCAPE_OR_REFERENCE.finditer(text)
+        if (edit := _reference_edit(m) if m.group().startswith("&") else _escape_edit(m))
+    ]
 
 
 def redact_pii_escaped(text: str) -> str:
@@ -651,34 +677,21 @@ def redact_pii_escaped(text: str) -> str:
     which no pattern reads. So the text is read again with every escape decoded. Quoted text
     can itself sit in a quoted string (JSON held in a JSON string), where every backslash is
     doubled, and text that is cut short does not say how many times it was quoted: the
-    decoded text is read the same two ways in turn, as long as it holds escapes.
+    decoded text is read the same two ways in turn, as long as anything in it decodes.
 
-    Each of these readings is also read with its HTML character references decoded, as
-    `redact_pii` reads text. PII found in any of them is replaced in the text as it was
-    written, so everything else keeps its escapes, at every level of quoting.
+    HTML character references are decoded along with the escapes, so either can be written
+    with the other (`\\u0026#64;`, `&#92;u0040`). PII found in any of these readings is
+    replaced in the text as it was written, so everything else keeps its escapes and
+    references, at every level of quoting.
     """
-    if "\\" not in text:
+    if "\\" not in text and "&" not in text:
         return redact_pii(text)[0]
-    readings: list[_Reading] = []
-    escapes: list[list[tuple[int, int]]] = []
-    reading = _Reading(text)
-    while True:
-        readings.append(
-            reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
-        )
-        if "\\" not in reading.text:
-            break
-        decoded = [
-            (*m.span(), char)
-            for m in _DECODE.finditer(reading.text)
-            if (char := _decoded(m)) is not None
-        ]
-        if not decoded:
-            break
-        escapes.append([reading.span(start, end) for start, end, _ in decoded])
-        reading = reading.replace(decoded)
-    with_references, references = _html_readings(readings)
-    return _redact_readings(text, readings + with_references, escapes + references)[0]
+    readings, decoded = _decode_levels(text, _escape_and_reference_edits)
+    split = [
+        reading.replace((*m.span(), _SEPARATOR) for m in _ESCAPE.finditer(reading.text))
+        for reading in readings
+    ]
+    return _redact_readings(text, split, decoded)[0]
 
 
 # What the redaction looks at in JSON text: a string (a key when a colon follows it), a
