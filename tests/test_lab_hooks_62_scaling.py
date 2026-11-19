@@ -323,6 +323,58 @@ def test_two_objects_that_would_share_a_typed_dict_name_get_their_own():
     render_stubs([spec(tool)])  # one tool never clashes with itself
 
 
+def test_local_references_render_like_the_schema_they_point_at():
+    """Pydantic and most MCP servers built on it put nested models in `$defs` and point at them
+    with `$ref`. The stub follows the reference instead of annotating `Any` and losing the
+    model's fields; a reference that loops back stays `Any` with the `$ref` in the docstring."""
+    address = {
+        "type": "object",
+        "properties": {"street": {"type": "string"}, "city": {"type": "string"}},
+        "required": ["city"],
+    }
+    tool = {
+        "name": "ship",
+        "description": "Ship a parcel.",
+        "parameters": {
+            "type": "object",
+            "$defs": {
+                "Address": address,
+                "Speed": {"type": "string", "enum": ["standard", "express"]},
+                "Node": {
+                    "type": "object",
+                    "properties": {
+                        "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}}
+                    },
+                },
+            },
+            "properties": {
+                "to": {"$ref": "#/$defs/Address", "description": "Where it goes."},
+                "speed": {"$ref": "#/$defs/Speed"},
+                "tree": {"$ref": "#/$defs/Node"},
+            },
+            "required": ["to", "speed"],
+        },
+        "returns": {
+            "type": "object",
+            "definitions": {
+                "Label": {"type": "object", "properties": {"code": {"type": "string"}}}
+            },
+            "properties": {"label": {"$ref": "#/definitions/Label"}},
+        },
+    }
+    source = spec(tool).python_stub()
+    hints = typing.get_type_hints(run(f"{IMPORTS}\n\n{source}")["ship"])
+    assert hints["to"].__required_keys__ == {"city"}
+    assert hints["to"].__optional_keys__ == {"street"}
+    assert hints["speed"] == typing.Literal["standard", "express"]
+    assert typing.get_type_hints(hints["return"])["label"].__optional_keys__ == {"code"}
+    assert "to: Where it goes." in source
+    tree = typing.get_args(hints["tree"])[0]
+    assert typing.get_type_hints(tree)["children"] == list[typing.Any]
+    assert "$ref #/$defs/Node" in source
+    assert "$defs" not in source.replace("$ref #/$defs/Node", "")
+
+
 def test_a_tool_named_like_a_typing_import_is_refused_in_a_module():
     with pytest.raises(ValueError, match="Any and typing both define Any"):
         render_stubs([spec({**WEATHER, "name": "Any"}), spec(FLIGHT)])
