@@ -31,11 +31,11 @@ on demand gets it back.
   scorer, the six adapters and the harness) and 4 for part 2 (the distractor pool, the padding
   and the window accounting, tool retrieval and the search tool). The code-mode stretch goal
   of part 2 adds 2 to 3 hours.
-- Unattended GPU time is about 30 minutes for part 1 and about 45 for part 2. Part 1's 60-case
-  set through six paths and two styles is about 720 model calls, most well under a second,
-  and you run it three times. Part 2 runs the set at four tool counts on two paths, then once
-  more with retrieval. Its long prompts take a few seconds each, and a 100-tool request
-  costs about as much prompt time as fifteen of part 1's.
+- Unattended GPU time is about 30 minutes for part 1 and about an hour for part 2. Part 1's
+  60-case set through six paths and two styles is about 720 model calls, most well under a
+  second, and you run it three times. Part 2 runs the set at four tool counts on two paths,
+  then twice more with retrieval, twice each. A request that fills the window takes about
+  twenty times the prompt time of one of part 1's.
 - GPU: the budgeted chat model, one call at a time. Part 1 loads nothing else, does not touch
   the index or the embedder, and can run without `slop ingest`. Part 2 also loads the
   budgeted embedding model to embed the tool descriptions. The two fit the budget together,
