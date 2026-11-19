@@ -127,8 +127,9 @@ primitives or homogeneous lists. A list that mixes types (`True` and `1` count a
 as a list of strings, since the SDK would otherwise drop the whole attribute with a warning.
 
 Every app span carries an `openinference.span.kind` (`_span_kind()`: `RETRIEVER` for
-`retrieval`, `GUARDRAIL` for the `guard.*` spans, `CHAIN` for the rest), so Phoenix files them
-with the framework spans instead of as unknown. An exception leaving a span is recorded on it
+`retrieval`, `GUARDRAIL` for the `guard.*` spans, `LLM` and `TOOL` for `llm.*` and `tool.*`
+spans, which code that calls a model or runs a tool without a framework opens itself, and
+`CHAIN` for the rest), so Phoenix files them with the framework spans instead of as unknown. An exception leaving a span is recorded on it
 and sets its status to error; an engine that handles its own failure and returns
 `status: error` gets the same mark from `_traced` through
 `src/slop_academy/tracing.py:set_error`, so failed answers can be filtered by span status in
