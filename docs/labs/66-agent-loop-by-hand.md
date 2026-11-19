@@ -213,3 +213,7 @@ retry as a user message and one as a tool message and compare what the template 
    the handling is right anyway? What would make it show up in a real run?
 3. A thinking model's earlier thinking reaches the next call on `/api/chat` only under two
    conditions. What are they, and which of your loop's own messages can break the second?
+
+---
+
+Solution notes: [solutions/66-agent-loop-by-hand.md](solutions/66-agent-loop-by-hand.md). Open them only after attempting the lab.
