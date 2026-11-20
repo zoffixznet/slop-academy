@@ -196,10 +196,11 @@ levels:
         reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
-        hours: {hands_on: 3, gpu: 0.5}
+        hours: {hands_on: 7, gpu: 0.5}
         after: [26]
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
+        note: Part 2 serves the tool over Streamable HTTP with scoped tokens and two replicas, which share a Qdrant server (Docker).
       - lab: 14
         track: agents
         hours: {hands_on: 4, gpu: 1}

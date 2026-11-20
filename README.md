@@ -213,6 +213,8 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
 | `slop serve [--host H] [--port N]` | The web app (above) |
 | `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
+| `slop token [-a URI] [-s SCOPE]... [--ttl S] [--expired] [--issuer ISS] [--untrusted-key] [--public-key\|--jwks] [--json]` | Mints a signed access token (RS256 JWT) from a local issuer whose key pair lives in `<data dir>/auth`, including the bad tokens a resource server must refuse. For lab 10's remote MCP part |
+| `slop proxy UPSTREAM... [--host H] [-p 8430]` | A round-robin reverse proxy with no session affinity that counts requests and failures per upstream (`/_proxy/stats`). For lab 10's replicas |
 
 `ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. The same short flags
 mean the same thing everywhere: `-e` engine, `-n` limit, `-k` top-k, and `--json` for

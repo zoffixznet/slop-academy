@@ -93,6 +93,9 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/engines/mcp_agent.py",
         "tests/test_mcp.py",
         "slop mcp",
+        "src/slop_academy/mcp_http.py",
+        "tests/test_mcp_http.py",
+        "scripts/lab10_remote.py",
     },
     "labs/11-ragas-or-deepeval": {"scripts/lab11_ragas.py"},
     "labs/13-multi-agent-orchestration": {

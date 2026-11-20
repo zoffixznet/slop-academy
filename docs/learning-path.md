@@ -216,9 +216,10 @@ Read first:
 - [ ] 90 min: the four framework pages, [LangChain](field-guide/langchain.md),
       [LangGraph](field-guide/langgraph.md), [PydanticAI](field-guide/pydantic-ai.md) and
       [Google ADK](field-guide/google-adk.md). Read the one you know least first.
-- [ ] 30 min: [Tool protocols](field-guide/tool-protocols.md): how a function becomes a tool
+- [ ] 35 min: [Tool protocols](field-guide/tool-protocols.md): how a function becomes a tool
       schema in each framework, what happens to a bad call, and how reliably small models
-      call tools; the A2A, benchmarking and tool-poisoning sections belong to Level 3.
+      call tools; the A2A, benchmarking, many-tools and tool-poisoning sections belong to
+      Level 3, and the remote MCP section to lab 10's second part.
 - [ ] 20 min: [Human-in-the-loop](field-guide/human-in-the-loop.md): interrupts, approvals
       and resumption in every framework, and what re-runs on resume.
 - [ ] 35 min: [Tracing with OpenTelemetry](field-guide/tracing.md), then `make phoenix-up`
@@ -285,7 +286,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.3 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 34.2 h at the keyboard.
+**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 34.3 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -345,6 +346,8 @@ Read first:
 - [ ] 20 min: [The agent loop by hand](field-guide/agent-loop.md): the loop every framework
       runs, the Chat Completions and Responses shapes, and what a thinking model's reasoning
       needs between tool calls, before lab 66 writes the loop without a framework.
+- [ ] 15 min: [Remote MCP: Streamable HTTP and authorization](field-guide/tool-protocols.md#remote-mcp-streamable-http-and-authorization)
+      in the tool protocols page, before lab 10's second part.
 - [ ] 20 min: [Agent memory](field-guide/agent-memory.md): session state, checkpointers and
       stores, and recalled memory as untrusted input.
 - [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
@@ -361,7 +364,9 @@ Labs, in order:
 - [ ] [Lab 66: an agent loop by hand against the raw model API](labs/66-agent-loop-by-hand.md): 5 h hands-on, 1 h GPU; after lab 26.
       The loop the rest of the track runs inside a framework, written once without one and
       measured against two of them.
-- [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md): 3 h hands-on, 0.5 h GPU; after lab 26.
+- [ ] [Lab 10: expose search_docs as an MCP server and consume it from another framework](labs/10-mcp-search-docs.md): 7 h hands-on, 0.5 h GPU; after lab 26.
+      Part 2 serves the tool over Streamable HTTP with scoped tokens and two replicas, which
+      share a Qdrant server (Docker).
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
 - [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
       Builds on lab 25's measurements of the 8K window (RAG depth, Level 2); do that lab
@@ -383,7 +388,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
-**Time:** 26 h of labs plus 7.5 h of unattended GPU time, 1.3 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 31.3 h at the keyboard.
+**Time:** 30 h of labs plus 7.5 h of unattended GPU time, 1.6 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 35.6 h at the keyboard.
 
 ### Evals, Level 2
 
@@ -519,7 +524,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 103 h of labs plus 36 h of unattended GPU time, 12.4 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 144.8 h at the keyboard.
+**Level 2 in total:** 107 h of labs plus 36 h of unattended GPU time, 12.8 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 149.1 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -858,7 +863,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 53.7 h at the keyboard |
-| Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
+| Agents | labs 66, 10, 14, 35, 41, 07: 30 h + 7.5 h GPU; 35.6 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
@@ -874,12 +879,12 @@ table above.
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 25.9 h | 3.2 h | 5 days | 9 evenings |
-| Level 2, everyone | 34.2 h | 8 h | 6 days | 12 evenings |
-| Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
+| Level 2, everyone | 34.3 h | 8 h | 6 days | 12 evenings |
+| Level 2, everyone plus Agents | 69.8 h | 15.5 h | 12 days | 24 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 395.4 h | 109.2 h | 66 days (about 13 weeks) | 132 evenings (about 30 months) |
+| Everything | 399.8 h | 109.2 h | 67 days (about 13 weeks) | 134 evenings (about 31 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
