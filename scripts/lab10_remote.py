@@ -10,9 +10,13 @@ as JSON:
    HTTP through the proxy; plus the cost of verifying one token;
 2. rejections: each kind of bad request, sent through the proxy, refused n of n, with the
    status and the challenge, then the good token, and the replicas' search counters;
-3. replicas: client era (modern, handshake) by server mode (stateful, stateless).
+3. sessions: a handshake-era session opened on each replica, then called with another
+   principal's valid token, an unknown session id and the opener's own token (direct to the
+   replica, since round robin would scatter a session's requests);
+4. replicas: client era (modern, handshake) by server mode (stateful, stateless).
 
     uv run python scripts/lab10_remote.py --out lab10-remote.json
+    uv run python scripts/lab10_remote.py --out lab10-remote.json --parts rejections,sessions
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from joserfc.jwk import KeySet
 from slop_academy.config import get_settings
 from slop_academy.evals.datasets import load_dataset
 from slop_academy.issuer import JWKS_FILE, LocalIssuer
-from slop_academy.mcp_http import STATS_PATH, TokenVerifier
+from slop_academy.mcp_http import MAX_BODY_BYTES, STATS_PATH, TokenVerifier
 from slop_academy.mcp_server import CHECK_TOOL_NAME, TOOL_NAME, build_server
 from slop_academy.runtime import build_runtime
 
@@ -45,6 +49,8 @@ REPLICAS = ["http://127.0.0.1:8431", "http://127.0.0.1:8432"]
 RESOURCE = PROXY + "/mcp"
 SLOP = str(Path(sys.executable).with_name("slop"))
 VERSION = "2026-07-28"
+HANDSHAKE_VERSION = "2025-11-25"
+PARTS = ("parity", "rejections", "sessions", "replicas")
 
 
 def pct(values: list[float], q: float) -> float:
@@ -153,7 +159,7 @@ def parity(rt, issuer: LocalIssuer, questions, limit: int | None) -> dict:
     }
 
 
-def call_body(tool: str = TOOL_NAME) -> dict:
+def call_body(tool: str = TOOL_NAME, query: str = "what is MCP") -> dict:
     meta = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientInfo": {"name": "lab10", "version": "0"},
@@ -163,7 +169,7 @@ def call_body(tool: str = TOOL_NAME) -> dict:
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": {"name": tool, "arguments": {"query": "what is MCP"}, "_meta": meta},
+        "params": {"name": tool, "arguments": {"query": query}, "_meta": meta},
     }
 
 
@@ -185,7 +191,9 @@ def rejections(issuer: LocalIssuer, fleet: Fleet, n: int) -> dict:
         ("another tool's scope", lambda: mint(scopes=["guard:check"]), {}),
         ("foreign Origin", lambda: mint(), {"Origin": "http://evil.example"}),
         ("Mcp-Name disagrees with the body", lambda: mint(), {"Mcp-Name": CHECK_TOOL_NAME}),
+        ("body over the cap", lambda: mint(), {}),
     ]
+    oversized = json.dumps(call_body(query="x" * (MAX_BODY_BYTES + 1)))
     before = fleet.counters()
     table = []
     with httpx.Client(timeout=30) as http:
@@ -203,7 +211,8 @@ def rejections(issuer: LocalIssuer, fleet: Fleet, n: int) -> dict:
                 if token is not None:
                     headers["Authorization"] = f"Bearer {token}"
                 headers.update(extra)
-                r = http.post(RESOURCE, content=json.dumps(call_body()), headers=headers)
+                body = oversized if label == "body over the cap" else json.dumps(call_body())
+                r = http.post(RESOURCE, content=body, headers=headers)
                 statuses[r.status_code] = statuses.get(r.status_code, 0) + 1
                 up = r.headers.get("x-upstream", "?")
                 upstreams[up] = upstreams.get(up, 0) + 1
@@ -234,6 +243,63 @@ def rejections(issuer: LocalIssuer, fleet: Fleet, n: int) -> dict:
         "searches_during_table": searches,
         "replica_counters": after["replicas"],
     }
+
+
+def sessions(issuer: LocalIssuer, fleet: Fleet, n: int) -> dict:
+    """Session binding on stateful replicas, sent to each replica directly."""
+    alice = issuer.mint(audience=RESOURCE, scopes=["docs:search"], subject="alice").token
+    others = {
+        "another subject's token": issuer.mint(
+            audience=RESOURCE, scopes=["docs:search"], subject="bob"
+        ).token,
+        "another client's token": issuer.mint(
+            audience=RESOURCE, scopes=["docs:search"], subject="alice", client_id="other-client"
+        ).token,
+    }
+    base = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    call = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": TOOL_NAME, "arguments": {"query": "what is MCP"}},
+    }
+    init = {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": HANDSHAKE_VERSION,
+            "capabilities": {},
+            "clientInfo": {"name": "lab10", "version": "0"},
+        },
+    }
+    rows = {label: {} for label in [*others, "unknown session id", "the opener's own token"]}
+    before = fleet.counters()
+    with httpx.Client(timeout=30) as http:
+        for replica in REPLICAS:
+            url = replica + "/mcp"
+            auth = {"Authorization": f"Bearer {alice}"}
+            r = http.post(url, content=json.dumps(init), headers=base | auth)
+            sid = r.headers["mcp-session-id"]
+            in_session = {"Mcp-Session-Id": sid, "MCP-Protocol-Version": HANDSHAKE_VERSION}
+            note = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+            http.post(url, content=json.dumps(note), headers=base | auth | in_session)
+            tokens = {**others, "unknown session id": alice, "the opener's own token": alice}
+            for label, token in tokens.items():
+                headers = base | in_session | {"Authorization": f"Bearer {token}"}
+                if label == "unknown session id":
+                    headers["Mcp-Session-Id"] = "0" * 32
+                for _ in range(n // len(REPLICAS)):
+                    r = http.post(url, content=json.dumps(call), headers=headers)
+                    rows[label][r.status_code] = rows[label].get(r.status_code, 0) + 1
+    after = fleet.counters()
+    searches = {
+        u: after["replicas"][u]["searches"] - before["replicas"][u]["searches"] for u in REPLICAS
+    }
+    out = {"n": n, "rows": [{"row": k, "statuses": v} for k, v in rows.items()]}
+    out["searches"] = searches
+    print(out, flush=True)
+    return out
 
 
 async def era_run(token: str, mode: str, n: int) -> dict:
@@ -306,7 +372,13 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=None, help="Only the first N golden questions.")
     ap.add_argument("--reject-n", type=int, default=20)
     ap.add_argument("--replica-n", type=int, default=50)
+    ap.add_argument(
+        "--parts", default=",".join(PARTS), help=f"Comma-separated, from {', '.join(PARTS)}."
+    )
     args = ap.parse_args()
+    parts = set(args.parts.split(","))
+    if parts - set(PARTS):
+        ap.error(f"unknown parts: {', '.join(sorted(parts - set(PARTS)))}")
     s = get_settings()
     if not s.qdrant_url:
         print("set SLOP_QDRANT_URL: two replicas need the Qdrant server", file=sys.stderr)
@@ -315,14 +387,20 @@ def main() -> int:
     assert (s.auth_dir / JWKS_FILE).exists()
     questions = [(c.id, c.question) for c in load_dataset("golden").cases]
     out: dict = {}
-    fleet = Fleet(stateless=False)
-    try:
-        with build_runtime(s) as rt:
-            out["parity"] = parity(rt, issuer, questions, args.limit)
-        out["rejections"] = rejections(issuer, fleet, args.reject_n)
-    finally:
-        fleet.stop()
-    out["replicas"] = replicas(issuer, args.replica_n)
+    if parts & {"parity", "rejections", "sessions"}:
+        fleet = Fleet(stateless=False)
+        try:
+            if "parity" in parts:
+                with build_runtime(s) as rt:
+                    out["parity"] = parity(rt, issuer, questions, args.limit)
+            if "rejections" in parts:
+                out["rejections"] = rejections(issuer, fleet, args.reject_n)
+            if "sessions" in parts:
+                out["sessions"] = sessions(issuer, fleet, args.reject_n)
+        finally:
+            fleet.stop()
+    if "replicas" in parts:
+        out["replicas"] = replicas(issuer, args.replica_n)
     args.out.write_text(json.dumps(out, indent=2) + "\n")
     print(f"wrote {args.out}")
     return 0
