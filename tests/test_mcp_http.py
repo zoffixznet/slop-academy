@@ -245,6 +245,26 @@ def test_the_verifier_pins_the_algorithm_and_allows_only_a_small_leeway(issuer):
     assert v.verify(forged).failed == "malformed"
 
 
+def test_the_verifier_wants_an_access_token_that_is_already_valid(issuer):
+    """A correctly signed JWT of another kind (an ID token, say) is not an access token, and
+    a token dated in the future is not valid yet, leeway aside."""
+    from joserfc import jwt
+
+    verifier = TokenVerifier(
+        KeySet.import_key_set(issuer.jwks()), issuer=issuer.issuer, audience=RESOURCE, leeway_s=30
+    )
+    minted = issuer.mint(audience=RESOURCE, scopes=["docs:search"])
+    assert verifier.verify(minted.token).ok
+    for typ in ("JWT", None):
+        header = {k: v for k, v in {**minted.header, "typ": typ}.items() if v is not None}
+        other_kind = jwt.encode(header, minted.claims, issuer.key)
+        assert verifier.verify(other_kind).failed == "type"
+    now = minted.claims["iat"]
+    early = jwt.encode(minted.header, {**minted.claims, "nbf": now + 120}, issuer.key)
+    assert verifier.verify(early, now=now).failed == "not_yet_valid"
+    assert verifier.verify(early, now=now + 91).ok
+
+
 def test_the_resource_uri_must_name_the_endpoint():
     from slop_academy.errors import ConfigError
 
