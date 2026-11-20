@@ -78,8 +78,8 @@ effects it repeated or lost before and after idempotency keys.
   backends); [LangGraph](../field-guide/langgraph.md), the screener's crash and resume notes
   and the "A node that is not safe to replay" mistake, which is the bug this part provokes on
   purpose; the corpus pages `data/corpus/langchain/src/oss/langgraph/checkpointers.mdx`
-  ("Durability modes", pending writes) and `functional-api.mdx` ("Idempotency", "Handling
-  side effects"); and the [screener thread id](../exercises/04-screener-thread-id.md) exercise
+  (durability modes, pending writes) and `functional-api.mdx` (idempotency, and side effects
+  kept in tasks); and the [screener thread id](../exercises/04-screener-thread-id.md) exercise
   for what a thread id scopes.
 
 ## Background

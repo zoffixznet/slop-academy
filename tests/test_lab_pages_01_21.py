@@ -50,10 +50,12 @@ OLDER_LAB_LIBRARY_CALLS = {
     "compile",  # langgraph StateGraph.compile
     "create",  # openai client.chat.completions.create
     "from_language",  # langchain RecursiveCharacterTextSplitter.from_language
+    "get_state",  # langgraph CompiledStateGraph.get_state
     "infer_provider",  # pydantic_ai.providers.infer_provider
     "model_dump",  # pydantic BaseModel.model_dump
     "request_confirmation",  # google.adk ToolContext.request_confirmation
     "run_async",  # google.adk Runner.run_async
+    "uuid4",  # uuid.uuid4
 }
 # What a lab asks the reader to add, named in call form before it exists.
 ADDS = {"18-production-concerns.md": {"aanswer"}}
