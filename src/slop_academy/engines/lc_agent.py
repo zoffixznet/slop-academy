@@ -153,6 +153,11 @@ class GuardrailMiddleware(AgentMiddleware):
 class LCAgentEngine(Engine):
     name = "lc-agent"
     description = "LangChain 1.x create_agent with a retrieval tool and middleware"
+    # Whether the agent reaches the corpus through the index: the `search_docs` tool, its call
+    # limit, and the engine's own search when the model answers without searching. A subclass
+    # whose `extra_tools` reach the corpus another way (file tools over the checkouts, say)
+    # sets this False and says in `final_step_hint()` which tools to use.
+    search_index: bool = True
 
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
@@ -162,7 +167,8 @@ class LCAgentEngine(Engine):
             reasoning=self.settings.reasoning,
             sampling=Sampling.from_settings(self.settings),
         )
-        self._system_prompt = system_prompt(self.rt.guardrails, self.settings) + FINAL_STEP_HINT
+        prompt = system_prompt(self.rt.guardrails, self.settings)
+        self._system_prompt = prompt + self.final_step_hint()
 
     def _search_docs_tool(self, run: RunState, by: str = "model"):
         def search_docs(query: str) -> str:
@@ -178,7 +184,7 @@ class LCAgentEngine(Engine):
     def _build_agent(self, run: RunState, guard: GuardrailMiddleware):
         return create_agent(
             model=self.model,
-            tools=[self._search_docs_tool(run), *self.extra_tools(run)],
+            tools=[*self._index_tools(run), *self.extra_tools(run)],
             system_prompt=self._system_prompt,
             middleware=[
                 # LangChain's own PII layer, kept alongside the shared guard. before_agent
@@ -187,18 +193,33 @@ class LCAgentEngine(Engine):
                 PIIMiddleware("credit_card", strategy="redact", apply_to_input=True),
                 guard,
                 *self.extra_middleware(run),
-                ToolCallLimitMiddleware(tool_name="search_docs", run_limit=_TOOL_CALLS_LIMIT),
+                *self._index_limits(),
                 ModelCallLimitMiddleware(run_limit=_REQUEST_LIMIT, exit_behavior="error"),
             ],
             response_format=self.response_format(),
         )
 
+    def _index_tools(self, run: RunState) -> list[Any]:
+        return [self._search_docs_tool(run)] if self.search_index else []
+
+    def _index_limits(self) -> list[AgentMiddleware]:
+        if not self.search_index:
+            return []
+        return [ToolCallLimitMiddleware(tool_name="search_docs", run_limit=_TOOL_CALLS_LIMIT)]
+
+    def final_step_hint(self) -> str:
+        """The end of the system prompt: which tools gather the documents, and that the final
+        answer goes through the Answer tool. Small local models follow tool names spelled out
+        here far more reliably than a tool's description alone. `FINAL_STEP_HINT` by default."""
+        return FINAL_STEP_HINT
+
     def extra_tools(self, run: RunState) -> list[Any]:
-        """Tools a subclass gives the agent next to `search_docs`: plain functions with type
-        hints and a docstring (the model sees the docstring as the tool's description), or
-        LangChain tools. Called once per question with that question's `RunState`, so a tool
-        can count itself in `run.usage.tool_calls` and log its calls with
-        `run.record_tool_call()`, the way `search_docs` does. The call limit below covers
+        """Tools a subclass gives the agent next to `search_docs` (or in its place, with
+        `search_index` off): plain functions with type hints and a docstring (the model sees
+        the docstring as the tool's description), or LangChain tools. Called once per
+        question with that question's `RunState`, so a tool can count itself in
+        `run.usage.tool_calls` and log its calls with `run.record_tool_call()`, the way
+        `search_docs` does. The call limit below covers
         `search_docs` only; a new tool needs its own `ToolCallLimitMiddleware` (from
         `extra_middleware`) if a looping model must not run it unbounded. None by default."""
         return []
@@ -278,7 +299,7 @@ class LCAgentEngine(Engine):
                     return run.blocked(guard.blocked_message)
                 run.step("agent_turn" if attempt == 0 else "agent_turn_retry")
                 structured = result.get("structured_response")
-                if structured is None and not run.retrieved:
+                if structured is None and not run.retrieved and self.search_index:
                     # The model answered without searching at all (common with small local
                     # models); search on its behalf so the structuring step has context.
                     run.step("fallback_search")

@@ -8647,6 +8647,48 @@ questions:
     ranks on the cases that flipped before blaming a model, and treat "no measurable gain for
     twenty times the index" as a legitimate recommendation; at a much larger scale the answer
     shifts to a server with on-disk multivectors or late interaction as a reranker.
+- id: rag-design-lab69
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A teammate wants to drop the vector index and give the study agent grep, glob and read tools
+    over the documentation and the code instead, the way coding agents search. The chat model is
+    a 4B model with an 8K window. How would you build the tools, and how would you decide whether
+    the index earns its upkeep?
+  sources:
+  - source: repo
+    path: docs/labs/69-agentic-search.md
+    heading: "Lab 69: agentic search without an index: grep, glob and read in a loop against one-shot RAG > Background"
+  - source: repo
+    path: docs/labs/69-agentic-search.md
+    heading: "Lab 69: agentic search without an index: grep, glob and read in a loop against one-shot RAG > Hints"
+  rubric:
+  - point: "File tools win on exact identifiers and freshness; the index wins on vague questions and costs one call; the balance depends on the model"
+    source: 1
+  - point: "The tools read only the files the index holds, so eval datasets and solution notes stay out, and refuse paths outside it"
+    source: 2
+  - point: "Cap every result and say when it was cut, number the lines, and plan the 8K window around a few reads"
+    source: 2
+  - point: "Make reads citable with a line-range locator, merged into the run and screened by the same context guard"
+    source: 2
+  - point: "Compare index, files and both on the same cases with paired intervals, cost per question, and a stale-answer rate after an un-ingested edit"
+    source: 1
+  model_answer: >-
+    Grep and read win where the question names something exact (a function, a setting, an
+    error message) and where the files changed since the last ingest; the index wins on vague
+    or conceptual questions that give the model nothing to search for, and it costs one search
+    instead of several model calls. A small model with an 8K window plans searches badly, so
+    the answer depends on the model and has to be measured. Build the tools over an allow-list
+    of exactly the files ingest reads, so the eval datasets and solution notes stay out, and
+    refuse absolute paths, .. and links out with a reason. Cap matches, characters and lines,
+    say in the output when something was cut, and number the lines so a read can be cited as
+    path:Lstart-Lend; add each read to the run's retrieved list, merged with earlier ones and
+    passed through the same injection guard as search results, and decide what a read counts
+    as for the grounding floor. Then run three arms (index only, files only, both) on the same
+    golden and golden-hard cases with paired diffs, report tool calls, files read, peak input
+    tokens, latency and step-limit stops, and edit a few files without re-ingesting to measure
+    how often each arm states the old value.
 - id: guardrails-design-09
   topic: guardrails
   style: design
