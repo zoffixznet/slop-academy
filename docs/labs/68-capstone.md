@@ -57,9 +57,9 @@ told you what a good answer looks like.
 - Related labs: [01](01-tune-chunking-and-recall.md) tunes retrieval with a retrieval-only
   baseline, [19](19-judge-statistics.md) sizes an eval set, [32](32-cost-model.md) prices an
   answer, [45](45-data-flywheel.md) turns other signals into cases with provenance, and
-  [49](49-documents-beyond-markdown.md) ingests HTML and PDF. Lab 64 teaches the error
-  analysis this lab asks for: reading failures until they fall into named categories, and
-  counting them.
+  [49](49-documents-beyond-markdown.md) ingests HTML and PDF. [Lab 64](64-error-analysis.md)
+  teaches the error analysis this lab asks for: reading failures until they fall into named
+  categories, and counting them.
 
 ## Background
 
@@ -178,7 +178,8 @@ own, outside the checkout (say `~/capstone/`), and point the settings at it.
 - Do the error analysis before choosing the change. Read every failing case of both baseline
   runs (`slop eval diff` between the two lists the cases where they disagree), write a
   one-line note on each, group the notes into a few named categories, and count them. Pick
-  the largest category you can fix in a day. Lab 64 has the method and its sheet in full.
+  the largest category you can fix in a day. [Lab 64](64-error-analysis.md) has the method
+  and its annotation sheet (`slop eval sheet`) in full.
 - Make one change you can name in a line: chunk size, `top_k`, a reranker, query rewriting,
   the answer prompt, the topic terms. If it touches retrieval, run its `--retrieval-only`
   diff first; that takes seconds and often settles it.

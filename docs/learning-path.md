@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-seven labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-eight labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -799,6 +799,42 @@ level in `slop progress`.
 
 **Level 3 in total:** 176 h of labs plus 65.5 h of unattended GPU time, 8.5 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 193 h at the keyboard.
 
+## Level 4: capstone
+
+One project on documents the course does not use, from scoping to the write-up: the whole loop
+the earlier levels practise one part at a time, done alone and measured. It comes after Level 3
+and one track's part of it, and it is for everyone. Pick a corpus you can grade by hand, keep
+everything in a folder of your own outside the checkout, and treat the lab's rubric as the
+definition of done. The deep-dive outline you end with is your answer to "walk me through a
+system you built".
+
+Read first:
+
+- [ ] 20 min: [End-to-end projects on a new corpus](field-guide/end-to-end-projects.md):
+      the user and the primary metric, how big the eval set has to be, what drafted cases
+      miss, error analysis before the change, and what the write-up has to show.
+- [ ] 10 min: the cookbook's recipes for [a folder of your own notes](cookbook.md#5-index-a-folder-of-your-own-notes)
+      and [a named experiment and its diff](cookbook.md#13-run-a-named-experiment-and-diff-it):
+      the mechanics of a corpus kept apart from the course's, and of every figure in the
+      report.
+
+Labs, in order:
+
+- [ ] [Lab 68: capstone, a measured end-to-end build on a corpus you choose](labs/68-capstone.md): 16 h hands-on, 1.5 h GPU; after labs 45 and 64.
+      Bring a corpus you can grade by hand, openly licensed and not one the course indexes;
+      everything lives in a folder outside the checkout.
+
+Screener:
+
+- [ ] 30 min: `slop screener -t evals -t production -q 4 --style recruiter --style design`,
+      then say your deep-dive outline out loud against a ten-minute timer.
+
+**Done when:** The rubric applied to your own records: every figure in the report names its
+experiment, the eval set has a dataset card and provenance on every case, the change has a
+paired interval, and the deep-dive outline ends with what you would do next and why.
+
+**Time:** 16 h of labs plus 1.5 h of unattended GPU time, 0.5 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 17 h at the keyboard.
+
 ## Tracks at a glance
 
 Each track's labs across the two levels, in order, with the track's hours (labs, reading,
@@ -828,13 +864,14 @@ table above.
 | Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
-| Everything | 365.8 h | 105.2 h | 61 days (about 12 weeks) | 122 evenings (about 28 months) |
+| Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
+| Everything | 382.8 h | 106.8 h | 64 days (about 13 weeks) | 128 evenings (about 30 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
 path at that pace is longer than most people's interest in any one thing; pick a track.
 
-## After Level 3
+## After the capstone
 
 The labs' stretch goals are the next layer, and the [concepts map](field-guide/concepts-map.md)
 is the check: for each term in a job description you care about, explain the concept from

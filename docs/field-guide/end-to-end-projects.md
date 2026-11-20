@@ -87,6 +87,7 @@ retrieved, right page but the wrong section, answer ignores the context, refused
 answer was there, guard blocked a legitimate question) and count them. The largest category
 you can fix is the change to make. The counts also go in the report: they are the evidence
 that the change targets the failure that matters and not the one that was easiest to try.
+The [error-analysis page](error-analysis.md) and lab 64 have the method in full.
 
 ### The write-up
 

@@ -130,6 +130,10 @@ at work.
   cases a verdict needs, absolute versus pairwise judging, judge bias, robustness and
   re-judging stored runs, the screener's grader, trajectory evals that score the path an
   agent took, and repeated trials: pass@k, pass^k and flaky cases.
+- [End-to-end projects on a new corpus](end-to-end-projects.md): one user and one primary
+  metric, how big an eval set has to be, answerable, unanswerable and red-team cases with a
+  card and provenance, what drafted cases miss and how to measure it, error analysis before
+  the change, and a write-up in which every figure names its experiment.
 - [Fine-tuning small models](fine-tuning.md): SFT with LoRA and QLoRA, what training memory
   holds and which model sizes fit a 5 GB budget, training data from the screener's graded
   turns, eval rows and the answer log, DPO and KTO from feedback, merging and exporting to GGUF

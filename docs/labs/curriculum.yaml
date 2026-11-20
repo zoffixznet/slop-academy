@@ -542,3 +542,21 @@ levels:
         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
         reading: [ollama.md]
         note: Needs a hybrid thinking model (qwen3:4b-q4_K_M) in Ollama, loaded in place of the default chat model.
+
+  - level: 4
+    title: Capstone
+    why: >-
+      One project on documents the course does not use, from scoping to the write-up: a user
+      and a primary metric, an eval set written from nothing, two baselines, error analysis,
+      one change with its paired difference, and a report and a deep dive someone else can
+      check. The whole loop the earlier levels practise one part at a time, done alone.
+    done: >-
+      The rubric applied to your own records: every figure in the report names its experiment,
+      the eval set has a dataset card and provenance on every case, the change has a paired
+      interval, and the deep-dive outline ends with what you would do next and why.
+    labs:
+      - lab: 68
+        hours: {hands_on: 16, gpu: 1.5}
+        after: [45, 64]
+        guide: [end-to-end-projects.md, error-analysis.md, evals.md, judge-statistics.md, guardrails-and-safety.md, cost-and-routing.md]
+        note: Bring a corpus you can grade by hand, openly licensed and not one the course indexes; everything lives in a folder outside the checkout.

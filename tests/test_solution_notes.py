@@ -467,6 +467,10 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/evals/defences.py",
         "tests/test_agency_defences.py",
     },
+    "labs/68-capstone": {
+        "scripts/lab68_capstone.py",
+        "tests/test_lab68_capstone.py",
+    },
     "review/01-doctor-settings": {"slop doctor --settings"},
     "review/05-concurrent-eval-cases": {"setting:eval_concurrency"},
     "review/09-delete-eval-runs": {"slop eval rm"},
