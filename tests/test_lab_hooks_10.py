@@ -9,6 +9,7 @@ sides, so no socket is opened."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -373,6 +374,86 @@ async def test_an_event_stream_passes_through():
         r = await c.get("/stream")
     assert r.headers["content-type"].startswith("text/event-stream")
     assert r.text == "data: a-0\n\ndata: a-1\n\ndata: a-2\n\n"
+
+
+class _GatedStream(httpx.AsyncByteStream):
+    """An upstream body that holds its second event until the first one has left the proxy."""
+
+    def __init__(self, first_forwarded: asyncio.Event) -> None:
+        self.first_forwarded = first_forwarded
+
+    async def __aiter__(self):
+        yield b"data: 0\n\n"
+        await asyncio.wait_for(self.first_forwarded.wait(), timeout=5)
+        yield b"data: 1\n\n"
+
+
+async def test_an_event_stream_is_forwarded_as_it_arrives_not_when_it_ends():
+    """A progress event must reach the client while the call is still running: the upstream
+    here does not finish until the proxy has passed its first event on."""
+    first_forwarded = asyncio.Event()
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=_GatedStream(first_forwarded),
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    rr = RoundRobinProxy(UPSTREAMS[:1], client=client)
+    sent: list[bytes] = []
+
+    body_read = False
+
+    async def receive():
+        nonlocal body_read
+        if body_read:
+            await asyncio.Event().wait()  # the client stays connected
+        body_read = True
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message.get("body"):
+            sent.append(message["body"])
+            first_forwarded.set()
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/mcp",
+        "raw_path": b"/mcp",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"front.test")],
+        "client": ("127.0.0.1", 1),
+        "server": ("front.test", 80),
+    }
+    await rr(scope, receive, send)
+    await client.aclose()
+    assert sent == [b"data: 0\n\n", b"data: 1\n\n"]
+
+
+class _Body(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b"ok"
+
+
+async def test_a_replys_hop_by_hop_headers_stay_on_the_upstream_connection():
+    def upstream(request: httpx.Request) -> httpx.Response:
+        headers = {"connection": "keep-alive", "keep-alive": "timeout=5", "x-kept": "yes"}
+        return httpx.Response(200, headers=headers, stream=_Body())
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    rr = RoundRobinProxy(UPSTREAMS[:1], client=client)
+    async with front(rr) as c:
+        r = await c.get("/")
+    await client.aclose()
+    assert r.text == "ok" and r.headers["x-kept"] == "yes"
+    assert "keep-alive" not in r.headers and "connection" not in r.headers
 
 
 async def test_a_dead_replica_is_a_502_and_is_not_retried():
