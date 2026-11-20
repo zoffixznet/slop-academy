@@ -45,9 +45,10 @@ Two more readers of the ranking change with it. The reranker hook (lab 02) now r
 candidate per page out of `fetch_k`, so it can no longer pick the right section of a long page.
 And the refusal floor reads the best dense score of the returned hits (problem 3).
 
-Fix: leave retrieval alone and group at display time. `_print_result` in
-`src/slop_academy/cli.py` (and the web app's answer view) can list each page once with the
-cited headings under it. That fixes what the user saw, changes no score, and is testable
+Fix: leave retrieval alone and group at display time. `render_result` in
+`src/slop_academy/cli.py` and the web app's answer view
+(`src/slop_academy/web/templates/_answer.html`) can list each page once with the cited headings
+under it. That fixes what the user saw, changes no score, and is testable
 offline: two citations from one page print as one entry with two headings.
 
 ### 2. The tests were edited until they agreed, and the new one tests nothing
@@ -66,7 +67,7 @@ question". The guard is still exercised, but the evidence is gone, and the reaso
 is not in the pull request.
 
 The new test (diff lines 73-88) passes with or without the change. Its third document has two
-sections, but the first one's body (diff line 81) is 58 characters, under `MIN_CHUNK_CHARS`
+sections, but the first one's body (diff line 81) is 59 characters, under `MIN_CHUNK_CHARS`
 (60) in `src/slop_academy/corpus/chunk.py`, so that section is dropped at ingest and `c.md` is a
 single chunk. No document in the test ever has two chunks, so "at most one per document" holds
 trivially. Undo the change to `src/slop_academy/store/retriever.py` alone and run it: it still
@@ -83,12 +84,13 @@ Kind: docs claim the code does not keep.
 
 The docstring (diff lines 12-17) says the first hit, the refusal floor and the eval scores are
 unaffected, "the retrieval metrics match expected sources by document". Only the first hit is
-right. `ExpectedSource.matches` in `src/slop_academy/evals/datasets.py` matches the source, the
-path and a heading prefix, and most golden cases set a heading, which is why problem 1's numbers
-move. The refusal floor reads `Retriever.max_dense_score` over the returned hits: when the
-dropped sibling had the higher dense score, the floor sees a lower one. On golden, 34 of 258
-questions got a lower top dense score after the change, by up to 0.07; none crossed the 0.5
-floor with the default embedder, but "unaffected" is false, and with another embedder or a
+right, and only on the default path: with a reranker or a multi-query transform the top hit
+can change too. `ExpectedSource.matches` in `src/slop_academy/evals/datasets.py` matches the
+source, the path and a heading prefix, and most golden cases set a heading, which is why problem
+1's numbers move. The refusal floor reads `Retriever.max_dense_score` over the returned hits:
+when the dropped sibling had the higher dense score, the floor sees a lower one. On golden, 34
+of 258 questions got a lower top dense score after the change, by up to 0.07; none crossed the
+0.5 floor with the default embedder, but "unaffected" is false, and with another embedder or a
 tighter `SLOP_MIN_DENSE_SCORE` it turns answers into refusals. The description repeats the claim
 as a ticked box with nothing run behind it.
 
@@ -111,7 +113,7 @@ agent's change, not the end.
 ## A review comment that would do the job
 
 > Requesting changes. The duplicate Sources entries are a display problem; please fix them in
-> `_print_result` and the web answer view by grouping citations by page, and leave the
+> `render_result` and the web answer view by grouping citations by page, and leave the
 > retriever as it was. As it stands, `slop eval run --retrieval-only` before and after on the
 > same index gives golden hit@5 0.87 to 0.78 (paired difference -0.09, interval -0.13 to -0.04)
 > and recall@5 0.86 to 0.78; `lg-02`, the user's own question, loses its section. The docstring's

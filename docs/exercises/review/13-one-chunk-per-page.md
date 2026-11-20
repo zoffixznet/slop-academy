@@ -74,8 +74,8 @@ point at places to look (not at answers; not every one of them leads to a proble
 5. Where is the Sources list printed? Could the fix live there instead?
 6. Undo the change to `src/slop_academy/store/retriever.py` only and run the new test in
    `tests/test_store.py`. Does it fail? How many chunks does its third document make?
-7. Why did the two poisoned-chunk tests fail before the agent changed their question? What
-   were they protecting, and does the new question still protect it?
+7. Put the original question back in the two poisoned-chunk tests and run them on the review
+   branch. What happens, what were they protecting, and does the new question still protect it?
 8. Does the change keep its own promise for a search with a query transform or an expander
    (`fuse_results`)?
 

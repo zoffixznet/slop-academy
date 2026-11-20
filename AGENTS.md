@@ -29,8 +29,8 @@ dependencies managed by uv.
 - A failing test is information. Do not edit an existing test's input or expectation to make it
   pass unless the change is meant to change that behaviour, and then say so in the pull request
   with the reason.
-- Everything under `scripts/exercises/` is deliberately broken: debugging patches and review
-  diffs with planted problems. Never apply one to the code. When a change of yours stops one
+- The patches and diffs under `scripts/exercises/` are deliberately broken: debugging exercises
+  and review pull requests with planted problems. Never apply one to the code. When a change of yours stops one
   applying, regenerate it with its problems intact, as `docs/exercises/README.md` and
   `docs/exercises/review/README.md` describe.
 - Local models share one GPU within a budget (`SLOP_VRAM_BUDGET_MB`, checked by `slop vram`).
