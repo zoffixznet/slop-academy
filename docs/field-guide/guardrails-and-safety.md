@@ -378,6 +378,14 @@ each defence, knowing how it works, since a defence measured only on attacks wri
 it existed has not been tested. A marking scheme that wins on static payloads and loses to a
 payload that imitates the marker is the usual result.
 
+## Permission-aware retrieval
+
+A filter on retrieval is an access control only if it knows who is asking, sits inside the
+search on every leg, and fails closed; the caches, memory, expansions, logs and citations
+around it leak on their own. [Permission-aware retrieval](permission-aware-retrieval.md) has
+the threat, the pre-filter and post-filter trade-off, the side paths and how to measure each
+one, for lab [70](../labs/70-permission-aware-retrieval.md).
+
 ## The OWASP Top 10 lists, mapped to the labs
 
 Security reviews of LLM systems are written in OWASP ids, so it pays to know which id a piece
@@ -392,13 +400,13 @@ memory or other agents are involved.
 | Risk | 2025 | 2026 | Where it is exercised here | Not covered |
 |---|---|---|---|---|
 | Prompt Injection | LLM01 | LLM01 | Detection in labs [05](../labs/05-model-based-safety-classifier.md), [06](../labs/06-indirect-injection-defense.md) and [47](../labs/47-fine-tuned-guard-classifier.md); attack generation in [57](../labs/57-automated-red-teaming.md); tool descriptions and results in [63](../labs/63-mcp-tool-poisoning.md); containment in [67](../labs/67-structural-injection-defences.md) | Injection through images or audio |
-| Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md) | Training-data extraction; per-user authorisation of what retrieval may return (on paper only, in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md)) |
+| Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md); one user's documents reaching another through retrieval, caches, memory, expansions and logs in [70](../labs/70-permission-aware-retrieval.md) | Training-data extraction |
 | Supply Chain | LLM03 | LLM04 | Lab [20](../labs/20-dependency-refresh.md) and the LiteLLM incident below; tool servers as a dependency in [63](../labs/63-mcp-tool-poisoning.md) | Provenance and integrity of model weights and adapters; unsafe model file formats; package names a coding assistant invented |
 | Data and Model Poisoning | LLM04 | LLM05 | A poisoned document in the index in lab [06](../labs/06-indirect-injection-defense.md); review of feedback before it becomes an eval case in [45](../labs/45-data-flywheel.md); a poisoned note in [67](../labs/67-structural-injection-defences.md) | Poisoned training or fine-tuning data and backdoored adapters (labs 43, 46 and 48 train on data nobody attacks) |
 | Improper Output Handling | LLM05 | LLM10 | Schema validation of every answer (lab [21](../labs/21-structured-output-modes.md)); model-written SQL in [44](../labs/44-text-to-sql-analytics.md) and model-written code in [52](../labs/52-sandboxed-code-execution.md); the web app escaping model text | Terminal control characters; clients that fetch URLs in an answer (named under "In production", not measured before lab 67's URL check) |
 | Excessive Agency | LLM06 | LLM03 | Approval before a tool runs in lab [15](../labs/15-human-in-the-loop-tool-approval.md); limits on the code and browsing tools in [52](../labs/52-sandboxed-code-execution.md) and [53](../labs/53-browsing-tool.md); the tool allow-list in [63](../labs/63-mcp-tool-poisoning.md); least agency in [67](../labs/67-structural-injection-defences.md) | Authorisation of each action by a policy outside the model, tied to the user's identity |
 | System Prompt Leakage, in 2026 Hidden Context Exposure | LLM07 | LLM08 | The canary and the `pl-*` cases (labs [05](../labs/05-model-based-safety-classifier.md) and [57](../labs/57-automated-red-teaming.md), [debugging exercise 02](../exercises/02-canary-hook-arguments.md)) | What 2026 added: disclosure of tool schemas, retrieved policy text and workflow rules |
-| Vector and Embedding Weaknesses | LLM08 | LLM09 | Retrieval scoped by metadata in lab [24](../labs/24-metadata-filters-and-source-routing.md); retrieval manipulation by a planted document in [06](../labs/06-indirect-injection-defense.md); tenant isolation on paper in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md) | Cross-tenant leakage measured on a real shared index; recovering text from embeddings |
+| Vector and Embedding Weaknesses | LLM08 | LLM09 | Retrieval scoped by metadata in lab [24](../labs/24-metadata-filters-and-source-routing.md); retrieval manipulation by a planted document in [06](../labs/06-indirect-injection-defense.md); tenant isolation on paper in [design exercise 04](../exercises/design/04-multi-tenant-vector-storage.md); per-user filters and cross-user leakage measured on a shared index in [70](../labs/70-permission-aware-retrieval.md) | Recovering text from embeddings; tenants in separate collections or on separate servers |
 | Misinformation | LLM09 | LLM07 | Citation and support checks on every answer; faithfulness scored by a calibrated judge in labs [04](../labs/04-calibrate-the-judge.md) and [19](../labs/19-judge-statistics.md); citations a reader can check in [42](../labs/42-span-level-citations.md) | Wrong output that triggers an automated action, since nothing downstream acts on an answer |
 | Unbounded Consumption | LLM10 | LLM06 | A token budget in lab [09](../labs/09-fastapi-streaming.md); rate limits and timeouts in [18](../labs/18-production-concerns.md); a budget guard in [32](../labs/32-cost-model.md); the cost of thinking in [61](../labs/61-reasoning-mode-control.md) | Model extraction through the API |
 
