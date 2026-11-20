@@ -52,9 +52,9 @@ ENGINE_NOTES = {
     "langgraph": "LangGraph corrective RAG",
     "pydantic-ai": "PydanticAI agent + tool",
     "adk": "Google ADK agent in a Workflow",
-    "lc-agent": "LangChain create_agent + middleware",
     "lc-files": "create_agent with grep, glob and read, no index",
     "lc-hybrid": "create_agent with the index and file tools",
+    "lc-agent": "LangChain create_agent + middleware",
 }
 NAV = [
     ("study", "/", "Study"),

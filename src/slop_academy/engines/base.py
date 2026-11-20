@@ -24,9 +24,10 @@ REGISTRY: dict[str, str] = {
     "langgraph": "slop_academy.engines.langgraph_rag:LangGraphEngine",
     "pydantic-ai": "slop_academy.engines.pydantic_ai:PydanticAIEngine",
     "adk": "slop_academy.engines.adk.engine:ADKEngine",
-    "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
+    # New engines go above lc-agent: the cookbook's engine recipe patches the last entry.
     "lc-files": "slop_academy.engines.lc_files:LCFilesEngine",
     "lc-hybrid": "slop_academy.engines.lc_files:LCHybridEngine",
+    "lc-agent": "slop_academy.engines.lc_agent:LCAgentEngine",
 }
 
 

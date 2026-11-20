@@ -523,7 +523,7 @@ Ask one question and get a cited answer.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `lc-files`, `lc-hybrid` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-files`, `lc-hybrid`, `lc-agent` | `chain` | Which engine answers. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
 | `--json` | flag |  | Print the full engine result as JSON. |
 | `--context` | flag |  | List retrieved chunks. |
@@ -614,7 +614,7 @@ Interactive study REPL with cited answers. Switch engines on the fly.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `lc-files`, `lc-hybrid` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-files`, `lc-hybrid`, `lc-agent` | `chain` | Which engine answers. |
 
 Examples from `slop study --help`:
 
@@ -871,7 +871,7 @@ a repeated run's baseline entry is kept apart from the single-run one.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `lc-files`, `lc-hybrid` | `chain` | Which engine answers. |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-files`, `lc-hybrid`, `lc-agent` | `chain` | Which engine answers. |
 | `--dataset`, `-d` | text | `golden` | golden, redteam, another dataset name or a path. |
 | `--limit`, `-n` | integer |  | Only the first N cases. |
 | `--case` | text |  | Only these case ids (repeatable; globs like 'hm-*' work). |
@@ -1109,7 +1109,7 @@ Run engines (and optionally several chat models) over the eval sets side by side
 
 | Option | Value | Default | Help |
 |---|---|---|---|
-| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`, `lc-files`, `lc-hybrid` |  | Engines to include (repeatable; default: all). |
+| `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-files`, `lc-hybrid`, `lc-agent` |  | Engines to include (repeatable; default: all). |
 | `--dataset`, `-d` | text |  | Datasets: golden, redteam, another dataset name or a path (repeatable; default: golden and redteam). |
 | `--limit`, `-n` | integer |  | Golden cases per engine. |
 | `--judge` / `--no-judge` | flag | `--judge` | Use the LLM judge on the golden set. |
