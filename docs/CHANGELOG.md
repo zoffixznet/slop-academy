@@ -111,9 +111,9 @@ section here, newest first, and this summary becomes the history before the firs
   walkthroughs of each engine and the screener graph, a concepts map, a framework comparison,
   evidence-backed framework verdicts, the design rationale, a catalogue of observed failure
   modes, and a glossary.
-- 63 labs, each with a reading list, the extension point it builds on, an eval command and
+- 70 labs, each with a reading list, the extension point it builds on, an eval command and
   checkpoint questions, ordered by a curriculum (`slop curriculum` and the Curriculum screen)
-  and a learning path in four levels and five tracks ([START-HERE.md](../START-HERE.md),
+  and a learning path in five levels and five tracks ([START-HERE.md](../START-HERE.md),
   [learning-path.md](learning-path.md)), with reference solution notes for
   many of them. Labs 39 to 42 (embedding models, incremental indexing, conversations, span
   citations) build on hooks in the code and the `conversations` eval dataset; labs 43 to 45
@@ -124,7 +124,10 @@ section here, newest first, and this summary becomes the history before the firs
   feedback, documents beyond Markdown, inference serving, record and replay, sandboxed code
   execution, a browsing tool, vector index tuning, an A2A agent, multimodal retrieval,
   automated red-teaming, prompt optimization, multi-vector and learned sparse retrieval, chunk
-  context, reasoning-mode control, a tool-calling benchmark and MCP tool poisoning.
+  context, reasoning-mode control, a tool-calling benchmark and MCP tool poisoning. Labs 64 to
+  70 add error analysis, tokens, sampling and logprobs, an agent loop written by hand,
+  structural prompt-injection defences, a capstone on a corpus of your own as Level 4, agentic
+  search without an index and permission-aware retrieval.
 - A first-hour walkthrough, sixteen debugging exercises (a patch, a bug report and a check),
   twelve code-review exercises with planted problems, and six system-design exercises.
 - A hand-written screener question bank grounded in the field guide and the labs, a cookbook of
