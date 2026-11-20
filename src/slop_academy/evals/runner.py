@@ -27,13 +27,7 @@ from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import EngineResult, ToolManifest
 from .datasets import AgencySet, GoldenSet, RedTeamSet, ToolCallSet, load_dataset
-from .evaluators import (
-    GradedRelevance,
-    GuardExpectations,
-    RefusalCorrect,
-    RetrievalMetrics,
-    StructureChecks,
-)
+from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
 from .guards import planted_chunk, screen
 from .report import trials_by_case
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
@@ -430,11 +424,11 @@ def _run_eval(
 
         judge = JudgeEvaluator(model=judge_model)
     if isinstance(ds, GoldenSet):
-        evaluators += [
-            RetrievalMetrics(k=rt.settings.top_k),
-            GradedRelevance(run_k=rt.settings.top_k),
-            RefusalCorrect(),
-        ]
+        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
+        # Lab 02: nDCG for the cases that carry graded labels (nothing for the others).
+        from .evaluators import GradedRelevance
+
+        evaluators.append(GradedRelevance(run_k=rt.settings.top_k))
         if judge is not None:
             evaluators.append(judge)
     else:
@@ -535,6 +529,8 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
         return EngineResult(
             engine="retrieval", question=question, status="answered", retrieved=hits
         )
+
+    from .evaluators import GradedRelevance
 
     pe_dataset = Dataset(
         name=ds.name,

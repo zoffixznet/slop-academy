@@ -217,9 +217,6 @@ class Settings(BaseSettings):
 
     top_k: int = 5
     fetch_k: int = 20
-    # A fastembed cross-encoder that reorders the fetch_k fused candidates before the top_k
-    # cut (store/rerank.py). Empty keeps the RRF order.
-    reranker: str = ""
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0
@@ -278,6 +275,9 @@ class Settings(BaseSettings):
     # unrelated questions 0.6-0.7 and relevant ones 0.57-0.85, so the model's own refusal and
     # the topic guard do the rest. Re-check with `slop search` when switching embedders.
     min_dense_score: float = 0.5
+    # A fastembed cross-encoder that reorders the fetch_k fused candidates before the top_k
+    # cut (store/rerank.py). Empty keeps the RRF order.
+    reranker: str = ""
 
     @field_validator("chat_model", "judge_model", "grader_model")
     @classmethod
