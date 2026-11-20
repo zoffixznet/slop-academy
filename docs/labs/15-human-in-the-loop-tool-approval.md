@@ -242,9 +242,10 @@ part builds its own small graph rather than bolting a checkpointer onto the engi
 
 - A script of your own (under `scripts/` on your branch) holding the agent, and a second one
   driving it. The agent: given a topic, one model call plans three study questions; then for
-  each question a node retrieves and answers it (one model call each, through the same
-  retriever and chat model the engines build from a `Runtime`) and a `file_card` node appends
-  the card to the ledger, the side effect. That is four model calls and three effects per
+  each question a node retrieves and answers it (one model call each, with the `Runtime`'s
+  `retriever` from `build_runtime()` and a model from `langchain_chat_model()` in
+  `src/slop_academy/llm.py`) and a `file_card` node appends the card to the ledger, the side
+  effect. That is four model calls and three effects per
   clean run, with a loop, so `name#n` points matter.
 - `src/slop_academy/screener/graph.py`: how `SqliteSaver` is built and the thread id passed.
 - `src/slop_academy/faults.py` and `src/slop_academy/ledger.py`: use them as they are; the
