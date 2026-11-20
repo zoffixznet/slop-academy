@@ -144,8 +144,11 @@ class ExactAnswerCache:
         return found.result
 
     def store(self, engine: str, question: str, result: EngineResult) -> None:
-        key = self._key(engine, question, current_principal())
+        principal = current_principal()
+        key = self._key(engine, question, principal)
         if key is None or result.status != "answered":
+            return
+        if principal is None and self.scope != "question":
             return
         self.entries.setdefault(key, []).append(_Entry(result, sources_of(result)))
 
@@ -168,7 +171,8 @@ class Note:
 class NotesMemory:
     """Answered turns kept as notes, recalled by word overlap with the next question.
 
-    `remember()` stores a turn's answer with the access lists of the chunks it came from.
+    `remember()` stores a turn's answer with the access lists of the chunks it came from,
+    including those behind any note the turn recalled.
     `recall()` returns the notes closest to a question that the scope lets the principal see,
     and `expander()` hands them to the retriever as extra chunks (source "memory"). A note's
     chunk carries no access list of its own: once an answer is text, its label is whatever
@@ -187,10 +191,24 @@ class NotesMemory:
             user=principal.user,
             question=result.question,
             text=result.answer.answer,
-            sources=tuple(tuple(g) for g in sources_of(result)),
+            sources=self._sources(result),
         )
         self.notes.append(note)
         return note
+
+    def _sources(self, result: EngineResult) -> tuple[tuple[str, ...], ...]:
+        """The access list of every chunk the answer used. A recalled note among them stands
+        for the chunks it was written from: its own chunk has no list, so without this a
+        note written from a recalled note would read as public."""
+        by_id = {note.id: note for note in self.notes}
+        out: list[tuple[str, ...]] = []
+        for hit in result.retrieved:
+            earlier = by_id.get(hit.chunk.id) if hit.chunk.source == "memory" else None
+            if earlier is not None:
+                out.extend(earlier.sources)
+            else:
+                out.append(tuple(hit.chunk.allowed_groups))
+        return tuple(out)
 
     def visible(self, note: Note, principal: Principal | None) -> bool:
         if self.scope == "shared":

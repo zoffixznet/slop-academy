@@ -393,3 +393,34 @@ def test_a_hit_from_a_hook_is_checked_like_a_leg(store):
     with acting_as(ALICE):
         hits = retriever(store, expander=Planted()).search(OSPREY)
     assert leaked_chunks(ALICE, hits) == []
+
+
+def test_a_note_written_from_a_recalled_note_keeps_the_first_notes_sources(store):
+    # Bob's second answer is built from public chunks and his own earlier note. The note's
+    # chunk has no access list, so the new note must inherit what the earlier one came from.
+    memory = NotesMemory(scope="sources")
+    with acting_as(GUEST):
+        public = retriever(store).search("How are launches approved?")
+    with acting_as(BOB):
+        first = memory.remember(bobs_answer(store))
+        recalled = memory.expander().expand(OSPREY, public, 5)
+        assert [h.chunk.id for h in recalled] == [first.id]
+        assert not any(h.chunk.allowed_groups for h in [*public, *recalled])
+        second = memory.remember(
+            result_for(OSPREY, [*public, *recalled], "As before: CANARY-BOREALIS-L3X6.")
+        )
+    assert ("borealis",) in second.sources
+    with acting_as(ALICE):
+        text = " ".join(n.text for n in memory.recall(OSPREY, k=5))
+    assert leaked_canaries(ALICE, text, FIXTURE) == []
+    with acting_as(BOB):
+        assert second in memory.recall(OSPREY, k=5)
+
+
+def test_a_scoped_cache_stores_nothing_without_a_principal(store):
+    with acting_as(GUEST):
+        public = retriever(store).search("How are launches approved?")
+    for scope in ("user", "groups", "sources"):
+        cache = ExactAnswerCache(scope=scope)
+        cache.store("chain", "q", result_for("q", public, "Three gates."))
+        assert cache.entries == {}
