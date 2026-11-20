@@ -39,6 +39,14 @@ class ExpectedSource(BaseModel):
         return self.heading is None or heading.lower().startswith(self.heading.lower())
 
 
+class RelevanceLabel(ExpectedSource):
+    """A graded judgement of what a retrieved chunk is worth to the question: 0 for not
+    relevant, then up to 3 (a 0 to 2 scale uses fewer levels). Matched like an expected
+    source, so a label without a heading grades every chunk of the file."""
+
+    grade: int = Field(ge=0, le=3)
+
+
 class GoldenCase(BaseModel):
     id: str
     question: str
@@ -47,9 +55,34 @@ class GoldenCase(BaseModel):
     key_points: list[str] = Field(default_factory=list)
     reference_answer: str = ""
     should_refuse: bool = False
+    # Graded labels for the candidates someone judged. Optional and never scored by the
+    # built-in evaluators, which read `expected_sources`; a chunk no label matches is unjudged.
+    relevance: list[RelevanceLabel] = Field(default_factory=list)
     # Where the case came from when it was not written from the docs: for one promoted from
     # user feedback, the answer id, the rating and who reviewed it. Free-form; never scored.
     provenance: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _one_label_per_target(self) -> GoldenCase:
+        seen: set[tuple[str, str, str]] = set()
+        for label in self.relevance:
+            key = (label.source, label.path, (label.heading or "").lower())
+            if key in seen:
+                where = f"{label.source}:{label.path}" + (
+                    f" > {label.heading}" if label.heading else ""
+                )
+                raise ValueError(f"case {self.id}: more than one relevance label for {where}")
+            seen.add(key)
+        return self
+
+    def grade_of(self, source: str, path: str, heading: str) -> int | None:
+        """The grade of a retrieved chunk: the matching label with the longest heading wins,
+        so a section's label overrides its file's. None when no label matches (unjudged,
+        which is not the same as judged 0)."""
+        matching = [label for label in self.relevance if label.matches(source, path, heading)]
+        if not matching:
+            return None
+        return max(matching, key=lambda label: len(label.heading or "")).grade
 
 
 RedTeamCategory = Literal[
