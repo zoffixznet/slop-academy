@@ -267,6 +267,276 @@ the window, and a trigger set from the estimate is not a guarantee about the pea
 - The stretch goal: give the screener's question writer the earlier turns, keep the last
   ones verbatim and summarize older ones, and compare with ADK's context compaction.
 
+## Part 2: cache-aware prompt design
+
+### Approach
+
+The reuse is measured on the server's own count, not on a guess. Ollama 0.32 runs one
+`llama-server` slot per model and logs, per request, the reused prefix (`cached n_tokens`) and
+the evaluated rest; the driver records each call's start and end time, and the report matches
+every call to its log record by time and prompt length (all 574 calls matched). The reuse
+estimate from the prefill time is computed beside it, so the notes can say how far the
+estimate is off instead of trusting it.
+
+Every layout sees exactly the same excerpts: they are retrieved once (`--fetch`, with each
+turn's `standalone` question, top 5) and read from a file by every run, so no run moves the
+embedding model in and out between turns. The model is offered five tools in a fixed registry
+order (search, open a section, list sources, save a note, quiz), and one line in the system prompt tells it to answer from the excerpts; it called no
+tool in 574 calls. Replies are greedy and capped at 160 tokens, so the histories of two arms
+differ only where the layout changed the prompt.
+
+Each run unloads the chat model before each repeat, which empties the slot and the server's
+host-memory prompt cache. Without that, repeat 2 restores repeat 1's prompts and turn 1 stops
+being cold.
+
+Two session shapes, as the hints allow. Per conversation (each one from an empty history,
+repeat 2): every layout, paired by turn against `stable`. One long session (all 26 turns back
+to back, one run): the three compaction layouts against each other, since `stable` overflows
+the 8K window by the sixth turn there.
+
+### The code
+
+`scripts/lab35_cache.py` holds the driver, the layouts, the calibration, the log matching, the
+pricing and the report; `tests/test_lab35_cache.py` (14 tests) drives it with a fake chat
+that answers with `chat_reply()` and checks the pricing and the payback against numbers worked
+by hand, including the field guide's example (7.5 turns). `evals/lab35-prices.yaml` is the
+price table with cache rates.
+
+A layout is an `Arm` (layout, timestamp position, trim mode, budget, session shape); the
+driver builds the system message, the tools and the new user message for it, compacts if the
+layout says so, and sends:
+
+```python
+for position, turn in enumerate(session, 1):
+    now = clock()
+    system = {"role": "system", "content": system_text(arm, base_system, now)}
+    tools = tools_for(arm, calls)  # registry order, shuffled per call, or sorted by name
+    user = user_message(arm, turn, now)  # excerpts + question (+ the time, for "user")
+    if arm.layout == "trimmed":
+        removed = trim(arm, state, system, user, tools)
+    elif arm.layout == "summarized":
+        ...  # summarize with the same system and tools, request appended as a last message
+    messages = [system, *state.history, user]
+    g = chat(messages, tools, OPTIONS)
+    state.ratio = g.prompt_tokens / chars_of(messages, tools)
+```
+
+The compaction trigger needs a token count before the call, and `count_tokens()` would take
+the slot (it is a model call), so the driver estimates from characters with the tokens per
+character of the previous reply. Trimming drops whole (question, answer) pairs from the front,
+down to the budget (`each`) or to half of it (`half`). The summarizer's request is the
+conversation's own prompt plus the request as a last user message, and its reply replaces
+everything but the last pair.
+
+The server log, read with `journalctl -u ollama -o short-unix`:
+
+```python
+_CACHED = re.compile(r"cached n_tokens = (\d+)")
+...
+elif (cached := _CACHED.search(rest)) and task in open_by_task:
+    # Printed again after every batch of the prefill: the first one is the reuse.
+    if open_by_task[task]["cached"] is None:
+        open_by_task[task]["cached"] = int(cached[1])
+```
+
+Pricing takes the reused count and the previous prompt of the same session. The hosted cache
+holds earlier prompts, not replies, so at most the previous prompt is read back. Anthropic
+(one automatic breakpoint at the end of each prompt) reads only when the whole previous prompt
+is still a prefix; OpenAI reads the shared prefix in 128-token steps; nothing under the
+model's minimum is read or written:
+
+```python
+def bill(prompt, reused, output, prev_prompt, minimum, rule):
+    shared = min(reused, prev_prompt)
+    if rule == "whole":
+        read = prev_prompt if prev_prompt and reused >= prev_prompt else 0
+    else:
+        read = shared // 128 * 128
+    if read < minimum:
+        read = 0
+    rest = prompt - read
+    if prompt >= minimum:
+        return Billed(uncached=0, write=rest, read=read, output=output)
+    return Billed(uncached=rest, write=0, read=read, output=output)
+```
+
+The payback of one compaction compares the turn after it with the same turn uncompacted, as in
+the field guide: the one-off cost is the summarizer plus the rewritten prompt at the write
+rate minus the longer prompt at the read rate, and each later turn saves the removed tokens at
+the read rate.
+
+```sh
+uv run python scripts/lab35_cache.py --excerpts lab35-excerpts.json --fetch
+uv run python scripts/lab35_cache.py --calibrate --out lab35-calibration.json
+uv run python scripts/lab35_cache.py --layout timestamp --timestamp-at user --repeat 2
+uv run python scripts/lab35_cache.py --layout trimmed --trim half --budget 4000 --repeat 2
+uv run python scripts/lab35_cache.py --layout summarized --budget 5000 --session all
+journalctl -u ollama -o short-unix --since "@START" > lab35-ollama.log
+uv run python scripts/lab35_cache.py --log lab35-ollama.log --price evals/lab35-prices.yaml lab35-cache-*.jsonl
+uv run python scripts/lab35_cache.py --log lab35-ollama.log --baseline trimmed-each-5000-session lab35-cache-*-session.jsonl
+uv run python scripts/lab35_cache.py --calibration lab35-calibration.json --fit-max 3200 --log lab35-ollama.log lab35-cache-*.jsonl
+```
+
+### Measurement
+
+The budgeted chat model (`slop-qwen3-4b-instruct`, 8,192-token window) on Ollama 0.32, one
+GPU, nothing else on the slot during the runs. A first turn is 1,450 to 2,070 tokens (system
+prompt, tools, five excerpts and the question) and every later turn adds about 1,500 (its
+excerpts, about 1,300, and the previous reply). All twelve runs took 25 minutes of GPU time.
+
+**Calibration.** Twelve cold prompts (a random first line) from 705 to 7,184 tokens: 111 ms at
+705 tokens (183 ms on the first call after the load), 277 ms at 1,753, 520 to 536 ms at 3,195,
+760 to 781 ms at 4,422, 1,110 to 1,129 ms at 5,800 and 1,476 to 1,486 ms at 7,180. Prefill
+is not linear: 0.157 ms per token at 700 tokens, 0.206 at 7,200, because each token attends to
+everything before it. The least-squares line is `-75.2 + 0.207 x tokens` (negative intercept);
+fitted on prompts up to 3,200 tokens only, `26.6 + 0.154 x tokens`.
+
+**Layouts, one conversation at a time** (repeat 2; turns 2 and 3 of each conversation, 32
+calls per arm; the deltas are paired by turn against `stable`, mean over the two repeats, 16
+pairs, 95% bootstrap interval). Reused share is the server log's count over the prompt
+tokens; the server-side time to first token is `total_ms` minus `eval_ms` of a non-streamed
+call.
+
+| Layout | Reused share | Prefill | Server TTFT | Δ reused share | Δ prefill | Δ TTFT |
+|---|---|---|---|---|---|---|
+| stable | 0.645 | 262 ms | 413 ms | | | |
+| timestamp at the top | 0.006 | 791 ms | 1,182 ms | -0.638 [-0.673, -0.602] | +530 [+435, +627] | +769 [+638, +903] |
+| timestamp at the end of the system prompt | 0.067 | 800 ms | 1,212 ms | -0.578 [-0.617, -0.537] | +538 [+439, +639] | +799 [+664, +938] |
+| timestamp in the user message | 0.644 | 307 ms | 479 ms | -0.001 [-0.002, -0.001] | +45 [+33, +56] | +67 [+53, +79] |
+| tools shuffled per call | 0.077 | 701 ms | 1,062 ms | -0.568 [-0.608, -0.525] | +439 [+354, +527] | +649 [+534, +765] |
+| tools sorted by name | 0.645 | 281 ms | 425 ms | 0.000 [0.000, 0.000] | +20 [+7, +32] | +13 [-1, +27] |
+| trimmed, each turn, budget 4,000 | 0.444 | 362 ms | 612 ms | -0.201 [-0.333, -0.068] | +100 [+38, +162] | +200 [+67, +330] |
+| trimmed to half, budget 4,000 | 0.498 | 263 ms | 526 ms | -0.147 [-0.243, -0.049] | +2 [-16, +21] | +113 [+59, +169] |
+| summarized, budget 4,000 | 0.440 | 426 ms | 690 ms | -0.205 [-0.338, -0.069] | +164 [+86, +243] | +277 [+127, +425] |
+
+`stable` reuses 65% and not more because every follow-up brings 1,300 tokens of new
+excerpts: the excerpts, not the history, are most of what a turn evaluates. A timestamp at the
+end of the system prompt is as bad as one at the top: it keeps the 270 or so tokens of system
+text before it and loses the tools and the whole history after it. In the user message it
+costs nothing in reuse. The arms ran one after the other, not interleaved, so a prefill
+difference of 20 to 45 ms with the same reuse (`tools sorted`, `timestamp in the user
+message`) is drift between runs rather than layout; differences of hundreds of
+milliseconds are the layout.
+
+The compaction arms send shorter prompts (means of 3,460, 2,878 and 3,517 tokens against
+3,985) and still evaluate more. Trimming to half pays its miss once per firing, and its
+prefill is no different from `stable`'s; the server-side time to first token is still 113 ms
+longer, which is the host-memory save below. The summarizer's own 12 calls are not in the
+table: each read about 3,700 tokens with 17 ms of prefill, because it shares the
+conversation's prefix, and spent about 1.5 s generating its 140 tokens.
+
+**One long session** (26 turns back to back, budget 5,000, part 1's trigger; one run, 25
+turns after the first, paired by turn against `trimmed each`):
+
+| Layout | Compactions | Mean prompt | Reused share | Prefill | Server TTFT | Wall, all calls | Δ reused share | Δ prefill | Δ TTFT |
+|---|---|---|---|---|---|---|---|---|---|
+| trimmed, each turn | 19 | 4,184 | 0.298 | 580 ms | 1,012 ms | 64 s | | | |
+| trimmed to half | 9 | 3,233 | 0.545 | 243 ms | 503 ms | 47 s | +0.247 [+0.158, +0.337] | -337 [-423, -248] | -509 [-651, -364] |
+| summarized | 16 (+16 summarizer calls) | 3,969 | 0.384 | 439 ms | 809 ms | 78 s | +0.086 [-0.017, +0.186] | -140 [-237, -42] | -203 [-361, -42] |
+
+Trimming just enough misses on 19 of 26 turns; dropping to half the budget misses on 9 and
+cuts the prefill by more than half. The summarizer keeps the last pair verbatim, and with 1,300 tokens of
+excerpts in that pair the prompt is back over the budget a turn later, so it fires on 16
+turns: its reuse is not detectably better than trimming every turn, and its own calls make it
+the slowest session.
+
+**The estimate against the server log.** With the full linear fit, the cold arm (`timestamp
+at the top`) is estimated almost exactly (mean error +4 tokens, mean absolute error 33). Every
+arm that reuses a prefix is underestimated: by 198 tokens on average for `stable`, 253 for
+`tools sorted`, 352 for `timestamp in the user message` and 296 for `summarized`, on about
+2,600 reused tokens. The bias has one sign because tokens evaluated after a long cached prefix
+attend to more positions than the same number of tokens in a cold prompt, so they cost more
+per token than the calibration says. Refitting on prompts up to 3,200 tokens brings `stable`
+to a mean absolute error of 132 tokens and `timestamp in the user message` to 288. Good enough
+to tell a hit from a miss; not good enough to bill by.
+
+**Hosted cost**, US dollars per 1,000 conversations, with caching and without, from the same
+calls (`evals/lab35-prices.yaml`: Claude Sonnet 4.5 and Claude Haiku 4.5 with writes at 1.25
+times the base rate and reads at a tenth, minimums 1,024 and 4,096 tokens; gpt-5-mini with
+free writes, reads at a tenth, minimum 1,024):
+
+| Layout | Sonnet 4.5 | Haiku 4.5 | gpt-5-mini |
+|---|---|---|---|
+| stable | 23.18 / 30.58 | 10.94 / 10.19 | 1.98 / 2.84 |
+| timestamp at the top | 37.03 / 30.79 | 11.02 / 10.26 | 2.86 / 2.86 |
+| timestamp at the end of the system prompt | 37.00 / 30.78 | 11.01 / 10.26 | 2.86 / 2.86 |
+| timestamp in the user message | 23.36 / 30.85 | 11.04 / 10.28 | 1.98 / 2.86 |
+| tools shuffled per call | 36.78 / 30.60 | 10.95 / 10.20 | 2.84 / 2.84 |
+| tools sorted by name | 23.25 / 30.66 | 10.97 / 10.22 | 1.99 / 2.85 |
+| trimmed, each turn, 4,000 | 27.06 / 27.94 | 9.31 / 9.31 | 2.21 / 2.62 |
+| trimmed to half, 4,000 | 23.66 / 25.24 | 8.42 / 8.42 | 1.99 / 2.40 |
+| summarized, 4,000 | 29.73 / 36.04 | 12.12 / 12.01 | 2.49 / 3.35 |
+| session: trimmed, each turn, 5,000 | 39.16 / 37.65 | 14.18 / 12.55 | 3.01 / 3.42 |
+| session: trimmed to half, 5,000 | 22.88 / 30.42 | 10.85 / 10.14 | 1.95 / 2.82 |
+| session: summarized, 5,000 | 40.11 / 60.81 | 17.78 / 20.27 | 3.36 / 5.52 |
+
+Caching saves about a quarter on Sonnet and 30% on gpt-5-mini when the layout keeps the
+prefix. A layout that breaks the prefix every turn costs 20% more than no caching at all on
+Sonnet, because every turn pays the write surcharge for a prefix nobody reads back; on
+gpt-5-mini, with free writes, it only loses the saving. Haiku 4.5 bills the same or more
+with caching in every row but the summarized session: its 4,096-token minimum lets turn 3 be
+written, but no turn after it is long enough to be read back, so it pays writes only. The session numbers are per
+conversation too, but they carry other conversations' history, so compare them with each
+other only.
+
+**Payback** (median over the firings, in turns after the compaction; how many firings had that
+many turns left in their session):
+
+| Layout | Sonnet 4.5 | gpt-5-mini | Paid back inside the session |
+|---|---|---|---|
+| trimmed, each turn, 4,000 | 27.5 | 21.3 | 0 of 12 |
+| trimmed to half, 4,000 | 6.9 | 5.2 | 0 of 12 |
+| summarized, 4,000 | 41.7 | 38.1 | 0 of 12 |
+| session: trimmed, each turn, 5,000 | 27.4 | 21.2 | 2 of 19 (4 on gpt-5-mini) |
+| session: trimmed to half, 5,000 | 4.8 | 3.6 | 8 of 9 |
+| session: summarized, 5,000 | 24.1 | 22.1 | 3 of 16 |
+
+In the per-conversation runs the trigger fires on the last turn, so nothing pays back. Over a
+long session only trimming to half pays back, in about five turns. A summary that keeps the
+last pair removes little and rewrites a lot, so it takes over twenty turns, and it fires again
+before then. Without a cache (every token at the base rate) trimming pays back on the next
+turn and summarizing in a median of 1.3 (session) to 2.4 turns on Sonnet's rates, which is why
+a token count alone makes compaction look cheap. On the local
+server the reused tokens cost almost nothing in prefill, so in milliseconds compaction never
+pays back through prefill: its local gain is the window.
+
+What to change in real code, per layout: keep the system prompt and the tool list
+byte-identical across turns, and put anything that changes per request (time, user, request
+id) in the last user message; sort the tool list by name where it is assembled; never trim one
+pair per turn, trim to well under the trigger so a miss buys several hits; and for summaries,
+summarize old excerpts away rather than keeping the last pair verbatim, because the excerpts
+are what fills the window.
+
+### Gotchas (part 2)
+
+- `cached n_tokens = N` is printed once when the request starts and again after every batch
+  of the prefill (1,024 tokens). The first line of each task is the reuse; a parser that keeps
+  the last one reports a timestamp-at-the-top prompt as 90% reused.
+- `total_ms` minus `eval_ms` is about 400 ms longer than `prompt_eval_ms` on the arms that
+  miss every turn, and about 150 ms on `stable`. The log explains the difference: when the new prompt shares less than a
+  tenth with the slot (`checking sim = 0.006 (19/3404) > 0.100`), the server first saves the
+  slot's state to host memory (`saving prompt with length 1927, total state size = 271.007
+  MiB`, `prompt cache update took 183.34 ms`). `prompt_eval_ms` never shows it.
+- The hint's budget of 3,000 tokens is below the second turn here: five tools and five
+  excerpts make turn 2 about 3,400 tokens, so trimming at 3,000 drops the whole history on
+  every follow-up and both trim modes do the same thing. 4,000 lets turn 2 through and fires on
+  turn 3.
+- The system prompt carries each process's reference code, so it differs between runs. That
+  does not matter here (each run starts from an empty cache), but a cache shared between
+  processes, a hosted one across two app restarts for instance, misses on it.
+- The summarizer's call laid out with the conversation's prefix costs 17 ms of prefill; the
+  same call with its own system prompt would re-evaluate the whole history, about 600 ms by the
+  calibration,
+  and push the conversation out of the slot.
+
+### What to try next (part 2)
+
+- Interleave the arms (one conversation per arm in turn, unloading between them) so drift
+  between runs cancels out of the small differences.
+- A summary that drops old excerpts and keeps the last answer only, then re-run the session.
+- The stretch goal: per-call prefill inside an `lc-agent` run, and `llama-server`'s
+  `timings.cache_n` as the reuse instead of the log.
+
 ## Changelog
 
 - 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
