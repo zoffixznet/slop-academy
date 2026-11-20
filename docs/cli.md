@@ -1381,10 +1381,11 @@ Without `--http` it speaks stdio, for a client that spawns it; nothing else is p
 stdout. With `--http` it serves Streamable HTTP at the path of `--resource` as an OAuth resource
 server: every request to the endpoint needs a bearer token from `slop token` whose `aud` is the
 `--resource` URI and whose `iss` is the local issuer, a tool call needs that tool's scope
-(`docs:search`, `guard:check`), a foreign `Host` gets 421 and a foreign `Origin` 403. The
-Protected Resource Metadata is at `/.well-known/oauth-protected-resource/mcp`, and
-`/_mcp/stats` counts searches and refusals by check. Behind `slop proxy`, give every replica the
-proxy's URI as `--resource`.
+(`docs:search`, `guard:check`), a foreign `Host` gets 421 and a foreign `Origin` 403. The body
+is read only once the token holds, and one over 1 MiB gets 413. A handshake-era session answers
+only the client and subject whose token opened it. The Protected Resource Metadata is at
+`/.well-known/oauth-protected-resource/mcp`, and `/_mcp/stats` counts searches and refusals by
+check. Behind `slop proxy`, give every replica the proxy's URI as `--resource`.
 
 ```sh
 slop token --public-key > /dev/null
@@ -1392,7 +1393,8 @@ slop mcp --http --port 8431 --resource http://127.0.0.1:8430/mcp
 curl -si -X POST http://127.0.0.1:8431/mcp
 ```
 
-The `curl` comes back 401 with `WWW-Authenticate: Bearer resource_metadata="..."`.
+The `curl` comes back 401 with
+`WWW-Authenticate: Bearer scope="docs:search", resource_metadata="..."`.
 
 - **Exit codes:** 0; 2 when the index is missing or the issuer's key set has not been created.
 - **Reads:** `SLOP_DATA_DIR` (the key set in `auth/jwks.json`), `SLOP_QDRANT_URL` (two
