@@ -1,0 +1,1682 @@
+kind: golden
+name: golden-graded
+description: 'Lab 02 part 2: thirty answerable golden cases, a few from each topic, copied with their
+  expected sources and graded 0 to 2 by hand over the pooled top 10 of RRF, the MiniLM cross-encoder and
+  bge-reranker-v2-m3.'
+cases:
+- id: lc-01
+  topic: langchain
+  question: In LangChain 1.x, what's the relationship between an agent and its harness, and what does
+    create_agent actually build?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/agents.mdx
+  relevance:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > In production
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Questions you should be able to answer
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > The concept
+    grade: 1
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 1
+  - source: field-guide
+    path: walkthroughs/lc-agent.md
+    heading: 'Walkthrough: the `lc-agent` engine'
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/agents.mdx
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/agents.mdx
+    heading: Configure the harness
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/deep-agent-from-scratch.mdx
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    heading: <Icon icon="star" size={20} /> Core benefits
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    heading: <Icon icon="wand" /> Create an agent
+    grade: 1
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: LCAgentEngine
+    grade: 0
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: module
+    grade: 0
+- id: lc-02
+  topic: guardrails
+  question: What PII types does LangChain's PIIMiddleware detect out of the box, and what strategies can
+    it apply when it finds one?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > PII detection
+  relevance:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 9. PII the guard does not know
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/event-streaming.mdx
+    heading: Custom updates > Register transformers on middleware
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Built-in guardrails > PII detection
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > Combine multiple guardrails
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > PII detection
+    grade: 2
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: LCAgentEngine._build_agent
+    grade: 0
+- id: lc-04
+  topic: structured-output
+  question: When you set response_format on create_agent, what's the difference between ToolStrategy and
+    ProviderStrategy?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+  relevance:
+  - source: field-guide
+    path: framework-verdicts.md
+    heading: 'Framework verdicts: what each framework got right and wrong here > LangChain and `create_agent`
+      > Where it fought the engine'
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > Provider tool search
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Provider strategy
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Response format
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Tool calling strategy
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/structured-output.mdx
+    heading: Tool calling strategy > Error handling
+    grade: 1
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: 'Lab 21: structured-output modes compared: native, tool and prompted > Background'
+    grade: 1
+  - source: repo
+    path: docs/labs/21-structured-output-modes.md
+    heading: 'Lab 21: structured-output modes compared: native, tool and prompted > Goal'
+    grade: 0
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: LCAgentEngine.response_format
+    grade: 2
+- id: lc-07
+  topic: rag
+  question: How do you turn a LangChain vector store into something you can drop into a retrieval chain?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Use retrievers
+  relevance:
+  - source: field-guide
+    path: concepts-map.md
+    heading: Concepts map > Retrieval
+    grade: 0
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 3. Refusal when an answer existed
+    grade: 0
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > The concept
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Generate embeddings
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Index documents
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Overview
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Query the vector store
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Select a vector store
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Use retrievers
+    grade: 2
+  - source: repo
+    path: docs/cookbook.md
+    heading: 'Cookbook: extending Slop Academy > 15. Add a question-bank entry'
+    grade: 0
+  - source: repo
+    path: docs/design-rationale.md
+    heading: Design rationale > One retriever for every framework
+    grade: 0
+  - source: repo
+    path: docs/labs/03-pgvector-store.md
+    heading: 'Lab 03: swap the vector store to pgvector > Before you start'
+    grade: 0
+  - source: repo
+    path: docs/labs/03-pgvector-store.md
+    heading: 'Lab 03: swap the vector store to pgvector > Eval command'
+    grade: 0
+  - source: repo
+    path: docs/study-plan.md
+    heading: 'An eight-week study plan > Week 1: measure retrieval and the judge'
+    grade: 0
+- id: lg-01
+  topic: langgraph
+  question: At a high level, what are the three building blocks LangGraph uses to model an agent workflow?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: Graphs
+  relevance:
+  - source: adk
+    path: docs/graphs/index.md
+    heading: Graph-based agent workflows
+    grade: 0
+  - source: adk
+    path: docs/workflows/patterns.md
+    heading: Multi-agent workflow patterns > Hierarchical task decomposition
+    grade: 0
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Design trade-offs and alternatives
+    grade: 0
+  - source: langchain
+    path: src/oss/concepts/products.mdx
+    heading: Agent runtimes (like LangGraph)
+    grade: 0
+  - source: langchain
+    path: src/oss/concepts/products.mdx
+    heading: Agent runtimes (like LangGraph) > When to use LangGraph
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    heading: <Icon icon="star" size={20} /> Core benefits
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/philosophy.mdx
+    heading: History
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/sql-agent.mdx
+    heading: Overview
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: Graphs
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/overview.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/overview.mdx
+    heading: Core benefits
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/overview.mdx
+    heading: LangGraph ecosystem
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/workflows-agents.mdx
+    grade: 0
+- id: pai-01
+  topic: pydantic-ai
+  question: What does a PydanticAI Agent actually bundle together, and how is it typed?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Introduction
+  relevance:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 4. Answering when it should refuse
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > The concept
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > In production
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Questions you should be able to answer
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > The concept
+    grade: 2
+  - source: pydantic-ai
+    path: docs/capabilities/on-demand.md
+    heading: 'On-Demand Capabilities > Putting it together: a multi-workflow support agent'
+    grade: 0
+  - source: pydantic-ai
+    path: docs/capabilities/on-demand.md
+    heading: On-Demand Capabilities > When to use it
+    grade: 0
+  - source: pydantic-ai
+    path: docs/index.md
+    grade: 0
+  - source: pydantic-ai
+    path: docs/index.md
+    heading: 'Putting it together: a bank support agent'
+    grade: 1
+  - source: pydantic-ai
+    path: docs/index.md
+    heading: What are you building?
+    grade: 0
+  - source: pydantic-ai
+    path: docs/index.md
+    heading: Why Pydantic AI
+    grade: 1
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output}
+    grade: 1
+  - source: repo
+    path: src/slop_academy/engines/pydantic_ai.py
+    heading: module
+    grade: 0
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Introduction
+    grade: 2
+- id: pai-06
+  topic: evals
+  question: What are the core building blocks of a pydantic-evals evaluation, from dataset to report?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Key Concepts
+  relevance:
+  - source: field-guide
+    path: reading-the-source/pydantic-evals.md
+    heading: 'Reading the source: pydantic-evals > Reading order'
+    grade: 1
+  - source: field-guide
+    path: reading-the-source/pydantic-evals.md
+    heading: 'Reading the source: pydantic-evals > Where this repo meets it'
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals > Code-First Evaluation
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals > Datasets and Cases
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals > Next Steps
+    grade: 0
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals > Pydantic Evals Data Model > Data Flow
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/core-concepts.md
+    heading: Core Concepts > Dataset
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/core-concepts.md
+    heading: Core Concepts > Evaluation Report
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/core-concepts.md
+    heading: Core Concepts > Overview
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/core-concepts.md
+    heading: Core Concepts > Unit Testing Analogy
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Key Concepts
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Next Steps
+    grade: 0
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > Quick Start
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/quick-start.md
+    heading: Pydantic Evals > What is Pydantic Evals?
+    grade: 1
+- id: adk-01
+  topic: adk
+  question: What is an ADK LlmAgent, and what forms can the tools it's given take?
+  expected_sources:
+  - source: adk
+    path: docs/agents/llm-agents.md
+    heading: Simple agents with LlmAgent
+  relevance:
+  - source: adk
+    path: docs/agents/index.md
+    heading: Agents
+    grade: 1
+  - source: adk
+    path: docs/agents/llm-agents.md
+    heading: Simple agents with LlmAgent
+    grade: 2
+  - source: adk
+    path: docs/agents/llm-agents.md
+    heading: Simple agents with LlmAgent > Equip the agent with tools
+    grade: 2
+  - source: adk
+    path: docs/get-started/about.md
+    heading: Agent Development Kit (ADK) > Core Concepts
+    grade: 1
+  - source: adk
+    path: docs/get-started/about.md
+    heading: Agent Development Kit (ADK) > Key Capabilities
+    grade: 1
+  - source: adk
+    path: docs/tools-custom/index.md
+    heading: Custom Tools for ADK
+    grade: 1
+  - source: adk
+    path: docs/tools-custom/index.md
+    heading: Custom Tools for ADK > Defining Effective Tool Functions
+    grade: 1
+  - source: adk
+    path: docs/tools-custom/index.md
+    heading: "Custom Tools for ADK > Referencing Tool in Agent\u2019s Instructions"
+    grade: 0
+  - source: adk
+    path: docs/tools-custom/index.md
+    heading: 'Custom Tools for ADK > Toolsets: Grouping and Dynamically Providing Tools > Example: A Simple
+      Math Toolset'
+    grade: 1
+  - source: adk
+    path: docs/tools-custom/index.md
+    heading: 'Custom Tools for ADK > Toolsets: Grouping and Dynamically Providing Tools > Filter tools
+      in toolsets'
+    grade: 0
+  - source: adk
+    path: docs/tools-custom/mcp-tools.md
+    heading: Model Context Protocol Tools > 1. Using MCP servers with ADK agents (ADK as an MCP client)
+      in `adk web` > `McpToolset` class
+    grade: 1
+  - source: adk
+    path: docs/workflows/patterns.md
+    heading: Multi-agent workflow patterns > Human-in-the-loop
+    grade: 0
+- id: lc-15
+  topic: langchain
+  question: How do LangChain agents get tracing, and what does a LangSmith trace record?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/observability.mdx
+  relevance:
+  - source: langchain
+    path: src/oss/langchain/agents.mdx
+    heading: Invocation
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/knowledge-base.mdx
+    heading: Setup > Configure LangSmith
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/messages.mdx
+    heading: Basic usage
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/models.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/observability.mdx
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/observability.mdx
+    heading: Enable tracing
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/observability.mdx
+    heading: Quickstart
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/quickstart.mdx
+    heading: Build a basic agent
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/quickstart.mdx
+    heading: Trace agent calls
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/agentic-rag.mdx
+    heading: Setup > Set up LangSmith
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/observability.mdx
+    heading: Trace selectively
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/overview.mdx
+    heading: <Icon icon="download" size={20} /> Install
+    grade: 0
+- id: lc-27
+  topic: langchain
+  question: When is registering tools at runtime the right approach for a LangChain agent, and why does
+    it require a wrap_tool_call hook?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Dynamic tool selection
+  relevance:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Questions you should be able to answer
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 0
+  - source: field-guide
+    path: reading-the-source/langchain.md
+    heading: 'Reading the source: LangChain > Reading order'
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Create middleware > Decorator-based middleware
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Examples > Dynamically selecting tools
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Hooks > Node-style hooks
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/middleware/custom.mdx
+    heading: Hooks > Wrap-style hooks
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Dynamic tool selection
+    grade: 2
+- id: lc-34
+  topic: guardrails
+  question: What is a "before agent" guardrail in LangChain, and what kinds of checks is it meant for?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > Before agent guardrails
+  relevance:
+  - source: field-guide
+    path: concepts-map.md
+    heading: Concepts map > Safety
+    grade: 0
+  - source: field-guide
+    path: framework-comparison.md
+    heading: 'Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Row by row > Guardrail
+      hook points'
+    grade: 0
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Per-framework native hooks
+    grade: 1
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > After agent guardrails
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > Before agent guardrails
+    grade: 2
+  - source: langchain
+    path: src/oss/langchain/guardrails.mdx
+    heading: Custom guardrails > Combine multiple guardrails
+    grade: 1
+  - source: repo
+    path: README.md
+    heading: Slop Academy > What is in it
+    grade: 0
+  - source: repo
+    path: docs/exercises/design/03-guardrails-for-a-customer-agent.md
+    heading: 'Design 03: A guardrail layer for a customer-facing agent > How this repository''s design
+      relates'
+    grade: 0
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: GuardrailMiddleware
+    grade: 1
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: check_pii
+    grade: 0
+  - source: repo
+    path: src/slop_academy/guardrails/checks.py
+    heading: redact_pii
+    grade: 0
+  - source: repo
+    path: src/slop_academy/tracing.py
+    heading: module
+    grade: 0
+- id: lc-37
+  topic: langchain
+  question: How does a LangChain tool return images or other media along with text, and how does that
+    result reach the agent?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Tool execution > Tool return values
+  relevance:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Gotchas actually hit in this codebase
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > In production
+    grade: 0
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/messages.mdx
+    heading: Message content > Content block reference
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/middleware/built-in.mdx
+    heading: Provider-agnostic middleware > Summarization
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/models.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/models.mdx
+    heading: Advanced topics > Multimodal
+    grade: 1
+  - source: langchain
+    path: src/oss/langchain/overview.mdx
+    heading: <Icon icon="star" size={20} /> Core benefits
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/quickstart.mdx
+    heading: Build a real-world agent
+    grade: 0
+  - source: langchain
+    path: src/oss/langchain/tools.mdx
+    heading: Tool execution > Tool return values
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/agentic-rag.mdx
+    grade: 0
+  - source: pydantic-ai
+    path: docs/message-history.md
+    heading: Messages and chat history > Storing and loading messages (to JSON)
+    grade: 0
+  - source: pydantic-ai
+    path: docs/tools-advanced.md
+    heading: Advanced Tool Features > Tool Output {#function-tool-output} > Where a returned file is sent
+      {#tool-return-file-provenance}
+    grade: 0
+- id: lg-11
+  topic: langgraph
+  question: When writing a custom LangGraph checkpointer, what goes wrong with delta channel history if
+    get_tuple's lookup by a specific checkpoint_id is broken?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Delta channel support
+  relevance:
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Base contract
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Delta channel support
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Overview
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Serialization
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Build a custom checkpointer > Testing with the conformance suite
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/checkpointers.mdx
+    heading: Optimize checkpoint storage
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/pregel.mdx
+    heading: Channels > DeltaChannel
+    grade: 1
+- id: lg-21
+  topic: langgraph
+  question: With a merging reducer on a LangGraph state key, why doesn't returning an empty value clear
+    the field, and how do you reset it?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: State > Reducers
+  relevance:
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Common mistakes
+    grade: 0
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > The concept
+    grade: 0
+  - source: field-guide
+    path: reading-the-source/langgraph.md
+    heading: 'Reading the source: LangGraph > Reading order'
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: State > Reducers
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/pregel.mdx
+    heading: Channels > DeltaChannel
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Create a sequence of steps
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Create branches > Run graph nodes in parallel
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Define and update state > Bypass reducers with `Overwrite`
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Define and update state > Process state updates with reducers
+    grade: 1
+  - source: repo
+    path: docs/labs/31-framework-migration.md
+    heading: 'Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same
+      > Hints'
+    grade: 0
+- id: lg-32
+  topic: langgraph
+  question: How do you pass more than one input to a LangGraph functional-API entrypoint?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Creating a simple workflow
+  relevance:
+  - source: langchain
+    path: src/oss/langgraph/backward-compatibility.mdx
+    heading: Non-determinism
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/choosing-apis.mdx
+    heading: Detailed comparison > When to use the Functional API
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Entrypoint > Definition
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/functional-api.mdx
+    heading: Entrypoint > Injectable parameters
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/pregel.mdx
+    heading: High-level API
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Call other entrypoints
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Calling graphs
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Creating a simple workflow
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Human-in-the-loop > Basic human-in-the-loop workflow
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Set task and entrypoint timeouts
+    grade: 1
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Short-term memory > Chatbot example
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-functional-api.mdx
+    heading: Streaming
+    grade: 0
+- id: lg-42
+  topic: langgraph
+  question: How do you include a LangGraph subgraph's outputs when streaming from the parent graph, and
+    how are they labelled?
+  expected_sources:
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes > Subgraph outputs
+  relevance:
+  - source: langchain
+    path: src/oss/langchain/streaming.mdx
+    heading: LLM tokens
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/graph-api.mdx
+    heading: '`Command` > Return from nodes'
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Get started > Basic usage
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/streaming.mdx
+    heading: Stream modes > Subgraph outputs
+    grade: 2
+  - source: langchain
+    path: src/oss/langgraph/use-graph-api.mdx
+    heading: Combine control flow and state updates with `Command` > Navigate to a node in a parent graph
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Define subgraph communication > Add a subgraph as a node
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Define subgraph communication > Call a subgraph inside a node
+    grade: 0
+  - source: langchain
+    path: src/oss/langgraph/use-subgraphs.mdx
+    heading: Stream subgraph outputs
+    grade: 2
+- id: pai-14
+  topic: pydantic-ai
+  question: When several PydanticAI capabilities define on_*_error hooks, in what order do they run and
+    how is the error resolved?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle > Error hooks
+  relevance:
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Common mistakes
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > In production
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Questions you should be able to answer
+    grade: 0
+  - source: field-guide
+    path: reading-the-source/pydantic-ai.md
+    heading: 'Reading the source: PydanticAI > Reading order'
+    grade: 0
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle
+    grade: 1
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle > Error hooks
+    grade: 2
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle > Run hooks
+    grade: 0
+  - source: pydantic-ai
+    path: docs/capabilities/resolve-model-id.md
+    heading: Resolve Model ID
+    grade: 0
+  - source: pydantic-ai
+    path: docs/hooks.md
+    heading: Hooks > Error hooks
+    grade: 2
+  - source: pydantic-ai
+    path: docs/hooks.md
+    heading: Hooks > Hook ordering
+    grade: 1
+  - source: pydantic-ai
+    path: docs/hooks.md
+    heading: Hooks > Registering hooks > On-demand hooks
+    grade: 0
+  - source: pydantic-ai
+    path: docs/hooks.md
+    heading: Hooks > Triggering retries with `ModelRetry` and failures with `ToolFailed` {#triggering-retries-with-modelretry}
+    grade: 0
+- id: pai-28
+  topic: pydantic-ai
+  question: Why can't you read a single profile off a PydanticAI FallbackModel, and how do you inspect
+    it instead?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/models/overview.md
+    heading: Model Providers > Models and Providers > Inspecting a model's profile {#inspecting-a-models-profile}
+  relevance:
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 5. Tool not called
+    grade: 0
+  - source: field-guide
+    path: framework-comparison.md
+    heading: 'Framework comparison: LangChain, LangGraph, PydanticAI and Google ADK > Choosing between
+      them'
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Common mistakes
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > How to debug it
+    grade: 0
+  - source: field-guide
+    path: pydantic-ai.md
+    heading: PydanticAI > Where this repo uses it
+    grade: 0
+  - source: pydantic-ai
+    path: docs/message-history.md
+    heading: Messages and chat history > Processing Message History > Usage
+    grade: 0
+  - source: pydantic-ai
+    path: docs/migration.md
+    heading: "V1 \u2192 V2 Migration Map > Model profiles"
+    grade: 1
+  - source: pydantic-ai
+    path: docs/models/overview.md
+    heading: Model Providers > Fallback Model
+    grade: 1
+  - source: pydantic-ai
+    path: docs/models/overview.md
+    heading: Model Providers > Fallback Model > Response-Based Fallback
+    grade: 0
+  - source: pydantic-ai
+    path: docs/models/overview.md
+    heading: Model Providers > Models and Providers > Inspecting a model's profile {#inspecting-a-models-profile}
+    grade: 2
+  - source: pydantic-ai
+    path: docs/tools-advanced.md
+    heading: Advanced Tool Features > Tool Search > Configuring `ToolSearch`
+    grade: 0
+- id: pai-43
+  topic: pydantic-ai
+  question: What are the rules for emitting custom events during a PydanticAI agent run, and how do they
+    reach whoever is streaming the run?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Running Agents > Custom Events
+  relevance:
+  - source: langchain
+    path: src/oss/langgraph/event-streaming.mdx
+    heading: Build your own projection > Declaring required stream modes
+    grade: 0
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Running Agents > Custom Events
+    grade: 2
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Running Agents > Streaming All Events
+    grade: 1
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle > Event stream hook
+    grade: 1
+  - source: pydantic-ai
+    path: docs/capabilities/overview.md
+    heading: Capabilities > Capability events
+    grade: 1
+  - source: pydantic-ai
+    path: docs/capabilities/overview.md
+    heading: Capabilities > Capability events > Reacting to events
+    grade: 0
+  - source: pydantic-ai
+    path: docs/hooks.md
+    heading: Hooks > Hook types > Event stream hooks
+    grade: 1
+- id: pai-46
+  topic: evals
+  question: What does span-based evaluation in pydantic-evals let you test that plain input/output evaluators
+    can't?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Overview > How It Works
+  relevance:
+  - source: field-guide
+    path: reading-the-source/pydantic-evals.md
+    heading: 'Reading the source: pydantic-evals > The model to hold while reading'
+    grade: 0
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Debugging and Monitoring > Systematic Testing with Evals
+    grade: 0
+  - source: pydantic-ai
+    path: docs/evals.md
+    heading: Pydantic Evals > Evaluators
+    grade: 0
+  - source: pydantic-ai
+    path: docs/evals/evaluators/agentic.md
+    heading: Agentic Evaluators
+    grade: 0
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Basic Usage
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Custom Evaluators with SpanTree
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > HasMatchingSpan Evaluator
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Overview > How It Works
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Overview > Real-World Scenarios
+    grade: 2
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Practical Examples > Check Multiple Tools
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Practical Examples > Error Detection
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Practical Examples > Performance Assertions
+    grade: 1
+  - source: pydantic-ai
+    path: docs/evals/evaluators/span-based.md
+    heading: Span-Based Evaluation > Practical Examples > Verify Tool Usage
+    grade: 1
+  - source: repo
+    path: docs/mutation-testing.md
+    heading: Mutation testing > Scope
+    grade: 0
+- id: pai-47
+  topic: structured-output
+  question: When streaming structured output from a PydanticAI agent, how should you treat the values
+    yielded by stream_output()?
+  expected_sources:
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Streamed Results > Streaming Structured Output
+  relevance:
+  - source: pydantic-ai
+    path: docs/agent.md
+    heading: Running Agents > Streaming Events and Final Output
+    grade: 0
+  - source: pydantic-ai
+    path: docs/capabilities/custom.md
+    heading: Building Custom Capabilities > Hooking into the lifecycle > Event stream hook
+    grade: 0
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Optional output (allowing `None`) {#optional-output}
+    grade: 0
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Streamed Results
+    grade: 2
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Streamed Results > Streaming Structured Output
+    grade: 2
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Streamed Results > Streaming Text
+    grade: 1
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output functions
+    grade: 0
+  - source: pydantic-ai
+    path: docs/output.md
+    heading: Structured output data {#structured-output} > Output modes
+    grade: 0
+  - source: repo
+    path: docs/labs/16-streaming.md
+    heading: 'Lab 16: streaming tokens and events from every framework > Background'
+    grade: 0
+- id: adk-14
+  topic: adk
+  question: In ADK's Python SDK, why can't you rename a callback's callback_context parameter to something
+    shorter like ctx?
+  expected_sources:
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+    heading: Types of Callbacks > Agent Lifecycle Callbacks
+  relevance:
+  - source: adk
+    path: docs/2.0/index.md
+    heading: 'Welcome to ADK 2.0 > ADK Go 1.x compatibility > Event Construction: `session.NewEvent` signature
+      change'
+    grade: 0
+  - source: adk
+    path: docs/2.0/index.md
+    heading: 'Welcome to ADK 2.0 > ADK Python 1.x compatibility > Context & Callbacks: In-Place Mutation'
+    grade: 0
+  - source: adk
+    path: docs/callbacks/design-patterns-and-best-practices.md
+    heading: Design Patterns and Best Practices for Callbacks > Best Practices for Callbacks > Design
+      Principles
+    grade: 0
+  - source: adk
+    path: docs/callbacks/design-patterns-and-best-practices.md
+    heading: Design Patterns and Best Practices for Callbacks > Best Practices for Callbacks > Testing
+      & Documentation
+    grade: 0
+  - source: adk
+    path: docs/callbacks/index.md
+    heading: 'Callbacks: Observe, Customize, and Control Agent Behavior'
+    grade: 0
+  - source: adk
+    path: docs/callbacks/index.md
+    heading: 'Callbacks: Observe, Customize, and Control Agent Behavior > The Callback Mechanism: Interception
+      and Control'
+    grade: 0
+  - source: adk
+    path: docs/callbacks/types-of-callbacks.md
+    heading: Types of Callbacks > Agent Lifecycle Callbacks
+    grade: 2
+  - source: adk
+    path: docs/context/index.md
+    heading: Agent context > Types of context
+    grade: 1
+  - source: adk
+    path: docs/context/index.md
+    heading: Agent context > Types of context > `CallbackContext` and `Context`
+    grade: 1
+  - source: adk
+    path: docs/plugins/index.md
+    heading: Plugins > Define and register Plugins > Create Plugin class
+    grade: 0
+  - source: adk
+    path: docs/sessions/memory.md
+    heading: 'Memory: Long-term knowledge with `MemoryService` > Use memory in your agent'
+    grade: 0
+  - source: adk
+    path: docs/sessions/state.md
+    heading: 'State: The Session''s Scratchpad > What is `session.state`? > How State is Updated: Recommended
+      Methods'
+    grade: 0
+  - source: adk
+    path: docs/tools-custom/function-tools.md
+    heading: Function tools > Function tools {#function-tool} > Define function signatures
+    grade: 0
+- id: adk-26
+  topic: adk
+  question: How do you load an ADK Agent Config YAML file from Python code instead of the CLI?
+  expected_sources:
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Run programmatically
+  relevance:
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config
+    grade: 1
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Example configs
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Example configs > Custom tool example
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Example configs > Sub-agents example
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Build an agent
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Run programmatically
+    grade: 2
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Run the agent
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Setup
+    grade: 0
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Next steps
+    grade: 0
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How evaluation works with ADK > Evaluate with conformance testing
+    grade: 0
+  - source: adk
+    path: docs/get-started/agents-cli.md
+    heading: Agents CLI Quickstart for ADK > Build your agent
+    grade: 0
+  - source: adk
+    path: docs/get-started/agents-cli.md
+    heading: Agents CLI Quickstart for ADK > Installation
+    grade: 0
+  - source: pydantic-ai
+    path: docs/agent-spec.md
+    heading: Agent Specs
+    grade: 0
+- id: adk-39
+  topic: adk
+  question: How do you run nodes one after another in an ADK dynamic workflow?
+  expected_sources:
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Workflow routes > Sequence route
+  relevance:
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows
+    grade: 1
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Advanced features > Execution IDs
+    grade: 0
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: 'Dynamic agent workflows > Building blocks: nodes and workflows'
+    grade: 1
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: 'Dynamic agent workflows > Building blocks: nodes and workflows > Nodes {#node}'
+    grade: 1
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: 'Dynamic agent workflows > Building blocks: nodes and workflows > Workflows'
+    grade: 1
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Data handling
+    grade: 1
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Get started
+    grade: 0
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Human input
+    grade: 0
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Workflow routes > Loop route
+    grade: 0
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Workflow routes > Parallel execution routes
+    grade: 0
+  - source: adk
+    path: docs/graphs/dynamic.md
+    heading: Dynamic agent workflows > Workflow routes > Sequence route
+    grade: 2
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Questions you should be able to answer
+    grade: 0
+  - source: field-guide
+    path: multi-agent-orchestration.md
+    heading: Multi-agent orchestration > Where this repo uses it
+    grade: 0
+- id: adk-50
+  topic: evals
+  question: How do you configure ADK's multi_turn_tool_use_quality_v1 eval criterion, and what does its
+    score mean?
+  expected_sources:
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > per_turn_user_simulator_quality_v1 > multi_turn_tool_use_quality_v1
+  relevance:
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > final_response_match_v2 > Details
+    grade: 0
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > per_turn_user_simulator_quality_v1
+    grade: 0
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > per_turn_user_simulator_quality_v1 > multi_turn_task_success_v1
+    grade: 0
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > per_turn_user_simulator_quality_v1 > multi_turn_tool_use_quality_v1
+    grade: 2
+  - source: adk
+    path: docs/evaluate/criteria.md
+    heading: Evaluation Criteria > per_turn_user_simulator_quality_v1 > multi_turn_trajectory_quality_v1
+    grade: 0
+  - source: adk
+    path: docs/evaluate/custom_metrics.md
+    heading: Use a Custom Metric > Example `EvalConfig`
+    grade: 1
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How evaluation works with ADK > Evaluation criteria
+    grade: 1
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How to run evaluation with ADK > Run evaluations via the web UI
+    grade: 0
+  - source: field-guide
+    path: failure-modes.md
+    heading: Failure modes seen in the evals > 12. Latency outliers
+    grade: 0
+- id: adk-52
+  topic: adk
+  question: From which directory do you run adk web for an ADK Python agent, and what is the web UI meant
+    for?
+  expected_sources:
+  - source: adk
+    path: docs/get-started/python.md
+    heading: Python Quickstart for ADK > Run your agent > Run with web interface
+  relevance:
+  - source: adk
+    path: docs/agents/config.md
+    heading: Build agents with Agent Config > Get started > Run the agent
+    grade: 1
+  - source: adk
+    path: docs/evaluate/index.md
+    heading: Why evaluate agents > How to run evaluation with ADK > Run evaluations via the web UI
+    grade: 1
+  - source: adk
+    path: docs/get-started/go.md
+    heading: Go Quickstart for ADK > Run your agent > Run with web interface
+    grade: 0
+  - source: adk
+    path: docs/get-started/java.md
+    heading: Java Quickstart for ADK > Run your agent > Run with web interface
+    grade: 0
+  - source: adk
+    path: docs/get-started/kotlin.md
+    heading: Kotlin Quickstart for ADK > Run your agent > Run with web interface
+    grade: 0
+  - source: adk
+    path: docs/get-started/python.md
+    heading: Python Quickstart for ADK > Run your agent
+    grade: 1
+  - source: adk
+    path: docs/get-started/python.md
+    heading: Python Quickstart for ADK > Run your agent > Run with web interface
+    grade: 2
+  - source: adk
+    path: docs/get-started/typescript.md
+    heading: TypeScript Quickstart for ADK > Run your agent > Run with web interface
+    grade: 0
+  - source: adk
+    path: docs/runtime/web-interface/index.md
+    heading: Use the Web Interface
+    grade: 1
+  - source: adk
+    path: docs/tools-custom/mcp-tools.md
+    heading: 'Model Context Protocol Tools > 1. Using MCP servers with ADK agents (ADK as an MCP client)
+      in `adk web` > Example 1: File System MCP Server'
+    grade: 0
+  - source: adk
+    path: docs/tools-custom/mcp-tools.md
+    heading: 'Model Context Protocol Tools > 1. Using MCP servers with ADK agents (ADK as an MCP client)
+      in `adk web` > Example 2: Google Maps Grounding Lite MCP Server'
+    grade: 0
+  - source: adk
+    path: docs/tools-custom/mcp-tools.md
+    heading: 'Model Context Protocol Tools > 2. Build an MCP server with ADK tools (MCP server exposing
+      ADK) > Step 3: Test your Custom MCP Server with an ADK Agent'
+    grade: 0
+  - source: field-guide
+    path: google-adk.md
+    heading: Google ADK > Where this repo uses it > `adk web`
+    grade: 1
+  - source: repo
+    path: src/slop_academy/engines/adk/web/slop_study/agent.py
+    heading: module
+    grade: 0
+- id: fg-01
+  topic: vram
+  question: When a local model doesn't fit in VRAM, why is partial GPU offload to the CPU usually a worse
+    option than it looks on paper?
+  expected_sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept
+  relevance:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Gotchas actually hit in this codebase
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > How to debug it
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > In production
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: 'Running local models on a VRAM budget > Measuring the trade-off: a worked example'
+    grade: 2
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Questions you should be able to answer
+    grade: 1
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept
+    grade: 2
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+    grade: 1
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Where this repo uses it > The knobs, as configured
+      here
+    grade: 0
+  - source: repo
+    path: README.md
+    heading: Slop Academy > Sharing the GPU with other applications
+    grade: 1
+  - source: repo
+    path: docs/design-rationale.md
+    heading: Design rationale > The VRAM budget and derived model tags
+    grade: 1
+  - source: repo
+    path: docs/labs/12-vram-budget-bigger-model.md
+    heading: 'Lab 12: fit a bigger model into the VRAM budget > Background'
+    grade: 0
+  - source: repo
+    path: docs/labs/12-vram-budget-bigger-model.md
+    heading: 'Lab 12: fit a bigger model into the VRAM budget > Goal'
+    grade: 1
+- id: fg-09
+  topic: vram
+  question: Why doesn't a mixture-of-experts model's VRAM footprint match its reputation for being fast?
+  expected_sources:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Questions you should be able to answer
+  relevance:
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Common mistakes
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Gotchas actually hit in this codebase
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: 'Running local models on a VRAM budget > Measuring the trade-off: a worked example'
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > Questions you should be able to answer
+    grade: 2
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > How to measure it
+    grade: 0
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The concept > Where VRAM actually goes
+    grade: 1
+  - source: field-guide
+    path: vram-budget.md
+    heading: Running local models on a VRAM budget > The knobs and their trade-offs
+    grade: 0
+  - source: repo
+    path: README.md
+    heading: Slop Academy > Repository operations
+    grade: 0
+  - source: repo
+    path: README.md
+    heading: Slop Academy > Sharing the GPU with other applications
+    grade: 0
+  - source: repo
+    path: docs/cookbook.md
+    heading: 'Cookbook: extending Slop Academy > 29. Add a model tag within the VRAM budget'
+    grade: 0
+  - source: repo
+    path: docs/design-rationale.md
+    heading: Design rationale > The VRAM budget and derived model tags
+    grade: 0
+  - source: repo
+    path: docs/exercises/design/06-serving-on-a-fixed-gpu.md
+    heading: 'Design 06: Cost-bounded serving on a fixed GPU > How this repository''s design relates'
+    grade: 0
+  - source: repo
+    path: docs/labs/12-vram-budget-bigger-model.md
+    heading: 'Lab 12: fit a bigger model into the VRAM budget > Hints'
+    grade: 0
+  - source: repo
+    path: docs/labs/39-embedding-model-comparison.md
+    heading: 'Lab 39: embedding models compared, one index per model > Background'
+    grade: 0
+- id: fg-10
+  topic: guardrails
+  question: How does Slop Academy's lc-agent engine wire its guardrails into LangChain's middleware hooks?
+  expected_sources:
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Per-framework native hooks
+  relevance:
+  - source: field-guide
+    path: langchain.md
+    heading: LangChain > Where this repo uses it > `create_agent`, in `lc-agent`
+    grade: 2
+  - source: field-guide
+    path: reading-the-source/langchain.md
+    heading: 'Reading the source: LangChain > Where this repo meets it'
+    grade: 1
+  - source: field-guide
+    path: walkthroughs/README.md
+    heading: Engine walkthroughs
+    grade: 0
+  - source: field-guide
+    path: walkthroughs/lc-agent.md
+    heading: 'Walkthrough: the `lc-agent` engine'
+    grade: 1
+  - source: field-guide
+    path: walkthroughs/lc-agent.md
+    heading: 'Walkthrough: the `lc-agent` engine > Changing the behaviour'
+    grade: 2
+  - source: repo
+    path: README.md
+    heading: Slop Academy > Coverage map
+    grade: 0
+  - source: repo
+    path: README.md
+    heading: Slop Academy > What is in it
+    grade: 0
+  - source: repo
+    path: docs/cookbook.md
+    heading: 'Cookbook: extending Slop Academy > 1. Add an engine'
+    grade: 0
+  - source: repo
+    path: docs/cookbook.md
+    heading: 'Cookbook: extending Slop Academy > 6. Add a guardrail check'
+    grade: 0
+  - source: repo
+    path: docs/labs/15-human-in-the-loop-tool-approval.md
+    heading: 'Lab 15: human-in-the-loop tool approval in every framework > Before you start'
+    grade: 0
+  - source: repo
+    path: src/slop_academy/engines/adk/agent.py
+    heading: build_agent
+    grade: 0
+  - source: repo
+    path: src/slop_academy/engines/lc_agent.py
+    heading: module
+    grade: 1
+  - source: field-guide
+    path: guardrails-and-safety.md
+    heading: Guardrails and AI safety > Where this repo uses it > Per-framework native hooks
+    grade: 2
+- id: fg-27
+  topic: rag
+  question: What stops a vector store from silently returning garbage after you change the embedding model?
+  expected_sources:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Questions you should be able to answer
+  relevance:
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Gotchas actually hit in this codebase
+    grade: 0
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Questions you should be able to answer
+    grade: 2
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Embedding and the vector store
+    grade: 1
+  - source: field-guide
+    path: rag-and-vector-databases.md
+    heading: RAG and vector databases > Where this repo uses it > Ingest
+    grade: 0
+  - source: repo
+    path: docs/CHANGELOG.md
+    heading: 'Changelog > Unreleased > Foundations: settings, corpus, retrieval and the CLI'
+    grade: 0
+  - source: repo
+    path: docs/exercises/design/04-multi-tenant-vector-storage.md
+    heading: 'Design 04: Multi-tenant vector storage'
+    grade: 0
+  - source: repo
+    path: docs/labs/03-pgvector-store.md
+    heading: 'Lab 03: swap the vector store to pgvector > Hints'
+    grade: 0
+  - source: repo
+    path: docs/labs/39-embedding-model-comparison.md
+    heading: 'Lab 39: embedding models compared, one index per model > Background'
+    grade: 1
+  - source: repo
+    path: docs/labs/43-fine-tune-the-embedder.md
+    heading: 'Lab 43: fine-tune the embedding model on this corpus > Background'
+    grade: 2
+  - source: repo
+    path: src/slop_academy/store/ingest.py
+    heading: ingest_documents
+    grade: 0
+  - source: repo
+    path: src/slop_academy/store/qdrant.py
+    heading: VectorStore.check_dim
+    grade: 2
+  - source: repo
+    path: src/slop_academy/store/qdrant.py
+    heading: VectorStore.check_embedder
+    grade: 2
