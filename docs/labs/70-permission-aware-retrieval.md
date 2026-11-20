@@ -145,9 +145,11 @@ run as a principal with no groups (every main-corpus chunk is public):
 unset SLOP_CORPUS_MANIFEST SLOP_DATA_DIR
 slop eval run -n 40 --no-judge -x lab70-golden-before
 SLOP_PRINCIPAL=guest slop eval run -n 40 --no-judge -x lab70-golden-filtered
-slop eval diff lab70-golden-before lab70-golden-filtered
 slop eval history -p lab70-
+slop eval diff <lab70-golden-before run> <lab70-golden-filtered run>
 ```
+
+`slop eval diff` takes run names, which the history lists under each experiment.
 
 Report one table with a row per path: probes, leaks before (chunk ids and canaries
 separately), leaks after, and the fix, each rate with its interval (`bootstrap_mean()`). Add
