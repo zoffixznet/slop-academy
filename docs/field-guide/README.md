@@ -161,7 +161,9 @@ at work.
   tools, the threat model of giving a model those abilities, sandboxes and resource limits from
   a subprocess up to a microVM, SSRF and the local services a tool could reach, what ADK's code
   executors and PydanticAI's fetch tool actually isolate, and the guard points `search_docs`
-  already has.
+  already has. Its last section is about the coding agent you work with: instruction files such
+  as AGENTS.md, skills and their supply-chain risk, and verifying a generated change with tests
+  and evals instead of trusting a green suite.
 - [Prompt optimization](prompt-optimization.md): DSPy signatures, modules and adapters, the
   optimizers (BootstrapFewShot, MIPROv2, GEPA) and what a compile costs, metrics built from the
   evals' own scorers, assertions as Refine and BestOfN, what a small local model can absorb

@@ -53,7 +53,7 @@ For debugging practice rather than building, the [debugging exercises](../exerci
 start from a user's bug report: each one puts a realistic defect into the code with a patch,
 and you find it with the same traces, evals and tests these labs use.
 
-For review practice, the [code-review exercises](../exercises/review/README.md) are twelve pull
+For review practice, the [code-review exercises](../exercises/review/README.md) are thirteen pull
 requests against this code. Each has two or three planted problems that its own tests do not
 catch.
 

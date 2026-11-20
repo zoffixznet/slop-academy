@@ -181,7 +181,7 @@ Exercises:
 - [ ] [Exercise 11: marking a lab done does nothing](exercises/11-curriculum-status.md): 1 h.
       Debugging, the curriculum's status store; works offline.
 - [ ] [Review 01: Show the effective settings in `slop doctor`](exercises/review/01-doctor-settings.md): 1 h.
-      Code review, configuration and output: the gentlest of the twelve.
+      Code review, configuration and output: the gentlest of the thirteen.
 - [ ] [Review 08: Keep a note with each lab's status](exercises/review/08-lab-notes.md): 1 h.
       Code review, the curriculum's progress database and its upgrade.
 
@@ -230,6 +230,10 @@ Read first:
 - [ ] 25 min: [Error analysis](field-guide/error-analysis.md): open and axial coding, counting
       failure categories with intervals, turning a category into a fix or an evaluator, and
       agreement with yourself and with a model labeller, before lab 64.
+- [ ] 10 min: [Coding agents as your own tool](field-guide/agent-tools-and-sandboxing.md#coding-agents-as-your-own-tool)
+      in the agent tools page: instruction files such as AGENTS.md, skills, and checking an
+      agent's change with tests that fail without it and evals run before and after, before
+      review 13.
 - [ ] 20 min: the other engine walkthroughs, [pydantic-ai](field-guide/walkthroughs/pydantic-ai.md),
       [lc-agent](field-guide/walkthroughs/lc-agent.md), [adk](field-guide/walkthroughs/adk.md)
       and [langgraph](field-guide/walkthroughs/langgraph.md): watch where each one validates,
@@ -279,6 +283,9 @@ Exercises:
       Debugging, span attributes. Do it after lab 08.
 - [ ] [Review 11: Show the question and the answer on the engine span](exercises/review/11-question-on-spans.md): 1 h.
       Code review, what a trace may carry.
+- [ ] [Review 13: List each page once under Sources](exercises/review/13-one-chunk-per-page.md): 1 h.
+      Code review of a coding agent's pull request: green unit tests, and an eval run before
+      and after that says otherwise.
 
 Screener:
 
@@ -286,7 +293,7 @@ Screener:
 - [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.4 h of reading, 3 h of exercises and 0.8 h of screener sessions: about 34.3 h at the keyboard.
+**Time:** 24 h of labs plus 8 h of unattended GPU time, 6.6 h of reading, 4 h of exercises and 0.8 h of screener sessions: about 35.4 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -524,7 +531,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 107 h of labs plus 36 h of unattended GPU time, 12.8 h of reading, 26 h of exercises and 3.3 h of screener sessions: about 149.1 h at the keyboard.
+**Level 2 in total:** 107 h of labs plus 36 h of unattended GPU time, 12.9 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 150.2 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -732,7 +739,7 @@ Read first:
 - [ ] 20 min: [tool poisoning](field-guide/tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
       in the tool protocols page: the four attack shapes, the tool guard stage, and what the
       description scanner catches and misses, before lab 63.
-- [ ] 10 min: [agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md), "The
+- [ ] 10 min: [agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md#the-concept), "The
       concept" only: the confused deputy and the lethal trifecta, before lab 67. The rest of
       the page belongs to the Agents track.
 - [ ] 25 min: [structural defences against prompt injection](field-guide/guardrails-and-safety.md#structural-defences-against-prompt-injection)
@@ -884,12 +891,12 @@ table above.
 |---|---|---|---|---|
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 25.9 h | 3.2 h | 5 days | 9 evenings |
-| Level 2, everyone | 34.3 h | 8 h | 6 days | 12 evenings |
-| Level 2, everyone plus Agents | 69.8 h | 15.5 h | 12 days | 24 evenings (about 6 months) |
+| Level 2, everyone | 35.4 h | 8 h | 6 days | 12 evenings |
+| Level 2, everyone plus Agents | 71 h | 15.5 h | 12 days | 24 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 404.2 h | 109.8 h | 68 days (about 14 weeks) | 135 evenings (about 31 months) |
+| Everything | 405.4 h | 109.8 h | 68 days (about 14 weeks) | 136 evenings (about 31 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

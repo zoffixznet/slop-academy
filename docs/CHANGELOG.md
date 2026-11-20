@@ -129,7 +129,9 @@ section here, newest first, and this summary becomes the history before the firs
   structural prompt-injection defences, a capstone on a corpus of your own as Level 4, agentic
   search without an index and permission-aware retrieval.
 - A first-hour walkthrough, sixteen debugging exercises (a patch, a bug report and a check),
-  twelve code-review exercises with planted problems, and six system-design exercises.
+  thirteen code-review exercises with planted problems (the last one opened by a coding agent),
+  and six system-design exercises. An AGENTS.md for coding assistants, kept runnable by its own
+  test.
 - A hand-written screener question bank grounded in the field guide and the labs, a cookbook of
   step-by-step recipes for extending the code, and a CLI reference ([cli.md](cli.md)) generated
   from the CLI itself.
