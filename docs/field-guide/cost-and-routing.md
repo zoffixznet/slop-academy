@@ -23,6 +23,10 @@ larger model is slower and may not fit next to the one already loaded, and every
 generation is a second another job waits. Routing between two local models is the same
 problem with the budget in gigabytes instead of dollars.
 
+Every count here is in the model's own tokens, and the same text is a different number of
+them on each model and for each kind of text. How to count them, and what a chat template
+adds, is in [tokens, sampling and logprobs](tokens-and-sampling.md).
+
 ## Where this repo uses it
 
 **Accounting.** `src/slop_academy/schemas.py:Usage` carries `llm_calls`, `tool_calls`,

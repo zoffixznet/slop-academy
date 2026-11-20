@@ -101,13 +101,20 @@ levels:
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
         reading: [ollama.md]
+      - lab: 65
+        hours: {hands_on: 5, gpu: 0.75}
+        after: [1]
+        guide: [tokens-and-sampling.md, structured-output.md, evals.md, judge-statistics.md]
+        reading: [ollama.md]
+        note: Logprobs need Ollama 0.12.11 or later; nothing to install.
 
   - level: 2
     title: Practitioner
     why: >-
       The four frameworks as working tools: agents that call tools reliably and pause for a
-      person, traces that show where time and tokens go, and a cost model. The core is for
-      everyone; each track then goes deeper in one area.
+      person, traces that show where time and tokens go, a cost model, and error analysis that
+      turns failing answers into the evals worth writing. The core is for everyone; each track
+      then goes deeper in one area.
     done: >-
       The core labs and one track's Level 2 part, each with a named run before and after the
       change and a `slop eval diff` between them, and a screener session on the track's topics
@@ -139,6 +146,12 @@ levels:
         guide: [cost-and-routing.md, evals.md, vram-budget.md]
         reading: [pydantic-evals.md, pydantic-ai.md, litellm.md]
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
+      - lab: 64
+        hours: {hands_on: 6, gpu: 1}
+        after: [4, 8]
+        guide: [error-analysis.md, evals.md, judge-statistics.md, tracing.md]
+        reading: [pydantic-evals.md]
+        note: Most of the hands-on time is reading and noting 100 answers by hand.
 
       - lab: 2
         track: rag
@@ -415,11 +428,11 @@ levels:
         note: Needs the a2a-sdk package, installed as an optional extra.
       - lab: 62
         track: agents
-        hours: {hands_on: 6, gpu: 0.5}
+        hours: {hands_on: 10, gpu: 1.5}
         after: [26]
-        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md]
+        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md, context-engineering.md]
         reading: [ollama.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
-        note: One model turn per case through five frameworks and the raw Ollama API; nothing to install.
+        note: One model turn per case through five frameworks and the raw Ollama API, then up to 100 tool schemas, tool retrieval and code mode; nothing to install.
 
       - lab: 22
         track: evals
@@ -529,3 +542,21 @@ levels:
         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
         reading: [ollama.md]
         note: Needs a hybrid thinking model (qwen3:4b-q4_K_M) in Ollama, loaded in place of the default chat model.
+
+  - level: 4
+    title: Capstone
+    why: >-
+      One project on documents the course does not use, from scoping to the write-up: a user
+      and a primary metric, an eval set written from nothing, two baselines, error analysis,
+      one change with its paired difference, and a report and a deep dive someone else can
+      check. The whole loop the earlier levels practise one part at a time, done alone.
+    done: >-
+      The rubric applied to your own records: every figure in the report names its experiment,
+      the eval set has a dataset card and provenance on every case, the change has a paired
+      interval, and the deep-dive outline ends with what you would do next and why.
+    labs:
+      - lab: 68
+        hours: {hands_on: 16, gpu: 1.5}
+        after: [45, 64]
+        guide: [end-to-end-projects.md, error-analysis.md, evals.md, judge-statistics.md, guardrails-and-safety.md, cost-and-routing.md]
+        note: Bring a corpus you can grade by hand, openly licensed and not one the course indexes; everything lives in a folder outside the checkout.

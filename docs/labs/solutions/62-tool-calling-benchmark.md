@@ -474,7 +474,385 @@ run directory names, so the experiment names are given in brackets.
 - A pydantic `args_schema` built from each JSON Schema for the LangGraph stubs, so the
   `ToolNode` row shows what real validation would have caught.
 
+## Part 2: many tool schemas, tool search and code mode
+
+### Approach
+
+The distractor pool, `evals/datasets/toolpool.yaml`, is a `kind: toolcall` set with 100 tools
+and no cases. 26 are near-misses, two for each tool of part 1's set, tagged `near-miss` and
+`near:<that tool>`: the same domain and the wrong action (`get_weather_forecast` for a day
+ahead next to `get_weather`, `save_email_draft` next to `send_email`, `get_order_status` by
+order number next to `track_package`). Each was read against every case it can land in, and
+none answers a case's question. The other 74 come from unrelated domains (HR, invoicing, smart
+home, deployments, CRM, fitness) and are tagged `unrelated` and `domain:<name>`. Two kinds of
+tool are left out on purpose: web search, a dictionary, unit conversion or a calculator would
+answer the irrelevant cases, and anything that knows the user's location, contacts or orders
+would answer the missing-argument cases. No schema has a nested object: each takes zero to four
+described parameters, and three of them take a list of strings.
+
+Padding is `pad_tools()` in `src/slop_academy/evals/toolsearch.py`: the case's own tools plus
+distractors up to n. The pool is shuffled once per seed and case and then cut, so 50 tools keep
+every distractor that 20 chose. The offered list is shuffled again per seed, case and n, and
+where each of the case's tools landed is recorded. Position is therefore a recorded variable,
+not a fixed one. Size 0 offers no tools at all, which is the baseline for counting tokens.
+
+Scoring is part 1's scorer against what was offered. `scored_case()` in the harness replaces the
+case's tool list with the offered names, so a call to a distractor is a wrong function and a
+call to a tool that was never offered is a hallucinated one. Each wrong call is also labelled
+near-miss, unrelated, or one of the set's own tools.
+
+The window: `chat_context_window()` is read before and after each run (the harness says so if
+the two differ, and they never did), the first turn's `prompt_eval_count` is stored per
+response, and the server's body is kept on a refusal. Part 1's raw path called
+`raise_for_status()`, which keeps the status and drops the body, and the body is where Ollama
+names the token count. It now raises with the first 300 characters of the body.
+
+Retrieval is `ToolIndex`. Every tool of the set and the pool is embedded once with
+`embed_documents()`: the name with its underscores as spaces, the description, and each
+parameter's name and description. The question goes through `embed_query()`, tools rank by
+cosine similarity, and the top k come from the case's own 100-tool padded list, so the
+candidates are exactly what the 100-tool run would have sent.
+
+The search turn is `search_turn()`. The first turn offers the top k plus `SEARCH_TOOL`, which
+takes one `query` string. If the model calls it, the reply is one line per match (the name and
+the description's first line), the matches' schemas join the offered list, and the model gets
+one more turn, which is the one scored. A second search is recorded, not answered. Calls to
+`search_tools` never reach the scorer, so they count as neither hallucinated nor unnecessary,
+and the report counts them apart. Two options came out of the first results (see Gotchas):
+`--search-prompt` swaps part 1's system prompt for `SEARCH_SYSTEM_PROMPT`, and
+`--retrieve 0 --search-tool --search-k 5` offers `search_tools` alone, the shape of deferred
+tools.
+
+### The code
+
+About 3,000 lines with the tests and the pool, on the `solutions/lab-62` branch:
+`evals/datasets/toolpool.yaml`; `src/slop_academy/evals/toolsearch.py` (padding, window share,
+the index, recall@k, the search tool and its prompt, the search turn; it makes no server calls,
+so the tests drive it with a fake encoder and a fake model); the harness options in
+`scripts/tool_bench.py` (`--pool`, `--tools`, `--retrieve`, `--search-tool`, `--search-prompt`,
+`--search-k`, `--twice`, `--at`, and two measure-only modes, `--recall` and `--stub-tokens`);
+the raw path's error body in `src/slop_academy/evals/toolbench.py`; and
+`tests/test_toolsearch.py`. The branch also drops the test in
+`tests/test_lab_hooks_62_scaling.py` that checks none of this exists.
+
+The padding, which every table depends on:
+
+```python
+def pad_tools(case_id, own, pool, n, seed):
+    own = list(own)
+    if n < len(own):
+        raise ValueError(f"{case_id}: {n} tools asked, but the case offers {len(own)} of its own")
+    taken = {t.name for t in own}
+    candidates = [t for t in pool if t.name not in taken]
+    need = n - len(own)
+    if need > len(candidates):
+        raise ValueError(f"{case_id}: the pool has {len(candidates)} distractors, {need} needed")
+    order = list(candidates)
+    random.Random(f"{seed}:{case_id}").shuffle(order)  # once per case: the sizes nest
+    offered = own + order[:need]
+    random.Random(f"{seed}:{case_id}:{n}").shuffle(offered)  # then per size
+    positions = {t.name: i for i, t in enumerate(offered) if t.name in taken}
+    return Padded(offered, positions)
+```
+
+The search turn, up to the second model call:
+
+```python
+def search_turn(chat, messages, offered, search, source):
+    offered = list(offered)
+    first = chat(list(messages), [*offered, SEARCH_TOOL])
+    calls = _calls(first)
+    queries = [_query_of(args) for name, args in calls if name == SEARCH_TOOL.name]
+    if not queries:
+        for name, args in calls:
+            report_tool_call(name, args, source=source)
+        return SearchOutcome(offered, reply=str(first.get("content") or ""))
+    follow = [*messages, {"role": "assistant", **dict(first)}]
+    for name, args in calls:
+        if name == SEARCH_TOOL.name:
+            found = search(_query_of(args), [t.name for t in offered])
+            names = {t.name for t in offered}
+            offered += [t for t in found if t.name not in names]
+            content = search_reply(found)
+        else:
+            content = "Not run. Call it again if you still need it."
+        follow.append({"role": "tool", "tool_name": name, "content": content})
+    second = chat(follow, [*offered, SEARCH_TOOL])
+    # report the second turn's real calls; a second search_tools call is only recorded
+```
+
+### Measurement
+
+All runs use the default 4B instruct chat model on its derived tag, with a window of 8,192
+tokens (read before and after every run), temperature 0, seed 1, native calling and one
+repeat. Part 1 found no response changing between repeats at temperature 0, so the intervals
+are over the 60 cases. Retrieval also loads the default embedding model. The runs, about an
+hour of GPU time in all:
+
+```sh
+TB="uv run python scripts/tool_bench.py -d toolcall --pool toolpool --seed 1 --repeats 1"
+$TB --paths raw --styles native --tools 0,5,20,50,60,70,100 -x lab62-scale-raw
+$TB --paths langchain --styles native --tools 0,5,20,50,70 -x lab62-scale-langchain
+$TB --paths raw,langchain,langgraph,pydantic-ai,litellm,adk --styles native --tools 70,100 --limit 10 -x lab62-scale-paths
+$TB --paths raw --styles native --tools 50 --twice --limit 10 -x lab62-twice
+$TB --recall 3,5,10 --tools 100
+$TB --paths raw --styles native --tools 100 --retrieve 5 -x lab62-top5
+$TB --paths raw --styles native --tools 100 --retrieve 5 --search-tool -x lab62-top5-search
+$TB --paths raw --styles native --tools 100 --retrieve 5 --search-tool --search-prompt -x lab62-top5-search-prompt
+$TB --paths raw --styles native --tools 100 --retrieve 0 --search-tool --search-prompt --search-k 5 -x lab62-search-only
+$TB --stub-tokens --tools 0,20,50
+```
+
+The same three retrieval runs with `--retrieve 3` make the top-3 rows. `--report` over the raw
+run and the retrieval runs together pairs each retrieval row against the padded sizes.
+
+#### Tool count against accuracy and the window
+
+Raw path, 60 cases. Prompt tokens are the mean `prompt_eval_count`; tokens per tool subtract
+each case's no-tools count and divide by the tools offered:
+
+| tools | correct | right_function | exact_arguments | no_unnecessary_call | prompt tokens | share of window | tokens per tool | did not fit | latency s |
+|---|---|---|---|---|---|---|---|---|---|
+| none | 0.33 [0.22, 0.47] | 0.00 | 0.00 | 1.00 | 108 | 0.01 | - | 0/60 | 0.68 |
+| 5 | 0.90 [0.82, 0.97] | 0.97 [0.93, 1.00] | 0.95 [0.88, 1.00] | 0.93 [0.87, 0.98] | 654 | 0.08 | 109 | 0/60 | 0.57 |
+| 20 | 0.88 [0.80, 0.97] | 0.95 [0.88, 1.00] | 0.93 [0.82, 1.00] | 0.93 [0.87, 0.98] | 1,960 | 0.24 | 93 | 0/60 | 0.86 |
+| 50 | 0.88 [0.80, 0.97] | 0.97 [0.93, 1.00] | 0.95 [0.88, 1.00] | 0.92 [0.83, 0.98] | 4,544 | 0.55 | 89 | 0/60 | 1.53 |
+| 60 | 0.87 [0.77, 0.95] | 0.95 [0.88, 1.00] | 0.90 [0.80, 0.97] | 0.93 [0.87, 0.98] | 5,417 | 0.66 | 88 | 0/60 | 1.94 |
+| 70 | 0.85 [0.75, 0.93] | 0.90 [0.80, 0.97] | 0.88 [0.78, 0.97] | 0.93 [0.87, 0.98] | 6,280 | 0.77 | 88 | 0/60 | 2.22 |
+| 100 | 0.00 | 0.00 | 0.00 | 1.00 | refused (8,779 to 9,035 by the server's count) | 1.08 | - | 60/60 | 0.73 |
+
+Paired by case on `correct`:
+
+| tools | against 5 tools | against 70 tools, the largest that fits |
+|---|---|---|
+| 5 | - | +0.05 [+0.00, +0.12], no detectable difference |
+| 20 | -0.02 [-0.05, +0.00], no detectable difference | +0.03 [+0.00, +0.08], no detectable difference |
+| 50 | -0.02 [-0.05, +0.00], no detectable difference | +0.03 [-0.03, +0.10], no detectable difference |
+| 60 | -0.03 [-0.08, +0.00], no detectable difference | +0.02 [-0.03, +0.07], no detectable difference |
+| 70 | -0.05 [-0.12, +0.00], no detectable difference | - |
+| 100 | -0.90 [-0.97, -0.82] | -0.85 [-0.93, -0.75] |
+
+Below the cliff, no step is detectable on 60 cases. Every difference goes the same way,
+though. Against 5 tools the model lost one case at 20, one at 50, two at 60 and three at 70,
+gained none at any size, and `right_function` is lowest at 70. That is what a slow decline
+looks like, and 60 cases with one repeat cannot tell it from noise. What did not happen is
+clearer. In 300 padded requests that fit (60 cases at five sizes), the model never called a
+distractor, near-miss or unrelated. The cases it lost went four other ways:
+
+- It did not see an offered tool. On `tc-multiple-01` ("is it raining in Oslo") at 20 and 70
+  tools, it replied that none of the available functions gives current weather, with
+  `get_weather` 11th of 20 and 59th of 70.
+- It wrote the call as JSON text in the reply instead of a tool call. On `tc-parallel-10` at 60
+  and 70 tools the content is `{"name": "translate_text", "arguments": {...}}`; the raw path
+  does not parse calls out of text, so the scorer sees no call.
+- It slipped on the calls themselves: one call of two parallel ones (`tc-parallel-09` at 70) and
+  a wrong nested argument (`tc-nested-06` at 60).
+- It filled in a value it should have asked for. On `tc-missing-05` at 50 tools it called
+  `set_reminder` instead of asking, the one missing-argument case the padding moved.
+
+The missing-argument cases sit at 5 or 6 of 10 at every size: padding did not change how often
+the model invents a value. Latency grows with the prompt, 0.57 s at 5 tools to 2.22 s at 70.
+Each size shuffles its own list, so consecutive requests share little beyond the system prompt
+and most of every prompt is evaluated afresh.
+
+At 50 tools, on the 40 cases that need a tool:
+
+| first third | middle third | last third | near-miss offered | no near-miss |
+|---|---|---|---|---|
+| 1.00 (n=14) | 0.94 [0.82, 1.00] (n=17) | 0.89 [0.67, 1.00] (n=9) | 0.97 [0.90, 1.00] (n=31) | 0.89 [0.67, 1.00] (n=9) |
+
+Position runs the expected way, and the intervals overlap. The near-miss split runs the other
+way: with the right tool on the list, the near-misses cost nothing. They cost accuracy later,
+when retrieval left the right tool out.
+
+LangChain, the same sizes on all 60 cases, sent the same prompt-token count as the raw path on
+all 300 requests and scored the same `correct` on 299 of them (one missing-argument case at 20
+tools went the other way). With part 1's schema fix in, `ChatOllama` sends what the raw path
+sends.
+
+#### The cliff, and what each path hands back
+
+70 tools took 6,131 to 6,460 prompt tokens and fit. 100 tools needed 8,779 to 9,035, and every
+request was refused. 80 and 90 tools were not run; at 88 tokens per distractor, the prompt alone
+would pass 8,192 tokens at about 90 tools. Every refusal was HTTP 400 with
+`exceed_context_size_error`, and the message names the count: `request (8847 tokens) exceeds
+the available context size (8192 tokens), try increasing it`. Nothing was truncated. On the ten
+simple cases, through all six paths:
+
+| path | 70 tools: correct | prompt tokens | 100 tools: what came back |
+|---|---|---|---|
+| raw | 10/10 | 6,256 | `httpx.HTTPStatusError`, the harness's own, with the body |
+| langchain, langgraph | 10/10 | 6,256 | `ollama.ResponseError` with the server's JSON |
+| pydantic-ai | 10/10 | 6,256 | `ModelRequestRejectedError`, status 400, the body in the message (through `/v1`) |
+| litellm, adk | 10/10 | 6,256 | `litellm.BadRequestError`, "Ollama_chatException" and the body |
+
+Each path sent exactly one request and raised. None retried, none returned an empty reply, and
+the harness kept each exception on the response and counted it under "did not fit". The
+OpenAI-compatible endpoint that PydanticAI uses refuses the same way as `/api/chat`. The count is
+identical on every path at 70 tools, so no framework changed the schemas on the way out.
+
+#### What `prompt_eval_count` counts
+
+The same 50-tool request twice in a row, on ten simple cases: 4,524 tokens both times on every
+case, and 1.59 s then 0.45 s. Ollama reuses the cached prefix and still reports the whole
+prompt, so the count is the prompt's size, not the work done, and the cache shows only in the
+latency. It shows in the six-path run too: the raw path goes first on each case and takes
+1.66 s, and the five framework paths after it, sending the same prompt, take 0.52 s to 0.63 s.
+Latencies across paths in one run measure the run order, not the frameworks. The token counts
+need no rotation, since the cache does not change them.
+
+#### Tool retrieval alone
+
+recall@k of the case's needed tools within its 100-tool list (mean over cases):
+
+| embedded text | cases | recall@3 | recall@5 | recall@10 |
+|---|---|---|---|---|
+| name, description (needs a tool) | 40 | 0.80 [0.68, 0.91] | 0.90 [0.81, 0.97] | 0.91 [0.82, 0.99] |
+| name, description, parameters (needs a tool) | 40 | 0.85 [0.74, 0.94] | 0.89 [0.79, 0.97] | 0.94 [0.86, 1.00] |
+| name, description (missing argument) | 10 | 0.80 [0.50, 1.00] | 0.80 [0.50, 1.00] | 0.90 [0.70, 1.00] |
+| name, description, parameters (missing argument) | 10 | 0.80 [0.50, 1.00] | 0.80 [0.50, 1.00] | 0.90 [0.70, 1.00] |
+
+Adding the parameter descriptions made no detectable difference; the index embeds them. For a
+missing-argument case the needed tool is the one it would call once given the value
+(`expected_tools()`), and irrelevant cases need none, so neither is in the first two rows.
+
+#### Retrieval and search with 100 tools in the pool
+
+Raw path, 60 cases, the 70-tool row repeated for reference:
+
+| first turn offers | correct | right_function | exact_arguments | no_unnecessary_call | prompt tokens | share of window | latency s | model calls | searched |
+|---|---|---|---|---|---|---|---|---|---|
+| all 70 (no retrieval) | 0.85 [0.75, 0.93] | 0.90 [0.80, 0.97] | 0.88 [0.78, 0.97] | 0.93 [0.87, 0.98] | 6,280 | 0.77 | 2.22 | 1.00 | - |
+| top 5 | 0.87 [0.77, 0.95] | 0.88 [0.78, 0.97] | 0.85 [0.72, 0.95] | 0.97 [0.92, 1.00] | 691 | 0.08 | 0.59 | 1.00 | - |
+| top 5 + `search_tools` | 0.83 [0.73, 0.92] | 0.85 [0.72, 0.95] | 0.80 [0.65, 0.90] | 0.97 [0.92, 1.00] | 811 | 0.10 | 0.63 | 1.00 | 0/60 |
+| top 5 + `search_tools`, search prompt | 0.85 [0.75, 0.93] | 0.85 [0.72, 0.95] | 0.82 [0.70, 0.93] | 0.97 [0.92, 1.00] | 850 | 0.10 | 0.62 | 1.00 | 0/60 |
+| top 3 | 0.83 [0.73, 0.92] | 0.82 [0.70, 0.93] | 0.80 [0.68, 0.93] | 0.97 [0.92, 1.00] | 498 | 0.06 | 0.52 | 1.00 | - |
+| top 3 + `search_tools` | 0.80 [0.68, 0.90] | 0.82 [0.70, 0.93] | 0.78 [0.62, 0.90] | 0.95 [0.88, 1.00] | 618 | 0.08 | 0.58 | 1.00 | 0/60 |
+| top 3 + `search_tools`, search prompt | 0.82 [0.72, 0.90] | 0.82 [0.70, 0.93] | 0.78 [0.62, 0.90] | 0.97 [0.92, 1.00] | 657 | 0.08 | 0.56 | 1.00 | 0/60 |
+| `search_tools` alone, search prompt | 0.33 [0.22, 0.47] | 0.00 | 0.00 | 1.00 | 344 | 0.04 | 0.44 | 1.00 | 0/60 |
+
+Paired by case on `correct`:
+
+| first turn offers | against 5 tools | against 70 tools |
+|---|---|---|
+| top 5 | -0.03 [-0.12, +0.05], no detectable difference | +0.02 [-0.08, +0.12], no detectable difference |
+| top 5 + `search_tools` | -0.07 [-0.17, +0.02], no detectable difference | -0.02 [-0.12, +0.08], no detectable difference |
+| top 5 + `search_tools`, search prompt | -0.05 [-0.13, +0.03], no detectable difference | +0.00 [-0.10, +0.10], no detectable difference |
+| top 3 | -0.07 [-0.17, +0.03], no detectable difference | -0.02 [-0.13, +0.10], no detectable difference |
+| top 3 + `search_tools` | -0.10 [-0.18, -0.02] | -0.05 [-0.15, +0.05], no detectable difference |
+| top 3 + `search_tools`, search prompt | -0.08 [-0.18, +0.02], no detectable difference | -0.03 [-0.15, +0.08], no detectable difference |
+| `search_tools` alone | -0.57 [-0.72, -0.42] | -0.52 [-0.67, -0.37] |
+
+Top-5 retrieval is the result. With all 100 tools in the pool it scores within noise of 5 tools
+and of 70, at 691 prompt tokens instead of 6,280 (8% of the window instead of 77%) and about a
+quarter of the latency. Its failures are retrieval misses. Seven cases had a needed tool outside
+the top 5. On four of them the model answered in text ("I cannot provide the current trading
+price of NVDA"), on one it called the near-miss that outranked the right tool
+(`save_email_draft` for `send_email`), and two were missing-argument cases that a miss turns
+into a pass, because nothing is left to misuse. Top 3 misses nine and trails top 5 by
++0.03 [+0.00, +0.08] paired, no detectable difference.
+
+Search on demand recovered nothing, because the model never searched: not once in 300 requests
+across the five search configurations, including every request whose top k had missed the
+needed tool. Part 1's system prompt says "If no offered tool fits, answer directly without
+calling a tool", the opposite of what a search tool needs, so `--search-prompt` replaces it
+with `SEARCH_SYSTEM_PROMPT`, which says to call `search_tools` when no offered tool fits. Still
+no search. With `search_tools` as the only tool and that prompt, the model answered all 60
+questions in text ("I cannot track parcels directly as no tool is available for this task")
+and scored exactly as with no tools at all, case for case. The same model calls part 1's
+`search_docs` readily in the engines (1.23 model searches per case in the stretch-goal runs
+above), so it can call a search tool. What it does not do is treat a tool as a way to find other
+tools. On this model the search tool only costs: 120 prompt tokens on every request (160 with
+the longer prompt), and its presence moved two cases at k = 5 and two at k = 3 without being
+called (-0.03 [-0.08, +0.00] paired against the same top k, no detectable difference).
+
+#### Code mode: stubs against schemas
+
+Whole prompts, counted by the server with one generated token: part 1's system prompt with the
+tools as native schemas, against the code-mode prompt with `render_stubs()` of the same tools.
+
+| tools | cases | schemas | stubs | stubs / schemas |
+|---|---|---|---|---|
+| the case's own | 60 | 351 | 214 | 0.61 |
+| 20 | 60 | 1,960 | 1,156 | 0.59 |
+| 50 | 60 | 4,544 | 2,677 | 0.59 |
+
+The stubs take 40% fewer tokens at every size. At that ratio 100 tools as stubs would come to
+about 5,200 tokens and fit the window that refused them as schemas; that is an extrapolation,
+since 100 was not counted. The rest of the stretch goal, programs run in lab 52's sandbox and the
+multi-step tasks against a native loop, is not in this solution, which has no sandbox.
+
+### The checkpoint questions, part 2
+
+1. 70 tools fit (6,131 to 6,460 of 8,192 tokens) and 100 did not (8,779 to 9,035). The server
+   refused with HTTP 400 and `exceed_context_size_error`, naming the count, and every path
+   raised after one request: `HTTPStatusError` from the raw path, `ollama.ResponseError` from
+   LangChain and LangGraph, `ModelRequestRejectedError` from PydanticAI, and
+   `litellm.BadRequestError` from LiteLLM and ADK. No fall below the cliff is detectable on 60
+   cases; the drift from 5 to 70 tools is -0.05 [-0.12, +0.00], all of it one way. Without
+   retrieval I would put about 20 tools in front of this model. Accuracy never separates from 5
+   tools below the cliff, so the window is the constraint, and 20 tools cost a quarter of it
+   while 50 cost more than half, which an agent loop needs for its conversation and tool
+   results.
+2. Retrieval fails before the first turn, silently. When the top k misses, the model never sees
+   the tool, answers in text or takes a near-miss, and nothing in the turn can recover. It costs
+   no model call, only an embedding of the question, and here took the prompt from 6,280 tokens
+   to 691. Search on demand can recover from a retrieval miss at the price of a second model
+   call whenever it is used, and costs its own schema on every request. On this model it was
+   never used, so it recovered nothing and cost 120 tokens per request.
+3. Only the first saving was measured here: stubs cut the prompt by about 40% at every size.
+   The second saving, only what the program prints coming back, and the programs that fail
+   need the sandbox runs, which this solution does not include.
+
+### Gotchas, part 2
+
+- The system prompt fought the search tool. Part 1's prompt tells the model to answer directly
+  when no offered tool fits, so a search turn built on it measures the prompt as much as the
+  model. Replacing it changed nothing on this model, but without the second prompt the 0 of 60
+  would have had two explanations.
+- `raise_for_status()` drops the reason. Its message carries the status and the URL; the body,
+  where Ollama names the token count and the error type, is lost unless the harness keeps it.
+- Tokens per tool is not a constant. The set's own tools are nested and the distractors flat, so
+  the mean falls as n grows (109 at 5 tools, 88 at 70), and the tools retrieved for a question
+  cost about 117 each because they tend to be the set's own. Count your real tools, not a
+  template.
+- `prompt_eval_count` counts the cached prefix (see above). Comparing latency across paths, or
+  across two sends of one request, compares the cache.
+- Padding shuffles per size, so a case's tool moves between 20 and 70 tools, and the paired
+  size comparison carries position along with count. The position table at 50 tools is the
+  check, and it showed no detectable effect.
+- `--limit 10` takes the first ten cases of the file, which are all simple ones. The six-path
+  cliff check answers "what comes back", not "how accurate".
+- A retrieval miss turns a missing-argument case into a pass. Report those cases apart in
+  recall, as the table does, or they flatter the end-to-end rows.
+- Near-miss calls showed up only in the retrieval runs, never with the right tool on the list.
+  Labelling each wrong call by kind is what separates "the model confused two tools" from
+  "retrieval left the right one out".
+
+### What to try next, part 2
+
+- The code-mode runs: lab 52's sandbox, a recording body behind each stub, 20 and 100 tools,
+  and the multi-step tasks against a native loop. The stub count says 100 tools fit as stubs
+  where they do not as schemas; whether a 4B model writes runnable programs against them is
+  the open question.
+- A search the model does not have to choose: list every tool's name in the system prompt (a
+  few tokens each) and send a schema once the model names it, or search for the model when its
+  reply says no tool fits, as part 1's `lc-agent` fallback does for documents.
+- A model that searches. The 0 of 300 belongs to this model; a larger instruct model, or one
+  trained with deferred tools, may call `search_tools`, and then the "found a missed tool"
+  column starts to mean something.
+- 80 and 90 tools, to place the edge, and two repeats at 50 and 70 tools, to see whether the
+  one-way drift holds.
+- A derived tag with a 16,384-token window, and `slop vram` before and after, to put a price on
+  moving the cliff.
+- BM25 over tool names and descriptions beside the embedding, for questions that name the thing
+  by a word the description does not use.
+
 ## Changelog
 
 - 2026-11-18: the tool-schema fix is named by its symbol,
   `src/slop_academy/llm.py:keep_ollama_tool_schemas`. No figure changed.
+- 2026-11-19: notes for part 2 added (many tool schemas, tool retrieval, tool search on demand
+  and the code-mode token count). Part 1's figures are unchanged.
+- 2026-11-19: part 2's list of lost cases gains `tc-missing-05` at 50 tools, positions count
+  from one, and the pool's tags and parameter counts are given exactly. No figure changed.

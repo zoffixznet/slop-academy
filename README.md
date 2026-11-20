@@ -202,10 +202,12 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 | `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
 | `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
 | `slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
+| `slop eval run --sample N [--sample-seed S] [--sample-offset K]` | N cases picked at random by the seed instead of the first N; the same options pick the same cases, so runs before and after a change pair up, and an offset of N gives a second sample with none of the first one's cases |
 | `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
 | `slop eval run -d DATASET --guards-only` | A red-team set scored against the input and context guards alone: no chat model call and no index opened (the optional safety classifier still runs when it is on). For checking a guard change in seconds, or for scoring generated attacks (lab 57) |
 | `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
 | `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
+| `slop eval sheet RUN [--answers N] [--sample N [--sample-seed S]] [--blind] [-o PATH] [--force]` | An annotation sheet for error analysis: the run's rows (and the newest logged answers) as YAML, each with what the case expected, to judge pass or fail, note and label with your own failure categories; `--blind` leaves out the run's scores and failed checks (lab 64) |
 | `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
 | `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
 | `slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
@@ -274,6 +276,7 @@ to the home.
 | `SLOP_TOOL_PINNING_MODE` | `strict` | A listed tool the pins do not know (added or renamed since the approval): `strict` blocks it until the listing is pinned again, `permissive` only warns |
 | `SLOP_TOOL_ALLOWLIST` | unset | Tools an engine may use from a server, comma separated. An entry is `server:tool`, which admits that tool only from the server mounted under that name (the name its pins are kept by), or a bare `tool`. A bare name admits a tool of that name from any server, so a second server can take it: `slop doctor` warns about each bare entry. Unset admits every tool the other tool checks pass |
 | `SLOP_TOOL_TRUSTED_OUTPUT` | unset | Tools whose results are scanned with fenced code and quoted spans skipped, comma separated, for a documentation tool that quotes attacks as examples. Entries are written as in `SLOP_TOOL_ALLOWLIST`: `server:tool` trusts that server's tool only, and a bare `tool` trusts the name whichever server lists it, which `slop doctor` warns about. Unset scans every result in full |
+| `SLOP_TOPIC_SCOPE` | unset | A YAML file that replaces the input guard's AI-engineering topic scope, for a corpus on another subject: `name`, `terms` (whole words, a trailing `*` for any ending, phrases joined by spaces, hyphens or underscores) and `refusal`. Experiment records name the file with a hash of its text (lab 68) |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
 | `SLOP_NUM_CTX` | unset | Per-request context override. Unset uses the Modelfile's `num_ctx`. The `pydantic-ai` engine and the eval judge reach Ollama through its OpenAI-compatible `/v1` endpoint, which takes no `num_ctx`, so they always use the Modelfile's |
@@ -282,6 +285,9 @@ to the home.
 | `SLOP_CHUNK_TRANSFORM` | `none` | An ingest stage between chunking and embedding, by name from `CHUNK_TRANSFORMS` in `store/transform.py` (lab 60); part of the index's build settings |
 | `SLOP_VECTOR_CONFIG` | `hybrid` | Extra vectors per chunk beside the dense and BM25 pair, by name from `VECTOR_CONFIGS` in `store/vectors.py` (lab 59); part of the index's build settings |
 | `SLOP_TEMPERATURE` | `0.1` | Sampling temperature for every engine's chat model and the judge |
+| `SLOP_SAMPLING_TOP_P` | unset | Top-p (nucleus sampling) for the engines' chat model. Unset leaves each path's default: the model's own on Ollama's native API, 1.0 on its OpenAI-compatible `/v1` endpoint, which the `pydantic-ai` engine uses. The judge and the other helpers never get it (lab 65) |
+| `SLOP_SAMPLING_TOP_K` | unset | The engines' sampler top-k, not retrieval's `SLOP_TOP_K`. Ollama's native API only: `/v1` has no such field, so the `pydantic-ai` engine drops it with an `llm.settings_ignored` warning (lab 65) |
+| `SLOP_SAMPLING_SEED` | unset | Seed for the engines' sampling draw. It makes a repeated call repeatable, not a whole run: lab 65 measures what else changes between two runs |
 | `SLOP_REASONING` | `off` | Thinking mode for the engines' chat model: `off`, `on`, `low`, `medium`, `high`, or `unset` (no flag sent). The judge, the screener and the other helpers always run with thinking off (lab 61) |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
@@ -764,7 +770,7 @@ up feature by feature as this repository uses them (state, human-in-the-loop, st
 structured output, tools, retries, memory, tracing, evals, fakes, deployment, guardrail hooks,
 failure modes), each cell pointing at the file and symbol that shows it. `docs/learning-path.md`
 orders the field guide, walkthroughs, reading guides, all labs, the debugging, review and design
-exercises and the screener by level (Level 0, get it running, to Level 3, advanced) and, after
+exercises and the screener by level (Level 0, get it running, to Level 4, the capstone) and, after
 Level 1, by track (RAG depth, agents, evals, safety, serving), with a time estimate on every
 unit, the prerequisites of every lab, what "done" looks like for each level, and two example
 paces computed from the estimates. `docs/glossary.md` defines the terms used across the docs
@@ -865,8 +871,11 @@ named after it (`slop eval run -x lab07-first-try`).
 61. [Reasoning mode control, and where thinking pays on a small model](docs/labs/61-reasoning-mode-control.md)
 62. [A tool-calling benchmark across the five frameworks](docs/labs/62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](docs/labs/63-mcp-tool-poisoning.md)
+64. [Error analysis, from failing answers to a failure taxonomy and the evals it implies](docs/labs/64-error-analysis.md)
+65. [Tokens, sampling and logprobs, the model below the API](docs/labs/65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
+68. [Capstone, a measured end-to-end build on a corpus you choose](docs/labs/68-capstone.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
@@ -874,7 +883,7 @@ Measure every lab the same way: a named experiment before the change, one after,
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
-have reference notes (currently 1-7, 9-16, 18-42, 46-63, 66 and 67) end with a
+have reference notes (currently 1-7, 9-16, 18-42 and 46-68) end with a
 pointer to them; open them only after attempting the lab, since reading the solution first defeats
 the purpose. Solutions never change the code or the baselines on the main branch; the few that are
 too large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its

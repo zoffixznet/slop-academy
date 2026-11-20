@@ -19,6 +19,7 @@ from langchain_core.runnables import (
 
 from ..citations import citation_problems
 from ..llm import (
+    Sampling,
     langchain_chat_model,
     thinking_from_langchain,
     translate_errors,
@@ -49,7 +50,10 @@ class ChainEngine(Engine):
     def __init__(self, rt, model: Any = None) -> None:
         super().__init__(rt, model)
         llm = model or langchain_chat_model(
-            self.settings.chat, self.settings, reasoning=self.settings.reasoning
+            self.settings.chat,
+            self.settings,
+            reasoning=self.settings.reasoning,
+            sampling=Sampling.from_settings(self.settings),
         )
         # include_raw keeps parse errors as data instead of exceptions so they can be fed
         # back on a retry.

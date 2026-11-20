@@ -88,15 +88,20 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
     assert on_disk <= set(listed), f"labs missing from curriculum.yaml: {on_disk - set(listed)}"
     loaded = cur.load_plan(DOCS)
     assert [lv.title for lv in loaded.levels if lv.title == cur.UNPLACED_LEVEL] == []
-    assert [lv.number for lv in loaded.levels] == [0, 1, 2, 3]
+    numbers = [lv.number for lv in loaded.levels]
+    assert numbers == [int(level["level"]) for level in plan_file["levels"]]
+    assert numbers[:4] == [0, 1, 2, 3]
     assert {lab.number for lab in loaded.labs} == on_disk
     assert loaded.labs[0].number == listed[0]
     assert [t.key for t in loaded.tracks] == ["rag", "agents", "evals", "safety", "serving"]
     # every track has a part in Level 2 and Level 3, and the core comes first in each
-    for level in loaded.levels[2:]:
+    for level in loaded.levels[2:4]:
         groups = level.groups()
         assert groups[0][0] is None and groups[0][1]
         assert [t.key for t, _ in groups[1:]] == [t.key for t in loaded.tracks]
+    # a level after them (the capstone) is for everyone: a core and no track parts
+    for level in loaded.levels[4:]:
+        assert [t for t, _ in level.groups()] == [None], level.heading
 
 
 def test_plan_reads_titles_links_estimates_and_solutions(tmp_path):
@@ -324,7 +329,7 @@ def test_curriculum_page_lists_labs_in_order_with_links(client, settings):
     assert text.index("Level 1</span>") < text.index('id="lab-01"') < text.index("Level 2</span>")
     assert "<strong>Done when:</strong>" in text
     assert '<ol class="route" aria-label="Level 2, RAG depth">' in text
-    assert 'data-track="rag"' in text and "3 labs, about 8 h hands-on" in text
+    assert 'data-track="rag"' in text and "4 labs, about 13 h hands-on" in text
     assert "2 h hands-on, 0.5 h unattended GPU" in text and "after lab 01" in text
     assert "RAG and vector databases</a> (65 min)" in text
     assert 'href="/evals/20260105-000000-chain-golden"' in text and "lab01-chunk-800" in text

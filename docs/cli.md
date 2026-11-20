@@ -102,7 +102,8 @@ has the full table and the defaults). Every command, before it does anything els
 
 The sections below list the settings each command reads on top of these. "The model
 settings" means `SLOP_OLLAMA_BASE_URL`, `SLOP_CHAT_MODEL`, `SLOP_OLLAMA_DEVICE`,
-`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_REASONING` (the engines' thinking mode,
+`SLOP_OLLAMA_KEEP_ALIVE`, `SLOP_TEMPERATURE`, `SLOP_SAMPLING_TOP_P`, `SLOP_SAMPLING_TOP_K` and
+`SLOP_SAMPLING_SEED` (the engines' sampler, lab 65), `SLOP_REASONING` (the engines' thinking mode,
 lab 61), `SLOP_NUM_CTX`, `SLOP_LLM_TIMEOUT_S`, `SLOP_OUTPUT_RETRIES`, `SLOP_ANSWER_PROMPT`
 (a file that replaces the answer instructions every engine shares, lab 58) and
 `SLOP_OPENAI_BASE_URL` (an OpenAI-compatible server for `openai:` models, lab 50); "the
@@ -113,7 +114,9 @@ retrieval settings" means `SLOP_EMBED_MODEL`,
 `SLOP_TOOL_PINNING_MODE` (`strict`, the default, blocks a listed tool the pins do not know until
 the listing is pinned again; `permissive` only warns), `SLOP_TOOL_ALLOWLIST` and
 `SLOP_TOOL_TRUSTED_OUTPUT` (in both, `server:tool` binds an entry to the server mounted under
-that name and a bare `tool` matches the name on any server); "the VRAM check"
+that name and a bare `tool` matches the name on any server) and `SLOP_TOPIC_SCOPE` (a YAML
+file of terms that replaces the AI-engineering topic check, for a corpus on another subject,
+lab 68); "the VRAM check"
 means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loads.
 
 ## slop

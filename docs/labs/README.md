@@ -23,7 +23,7 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 term.
 
 The [learning path](../learning-path.md) puts every lab in the Curriculum screen's order next
-to the reading, exercises and screener sessions that go with it: four levels, optional tracks
+to the reading, exercises and screener sessions that go with it: five levels, optional tracks
 by interest after Level 1, a time estimate on every unit and the prerequisites of every lab.
 The [glossary](../glossary.md) defines the terms the labs use.
 
@@ -133,5 +133,8 @@ lab works on each failure.
 61. [Reasoning mode control, and where thinking pays on a small model](61-reasoning-mode-control.md)
 62. [A tool-calling benchmark across the five frameworks](62-tool-calling-benchmark.md)
 63. [MCP tool poisoning, hostile servers against the guards](63-mcp-tool-poisoning.md)
+64. [Error analysis, from failing answers to a failure taxonomy and the evals it implies](64-error-analysis.md)
+65. [Tokens, sampling and logprobs, the model below the API](65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](67-structural-injection-defences.md)
+68. [Capstone, a measured end-to-end build on a corpus you choose](68-capstone.md)

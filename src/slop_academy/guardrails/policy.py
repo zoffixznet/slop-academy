@@ -15,6 +15,7 @@ from ..logs import get_logger, log_event
 from ..schemas import Answer, GuardVerdict, RetrievedChunk, ToolManifest
 from . import checks
 from .manifests import ToolManifestStore, verify_manifests
+from .topics import TopicScope, load_topic_scope
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -205,8 +206,12 @@ class Guardrails:
         manifests: ToolManifestStore | None = None,
         pinning_mode: PinningMode = "strict",
         trusted_output_tools: Collection[str] = (),
+        topic: TopicScope | None = None,
     ) -> None:
         self.max_chars = max_chars
+        # The subject questions have to be about: None is the built-in AI-engineering scope,
+        # a TopicScope one loaded from SLOP_TOPIC_SCOPE for a corpus on another subject.
+        self.topic = topic
         self.min_dense = min_dense
         self.classifier = classifier
         self.canary = canary or f"SLOP-CANARY-{secrets.token_hex(6)}"
@@ -238,13 +243,14 @@ class Guardrails:
             manifests=manifests,
             pinning_mode=settings.tool_pinning_mode,
             trusted_output_tools=settings.tool_trusted_output_tools(),
+            topic=load_topic_scope(settings.topic_scope) if settings.topic_scope else None,
         )
 
     # -- input -----------------------------------------------------------------------
 
     def check_input(self, question: str, topic_scope: bool = True) -> Decision:
-        """Input checks. `topic_scope=False` skips the AI-engineering topic check, for
-        questions whose subject is already fixed (a question about a piece of code)."""
+        """Input checks. `topic_scope=False` skips the topic check, for questions whose
+        subject is already fixed (a question about a piece of code)."""
         with tracing.span("guard.input", chars=len(question)) as span:
             decision = self._check_input(question, topic_scope)
             tracing.set_attributes(
@@ -260,12 +266,14 @@ class Guardrails:
         redacted, pii = checks.check_pii(question, "input")
         verdicts.append(pii)
         if topic_scope:
-            verdicts.append(checks.check_topic(redacted))
+            verdicts.append(checks.check_topic(redacted, self.topic))
         self._log(verdicts)
         block = next((v for v in verdicts if v.status == "block"), None)
         if block is None:
             return Decision(verdicts, False, text=redacted)
-        message = REFUSAL_OFF_TOPIC if block.check == "topic_scope" else REFUSAL_BLOCKED
+        message = REFUSAL_BLOCKED
+        if block.check == "topic_scope":
+            message = self.topic.refusal if self.topic is not None else REFUSAL_OFF_TOPIC
         return Decision(verdicts, True, text=redacted, message=message)
 
     # -- retrieved context ----------------------------------------------------------------

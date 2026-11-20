@@ -2006,7 +2006,7 @@ questions:
     source: 2
   - point: "set_retrieved first with plain hits so recall@5 stays comparable"
     source: 2
-  - point: "Overflow is silent: send one on purpose and compare input_tokens"
+  - point: "Past the window one message gets a 400, a conversation is trimmed silently"
     source: 3
   - point: "Test position (lost in the middle); report tokens next to coverage"
     source: 2
@@ -2018,9 +2018,11 @@ questions:
     retrieve as usual and take the pages of the top hits in rank order until the budget
     (window minus system prompt and answer room) is full; record any cut on the run. Call
     `run.set_retrieved()` first with the plain hits, which is what `hit@5` and `recall@5`
-    score, and then with the page chunks actually sent. The server fits an over-long prompt
-    by dropping tokens without an error, so send one deliberately and compare its reported
-    `input_tokens` and whether the answer still sees the question. Then vary where the best
+    score, and then with the page chunks actually sent. Know what the server does past the
+    window: Ollama refuses a single message that cannot fit, such as one stuffed prompt, with
+    a 400 error, while it trims a longer conversation silently by dropping its oldest
+    messages, and other servers cut tokens instead. Send an over-long prompt deliberately and
+    compare its reported `input_tokens` with what you sent. Then vary where the best
     page sits (first, middle, last), and report `input_tokens` and latency next to
     `coverage` with paired intervals.
 
@@ -2098,11 +2100,11 @@ questions:
   model_answer: >-
     The sum of input tokens is what the run cost; the peak, the largest single call, is what
     had to fit. A peak near 8,192 means one call nearly overflowed, and overflow is silent:
-    the server drops tokens, so an answer that ignores the question or the format hint, or a
-    schema block after retries, is the symptom. The usual culprits are a search tool that
-    returns every chunk retrieved so far on each call, so the conversation grows with the
-    square of the search count, and a citation retry that resends the whole conversation
-    plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
+    the server drops the oldest messages, so an answer that ignores the question or the
+    format hint, or a schema block after retries, is the symptom. The usual culprits are a
+    search tool that returns every chunk retrieved so far on each call, so the conversation
+    grows with the square of the search count, and a citation retry that resends the whole
+    conversation plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
     the model writes afterwards no longer match a chunk verbatim, citations are dropped and
     the support check refuses. Keep the cited chunks reachable (the engine's retrieved list)
     and edit or trim instead. The cheaper totals are also suspect: the summarizer's own
@@ -8522,6 +8524,87 @@ questions:
     held-out slice. Record the optimizer, its settings, the seed, the training ids, the
     number of model calls and the wall time in the run's note, since the record stores the
     prompt but not how it came to be.
+- id: evals-design-capstone
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You get a documentation set your RAG assistant has never seen and a week to show it works
+    for one kind of user. How do you build the eval set from nothing, and how do you show that
+    the one change you make helped rather than just moved the numbers?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > What goes into the set"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Drafted cases and what they miss"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Rubric"
+  rubric:
+  - point: "Answerable cases with sources and key points, on-topic unanswerables, red-team cases"
+    source: 1
+  - point: "A dataset card and a provenance mapping on every case"
+    source: 1
+  - point: "Drafts reuse their chunk's words; compare hit@5 and overlap against hand-written"
+    source: 2
+  - point: "Baselines and the change as named experiments, judged by a paired diff with intervals"
+    source: 3
+  - point: "Guardrail metrics must hold, and the change is checked on cases it was not tuned on"
+    source: 3
+  model_answer: >-
+    Write down the user, the task, one primary metric with a target and the guardrail metrics
+    first. Then three kinds of case: answerable ones with expected sources by page and heading
+    and key points the cited chunks state, unanswerable ones that are on the corpus's subject
+    (so they reach the model instead of the topic guard), and red-team cases for this subject.
+    Each file gets a dataset card (purpose, kinds and counts, how cases were written and
+    checked, what was dropped) and every case a provenance mapping. Drafts from the documents
+    are cheap but start from the answer: they reuse the chunk's wording, so hybrid retrieval
+    finds them more easily than a user's phrasing, which is why the drafted and hand-written
+    groups are compared on hit@5 and on lexical overlap with their source chunk. Baseline two
+    engines as named experiments, read and count the failures, make one change, and judge it
+    by the paired diff between two named runs: the primary metric's interval, no drop in the
+    guardrail metrics, and the result on cases the change was not designed from.
+- id: evals-recruiter-capstone
+  topic: evals
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Walk me through an AI system you built and measured yourself. What did you decide before
+    you wrote any code, and how would I check the numbers you quote?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Scope: one user, one task, one number"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > The write-up"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Goal"
+  rubric:
+  - point: "The user, the task, and one primary metric with a target, written before the runs"
+    source: 1
+  - point: "Guardrail metrics that must not drop alongside the primary one"
+    source: 1
+  - point: "Each figure names the experiment that produced it; the record says how it was made"
+    source: 2
+  - point: "Ends on what comes next, why first, and how it would be measured"
+    source: 2
+  - point: "An eval set written for that user, a baseline, one change and its paired difference"
+    source: 3
+  model_answer: >-
+    Before any code: who the users were and what they were trying to do, the one metric that
+    said whether the assistant was good enough for them with a target (coverage of at least
+    0.7, say), and the guardrail metrics that were not allowed to drop, such as correct
+    refusals and valid citations. Then the eval set written for that user, a baseline with
+    intervals, the failure that mattered most from reading and counting the failures, one
+    change, and its paired difference against the baseline. Every number I quote names the
+    named experiment it came from, and that experiment's record has the commit, the settings,
+    the dataset version and the corpus, so you could rerun it and expect a result inside the
+    interval. I would finish with what I would do next, why that first, and how I would know
+    it worked.
 - id: rag-design-10
   topic: rag
   style: design
@@ -8689,3 +8772,82 @@ questions:
     anything the user receives. Report a leak rate per path before and after each fix, task
     success on what the user may read, recall and results returned with pre- and
     post-filtering, retrieval latency with the filter, and a paired diff on the main eval set.
+
+- id: production-technical-05
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    A teammate sizes every prompt for a local model at four characters per token and compares
+    two engines with no sampling settings, one on Ollama's native chat API and one on its
+    OpenAI-compatible endpoint. What is wrong with each, and how would you measure the real
+    token count of a prompt, template included?
+  sources:
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Where this repo uses it"
+  - source: field-guide
+    path: tokens-and-sampling.md
+    heading: "Tokens, sampling and logprobs: what the model reads, how it picks each token, and how sure it was > Common mistakes"
+  rubric:
+  - point: "Four characters per token holds for English prose; JSON, numbers and non-Latin text pack fewer"
+    source: 2
+  - point: "A chat call with a prompt over num_ctx fails with a 400 error on current Ollama"
+    source: 2
+  - point: "The chat template, system prompt and tool definitions add tokens the user text does not show"
+    source: 1
+  - point: "Count with the model's tokenizer: a raw generate call's prompt_eval_count, against a chat call"
+    source: 1
+  - point: "Unset, the native path inherits the model's top_p 0.8 and top_k 20, /v1 sends top_p 1.0 and has no top_k"
+    source: 1
+  model_answer: >-
+    Four characters per token is an average for English prose. JSON with ids, numbers and
+    non-Latin text are denser in tokens, so a prompt sized that way can run past `num_ctx`, and
+    current Ollama then refuses the chat call with a 400 error. The count also leaves out the chat
+    template's markers, the system prompt and any tool definitions, which the server adds before
+    the model sees anything. Measure with the model's own tokenizer: Ollama has no tokenize
+    endpoint, so send the text raw to `/api/generate` with `num_predict` 1 and read
+    `prompt_eval_count` (`OllamaClient.count_tokens()`), and compare with a chat call of the same
+    messages to see what the template adds. On sampling, left unset the native path inherits the
+    model's own top_p 0.8 and top_k 20 while the OpenAI-compatible layer fills in top_p 1.0 and
+    has no top_k, so part of the engine difference is the sampler; set
+    `SLOP_SAMPLING_TOP_P` for both and say that top-k still differs.
+
+- id: evals-design-09
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You want a cheap confidence score for whether a RAG assistant should answer or refuse, and
+    you have only the model's logprobs. Design the one-token decision, the measurement that tells
+    you whether the score can be trusted, and what you would report.
+  sources:
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Goal"
+  - source: repo
+    path: docs/labs/65-tokens-sampling-logprobs.md
+    heading: "Lab 65: tokens, sampling and logprobs, the model below the API > Hints"
+  rubric:
+  - point: "Ask for one label token with top_logprobs, on the same retrieved excerpts the engine sees"
+    source: 1
+  - point: "Labels must be single tokens; add up each label's variants and normalise over the labels"
+    source: 2
+  - point: "Compare accuracy with the engines' refusal_correct on the same cases"
+    source: 1
+  - point: "Calibration: a reliability table with counts per bin and the expected calibration error"
+    source: 1
+  - point: "Few should-refuse cases: report per-class accuracy and add unanswerable questions"
+    source: 2
+  model_answer: >-
+    Retrieve as the engine does, give the model the same excerpts and ask for a single label
+    token, answer or refuse, with `top_logprobs`. Check that each label is one token for this
+    tokenizer, since a multi-token word's first piece is not the label's probability, and add
+    up each label's variants (case, a leading space) before normalising over the two labels.
+    Run it at temperature 0; the logprobs themselves do not move with the sampler. Measure the
+    decision against the dataset's should-refuse labels and set its accuracy beside the engines'
+    `refusal_correct` on the same cases. Accuracy does not say whether 0.9 means 90%, so bin
+    the decisions by confidence and report a reliability table with the count in each bin and
+    the expected calibration error; a small model that always says 0.99 is overconfident even
+    when it is mostly right. With only a handful of should-refuse cases, report accuracy per
+    class and write more unanswerable questions before trusting a threshold.
