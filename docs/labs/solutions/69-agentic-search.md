@@ -156,7 +156,8 @@ Split by prefix, coverage (all) and file recall:
 
 Who searched: the model called a tool on its own in 18 of 63 index-arm cases (all
 `search_docs`), 27 of 63 file-arm cases and 21 of 63 hybrid cases (19 with `search_docs`, 17
-with a file tool). Everything else went through the engine's fallback (44, 37 and 41 cases).
+with a file tool). The engine's fallback ran in 44, 37 and 41 cases: nearly all of the rest,
+and in the file arm two cases where the model's own calls had read nothing.
 In the 15 hybrid cases where both kinds of tool ran, the citations came from the index in 6,
 from the files in 3 and from both in 6.
 
