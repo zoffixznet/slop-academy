@@ -1,0 +1,36 @@
+# Lab 35, part 2: the committed price table's hosted models with their cache rates, per
+# million tokens, standard tier. Copy the rates fresh from the pricing pages before quoting a
+# projection: they change, and so do the minimums.
+#
+# Anthropic: a cache write costs 1.25 times the base input rate (five-minute lifetime), a read a
+# tenth of it. OpenAI's gpt-5-mini: writes cost the base rate (no surcharge), reads a tenth.
+# `cache_minimum` is the shortest prompt each model caches; shorter ones are billed in full.
+as_of: "2026-11-20"
+currency: USD
+unit: per million tokens
+sources:
+  anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+  openai: https://developers.openai.com/api/docs/pricing
+models:
+  ollama:*:
+    input: 0.0
+    output: 0.0
+  anthropic:claude-sonnet-4-5:
+    input: 3.00
+    output: 15.00
+    cache_write: 3.75
+    cache_read: 0.30
+  anthropic:claude-haiku-4-5:
+    input: 1.00
+    output: 5.00
+    cache_write: 1.25
+    cache_read: 0.10
+  openai:gpt-5-mini:
+    input: 0.25
+    output: 2.00
+    cache_write: 0.25
+    cache_read: 0.025
+cache_minimum:
+  anthropic:claude-sonnet-4-5: 1024
+  anthropic:claude-haiku-4-5: 4096
+  openai:gpt-5-mini: 1024
