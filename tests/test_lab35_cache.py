@@ -138,6 +138,8 @@ def test_calibration_fits_a_line_and_estimates_the_evaluated_tokens():
     rows, _ = run(lab.Arm("stable"), conversations(1), calibration=lab.Calibration(12.0, 0.16))
     assert rows[0]["est_evaluated"] == 50  # (20 ms - 12) / 0.16
     assert rows[0]["est_reused"] == rows[0]["prompt_tokens"] - 50
+    lab.reestimate(rows, lab.Calibration(4.0, 0.08))
+    assert rows[0]["est_evaluated"] == 200
 
 
 JOURNAL = """\

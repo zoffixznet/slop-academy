@@ -610,8 +610,21 @@ def price_rows(
     return out
 
 
+def reestimate(rows: list[dict[str, Any]], calibration: Calibration) -> None:
+    """Recompute every row's reuse estimate with another calibration."""
+    for r in rows:
+        e = calibration.evaluated(r)
+        r["est_evaluated"] = None if e is None else round(e)
+        r["est_reused"] = None if e is None else round(r["prompt_tokens"] - e)
+
+
 def report(args: argparse.Namespace) -> None:
     rows = load_rows(args.files)
+    if args.fit_max:
+        points = json.loads(args.calibration.read_text())["points"]
+        refit = fit([p for p in points if p[0] <= args.fit_max])
+        print(f"refit up to {args.fit_max} tokens: prefill_ms = {refit.a:.1f} + {refit.b:.4f} x")
+        reestimate(rows, refit)
     if args.log:
         matched = attach_log(rows, parse_journal(args.log.read_text()))
         print(f"server log: {matched} of {len(rows)} calls matched")
@@ -707,6 +720,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--price", type=Path, help="a price table with cache rates")
     ap.add_argument("--log", type=Path, help="journalctl -u ollama -o short-unix output")
     ap.add_argument("--baseline", default="stable")
+    ap.add_argument("--fit-max", type=int, help="refit the calibration on prompts up to N tokens")
     ap.add_argument("--summary", type=Path)
     args = ap.parse_args(argv)
     settings = get_settings()
