@@ -46,8 +46,8 @@ Four decisions shape the numbers below.
 The measurement runs the three arms on the same cases: golden-hard (63 cases, scoped by its
 card to the framework docs, `src/**` and three field-guide pages, which the file arm honours
 through `Retriever.scope_spec`) and a freshness set of seven questions whose answers a script
-changes in the checkout before the runs and puts back after. The lab's golden runs (`-n 40`)
-are not part of these notes.
+changes in the checkout before the runs and puts back after, then the first 24 golden cases
+(the lab asks for 40; 24 kept the GPU time down).
 
 ## The code
 
@@ -64,7 +64,7 @@ freshness set, the report script and their tests, about 2,000 lines), so the bra
   read renders through `format_context()` with numbered lines and the excerpt's id; the
   numbers are only in the output, and the chunk text the citation check reads has none.
 - `src/slop_academy/engines/lc_files.py`: `LCFilesEngine` and `LCHybridEngine`, registered
-  as `lc-files` and `lc-hybrid` in `REGISTRY` and `ENGINE_NOTES`. The `CorpusFiles` list is
+  as `lc-files` and `lc-hybrid` in `REGISTRY` and `ENGINE_NOTES`, above `lc-agent`. The `CorpusFiles` list is
   taken once per engine and refreshed per question.
 - `src/slop_academy/engines/lc_agent.py`: two small hooks, `LCAgentEngine.fallback_search()`
   (the search the engine runs for a model that answered without retrieving anything:
@@ -119,7 +119,7 @@ before the runs, from an older commit of this repository, and nobody re-ingested
 framework docs that changes nothing (they are pinned), but every `repo` and `field-guide` file
 the golden-hard cases expect had changed since (`guardrails/checks.py` by about 750 lines,
 `src/slop_academy/evals/runner.py` by about 280). That is the ordinary state of an index nobody
-keeps in step, and it is part of what the file arm is measured against. GPU time was about 40
+keeps in step, and it is part of what the file arm is measured against. GPU time was about 45
 minutes for the runs below and four six-case pilots. `slop eval history -p lab69-` lists every run.
 
 Numbers below are means with 95% bootstrap intervals; a "paired" line is the arm minus the
@@ -181,11 +181,31 @@ indexed `screener/bank.py` chunk still says `CHUNKS_PER_SOURCE = 2`), grepped th
 it and cited the excerpt with the new value. On the three stale ones it never called a file
 tool.
 
+### Golden subset (24 cases)
+
+The same three arms on the first 24 golden cases, the same ids in each.
+
+| | answered | coverage (all) | coverage (answered) | citations valid | file recall | files in context | model tool calls | peak input tokens | latency s |
+|---|---|---|---|---|---|---|---|---|---|
+| `lab69-index` (`lc-agent`) | 1.00 | 0.45 [0.33, 0.57] | 0.45 [0.33, 0.57] | 0.83 [0.67, 0.96] | 0.79 [0.62, 0.96] | 3.7 | 1.2 | 3146 | 10.6 |
+| `lab69-files` (`lc-files`) | 0.58 [0.38, 0.79] | 0.11 [0.01, 0.23] | 0.18 [0.04, 0.36] | 0.78 [0.56, 0.94] | 0.29 [0.12, 0.46] | 1.2 | 2.9 | 2362 | 7.5 |
+| paired, files minus index | -0.42 [-0.62, -0.21] | -0.34 [-0.50, -0.17] | -0.32 [-0.55, -0.06] | -0.11 [-0.39, +0.17] | -0.50 [-0.71, -0.25] | -2.5 | +1.7 [+1.1, +2.2] | -784 [-1585, -94] | -3.1 [-8.3, +1.1] |
+| `lab69-hybrid` (`lc-hybrid`) | 1.00 | 0.49 [0.36, 0.61] | 0.49 [0.36, 0.61] | 0.79 [0.62, 0.96] | 0.83 [0.67, 0.96] | 3.2 | 3.5 | 3505 | 13.8 |
+| paired, hybrid minus index | 0.00 | +0.04 [-0.09, +0.18] | +0.04 [-0.09, +0.18] | -0.04 [-0.21, +0.12] | +0.04 [-0.08, +0.17] | -0.5 | +2.3 [+1.3, +3.3] | +358 [-604, +1287] | +3.2 [-2.4, +7.8] |
+
+The index arm and the hybrid answered every case, so `refusal_correct` from `slop eval diff`
+is 1.00 for both and 0.58 for the file arm (paired -0.42 [-0.62, -0.21]). Faithfulness shows
+no detectable difference in either pair (files -0.11 [-0.25, +0.07], hybrid +0.05 [-0.02,
++0.12]). The grounding floor refused 4 of the file arm's 24 answers and none elsewhere. No
+run stopped at the model-call limit, but the hybrid repeated an identical call 0.17 times per
+case against none in the index arm. In the 15 hybrid cases where both kinds of tool ran, the
+citations came from the index in 7, from the files in 4 and from both in 4.
+
 ### Reading it
 
 With this model, the index earns its upkeep. The file arm answered 19 points fewer of the
-golden-hard cases than the index arm, and put an expected file in its context a fifth as
-often. It is not slower or more expensive per question: it reads about one file, and its
+golden-hard cases than the index arm (42 fewer of the golden ones), and on golden-hard put an
+expected file in its context a fifth as often. It is not slower or more expensive per question: it reads about one file, and its
 largest prompt was no bigger than the index arm's (2054 against 2277 tokens, paired -223
 [-619, +134]). It fails because the model does not search well. It writes path patterns for
 directories that do not exist, greps for a common word (in the pilots, `tool` with 690
@@ -199,8 +219,8 @@ checkpointers page around them (coverage 0.75 against 0). `hm-15` names `engine.
 the fallback's whole-word search for it led straight to the tracing page (1.0 against 0).
 Those are the cases a router would send to the files.
 
-The hybrid is where the two meet. Its golden-hard numbers are the index arm's within the
-intervals, with one more tool call per question, and on the freshness set it was the only arm
+The hybrid is where the two meet. Its golden-hard and golden numbers are the index
+arm's within the intervals, with one or two more tool calls per question, and on the freshness set it was the only arm
 that both answered and sometimes answered with the current value. Its best move (search by
 meaning, then grep the identifier the chunk names) is the coding-agent pattern, and the model
 made it twice in seven questions without being told to.
@@ -261,6 +281,10 @@ is what the file arm needs, and this one is not that model.
   occurs exactly as often as the set says.
 - **`check-index` opens the embedded store**, which allows one process at a time, so run it when
   no eval run has the store open.
+- **New engines go above `lc-agent` in `REGISTRY` and `ENGINE_NOTES`.** `tests/test_cookbook.py`
+  applies the cookbook's add-an-engine recipe to the checkout, and its hunks anchor on
+  `lc-agent` as the last entry of both; two engines appended below it fail five cookbook
+  tests. The engine choices in `docs/cli.md` follow the registry's order.
 - **Use `regex`, not `re`, for a pattern the model writes.** `re` has no timeout, and `(a|aa)+b`
   against a line of sixty a's does not come back in any time you would wait. The `regex`
   module's `timeout=` raises `TimeoutError` per call; the tool passes what is left of a 2-second
