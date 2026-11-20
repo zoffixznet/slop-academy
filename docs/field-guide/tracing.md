@@ -36,7 +36,7 @@ Four settings in `src/slop_academy/config.py`, all read from the environment or 
 - `trace_project` (`SLOP_TRACE_PROJECT`, default `slop-academy`), exported as the
   `openinference.project.name` resource attribute that Phoenix files traces under.
 
-`make phoenix-up` runs `arizephoenix/phoenix:version-20.23.0` in docker as `slop-phoenix`,
+`make phoenix-up` runs `arizephoenix/phoenix:version-20.23.0@sha256:c542e7de1dc1fdd0f938de337d44ebefa7266e91391eed6e7978523d7f6e1f2f` in docker as `slop-phoenix`,
 published on `127.0.0.1` only: the UI and OTLP/HTTP on `http://localhost:6006`, OTLP gRPC on
 4317. `PHOENIX_WORKING_DIR` is a bind mount of `<data dir>/phoenix`, so traces survive
 `make phoenix-down`, which removes the container and leaves the directory. The CLI's root

@@ -171,15 +171,12 @@ def _dockerfile_pins(root: Path, path: Path) -> list[Pin]:
 def _compose_pins(root: Path, path: Path) -> list[Pin]:
     import yaml
 
-    class _Loader(yaml.SafeLoader):  # compose's own tags (`!reset`, `!override`) carry no images
-        pass
-
-    _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
     rel = path.relative_to(root).as_posix()
     text = path.read_text()
-    services = (yaml.load(text, Loader=_Loader) or {}).get(
+    # Compose's own tags (`!reset`, `!override`) carry no images; drop them for safe_load.
+    services = (yaml.safe_load(re.sub(r"!(reset|override)\b", "", text)) or {}).get(
         "services"
-    ) or {}  # safe: SafeLoader subclass
+    ) or {}
     built = {
         s["image"]
         for s in services.values()
