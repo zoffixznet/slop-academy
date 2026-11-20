@@ -47,6 +47,7 @@ SETTING_KEYS = (
     "llm_timeout_s",
     "top_k",
     "fetch_k",
+    "reranker",
     "min_dense_score",
     "chunk_size",
     "chunk_overlap",
@@ -73,6 +74,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "reasoning": "off",
     "answer_prompt": None,
     "chunk_transform": "none",
+    "reranker": "",
 }
 
 

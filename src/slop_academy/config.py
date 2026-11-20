@@ -217,6 +217,9 @@ class Settings(BaseSettings):
 
     top_k: int = 5
     fetch_k: int = 20
+    # A fastembed cross-encoder that reorders the fetch_k fused candidates before the top_k
+    # cut (store/rerank.py). Empty keeps the RRF order.
+    reranker: str = ""
     # Bootstrap resamples behind every eval interval, and the seed that makes them repeatable.
     bootstrap_resamples: int = Field(2000, ge=1)
     bootstrap_seed: int = 0

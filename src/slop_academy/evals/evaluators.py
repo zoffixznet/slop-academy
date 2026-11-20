@@ -6,6 +6,7 @@ types matter to pydantic-evals: bools land in `assertions`, floats in `scores`.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
@@ -58,6 +59,73 @@ class RetrievalMetrics(Evaluator):
             f"recall@{self.k}": recall_at_k(ranked, case, self.k),
             "mrr": 1.0 / rank if rank else 0.0,
         }
+
+
+# --- graded relevance (nDCG over the case's `relevance` labels) ----------------------------
+
+
+def graded_gains(ranked: list[tuple[str, str, str]], case: GoldenCase) -> list[int | None]:
+    """Each retrieved chunk's gain, in rank order: the grade of the most specific label that
+    matches it, None when no label does (unjudged). The unit is the label: a target earns its
+    grade once, at its best rank, and a later chunk of the same section or file counts 0, so
+    the ideal ordering (one entry per label) uses the same unit as the run."""
+    credited: set[tuple[str, str, str]] = set()
+    gains: list[int | None] = []
+    for source, path, heading in ranked:
+        matching = [lb for lb in case.relevance if lb.matches(source, path, heading)]
+        if not matching:
+            gains.append(None)
+            continue
+        label = max(matching, key=lambda lb: len(lb.heading or ""))
+        key = (label.source, label.path, (label.heading or "").lower())
+        gains.append(0 if key in credited else label.grade)
+        credited.add(key)
+    return gains
+
+
+def dcg(gains: list[int | float]) -> float:
+    """Linear gains, discounted by log2(rank + 1)."""
+    return math.fsum(g / math.log2(rank + 1) for rank, g in enumerate(gains, start=1))
+
+
+def ndcg_at_k(gains: list[int | None], grades: list[int], k: int) -> float | None:
+    """nDCG@k of a ranking against every label of the case: the ideal is the labels' grades
+    sorted high to low, never the retrieved list re-sorted (that would score a run that missed
+    the best chunk as perfect). Unjudged chunks gain nothing. None when no label is above 0,
+    where nDCG is undefined."""
+    ideal = dcg(sorted(grades, reverse=True)[:k])
+    if ideal == 0:
+        return None
+    return dcg([g or 0 for g in gains[:k]]) / ideal
+
+
+@dataclass
+class GradedRelevance(Evaluator):
+    """`ndcg@5` and `ndcg@10` for a case with graded labels (nothing for one without), the
+    judged fraction of the top 10, and `hit@5` from the same ranking when the run's own top-k
+    is not 5 (RetrievalMetrics names its keys after the run's k)."""
+
+    run_k: int = 5
+    ks: tuple[int, ...] = (5, 10)
+
+    def evaluate(self, ctx: EvaluatorContext) -> dict[str, float]:
+        case = ctx.metadata
+        if not isinstance(case, GoldenCase) or not case.relevance:
+            return {}
+        ranked = ranked_sources(ctx.output)
+        gains = graded_gains(ranked, case)
+        grades = [label.grade for label in case.relevance]
+        out: dict[str, float] = {}
+        for k in self.ks:
+            value = ndcg_at_k(gains, grades, k)
+            if value is not None:
+                out[f"ndcg@{k}"] = round(value, 4)
+        deepest = max(self.ks)
+        top = gains[:deepest]
+        out[f"judged@{deepest}"] = sum(g is not None for g in top) / len(top) if top else 0.0
+        if self.run_k != 5 and case.expected_sources:
+            out["hit@5"] = 1.0 if first_relevant_rank(ranked[:5], case) else 0.0
+        return out
 
 
 # --- structure and refusal ----------------------------------------------------------

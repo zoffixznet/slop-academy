@@ -62,7 +62,14 @@ def build_runtime(
     index = IndexParams.from_settings(settings)
     store = VectorStore(client, settings.collection_name(), index, vector_config(settings))
     sparse = sparse or FastEmbedBM25()
-    retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k)
+    reranker = None
+    if settings.reranker:
+        from .store.rerank import CrossEncoderReranker
+
+        reranker = CrossEncoderReranker(settings.reranker)
+    retriever = Retriever(
+        store, dense, sparse, top_k=settings.top_k, fetch_k=settings.fetch_k, reranker=reranker
+    )
     guardrails = Guardrails.from_settings(settings)
     return Runtime(settings, client, store, dense, sparse, retriever, guardrails)
 

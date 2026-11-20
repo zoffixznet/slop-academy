@@ -27,7 +27,13 @@ from ..logs import get_logger, log_event
 from ..runtime import Runtime
 from ..schemas import EngineResult, ToolManifest
 from .datasets import AgencySet, GoldenSet, RedTeamSet, ToolCallSet, load_dataset
-from .evaluators import GuardExpectations, RefusalCorrect, RetrievalMetrics, StructureChecks
+from .evaluators import (
+    GradedRelevance,
+    GuardExpectations,
+    RefusalCorrect,
+    RetrievalMetrics,
+    StructureChecks,
+)
 from .guards import planted_chunk, screen
 from .report import trials_by_case
 from .stats import DEFAULT_RESAMPLES, DEFAULT_SEED, bootstrap_mean
@@ -424,7 +430,11 @@ def _run_eval(
 
         judge = JudgeEvaluator(model=judge_model)
     if isinstance(ds, GoldenSet):
-        evaluators += [RetrievalMetrics(k=rt.settings.top_k), RefusalCorrect()]
+        evaluators += [
+            RetrievalMetrics(k=rt.settings.top_k),
+            GradedRelevance(run_k=rt.settings.top_k),
+            RefusalCorrect(),
+        ]
         if judge is not None:
             evaluators.append(judge)
     else:
@@ -529,7 +539,10 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
     pe_dataset = Dataset(
         name=ds.name,
         cases=[Case(name=c.id, inputs=c.question, metadata=c) for c in cases if c.expected_sources],
-        evaluators=[RetrievalMetrics(k=rt.settings.top_k)],
+        evaluators=[
+            RetrievalMetrics(k=rt.settings.top_k),
+            GradedRelevance(run_k=rt.settings.top_k),
+        ],
     )
     started = time.perf_counter()
     report = pe_dataset.evaluate_sync(

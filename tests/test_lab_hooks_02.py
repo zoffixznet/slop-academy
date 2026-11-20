@@ -100,8 +100,12 @@ def test_the_built_in_retrieval_metrics_ignore_the_labels(runtime, tmp_path):
         },
     )
     graded = run_eval(runtime, "chain", graded_file, retrieval_only=True)
-    assert graded["cases"][0]["scores"] == plain["cases"][0]["scores"]
-    assert not [k for k in graded["summary"] if "ndcg" in k.lower()]
+    # The solution adds nDCG from the labels; the built-in metrics still read expected_sources.
+    built_in = {
+        k: v for k, v in graded["cases"][0]["scores"].items() if k in plain["cases"][0]["scores"]
+    }
+    assert built_in == plain["cases"][0]["scores"]
+    assert "ndcg@5" in graded["summary"]
 
 
 def test_a_retrieval_only_row_records_the_searchs_time_with_the_reranker_in_it(runtime, tmp_path):
