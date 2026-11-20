@@ -348,6 +348,11 @@ class Settings(BaseSettings):
     def tool_manifests_path(self) -> Path:
         return self.data_path / "tool-manifests.json"
 
+    @property
+    def auth_dir(self) -> Path:
+        """The local token issuer's key pair (`slop token`, lab 10)."""
+        return self.data_path / "auth"
+
     def tool_allowed(self) -> set[str]:
         """The entries of `tool_allowlist` (`server:tool` or a bare `tool`); empty means
         every tool."""
