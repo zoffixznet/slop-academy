@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 
 from slop_academy.issuer import LocalIssuer
 from slop_academy.mcp_http import (
+    MAX_BODY_BYTES,
     HttpConfig,
     TokenVerifier,
     build_http_app,
@@ -251,3 +252,120 @@ def test_the_resource_uri_must_name_the_endpoint():
         HttpConfig(resource="http://127.0.0.1:8430")
     with pytest.raises(ConfigError):
         HttpConfig(resource="127.0.0.1:8430/mcp")
+
+
+def test_a_body_over_the_cap_is_413_but_only_for_a_valid_token(served, issuer):
+    client, stats = served
+    big = call_body(query="x" * (MAX_BODY_BYTES + 1))
+    assert post(client, big, None).status_code == 401
+    assert post(client, big, "not-a-jwt").status_code == 401
+    r = post(client, big, good(issuer))
+    assert r.status_code == 413
+    assert stats.refused == {"no_token": 1, "malformed": 1, "too_large": 1}
+    assert stats.searches == 0
+
+
+def _scope(headers: dict[str, str], method: str = "POST", path: str = "/mcp") -> dict:
+    return {
+        "type": "http",
+        "method": method,
+        "path": path,
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "state": {},
+    }
+
+
+def _drive(guard, scope: dict, messages: list[dict]) -> tuple[int, int]:
+    """Run the guard on one request; the status it answered and how many body messages it
+    asked for."""
+    reads = 0
+    sent: list[dict] = []
+
+    async def receive():
+        nonlocal reads
+        reads += 1
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(guard(scope, receive, send))
+    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+    return status, reads
+
+
+def test_the_body_is_not_read_before_the_token_holds(runtime, issuer):
+    guard = build_http_app(
+        runtime, HttpConfig(resource=RESOURCE), KeySet.import_key_set(issuer.jwks())
+    )
+    endless = [{"type": "http.request", "body": b"x" * 65536, "more_body": True}] * 64
+    for headers in ({}, {"Authorization": "Bearer not-a-jwt"}):
+        status, reads = _drive(guard, _scope(headers), list(endless))
+        assert (status, reads) == (401, 0)
+    token = {"Authorization": f"Bearer {good(issuer)}"}
+    status, reads = _drive(guard, _scope(token | {"Content-Length": str(10**9)}), list(endless))
+    assert (status, reads) == (413, 0)
+    # no declared length: reading stops at the first chunk past the cap, not at the end
+    status, reads = _drive(guard, _scope(token), list(endless))
+    assert status == 413
+    assert reads == MAX_BODY_BYTES // 65536 + 1
+
+
+def _handshake(client, token: str) -> str:
+    """Open a handshake-era session (protocol 2025-11-25) and return its id."""
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    init = {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "0"},
+        },
+    }
+    r = client.post("/mcp", content=json.dumps(init), headers=headers)
+    assert r.status_code == 200, r.text
+    session = r.headers["mcp-session-id"]
+    note = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    headers |= {"Mcp-Session-Id": session, "MCP-Protocol-Version": "2025-11-25"}
+    assert client.post("/mcp", content=json.dumps(note), headers=headers).status_code == 202
+    return session
+
+
+def test_a_session_answers_only_the_principal_that_opened_it(served, issuer):
+    client, stats = served
+    alice = good(issuer, subject="alice", client_id="client-a")
+    session = _handshake(client, alice)
+    call = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": TOOL_NAME, "arguments": {"query": "output validators"}},
+    }
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "Mcp-Session-Id": session,
+        "MCP-Protocol-Version": "2025-11-25",
+    }
+
+    def as_(token):
+        h = headers | {"Authorization": f"Bearer {token}"}
+        return client.post("/mcp", content=json.dumps(call), headers=h)
+
+    # a valid token with the right scope, for another principal, cannot ride the session
+    for other in (
+        good(issuer, subject="bob", client_id="client-a"),
+        good(issuer, subject="alice", client_id="client-b"),
+    ):
+        r = as_(other)
+        assert r.status_code == 404
+        assert r.json()["error"]["message"] == "Session not found"
+    assert stats.searches == 0
+    assert as_(alice).status_code == 200
+    assert stats.searches == 1

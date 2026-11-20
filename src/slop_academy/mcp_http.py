@@ -12,11 +12,20 @@ what the MCP authorization spec asks of a resource server, in this order:
    signature is checked with the algorithm pinned here (never the header's `alg`) against the
    issuer's key set, then `typ` (`at+jwt`, RFC 9068), `iss` exactly, `aud` containing the
    canonical URI, and `exp`/`nbf` with a small leeway. No token is a 401 with a
-   `resource_metadata` challenge; a token that fails a check is a 401 `invalid_token`.
-4. The scope the operation needs, read from the JSON-RPC body (not from `Mcp-Name`, which a
+   `resource_metadata` challenge; a token that fails a check is a 401 `invalid_token`. Both
+   come before the body is read, so a caller without a valid token cannot make the server
+   buffer anything.
+4. The body, read only now and capped at `MAX_BODY_BYTES` (413 above it, or for a
+   `Content-Length` above it).
+5. The scope the operation needs, read from the JSON-RPC body (not from `Mcp-Name`, which a
    handshake-era client does not send): `tools/call` needs the tool's scope from
    `TOOL_SCOPES`; everything else needs a valid token only. A token without it is a 403
    `insufficient_scope` naming the scope, so a client can step up.
+
+An accepted request carries its principal to the MCP app as `scope["user"]` (the SDK's
+`AuthenticatedUser`), which is what the SDK compares when a handshake-era client comes back
+with an `Mcp-Session-Id`: a session answers only the issuer, client and subject that opened
+it, and anyone else gets the same 404 as for a session that does not exist.
 
 A second scope check runs inside the protocol (`ScopeMiddleware`), on the claims the guard
 attached to the request, so a request that somehow reached the MCP app without passing the
@@ -42,12 +51,14 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 from joserfc import jwt
 from joserfc.errors import BadSignatureError, JoseError
 from joserfc.jwk import KeySet
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse, Response
 
 from .errors import ConfigError
 from .issuer import ALGORITHM, DEFAULT_ISSUER
-from .mcp_server import TOOL_SCOPES, ServerStats, build_server
+from .mcp_server import TOOL_NAME, TOOL_SCOPES, ServerStats, build_server
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
@@ -61,6 +72,10 @@ STATS_PATH = "/_mcp/stats"
 TOKEN_TYPES = frozenset({"at+jwt", "application/at+jwt"})
 DEFAULT_LEEWAY_S = 60
 CLAIMS_STATE_KEY = "access_token_claims"
+MAX_BODY_BYTES = 1024 * 1024
+# The scope a 401 suggests. The body is not read before the token holds, so the challenge
+# names the scope of the server's main tool; a call to another tool steps up from the 403.
+CHALLENGE_SCOPES = frozenset({TOOL_SCOPES[TOOL_NAME]})
 
 
 @dataclass(frozen=True)
@@ -261,12 +276,10 @@ class ResourceGuard:
             await self.app(scope, receive, send)
             return
 
-        body = await _read_body(receive)
-        needed = required_scopes(body)
         auth = headers.get("authorization", "")
         scheme, _, token = auth.partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
-            challenge = self._challenge(scope_hint=needed)
+            challenge = self._challenge(scope_hint=CHALLENGE_SCOPES)
             await self._refuse(
                 "no_token", _unauthorized(challenge, "missing bearer token"), scope, receive, send
             )
@@ -275,7 +288,7 @@ class ResourceGuard:
         if not check.ok:
             self._log_refusal(check.failed or "token", check.claims)
             challenge = self._challenge(
-                error="invalid_token", description=check.description, scope_hint=needed
+                error="invalid_token", description=check.description, scope_hint=CHALLENGE_SCOPES
             )
             await self._refuse(
                 check.failed or "token",
@@ -286,6 +299,15 @@ class ResourceGuard:
                 logged=True,
             )
             return
+        try:
+            body = await _read_body(receive, headers, MAX_BODY_BYTES)
+        except BodyTooLarge:
+            response = JSONResponse(
+                {"error": "request_too_large", "limit_bytes": MAX_BODY_BYTES}, status_code=413
+            )
+            await self._refuse("too_large", response, scope, receive, send)
+            return
+        needed = required_scopes(body)
         missing = needed - check.scopes
         if missing:
             self._log_refusal("scope", check.claims)
@@ -304,7 +326,23 @@ class ResourceGuard:
 
         self.stats.accepted += 1
         scope.setdefault("state", {})[CLAIMS_STATE_KEY] = check.claims
+        scope["user"] = AuthenticatedUser(self._access_token(token.strip(), check))
         await self.app(scope, _replay(body, receive), send)
+
+    def _access_token(self, token: str, check: TokenCheck) -> AccessToken:
+        """The verified token in the SDK's terms. The SDK binds a handshake-era session to
+        its (client_id, iss, sub) and refuses the session to any other principal."""
+        claims = check.claims or {}
+        exp = claims.get("exp")
+        return AccessToken(
+            token=token,
+            client_id=str(claims.get("client_id") or claims.get("sub") or ""),
+            scopes=sorted(check.scopes),
+            expires_at=int(exp) if isinstance(exp, int | float) else None,
+            resource=self.config.resource,
+            subject=str(claims["sub"]) if "sub" in claims else None,
+            claims=claims,
+        )
 
     def _challenge(
         self, *, error: str | None = None, description: str = "", scope_hint=frozenset()
@@ -346,13 +384,27 @@ def _unauthorized(challenge: str, message: str) -> Response:
     )
 
 
-async def _read_body(receive: Receive) -> bytes:
-    chunks = []
+class BodyTooLarge(Exception):
+    """The request body (or its declared length) is over the cap."""
+
+
+async def _read_body(receive: Receive, headers: Headers, limit: int) -> bytes:
+    """The whole request body, refusing a declared length over `limit` before reading and
+    stopping as soon as what arrived passes it."""
+    declared = headers.get("content-length")
+    if declared is not None and declared.strip().isdigit() and int(declared) > limit:
+        raise BodyTooLarge
+    chunks: list[bytes] = []
+    size = 0
     while True:
         message = await receive()
         if message["type"] == "http.disconnect":
             break
-        chunks.append(message.get("body", b""))
+        chunk = message.get("body", b"")
+        size += len(chunk)
+        if size > limit:
+            raise BodyTooLarge
+        chunks.append(chunk)
         if not message.get("more_body", False):
             break
     return b"".join(chunks)
