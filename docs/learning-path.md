@@ -786,12 +786,17 @@ Read first:
 - [ ] 20 min: [Reasoning models](field-guide/reasoning-models.md): hybrid and non-thinking
       models, the thinking controls on each framework path, and the token-count and
       default-model traps, before lab 61.
+- [ ] 30 min: [Supply chain and governance](field-guide/supply-chain-and-governance.md): what
+      a lock's hashes protect against, audits, `.pth` files, pins by digest, weight formats and
+      model digests, model cards, and the EU AI Act, NIST AI RMF and ISO/IEC 42001 for someone
+      who ships an AI application, before lab 20's second part.
 
 Labs, in order:
 
 - [ ] [Lab 17: provider swap: the same engines on Gemini and a cloud model](labs/17-provider-swap.md): 2 h hands-on, 0.5 h GPU; after lab 32.
       Optional: needs a cloud API key, for example a Gemini key.
-- [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 4 h hands-on, 1 h GPU; after lab 15.
+- [ ] [Lab 20: dependency refresh: bump the framework pins and fix what breaks](labs/20-dependency-refresh.md): 8 h hands-on, 1.5 h GPU; after lab 15.
+      Part 2 needs the network for the audit and the model metadata; it installs nothing.
 - [ ] [Lab 50: inference serving: vLLM or llama.cpp against Ollama under load](labs/50-inference-serving.md): 6 h hands-on, 2 h GPU; after labs 12 and 18.
       Needs vLLM or llama.cpp's `llama-server`; one server on the GPU at a time.
 - [ ] [Lab 61: reasoning mode control, and where thinking pays on a small model](labs/61-reasoning-mode-control.md): 6 h hands-on, 4.5 h GPU; after labs 12 and 34.
@@ -810,13 +815,13 @@ Screener:
       session, `slop screener -q 8`, and `slop progress`: compare every topic with the score
       from before Level 1, and go back to the labs of the weakest one.
 
-**Time:** 18 h of labs plus 8 h of unattended GPU time, 1.1 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 22.3 h at the keyboard.
+**Time:** 22 h of labs plus 8.5 h of unattended GPU time, 1.6 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 26.8 h at the keyboard.
 
 **Done when:** The core labs and one track's Level 3 part, each written up with the
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 188 h of labs plus 68 h of unattended GPU time, 9.1 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 205.6 h at the keyboard.
+**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 9.6 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 210.1 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -866,7 +871,7 @@ a second when the first is done or when a job asks for it.
 | Agents | labs 66, 10, 14, 35, 41, 07: 30 h + 7.5 h GPU; 35.6 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
-| Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
+| Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 22 h + 8.5 h GPU; 26.8 h at the keyboard |
 
 ## Two paces, as examples
 
@@ -884,7 +889,7 @@ table above.
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 399.8 h | 109.2 h | 67 days (about 13 weeks) | 134 evenings (about 31 months) |
+| Everything | 404.2 h | 109.8 h | 68 days (about 14 weeks) | 135 evenings (about 31 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

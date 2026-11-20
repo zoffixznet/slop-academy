@@ -68,6 +68,11 @@ at work.
   post-filtering, failing closed when no user reaches the retriever, the caches, memory,
   expansions, logs and citations that leak around a correct filter, and how to measure a leak
   per path.
+- [Supply chain and governance](supply-chain-and-governance.md): what a lock's hashes protect
+  against and which install commands enforce them, auditing the locked versions, `.pth` files
+  that run at interpreter start, actions and images pinned by digest, pickle against
+  safetensors and GGUF, model digests and licences, model cards and data sheets, and what the
+  EU AI Act, the NIST AI RMF and ISO/IEC 42001 ask of someone who ships an AI application.
 - [Security model](../security-model.md): the threat model for the app: what is worth
   protecting, the seven trust boundaries from user input to the browser, the attack each one
   admits with a red-team case or exercise, the mitigation and the code behind it, residual risk,

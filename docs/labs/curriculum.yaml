@@ -540,9 +540,11 @@ levels:
         note: Optional. Needs a cloud API key, for example a Gemini key.
       - lab: 20
         track: serving
-        hours: {hands_on: 4, gpu: 1}
+        hours: {hands_on: 8, gpu: 1.5}
         after: [15]
+        guide: [supply-chain-and-governance.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
+        note: Part 2 needs the network for the audit and the model metadata; it installs nothing.
       - lab: 50
         track: serving
         hours: {hands_on: 6, gpu: 2}

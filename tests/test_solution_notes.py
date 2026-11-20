@@ -140,7 +140,15 @@ ADDED: dict[str, set[str]] = {
     },
     # The tool-carrying LiteLLM test the November refresh added; it lives on solutions/lab-20.
     "labs/20-dependency-refresh": {
+        "docs/governance.md",
+        "docs/model-card.md",
+        "docs/models.md",
+        "docs/supply-chain.md",
+        "scripts/model_table.py",
+        "src/slop_academy/supply_chain.py",
         "tests/test_adk_idioms.py:test_litellm_sends_a_request_that_carries_a_tool",
+        "tests/test_experiment_weights.py",
+        "tests/test_supply_chain.py",
     },
     "labs/21-structured-output-modes": {
         "src/slop_academy/engines/output_modes.py",
