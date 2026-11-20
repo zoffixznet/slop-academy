@@ -29,6 +29,7 @@ import signal
 from collections import Counter
 from pathlib import Path
 
+# Read with literal names below, so a search for the variables finds where they are read.
 CRASH_AT = "SLOP_CRASH_AT"
 CRASH_TRACE = "SLOP_CRASH_TRACE"
 
@@ -68,13 +69,13 @@ def crash_point(name: str) -> None:
     hit `SLOP_CRASH_AT` names."""
     _hits[_check_name(name)] += 1
     n = _hits[name]
-    trace = os.environ.get(CRASH_TRACE)
+    trace = os.environ.get("SLOP_CRASH_TRACE")
     if trace:
         with open(trace, "a", encoding="utf-8") as f:
             f.write(f"{name}#{n}\n")
             f.flush()
             os.fsync(f.fileno())
-    if parse_crash_at(os.environ.get(CRASH_AT)).get(name) == n:
+    if parse_crash_at(os.environ.get("SLOP_CRASH_AT")).get(name) == n:
         os.kill(os.getpid(), KILL_SIGNAL)
 
 

@@ -292,7 +292,9 @@ question at a time.
   crash between the two re-ran it on resume and counted the answer twice. It now skips the
   write when the session already holds that many answers (`progress.answers_recorded`), which
   makes the replay harmless; a node with a side effect needs that check, because the
-  checkpoint cannot cover what happens outside the state.
+  checkpoint cannot cover what happens outside the state. The crash windows, the durability
+  modes that move them and keys that survive a replay are in
+  [Human-in-the-loop](human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects).
 
 ## How to debug it
 

@@ -433,7 +433,7 @@ def test_cli_lists_shows_and_sets(settings):
     runs = [ln.split("│")[2].strip() for ln in res.output.splitlines() if ln.startswith("│")]
     assert "".join(runs) == "20260105-000000-chain-golden"
     assert "docs/labs/07-adk-workflow-screener.md" in res.output
-    assert "docs/field-guide/human-in-the-loop.md (20 min)" in res.output
+    assert "docs/field-guide/human-in-the-loop.md (30 min)" in res.output
     res = runner.invoke(cli_app, ["curriculum", "7", "--json"])
     data = json.loads(res.output)
     assert data["status"] == "attempted" and data["experiments"][0]["name"] == "lab07-adk-workflow"
