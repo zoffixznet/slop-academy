@@ -253,8 +253,11 @@ ADDED: dict[str, set[str]] = {
         "tests/test_router.py",
     },
     "labs/35-context-engineering": {
+        "evals/lab35-prices.yaml",
+        "scripts/lab35_cache.py",
         "setting:context_trigger",
         "src/slop_academy/engines/lc_context.py",
+        "tests/test_lab35_cache.py",
         "tests/test_lc_context.py",
     },
     "labs/36-trajectory-evals": {

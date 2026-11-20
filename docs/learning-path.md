@@ -360,6 +360,9 @@ Read first:
 - [ ] 20 min: [Context engineering](field-guide/context-engineering.md): what fits in the 8K
       window, what each engine sends and how history is trimmed or summarized, before labs 35
       and 41.
+- [ ] 15 min: [Prompt caching across turns](field-guide/context-engineering.md#prompt-caching-across-turns)
+      in the context engineering page: what a server reuses from one turn to the next, what
+      breaks the prefix, and how hosted providers bill cached input, before lab 35's second part.
 - [ ] 10 min: [walkthrough: the screener graph](field-guide/walkthroughs/screener.md), the
       interrupt and resume path in particular, before lab 07.
 - [ ] 10 min: the [framework comparison](field-guide/framework-comparison.md) rows on state
@@ -375,7 +378,7 @@ Labs, in order:
       Part 2 serves the tool over Streamable HTTP with scoped tokens and two replicas, which
       share a Qdrant server (Docker).
 - [ ] [Lab 14: agent memory: session state versus long-term stores](labs/14-agent-memory.md): 4 h hands-on, 1 h GPU; after lab 15.
-- [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 4 h hands-on, 2 h GPU; after lab 25.
+- [ ] [Lab 35: context engineering inside an 8K window](labs/35-context-engineering.md): 7 h hands-on, 2.5 h GPU; after lab 25.
       Builds on lab 25's measurements of the 8K window (RAG depth, Level 2); do that lab
       first even if RAG depth is not your track. Its 3 h hands-on and 2 h GPU are not counted
       in this section's totals.
@@ -395,7 +398,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
-**Time:** 30 h of labs plus 7.5 h of unattended GPU time, 1.6 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 35.6 h at the keyboard.
+**Time:** 33 h of labs plus 8 h of unattended GPU time, 1.8 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 38.8 h at the keyboard.
 
 ### Evals, Level 2
 
@@ -531,7 +534,7 @@ Screener:
 after the change and a `slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 107 h of labs plus 36 h of unattended GPU time, 12.9 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 150.2 h at the keyboard.
+**Level 2 in total:** 110 h of labs plus 36.5 h of unattended GPU time, 13.2 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 153.5 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -875,7 +878,7 @@ a second when the first is done or when a job asks for it.
 | Track | Level 2 | Level 3 |
 |---|---|---|
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 53.7 h at the keyboard |
-| Agents | labs 66, 10, 14, 35, 41, 07: 30 h + 7.5 h GPU; 35.6 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
+| Agents | labs 66, 10, 14, 35, 41, 07: 33 h + 8 h GPU; 38.8 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 22 h + 8.5 h GPU; 26.8 h at the keyboard |
@@ -892,11 +895,11 @@ table above.
 | Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 25.9 h | 3.2 h | 5 days | 9 evenings |
 | Level 2, everyone | 35.4 h | 8 h | 6 days | 12 evenings |
-| Level 2, everyone plus Agents | 71 h | 15.5 h | 12 days | 24 evenings (about 6 months) |
+| Level 2, everyone plus Agents | 74.2 h | 16 h | 13 days | 25 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 405.4 h | 109.8 h | 68 days (about 14 weeks) | 136 evenings (about 31 months) |
+| Everything | 408.7 h | 110.2 h | 69 days (about 14 weeks) | 137 evenings (about 32 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

@@ -209,7 +209,7 @@ levels:
         reading: [langgraph.md, google-adk.md]
       - lab: 35
         track: agents
-        hours: {hands_on: 4, gpu: 2}
+        hours: {hands_on: 7, gpu: 2.5}
         after: [25]
         guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
