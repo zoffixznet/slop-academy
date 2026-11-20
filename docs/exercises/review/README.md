@@ -1,6 +1,6 @@
 # Code-review exercises
 
-Twelve pull requests against this repository, each written the way a contributor would send it:
+Thirteen pull requests against this repository, each written the way a contributor would send it:
 a description of what it does and why, a diff that applies cleanly, tests that pass. Each one
 also carries two or three problems serious enough that a careful reviewer would not approve it
 as it stands. Your job is to find them and write the review comments you would leave.
@@ -24,15 +24,19 @@ suite is green, and the description sounds reasonable.
 | 10 | [Give `slop explain` room for whole modules](10-explain-wider-window.md) | Explain, VRAM budget |
 | 11 | [Show the question and the answer on the engine span](11-question-on-spans.md) | Tracing, privacy |
 | 12 | [Post the image size on pull requests](12-image-size-check.md) | CI, containers |
+| 13 | [List each page once under Sources](13-one-chunk-per-page.md) | Retrieval, an agent-written pull request |
 
 They are independent. The first six change the core (retrieval, guardrails, errors, evals, the
 web server); 01 is the gentlest and 06 needs the most context. The second six change the
 practice tooling built around it (the question bank, the curriculum, experiment history,
-`slop explain`, tracing, the container and CI files), and each one assumes you have read the
-module it touches; 07 and 09 are the most self-contained, 11 and 12 need the most outside
-knowledge (OpenInference instrumentation, GitHub Actions triggers). Each exercise has a
-separate solution note in [solutions/](solutions/) listing every planted problem with the
-lines involved and the reasoning. Read it after you have written your review.
+`slop explain`, tracing, the container and CI files), and each one assumes you have read the module it
+touches; 07 and 09 are the most self-contained, 11 and 12 need the most outside knowledge
+(OpenInference instrumentation, GitHub Actions triggers). 13 was opened by a coding agent: its
+unit tests pass, and the planted problem that matters most only shows in an eval run before and
+after, the check a review of an agent's change cannot skip (see
+[coding agents as a tool](../../field-guide/agent-tools-and-sandboxing.md#coding-agents-as-your-own-tool)). Each
+exercise has a separate solution note in [solutions/](solutions/) listing every planted problem
+with the lines involved and the reasoning. Read it after you have written your review.
 
 ## How to do one
 

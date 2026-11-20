@@ -91,3 +91,10 @@ slug = "image-size-check"
 title = "Post the image size on pull requests"
 ci = ["tests/test_containers.py", "tests/test_docs_pages.py"]
 problems = 3
+
+[[review]]
+id = "13"
+slug = "one-chunk-per-page"
+title = "List each page once under Sources"
+ci = ["tests/test_store.py", "tests/test_engine_chain.py", "tests/test_engine_pydantic_ai.py"]
+problems = 3
