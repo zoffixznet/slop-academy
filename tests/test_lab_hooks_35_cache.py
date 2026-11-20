@@ -6,18 +6,26 @@ lab's to write. Fakes only."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import httpx
 import pytest
 import yaml
 
+import test_lab_pages_27_38 as base
 from fake_ollama import chat_reply, tool_call
 from slop_academy.errors import ConfigError
 from slop_academy.evals.datasets import ToolSpec
 from slop_academy.evals.prices import Price, load_prices
 from slop_academy.ollama_api import Generation
 from test_ollama_api import body, ollama  # noqa: F401  (a fixture)
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "docs" / "labs" / "35-context-engineering.md"
+GUIDE = ROOT / "docs" / "field-guide"
+PART = "Part 2: cache-aware prompt design for multi-turn agents"
+SECTION = "Prompt caching across turns"
 
 # --- the server's timings ---------------------------------------------------------------------
 
@@ -143,3 +151,113 @@ def test_the_committed_table_has_no_cache_rates():
     """Copying the cache rates from the providers' pages, with a date, is part of the lab."""
     table = load_prices()
     assert all(p.cache_read is None and p.cache_write is None for p in table.models.values())
+
+
+# --- the lab page and the field guide -------------------------------------------------------
+
+
+def part(name: str) -> str:
+    text = base.read(LAB).partition(f"## {PART}\n")[2]
+    m = re.search(rf"^### {re.escape(name)}\n(.*?)(?=^### |^---|\Z)", text, re.M | re.S)
+    assert m, name
+    return " ".join(m.group(1).split())
+
+
+def test_the_second_part_has_the_lab_shape():
+    text = base.read(LAB)
+    assert text.index("## Checkpoint questions") < text.index(f"## {PART}")
+    found = re.findall(r"^### (.+)$", text.partition(f"## {PART}\n")[2], re.M)
+    assert found == [
+        "Goal",
+        "Background",
+        "Where to work",
+        "Hints",
+        "Measurement",
+        "Stretch goal",
+        "Checkpoint questions",
+    ]
+    questions = re.findall(r"^(\d+)\. ", text.partition(f"## {PART}\n")[2], re.M)
+    assert questions == ["1", "2", "3"]
+    assert f"](#{base.github_anchor(PART)})" in base.section(text, "Goal")
+
+
+def test_the_second_part_names_the_layouts_and_the_measurements():
+    goal = part("Goal")
+    for needle in ("conversations.yaml", "stable", "timestamp", "reordered tools", "trimmed"):
+        assert needle in goal, needle
+    assert "summarized" in goal and "pays back" in goal
+    measurement = part("Measurement")
+    for needle in ("reused share", "paired_bootstrap()", "server log", "with caching and without"):
+        assert needle in measurement, needle
+    assert "llama-server" in part("Stretch goal") and "extra_middleware()" in part("Stretch goal")
+
+
+def test_the_second_part_points_at_the_hooks_it_builds_on():
+    where = part("Background") + part("Where to work")
+    for needle in (
+        "`OllamaClient.chat_once()`",
+        "`prompt_eval_ms`",
+        "`total_ms`",
+        "`tools`",
+        "`ToolSpec.openai_tool()`",
+        "`load_conversations()`",
+        "`load_prices()`",
+        "`cache_read`",
+        "`cache_write`",
+        "`chat_reply()`",
+    ):
+        assert needle in where, needle
+
+
+def test_the_time_lines_cover_both_parts():
+    times = " ".join(base.section(base.read(LAB), "Time and requirements").split())
+    assert re.search(r"About \d+ hours hands-on: \d+ for part 1 .* \d+ for part 2", times)
+    assert "Part 2 is about 30 minutes" in times and "no judge" in times
+
+
+def test_the_lab_leaves_the_cache_work_to_the_learner():
+    """The hooks report and accept rates; nothing drives a conversation, lays out a prompt for
+    the cache, estimates reuse or prices cached tokens."""
+    source = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "src").rglob("*.py")))
+    for name in ("estimate_reuse", "reused_tokens", "price_turn", "payback", "cache_cost"):
+        assert not re.search(rf"^\s*(?:def|class)\s+\w*{name}\w*\b", source, re.M), name
+    assert not list((ROOT / "scripts").glob("lab35*"))
+    assert not hasattr(Price, "cost")
+
+
+def test_the_field_guide_section_and_its_questions():
+    page = base.read(GUIDE / "context-engineering.md")
+    assert (
+        page.index("## What labs 25 and 35 add".replace("## ", "### "))
+        < page.index(f"## {SECTION}")
+        < page.index("## Trade-offs and alternatives")
+    )
+    body = " ".join(base.section(page, SECTION).split())
+    for needle in (
+        "prompt_eval_count",
+        "cached n_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "cached_tokens",
+        "cache-safe forking",
+        "payback turn",
+    ):
+        assert needle in body, needle
+    questions = " ".join(base.section(page, "Questions you should be able to answer").split())
+    assert "prompt_eval_count" in questions and "pay for itself" in questions
+    assert f"(#{base.github_anchor(SECTION)})" in page
+
+
+def test_the_payback_example_adds_up():
+    """The worked example in the section: K kept, R removed, reads at 0.1, writes at 1.25,
+    output at five times the input rate; a summarizer that reads 6,000 cached tokens and writes
+    300."""
+    k, r, read, write = 1500, 4500, 0.1, 1.25
+    summarizer = 6000 * read + 300 * 5
+    one_off = k * write + summarizer - (k + r) * read
+    saving = r * read
+    assert (summarizer, saving) == (2100, 450)
+    assert round(one_off, -2) == 3400 and round(one_off / saving) == 8
+    assert 7500 / 4500 < 2  # no cache: the summarizer's 7,500 against 4,500 a turn
+    body = " ".join(base.section(base.read(GUIDE / "context-engineering.md"), SECTION).split())
+    assert "about 3,400u" in body and "about eight turns" in body and "under two" in body
