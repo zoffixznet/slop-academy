@@ -199,6 +199,17 @@ def _compose_loader() -> type:
     return ComposeLoader
 
 
+def _load_compose(text: str) -> Any:
+    """The compose document, built by the `SafeLoader` subclass above, which constructs plain
+    types only. It is driven directly rather than through `yaml.load`, which the package never
+    calls: every other YAML file it reads goes through `yaml.safe_load`."""
+    loader = _compose_loader()(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _present(value: Any) -> bool:
     return value is not RESET and bool(value)
 
@@ -208,11 +219,9 @@ _COMPOSE_IMAGE = re.compile(r"\s*image:\s*(?P<tag>!\w+\s*)?['\"]?(?P<ref>[^\s'\"
 
 
 def _compose_pins(root: Path, path: Path) -> list[Pin]:
-    import yaml
-
     rel = path.relative_to(root).as_posix()
     text = path.read_text()
-    services = (yaml.load(text, Loader=_compose_loader()) or {}).get("services") or {}
+    services = (_load_compose(text) or {}).get("services") or {}
     built = {
         s["image"]
         for s in services.values()

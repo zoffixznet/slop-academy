@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 from slop_academy import supply_chain as sc
 
@@ -126,6 +127,14 @@ def test_an_override_tag_is_read_as_its_value(tmp_path):
 def test_a_reset_image_is_not_a_pulled_reference(tmp_path):
     status = _compose(tmp_path, "services:\n  db:\n    image: !reset null\n    ports: !reset []\n")
     assert status == {}
+
+
+def test_a_compose_file_cannot_construct_python_objects(tmp_path):
+    marker = tmp_path / "ran"
+    text = f"services: !!python/object/apply:os.system ['touch {marker}']\n"
+    with pytest.raises(yaml.constructor.ConstructorError):
+        _compose(tmp_path, text)
+    assert not marker.exists()
 
 
 def test_pinned_self_built_and_local_references_pass(tmp_path):
