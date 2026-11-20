@@ -175,3 +175,7 @@ write the rule your transform follows instead.
    not read do to the answer, and what would you tell a team with a thousand tenants?
 3. With no principal set, should a search return public chunks, nothing, or an error? Say
    what each choice hides when the principal fails to reach the retriever.
+
+---
+
+Solution notes: [solutions/70-permission-aware-retrieval.md](solutions/70-permission-aware-retrieval.md). Open them only after attempting the lab.
