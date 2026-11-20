@@ -650,6 +650,106 @@ without re-ingesting and ask about what changed. The share of answers that state
 value is the index's staleness, measured, and the hybrid arm shows which source the model
 trusts when the two disagree. Lab 69 runs all of it.
 
+## Graded relevance, nDCG and choosing a reranker
+
+**Binary against graded.** `hit@k`, `recall@k` and `mrr` (`RetrievalMetrics`) treat a chunk as
+relevant or not: it matches an expected source or it does not. Real candidates come in
+degrees. One chunk answers the question, another is about the right API but not the asked
+part, a third shares the identifiers and nothing else. Graded relevance records that, usually
+on a small scale: 0 not relevant, 1 partly relevant (on the topic, or half the answer), 2
+answers it (TREC adds a 3 for "key"). Write the rubric down with one example per grade before
+labelling, and label blind to which system ranked the chunk. A golden case carries the grades
+in `relevance` (`RelevanceLabel` in `src/slop_academy/evals/datasets.py`), matched like
+expected sources, and `GoldenCase.grade_of()` looks a chunk up: the most specific label wins,
+and `None` means nobody judged it.
+
+**DCG and nDCG.** Discounted cumulative gain (Järvelin and Kekäläinen, 2002) adds up each
+result's gain, discounted by its position:
+
+```text
+DCG@k  = sum over ranks i = 1..k of  gain(rel_i) / log2(i + 1)
+IDCG@k = DCG@k of the ideal order: every judged item for the query, best grade first
+nDCG@k = DCG@k / IDCG@k        (0 to 1; define it for IDCG = 0: score 0, or drop the query)
+```
+
+`gain(rel) = rel` is the linear form (`trec_eval`'s); `gain(rel) = 2^rel - 1` is the
+exponential form from web search (Burges et al., 2005), which weighs a 2 three times a 1
+instead of twice. Both are standard, they give different numbers, and a report names the one
+it used. The rank 1 discount is `log2(2) = 1`, so the top result counts in full. Worked
+example with linear gains: a query with four judged relevant chunks (2, 2, 2, 1) whose top 5
+comes back graded `[0, 2, 1, 0, 2]`:
+
+- DCG@5 = 0 + 2/1.585 + 1/2 + 0 + 2/2.585 = 2.536
+- IDCG@5 = 2/1 + 2/1.585 + 2/2 + 1/2.322 = 4.693 (the third 2 was never retrieved)
+- nDCG@5 = 0.54
+
+Computing IDCG from the retrieved list instead (`[2, 2, 1, 0, 0]`, 3.762) gives 0.674, and a
+run that returns only partly relevant chunks in a good order would score 1.0. The ideal comes
+from the labels, never from the run.
+
+**What it sees that MRR does not.** MRR scores the first relevant result and nothing after it;
+recall@k counts what is in the top k and ignores the order; nDCG scores the whole top k by
+grade and position. Take "relevant" for MRR as grade 2 and the example above (MRR 0.5,
+nDCG@5 0.54). A reranker that returns `[1, 2, 2, 0, 0]` leaves MRR at 0.5 and lifts nDCG@5 to
+0.695: both answering chunks are now in the top 3. One that returns `[2, 0, 0, 1, 0]` doubles
+MRR to 1.0 and lowers nDCG@5 to 0.518: it found one answer first and lost the other. The
+cases where the two metrics move in opposite directions are the ones to read, because they
+say what the change does. For a RAG prompt that holds the top 5, nDCG@5 is closer to "how good
+is the context the model gets"; MRR is closer to "how soon is there something usable".
+
+**Units, duplicates and the ideal.** The retriever returns chunks; labels name files or
+sections, so three chunks of one grade 2 section all match. Decide whether each counts.
+Counting every chunk rewards a ranking that fills the top 5 with one section, which wastes the
+prompt; counting a label once (its first chunk earns the gain, later ones earn 0) matches what
+the model gains. The ideal has to use the same unit: one entry per label if each counts once,
+one per chunk if each chunk does. Mixing them gives nDCG above 1 or a ceiling below it.
+
+**Unjudged results and pooling.** nDCG scores an unjudged chunk as 0. Label only the
+baseline's top 10 and a new reranker that brings up a relevant chunk nobody saw is penalised
+for it. TREC's answer is pooling: label the union of the top k from every system being
+compared, then score each system against that pool. Report the judged fraction of each run's
+top k next to its nDCG; a run with unjudged results in its top k has a lower-bound score.
+Scoring condensed lists (drop the unjudged results, then score) is the alternative, biased the
+other way. Adding a system after labelling means labelling its new candidates too.
+
+**Intervals.** nDCG is per query, bounded between 0 and 1, and usually skewed, so bootstrap
+it over queries and pair two systems on the same queries (`slop eval diff` does both for any
+score a run records). At 30 labelled questions, expect paired intervals several hundredths
+wide: a difference of 0.02 on that set is noise, and a single bad label moves a query's score
+by more than that.
+
+**Choosing a small reranker.** Three families, by cost:
+
+| family | examples (licence) | cost to run |
+| --- | --- | --- |
+| small BERT cross-encoders | `ms-marco-MiniLM-L-6-v2` and `-L-12-v2` (Apache 2.0) | about 23M to 33M parameters, milliseconds per pair on a CPU |
+| base and multilingual cross-encoders | `bge-reranker-base` (MIT), `bge-reranker-v2-m3` (Apache 2.0), `jina-reranker-v2-base-multilingual` (CC BY-NC 4.0) | 0.3B to 0.6B, tens of milliseconds per pair on a CPU |
+| rerankers built on a small decoder LM | `Qwen3-Reranker-0.6B` (Apache 2.0), `mxbai-rerank-base-v2` (Apache 2.0), `jina-reranker-v3` (CC BY-NC 4.0) | 0.5B to 0.6B and up, a GPU in practice: about 1.2 GB of fp16 weights plus activations that grow with candidates times length |
+
+The decoder-based ones score a pair from the model's "yes" against "no" logits after a fixed
+prompt that can include an instruction ("judge whether this passage answers a question about
+a Python framework"); that instruction is a tuning knob the cross-encoders do not have.
+fastembed (`fastembed.rerank.cross_encoder.TextCrossEncoder`) runs the first two families as
+ONNX on the CPU with no torch; the decoder rerankers need the model card's loading code
+(transformers or sentence-transformers) in an environment of their own, or a server that
+offers a rerank endpoint. Measure rerank latency per query, not per pair, with the candidate
+count you will use (`fetch_k`), and peak memory: `nvidia-smi` while it runs or
+`torch.cuda.max_memory_allocated()` for the GPU, the process's peak RSS for the CPU. A
+retrieval-only run records each search's time as `latency_s`, the rerank included; warm the
+model first, because the first query pays for loading it.
+
+**The licence check.** "Open weights" says the weights can be downloaded, not what you may do
+with them. Several strong rerankers are licensed for non-commercial use only (CC BY-NC 4.0),
+which rules them out of a product unless the vendor sells a separate licence. For every model
+you might ship, record: the model id and the revision (commit) you tested, the licence and
+where you read it (the model card's `license` field, the repository's LICENSE file, and any
+library's model list, which can lag the card), the base model's licence (a fine-tune inherits
+its terms), and the training data's terms. MS MARCO, which many rerankers are trained on, was
+released for non-commercial research; whether that reaches weights published under Apache
+2.0 is a question for counsel, so write it down rather than decide it. The [supply chain
+page](supply-chain-and-governance.md#model-artifacts-formats-digests-and-licences) covers
+licences for every model the course runs.
+
 ## Design trade-offs and alternatives
 
 **Qdrant, embedded vs. server.** `QdrantClient(path=...)` gives a real vector database with
@@ -878,6 +978,24 @@ Each of these was made, planted or measured in this repository; the pointer is w
   `store/retriever.py` (`rerank(query, candidates) -> candidates`) and pass it to
   `Retriever(..., reranker=...)`; the retriever already fetches `fetch_k` candidates instead
   of `top_k` whenever a reranker is set, specifically so it has a wider pool to re-order.
+- **What is nDCG@k, and where does its denominator come from?** The discounted cumulative
+  gain of the top k (each result's gain, `rel` or `2^rel - 1`, divided by `log2(rank + 1)`),
+  divided by the same sum for the ideal order of every judged item for the query. The ideal
+  comes from the labels, not from the run: computed from the retrieved list, a run that
+  missed the best chunk can still score 1.0.
+- **When do nDCG and MRR disagree, and which do you trust?** MRR scores only the first
+  relevant result; nDCG scores the grades and positions of the whole top k. A reranker that
+  puts one answering chunk first and pushes a second one out raises MRR and can lower nDCG.
+  Trust neither alone: read the cases where they move apart, and pick the metric that matches
+  how the results are used (a prompt that holds five chunks is closer to nDCG@5).
+- **You labelled the baseline's top 10 and a new reranker scores worse on nDCG. What do you
+  check first?** How much of its top 10 is unjudged. nDCG counts an unjudged chunk as 0, so a
+  system that surfaces chunks nobody labelled is penalised; label the pooled top k of every
+  system compared, and report the judged fraction next to each score.
+- **A reranker on the Hugging Face hub is "open". Can you ship it?** Not until you have read
+  its licence: several strong rerankers are CC BY-NC 4.0, non-commercial only. Record the
+  revision, the licence from the card and the LICENSE file, the base model's terms and the
+  training data's terms.
 - **How would you restrict a search to one source, or route by question?** Pass `source=` to
   `search()` (one name or a list, applied as a Qdrant payload `must` filter on both legs), or
   set a `SourceRouter` whose `route(query)` picks the sources when the caller did not. Route

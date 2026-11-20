@@ -5,6 +5,22 @@
 Implement the `Reranker` extension point in `src/slop_academy/store/retriever.py` with a
 real cross-encoder, and measure whether it improves ranking quality over plain RRF fusion.
 
+## Time and requirements
+
+- About 7 hours hands-on: 3 for part 1 (the reranker module and its test, the setting, the
+  three pairs of runs) and 4 for part 2 (the pool, about an hour of labelling, the nDCG
+  evaluator and its tests, the second reranker and the comparison).
+- GPU: part 1's end-to-end runs use the budgeted chat model (also the judge) and the embedding
+  model, about an hour unattended; its retrieval-only runs and the MiniLM cross-encoder run on
+  the embedding model and the CPU. Part 2 makes no chat-model call: retrieval-only runs of a
+  few minutes each, about 20 minutes in all, plus the second reranker, which needs about
+  1.5 GB of VRAM next to the embedding model if it is a 0.6B decoder reranker on the GPU, or
+  runs slowly on the CPU. It loads outside Ollama, so `slop vram` does not see it: check
+  `nvidia-smi` before you load it and never load it next to the chat model.
+- Dependencies: part 1 needs nothing beyond `fastembed`, which is already pinned. Part 2's
+  second reranker may need transformers or sentence-transformers and torch, installed in an
+  environment of its own (the lab's, not the project's), and its weights from Hugging Face.
+
 ## Background
 
 `Retriever._search()` runs a dense and a sparse search over `fetch_k` candidates each, fuses
@@ -85,8 +101,9 @@ These hooks, settings and modules exist today; nothing below is solved.
   hybrid ranking stays visible.
 - `fetch_k` is the real knob once a reranker is in: it can only promote something RRF already
   ranked in the top `fetch_k`. Raising it costs cross-encoder time linearly.
-- Measure latency, not just quality: `slop search` for one query, and the `latency s` row of a
-  diff with the model in the loop. Scoring 20 candidates on the CPU costs a fraction of a
+- Measure latency, not just quality: `slop search` for one query, the `latency s` row of a diff
+  of two retrieval-only runs (each row times the search, the rerank included), and the same
+  row of a diff with the model in the loop. Scoring 20 candidates on the CPU costs a fraction of a
   second per question, on every question.
 - Expect the reranker to reorder a great deal and improve less than that. On API documentation
   where the right chunk shares exact identifiers with the question, BM25 inside the fusion is
@@ -137,6 +154,144 @@ fused scores are close, so the CPU is spent where the order was uncertain.
    with a plain one?
 3. A retrieval-only diff says "no detectable difference" on every metric while most cases
    moved by 0.25 or more. What happened, and what do you look at next?
+
+## Part 2: graded relevance and nDCG, with a current small reranker and its licence
+
+### Goal
+
+Part 1 measured the reranker against binary labels: a chunk matches an expected source or it
+does not. Grade the candidates instead, score rankings with nDCG, and compare the MiniLM
+cross-encoder with one current small reranker, recording each model's licence. Concretely:
+
+- grade relevance 0 to 2 for the pooled top 10 candidates of 30 golden questions;
+- add nDCG@5 and nDCG@10 as an evaluator, next to `hit@5` and `mrr`;
+- run RRF alone, the MiniLM cross-encoder and a second reranker over the same 30 questions,
+  with paired intervals;
+- record each reranker's rerank latency, its memory (VRAM or CPU) and its licence;
+- find the cases where nDCG and MRR disagree, and say what each one shows.
+
+### Background
+
+Read [Graded relevance, nDCG and choosing a
+reranker](../field-guide/rag-and-vector-databases.md#graded-relevance-ndcg-and-choosing-a-reranker)
+first: the formula, why the ideal ordering comes from the labels and not from the run,
+pooling and unjudged results, and the reranker families with their licences.
+
+A golden case can carry graded labels. `relevance` is a list of `RelevanceLabel` (`source`,
+`path`, an optional `heading` prefix, and a `grade` from 0 to 3) in
+`src/slop_academy/evals/datasets.py`, matched like `expected_sources`.
+`GoldenCase.grade_of(source, path, heading)` returns the grade of the most specific matching
+label, or `None` when nobody judged the chunk; judged 0 and unjudged are different answers.
+The dataset loader validates the grades and rejects two labels for the same target. Nothing
+reads the labels yet: `RetrievalMetrics` still scores `expected_sources`, and no evaluator
+computes nDCG. A retrieval-only run now records each search's time as `latency_s` (the
+reranker's pass included), so `slop eval diff` has a `latency s` row for two retrieval-only
+runs; the first query of a run also pays for loading the reranker.
+
+Rerankers moved a long way since `ms-marco-MiniLM` (2021). Current small ones include
+cross-encoders such as `bge-reranker-v2-m3`, which fastembed runs on the CPU, and rerankers
+built on a small decoder model such as `Qwen3-Reranker-0.6B`, which score a pair from the
+model's "yes" logit after a prompt that can carry an instruction. Several strong ones are
+licensed for non-commercial use only, so "open weights" needs a licence check before the
+model goes anywhere near a product.
+
+### Where to work
+
+- A new dataset file under `evals/datasets/` (the lab's own, so the committed sets and their
+  baselines stay as they are): 30 golden cases copied with their `expected_sources`, each
+  with the `relevance` labels you write. Pick cases that answer (no `should_refuse`) and
+  that are not all one topic.
+- `src/slop_academy/evals/evaluators.py`: an nDCG function next to `first_relevant_rank` and
+  `recall_at_k`, and an evaluator that reports `ndcg@5` and `ndcg@10` for a case with labels
+  (and nothing for a case without), added where `_run_retrieval_only()` and `_run_eval()` in
+  `src/slop_academy/evals/runner.py` build their evaluator lists. Tests with hand-built
+  rankings: the worked example in the field guide, an ideal ranking (1.0), a ranking with
+  only unjudged chunks, a case whose labels are all 0, and a relevant chunk ranked below k.
+- A pooling script (yours, in the lab's directory or a scratch file): read the `top` lists of
+  several retrieval-only runs of the same cases and write the union of each case's
+  candidates as a labelling sheet.
+- Your part 1 reranker module: a second scorer behind the same `Reranker` protocol, chosen
+  by the part 1 setting, and its test with a fake scorer.
+- Your notes: a table of model id, revision, licence, where you read it, base model, and
+  training data's terms, one row per reranker.
+
+### Hints
+
+- Pool before you label. Run RRF alone, the MiniLM reranker and the second reranker at
+  `-k 10` over the 30 questions first, then label the union of their top 10 per question;
+  label only one run's top 10 and the other systems are penalised for every chunk they bring
+  up that nobody judged. With three systems the union is often 15 to 20 chunks per question.
+- Write the rubric down before the first label, with one example per grade from this corpus,
+  and label from the sheet without the system names on it. Label a few questions twice a day
+  apart; the disagreement is your own label noise.
+- Decide the unit. A label without a `heading` grades every chunk of a file, and a section
+  often has several chunks. Decide whether the second chunk of a grade 2 section earns the
+  gain again, make the ideal ordering use the same unit, and say which you chose.
+- The ideal comes from every label of the case, not from the retrieved list. With linear
+  gains, the field guide's example (`[0, 2, 1, 0, 2]` against labels 2, 2, 2, 1) gives
+  nDCG@5 0.54; computed against the retrieved list it gives 0.674. Use that as a test.
+- Count the unjudged chunks in each run's top 10 and report the judged fraction next to its
+  nDCG. A system you add after labelling needs its new candidates labelled before its score
+  means anything.
+- `-k 10` makes the built-in metrics `hit@10`, `recall@10` and MRR over 10, under their own
+  baseline key. Compute `hit@5` from the same ranking in your evaluator, or run the default
+  `k` alongside.
+- For the second reranker, start from the fastembed list
+  (`TextCrossEncoder._list_supported_models()` prints each model's licence and size) and from
+  the model cards on Hugging Face. A decoder reranker such as `Qwen3-Reranker-0.6B` needs the
+  loading code on its card, in an environment of its own; keep it on the GPU within the VRAM
+  budget, or on the CPU and report the time.
+- Time the rerank, not the run: the mean `latency_s` of a retrieval-only run, minus the same
+  run's mean without a reranker, is the rerank's cost per query at that `fetch_k`. Run each
+  configuration once to warm up before the measured run.
+- The licence on a library's model list is a convenience, not the source. Read the model
+  card's `license` field and the LICENSE file at the revision you tested, and the base
+  model's terms for a fine-tune.
+
+### Measurement
+
+```sh
+# the pool: the three systems' top 10 over your 30 labelled questions
+slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf
+SLOP_RERANKER=<MiniLM model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm
+SLOP_RERANKER=<second model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second
+# label the union, add the labels to the dataset, add the evaluator, then the measured runs:
+slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf-scored
+SLOP_RERANKER=<MiniLM model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm-scored
+SLOP_RERANKER=<second model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second-scored
+slop eval diff <lab02g-rrf-scored run> <lab02g-minilm-scored run>
+slop eval diff <lab02g-minilm-scored run> <lab02g-second-scored run>
+slop eval history -p lab02g-
+```
+
+(`SLOP_RERANKER` is part 1's setting; the dataset and the nDCG scores are what you add.)
+Success is a table with one row per system (RRF alone, MiniLM, the second reranker) and
+columns for nDCG@5, nDCG@10, MRR and hit@5 with intervals, the paired differences between
+neighbouring rows, the judged fraction of each top 10, and the rerank latency per query and
+peak memory for each reranker; the licence table; and the cases where nDCG and MRR moved in
+opposite directions, with what the reranker did in each. "MiniLM and the newer model are
+indistinguishable on 30 questions" is a real result; say how wide the interval was and how
+many questions would separate them.
+
+### Stretch goal
+
+Agree with yourself, then with a model. Relabel ten questions a week later and report how
+often your grades changed. Then have the budgeted chat model grade the same pool with your
+rubric (a judge prompt that returns 0, 1 or 2 per chunk), measure its agreement with your
+labels (exact agreement and Cohen's kappa), and score the three systems with its labels: do
+they put the systems in the same order? Then try the decoder reranker's instruction: one
+written for this corpus against the default, on the same pool.
+
+### Checkpoint questions
+
+1. Why must the ideal ordering in nDCG come from all the labels of a question and not from the
+   retrieved list, and what does a run that missed the best chunk score each way?
+2. A reranker raises MRR and lowers nDCG@5 on the same question. Describe a ranking that does
+   it, and say which number you would act on for a prompt that holds the top 5.
+3. You labelled only the RRF run's top 10 and the new reranker loses on nDCG. What do you check
+   before you believe it, and how does pooling change the comparison?
+4. What did you have to read to know whether each reranker could ship in a commercial product,
+   and which of those sources disagreed?
 
 ---
 
