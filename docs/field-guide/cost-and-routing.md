@@ -56,7 +56,9 @@ embeddings (`src/slop_academy/ollama_api.py:OllamaClient.embed`), and `slop eval
 by `provider:model` exactly as `SLOP_CHAT_MODEL` and `SLOP_JUDGE_MODEL` take them, with
 `ollama:*` at zero, an `as_of` date and the pricing page each provider's numbers came from.
 It lists base rates only: batch discounts, cached-input rates and the higher rate some models
-charge above a long-prompt threshold are left out, since every prompt here fits in 8K.
+charge above a long-prompt threshold are left out, since every prompt here fits in 8K. An entry
+may add `cache_read` and `cache_write` (per million tokens) in a table of your own; `Price`
+leaves them None when they are not given, which means unknown, not the base rate.
 `src/slop_academy/evals/prices.py:load_prices` reads and validates it,
 `src/slop_academy/evals/prices.py:PriceTable.price_for` returns a model's
 `src/slop_academy/evals/prices.py:Price` or `None`, and
