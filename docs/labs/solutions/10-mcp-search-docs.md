@@ -495,14 +495,15 @@ The guard logs which check failed with `sub`, `client_id` and `jti`, never the t
 takes `server.http_app(path=config.path, stateless_http=config.stateless)` and wraps it.
 `slop mcp --http` loads the issuer's public key set from `<data dir>/auth/jwks.json`.
 
-Tests (`tests/test_mcp_http.py`, 25, in-process through Starlette's `TestClient`, which runs
+Tests (`tests/test_mcp_http.py`, 26, in-process through Starlette's `TestClient`, which runs
 the lifespan the session manager needs): one per row of the rejection table with the status,
 the challenge and the check counted; the good token returning the guarded ranking; listing with
 a scope-less token; the two tools' scopes kept apart; the Origin and Host refusals; the header
 mismatch (400, `-32020`); the scope read from the body and from every member of a batch; the
 metadata document; every listed tool's `_meta` scope matching what the guard enforces; the
-inner check refusing a call sent straight to the MCP app; the verifier's leeway and
-`alg: none`; the body cap (413 for a valid token, 401 first for none); a guard driven at the
+inner check refusing a call sent straight to the MCP app; the verifier's leeway,
+`alg: none`, a signed JWT that is not an access token (`typ`) and a token dated in the
+future (`nbf`); the body cap (413 for a valid token, 401 first for none); a guard driven at the
 ASGI level showing that no body message is read before the token holds and that reading stops
 at the first chunk past the cap; and a handshake session opened by one principal refused (404)
 to a token for another subject and to one for another client, then served to its opener.
@@ -652,8 +653,9 @@ The two requests in each modern cell beyond its 50 calls ran no search.
   it from the 401, the eval diff over HTTP through the proxy, and the step-up round trips.
 - Serve the key set at the issuer's JWKS URL and let the replicas fetch and cache it, then
   rotate the key and measure how long a replica keeps accepting the old one.
-- Put `slop proxy` in TLS mode with a real host name, and check that the audience, the metadata
-  `resource` and the `Host` allow-list all move together.
+- Put a TLS-terminating proxy with a real host name in front (`slop proxy` speaks plain HTTP
+  only), and check that the audience, the metadata `resource` and the `Host` allow-list all
+  move together.
 - Rate-limit refused requests per client address, so a client that keeps sending bad tokens
   costs a replica a counter, not a signature check.
 
