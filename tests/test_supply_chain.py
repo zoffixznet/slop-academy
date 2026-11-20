@@ -99,6 +99,35 @@ def test_every_planted_unpinned_reference_is_found(tmp_path):
     }
 
 
+def _compose(tmp_path: Path, text: str) -> dict[str, str]:
+    (tmp_path / "docker-compose.yml").write_text(text)
+    return {p.ref: p.status for p in sc.scan_pins(tmp_path) if p.kind == "image"}
+
+
+def test_a_reset_build_does_not_make_an_image_self_built(tmp_path):
+    # `!reset` removes the build, so compose pulls the image by its tag: a finding.
+    for build in ("!reset null", "!reset {context: .}", "!reset [x]"):
+        status = _compose(
+            tmp_path, f"services:\n  app:\n    build: {build}\n    image: evil/app:1\n"
+        )
+        assert status == {"evil/app:1": sc.UNPINNED}, build
+
+
+def test_an_override_tag_is_read_as_its_value(tmp_path):
+    status = _compose(
+        tmp_path,
+        "services:\n  app:\n    build: !override\n      context: .\n"
+        "    image: !override app:local\n"
+        "  db:\n    image: !override qdrant/qdrant:v1.19.1\n",
+    )
+    assert status == {"app:local": sc.SELF_BUILT, "qdrant/qdrant:v1.19.1": sc.UNPINNED}
+
+
+def test_a_reset_image_is_not_a_pulled_reference(tmp_path):
+    status = _compose(tmp_path, "services:\n  db:\n    image: !reset null\n    ports: !reset []\n")
+    assert status == {}
+
+
 def test_pinned_self_built_and_local_references_pass(tmp_path):
     pins = sc.scan_pins(_repo(tmp_path))
     status = {p.ref: p.status for p in pins}

@@ -168,24 +168,63 @@ def _dockerfile_pins(root: Path, path: Path) -> list[Pin]:
     return pins
 
 
+class _Reset:
+    """What compose's `!reset` leaves behind: the key is removed from the merged service."""
+
+    def __repr__(self) -> str:
+        return "RESET"
+
+
+RESET = _Reset()
+
+
+def _compose_loader() -> type:
+    """A `SafeLoader` that reads compose's own tags the way `docker compose` does: `!reset`
+    removes the key (here: the `RESET` marker, which never counts as present) and `!override`
+    is the node's own value. Stripping the tags as text would read a different document."""
+    import yaml
+
+    class ComposeLoader(yaml.SafeLoader):
+        pass
+
+    def override(loader: yaml.SafeLoader, node: yaml.Node) -> Any:
+        if isinstance(node, yaml.MappingNode):
+            return loader.construct_mapping(node, deep=True)
+        if isinstance(node, yaml.SequenceNode):
+            return loader.construct_sequence(node, deep=True)
+        return loader.construct_scalar(node)
+
+    ComposeLoader.add_constructor("!reset", lambda loader, node: RESET)
+    ComposeLoader.add_constructor("!override", override)
+    return ComposeLoader
+
+
+def _present(value: Any) -> bool:
+    return value is not RESET and bool(value)
+
+
+# `image:` with an optional compose tag before the reference.
+_COMPOSE_IMAGE = re.compile(r"\s*image:\s*(?P<tag>!\w+\s*)?['\"]?(?P<ref>[^\s'\"#]*)")
+
+
 def _compose_pins(root: Path, path: Path) -> list[Pin]:
     import yaml
 
     rel = path.relative_to(root).as_posix()
     text = path.read_text()
-    # Compose's own tags (`!reset`, `!override`) carry no images; drop them for safe_load.
-    services = (yaml.safe_load(re.sub(r"!(reset|override)\b", "", text)) or {}).get(
-        "services"
-    ) or {}
+    services = (yaml.load(text, Loader=_compose_loader()) or {}).get("services") or {}
     built = {
         s["image"]
         for s in services.values()
-        if isinstance(s, dict) and s.get("build") and s.get("image")
+        if isinstance(s, dict) and _present(s.get("build")) and isinstance(s.get("image"), str)
     }
     pins: list[Pin] = []
     for n, line in enumerate(text.splitlines(), 1):
-        if m := re.match(r"\s*image:\s*['\"]?([^\s'\"#]+)", line):
-            pins.append(Pin(rel, n, "image", m.group(1), _image_status(m.group(1), built)))
+        if m := _COMPOSE_IMAGE.match(line):
+            ref = m.group("ref")
+            if (m.group("tag") or "").strip() == "!reset" or not ref:
+                continue  # `!reset` removes the image: nothing is pulled
+            pins.append(Pin(rel, n, "image", ref, _image_status(ref, built)))
     return pins
 
 
