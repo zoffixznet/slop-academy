@@ -5,6 +5,10 @@
 -include .env
 
 UV       ?= uv
+# Every uv command make runs installs the lock as it is and fails if pyproject.toml has changed
+# without a new lock, instead of quietly re-locking. Re-lock on purpose with `uv lock`.
+UV_LOCKED ?= 1
+export UV_LOCKED
 SLOP     := ./slop
 PREFIX   ?= $(HOME)/.local
 BINDIR   := $(PREFIX)/bin
@@ -23,7 +27,8 @@ BASELINE_SAMPLE ?= 40
 # (several seconds, about half a gigabyte), and past eight the run stops getting shorter while
 # the memory keeps growing. TEST_WORKERS=0 runs everything in one process.
 TEST_WORKERS    ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$(( n < 8 ? n : 8 )))
-PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
+PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0@sha256:c542e7de1dc1fdd0f938de337d44ebefa7266e91391eed6e7978523d7f6e1f2f
+QDRANT_IMAGE    ?= qdrant/qdrant:v1.19.1@sha256:12364fe851b9f17356fc88189fc06d1b521262e04659ec7345975b00c9246a10
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 DOCKER_IMAGE    ?= slop-academy:local
 DOCKER_NETWORK  ?= bridge
@@ -40,7 +45,7 @@ help: ## List every target
 deps: ## Check system tools (git, curl, make, uv, Ollama); on Linux, print and run the apt-get line for missing ones
 	@missing=""; os=$$(uname -s 2>/dev/null); \
 	for tool in git curl make; do command -v $$tool >/dev/null 2>&1 || missing="$$missing $$tool"; done; \
-	command -v uv >/dev/null 2>&1 || echo "uv is missing. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"; \
+	command -v uv >/dev/null 2>&1 || echo "uv is missing. Install 0.12.5, its installer checked by hash: curl -LsSfo uv-installer.sh https://releases.astral.sh/github/uv/releases/download/0.12.5/uv-installer.sh && echo \"504511fbbbd811aeaba6738abc79408956b6c7da0ca35437b3dcc24a41efc111  uv-installer.sh\" | shasum -a 256 -c - && sh uv-installer.sh"; \
 	if command -v ollama >/dev/null 2>&1; then :; \
 	elif [ "$$os" = Darwin ]; then echo "Ollama is missing. Install the app from https://ollama.com/download"; \
 	else echo "Ollama is missing. Install it with: curl -fsSL https://ollama.com/install.sh | sh"; fi; \
@@ -55,8 +60,8 @@ deps: ## Check system tools (git, curl, make, uv, Ollama); on Linux, print and r
 		if [ -z "$(DRY_RUN)" ]; then sudo apt-get install -y $$missing; fi; \
 	fi
 
-install: ## Create the virtualenv and install pinned dependencies (uv sync)
-	$(UV) sync
+install: ## Create the virtualenv and install the locked dependencies, hashes checked (uv sync --locked)
+	$(UV) sync --locked
 
 install-cli: ## Put `slop` on your PATH: link PREFIX/bin/slop to ./slop (PREFIX=~/.local)
 	@mkdir -p "$(BINDIR)"
@@ -248,7 +253,7 @@ phoenix-down: ## Stop and remove the Phoenix docker container (traces stay under
 	-docker rm -f slop-phoenix
 
 qdrant-up: ## Start a Qdrant server in docker, bound to localhost (then set SLOP_QDRANT_URL=http://localhost:6333)
-	docker run -d --name slop-qdrant -p 127.0.0.1:6333:6333 -v slop-qdrant:/qdrant/storage qdrant/qdrant:v1.19.1
+	docker run -d --name slop-qdrant -p 127.0.0.1:6333:6333 -v slop-qdrant:/qdrant/storage $(QDRANT_IMAGE)
 
 qdrant-down: ## Stop and remove the Qdrant docker container
 	-docker rm -f slop-qdrant

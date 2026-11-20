@@ -159,7 +159,7 @@ interface of the host, and Docker's port rules bypass most host firewalls.
 `.github/workflows/ci.yml` runs on every push and pull request, with official GitHub actions
 pinned to full commit hashes (the version is in a comment next to each):
 
-- **lint and unit tests**: Python 3.12, uv at a pinned version, `uv sync --frozen`, then
+- **lint and unit tests**: Python 3.12, uv by version and hash, `uv sync --locked`, then
   `make lint` and `make test`. The unit suite fakes every model and refuses network access, so
   it needs no Ollama, GPU or API key.
 - **container image**: builds the `Dockerfile`, runs `slop --help`, and checks that

@@ -104,7 +104,8 @@ def test_ci_pins_each_action_by_commit_and_installs_from_the_lock():
         for step in job["steps"]:
             if step.get("uses", "").startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] is False
-    assert "uv sync --frozen" in raw
+    assert "uv sync --locked" in raw
+    assert "--require-hashes" in raw
 
 
 def test_the_dockerfile_takes_its_images_by_digest_and_installs_from_the_lock():
