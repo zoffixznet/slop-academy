@@ -9,6 +9,7 @@ the tools, their caps, the engines that offer them and the measurement are the l
 
 from __future__ import annotations
 
+import inspect
 import os
 import re
 from pathlib import Path
@@ -315,6 +316,21 @@ def test_the_numbers_the_lab_quotes_are_the_repositorys():
     assert lc_agent._TOOL_CALLS_LIMIT == 6 and "limit of 6" in page
     assert lc_agent._REQUEST_LIMIT == 12 and "up to 12 model calls" in page
     assert Settings().min_dense_score > 0  # the grounding floor the hints warn about
+
+
+def test_the_hints_cover_what_a_model_written_search_can_do_wrong():
+    """A file tool's risks are part of the lab: a pattern that never finishes, a listing that
+    skips the injection scan, and a made-up score that opens the grounding floor."""
+    from slop_academy.guardrails.policy import Guardrails
+
+    hints = " ".join(base.read(LAB).split("## Hints")[1].split("## Eval command")[0].split())
+    assert "`re` has no timeout" in hints and "time budget per call" in hints
+    # the pattern the page names is one the standard library cannot be told to give up on
+    assert "(a|aa)+b" in hints and "timeout" not in inspect.signature(re.compile).parameters
+    assert "`Guardrails.check_context()`" in hints and hasattr(Guardrails, "check_context")
+    assert "clears it for the whole answer" in hints
+    requirements = base.read(LAB).split("## Time and requirements")[1].split("## Before")[0]
+    assert "`re` for the search" not in " ".join(requirements.split())
 
 
 def test_the_langchain_file_search_is_as_the_lab_describes():

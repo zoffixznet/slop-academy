@@ -20,8 +20,9 @@ corpus and this model, or would grep in a loop do?
 - GPU: the budgeted chat model, one call at a time, and the embedding model for the two arms
   that search the index. The file arm needs neither the index nor the embedder, so it runs
   before `slop ingest` too.
-- Dependencies: nothing new. The tools are plain Python over `CorpusFiles`: `re` for the
-  search, the corpus's own glob rules for patterns. LangChain 1.5.2 ships a
+- Dependencies: nothing new to install. The tools are plain Python over `CorpusFiles`: a
+  regular-expression search (read "Hints" before you settle on `re`), the corpus's own glob
+  rules for patterns. LangChain 1.5.2 ships a
   `FilesystemFileSearchMiddleware` with `glob_search` and `grep_search`; read "Hints" before
   you reach for it.
 
@@ -126,6 +127,16 @@ These pieces already exist:
   narrow the pattern"). A model that cannot see the cut assumes it saw everything. Plan the
   window: the system prompt, the question and the answer schema take about 1,500 tokens of
   8,192. Measure a read of 80 lines of markdown in tokens before you pick the numbers.
+- The search pattern is text the model wrote, and it runs over every line of the corpus.
+  Python's `re` has no timeout, and one pattern with nested repeats (`(a|aa)+b` against a
+  long run of a's) holds the run for minutes. Bound the search: a time budget per call, a
+  limit on how much of a line is scanned, and a matcher that can be stopped at the deadline.
+  Say in the output where it stopped.
+- A search listing is corpus text on its way to the model, the same as a read. `set_retrieved()`
+  screens chunks, and a listing of matching lines or file names never passes through it. Decide
+  how those lines reach the same indirect-injection scan (`Guardrails.check_context()`), and
+  what the output says about lines it withheld. An instruction planted in a corpus file should
+  be caught on either path.
 - Number the lines a read returns, and give the excerpt's id in the output in the same form
   `search_docs` gives a chunk's (`format_context()`), so citing it looks like what the model
   already knows. A quote must come from the lines that were read: the citation check reads
@@ -134,6 +145,8 @@ These pieces already exist:
   (`check_support()` in `src/slop_academy/guardrails/checks.py`) refuses an answer when the
   best dense score in the run is under `min_dense_score`, and `set_retrieved()` takes that
   score from the chunks. Decide what a file read should count as and write the reason down.
+  A score that clears the floor clears it for the whole answer, a weak `search_docs` hit
+  cited beside the read included, so ask what the answer must show about the lines it read.
   Look at how `src/slop_academy/explain.py` treats files looked up by name, and remember that
   in the hybrid arm the next `search_docs` call recomputes the score.
 - `set_retrieved()` replaces the run's list. `search_docs` merges the new hits into the old
