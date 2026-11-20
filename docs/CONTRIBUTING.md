@@ -11,7 +11,7 @@ the app and for the smoke and browser suites, but not for the unit tests or lint
 
 ```bash
 make deps       # checks git, curl, make, uv and Ollama (DRY_RUN=1: only print the apt-get line)
-make install    # uv sync: the virtualenv with the pinned dependencies
+make install    # uv sync --locked: the virtualenv with the locked dependencies, hashes checked
 make test       # unit and API tests: no network, no Ollama
 make lint
 ```

@@ -233,10 +233,10 @@ maintained system, and the AI Act because it is the law where its users are.
 
 - **The lock.** `pyproject.toml` pins every framework, the model SDKs and the OpenTelemetry
   packages exactly and leaves a few stable libraries on lower bounds; `uv.lock` holds the
-  whole resolution with a sha256 per file. CI installs with `uv sync --frozen` after
-  installing uv itself at a pinned version, and the `Dockerfile` installs with
-  `uv sync --frozen --no-dev`. Which of the repository's other install paths enforce the lock
-  is lab 20's part 2 to find out.
+  whole resolution with a sha256 per file. CI installs uv itself by hash and then the project
+  with `uv sync --locked`, the `Dockerfile` installs with `uv sync --frozen --no-dev`, and
+  every uv command `make` runs is locked (`UV_LOCKED=1`). [docs/supply-chain.md](../supply-chain.md)
+  lists every install path and what it checks.
 - **CI.** `.github/workflows/ci.yml` pins each action to a commit SHA with the version in a
   comment, sets `permissions: contents: read` for the whole workflow, and checks out with
   `persist-credentials: false`, so no step can push with the job's token. Review
