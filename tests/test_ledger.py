@@ -8,6 +8,8 @@ import subprocess
 import sys
 import textwrap
 
+import pytest
+
 from slop_academy.faults import killed
 from slop_academy.ledger import Ledger, tally
 
@@ -31,6 +33,7 @@ def test_torn_and_non_object_lines_are_counted_not_raised(tmp_path):
     assert torn == 2
 
 
+@pytest.mark.slow  # runs a child process
 def test_an_append_is_on_disk_when_it_returns_even_if_the_process_is_killed(tmp_path):
     path = tmp_path / "ledger.jsonl"
     child = textwrap.dedent(

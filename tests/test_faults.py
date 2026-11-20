@@ -53,6 +53,7 @@ def clean(monkeypatch):
     faults.reset()
 
 
+@pytest.mark.slow  # runs a child process
 def test_unset_runs_to_the_end(tmp_path):
     done = run_child(tmp_path)
     assert done.returncode == 0, done.stderr
@@ -60,6 +61,7 @@ def test_unset_runs_to_the_end(tmp_path):
     assert not faults.killed(done.returncode)
 
 
+@pytest.mark.slow  # runs a child process
 def test_a_named_point_kills_without_cleanup_or_flush(tmp_path):
     done = run_child(tmp_path, SLOP_CRASH_AT="end")
     assert faults.killed(done.returncode)
@@ -67,6 +69,7 @@ def test_a_named_point_kills_without_cleanup_or_flush(tmp_path):
     assert (tmp_path / "out.txt").read_text(encoding="utf-8") == ""  # the buffer was lost
 
 
+@pytest.mark.slow  # runs a child process
 def test_the_nth_hit_and_lists(tmp_path):
     trace = tmp_path / "trace.txt"
     done = run_child(tmp_path, SLOP_CRASH_AT="nowhere, step#2", SLOP_CRASH_TRACE=str(trace))
@@ -74,6 +77,7 @@ def test_the_nth_hit_and_lists(tmp_path):
     assert faults.read_trace(trace) == ["start#1", "step#1", "step#2"]
 
 
+@pytest.mark.slow  # runs a child process
 def test_a_clean_traced_run_lists_every_kill_point(tmp_path):
     trace = tmp_path / "trace.txt"
     assert run_child(tmp_path, SLOP_CRASH_TRACE=str(trace)).returncode == 0
