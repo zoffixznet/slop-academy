@@ -36,7 +36,7 @@ bank, the curriculum, experiment history, `slop explain`, tracing, the regressio
 code chunker), where a defect tends to look like a display glitch rather than a wrong answer.
 
 For the other side of the same skill, catching defects before they land, the
-[code-review exercises](review/README.md) give you twelve pull requests to review, each with a
+[code-review exercises](review/README.md) give you thirteen pull requests to review, each with a
 contributor's description, a diff, and two or three planted problems. When the question is
 not what is wrong but what you would build, the [system-design exercises](design/README.md)
 give you six constrained design prompts in the style of a design interview, each grounded in

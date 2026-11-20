@@ -94,6 +94,7 @@ change.
 | `tests/test_cookbook.py` | Every cookbook recipe has its five parts, names code that exists, and its example still applies and passes its tests |
 | `tests/test_framework_verdicts.py` | Every claim on the framework verdicts page has a footnote whose evidence still says what the page claims |
 | `tests/test_glossary.py` | Glossary entries are short, in order, and point at pages, anchors and symbols that exist |
+| `tests/test_agents_md.py` | AGENTS.md, the instruction file coding assistants load, stays short, and its commands, Make targets, paths and links are real |
 
 Five more run in `make test` but not in `make docs-check`: `tests/test_cli_reference.py` (the
 generated blocks in [cli.md](cli.md) match the CLI's help; `uv run python
