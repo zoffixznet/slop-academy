@@ -573,7 +573,7 @@ does the cooldown by running that dry run first.
 
 ### The checks
 
-`src/slop_academy/supply_chain.py`, with `tests/test_supply_chain.py` (16 tests), reads and
+`src/slop_academy/supply_chain.py`, with `tests/test_supply_chain.py` (20 tests), reads and
 never imports, unpickles or runs anything:
 
 - **`.pth` files.** `executable_lines()` keeps the lines that start with `import` and a space or
@@ -587,7 +587,9 @@ never imports, unpickles or runs anything:
   changed contents, and a zip saved as `.pth`. The suite also scans its own site-packages and
   fails on any finding.
 - **Pins.** `scan_pins()` reads the workflows, the `Dockerfile` (resolving `ARG` defaults and
-  build stages), the compose files (a service with `build:` makes its image self-built), and
+  build stages), the compose files (a service with `build:` makes its image self-built; they
+  are loaded with a `SafeLoader` that gives compose's `!reset` and `!override` tags compose's
+  meaning, so a reset `build:` does not count and a reset `image:` pulls nothing), and
   the `Makefile` and workflows for `*_IMAGE` variables, `docker run`/`docker pull` images,
   pipe-to-shell installers and pip installs. Immutable means a 40-character commit, an
   `@sha256:` image, a download whose line checks a sha256, or `--require-hashes`. Before the
@@ -638,7 +640,8 @@ row says so.
 ### The model card
 
 Three runs at a clean commit (`5b54a9d`, dirty false), each with the weights recorded, about
-35 minutes of GPU in total:
+21 minutes of GPU in total (the records' `duration_s`: 858.9 s, 402.6 s, and under a second
+for the guards-only red team):
 
 ```sh
 slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
