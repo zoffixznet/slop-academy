@@ -237,7 +237,7 @@ model goes anywhere near a product.
   baseline key. Compute `hit@5` from the same ranking in your evaluator, or run the default
   `k` alongside.
 - For the second reranker, start from the fastembed list
-  (`TextCrossEncoder.list_supported_models()` gives each model's licence and size) and from
+  (`TextCrossEncoder.list_supported_models` gives each model's licence and size) and from
   the model cards on Hugging Face. A decoder reranker such as `Qwen3-Reranker-0.6B` needs the
   loading code on its card, in an environment of its own; keep it on the GPU within the VRAM
   budget, or on the CPU and report the time.

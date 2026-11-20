@@ -355,15 +355,18 @@ def test_a_retrieval_only_run_scores_cases_with_expected_sources(runtime, tmp_pa
         "top": [f"{h.chunk.source}:{h.chunk.path} > {h.chunk.heading}" for h in hits],
         "scores": row["scores"],
         "assertions": {},
-        "latency_s": 0.0,
+        "latency_s": row["latency_s"],
         "llm_calls": 0,
         "tool_calls": 0,
         "retries": 0,
     }
+    # The search's own time, rounded to a tenth of a millisecond.
+    assert isinstance(row["latency_s"], float) and 0 <= row["latency_s"] < 5
+    assert round(row["latency_s"], 4) == row["latency_s"]
     assert set(row["scores"]) >= {"mrr"}
     summary = result["summary"]
     assert (summary["resamples"], summary["seed"]) == (s.bootstrap_resamples, s.bootstrap_seed)
-    assert summary["mean_latency_s"] == 0.0 and summary["mean_tool_calls"] == 0.0
+    assert summary["mean_latency_s"] == row["latency_s"] and summary["mean_tool_calls"] == 0.0
     labelled = run_eval(runtime, "chain", golden(tmp_path), retrieval_only=True, label="r2")
     assert labelled["label"] == "r2"
 
