@@ -208,7 +208,7 @@ def diff_eval_runs(settings: Settings, name_a: str, name_b: str) -> dict[str, An
     experiment: same cases, different engine or settings). Comparisons are paired result by
     result on matching label and dataset. Datasets must match.
     """
-    from .evals.experiments import settings_differences
+    from .evals.experiments import corpus_differences, settings_differences
     from .evals.report import diff_results
 
     kind_a, results_a = load_eval_run(settings, name_a)
@@ -244,6 +244,7 @@ def diff_eval_runs(settings: Settings, name_a: str, name_b: str) -> dict[str, An
         "diffs": diffs,
         "settings_changed": settings_differences(record_a, record_b),
         "dataset_changed": dataset_changed,
+        "corpus_changed": corpus_differences(record_a, record_b),
     }
 
 

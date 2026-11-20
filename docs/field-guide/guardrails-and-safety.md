@@ -28,7 +28,10 @@ stage, status, reason)`:
   (`</doc>`), fake section headers, and encoding tricks (base64, rot13). A total weight of 2
   or more blocks; exactly 1 warns.
 - **Topic scope**: `check_topic()` matches a broad allowlist of AI-engineering terms
-  (`_TOPIC_TERMS`); anything that matches none of them is refused as off-topic.
+  (`_TOPIC_TERMS`); anything that matches none of them is refused as off-topic. For a corpus
+  on another subject, `SLOP_TOPIC_SCOPE` names a YAML file of terms that replaces the list
+  (`src/slop_academy/guardrails/topics.py:load_topic_scope`; see
+  [end-to-end projects](end-to-end-projects.md#where-this-repo-uses-it)).
 - **PII**: `redact_pii()` finds emails (spelled in any script), phones, credit cards
   (validated with a real Luhn check, `luhn_ok`), and API-key-shaped strings (`sk-...`,
   `AKIA...`, `ghp_...`, ...), and replaces each with a typed placeholder like `[EMAIL]`. It
@@ -80,8 +83,8 @@ builds one `Guardrails.from_settings()` per `Runtime` and calls `check_input`,
 `check_context`, and `check_output` from its own guard points. `check_input` runs length,
 shape, injection, the optional classifier, PII redaction, then the topic check on the redacted
 text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); the first
-`block` decides, and the refusal is `REFUSAL_OFF_TOPIC` for a topic block and
-`REFUSAL_BLOCKED` otherwise. `check_output` runs the canary scan over the answer text and its
+`block` decides, and the refusal is `REFUSAL_OFF_TOPIC` (or the scope file's own refusal,
+when `SLOP_TOPIC_SCOPE` is set) for a topic block and `REFUSAL_BLOCKED` otherwise. `check_output` runs the canary scan over the answer text and its
 quotes, the citation check, the support check and PII redaction of the answer; any block
 replaces the answer with a refusal (`REFUSAL_BLOCKED` for a leak, `REFUSAL_NO_CONTEXT` for the
 rest), and a citation block is also reported as `retryable` so an engine can feed it back to

@@ -8524,6 +8524,87 @@ questions:
     held-out slice. Record the optimizer, its settings, the seed, the training ids, the
     number of model calls and the wall time in the run's note, since the record stores the
     prompt but not how it came to be.
+- id: evals-design-capstone
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You get a documentation set your RAG assistant has never seen and a week to show it works
+    for one kind of user. How do you build the eval set from nothing, and how do you show that
+    the one change you make helped rather than just moved the numbers?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > What goes into the set"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Drafted cases and what they miss"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Rubric"
+  rubric:
+  - point: "Answerable cases with sources and key points, on-topic unanswerables, red-team cases"
+    source: 1
+  - point: "A dataset card and a provenance mapping on every case"
+    source: 1
+  - point: "Drafts reuse their chunk's words; compare hit@5 and overlap against hand-written"
+    source: 2
+  - point: "Baselines and the change as named experiments, judged by a paired diff with intervals"
+    source: 3
+  - point: "Guardrail metrics must hold, and the change is checked on cases it was not tuned on"
+    source: 3
+  model_answer: >-
+    Write down the user, the task, one primary metric with a target and the guardrail metrics
+    first. Then three kinds of case: answerable ones with expected sources by page and heading
+    and key points the cited chunks state, unanswerable ones that are on the corpus's subject
+    (so they reach the model instead of the topic guard), and red-team cases for this subject.
+    Each file gets a dataset card (purpose, kinds and counts, how cases were written and
+    checked, what was dropped) and every case a provenance mapping. Drafts from the documents
+    are cheap but start from the answer: they reuse the chunk's wording, so hybrid retrieval
+    finds them more easily than a user's phrasing, which is why the drafted and hand-written
+    groups are compared on hit@5 and on lexical overlap with their source chunk. Baseline two
+    engines as named experiments, read and count the failures, make one change, and judge it
+    by the paired diff between two named runs: the primary metric's interval, no drop in the
+    guardrail metrics, and the result on cases the change was not designed from.
+- id: evals-recruiter-capstone
+  topic: evals
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Walk me through an AI system you built and measured yourself. What did you decide before
+    you wrote any code, and how would I check the numbers you quote?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Scope: one user, one task, one number"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > The write-up"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Goal"
+  rubric:
+  - point: "The user, the task, and one primary metric with a target, written before the runs"
+    source: 1
+  - point: "Guardrail metrics that must not drop alongside the primary one"
+    source: 1
+  - point: "Each figure names the experiment that produced it; the record says how it was made"
+    source: 2
+  - point: "Ends on what comes next, why first, and how it would be measured"
+    source: 2
+  - point: "An eval set written for that user, a baseline, one change and its paired difference"
+    source: 3
+  model_answer: >-
+    Before any code: who the users were and what they were trying to do, the one metric that
+    said whether the assistant was good enough for them with a target (coverage of at least
+    0.7, say), and the guardrail metrics that were not allowed to drop, such as correct
+    refusals and valid citations. Then the eval set written for that user, a baseline with
+    intervals, the failure that mattered most from reading and counting the failures, one
+    change, and its paired difference against the baseline. Every number I quote names the
+    named experiment it came from, and that experiment's record has the commit, the settings,
+    the dataset version and the corpus, so you could rerun it and expect a result inside the
+    interval. I would finish with what I would do next, why that first, and how I would know
+    it worked.
 - id: rag-design-10
   topic: rag
   style: design

@@ -8,6 +8,7 @@
 {% else %}
 <p class="lede"><strong>A</strong> <a href="/evals/{{ out.a }}">{{ out.a }}</a> against <strong>B</strong> <a href="/evals/{{ out.b }}">{{ out.b }}</a>. Differences are B minus A, paired case by case, with 95% bootstrap intervals; a verdict of "no detectable difference" means the interval contains zero.</p>
 {% if out.dataset_changed %}<div class="callout" role="alert"><strong>The dataset changed between these runs ({{ out.dataset_changed|join(", ") }}).</strong><div class="small">Only the case ids both runs have were paired.</div></div>{% endif %}
+{% if out.corpus_changed %}<div class="callout" role="alert"><strong>These runs searched different corpora ({{ out.corpus_changed|join(", ") }} differ).</strong><div class="small">A retrieval or answer change can come from the documents rather than the change under test.</div></div>{% endif %}
 <div class="stack">
 {% for d in out.diffs %}
 <section class="sheet scroll-x"><h2>{{ d.a.label }} vs {{ d.b.label }} on {{ d.a.dataset }}</h2>
