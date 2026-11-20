@@ -1,8 +1,11 @@
 """The committed model price table (evals/prices.yaml), loaded and checked.
 
-Prices are per million tokens, keyed by `provider:model`. This module only reads the table;
-turning token counts into money, and deciding what a run may spend, is left to the code that
-uses it.
+Prices are per million tokens, keyed by `provider:model`. An entry has an `input` and an
+`output` rate and may add the rates for prompt caching: `cache_read` for input tokens served
+from a provider's prompt cache, and `cache_write` for input tokens written to it (on a provider
+that charges a surcharge for writes). The committed table lists base rates only. This module
+only reads a table; turning token counts into money, and deciding what a run may spend, is
+left to the code that uses it.
 """
 
 from __future__ import annotations
@@ -16,14 +19,19 @@ from ..config import PROVIDERS, ModelSpec
 from ..errors import ConfigError
 
 PRICES_PATH = Path(__file__).resolve().parents[3] / "evals" / "prices.yaml"
+_BASE_RATES = ("input", "output")
+_CACHE_RATES = ("cache_read", "cache_write")
 
 
 @dataclass(frozen=True)
 class Price:
-    """List price of one model, per million tokens."""
+    """List price of one model, per million tokens. `cache_read` and `cache_write` are None
+    when the table does not give them, which means unknown, not the base rate and not free."""
 
     input: float
     output: float
+    cache_read: float | None = None
+    cache_write: float | None = None
 
 
 @dataclass
@@ -64,17 +72,26 @@ def load_prices(path: Path | None = None) -> PriceTable:
                 raise ConfigError(f"price table entry {key!r}: {exc}") from exc
         elif not sep or provider not in PROVIDERS:
             raise ConfigError(f"price table entry {key!r}: unknown provider {provider!r}")
-        if not isinstance(entry, dict) or set(entry) != {"input", "output"}:
-            raise ConfigError(f"price table entry {key!r} needs exactly `input` and `output`")
-        values = []
-        for side in ("input", "output"):
+        if (
+            not isinstance(entry, dict)
+            or not {"input", "output"} <= set(entry)
+            or not set(entry) <= {*_BASE_RATES, *_CACHE_RATES}
+        ):
+            raise ConfigError(
+                f"price table entry {key!r} needs exactly `input` and `output`, "
+                "plus `cache_read` and `cache_write` if it has cache rates"
+            )
+        values: dict[str, float] = {}
+        for side in (*_BASE_RATES, *_CACHE_RATES):
+            if side not in entry:
+                continue
             value = entry[side]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
                 raise ConfigError(
                     f"price table entry {key!r}: {side} must be a non-negative number"
                 )
-            values.append(float(value))
-        models[key] = Price(*values)
+            values[side] = float(value)
+        models[key] = Price(**values)
     return PriceTable(
         as_of=str(raw.get("as_of") or ""),
         currency=str(raw.get("currency") or "USD"),
