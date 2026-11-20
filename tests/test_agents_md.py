@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -80,3 +81,11 @@ def test_the_checker_catches_drift(monkeypatch, tmp_path):
         test_every_make_target_exists()
     with pytest.raises(AssertionError):
         test_every_slop_command_parses(inline=True)
+
+
+def test_docs_check_runs_these_tests():
+    """AGENTS.md sends a docs-only change to `make docs-check`, and AGENTS.md is a doc."""
+    out = subprocess.run(
+        ["make", "-n", "docs-check"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    assert f"tests/{Path(__file__).name}" in out

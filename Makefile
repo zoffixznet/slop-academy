@@ -193,7 +193,8 @@ fmt: ## Format with ruff
 # The tests that hold the docs to the code: cited paths and symbols, commands, links, page
 # structure, solution notes, reading guides. They are part of `make test` as well.
 DOCS_TESTS := $(sort $(wildcard tests/test_docs*.py tests/test_field_guide_*.py \
-              tests/test_lab_pages_*.py)) tests/test_cli_reference.py tests/test_cookbook.py \
+              tests/test_lab_pages_*.py)) tests/test_agents_md.py tests/test_cli_reference.py \
+              tests/test_cookbook.py \
               tests/test_design_exercises.py tests/test_design_rationale.py \
               tests/test_failure_modes.py tests/test_first_hour.py \
               tests/test_framework_comparison.py tests/test_framework_verdicts.py \
