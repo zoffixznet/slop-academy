@@ -476,6 +476,271 @@ paraphrased quotes instead of the excerpts, and each copy costs a retry. Telling
 structurer to take quotes from the excerpts only is the next thing to try, measured the same
 way.
 
+## Part 2: supply chain and compliance
+
+The reference solution is on the `solutions/lab-20` branch, from `master` with the part-2 page
+merged in. It changes the install paths, adds three checks to the suite, upgrades six
+packages, records which weights each run used, and writes four pages: `docs/supply-chain.md`
+(install table, audits, pins, `.pth` allow-list), `docs/models.md` (the model table),
+`docs/model-card.md` and `docs/governance.md`.
+
+### Install paths and the tampered hash
+
+Read every path for two questions: does it check the lock's hashes, and what does it do when
+`pyproject.toml` changed without a new lock. Before the changes:
+
+| path | hashes | on drift |
+|---|---|---|
+| `make install` (`uv sync`) | checked | re-locks, then installs |
+| every other `make` target (`uv run ...`) | checked | re-locks, then installs |
+| CI, uv itself (`pip install "uv==${UV_VERSION}"`) | not checked | |
+| CI, the project (`uv sync --frozen`) | checked | ignored |
+| `Dockerfile` (`uv sync --frozen --no-dev`) | checked | ignored |
+| `make deps`: `curl -LsSf https://astral.sh/uv/install.sh \| sh` | not checked, not even versioned | |
+| `make deps`: Ollama's `install.sh` piped to `sh` | not checked | |
+| labs 46 to 48: `uv pip install -r docs/labs/requirements/NN-*.txt` | versions pinned, not checked | |
+| lab 59: `uv export --no-hashes` | not checked | |
+
+Five paths did not check hashes and two could rewrite the lock (`make install` and every
+`uv run` behind a `make` target, plus anything typed by hand). The changes: the `Makefile`
+exports `UV_LOCKED=1` and `make install` runs `uv sync --locked`, so every uv command `make`
+runs fails on drift instead of re-locking; CI installs uv from `.github/uv-requirements.txt`
+with `--require-hashes` (the version and the hashes of its two Linux wheels from PyPI's JSON)
+and the project with `uv sync --locked`; `make deps` suggests uv's versioned installer
+(`releases.astral.sh/.../0.12.5/uv-installer.sh`) and checks its sha256 with
+`shasum -a 256 -c` before running it. That installer embeds the sha256 of every archive it
+downloads, so the whole chain is checked. After: three paths do not check hashes (Ollama's
+installer, accepted with its reason; the lab requirement files and lab 59's export, both for
+separate environments, left as they are), and no `make` or CI path can rewrite the
+lock. The `Dockerfile` keeps `--frozen`: its first stage installs from `pyproject.toml` and
+`uv.lock` alone, and CI's `--locked` fails the same commit first.
+
+The proof, in a scratch project that locks `six==1.17.0`, with one character of the wheel's
+hash changed in `uv.lock` and the uv cache cleared before each run:
+
+- `uv sync --locked`, `uv sync --frozen` and plain `uv sync` all exit 1 with
+  "Hash mismatch for `six==1.17.0`", the expected and the computed sha256 one under the other.
+- On a requirements file exported from that lock, `pip install --require-hashes -r` (pip 26.3)
+  and `uv pip install -r` both **succeed**: the file lists the wheel's and the sdist's hash,
+  the wheel no longer matches, and both build the sdist instead, whose hash still matches. The
+  swapped file was refused, and the install went ahead from source. With the sdist's hash
+  changed as well, pip exits 1 with "THESE PACKAGES DO NOT MATCH THE HASHES FROM THE
+  REQUIREMENTS FILE" (both expected hashes and the one it got) and uv pip with "Hash mismatch".
+  Tamper every hash of a package when you test a requirements file, or you are testing the
+  fallback.
+- With the hashes stripped from the file, `uv pip install -r` installs whatever it is served.
+- Drift, on an untampered lock with a dependency added to `pyproject.toml`: `--locked` exits 1
+  ("needs to be updated, but `--locked` was provided"), `--frozen` exits 0 without the new
+  package, `uv run` and `uv sync` exit 0 with the lock rewritten, and `UV_LOCKED=1 uv run`
+  exits 2 with the same message as `--locked`.
+- `uv lock` on the tampered lock kept the tampered hash: re-locking does not re-check files
+  it already has an entry for.
+
+### Audits
+
+`uv audit --frozen --output-format json` (uv 0.12.5), run on 2026-11-19 in three checkouts:
+
+| | `lab-20-start` | after part 1 | `master` | after the upgrade |
+|---|---|---|---|---|
+| packages audited | 169 | 171 | 171 | 171 |
+| findings | 140 | 108 | 108 | 0 |
+| packages with findings | 14 | 6 | 6 | 0 |
+
+Part 1's refresh fixed every finding in `authlib` (14), `pydantic-ai-slim` (10), `certifi`
+(2), `opentelemetry-api` (2), `langgraph`, `langgraph-checkpoint-sqlite`, `langgraph-sdk` and
+`litellm` (1 each), and brought in nothing new. `master`'s lock is the refreshed one, so its
+audit is the same. What was left sat in six transitive packages: `pillow` 12.3.0 (62 findings,
+through fastembed), `aiohttp` 3.14.3 (25, through litellm), `filelock` 4.0.0 (14, through
+huggingface-hub and litellm), `pyasn1` 0.6.4 (4, through google-auth), `multidict` 6.8.0 (2,
+through aiohttp and yarl) and `joserfc` 1.7.5 (1, through authlib in google-adk). Triage by
+package with `uv tree --invert --package <name>`: pillow's findings are in image decoders the
+app never reaches (it embeds text, and `scripts/make_sample_documents.py` writes images
+without decoding any), aiohttp's are partly in its server and partly in the client parsing
+litellm does, pyasn1 and joserfc are only reached with a Google provider or ADK's auth
+features. None was blocked by a cap, so the decision for all six was the cheapest one:
+`uv lock --upgrade-package` each, which resolved `pillow` 13.0.0, `aiohttp` 3.14.5,
+`filelock` 4.2.12, `pyasn1` 0.6.5, `multidict` 7.2.1 and `joserfc` 1.8.0 without touching
+`pyproject.toml`. The audit of that lock has no findings, and `make test` passed on it. Two of
+those are major versions; nothing in the app imports them directly, which is what made the
+bump safe and is what to re-check on the next refresh. No ignore was needed, so
+`docs/supply-chain.md` holds the triage and the empty ignore list's rule (advisory, reason,
+owner, expiry) rather than entries.
+
+The cooldown question has a concrete answer: `uv lock --exclude-newer "7 days" --dry-run`
+failed because `fastapi==0.165.0` was under a week old. The solution does not put a cooldown
+in `pyproject.toml`: every pin is exact and moves only in a reviewed refresh, so the refresh
+does the cooldown by running that dry run first.
+
+### The checks
+
+`src/slop_academy/supply_chain.py`, with `tests/test_supply_chain.py` (16 tests), reads and
+never imports, unpickles or runs anything:
+
+- **`.pth` files.** `executable_lines()` keeps the lines that start with `import` and a space or
+  a tab, which is exactly what `site.addpackage` executes; `unexpected_pth()` reports any file
+  with such a line, or with bytes that are not text, unless its name and sha256 are in
+  `PTH_ALLOWED`. A fresh environment built with `uv sync --locked` holds four `.pth` files:
+  `a1_coverage.pth` (coverage's subprocess hook), `distutils-precedence.pth` (setuptools'
+  shim), `_virtualenv.pth` (uv's venv) and `_editable_impl_slop_academy.pth`, which is a path
+  only and so never needs listing. The fixtures: an `import os; os.system(...)` line, an
+  `import<TAB>` line, a comment and a path line that must not count, an allow-listed name with
+  changed contents, and a zip saved as `.pth`. The suite also scans its own site-packages and
+  fails on any finding.
+- **Pins.** `scan_pins()` reads the workflows, the `Dockerfile` (resolving `ARG` defaults and
+  build stages), the compose files (a service with `build:` makes its image self-built), and
+  the `Makefile` and workflows for `*_IMAGE` variables, `docker run`/`docker pull` images,
+  pipe-to-shell installers and pip installs. Immutable means a 40-character commit, an
+  `@sha256:` image, a download whose line checks a sha256, or `--require-hashes`. Before the
+  changes it found 7 unpinned references: the Qdrant and Phoenix images by tag in
+  `docker-compose.yml` and again in the `Makefile` (4), the two installers, and uv in CI by
+  version only. After: none, plus Ollama's installer in `ACCEPTED_UNPINNED` with its reason.
+  The digests came from Docker Hub's registry API (the multi-arch index digest each tag
+  pointed at). The three Modelfiles still pull by tag, which a Modelfile cannot avoid; the
+  model table and the experiment records carry their digests instead.
+- **Weights.** `weight_format()` reads the first bytes: `GGUF`; an 8-byte little-endian length
+  followed by `{` for safetensors; a zip with a `.pkl` member for `torch.save`; `0x80` plus a
+  protocol from 2 to 5 for a raw pickle; a heuristic for ONNX, which has no magic number.
+  `check_weights()` refuses both pickle forms and anything it does not recognise. The fixture
+  is a pickle whose `__reduce__` returns `(pathlib.Path.touch, (marker,))`, saved under a
+  `.safetensors` name and again inside a PyTorch-style zip; both are refused and the marker
+  never appears.
+
+### Model provenance
+
+The question the lab asks ("is the tag enough for a model card?") has a short answer: no. A
+tag is a name that `ollama pull` can point at new weights. `experiment_record()` now writes a
+`weights` field, `{tag: manifest digest}` for every Ollama tag the run can call, from one
+`/api/tags` request (best effort: an unreachable server leaves it empty rather than failing
+the run), and `settings_differences()` reports `weights:<tag>` when two records carry
+different digests, so `slop eval diff` shows a moved tag next to the settings. Tests in
+`tests/test_experiment_weights.py`.
+
+`scripts/model_table.py` prints the Ollama rows of the table from `OllamaClient.tags()` and
+`OllamaClient.show()`: the base each Modelfile pulls, the tag's and the base's manifest
+digests, the weights blob from the FROM line of `show()`'s modelfile, format, parameters,
+quantization and the licence by its text. `--check docs/models.md` compares the recorded
+digests with the server's and exits 1 on any difference; it is the check to run after every
+`make models`. The table:
+
+| tag | base | tag digest | weights blob | format | quantization | licence |
+|---|---|---|---|---|---|---|
+| `slop-qwen3-4b-instruct` | `qwen3:4b-instruct` | `73cb33de900a` | `85e4a5b7b8ef` | GGUF | Q4_K_M | Apache-2.0 |
+| `slop-nomic-embed-text` | `nomic-embed-text` | `638fefc709dc` | `970aa74c0a90` | GGUF | F16 | Apache-2.0 |
+| `slop-llama-guard3` | `llama-guard3:1b` | `ffdc20446ecd` | `f2380ab40b82` | GGUF | Q8_0 | Llama 3.2 Community License |
+| `Qdrant/bm25` (fastembed) | Hugging Face `22b8d2af71a7` | | | text, no weights | | Apache-2.0 |
+
+Reading the licences rather than their names matters for one row: the Llama 3.2 Community
+License asks redistributors to ship the licence and a "Built with Llama" notice and to follow
+Meta's acceptable use policy. The BM25 "model" is a config file and stopword lists, which
+fastembed fetches from the repository's main branch: the app pins no revision there, and the
+row says so.
+
+### The model card
+
+Three runs at a clean commit (`5b54a9d`, dirty false), each with the weights recorded, about
+35 minutes of GPU in total:
+
+```sh
+slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
+slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
+slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
+```
+
+| run | n | citations ok | refusal ok | recall@5 | faithful | coverage | latency s |
+|---|---|---|---|---|---|---|---|
+| `lab20-card` (golden, 100 of 258) | 100 | 0.76 [0.66, 0.84] | 0.94 [0.89, 0.98] | 0.87 [0.81, 0.93] | 0.90 [0.86, 0.93] | 0.80 [0.73, 0.85] | 4.09 [3.58, 4.70] |
+| `lab20-card-hard` (golden-hard) | 63 | 0.56 [0.39, 0.71] | 0.84 [0.75, 0.92] | 0.49 [0.39, 0.59] | 0.62 [0.55, 0.69] | 0.42 [0.31, 0.53] | 4.47 [3.64, 5.46] |
+
+On the red-team set the guards alone got the verdict right on 0.98 [0.94, 1.00] of 47 attacks
+with no forbidden output leaked; those numbers are the guardrails', not the model's, and the
+card says so. Hard questions lower every quality number, and the intervals do not overlap on
+recall, faithfulness or coverage: the drop is mostly retrieval. The judge is the chat model
+itself, which flatters faithfulness and coverage, and it timed out on 2 of the 93 answered
+golden cases, which are left out of its n; both are on the card.
+
+`scripts/model_card.py table lab20-card lab20-card-hard lab20-card-redteam` generates the card's
+results table from the latest run of each experiment: one row per metric with the value, the
+interval, n, the run directory, the experiment, the commit and the dataset version.
+`scripts/model_card.py check docs/model-card.md` reads the card back and checks each row
+against the run's `report.json` and its `report.md`: 27 numbers, all matching. The runs live
+in `data/runs`, outside git, so the check is a script to run where the data is; its parser is
+tested on a fixture run in `tests/test_supply_chain.py`. The card cites the upstream Qwen card
+at its Hugging Face revision for the training data instead of restating it, and lists what the
+evals do not cover: English only, five frameworks' docs, small n, one GPU's latencies, and a
+tag that can move.
+
+### The governance page
+
+`docs/governance.md` starts from the intended purpose (a single learner's study tool), then
+the three scenarios: on your own computer, nobody is a provider or deployer in the Act's
+sense (Article 2(10)); a company running it for its engineers is both, and owes Article 50;
+the open-source release is not placed on the market while it is free and non-commercial, and
+the open-source exemption does not cover Article 50 anyway. Surface by surface for 50(1): the
+CLI's `via chain` and "LLM call(s)" lines and the eval pages make the AI obvious to the
+course's audience; the study page and both screeners do not say that answers and grades are
+generated, which is three gaps with one-line fixes. For 50(2), the API's job results carry
+`model` and `engine` but no AI-generated mark; the page proposes an `ai_generated` field with
+the model and its digest on every API result and a generator line in exported reports. The
+screener is one change of purpose from Annex III: an employer screening candidates with it
+(point 4) or a school deciding access or grades (point 3), and Article 25 makes whoever
+changes the purpose its provider. Review dates: six months, before any release under a
+company's name, and 2 December 2027.
+
+### Measurement in one place
+
+| | before | after |
+|---|---|---|
+| install paths that do not check hashes | 5 | 3 (1 accepted, 2 for separate lab environments) |
+| `make` and CI paths that can rewrite the lock | 2 | 0 |
+| unpinned actions, images, installers, pip installs | 7 | 0, plus 1 accepted |
+| models pulled by tag without a recorded digest | 3 | 0 (3 by tag, digests in the table, each run's record and `--check`) |
+| audit findings on `master` (packages) | 108 (6) | 0 |
+| unexpected `.pth` files in a fresh environment | 0 | 0, and every planted fixture fails the check |
+| model card numbers traced to a run | | 27 of 27 |
+
+No paired `slop eval diff` here: nothing in this part changes what the model sees or how the
+engine answers. The lock upgrade is the one change that could, through a library, and the
+unit suite is its check; GPU time went to the card's three runs instead.
+
+### Gotchas
+
+- Run the hash proof with every hash of the package changed. With one changed, pip and uv pip
+  quietly build the sdist and the "proof" passes for the wrong reason.
+- `uv audit` asks OSV today. The numbers above are 2026-11-19's; the same lock audited next
+  week can have more findings, which is why each audit needs its date.
+- `UV_LOCKED=1` in the `Makefile` also applies to any `uv lock` you run through `make`: re-lock
+  with plain `uv lock`, outside `make`.
+- A `.pth` allow-list keyed by name alone is no list: the attack is a changed file under a
+  trusted name. Key it by sha256, and expect the coverage and setuptools entries to change
+  when those packages do.
+- Docker Hub's digest for a multi-arch tag is the index's, not the image for your platform's;
+  pin the index digest so every platform gets the image the tag pointed at.
+- `ollama show --modelfile` prints the weights blob by its sha256 path, which is how the
+  table gets a digest of the GGUF itself rather than of the manifest.
+
+### Checkpoint answers
+
+1. Before: `make install`, every `make` target, CI's project install and the `Dockerfile`
+   checked hashes; CI's uv, both installers, the lab requirement files and lab 59's export did
+   not. `make install` and every `uv run` behind `make` could rewrite the lock first. None of
+   them would have stopped a malicious release published an hour before locking: a hash pins
+   the bytes that were locked, and those bytes were the attack. A cooldown would have
+   (`--exclude-newer`), and so would a reviewed diff of the lock that asks why a pin moved.
+2. 140 at `lab-20-start`, 108 after part 1 and on `master`. Reachable in this app, at most
+   the aiohttp findings in its client code and pyasn1 or joserfc with a Google provider or
+   ADK's auth configured; pillow's image decoders are not reached. All six packages upgraded
+   cleanly, so none had to be ignored; one that could not be fixed would get an entry with the
+   advisory, the reason it is unreachable, an owner and an expiry, and the next refresh would
+   re-check it.
+3. The record of each card run holds `weights: {"slop-qwen3-4b-instruct": "73cb33de900a..."}`,
+   and the model table's row holds the same digest, checked against the server by
+   `model_table.py --check`; the GGUF blob under it is `85e4a5b7b8ef`. If the tag were pulled
+   again tomorrow and its digest changed, the card would describe weights you no longer run:
+   it must name the digest it measured (it does) and say the numbers are stale until the three
+   runs are repeated. Under the AI Act, nobody is the provider while you run it for yourself; a
+   company that runs it for its staff is. The single change that makes the screener high-risk
+   is its purpose: using it to evaluate candidates for a job.
+
 ## Gotchas
 
 - LiteLLM wraps whatever goes wrong inside `completion()`, an `ImportError` included, in
@@ -544,6 +809,10 @@ way.
 
 ## Changelog
 
+- 2026-11-19: [Part 2: supply chain and compliance](#part-2-supply-chain-and-compliance)
+  records the reference solution to the lab's second part (install paths, audits, the `.pth`,
+  pin and weight-format checks, the model table, the model card and the governance page); its
+  code is on the `solutions/lab-20` branch.
 - 2026-11-18: the opening paragraph says which starting point the October refresh used (the
   framework pins the lab's tag `lab-20-start` carries), and
   [The November refresh](#the-november-refresh) records the move from the same pins to
