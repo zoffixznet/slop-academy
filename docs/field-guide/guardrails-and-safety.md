@@ -443,7 +443,10 @@ with its own transitive tree): pin exact versions, not ranges, for every package
 code, and rely on a lockfile with hashes rather than trusting that "the newest release of a
 package you already trust" is a safe thing to auto-upgrade into. A `.pth`-file payload in
 particular is a reminder that "we don't call that package's risky function" is not a
-defense; installation alone can be the attack surface.
+defense; installation alone can be the attack surface. What a hash in the lock does and does
+not protect against, auditing the locked versions, scanning for `.pth` files, and the same
+questions for model weights are in
+[Supply chain and governance](supply-chain-and-governance.md).
 
 ## Gotchas actually hit in this codebase
 

@@ -8893,3 +8893,127 @@ questions:
     the expected calibration error; a small model that always says 0.99 is overconfident even
     when it is mostly right. With only a handful of should-refuse cases, report accuracy per
     class and write more unanswerable questions before trusting a threshold.
+
+- id: production-technical-06
+  topic: production
+  style: technical
+  difficulty: intermediate
+  prompt: >-
+    Your project commits a uv.lock with a sha256 for every file, so a teammate says the
+    dependency supply chain is handled. What does the lock's hash actually protect against,
+    which install commands enforce it, and what would still get a malicious release onto a
+    developer's laptop?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Packages: a lock with hashes, enforced"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Code that runs before yours: `.pth` files"
+  rubric:
+  - point: "The hash guarantees the bytes locked are the bytes installed: a swapped or tampered file is refused"
+    source: 1
+  - point: "Plain uv sync re-resolves and rewrites the lock when pyproject.toml changed; --locked fails, --frozen ignores the change"
+    source: 1
+  - point: "A version that was malicious when it was locked passes with valid hashes; a cooldown and deliberate upgrades are the defence"
+    source: 1
+  - point: "A .pth file with an import line runs on every interpreter start, so installing the package is enough"
+    source: 2
+  model_answer: >-
+    The hash makes sure the installer gets exactly the bytes that were locked, so a file
+    swapped on a mirror, a proxy or in a cache fails with a hash mismatch. Whether it is
+    enforced depends on the command: plain `uv sync` re-resolves and rewrites `uv.lock` when
+    `pyproject.toml` changed, `uv sync --locked` fails in that case and `--frozen` installs the
+    lock as it is; pip checks hashes only with `--require-hashes` or `--hash` lines, which `uv
+    export` writes. What the lock cannot stop is a release that was already malicious when
+    someone locked it, as with the LiteLLM versions published with a leaked token in March 2026:
+    the hashes were valid. The defences sit before the lock: exact pins so every upgrade is a
+    reviewed change, a cooldown such as `uv lock --exclude-newer "7 days"`, an audit in CI, and
+    a check for `.pth` files with `import` lines, because Python's `site` module runs those on
+    every interpreter start and LiteLLM 1.82.8 used one, so installing it was enough.
+
+- id: production-design-06
+  topic: production
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You fine-tuned a small open-weights model with LoRA to grade practice interview answers and
+    want to ship it inside an open-source study app that people in the EU will use. What do you
+    record about the model and its weights, what do you refuse to load, and what do you owe
+    the people who use the app?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Model artifacts: formats, digests and licences"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Model cards and data sheets"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Governance for builders: the EU AI Act, NIST AI RMF and ISO/IEC 42001"
+  - source: repo
+    path: docs/labs/20-dependency-refresh.md
+    heading: "Lab 20: dependency refresh: bump the framework pins and fix what breaks > Part 2: supply chain and compliance: hash-enforced installs, audits, model provenance, a model card, and a governance page"
+  rubric:
+  - point: "Refuse pickle weights (decided by the bytes, not the extension); load safetensors or GGUF, which carry no code"
+    source: 1
+  - point: "Record source, revision, format, sha256 digest and licence; a tag is a movable name, the digest is the weights"
+    source: 4
+  - point: "A model card whose every number cites the experiment record that produced it, plus a data sheet with the data's provenance and consent"
+    source: 2
+  - point: "Article 50 from 2 August 2026: tell users they deal with an AI unless obvious; the open-source exemption does not cover it"
+    source: 3
+  - point: "A LoRA run is far below the compute that makes you a GPAI model provider, but grading real candidates would be Annex III high-risk"
+    source: 3
+  model_answer: >-
+    Record every artifact as source, pinned revision, format, sha256 and licence: the base
+    model's Hugging Face commit and file digests, the merged safetensors and the GGUF you serve,
+    and the Ollama digest of the tag, because a tag is a name that can be pointed at other
+    weights. Load only formats that carry no code (safetensors, GGUF), decide the format from
+    the file's first bytes, and refuse pickle checkpoints, which run their author's code when
+    unpickled. Ship a model card with the base model and licence, intended and out-of-scope
+    uses, the training data, and evaluation results with intervals, each number citing the run
+    that produced it, plus a data sheet saying where the graded answers came from, under what
+    consent and with what redaction. Under the EU AI Act, a LoRA run is far below the third of
+    the original training compute that would make you the provider of a new GPAI model, but you
+    are the provider of the app you put into service, so from 2 August 2026 Article 50 requires
+    telling users they are dealing with an AI unless it is obvious, and the free and
+    open-source exemption does not cover that. The intended purpose matters most: a practice
+    tool is fine, but if anyone used the grader to evaluate real job candidates it would be an
+    Annex III high-risk system, so the card names that as a use it must not be put to.
+
+- id: production-recruiter-03
+  topic: production
+  style: recruiter
+  difficulty: basic
+  prompt: >-
+    How do you keep track of what third-party code and models your AI application actually
+    runs, and how would you show a security reviewer that an install or a model load gets
+    the bytes you intended?
+  sources:
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Audits: known vulnerabilities in the locked versions"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > The concept > Pins that cannot move: actions and images by digest"
+  - source: field-guide
+    path: supply-chain-and-governance.md
+    heading: "Supply chain and governance: what you install, what you load, and what you owe the people who use it > How to debug it"
+  rubric:
+  - point: "Run an audit of the lock and triage each finding: reachable, fix version, or ignore with reason and expiry"
+    source: 1
+  - point: "Pin CI actions to commit SHAs and images to digests, because tags can be moved"
+    source: 2
+  - point: "Show it: a tampered hash makes the install fail; compare a model's recorded digest with what the server holds"
+    source: 3
+  model_answer: >-
+    I keep a lock file with a hash for every package file and install only with commands that
+    enforce it, run an audit of the lock in CI (uv audit or pip-audit), and triage each finding:
+    is the vulnerable code reachable in our use, is there a fix the resolver allows, and if not,
+    an ignore with a reason, an owner and an expiry. CI actions are pinned to full commit SHAs
+    and container images to digests, because tags can be moved, as happened to
+    tj-actions/changed-files. For models I keep a table of source, revision, format, digest and
+    licence. To show a reviewer it works, I change one hash in a scratch copy of the lock and
+    the install fails with both digests printed, and I compare the digest recorded for each
+    model with what `ollama show --modelfile` or the Hugging Face metadata reports now.

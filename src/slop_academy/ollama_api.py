@@ -119,11 +119,20 @@ class OllamaClient:
         resp.raise_for_status()
         return resp.json().get("version", "?")
 
-    def list_models(self) -> set[str]:
+    def tags(self) -> list[dict[str, Any]]:
+        """Every model the server holds, as `/api/tags` lists it: `name`, `size` in bytes,
+        `modified_at`, `digest` (the sha256 of the model's manifest, which changes whenever
+        `ollama pull` or `ollama create` makes a new version of the tag) and `details`
+        (`format`, `family`, `parameter_size` and `quantization_level`). The digest is of the
+        manifest, not of the weights: the weights blob is one layer of it, which the `modelfile`
+        field of `show()` names in its FROM line."""
         resp = self._request("GET", "/api/tags", timeout=10.0)
         resp.raise_for_status()
+        return list(resp.json().get("models") or [])
+
+    def list_models(self) -> set[str]:
         names: set[str] = set()
-        for m in resp.json().get("models", []):
+        for m in self.tags():
             name = m.get("name") or m.get("model") or ""
             names.add(name)
             if name.endswith(":latest"):
@@ -149,8 +158,11 @@ class OllamaClient:
 
     def show(self, model: str) -> dict[str, Any]:
         """The `/api/show` payload: `capabilities`, `model_info` (architecture, layer and head
-        counts, the trained context length) and `parameters`, the Modelfile's PARAMETER lines
-        (`num_ctx 8192` on a derived tag)."""
+        counts, the trained context length), `parameters`, the Modelfile's PARAMETER lines
+        (`num_ctx 8192` on a derived tag), `details` (as in `tags()`), `license` (the licence
+        text the model was published with, empty when it was published without one) and
+        `modelfile`, the Modelfile Ollama rebuilt for the tag, whose FROM line names the
+        local weights blob by its sha256."""
         resp = self._request("POST", "/api/show", json={"model": model}, timeout=10.0)
         if resp.status_code == 404:
             raise ModelNotPulled(f"model {model!r} is not pulled", hint="run `make models`")
