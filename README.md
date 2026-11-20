@@ -875,6 +875,7 @@ named after it (`slop eval run -x lab07-first-try`).
 65. [Tokens, sampling and logprobs, the model below the API](docs/labs/65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
+70. [Permission-aware retrieval and the side paths that leak across users](docs/labs/70-permission-aware-retrieval.md)
 68. [Capstone, a measured end-to-end build on a corpus you choose](docs/labs/68-capstone.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
@@ -883,7 +884,7 @@ Measure every lab the same way: a named experiment before the change, one after,
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
-have reference notes (currently 1-7, 9-16, 18-42 and 46-68) end with a
+have reference notes (currently 1-7, 9-16, 18-42, 46-68 and 70) end with a
 pointer to them; open them only after attempting the lab, since reading the solution first defeats
 the purpose. Solutions never change the code or the baselines on the main branch; the few that are
 too large for snippets name a `solutions/lab-NN` branch instead. Each note names the runs its

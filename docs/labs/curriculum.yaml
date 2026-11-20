@@ -515,6 +515,13 @@ levels:
         guide: [guardrails-and-safety.md, agent-tools-and-sandboxing.md, tool-protocols.md, structured-output.md, evals.md]
         reading: [langchain.md]
         note: Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive attacks.
+      - lab: 70
+        track: safety
+        hours: {hands_on: 6, gpu: 0.5}
+        after: [24]
+        guide: [permission-aware-retrieval.md, guardrails-and-safety.md, rag-and-vector-databases.md, cost-and-routing.md]
+        reading: [qdrant-client.md]
+        note: Builds on lab 24's metadata filters (RAG depth, Level 2); runs on its own small fixture corpus in its own data dir, so the main index is not touched. Labs 14, 23, 27 and 28, if you built them, supply the side paths it probes.
 
       - lab: 17
         track: serving

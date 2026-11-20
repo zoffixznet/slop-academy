@@ -81,7 +81,7 @@ and is time you spend reading.
 | Level 3: advanced | You can orchestrate several agents, audit a judge for bias, run the loop that turns real feedback into test cases, and fine-tune, serve or attack a model inside the same budget. | 11.2 h for the shared part, then 22.3 h to 47.4 h for one track |
 | Level 4: capstone | You can take documents nobody has measured for you, decide what good enough means, build the eval set, find and fix the failure that matters, and show the result with numbers someone else can check. | 17 h |
 
-Everything, every track included, is about 382.8 h at the keyboard: thirteen weeks full time, or
+Everything, every track included, is about 389.2 h at the keyboard: thirteen weeks full time, or
 about two years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.

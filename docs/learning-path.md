@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-eight labs, the debugging,
+the engine walkthroughs, the source reading guides, all sixty-nine labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -708,8 +708,9 @@ Screener:
 ### Safety, Level 3
 
 Replace a regex with a model trained for the attacks in front of you, let a model write the
-attacks, turn a hostile tool server on the guards, then stop relying on detection and bound
-what an injection that gets through can do.
+attacks, turn a hostile tool server on the guards, stop relying on detection and bound what
+an injection that gets through can do, then keep one user's documents out of another's
+answers.
 
 Read first:
 
@@ -728,6 +729,9 @@ Read first:
       in the guardrails page: least agency and the lethal trifecta, data marking, a
       quarantined second model, plan-then-execute, and what each one leaves open, before
       lab 67.
+- [ ] 20 min: [Permission-aware retrieval](field-guide/permission-aware-retrieval.md): where
+      the access rule lives, pre-filter against post-filter, failing closed, the side paths a
+      correct filter does not cover and how to probe each one, before lab 70.
 - [ ] 10 min: [the OWASP Top 10 lists, mapped to the labs](field-guide/guardrails-and-safety.md#the-owasp-top-10-lists-mapped-to-the-labs)
       in the same page: which id each lab answers, and which ids nothing here covers.
 
@@ -745,12 +749,17 @@ Labs, in order:
       Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and
       nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive
       attacks.
+- [ ] [Lab 70: permission-aware retrieval and the side paths that leak across users](labs/70-permission-aware-retrieval.md): 6 h hands-on, 0.5 h GPU; after lab 24.
+      Builds on lab 24's metadata filters (RAG depth, Level 2); do that lab first even if RAG
+      depth is not your track. Its 3 h hands-on and 1 h GPU are not counted in this section's
+      totals. Runs on its own small fixture corpus in its own data dir, so the main index is
+      not touched; labs 14, 23, 27 and 28, if you built them, supply the side paths it probes.
 
 Screener:
 
 - [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
 
-**Time:** 26 h of labs plus 4.5 h of unattended GPU time, 1.5 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 28 h at the keyboard.
+**Time:** 32 h of labs plus 5 h of unattended GPU time, 1.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 34.3 h at the keyboard.
 
 ### Serving, Level 3
 
@@ -797,7 +806,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 176 h of labs plus 65.5 h of unattended GPU time, 8.5 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 193 h at the keyboard.
+**Level 3 in total:** 182 h of labs plus 66 h of unattended GPU time, 8.8 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 199.3 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -846,7 +855,7 @@ a second when the first is done or when a job asks for it.
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
 | Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
-| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67: 26 h + 4.5 h GPU; 28 h at the keyboard |
+| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 18 h + 8 h GPU; 22.3 h at the keyboard |
 
 ## Two paces, as examples
@@ -865,7 +874,7 @@ table above.
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 382.8 h | 106.8 h | 64 days (about 13 weeks) | 128 evenings (about 30 months) |
+| Everything | 389.2 h | 107.2 h | 65 days (about 13 weeks) | 130 evenings (about 30 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

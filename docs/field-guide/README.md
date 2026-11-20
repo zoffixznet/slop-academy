@@ -63,6 +63,11 @@ at work.
   across every engine's native hook points, a real supply-chain lesson, the mistakes made
   here, and what a production guard layer adds.
   - [Automated red-teaming](guardrails-and-safety.md#automated-red-teaming)
+- [Permission-aware retrieval](permission-aware-retrieval.md): who may read what in a shared
+  index, the access list carried in every chunk's payload, pre-filtering against
+  post-filtering, failing closed when no user reaches the retriever, the caches, memory,
+  expansions, logs and citations that leak around a correct filter, and how to measure a leak
+  per path.
 - [Security model](../security-model.md): the threat model for the app: what is worth
   protecting, the seven trust boundaries from user input to the browser, the attack each one
   admits with a red-team case or exercise, the mitigation and the code behind it, residual risk,
