@@ -123,9 +123,9 @@ class OllamaClient:
         """Every model the server holds, as `/api/tags` lists it: `name`, `size` in bytes,
         `modified_at`, `digest` (the sha256 of the model's manifest, which changes whenever
         `ollama pull` or `ollama create` makes a new version of the tag) and `details`
-        (`format`, `family`, `parameter_size` and `quantization_level`). The digest is of the manifest, not of the weights: the weights
-        blob is one layer of it, which the `modelfile` field of `show()` names in its FROM
-        line."""
+        (`format`, `family`, `parameter_size` and `quantization_level`). The digest is of the
+        manifest, not of the weights: the weights blob is one layer of it, which the `modelfile`
+        field of `show()` names in its FROM line."""
         resp = self._request("GET", "/api/tags", timeout=10.0)
         resp.raise_for_status()
         return list(resp.json().get("models") or [])
