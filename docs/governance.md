@@ -20,7 +20,7 @@ different purpose needs a new page.
 | scenario | provider | deployer | what applies |
 |---|---|---|---|
 | You run it on your own computer for your own study | nobody in the AI Act's sense: nothing is placed on the market or put into service for others | nobody: purely personal, non-professional use (Article 2(10)) | nothing; the transparency below is still good practice |
-| A company runs it for its engineers | the company, which puts it into service under its own name (Article 3(3)), even if it changed nothing | the company, using it under its authority (Article 3(4)) | Article 50 as provider; staff information and AI literacy (Article 4) as deployer |
+| A company runs it for its engineers | the company, which puts it into service under its own name (Article 3(3)), even if it changed nothing | the company, using it under its authority (Article 3(4)) | Article 50 as provider |
 | The open-source release | not placed on the market while it is offered free and outside any commercial activity; the open-source exemption (Article 2(12)) does not cover Article 50 | whoever runs it | the provider duties land on whoever puts it into service, as in the second row |
 
 The models are general-purpose models from their own providers (Alibaba's Qwen team, Nomic,
