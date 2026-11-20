@@ -30,6 +30,9 @@ class Chunk(BaseModel):
     # leaves (a summary, say) names its kind and lists the chunk ids it stands for.
     kind: str = "chunk"
     children: list[str] = Field(default_factory=list)
+    # The groups that may read it, copied from the document (access.py); empty means anyone.
+    # Stored in the payload so a search can filter on it.
+    allowed_groups: list[str] = Field(default_factory=list)
 
     @property
     def locator(self) -> str:

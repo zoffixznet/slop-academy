@@ -18,9 +18,11 @@ and server boundary: a server lists tools, resources and prompts and executes ca
 stdio or HTTP, and any MCP-aware client can mount them, whichever agent framework the client
 is built on. **A2A** (Agent-to-Agent) is one level up: a whole agent is reachable through an
 agent card and a task protocol, so another agent can delegate to it across processes or
-organisations. Under all of it is the question that decides whether any of this works with a
-local model: how reliably the model calls the tool at all, with usable arguments, without
-looping.
+organisations. A server reached over HTTP is a network service with callers it cannot see,
+so it is also an OAuth resource server that checks a scoped token bound to it
+([Remote MCP](#remote-mcp-streamable-http-and-authorization) below). Under all of it is the
+question that decides whether any of this works with a local model: how reliably the model
+calls the tool at all, with usable arguments, without looping.
 
 ## Where this repo uses it
 
@@ -111,6 +113,9 @@ per case on both sides. ADK's client side is `McpToolset`
 filter and its own `require_confirmation`), and `to_mcp_server`
 (`google/adk/tools/mcp_tool/_agent_to_mcp.py:to_mcp_server`) exposes a whole ADK agent as one
 MCP tool. The MCP packages themselves are not pinned in this repository; the lab adds them.
+The lab's second part serves the same tool over Streamable HTTP behind scoped tokens, against
+the local issuer and the round-robin proxy described in
+[Remote MCP](#remote-mcp-streamable-http-and-authorization).
 
 **What lab 26 builds.** [Lab 26](../labs/26-tool-calling-reliability.md) turns "did the model
 use the tool well" into a deterministic evaluator next to `StructureChecks`
@@ -332,11 +337,11 @@ tokens the model evaluated, so the same request with and without the tools gives
 exactly. In Qwen3's template a flat schema with a few described parameters costs on the order
 of 100 to 150 tokens, and a nested one several times that. Framework paths can differ from
 the raw API here: a client that rewrites or drops schema keywords on the way out sends fewer
-tokens and a different tool, and the count is how you notice. At deployment scale the numbers are large. One
-published count has seven MCP servers taking 67,300 tokens of tool definitions, a third of a
-200K window, before the user typed anything. Anthropic's write-up on tool search describes 58
-tools taking about 55K. On a local model with an 8K window the cliff comes at a few dozen
-tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
+tokens and a different tool, and the count is how you notice. At deployment scale the numbers
+are large: a few MCP servers' tool definitions can take tens of thousands of tokens, a large
+share of a 200K window, before the user has typed anything. Anthropic's write-up on tool search
+describes 58 tools taking about 55K. On a local model with an 8K window the cliff comes at a
+few dozen tools. A probe of `qwen3:4b-instruct` (Q4_K_M) on Ollama 0.32, padding a weather question
 with three-parameter tools that each carry descriptions, measured about 130 prompt tokens per
 tool: 20 tools took 2,681 tokens, 50 took 6,597, 60 took 7,878, and 70 (9,161) no longer fit
 the 8,192-token window. Thirteen small tools with a few nested objects took 1,551.
@@ -597,6 +602,151 @@ all of this the way the lab does: a red-team file of tool-poisoning cases scored
 listing and the output with no model and no index, and a paired diff on `golden` to show a
 clean server still answers.
 
+## Remote MCP: Streamable HTTP and authorization
+
+**Local and remote are different products.** A stdio server is a child process of its client:
+it inherits the user's environment and credentials, serves exactly one client, and dies with
+it, so the specification tells stdio servers not to do OAuth at all and to read credentials
+from the environment. A Streamable HTTP server is a network service that many clients reach
+across a trust boundary. Everything this section covers follows from that: the server has to
+know who is calling and what that caller may do, it has to survive a load balancer, and it has
+to refuse traffic from places it never meant to serve.
+
+**What the 2026-07-28 revision changed.** Material written in 2025 describes a protocol that
+no longer exists in this shape.
+
+- *No handshake, no sessions.* The `initialize`/`initialized` exchange and the
+  `Mcp-Session-Id` header are gone (SEP-2575, SEP-2567). Every request carries its protocol
+  version, client info and client capabilities in `_meta`
+  (`io.modelcontextprotocol/protocolVersion`, `.../clientInfo`, `.../clientCapabilities`); a
+  client that wants the server's capabilities first can call the optional `server/discover`.
+  A server therefore holds no per-connection state, and any replica can answer any request.
+- *Streamable HTTP, simplified.* One endpoint (say `/mcp`) takes a POST per JSON-RPC message.
+  The client sends `Accept: application/json, text/event-stream`; the server answers with one
+  JSON object or with an SSE stream scoped to that request (progress notifications, then the
+  response). The standalone GET stream is gone (long-lived change notifications come on the
+  response stream of a `subscriptions/listen` request), and streams are no longer resumable
+  with `Last-Event-ID`. Closing the response stream is the cancellation.
+- *Routing headers.* Every POST carries `MCP-Protocol-Version`, `Mcp-Method`, and for
+  `tools/call`, `resources/read` and `prompts/get` an `Mcp-Name` (SEP-2243), so a gateway can
+  route, rate-limit or authorize on the tool name without parsing the body. The server must
+  reject a header that disagrees with the body: 400 with JSON-RPC error `-32020`
+  (`HeaderMismatch`). An unsupported version is a 400 listing the supported ones.
+- *No server-initiated requests.* Elicitation, sampling and roots requests from the server are
+  replaced by multi round-trip requests (SEP-2322): the server returns a result with
+  `resultType: "input_required"` and its `inputRequests`, and the client retries the original
+  call with `inputResponses`. Roots, sampling and logging are deprecated (SEP-2577) with at
+  least a year of support left; tasks moved into an extension.
+- *Caching hints.* `tools/list`, `prompts/list`, `resources/list` and `resources/read` results
+  carry `ttlMs` and `cacheScope` (SEP-2549), which is also how a client knows when a listing it
+  pinned may have changed.
+- *Deprecations.* The 2024-11-05 HTTP+SSE transport is formally deprecated with a year-long
+  off-ramp. Dynamic Client Registration is deprecated in favour of Client ID Metadata Documents
+  (CIMD: the client's `client_id` is an HTTPS URL serving its metadata).
+- *Authorization tightening.* Authorization servers return `iss` in the authorization response
+  (RFC 9207) and clients must check it against the issuer they discovered before redeeming the
+  code, which closes mix-up attacks (SEP-2468); client credentials are bound to the issuer that
+  minted them (SEP-2352). Enterprise-managed authorization, where the company's identity
+  provider issues an identity assertion grant (ID-JAG) that the client exchanges at the MCP
+  server's authorization server, is a stable extension; DPoP and workload identity are on the
+  roadmap.
+
+A modern-only server that receives a handshake-era client answers its GET or DELETE with 405
+and ignores its `Mcp-Session-Id`; a server that wants to serve both eras keeps the old
+behaviour for requests that carry an old `MCP-Protocol-Version`.
+
+**The authorization model.** Unchanged in substance since the 2025-06-18 revision, and the part
+2025-era tutorials most often get wrong. A protected MCP server is an OAuth 2.1 *resource
+server*; it does not issue tokens. It must publish Protected Resource Metadata (RFC 9728) at
+`/.well-known/oauth-protected-resource` (with the endpoint's path appended when the server
+lives below the root), naming its `resource` (its canonical URI), its `authorization_servers`
+and the `scopes_supported`. A request without a token gets a 401 whose
+`WWW-Authenticate: Bearer resource_metadata="..."` points there, ideally with a `scope="..."`
+saying what to ask for. The client discovers the authorization server from that document,
+gets a token with the `resource` parameter set to the server's canonical URI (RFC 8707), and
+sends `Authorization: Bearer ...` on every request, never in the query string. The server then
+checks, in this order:
+
+1. the signature, with an algorithm the server pins (never the token header's `alg`) and a key
+   from the issuer's key set, looked up by `kid`;
+2. `iss`, exactly the issuer it trusts;
+3. `aud`, which must contain its own canonical URI: the check that makes a token for one
+   server useless at another;
+4. `exp` (and `nbf`), with at most a minute or two of leeway;
+5. the scope the operation needs, with broader scopes implying narrower ones.
+
+Steps 1 to 4 failing, or no token, is a 401 (`error="invalid_token"` when a token was sent).
+Step 5 failing is a 403 with `WWW-Authenticate: Bearer error="insufficient_scope",
+scope="<every scope this operation needs>", resource_metadata="..."`, and the client may step
+up: ask for a new token with the union of its old scopes and the challenged ones. Two rules
+sit beside the checks. A server must never pass the client's token through to an upstream API
+(it gets its own token for that, as a client of the upstream), which is the confused-deputy
+rule. And tokens should be short-lived: minutes, not days.
+
+**Why a shared API key is the habit to unlearn.** One static key in every client's config is a
+bearer credential with no audience, no scope, no expiry and no identity: whoever holds it can
+call every tool on every server that accepts it, for ever, and the server's logs cannot say
+who. Audience binding stops a token minted for the docs server from working at the mail
+server; scopes let the search tool be granted without the tool that writes; expiry bounds a
+leak; `sub` and `client_id` say who called. Lab 55's solution guards its A2A agent with
+exactly such a static token, which is fine on loopback and nothing else.
+
+**Statelessness and replicas.** Under 2026-07-28 a request depends on nothing but itself and
+the token, so replicas behind a plain round-robin balancer need no session affinity. A
+handshake-era client is the counter-example: a stateful server mints an `Mcp-Session-Id` on
+`initialize`, the next request lands on a replica that never saw it, and that replica answers
+"session not found". The fixes are sticky routing on the session header (state is still lost
+when a replica dies) or a stateless mode that serves old-style requests without a session.
+State a tool genuinely needs between calls belongs in a shared store keyed by the
+authenticated principal (`sub`), never by an identifier the client chose.
+
+**The endpoint itself.** The transport spec requires validating `Origin` on every request and
+answering 403 to a foreign one: without it, a web page the user visits can use DNS rebinding to
+call a server listening on `127.0.0.1`. Bind local servers to `127.0.0.1`, not `0.0.0.0`,
+check `Host`, and put anything that leaves the machine behind HTTPS, which the specification
+requires of every authorization endpoint.
+
+**What the pinned SDK does.** Lab 10's solution pins fastmcp-slim 4.1.3, which runs on the MCP
+Python SDK 2.3.0. That SDK speaks 2026-07-28 and the four handshake revisions from 2024-11-05
+to 2025-11-25. Its client's default `mode="auto"` probes `server/discover` and falls back to
+`initialize` when the server is not plainly modern; `mode="legacy"` pins the handshake. On the
+server side, as measured with those versions:
+
+- A modern request is stateless whatever the server's settings. A handshake-era request gets a
+  session unless the HTTP app is built with `stateless_http=True`, which also answers GET with
+  405.
+- `JWTVerifier(public_key=..., issuer=..., audience=...)` checks the signature (RS256 unless
+  `algorithm` says otherwise), `iss`, `aud` and `exp`, and answers every failure with 401
+  `invalid_token`. On its own it serves no Protected Resource Metadata, and its 401 for a
+  missing token says only `Bearer`. Wrapped in
+  `RemoteAuthProvider(token_verifier=..., authorization_servers=[...], base_url=...)`, the
+  server publishes the metadata at `/.well-known/oauth-protected-resource/mcp` and the
+  challenge carries `resource_metadata`.
+- `required_scopes` on the verifier applies to the whole endpoint and treats a token without
+  them as invalid: 401 `invalid_token` with a `scope` hint, where the specification asks for
+  403 `insufficient_scope`. Per tool it is no closer: `auth=require_scopes(...)` on a tool
+  hides it from `tools/list` and answers a call with an `isError` result ("Unknown tool"), and
+  `AuthMiddleware` answers with an `isError` result naming the missing scope; both arrive as
+  HTTP 200, so a client looking for the 403 challenge never sees one. A per-tool 403 needs a check at the HTTP layer, which
+  `Mcp-Name` makes possible without parsing the body, and which is only safe because the SDK
+  rejects a request whose `Mcp-Name` disagrees with the body (400, `-32020`).
+- Origin and Host checks are off by default (`host_origin_protection=False`): a request with a
+  foreign `Origin` is served. With `host_origin_protection="auto"`, a server bound to
+  `127.0.0.1` answers a foreign `Origin` with 403 and a foreign `Host` with 421.
+- `RSAKeyPair` mints test tokens in memory; for several processes to share a key, write it to
+  a file or use an issuer that does.
+
+**Where this repo stands.** Nothing in the repository serves MCP over HTTP; lab 10's second part
+builds it on top of the first part's server. The bench around it exists:
+`src/slop_academy/issuer.py:LocalIssuer` (`slop token`) is the authorization server, a key pair
+in `<data dir>/auth` that signs RS256 tokens with the JWT access-token profile's claims
+(RFC 9068: `typ: at+jwt`, `iss`, `sub`, `client_id`, `aud`, `scope`, `iat`, `exp`, `jti`) and
+mints the bad tokens a rejection test needs (`--expired`, `--issuer`, `--untrusted-key`, no
+`--audience`, no `--scope`); `src/slop_academy/proxy.py:RoundRobinProxy` (`slop proxy`) sends
+each request to the next replica with no affinity, never retries, and counts per replica what
+it forwarded and what failed. Two replicas each open the index, which the embedded store
+refuses, so the replicas run against a Qdrant server (`make qdrant-up`, `SLOP_QDRANT_URL`).
+
 ## Design trade-offs and alternatives
 
 **Native tool vs. MCP.** In-process binding is the simplest thing that works and ties the tool
@@ -649,6 +799,18 @@ the simplest MCP deployment; an HTTP server is shared. The embedded Qdrant store
 single-occupancy, so a stdio server spawned from inside `slop ask` cannot open the index its
 parent already holds; in-process mounting, an HTTP server from another shell, or a Qdrant
 server (`make qdrant-up`, `SLOP_QDRANT_URL`) are the three ways round it.
+
+**One endpoint scope vs. a scope per tool.** A single scope for the whole server is one check
+in front of everything and fits a server whose tools are equally sensitive. A scope per tool
+(`docs:search` apart from a tool that writes) is least privilege, at the price of a check that
+has to know which tool a request calls: in the protocol layer after the body is parsed (where
+the pinned SDK answers with a tool error, not a challenge), or at the HTTP layer from
+`Mcp-Name`, which can send the 403 the specification describes.
+
+**Stateless replicas vs. sticky sessions.** Under 2026-07-28 statelessness is the protocol's
+default and replicas scale like any HTTP service. Handshake-era clients either get a stateless
+mode on the server or sticky routing on `Mcp-Session-Id` at the balancer; sticky routing keeps
+working until a replica restarts, then every session on it is lost at once.
 
 **A2A vs. a local sub-agent.** A remote agent earns its protocol when it belongs to another
 team, runs on other hardware or needs discovery; inside one process and one trust boundary,
@@ -719,6 +881,24 @@ fix.
   the server, and the rejection lands in `tool_log` with its reason, which lab 26's red-team
   stretch checks.
 
+- **One shared API key for every client.** A key with no audience, scope, expiry or identity
+  is a password for every tool on every server that accepts it, and the logs cannot say who
+  used it. Issue short-lived tokens bound to the server's URI with the scopes each client needs.
+- **Checking the signature and nothing else.** A correctly signed token for another resource
+  is still a stolen token here. Check `iss`, `aud` and `exp` as well, and pin the algorithm
+  instead of trusting the token's `alg`.
+- **Passing the client's token to an upstream API.** The token was issued for this server; an
+  upstream that accepts it has no audience check either. Get a separate token as a client of
+  the upstream.
+- **A scope check that answers 200.** A tool hidden by a per-tool scope, or an error result
+  that names the missing scope, is invisible to a client that steps up on a 403
+  `insufficient_scope` challenge. Decide which signal the server sends and test it.
+- **Leaving the Origin check off.** A server on `127.0.0.1` without it can be called by any web
+  page the user opens, through DNS rebinding. The pinned SDK's default is off.
+- **Testing replicas with a client that never sends a session.** A modern client passes
+  through a round-robin balancer whatever the server does; only a handshake-era client shows
+  whether a stateful server breaks there.
+
 ## How to debug it
 
 - **The log and the counters.** `slop ask -e pydantic-ai --json "<question>" | jq '.tool_log,
@@ -760,12 +940,26 @@ fix.
   is listed with a `query` string schema and that the planted injected chunk never reaches
   the text view.
 
+- **A remote server's refusals.** `curl -si` the endpoint with no token, then with
+  `$(slop token ...)`, and read the status and `WWW-Authenticate` before anything else: 401
+  with `resource_metadata` means discovery can start, 401 `invalid_token` names a bad token,
+  403 `insufficient_scope` names the scopes to ask for. `slop token --json` prints the claims
+  a token carries, and the server's own log says which check failed (audience, issuer, expiry).
+- **Which replica answered.** Behind `slop proxy` every response carries `X-Upstream`, and
+  `/_proxy/stats` counts requests, failures and status codes per replica; a failure rate of
+  one half with two replicas is a request that depended on state the other replica never had.
+
 ## In production
 
 - **A server is a service.** An MCP server needs authentication, a process boundary that is
   not the model's, rate limits per client, a health check and its own traces; the lab's stdio
-  server has none of these because its client is the process that spawned it. HTTP transport
-  with a token is the usual first step.
+  server has none of these because its client is the process that spawned it. Over HTTP it is
+  an OAuth resource server: Protected Resource Metadata, short-lived tokens bound to its URI,
+  a scope per capability, and the Origin check, as in
+  [Remote MCP](#remote-mcp-streamable-http-and-authorization).
+- **Gateways route on headers now.** `Mcp-Method` and `Mcp-Name` let a gateway authorize,
+  rate-limit and log per tool without reading bodies; that is only sound when the server behind
+  it rejects a header that disagrees with the body, so test that with a mismatched request.
 - **Schemas are an interface.** A tool's name, parameters and description are a contract
   with every model and client that uses it; version them, keep a registry of what each
   version promises, and run the trajectory set against a schema change the way you would run
@@ -943,3 +1137,38 @@ fix.
   tokens and is easy to rule out; a near-miss (`get_weather_forecast` beside `get_weather`)
   competes for the same questions, and on a question no tool fits it is the one that looks
   close enough to call.
+- **What did the 2026-07-28 revision change for a remote MCP server?** The `initialize`
+  handshake and `Mcp-Session-Id` are gone, so every request carries its version and client
+  capabilities in `_meta` and any replica can answer it; Streamable HTTP lost its GET stream and
+  resumable streams, gained the `Mcp-Method` and `Mcp-Name` routing headers that must match the
+  body, and server-initiated requests became `input_required` results the client retries.
+  HTTP+SSE and dynamic client registration are deprecated.
+- **What does an MCP server check on a bearer token, and what does it answer when a check
+  fails?** The signature with a pinned algorithm and the issuer's key, then `iss`, then that
+  `aud` contains its own canonical URI, then `exp`; any of those failing, or no token, is a 401
+  (`invalid_token` when a token was sent). A valid token without the scope the operation needs
+  is a 403 with `error="insufficient_scope"` and the scopes required.
+- **What is audience binding, and why does it matter more than the signature?** The client
+  asks for a token for one resource (RFC 8707's `resource` parameter) and the server refuses
+  any token whose `aud` does not name it. Without it, a correctly signed token stolen from, or
+  legitimately issued for, another server works here too, and a server that forwarded tokens
+  would be a confused deputy.
+- **How does a client find out where to get a token?** From the server's 401: its
+  `WWW-Authenticate` header points at the Protected Resource Metadata document (RFC 9728),
+  which lists the authorization servers and supported scopes; the client then reads the
+  authorization server's own metadata and requests a token with `resource` set to the
+  server's URI.
+- **Why do two replicas behind a round-robin balancer serve a 2026-07-28 client and fail a
+  handshake-era one?** The modern client's requests each carry everything the server needs. A
+  handshake-era client sends the `Mcp-Session-Id` one replica minted, and the other replica,
+  which never saw it, answers "session not found" unless the server runs a stateless mode or
+  the balancer routes by session.
+- **How does the pinned SDK signal a missing per-tool scope, and why does it matter?** With a
+  scope on the tool, the tool disappears from `tools/list` and a call gets an `isError` result
+  saying it is unknown; with the authorization middleware, an `isError` result naming the
+  scope. Both are HTTP 200, so a client that steps up on a 403 challenge never learns which
+  scope to ask for; a per-tool 403 needs a check at the HTTP layer keyed on `Mcp-Name`.
+- **Why must a local HTTP MCP server validate the Origin header?** A web page the user opens
+  can make the browser send requests to `127.0.0.1` through DNS rebinding; checking `Origin`
+  (403 for a foreign one) and `Host`, and binding to loopback only, keeps those requests out.
+  The pinned SDK leaves the check off unless `host_origin_protection` turns it on.

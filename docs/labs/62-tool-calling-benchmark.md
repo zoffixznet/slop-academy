@@ -302,10 +302,10 @@ A tool schema is prompt text. The chat template renders every offered tool's nam
 description and JSON Schema into the system turn, before the conversation, on every request.
 A flat schema with two or three described parameters costs on the order of 100 to 150
 tokens in Qwen3's template, and a nested one several times that. Published counts for real
-deployments start in the tens of thousands of tokens before the user has typed anything (one
-report counts 67,000 for the tool listings of seven MCP servers). The budgeted tag's window is
-8,192 tokens for the prompt and the reply together, so on this model the cliff comes at a
-few dozen tools, not a few hundred.
+deployments start in the tens of thousands of tokens before the user has typed anything
+(Anthropic's write-up on tool search describes 58 tools taking about 55,000). The budgeted
+tag's window is 8,192 tokens for the prompt and the reply together, so on this model the
+cliff comes at a few dozen tools, not a few hundred.
 
 What happens past the window depends on the server and its version, so find out rather than
 assume. Ollama 0.32 refuses a single message that does not fit with HTTP 400 and an

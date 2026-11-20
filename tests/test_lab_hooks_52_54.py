@@ -187,7 +187,12 @@ def test_a_server_collection_is_created_with_the_index_settings():
         "vector_config": "hybrid",
         "legs": [],
     }
-    assert [c[1]["field"] for c in client.calls[1:]] == ["source", "path", "doc_hash"]
+    assert [c[1]["field"] for c in client.calls[1:]] == [
+        "source",
+        "path",
+        "doc_hash",
+        "allowed_groups",
+    ]
 
 
 def test_server_searches_carry_the_search_settings_and_sparse_ones_do_not():

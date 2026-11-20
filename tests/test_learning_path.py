@@ -227,10 +227,18 @@ def close(a: float, b: float, tolerance: float = 0.3) -> bool:
 # --- coverage --------------------------------------------------------------------------------
 
 
-def test_four_levels_with_the_right_groups():
+# The levels split into a core and one part per track. The levels before them and after them
+# (the capstone) are one group for everyone.
+TRACKED_LEVELS = (2, 3)
+
+
+def test_the_levels_and_their_groups():
     found = levels()
-    assert [lv.number for lv in found] == [0, 1, 2, 3]
-    assert [len(lv.groups) for lv in found] == [1, 1, 6, 6]
+    assert [lv.number for lv in found] == [int(lv["level"]) for lv in plan()["levels"]]
+    assert [lv.number for lv in found][:4] == [0, 1, 2, 3]
+    assert [len(lv.groups) for lv in found] == [
+        6 if lv.number in TRACKED_LEVELS else 1 for lv in found
+    ]
     for lv in found[2:]:
         assert lv.groups[0].track is None, f"Level {lv.number} does not start with Everyone"
     titles = [t["title"] for t in plan()["tracks"]]
@@ -444,6 +452,9 @@ def expected_paces() -> dict[str, tuple[float, float]]:
     rows[f"Level 3, everyone plus {longest[3].track}"] = {
         k: core[3][k] + longest[3].totals()[k] for k in ("keyboard", "gpu")
     }
+    for lv in found:
+        if lv.number > max(TRACKED_LEVELS):
+            rows[f"Level {lv.number}"] = lv.totals()
     rows["Everything"] = everything
     return {name: (t["keyboard"], t["gpu"]) for name, t in rows.items()}
 
@@ -541,10 +552,10 @@ def test_start_here_quotes_the_paths_totals():
     Levels 2 and 3 the shared part, then the shortest and longest track part."""
     body = start_here()
     found = {lv.number: lv for lv in levels()}
-    for n in (0, 1):
+    for n in (n for n in found if n not in TRACKED_LEVELS):
         hours = fmt(found[n].totals()["keyboard"])
         assert re.search(rf"^\| Level {n}\b.*\b{re.escape(hours)} h", body, re.M), (n, hours)
-    for n in (2, 3):
+    for n in TRACKED_LEVELS:
         shared = fmt(found[n].groups[0].totals()["keyboard"])
         parts = sorted(g.totals()["keyboard"] for g in found[n].groups if g.track)
         low, high = fmt(parts[0]), fmt(parts[-1])

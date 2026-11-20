@@ -1410,6 +1410,12 @@ def eval_diff(
             f"[yellow]warning:[/] the dataset changed between the runs "
             f"({', '.join(out['dataset_changed'])}); only shared case ids were paired"
         )
+    if out.get("corpus_changed"):
+        console.print(
+            f"[yellow]warning:[/] the runs searched different corpora "
+            f"({', '.join(out['corpus_changed'])} differ); a retrieval or answer change can "
+            "come from the documents rather than the change under test"
+        )
 
 
 @eval_app.command(
@@ -1632,6 +1638,125 @@ def serve(
         log_level="warning",
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,
     )
+
+
+@app.command(
+    epilog=examples(
+        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search",
+        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired",
+        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json",
+        "slop token --public-key",
+    )
+)
+def token(
+    audience: Annotated[
+        str | None,
+        typer.Option(
+            "--audience",
+            "-a",
+            help="The resource the token is for (the MCP server's URL); none leaves `aud` out.",
+        ),
+    ] = None,
+    scope: Annotated[
+        list[str] | None,
+        typer.Option("--scope", "-s", help="A scope to grant (repeat for more); none grants none."),
+    ] = None,
+    ttl: Annotated[
+        int, typer.Option("--ttl", help="Lifetime in seconds.", show_default=True)
+    ] = 300,
+    subject: Annotated[
+        str, typer.Option("--subject", help="The `sub` claim.", show_default=True)
+    ] = "lab-client",
+    client_id: Annotated[
+        str, typer.Option("--client-id", help="The `client_id` claim.", show_default=True)
+    ] = "slop-lab",
+    issuer: Annotated[
+        str | None,
+        typer.Option("--issuer", help="Put another `iss` in this token (a wrong-issuer test)."),
+    ] = None,
+    expired: Annotated[
+        bool, typer.Option("--expired", help="Back-date the token so it has already run out.")
+    ] = False,
+    untrusted_key: Annotated[
+        bool,
+        typer.Option(
+            "--untrusted-key", help="Sign with a throwaway key the issuer never published."
+        ),
+    ] = False,
+    public_key: Annotated[
+        bool, typer.Option("--public-key", help="Print the issuer's public key (PEM) instead.")
+    ] = False,
+    jwks: Annotated[
+        bool, typer.Option("--jwks", help="Print the issuer's public key set (JWKS) instead.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab."""
+    from .errors import ConfigError
+    from .issuer import LocalIssuer
+
+    s = settings()
+    local, created = LocalIssuer.load_or_create(s.auth_dir)
+    if created:
+        err.print(f"created a signing key pair in {s.auth_dir}", highlight=False)
+    if public_key or jwks:
+        if public_key and jwks:
+            raise ConfigError("--public-key and --jwks print different things; pick one")
+        typer.echo(local.public_key_pem() if public_key else json.dumps(local.jwks(), indent=2))
+        return
+    if not audience:
+        err.print("note: no --audience, so the token has no aud claim", highlight=False)
+    minted = local.mint(
+        audience=audience,
+        scopes=scope or [],
+        subject=subject,
+        client_id=client_id,
+        ttl_s=ttl,
+        issuer=issuer,
+        expired=expired,
+        untrusted_key=untrusted_key,
+    )
+    if as_json:
+        body = {"token": minted.token, "header": minted.header, "claims": minted.claims}
+        typer.echo(json.dumps(body, indent=2))
+    else:
+        typer.echo(minted.token)
+
+
+@app.command(
+    epilog=examples(
+        "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432",
+        "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000",
+    )
+)
+def proxy(
+    upstreams: Annotated[
+        list[str], typer.Argument(help="Base URLs of the replicas, in the order to cycle through.")
+    ],
+    host: Annotated[
+        str, typer.Option("--host", help="Interface to bind.", show_default=True)
+    ] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", "-p", help="Port.", show_default=True)] = 8430,
+) -> None:
+    """Forward each HTTP request to the next replica in turn, with no session affinity."""
+    import uvicorn
+
+    from .proxy import STATS_PATH, RoundRobinProxy
+
+    rr = RoundRobinProxy(upstreams)
+    err.print(
+        f"round-robin proxy on http://{host}:{port}/ over {len(rr.upstreams)} upstreams "
+        f"(counts at {STATS_PATH}; Ctrl-C stops it)",
+        highlight=False,
+    )
+    try:
+        uvicorn.run(rr, host=host, port=port, log_level="warning")
+    finally:
+        for row in rr.snapshot()["upstreams"]:
+            err.print(
+                f"{row['url']}: {row['requests']} requests, {row['failures']} failed",
+                highlight=False,
+            )
 
 
 def main() -> None:

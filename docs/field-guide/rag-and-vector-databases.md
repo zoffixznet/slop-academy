@@ -576,6 +576,80 @@ model calls, prompt tokens, output tokens and minutes for the `transform` and `e
 from `slop ingest --json`, and the collection's size. Lab 60 builds all three and reports both
 rows.
 
+## Agentic search: file tools instead of an index
+
+**The idea.** One-shot RAG decides what the model sees before the model does anything: embed
+the question, take the top chunks, answer. Agentic search turns that around. The model gets
+tools to find files by name pattern (glob), search their lines with a regular expression
+(grep) and read a range of lines (read), and calls them in a loop until it has enough. Coding
+agents work this way: Claude Code ships no embedding index and searches with Glob, Grep and
+Read tools, and agent teams that tried both on code benchmarks have reported plain grep
+holding its own against embeddings. The case for it is freshness (the files are the truth,
+so nothing goes stale), exact matches on identifiers, error strings and setting names that
+embed poorly, and no index to build, store and keep in step. The case against is cost and
+skill: every step is a model call, every read fills the window, and a vague question gives
+the model nothing to grep for. Production systems mostly end up hybrid. The index answers
+the vague question cheaply, exact search finds the named thing, and the index has to earn its
+upkeep on the first kind.
+
+**What changes in the pipeline.** Retrieval stops being a function call and becomes the
+model's own plan, so its quality depends on the model. A 4B model with an 8K window, the
+default here, does multi-step search badly: it greps for the question's words, reads the
+first hit, and repeats calls it has already made. A larger model plans better and holds more
+reads at once. Any comparison you run here is a comparison for this model, and its result
+moves with the model. The other change is the unit of evidence. The index hands back chunks
+cut at headings; a read hands back whatever line range the model asked for, so citations need
+a locator (`path:L12-L40`) rather than a section name. Code chunks already carry one:
+`src/slop_academy/schemas.py:Chunk` has `line_start`, `line_end` and a `locator` property.
+
+**The boundary.** A file tool takes a path the model wrote, which makes it an injection and
+exfiltration surface like any tool argument. `src/slop_academy/corpus/files.py:CorpusFiles`
+is the allow-list. It lists exactly the files ingest reads, using the same manifest, the same
+include and exclude globs (`src/slop_academy/corpus/load.py:iter_source_files`) and, in a git
+checkout, only files git lists. It addresses them as `<source>/<path>` and refuses absolute
+paths, `..`, excluded files and links out of a source, with a message written for the model.
+That matches the index file for file, which keeps a comparison fair and the eval honest: the
+manifest leaves the eval datasets and the solution notes out on purpose, and a tool rooted at
+the checkout would serve the golden set's reference answers to a grep.
+`langchain/agents/middleware/file_search.py:FilesystemFileSearchMiddleware`, the file search
+LangChain 1.5.2 ships, roots its `glob_search` and `grep_search` at one directory and caps
+nothing but file size. Wrap your own tools around the list instead, in plain Python, without
+a subprocess that walks the disk.
+
+**Wiring it into an engine.** `src/slop_academy/engines/lc_agent.py:LCAgentEngine` has the
+hooks: `extra_tools()` adds tools, `extra_middleware()` adds middleware, and a subclass that
+sets `search_index = False` loses `search_docs`, its call limit and the fallback search, and
+names its own tools in `src/slop_academy/engines/lc_agent.py:LCAgentEngine.final_step_hint`.
+A read becomes citable through `src/slop_academy/corpus/files.py:CorpusFiles.excerpt`, a
+`Chunk` with the line range, added to the run with
+`src/slop_academy/engines/common.py:RunState.set_retrieved`, which also runs it through the
+indirect-injection context guard the search results pass. Two things do not carry over on
+their own. The output guard's grounding floor,
+`src/slop_academy/guardrails/checks.py:check_support`, refuses an answer when the best dense
+score is under `min_dense_score`, and an excerpt has no dense score, so you have to decide
+what a file opened by name counts as. And `first_retrieval`, which the report's hit@5 and MRR
+score, is the first read in a file-only run, not a ranking.
+
+**Context is the budget.** Every tool result stays in the conversation until the run ends.
+Cap each tool's output (matches, characters, lines per read) and say in the output when it was
+cut, or the model takes a partial listing for the whole. Number the lines a read returns so the
+next read can ask for the right range. Give each file tool its own
+`langchain/agents/middleware/tool_call_limit.py:ToolCallLimitMiddleware`, because the agent's
+limit of six covers `search_docs` only. When reads pile up, older ones can be cleared out with
+`langchain/agents/middleware/context_editing.py:ClearToolUsesEdit` before the window fills,
+at the cost of the model forgetting what it already read.
+
+**Measuring it.** Hold the questions and the model fixed and vary the tools: index only,
+files only, both. Golden-hard's `hr-` cases are answered only by the repository's code, which
+is where exact search should win; the vague, conceptual golden cases are where the index
+should. Report coverage and citation validity with paired intervals, plus the cost side:
+tool calls, files read, peak input tokens per call, latency, and runs stopped by the
+model-call limit. Score recall at the file level: did the run read the expected file?
+Expected sources name chunker headings, which an excerpt does not have. Then edit a few files
+without re-ingesting and ask about what changed. The share of answers that state the old
+value is the index's staleness, measured, and the hybrid arm shows which source the model
+trusts when the two disagree. Lab 69 runs all of it.
+
 ## Design trade-offs and alternatives
 
 **Qdrant, embedded vs. server.** `QdrantClient(path=...)` gives a real vector database with
@@ -917,3 +991,17 @@ Each of these was made, planted or measured in this repository; the pointer is w
   because the node has the page's path but no heading the case expects, until an expander
   swaps the children in; and if the answer cites the summary, the citation check passes while
   the reader finds a sentence the documentation never contained.
+- **When does agentic search beat an index, and when does the index earn its upkeep?** File
+  tools (glob, grep, read in a loop) win on exact strings an embedding blurs (identifiers,
+  setting names, error messages) and on freshness, because they read the files as they are
+  now. The index wins on vague or conceptual questions that give the model nothing to grep for,
+  and it costs one search instead of several model calls and reads. The answer depends on the
+  model as much as on the corpus: a small model with an 8K window plans searches badly and fills
+  its context fast, so measure the three arms (index, files, both) on the same questions,
+  including the cost per question, before choosing.
+- **What has to be true of a file tool before you give it to an agent?** It reads only an
+  allow-list (here the files ingest indexes, so the eval datasets and solution notes stay out),
+  refuses `..`, absolute paths and links out of the root with a reason the model can act on,
+  caps what it returns and says when it cut, numbers lines so a read can be cited as
+  `path:Lstart-Lend`, passes what it read through the same injection guard as search results,
+  and has its own call limit.

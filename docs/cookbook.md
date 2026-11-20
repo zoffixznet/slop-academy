@@ -985,7 +985,9 @@ behind it are tested in `tests/test_stats.py`, the commands in
 **Pitfalls.**
 
 - Run both sides on the same cases (`-n`, `--case`): only shared case ids are paired, and the
-  diff warns when the dataset changed between the runs.
+  diff warns when the dataset changed between the runs. It also warns when the two runs
+  searched different corpora (another `SLOP_CORPUS_MANIFEST` or `SLOP_COLLECTION`), so keep
+  those fixed too.
 - A commit with a dirty tree is recorded as dirty. Commit (or stash) before a run you want to
   cite.
 - Name runs after a lab as `labNN-...` and they appear under that lab in `slop curriculum` and

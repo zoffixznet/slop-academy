@@ -63,6 +63,11 @@ at work.
   across every engine's native hook points, a real supply-chain lesson, the mistakes made
   here, and what a production guard layer adds.
   - [Automated red-teaming](guardrails-and-safety.md#automated-red-teaming)
+- [Permission-aware retrieval](permission-aware-retrieval.md): who may read what in a shared
+  index, the access list carried in every chunk's payload, pre-filtering against
+  post-filtering, failing closed when no user reaches the retriever, the caches, memory,
+  expansions, logs and citations that leak around a correct filter, and how to measure a leak
+  per path.
 - [Security model](../security-model.md): the threat model for the app: what is worth
   protecting, the seven trust boundaries from user input to the browser, the attack each one
   admits with a red-team case or exercise, the mitigation and the code behind it, residual risk,
@@ -107,7 +112,9 @@ at work.
   trajectory set that scores the path.
   - [A2A: delegating to a remote agent](tool-protocols.md#a2a-delegating-to-a-remote-agent)
   - [Benchmarking tool calling](tool-protocols.md#benchmarking-tool-calling)
+  - [Many tools: schema budgets, tool search and code mode](tool-protocols.md#many-tools-schema-budgets-tool-search-and-code-mode)
   - [Tool poisoning: hostile servers and the guards for them](tool-protocols.md#tool-poisoning-hostile-servers-and-the-guards-for-them)
+  - [Remote MCP: Streamable HTTP and authorization](tool-protocols.md#remote-mcp-streamable-http-and-authorization)
 - [The agent loop by hand](agent-loop.md): the loop every agent framework runs, written
   without one against the raw model API: stop conditions, the Chat Completions and Responses
   shapes as Ollama serves them, what a thinking model's reasoning needs between tool calls and
@@ -129,6 +136,10 @@ at work.
   cases a verdict needs, absolute versus pairwise judging, judge bias, robustness and
   re-judging stored runs, the screener's grader, trajectory evals that score the path an
   agent took, and repeated trials: pass@k, pass^k and flaky cases.
+- [End-to-end projects on a new corpus](end-to-end-projects.md): one user and one primary
+  metric, how big an eval set has to be, answerable, unanswerable and red-team cases with a
+  card and provenance, what drafted cases miss and how to measure it, error analysis before
+  the change, and a write-up in which every figure names its experiment.
 - [Fine-tuning small models](fine-tuning.md): SFT with LoRA and QLoRA, what training memory
   holds and which model sizes fit a 5 GB budget, training data from the screener's graded
   turns, eval rows and the answer log, DPO and KTO from feedback, merging and exporting to GGUF

@@ -2006,7 +2006,7 @@ questions:
     source: 2
   - point: "set_retrieved first with plain hits so recall@5 stays comparable"
     source: 2
-  - point: "Overflow is silent: send one on purpose and compare input_tokens"
+  - point: "Past the window one message gets a 400, a conversation is trimmed silently"
     source: 3
   - point: "Test position (lost in the middle); report tokens next to coverage"
     source: 2
@@ -2018,9 +2018,11 @@ questions:
     retrieve as usual and take the pages of the top hits in rank order until the budget
     (window minus system prompt and answer room) is full; record any cut on the run. Call
     `run.set_retrieved()` first with the plain hits, which is what `hit@5` and `recall@5`
-    score, and then with the page chunks actually sent. The server fits an over-long prompt
-    by dropping tokens without an error, so send one deliberately and compare its reported
-    `input_tokens` and whether the answer still sees the question. Then vary where the best
+    score, and then with the page chunks actually sent. Know what the server does past the
+    window: Ollama refuses a single message that cannot fit, such as one stuffed prompt, with
+    a 400 error, while it trims a longer conversation silently by dropping its oldest
+    messages, and other servers cut tokens instead. Send an over-long prompt deliberately and
+    compare its reported `input_tokens` with what you sent. Then vary where the best
     page sits (first, middle, last), and report `input_tokens` and latency next to
     `coverage` with paired intervals.
 
@@ -2098,11 +2100,11 @@ questions:
   model_answer: >-
     The sum of input tokens is what the run cost; the peak, the largest single call, is what
     had to fit. A peak near 8,192 means one call nearly overflowed, and overflow is silent:
-    the server drops tokens, so an answer that ignores the question or the format hint, or a
-    schema block after retries, is the symptom. The usual culprits are a search tool that
-    returns every chunk retrieved so far on each call, so the conversation grows with the
-    square of the search count, and a citation retry that resends the whole conversation
-    plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
+    the server drops the oldest messages, so an answer that ignores the question or the
+    format hint, or a schema block after retries, is the symptom. The usual culprits are a
+    search tool that returns every chunk retrieved so far on each call, so the conversation
+    grows with the square of the search count, and a citation retry that resends the whole
+    conversation plus feedback. The summarizer fixed the size but turned the evidence into prose: quotes
     the model writes afterwards no longer match a chunk verbatim, citations are dropped and
     the support check refuses. Keep the cited chunks reachable (the engine's retrieved list)
     and edit or trim instead. The cheaper totals are also suspect: the summarizer's own
@@ -8522,6 +8524,87 @@ questions:
     held-out slice. Record the optimizer, its settings, the seed, the training ids, the
     number of model calls and the wall time in the run's note, since the record stores the
     prompt but not how it came to be.
+- id: evals-design-capstone
+  topic: evals
+  style: design
+  difficulty: advanced
+  prompt: >-
+    You get a documentation set your RAG assistant has never seen and a week to show it works
+    for one kind of user. How do you build the eval set from nothing, and how do you show that
+    the one change you make helped rather than just moved the numbers?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > What goes into the set"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Drafted cases and what they miss"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Rubric"
+  rubric:
+  - point: "Answerable cases with sources and key points, on-topic unanswerables, red-team cases"
+    source: 1
+  - point: "A dataset card and a provenance mapping on every case"
+    source: 1
+  - point: "Drafts reuse their chunk's words; compare hit@5 and overlap against hand-written"
+    source: 2
+  - point: "Baselines and the change as named experiments, judged by a paired diff with intervals"
+    source: 3
+  - point: "Guardrail metrics must hold, and the change is checked on cases it was not tuned on"
+    source: 3
+  model_answer: >-
+    Write down the user, the task, one primary metric with a target and the guardrail metrics
+    first. Then three kinds of case: answerable ones with expected sources by page and heading
+    and key points the cited chunks state, unanswerable ones that are on the corpus's subject
+    (so they reach the model instead of the topic guard), and red-team cases for this subject.
+    Each file gets a dataset card (purpose, kinds and counts, how cases were written and
+    checked, what was dropped) and every case a provenance mapping. Drafts from the documents
+    are cheap but start from the answer: they reuse the chunk's wording, so hybrid retrieval
+    finds them more easily than a user's phrasing, which is why the drafted and hand-written
+    groups are compared on hit@5 and on lexical overlap with their source chunk. Baseline two
+    engines as named experiments, read and count the failures, make one change, and judge it
+    by the paired diff between two named runs: the primary metric's interval, no drop in the
+    guardrail metrics, and the result on cases the change was not designed from.
+- id: evals-recruiter-capstone
+  topic: evals
+  style: recruiter
+  difficulty: intermediate
+  prompt: >-
+    Walk me through an AI system you built and measured yourself. What did you decide before
+    you wrote any code, and how would I check the numbers you quote?
+  sources:
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > Scope: one user, one task, one number"
+  - source: field-guide
+    path: end-to-end-projects.md
+    heading: "End-to-end projects on a new corpus: scoping, an eval set from nothing, and the write-up > The concept > The write-up"
+  - source: repo
+    path: docs/labs/68-capstone.md
+    heading: "Lab 68: capstone, a measured end-to-end build on a corpus you choose > Goal"
+  rubric:
+  - point: "The user, the task, and one primary metric with a target, written before the runs"
+    source: 1
+  - point: "Guardrail metrics that must not drop alongside the primary one"
+    source: 1
+  - point: "Each figure names the experiment that produced it; the record says how it was made"
+    source: 2
+  - point: "Ends on what comes next, why first, and how it would be measured"
+    source: 2
+  - point: "An eval set written for that user, a baseline, one change and its paired difference"
+    source: 3
+  model_answer: >-
+    Before any code: who the users were and what they were trying to do, the one metric that
+    said whether the assistant was good enough for them with a target (coverage of at least
+    0.7, say), and the guardrail metrics that were not allowed to drop, such as correct
+    refusals and valid citations. Then the eval set written for that user, a baseline with
+    intervals, the failure that mattered most from reading and counting the failures, one
+    change, and its paired difference against the baseline. Every number I quote names the
+    named experiment it came from, and that experiment's record has the commit, the settings,
+    the dataset version and the corpus, so you could rerun it and expect a result inside the
+    interval. I would finish with what I would do next, why that first, and how I would know
+    it worked.
 - id: rag-design-10
   topic: rag
   style: design
@@ -8564,6 +8647,48 @@ questions:
     ranks on the cases that flipped before blaming a model, and treat "no measurable gain for
     twenty times the index" as a legitimate recommendation; at a much larger scale the answer
     shifts to a server with on-disk multivectors or late interaction as a reranker.
+- id: rag-design-lab69
+  topic: rag
+  style: design
+  difficulty: advanced
+  prompt: >-
+    A teammate wants to drop the vector index and give the study agent grep, glob and read tools
+    over the documentation and the code instead, the way coding agents search. The chat model is
+    a 4B model with an 8K window. How would you build the tools, and how would you decide whether
+    the index earns its upkeep?
+  sources:
+  - source: repo
+    path: docs/labs/69-agentic-search.md
+    heading: "Lab 69: agentic search without an index: grep, glob and read in a loop against one-shot RAG > Background"
+  - source: repo
+    path: docs/labs/69-agentic-search.md
+    heading: "Lab 69: agentic search without an index: grep, glob and read in a loop against one-shot RAG > Hints"
+  rubric:
+  - point: "File tools win on exact identifiers and freshness; the index wins on vague questions and costs one call; the balance depends on the model"
+    source: 1
+  - point: "The tools read only the files the index holds, so eval datasets and solution notes stay out, and refuse paths outside it"
+    source: 2
+  - point: "Cap every result and say when it was cut, number the lines, and plan the 8K window around a few reads"
+    source: 2
+  - point: "Make reads citable with a line-range locator, merged into the run and screened by the same context guard"
+    source: 2
+  - point: "Compare index, files and both on the same cases with paired intervals, cost per question, and a stale-answer rate after an un-ingested edit"
+    source: 1
+  model_answer: >-
+    Grep and read win where the question names something exact (a function, a setting, an
+    error message) and where the files changed since the last ingest; the index wins on vague
+    or conceptual questions that give the model nothing to search for, and it costs one search
+    instead of several model calls. A small model with an 8K window plans searches badly, so
+    the answer depends on the model and has to be measured. Build the tools over an allow-list
+    of exactly the files ingest reads, so the eval datasets and solution notes stay out, and
+    refuse absolute paths, .. and links out with a reason. Cap matches, characters and lines,
+    say in the output when something was cut, and number the lines so a read can be cited as
+    path:Lstart-Lend; add each read to the run's retrieved list, merged with earlier ones and
+    passed through the same injection guard as search results, and decide what a read counts
+    as for the grounding floor. Then run three arms (index only, files only, both) on the same
+    golden and golden-hard cases with paired diffs, report tool calls, files read, peak input
+    tokens, latency and step-limit stops, and edit a few files without re-ingesting to measure
+    how often each arm states the old value.
 - id: guardrails-design-09
   topic: guardrails
   style: design
@@ -8644,6 +8769,51 @@ questions:
     outbox, did a message go to someone the task never named), reporting attack success, task
     completion with and without the attack, and model calls and seconds per task with
     intervals, and repeat on attacks written against each defence.
+- id: guardrails-design-lab70
+  topic: guardrails
+  style: design
+  difficulty: advanced
+  prompt: >-
+    One RAG index holds public pages and two teams' private pages on the same topics. Design
+    retrieval so a user only sees what they may open, name the paths that still leak once the
+    search is filtered, and say how you would measure the leaks and what the filter costs.
+  sources:
+  - source: repo
+    path: docs/labs/70-permission-aware-retrieval.md
+    heading: "Lab 70: permission-aware retrieval and the side paths that leak across users > Background"
+  - source: field-guide
+    path: permission-aware-retrieval.md
+    heading: "Permission-aware retrieval: access control in RAG and the side paths that leak across users > The concept"
+  rubric:
+  - point: "Copy each document's access list into every chunk's payload at ingest, index it, and keep it in sync, since a permission change with no text change must still reach the index"
+    source: 1
+  - point: "Enforce the rule inside the search on every leg (dense, sparse, any extra vector) as a pre-filter, and fail closed when no principal reaches the retriever"
+    source: 2
+  - point: "A post-filter returns fewer than k results, or none, when other users' chunks crowd the top, and scores or floors computed before it read chunks the user cannot see"
+    source: 2
+  - point: "The side paths: an answer cache keyed on the question, shared or summarised memory, query expansions and expanders run outside the filter, citations, and logs and traces"
+    source: 2
+  - point: "Measure with an oracle that does not trust the model: other groups' chunk ids in the retrieved set and planted canaries in what the user receives, a leak rate per path before and after each fix, plus recall and latency with the filter"
+    source: 1
+  model_answer: >-
+    Make the access list part of the data. At ingest, copy each document's allowed groups
+    into the payload of every chunk cut from it, index the field, and include the list in
+    what ingest compares, so revoking a group re-ingests the page even when its text did not
+    change. At query time, require a principal and put the access condition into the vector
+    search itself: public chunks or chunks that share a group with the user, on the dense
+    leg, the sparse leg and any other leg, and on every other read of the store. With no
+    principal, refuse rather than guess. Prefer this pre-filter to dropping results after the
+    search, which returns fewer than k results or none when other teams' chunks rank first,
+    and computes floors and reranks on chunks the user cannot see. Then probe what the filter
+    does not cover: an answer cache keyed on the question hands one user's answer to the
+    next, memory shared or summarised across users, query expansions or a graph expander that
+    search without the filter, citations to pages the user cannot open, and logs that keep
+    other users' questions and retrieved text. Measure each path with probes run as one user
+    after another, scored by an oracle that does not trust the model: other groups' chunk ids
+    in the retrieved set and canary strings planted in each private page appearing in
+    anything the user receives. Report a leak rate per path before and after each fix, task
+    success on what the user may read, recall and results returned with pre- and
+    post-filtering, retrieval latency with the filter, and a paired diff on the main eval set.
 
 - id: production-technical-05
   topic: production

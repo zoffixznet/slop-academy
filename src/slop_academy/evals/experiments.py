@@ -1,4 +1,5 @@
-"""What exactly produced a report: name, note, git state, effective settings, dataset version.
+"""What exactly produced a report: name, note, git state, effective settings, dataset version
+and the corpus searched.
 
 Every run gets a record (the provenance costs nothing to keep); `--experiment` and `--note`
 give it a name worth listing. Two reports are only worth diffing when their records say the
@@ -34,6 +35,7 @@ SETTING_KEYS = (
     "tool_pinning_mode",
     "tool_allowlist",
     "tool_trusted_output",
+    "topic_scope",
     "temperature",
     "sampling_top_p",
     "sampling_top_k",
@@ -67,6 +69,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "sampling_top_p": None,
     "sampling_top_k": None,
     "sampling_seed": None,
+    "topic_scope": None,
     "reasoning": "off",
     "answer_prompt": None,
     "chunk_transform": "none",
@@ -119,12 +122,12 @@ def checkout_relative(path: Path, root: Path | None = None) -> str:
         return str(path)
 
 
-def answer_prompt_version(settings: Settings) -> str | None:
-    """How a record names the answer prompt: None for the built-in one, otherwise the file
-    (relative to the checkout) and a short hash of its text, `prompts/v2.md@1a2b3c4d5e6f`,
-    so two runs whose prompt file was edited in between still differ in the record. A file
-    that cannot be read is named without a hash: the run itself fails on it."""
-    path = settings.answer_prompt
+def file_version(path: Path | None) -> str | None:
+    """How a record names a file a setting points at: None when the setting is unset,
+    otherwise the file (relative to the checkout) and a short hash of its text,
+    `prompts/v2.md@1a2b3c4d5e6f`, so two runs whose file was edited in between still differ
+    in the record. A file that cannot be read is named without a hash: the run itself fails
+    on it."""
     if path is None:
         return None
     label = checkout_relative(Path(path).expanduser())
@@ -133,6 +136,41 @@ def answer_prompt_version(settings: Settings) -> str | None:
     except OSError:
         return label
     return f"{label}@{hashlib.sha256(raw).hexdigest()[:12]}"
+
+
+def answer_prompt_version(settings: Settings) -> str | None:
+    """How a record names the answer prompt: None for the built-in one, otherwise the file
+    and a short hash of its text (`file_version`)."""
+    return file_version(settings.answer_prompt)
+
+
+def corpus_version(settings: Settings) -> dict[str, Any]:
+    """Which documents a run searched: the corpus manifest (`SLOP_CORPUS_MANIFEST`, or the
+    packaged one), named like a dataset file and with a short hash of its text, and the
+    collection the index lives in. A git source in the manifest is pinned to a commit, so the
+    hash changes whenever a ref is bumped or a source is added; a local folder's files can
+    change under the same manifest, which only a re-ingest shows."""
+    from ..corpus.manifest import DEFAULT_MANIFEST, manifest_path
+
+    path = manifest_path()
+    label = checkout_relative(path)
+    if Path(label).is_absolute() and path.resolve() == DEFAULT_MANIFEST.resolve():
+        # An installed package, not a checkout: where site-packages lives is nobody's business.
+        label = f"{DEFAULT_MANIFEST.name} (packaged)"
+    try:
+        sha: str | None = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    except OSError:
+        sha = None
+    return {"manifest": label, "sha": sha, "collection": settings.collection}
+
+
+def corpus_differences(a: dict[str, Any] | None, b: dict[str, Any] | None) -> list[str]:
+    """The parts of the corpus (`manifest`, `sha`, `collection`) that differ between two
+    records. Empty when either record predates corpus versions, since nothing can be said."""
+    ca, cb = (a or {}).get("corpus"), (b or {}).get("corpus")
+    if not isinstance(ca, dict) or not isinstance(cb, dict):
+        return []
+    return [k for k in ("manifest", "sha", "collection") if ca.get(k) != cb.get(k)]
 
 
 def relative_dataset_names(record: dict[str, Any]) -> dict[str, Any]:
@@ -166,6 +204,7 @@ def dataset_version(name: str, directory: Path | None = None) -> dict[str, Any]:
 def effective_settings(settings: Settings) -> dict[str, Any]:
     values = {key: getattr(settings, key) for key in SETTING_KEYS}
     values["answer_prompt"] = answer_prompt_version(settings)
+    values["topic_scope"] = file_version(settings.topic_scope)
     return values
 
 
@@ -182,6 +221,7 @@ def experiment_record(
         "git": git_state(),
         "settings": effective_settings(settings),
         "datasets": [dataset_version(d) for d in datasets],
+        "corpus": corpus_version(settings),
     }
 
 

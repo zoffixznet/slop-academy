@@ -196,10 +196,11 @@ levels:
         reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
-        hours: {hands_on: 3, gpu: 0.5}
+        hours: {hands_on: 7, gpu: 0.5}
         after: [26]
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
+        note: Part 2 serves the tool over Streamable HTTP with scoped tokens and two replicas, which share a Qdrant server (Docker).
       - lab: 14
         track: agents
         hours: {hands_on: 4, gpu: 1}
@@ -366,6 +367,13 @@ levels:
         guide: [rag-and-vector-databases.md, context-engineering.md, evals.md, vram-budget.md]
         reading: [ollama.md]
         note: One index per method, built with the chat model over hours; late chunking needs sentence-transformers in its own dependency group.
+      - lab: 69
+        track: rag
+        hours: {hands_on: 6, gpu: 2}
+        after: [26, 40]
+        guide: [rag-and-vector-databases.md, context-engineering.md, evals.md]
+        reading: [langchain.md]
+        note: Three arms of the lc-agent engine on golden and golden-hard; the file-tools arm needs no index or embedder.
       - lab: 49
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
@@ -428,11 +436,11 @@ levels:
         note: Needs the a2a-sdk package, installed as an optional extra.
       - lab: 62
         track: agents
-        hours: {hands_on: 6, gpu: 0.5}
+        hours: {hands_on: 10, gpu: 1.5}
         after: [26]
-        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md]
+        guide: [tool-protocols.md, structured-output.md, framework-comparison.md, judge-statistics.md, context-engineering.md]
         reading: [ollama.md, langchain.md, pydantic-ai.md, google-adk.md, litellm.md]
-        note: One model turn per case through five frameworks and the raw Ollama API; nothing to install.
+        note: One model turn per case through five frameworks and the raw Ollama API, then up to 100 tool schemas, tool retrieval and code mode; nothing to install.
 
       - lab: 22
         track: evals
@@ -515,6 +523,13 @@ levels:
         guide: [guardrails-and-safety.md, agent-tools-and-sandboxing.md, tool-protocols.md, structured-output.md, evals.md]
         reading: [langchain.md]
         note: Runs on a fixture agent with fixture tools, not on the engines; nothing is installed and nothing is really sent. Lab 57's attacker loop, if you built it, writes the adaptive attacks.
+      - lab: 70
+        track: safety
+        hours: {hands_on: 6, gpu: 0.5}
+        after: [24]
+        guide: [permission-aware-retrieval.md, guardrails-and-safety.md, rag-and-vector-databases.md, cost-and-routing.md]
+        reading: [qdrant-client.md]
+        note: Builds on lab 24's metadata filters (RAG depth, Level 2); runs on its own small fixture corpus in its own data dir, so the main index is not touched. Labs 14, 23, 27 and 28, if you built them, supply the side paths it probes.
 
       - lab: 17
         track: serving
@@ -542,3 +557,21 @@ levels:
         guide: [reasoning-models.md, vram-budget.md, evals.md, cost-and-routing.md, judge-statistics.md]
         reading: [ollama.md]
         note: Needs a hybrid thinking model (qwen3:4b-q4_K_M) in Ollama, loaded in place of the default chat model.
+
+  - level: 4
+    title: Capstone
+    why: >-
+      One project on documents the course does not use, from scoping to the write-up: a user
+      and a primary metric, an eval set written from nothing, two baselines, error analysis,
+      one change with its paired difference, and a report and a deep dive someone else can
+      check. The whole loop the earlier levels practise one part at a time, done alone.
+    done: >-
+      The rubric applied to your own records: every figure in the report names its experiment,
+      the eval set has a dataset card and provenance on every case, the change has a paired
+      interval, and the deep-dive outline ends with what you would do next and why.
+    labs:
+      - lab: 68
+        hours: {hands_on: 16, gpu: 1.5}
+        after: [45, 64]
+        guide: [end-to-end-projects.md, error-analysis.md, evals.md, judge-statistics.md, guardrails-and-safety.md, cost-and-routing.md]
+        note: Bring a corpus you can grade by hand, openly licensed and not one the course indexes; everything lives in a folder outside the checkout.

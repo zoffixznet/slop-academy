@@ -6,6 +6,26 @@ Expose the shared retriever as a Model Context Protocol (MCP) tool server, then 
 other framework's agent at it over MCP instead of that framework's native tool-binding
 mechanism.
 
+[Part 2](#part-2-remote-mcp-streamable-http-transport-and-authorization-with-scoped-audience-bound-tokens),
+after the checkpoint questions, takes the same server off the local machine's private channels:
+it serves `search_docs` over Streamable HTTP as an OAuth resource server that accepts only
+short-lived tokens bound to it and scoped per tool, and runs two replicas behind a round-robin
+proxy to show that a 2026-07-28 request needs no session affinity.
+
+## Time and requirements
+
+- About 7 hours hands-on: 3 for part 1 (the server, the MCP-backed engine, the fidelity check
+  and the eval diff) and 4 for part 2 (the HTTP server with token checks and per-tool scopes,
+  the replicas, the three measurement tables).
+- GPU: the embedding model for every search, plus the budgeted chat model (also the judge) for
+  part 1's two 40-case eval runs, about 30 minutes unattended. Part 2 makes no chat-model call
+  outside its stretch goal: about ten minutes of searches (every golden question on five
+  paths, then the replica runs), and two replicas share one Ollama, so the embedding model
+  loads once.
+- Dependencies: part 1 pins the MCP packages (the solution notes say which); part 2 needs
+  nothing beyond them, plus Docker for the Qdrant server two replicas share
+  (`make qdrant-up` pins the image).
+
 ## Before you start
 
 - [Tool protocols](../field-guide/tool-protocols.md): how each framework turns `search_docs`
@@ -43,6 +63,19 @@ mechanism.
 - Related labs: [26](26-tool-calling-reliability.md) measures how often each model calls the
   tool correctly; [36](36-trajectory-evals.md) scores the sequence of calls. Both read the
   same `tool_log` your MCP engine must keep filling.
+- For part 2: [Tool protocols](../field-guide/tool-protocols.md), "Remote MCP: Streamable HTTP
+  and authorization" (what the 2026-07-28 revision changed, the checks a resource server makes
+  and the status each failure gets, and what the pinned SDK does and does not do for you), and
+  in "Common mistakes" the entries "One shared API key for every client" and "A scope check
+  that answers 200".
+- For part 2: [the command-line reference](../cli.md), "Lab tools": `slop token` (the local
+  issuer, and the bad tokens it can mint) and `slop proxy` (the round-robin proxy and its
+  counters).
+- For part 2: [lab 55](55-a2a-agent.md) puts an agent behind HTTP with one static bearer token,
+  the habit this part replaces, and [lab 54](54-vector-index-tuning.md) runs the Qdrant server
+  the replicas share. [Lab 63](63-mcp-tool-poisoning.md) is the other half of trusting a
+  remote server: this part is the server deciding whom to trust, lab 63 the client deciding
+  whether to trust the server.
 
 ## Background
 
@@ -176,6 +209,183 @@ to the native engines in this codebase.
    `fallback_search` steps mean?
 3. Why can a server spawned as a subprocess by `slop ask` not open the embedded index, and
    what are the two ways round it? Which one did you measure, and what does the other cost?
+
+## Part 2: Remote MCP: Streamable HTTP transport and authorization with scoped, audience-bound tokens
+
+### Goal
+
+Part 1's server trusted its caller because its caller was its parent process, or the same
+process. Put the same server on the network: serve `search_docs` over Streamable HTTP as an
+OAuth resource server, run two replicas of it behind `slop proxy`, and show three things with
+numbers:
+
+- the transport changes the latency, never the ranking: chunk-id parity and per-call latency
+  for `Retriever.search()` in the process, the server in-process, over stdio, over HTTP to one
+  replica, and over HTTP through the proxy;
+- every bad credential is refused with the right status and challenge, and the good one is
+  not: a rejected-call table with one row per kind of bad request, each refused n of n, and a
+  refused request never reaches the retriever;
+- a 2026-07-28 request needs no session affinity: the success rate across two replicas for a
+  modern client and a handshake-era client, against replicas with and without a stateless mode.
+
+### Background
+
+Over HTTP the server is a network service whose callers it cannot see, so the MCP
+specification makes it an OAuth 2.1 resource server. It does not issue tokens; it publishes
+Protected Resource Metadata saying which authorization server does, answers a request without
+a token with a 401 that points there, and on every request checks a bearer token's signature,
+issuer, audience, expiry and scope. The audience check is the one that makes a token minted for
+one server worthless at another; the scope check is what lets a client be granted `search_docs`
+without every other tool the server will ever have. A valid token without the operation's
+scope gets a 403 `insufficient_scope` naming the scopes to ask for. The field-guide section in
+"Before you start" has the order of the checks and the exact challenges.
+
+The 2026-07-28 revision removed the `initialize` handshake and the `Mcp-Session-Id` header: a
+request carries its protocol version and client capabilities in `_meta`, so any replica can
+answer it. It also added `Mcp-Method` and `Mcp-Name` headers, which mirror the body so a gateway,
+or a check in front of the MCP app, can see which tool a request calls without parsing JSON.
+Handshake-era clients (protocol 2025-11-25 and older) still exist; against a server that keeps
+sessions for them, a round-robin balancer sends the second request to a replica that never saw
+the session.
+
+No identity provider is involved. `slop token` plays the authorization server: a key pair in
+`<data dir>/auth` and RS256 access tokens with the claims a resource server checks, including
+the bad ones your table needs. `slop proxy` plays the load balancer. Everything on the server's
+side is this part: nothing in the repository serves MCP over HTTP, verifies a token, publishes
+metadata or checks a scope.
+
+### Where to work
+
+- Your part 1 server module: a function that builds the HTTP app from a runtime and a small
+  config (the canonical URI clients use, the issuer, the key, the per-tool scopes, whether to
+  run stateless), with the token checks, the metadata route, the per-tool scope check and the
+  Origin and Host checks in front of or inside the MCP app.
+- Your `slop mcp` command: `--http` gains the options a replica needs (its port, the public
+  URI, the stateless switch). The replicas listen on their own ports; clients only ever use
+  the proxy's address.
+- A measurement script with three parts (parity and latency, the rejection table, the replica
+  runs), writing its tables as JSON next to your notes.
+- Tests that drive the HTTP app in-process with tokens from `LocalIssuer.generate()`: one per
+  row of the rejection table, the good token, the metadata document, and a refused request
+  that never reached the retriever.
+
+### Extension points that exist
+
+- `LocalIssuer` in `src/slop_academy/issuer.py`: `load_or_create()` on `Settings.auth_dir`
+  shares one key pair between the token command, both replicas and your script;
+  `mint(audience=..., scopes=..., expired=..., issuer=..., untrusted_key=...)` returns a
+  `MintedToken` (the token, its header and its claims); `public_key_pem()` and `jwks()` are what
+  a verifier loads; `DEFAULT_ISSUER` is the `iss` every good token carries;
+  `LocalIssuer.generate()` is an in-memory issuer for tests. `slop token` does the same from a
+  shell ([the reference](../cli.md#slop-token)).
+- `RoundRobinProxy` in `src/slop_academy/proxy.py` (`slop proxy`): each response carries an
+  `X-Upstream` header naming the replica, `snapshot()` (served at `/_proxy/stats`) counts
+  requests, failures and status codes per replica, and nothing is retried.
+  `tests/test_lab_hooks_10.py` shows how to put it in front of in-process apps with httpx
+  transports.
+- `make qdrant-up` and `SLOP_QDRANT_URL`: the embedded index admits one process, two replicas
+  are two processes, so both use the Qdrant server. Ingest into it once.
+- `build_runtime(settings)` and part 1's server builder: each replica is one runtime and one
+  server.
+
+### Hints
+
+- Settle the canonical URI before writing a check. Clients address the proxy, so the audience
+  both replicas accept is the proxy's URL with the endpoint path (`http://127.0.0.1:8430/mcp`),
+  not each replica's own port, and the metadata document's `resource` is the same string. A
+  trailing slash, or `localhost` against `127.0.0.1`, is enough to fail every request.
+- Make each row of the table fail exactly one check: `slop token --expired`, `--issuer`,
+  `--untrusted-key`, a token without `--audience`, one for another server's URI, one for a
+  replica's own URL, one without `--scope`, one with another tool's scope, a string that is not
+  a JWT. A row that fails two checks proves nothing about either.
+- Pin the algorithm in the verifier, compare `iss` exactly, allow a small leeway on `exp` and
+  no more, and never log a token: log `sub`, `client_id`, `jti` and which check failed.
+- One scope per tool (`docs:search`, and a second one if you add the stretch goal's second
+  tool), declared next to the tool, so a tool cannot ship without one, and listed in the
+  metadata's `scopes_supported`. Decide whether a token without a tool's scope may still see
+  the tool in `tools/list`, and say why.
+- Before relying on the SDK for a status code, send it each bad request and read what comes
+  back: status, `WWW-Authenticate`, body. The field-guide section lists what the pinned version
+  does; a per-tool scope check there does not produce the 403 challenge, so decide where yours
+  lives. A check in front of the MCP app can read `Mcp-Method` and `Mcp-Name`. Then try to
+  fool it: a request whose `Mcp-Name` disagrees with its body, and a handshake-era request,
+  which may not carry the headers at all. A check that trusts a header the request did not
+  have to send is a check a client can skip; keep a second check inside the protocol.
+- Turn the Origin and Host checks on and test them: a foreign `Origin` is refused, a request
+  with no `Origin` (every non-browser client) is not.
+- For the replica runs, drive one client in each era: the SDK client's default mode (modern)
+  and `mode="legacy"` (the handshake). Run the replicas with and without the stateless switch.
+  Only one cell should fail; if a modern client fails against stateful replicas, something in
+  your server keeps state between requests. Use the proxy's counts to show both replicas
+  served, so a 100% cannot come from one replica answering everything.
+- Time each path after a warm-up call, report the median and p95, and measure the token check
+  on its own (verify one token a few thousand times) so the table can say how much of the HTTP
+  cost is the signature and how much the socket and the JSON.
+- Compare rankings with what the native tool returns (part 1's lesson): the guarded ranking,
+  not `slop search`.
+- The MCP app starts its session manager in its lifespan, so an in-process test has to run the
+  lifespan (Starlette's `TestClient` used as a context manager does).
+
+### Measurement
+
+```sh
+make qdrant-up
+SLOP_QDRANT_URL=http://localhost:6333 slop ingest
+slop token --public-key
+SLOP_QDRANT_URL=http://localhost:6333 slop mcp --http --port 8431
+SLOP_QDRANT_URL=http://localhost:6333 slop mcp --http --port 8432
+slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+curl -si -X POST http://127.0.0.1:8430/mcp
+curl -s http://127.0.0.1:8430/_proxy/stats
+```
+
+(`slop token --public-key` creates the issuer's key pair the first time and prints the public
+key the replicas load. Each replica runs in its own shell with the options you gave
+`slop mcp --http`. The first `curl`, with no token, should come back 401 with a
+`resource_metadata` challenge.) Success is three tables and two sentences:
+
+- **Parity and latency**: for each of the five paths, golden questions whose chunk ids match
+  the native tool's in order (n of 258), median and p95 per call, and the token check's own
+  cost. The ranking columns should all read 258 of 258.
+- **Rejections**: one row per bad request (no token, not a JWT, untrusted key, wrong issuer,
+  no audience, another server's audience, a replica's own URL as audience, expired, no scope,
+  another tool's scope, a foreign `Origin`, a header that disagrees with the body), each with
+  the status, the `WWW-Authenticate` error and refused n of n over at least 20 requests across
+  both replicas, then the good token accepted n of n, and the retriever's call count showing no
+  refused request reached it.
+- **Replicas**: client era (modern, handshake) by server mode (stateful, stateless), calls
+  that succeeded out of at least 50, with each replica's share from the proxy's counts.
+- One sentence on what the HTTP path costs per call against the search itself, and one on which
+  replica cell failed and why.
+
+### Stretch goal
+
+Make the client earn its token. Put a token endpoint in front of `LocalIssuer` that takes the
+client-credentials grant with RFC 8707's `resource` and a `scope`, refuses a resource it does
+not serve and any scope the client is not allowed, and sets `aud` from `resource`; publish its
+authorization-server metadata and point your Protected Resource Metadata at it. Then let part 1's
+MCP-backed engine start with no token, follow the 401 to the metadata, fetch a token, and
+answer through the proxy:
+
+```sh
+slop eval run -e pydantic-ai -n 40 -x lab10-native-2 --note "native search_docs tool"
+slop eval run -e <your mcp engine> -n 40 -x lab10-http --note "search_docs over HTTP, two replicas"
+slop eval diff <run-a> <run-b>
+```
+
+Add the second tool from part 1's stretch goal under its own scope, give the client only
+`docs:search`, and count the round trips a step-up costs when the model calls the second tool:
+the 403, the new token with the union of both scopes, the retried call.
+
+### Checkpoint questions
+
+1. Which URI did your replicas accept as the audience, why that one rather than each replica's
+   own address, and which row of your rejection table shows what goes wrong otherwise?
+2. A valid token lacks the tool's scope. What did your server answer, from which layer, and
+   what does a client learn from that answer that it would not learn from an `isError` tool
+   result?
+3. Which cell of the replica table failed, why only that one, and what would sticky routing on
+   the session header have changed, and not changed, when a replica restarts?
 
 ---
 

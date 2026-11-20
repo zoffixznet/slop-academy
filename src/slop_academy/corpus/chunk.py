@@ -72,6 +72,7 @@ def _make(doc: Document, heading: str, text: str, start: int | None, end: int | 
         doc_hash=doc.hash,
         line_start=start,
         line_end=end,
+        allowed_groups=list(doc.allowed_groups),
     )
 
 

@@ -23,7 +23,7 @@ guides](../field-guide/reading-the-source/README.md) walk through its installed 
 term.
 
 The [learning path](../learning-path.md) puts every lab in the Curriculum screen's order next
-to the reading, exercises and screener sessions that go with it: four levels, optional tracks
+to the reading, exercises and screener sessions that go with it: five levels, optional tracks
 by interest after Level 1, a time estimate on every unit and the prerequisites of every lab.
 The [glossary](../glossary.md) defines the terms the labs use.
 
@@ -137,3 +137,6 @@ lab works on each failure.
 65. [Tokens, sampling and logprobs, the model below the API](65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](67-structural-injection-defences.md)
+70. [Permission-aware retrieval and the side paths that leak across users](70-permission-aware-retrieval.md)
+68. [Capstone, a measured end-to-end build on a corpus you choose](68-capstone.md)
+69. [Agentic search without an index: grep, glob and read in a loop against one-shot RAG](69-agentic-search.md)
