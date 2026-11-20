@@ -121,7 +121,9 @@ and each one raises `PrincipalRequired` (rather than answering) with none set.
   `Expander`, as extra chunks from a `memory` source. `"shared"` recalls any note for anyone,
   `"user"` the writer's own, `"sources"` the notes whose every source the asker may read. A
   note's chunk carries no access list of its own: once an answer is text, the label is
-  whatever the memory kept, which is the point of the path.
+  whatever the memory kept, which is the point of the path. A turn that recalled a note is
+  kept with that note's access lists as well, so a note written from a note does not come
+  out public.
 - `FeedbackExpansion(retriever, filtered=...)` searches once, takes from each of the top two
   chunks the sentence that shares the most words with the question, and searches again with
   the question plus those sentences. It is the extractive cousin of a HyDE passage written
@@ -170,16 +172,18 @@ numbers below.
 
 ### Tests
 
-`tests/test_permission_retrieval.py` (31 tests, offline, handbook in in-memory Qdrant with the
+`tests/test_permission_retrieval.py` (33 tests, offline, handbook in in-memory Qdrant with the
 hashing encoders): every user against six queries with no unreadable chunk in the result, and
 each leg separately with the same condition (all readable chunks still reachable); a team still
 finds its own pages; no principal refused on the handbook and allowed on a public index; the
 post-filter returns fewer than `top_k` at a small `fetch_k`; the refusal floor reads only
 readable chunks; the principals file and its errors; the CLI running a command as
 `SLOP_PRINCIPAL`; a web job running as the principal that submitted it; all five engines with
-and without a principal; and one test per side path in both states. Two of the lab's own tests
-changed (`tests/test_lab_hooks_70.py`): the starting-point test sets `access="off"`, and the
-test that said nothing reads the principal now lists what does.
+and without a principal; one test per side path in both states; a note written from a
+recalled note keeping the first note's access lists; and a scoped cache storing nothing with
+no principal. Two of the lab's own tests changed (`tests/test_lab_hooks_70.py`): the
+starting-point test sets `access="off"`, and the test that said nothing reads the principal
+now lists what does.
 
 The full change (the module, the retriever, the settings, the CLI and job-queue wiring, both
 scripts, the probe questions and the tests) is too large for snippets to carry, so the branch
@@ -375,8 +379,9 @@ latency above. `slop eval history -p lab70-` lists the three runs.
    of the top `fetch_k` the user may read, so the expected number of readable candidates is
    that share times `fetch_k` when the user's chunks rank no better than anyone else's, and a
    user who may read one chunk in a thousand then needs a `fetch_k` in the thousands for five
-   results: the cost of a pre-filter's search with none of its guarantees. The scale run shows the trend (0.33 results short at one tenant in ten,
-   0.78 at one in a hundred, `fetch_k` 20) on a design that favours the post-filter. And
+   results: the cost of a pre-filter's search with none of its guarantees. The scale run
+   shows the trend (0.33 results short at one tenant in ten, 0.78 at one in a hundred,
+   `fetch_k` 20) on a design that favours the post-filter. And
    anything computed before the drop (fusion, a rerank, the refusal floor) was computed with
    chunks the user may not see. For a thousand tenants: a pre-filter on a keyword index marked
    `is_tenant` (or a collection per tenant when tenants are few and large), and no
@@ -406,7 +411,12 @@ latency above. `slop eval history -p lab70-` lists the three runs.
   access list, which reads as public. Anything written from retrieved chunks (a note, a cached
   answer, a summary, a generated query) carries the access list its writer copied onto it, or
   none. Score every path with the canary oracle as well, and give derived text the access
-  lists of everything it came from (`Principal.can_read_all()`), not an empty one.
+  lists of everything it came from (`Principal.can_read_all()`), not an empty one. That
+  includes text derived from derived text: a note written in a turn that recalled an earlier
+  note inherits the earlier note's lists (tested), but the cache's `"sources"` scope reads
+  only the chunks' own lists, so with memory recall and that cache both on, an answer built
+  from a recalled note is cached as if the note were public. The probes ran one path at a
+  time and did not measure that combination; key the cache per group set when memory is on.
 - **A cache hit returns the owner's whole result.** The exact-match cache hands back the
   `EngineResult` it stored, retrieved chunks and citations included, so Alice's answer to
   Bob's question shows Bob's chunk ids in `retrieved` even though no search ran as Alice. A
