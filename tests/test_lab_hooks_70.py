@@ -28,7 +28,7 @@ from slop_academy.access import (
     require_principal,
 )
 from slop_academy.corpus.chunk import chunk_document
-from slop_academy.corpus.load import Document, load_source
+from slop_academy.corpus.load import EXTRACTORS, Document, load_source
 from slop_academy.corpus.manifest import load_manifest
 from slop_academy.errors import EvalError
 from slop_academy.evals.leaks import (
@@ -125,14 +125,15 @@ def test_front_matter_groups_that_cannot_be_read_are_an_error(value):
 # --- ingest -----------------------------------------------------------------------------------
 
 
-def write_source(tmp_path: Path, pages: dict[str, str]) -> list[Document]:
+def write_source(tmp_path: Path, pages: dict[str, str], include: str = "**/*.md") -> list[Document]:
     files = tmp_path / "files"
     for name, text in pages.items():
         (files / name).parent.mkdir(parents=True, exist_ok=True)
         (files / name).write_text(text, encoding="utf-8")
     manifest_path = tmp_path / "sources.yaml"
     manifest_path.write_text(
-        "sources:\n  - name: hb\n    kind: local\n    path: files\n", encoding="utf-8"
+        f'sources:\n  - name: hb\n    kind: local\n    path: files\n    include: ["{include}"]\n',
+        encoding="utf-8",
     )
     manifest = load_manifest(manifest_path)
     return load_source(manifest, manifest.sources[0], tmp_path / "corpus")
@@ -163,6 +164,24 @@ def test_front_matter_groups_reach_every_chunk_and_the_payload(tmp_path):
 def test_a_page_whose_groups_cannot_be_read_is_left_out_not_made_public(tmp_path):
     docs = write_source(tmp_path, {"bad.md": f"---\nallowed_groups: []\n---\n{BODY}"})
     assert docs == []
+
+
+def test_an_extracted_page_carries_its_groups_and_a_malformed_list_leaves_it_out(
+    tmp_path, monkeypatch
+):
+    # A file that goes through an extractor (lab 49's hook) takes the same path as a .md page.
+    monkeypatch.setitem(EXTRACTORS, ".scan", lambda path: path.read_text(encoding="utf-8"))
+    docs = write_source(
+        tmp_path,
+        {
+            "team.scan": f"---\nallowed_groups: [borealis, atlas]\n---\n{BODY}",
+            "bad.scan": f"---\nallowed_groups: 3\n---\n{BODY}",
+        },
+        include="**/*.scan",
+    )
+    assert [(d.path, d.extracted, d.allowed_groups) for d in docs] == [
+        ("team.scan", True, ("atlas", "borealis"))
+    ]
 
 
 def test_a_permission_change_alone_re_ingests_the_document():
