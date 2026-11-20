@@ -293,9 +293,12 @@ them.
   conversations one after another, leave the judge out of the driver, and record `total_ms`
   beside `prompt_eval_ms` so a restore is visible.
 - The conversations are two or three turns long, so a compaction trigger at part 1's numbers
-  may never fire. Either set the budget low (about 3,000 tokens, which the third turn with its
-  excerpts passes) or run all ten conversations back to back as one long session of 26 turns,
-  where the trigger fires several times. Say which you did; the second is closer to a long
+  may never fire. Either set the budget low or run all ten conversations back to back as one
+  long session of 26 turns, where the trigger fires several times. A low budget has to sit
+  between the second turn and the third: each turn adds its excerpts (about 1,300 tokens) and
+  the previous reply, so with five tools in the request the second turn is already about 3,400
+  tokens and a budget of 3,000 drops the whole history on every follow-up; about 4,000 lets the
+  second turn through and fires on the third. Say which you did; the second is closer to a long
   agent session.
 - Move the timestamp before you conclude anything about timestamps: at the top of the system
   prompt, at its end, and in the last user message. Only the last keeps the prefix, because

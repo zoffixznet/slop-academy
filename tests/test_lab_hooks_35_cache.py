@@ -261,3 +261,11 @@ def test_the_payback_example_adds_up():
     assert 7500 / 4500 < 2  # no cache: the summarizer's 7,500 against 4,500 a turn
     body = " ".join(base.section(base.read(GUIDE / "context-engineering.md"), SECTION).split())
     assert "about 3,400u" in body and "about eight turns" in body and "under two" in body
+
+
+def test_the_low_budget_hint_fires_on_the_third_turn_not_the_second():
+    """With tools in the request the second turn is about 3,400 tokens, so a budget of 3,000
+    trims the whole history on every follow-up and both trim modes do the same thing."""
+    hints = part("Hints")
+    assert "about 4,000" in hints and "second turn through and fires on the third" in hints
+    assert "about 3,000 tokens, which the third turn" not in hints
