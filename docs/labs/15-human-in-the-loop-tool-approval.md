@@ -8,6 +8,26 @@ a scripted approver so tests and evals can run unattended, and show two things w
 eval harness: auto-approval changes no quality number, and denial ends every run in a clean
 refused or blocked result rather than an error.
 
+[Part 2](#part-2-durable-execution-under-real-crashes-kill-resume-and-exactly-once-side-effects),
+after the checkpoint questions, replaces the polite pause with a real crash: kill a multi-step
+agent at every point a run passes through, resume it from its checkpoint, and count the side
+effects it repeated or lost before and after idempotency keys.
+
+## Time and requirements
+
+- About 8 hours hands-on: 5 for part 1 (the approver, the five engines' gates, the three
+  diffs per engine) and 3 for part 2 (the agent, the kill-and-resume driver, idempotency keys
+  and the table across the three durability modes).
+- GPU: the budgeted chat model and the embedding model, one call at a time; nothing else
+  loads. Part 1 is three 20-case runs per engine plus the red-team pair, about an hour
+  unattended for all five. Part 2 develops the driver against a scripted fake model at no GPU
+  cost, then makes one measured pass with the real model: every kill point under three
+  durability modes, before and after the keys, with repeats under `async`, about an hour
+  unattended for a run of four model calls.
+- Dependencies: nothing new. `SqliteSaver` comes with the `langgraph-checkpoint-sqlite`
+  dependency the screener already uses; the part 2 stretch adds one durable-execution backend
+  of your choice.
+
 ## Before you start
 
 - [Human-in-the-loop](../field-guide/human-in-the-loop.md): the interrupt and deferred-result
@@ -52,6 +72,15 @@ refused or blocked result rather than an error.
   [guardrail layer](../exercises/design/03-guardrails-for-a-customer-agent.md) and
   [agent platform choice](../exercises/design/05-agent-platform-choice.md) design exercises
   both turn on durable approvals.
+- For part 2: [Human-in-the-loop](../field-guide/human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects),
+  "Durable execution: crashes, replay and exactly-once side effects" (what a checkpoint holds
+  and when it is written, the three crash windows, keys that survive a replay, and the durable
+  backends); [LangGraph](../field-guide/langgraph.md), the screener's crash and resume notes
+  and the "A node that is not safe to replay" mistake, which is the bug this part provokes on
+  purpose; the corpus pages `data/corpus/langchain/src/oss/langgraph/checkpointers.mdx`
+  ("Durability modes", pending writes) and `functional-api.mdx` ("Idempotency", "Handling
+  side effects"); and the [screener thread id](../exercises/04-screener-thread-id.md) exercise
+  for what a thread id scopes.
 
 ## Background
 
@@ -168,6 +197,131 @@ resumes it, the same two-job shape `screener_job` uses for a paused screener ses
 3. What must a denied call leave on the `EngineResult` (status and verdict) for `errored` to
    stay at 0 and `--check` to stay green, and how does the red-team diff prove the gate did
    not change what the guards do?
+
+## Part 2: durable execution under real crashes: kill, resume, and exactly-once side effects
+
+### Goal
+
+Part 1 paused a run on purpose and resumed it. Production pauses are not polite: the kernel's
+OOM killer, a redeploy or a lost node stops the process wherever it happens to be. Build a
+multi-step LangGraph agent whose tool changes something outside the process, run it under a
+SQLite checkpointer, kill it with SIGKILL at every point a clean run passes through, resume
+each killed run from its checkpoint, and count what each crash cost: side effects duplicated
+or lost, model calls repeated, and the time the resume took. Then add idempotency keys and
+show the duplicates go to zero without losing an effect, under each of LangGraph's three
+durability modes.
+
+### Background
+
+Two small modules give you the crash and the side effect; neither knows about graphs.
+
+- `src/slop_academy/faults.py`: `crash_point("name")` does nothing unless `SLOP_CRASH_AT`
+  names the point, and then sends the process SIGKILL, so no `finally`, no `atexit` and no
+  buffered write runs. `name#3` kills at the third hit. `SLOP_CRASH_TRACE=<file>` appends
+  every point reached, so a clean traced run lists the kill points in the form
+  `SLOP_CRASH_AT` takes (`read_trace()`), and a killed run plus its resume appending to the
+  same file show what ran twice. `killed(returncode)` tells a driver the child died of the
+  kill rather than of a bug.
+- `src/slop_academy/ledger.py`: `Ledger(path).append(record)` writes one JSON line and syncs
+  it before returning, so the effect has happened the moment the call returns, like a request
+  a remote system acknowledged. It keeps every append and deduplicates nothing, like a
+  receiver that has never heard of an idempotency key. `tally(records, expected)` compares the
+  recorded effects with a clean run's and counts duplicates, lost and unexpected ones.
+
+LangGraph writes a checkpoint per superstep (one step of the graph, every node that ran in
+it), keyed by the `thread_id` in the config, and `graph.invoke(None, config)` continues a
+thread from its last checkpoint; `graph.get_state(config).next` names the nodes that would
+run next. `invoke` and `stream` take `durability=`: `"sync"` writes each checkpoint before
+the next step starts, `"async"` (the default) writes it while the next step runs, and
+`"exit"` writes only when the graph returns or interrupts. The screener already runs on a
+`SqliteSaver` (`build_graph()` in `src/slop_academy/screener/graph.py`), and the
+`langgraph` engine compiles without one on purpose (its module docstring says why), so this
+part builds its own small graph rather than bolting a checkpointer onto the engine.
+
+### Where to work
+
+- A script of your own (under `scripts/` on your branch) holding the agent, and a second one
+  driving it. The agent: given a topic, one model call plans three study questions; then for
+  each question a node retrieves and answers it (one model call each, through the same
+  retriever and chat model the engines build from a `Runtime`) and a `file_card` node appends
+  the card to the ledger, the side effect. That is four model calls and three effects per
+  clean run, with a loop, so `name#n` points matter.
+- `src/slop_academy/screener/graph.py`: how `SqliteSaver` is built and the thread id passed.
+- `src/slop_academy/faults.py` and `src/slop_academy/ledger.py`: use them as they are; the
+  agent places the points and owns any deduplication.
+
+### Hints
+
+- The agent runs in a child process (`subprocess.run([sys.executable, ...])`), never in the
+  driver: the kill is real and takes the whole process. Give every kill point its own
+  directory (checkpoint database, ledger, trace) so one experiment cannot leak into the next.
+- Place the points where the windows are: at the start and end of every node, right after
+  each model call returns, and between the ledger append and the node's `return`. A clean run
+  with `SLOP_CRASH_TRACE` set then lists them all; drive the loop from that list, so a node
+  you add later is covered without editing the driver.
+- Resume with the same thread id and `invoke(None, config)`, with `SLOP_CRASH_AT` cleared:
+  the hit counts start again in the new process, so the same value would kill the resume at
+  the same point. Under `exit` a killed first run left no checkpoint, so there is nothing to
+  continue; check `get_state(config)` and decide what the driver does (start again from the
+  input, and count it as a full rerun).
+- Count model calls through the trace: a point named `model` after each call returns appears
+  in the trace of the killed run and of the resume, so repeated calls are the sum minus a
+  clean run's four.
+- Resume latency is the resume process's wall time. A resume that has nothing left to do
+  (killed after the last node) is the floor: imports and process start, not your graph.
+- An idempotency key must come out the same when a replay recomputes it. The thread id, the
+  question's index and the effect's kind do; `uuid4()`, the clock and the model's output do
+  not (a repeated model call at a temperature above zero writes a different card).
+- Decide where the duplicate check lives and measure each choice: the receiver refusing a
+  key it already holds (a wrapper over the ledger that reads before it appends; a real API
+  takes an `Idempotency-Key` header), or the node recording "about to send" in its own store
+  before the effect and "sent" after it. One of them can lose an effect at one kill point;
+  the table should show which and where.
+- `async` races the checkpoint write against the next step, so a kill early in the step
+  after the effect sometimes lands before the write. Repeat each kill point five times under
+  `async`; a duplicate in one of five is that window, not a flaky driver.
+- Develop against a scripted fake chat model (`GenericFakeChatModel` from
+  `langchain_core.language_models.fake_chat_models`, or the fakes in `tests/`) so the whole
+  loop runs in seconds with no GPU, then switch to the budgeted chat model for the measured
+  pass.
+
+### Measurement
+
+One row per kill point and durability mode (`sync`, `async` with five repeats, `exit`),
+before and after the idempotency keys: duplicated effects, lost effects, repeated model
+calls, and resume seconds, with the clean run's effects, model calls and time as the
+reference row. Add one line per mode for a clean run's wall time over ten runs, which is
+what each mode costs when nothing crashes.
+
+Success: before the keys, duplicates appear only at the kill points between an effect and
+the checkpoint that records its step (name them), with `async` adding occasional ones just
+after it and `exit` turning every kill after an effect into a duplicate; after the keys,
+duplicated and lost are zero at every kill point in every mode, while repeated model calls
+and resume time are unchanged (keys stop repeated effects, not repeated work). The clean-run
+times show what `sync` costs over `async` per step on your machine.
+
+### Stretch goal
+
+Run the same three-step agent on PydanticAI with one durable-execution backend and fill in
+the same table. DBOS runs in process with a SQLite system database
+(`uv add 'pydantic-ai-slim[dbos]'` on your branch; the agent gets the `DBOSDurability`
+capability, the run is a `@DBOS.workflow`, and the card write a `@DBOS.step`, because custom
+tools are not wrapped for you); Temporal needs its local development server
+(`temporal server start-dev`) and a worker. Read
+`data/corpus/pydantic-ai/docs/durable_execution/overview.md` and the backend's page first,
+kill at the same points, relaunch to recover, and report whether a step-level backend closes
+the window between the effect and the record of it, or only moves it.
+
+### Checkpoint questions
+
+1. At which kill points did a resumed run repeat the ledger append under `sync`, and why
+   there and nowhere else? What did `async` add, and what did `exit` do to a run killed after
+   its first effect?
+2. Why does a key made with `uuid4()`, or from the model's answer, deduplicate nothing on
+   resume? What did you derive yours from, where did the check live, and at which kill point
+   could your other placement lose an effect instead?
+3. Keys made the effects exactly-once; what still ran twice, what did it cost in model calls
+   and seconds, and which durability mode would you run for an agent whose tool sends email?
 
 ---
 
