@@ -145,6 +145,7 @@ def test_calibration_fits_a_line_and_estimates_the_evaluated_tokens():
 JOURNAL = """\
 1763630450.100000 host ollama[1]: slot launch_slot_: id  0 | task 7 | new prompt, n_ctx_slot = 8192, n_keep = 4, task.n_tokens = 2087
 1763630450.100100 host ollama[1]: slot update_slots: id  0 | task 7 | cached n_tokens = 1900, memory_seq_rm [1900, end)
+1763630450.150000 host ollama[1]: slot update_slots: id  0 | task 7 | cached n_tokens = 1987, memory_seq_rm [1987, end)
 1763630450.200000 host ollama[1]: slot print_timing: id  0 | task 7 | prompt eval time =      30.12 ms /   187 tokens (    0.16 ms per token)
 1763630460.000000 host ollama[1]: slot launch_slot_: id  0 | task 0 | new prompt, n_ctx_slot = 8192, n_keep = 4, task.n_tokens = 500
 1763630460.000100 host ollama[1]: slot update_slots: id  0 | task 0 | cached n_tokens = 0, memory_seq_rm [0, end)

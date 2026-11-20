@@ -374,7 +374,9 @@ def parse_journal(text: str) -> list[dict[str, Any]]:
             records.append(rec)
             open_by_task[task] = rec
         elif (cached := _CACHED.search(rest)) and task in open_by_task:
-            open_by_task[task]["cached"] = int(cached[1])
+            # Printed again after every batch of the prefill: the first one is the reuse.
+            if open_by_task[task]["cached"] is None:
+                open_by_task[task]["cached"] = int(cached[1])
         elif (ev := _EVAL.search(rest)) and task in open_by_task:
             open_by_task[task]["evaluated"] = int(ev[2])
             open_by_task[task]["eval_ms"] = float(ev[1])
