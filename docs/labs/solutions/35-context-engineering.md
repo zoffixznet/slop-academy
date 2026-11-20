@@ -517,7 +517,7 @@ are what fills the window.
   tenth with the slot (`checking sim = 0.006 (19/3404) > 0.100`), the server first saves the
   slot's state to host memory (`saving prompt with length 1927, total state size = 271.007
   MiB`, `prompt cache update took 183.34 ms`). `prompt_eval_ms` never shows it.
-- The hint's budget of 3,000 tokens is below the second turn here: five tools and five
+- A budget of 3,000 tokens is below the second turn here: five tools and five
   excerpts make turn 2 about 3,400 tokens, so trimming at 3,000 drops the whole history on
   every follow-up and both trim modes do the same thing. 4,000 lets turn 2 through and fires on
   turn 3.
