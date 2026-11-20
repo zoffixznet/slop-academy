@@ -471,6 +471,17 @@ ADDED: dict[str, set[str]] = {
         "scripts/lab68_capstone.py",
         "tests/test_lab68_capstone.py",
     },
+    "labs/69-agentic-search": {
+        "LCAgentEngine.fallback_search",
+        "LCAgentEngine.no_answer_problem",
+        "Retriever.scope_spec",
+        "evals/datasets/lab69-fresh.yaml",
+        "scripts/lab69.py",
+        "src/slop_academy/engines/lc_files.py",
+        "src/slop_academy/file_tools.py",
+        "tests/test_file_tools.py",
+        "tests/test_lab69_script.py",
+    },
     "labs/70-permission-aware-retrieval": {
         "Principal.can_read_all",
         "Retriever.principal",

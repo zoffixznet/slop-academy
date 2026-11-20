@@ -366,6 +366,13 @@ levels:
         guide: [rag-and-vector-databases.md, context-engineering.md, evals.md, vram-budget.md]
         reading: [ollama.md]
         note: One index per method, built with the chat model over hours; late chunking needs sentence-transformers in its own dependency group.
+      - lab: 69
+        track: rag
+        hours: {hands_on: 6, gpu: 2}
+        after: [26, 40]
+        guide: [rag-and-vector-databases.md, context-engineering.md, evals.md]
+        reading: [langchain.md]
+        note: Three arms of the lc-agent engine on golden and golden-hard; the file-tools arm needs no index or embedder.
       - lab: 49
         track: rag
         hours: {hands_on: 5, gpu: 0.5}

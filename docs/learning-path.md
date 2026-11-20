@@ -1,7 +1,7 @@
 # The learning path
 
 Everything the repository has for practice, in levels rather than weeks: the field guide,
-the engine walkthroughs, the source reading guides, all sixty-nine labs, the debugging,
+the engine walkthroughs, the source reading guides, all seventy labs, the debugging,
 code-review and system-design exercises, and the mock screener. Each level says what it is
 for, what to read, what to do and what "done" looks like. After Level 1 the path splits into
 optional tracks by interest, so you can go deep in one area without doing everything.
@@ -580,6 +580,9 @@ Read first:
 - [ ] 10 min: [chunk context](field-guide/rag-and-vector-databases.md#chunk-context-contextual-retrieval-late-chunking-and-raptor)
       in the RAG page: contextual retrieval, late chunking and RAPTOR, and the hook that
       carries them, before lab 60.
+- [ ] 15 min: [agentic search](field-guide/rag-and-vector-databases.md#agentic-search-file-tools-instead-of-an-index)
+      in the RAG page: file tools in place of the index, the allow-list they stand behind,
+      and how to measure the two against each other, before lab 69.
 
 Labs, in order:
 
@@ -598,6 +601,8 @@ Labs, in order:
       Needs a small vision model pulled in Ollama, loaded only while no chat model is.
 - [ ] [Lab 60: chunk context: contextual retrieval, late chunking and RAPTOR](labs/60-chunk-context.md): 6 h hands-on, 6 h GPU; after labs 01 and 39.
       One index per method, built with the chat model over hours; late chunking needs sentence-transformers in its own dependency group.
+- [ ] [Lab 69: agentic search without an index: grep, glob and read in a loop against one-shot RAG](labs/69-agentic-search.md): 6 h hands-on, 2 h GPU; after labs 26 and 40.
+      Three arms of the lc-agent engine on golden and golden-hard; the file-tools arm needs no index or embedder.
 - [ ] [Lab 49: documents beyond markdown: PDFs, HTML tables, scans and duplicates](labs/49-documents-beyond-markdown.md): 5 h hands-on, 0.5 h GPU; after labs 01 and 40.
       Needs pdfplumber and the Tesseract binary, installed as an optional extra.
 - [ ] [Lab 42: span-level citations a reader can check](labs/42-span-level-citations.md): 4 h hands-on, 1 h GPU; after lab 21.
@@ -608,7 +613,7 @@ Screener:
 
 - [ ] 30 min: `slop screener -t rag -q 5 --difficulty advanced`.
 
-**Time:** 45 h of labs plus 23 h of unattended GPU time, 1.9 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 47.4 h at the keyboard.
+**Time:** 51 h of labs plus 25 h of unattended GPU time, 2.2 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 53.7 h at the keyboard.
 
 ### Agents, Level 3
 
@@ -806,7 +811,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `slop progress`.
 
-**Level 3 in total:** 182 h of labs plus 66 h of unattended GPU time, 8.8 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 199.3 h at the keyboard.
+**Level 3 in total:** 188 h of labs plus 68 h of unattended GPU time, 9.1 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 205.6 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -852,7 +857,7 @@ a second when the first is done or when a job asks for it.
 
 | Track | Level 2 | Level 3 |
 |---|---|---|
-| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 49, 42, 03: 45 h + 23 h GPU; 47.4 h at the keyboard |
+| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 28.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 53.7 h at the keyboard |
 | Agents | labs 66, 10, 14, 35, 41, 07: 26 h + 7.5 h GPU; 31.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
@@ -872,9 +877,9 @@ table above.
 | Level 2, everyone | 34.2 h | 8 h | 6 days | 12 evenings |
 | Level 2, everyone plus Agents | 65.5 h | 15.5 h | 11 days | 22 evenings (about 5 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
-| Level 3, everyone plus RAG depth | 58.7 h | 26 h | 10 days | 20 evenings (about 5 months) |
+| Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 389.2 h | 107.2 h | 65 days (about 13 weeks) | 130 evenings (about 30 months) |
+| Everything | 395.4 h | 109.2 h | 66 days (about 13 weeks) | 132 evenings (about 30 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
