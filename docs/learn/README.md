@@ -13,7 +13,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 5 | [Keyword search, hybrid search and how two rankings become one](05-keyword-and-hybrid-search.md) | 20 min | Level 1 |
 | 6 | Prompts are code: instructions, examples and system prompts (coming) | 20 min | Level 1 |
 | 7 | Getting data, not prose: schemas, validation and retries (coming) | 25 min | Level 1 |
-| 8 | How do you know it works? Evals from scratch (coming) | 30 min | Level 1 |
+| 8 | [How do you know it works? Evals from scratch](08-evals-from-scratch.md) | 30 min | Level 1 |
 | 9 | Is the difference real? Just enough statistics for evals (coming) | 30 min | Level 1 |
 | 10 | Why the same prompt gives different answers: sampling, temperature and confidence (coming) | 25 min | Level 1 |
 | 11 | Prompt injection and guardrails: when text is both data and instructions (coming) | 25 min | Level 1 |

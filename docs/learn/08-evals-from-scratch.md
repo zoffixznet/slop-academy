@@ -1,9 +1,9 @@
 # How do you know it works? Evals from scratch
 
 About 30 minutes. This guide builds on
-[RAG from first principles](03-what-rag-is.md), which split a wrong answer into a retrieval
+[RAG from first principles](README.md), which split a wrong answer into a retrieval
 failure or a generation failure, and on
-[Getting data, not prose](07-structured-output.md), which made model replies into data that code
+[Getting data, not prose](README.md), which made model replies into data that code
 can check. Here you put those pieces together into a measurement you can repeat.
 
 ## Why this matters
@@ -179,12 +179,12 @@ These are the first graders to build, because they never disagree with themselve
 
 **Is it the right shape?** If the system must return JSON with an answer and a list of
 citations, parse it and validate it against the schema.
-[Getting data, not prose](07-structured-output.md) shows how. The grade is pass or fail, and
+[Getting data, not prose](README.md) shows how. The grade is pass or fail, and
 the share of passing cases tells you how often your program receives something it cannot use.
 
 **Are the citations real?** Every cited passage must be one that was actually given to the
 model, and every quoted sentence must appear in that passage.
-[RAG from first principles](03-what-rag-is.md#citations-you-can-check) builds this check in a
+[RAG from first principles](README.md) builds this check in a
 few lines and shows its limit: it catches an invented quote, not a real quote used to support a
 wrong claim.
 
@@ -517,7 +517,7 @@ E FAIL supported=True key_points=[False, False, False]
 ```
 
 (`temperature` 0 asks for the most likely reply every time; the same script gave the same
-grades on every run. [The sampling guide](10-sampling-and-logprobs.md) explains why that is
+grades on every run. [The sampling guide](README.md) explains why that is
 likely but not guaranteed.)
 
 ### Why a judge is plausible, and why it is suspect
@@ -644,7 +644,7 @@ Two choices come up every time you build a judge:
   usually fine, since judging is a different task. Your labels settle it for your case.
 
 How to measure a judge's error properly, and the biases judges are known for, are the subject
-of [Can you trust the grader?](20-judging-the-judge.md).
+of [Can you trust the grader?](README.md).
 
 ## The loop: measure, change one thing, measure again
 
@@ -678,7 +678,7 @@ A few rules make the loop trustworthy:
 
 One question is left: when the new run scores 0.74 and the old one 0.71, is that a real
 improvement or the luck of which questions you picked? The answer takes a little statistics,
-and [Is the difference real?](09-statistics-for-evals.md) gives exactly that much.
+and [Is the difference real?](README.md) gives exactly that much.
 
 ## Common misconceptions
 
@@ -701,7 +701,7 @@ performs. Only your own cases measure your system.
 
 **"One number summarises quality."** In the break-it experiment, pinning a page left hit@5
 exactly where it was and cut MRR from 0.81 to 0.50. A single overall score would also mix
-retrieval with generation, which [the RAG guide](03-what-rag-is.md#the-two-ways-rag-fails)
+retrieval with generation, which [the RAG guide](README.md)
 showed have different fixes. Keep several metrics, keep refusals apart from answers, and read
 the per-case rows.
 

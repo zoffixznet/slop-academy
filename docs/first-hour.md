@@ -117,6 +117,8 @@ Every lab in the course follows one loop: measure, change one thing, measure aga
 whether the difference is bigger than chance. [Lab 01](labs/01-tune-chunking-and-recall.md)
 is the cheapest place to try it, because its main number needs no language model: for each
 of a fixed set of test questions, it checks whether search found the passage that answers it.
+A fixed question set scored the same way every time is called an eval; the Level 1 guide
+[How do you know it works? Evals from scratch](learn/08-evals-from-scratch.md) builds one from zero.
 
 The change: before indexing, the tool cuts every page into chunks of up to 1,200 characters.
 Smaller chunks are more focused, so some questions should now find their passage; but a
