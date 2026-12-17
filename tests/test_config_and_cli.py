@@ -31,7 +31,7 @@ def test_settings_from_toml(tmp_path):
 def test_search_without_store_is_one_line_error():
     result = CliRunner().invoke(app, ["search", "anything"], standalone_mode=False)
     assert result.exception is not None
-    assert "slop ingest" in str(result.exception)
+    assert "./slop ingest" in str(result.exception)
 
 
 def test_cpu_device_maps_ollama_tags(monkeypatch):

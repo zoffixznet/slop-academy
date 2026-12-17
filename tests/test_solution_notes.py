@@ -538,7 +538,7 @@ ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
 # Variables the app reads before (or beside) the settings: config.slop_home() and the corpus
 # manifest override. They are real, but no Settings field carries them.
 ENV_OUTSIDE_SETTINGS = {"HOME", "CORPUS_MANIFEST"}
-INLINE_CMD_RE = re.compile(r"`((?:slop|make) [^`]+)`")
+INLINE_CMD_RE = re.compile(r"`((?:\./)?(?:slop|make) [^`]+)`")
 
 
 @cache
@@ -628,6 +628,8 @@ def command_lines(text: str) -> list[list[str]]:
                 words = words[1:]  # VAR=value prefixes
             if words[:2] == ["uv", "run"]:
                 words = words[2:]
+            if words and words[0] == "./slop":
+                words = ["slop", *words[1:]]
             if words and words[0] in ("slop", "make"):
                 out.append([w for w in words if not w.startswith("<") and w != "..."])
     return out
@@ -768,6 +770,13 @@ def test_the_checks_catch_drift():
     assert command_problem(["eval", "run", "-x", "name", "--note", "n"]) is None
     assert command_problem(["eval", "judge", "RUN"]) == "slop eval judge"
     assert command_problem(["eval", "run", "--budget", "1"]) == "slop eval run --budget"
+    assert command_lines("Run `./slop eval run -n 2`, then `make lint`.") == [
+        ["slop", "eval", "run", "-n", "2"],
+        ["make", "lint"],
+    ]
+    assert command_lines("```sh\n./slop eval list  # the names\n```\n") == [
+        ["slop", "eval", "list"]
+    ]
     assert resolve("store/qdrant.py") == PKG / "store" / "qdrant.py"
     assert resolve("evals/experiments.py") == ROOT / "evals" / "experiments.py"
     assert exists_here("setting:top_k") and not exists_here("setting:no_such_setting")

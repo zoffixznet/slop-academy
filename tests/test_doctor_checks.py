@@ -131,7 +131,7 @@ def test_unwritable_data_dir(fake_ollama, tmp_path):
 
 def test_store_not_built(tmp_path):
     check = doctor._store_check(Settings(data_dir=tmp_path))
-    assert not check.ok and "slop corpus fetch" in check.detail
+    assert not check.ok and "`./slop corpus fetch`" in check.detail
 
 
 def test_store_collection_missing_then_built(tmp_path, fixture_docs):

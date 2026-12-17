@@ -502,5 +502,5 @@ def test_the_settings_the_lab_names_exist():
 
 def test_the_eval_commands_run_named_experiments_and_a_paired_diff():
     block = base.section(base.read(LAB), "Eval command")
-    assert "slop eval diff" in block and "--retrieval-only" in block
+    assert "./slop eval diff" in block and "--retrieval-only" in block
     assert len(re.findall(r"-x lab68-", block)) >= 5

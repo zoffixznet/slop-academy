@@ -105,7 +105,7 @@ def test_a_source_without_files_says_how_to_fetch_it(code_rt, tmp_path):
     )
     with pytest.raises(CorpusError, match="has no files") as info:
         run(code_rt, load_manifest(manifest_file), "pkg/ranker.py:fuse")
-    assert "slop corpus fetch" in info.value.hint
+    assert "./slop corpus fetch" in info.value.hint
 
 
 def test_related_code_over_the_context_budget_is_left_out(code_rt, project, monkeypatch):

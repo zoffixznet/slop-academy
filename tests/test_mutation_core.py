@@ -270,7 +270,7 @@ def test_preflight_at_exactly_the_budget_and_the_strict_error(monkeypatch):
     with pytest.raises(VramBudgetExceeded) as err:
         preflight(settings(vram_budget_mb=999, vram_strict=True))
     assert err.value.message == (
-        "the configured models need about 1000 MB of VRAM, over the 999 MB budget (see `slop vram`)"
+        "the configured models need about 1000 MB of VRAM, over the 999 MB budget (see `./slop vram`)"
     )
     assert err.value.hint == "pick smaller models or a smaller num_ctx"
 

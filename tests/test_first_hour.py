@@ -21,7 +21,7 @@ from slop_academy.cli import app
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "first-hour.md"
 FENCE_RE = re.compile(r"^```sh\n(.*?)^```", re.M | re.S)
-INLINE_RE = re.compile(r"(?<!`)`((?:slop|make) [^`]+)`")
+INLINE_RE = re.compile(r"(?<!`)`((?:\./)?(?:slop|make) [^`]+)`")
 TARGET_RE = re.compile(r"^([a-zA-Z0-9_-]+):", re.M)
 PLACEHOLDERS = {"COMMAND"}  # stands for any subcommand in prose
 

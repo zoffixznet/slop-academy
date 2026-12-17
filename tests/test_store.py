@@ -98,7 +98,7 @@ def test_embedder_mismatch_is_a_clear_error_and_ingest_rebuilds():
     store = VectorStore(QdrantClient(":memory:"), "t")
     ingest_documents(_docs(), store, HashEmbedder(dim=64), HashingBM25())
     other = HashEmbedder(dim=32)  # a different embedder (name "hash:32")
-    with pytest.raises(StoreMismatch, match="slop ingest"):
+    with pytest.raises(StoreMismatch, match=r"\./slop ingest"):
         Retriever(store, other, HashingBM25()).search("chunking")
     report = ingest_documents(_docs(), store, other, HashingBM25())
     assert report.rebuilt and report.added == 2

@@ -6,8 +6,10 @@ resolved to its command and parsed with `make_context`, which rejects unknown co
 options, bad choices and missing arguments. A line that carries a placeholder (`<run-a>`,
 `RUN_B`, `...`) cannot be parsed for values, so for those only the command path and the option
 names are checked. `./slop`, `uv run slop` and `docker compose run --rm app` (the image's
-entry point) count as `slop`. Inline mentions in prose (`slop search --json`) are checked the
-same loose way. Each `make TARGET`, in a block or inline, must be a Makefile target.
+entry point) count as `slop`. Inline mentions in prose (`./slop search --json`) are checked the
+same loose way. Each `make TARGET`, in a block or inline, must be a Makefile target. The docs
+write commands as `./slop`, run from the checkout root, and a bare `slop COMMAND` is reported
+unless it names something or runs inside the container image (see the last section).
 
 Some pages describe commands that do not exist yet on purpose: a lab that asks for a new
 engine or command names it in its eval commands, and a review exercise quotes the option its
@@ -407,3 +409,136 @@ def test_the_cli_reference_has_a_runnable_example_of_every_command():
         "commands with no hand-written example (one without placeholders, so it is parsed in "
         "full) in their docs/cli.md section:\n" + "\n".join(missing)
     )
+
+
+# --- commands run from the checkout as `./slop` ---------------------------------------------
+
+# The docs write every command the way it runs from a fresh checkout, `./slop ...`, so nothing
+# has to be installed globally (`make install-cli` is optional). A bare `slop COMMAND` is left
+# for what is not typed at the checkout root: `uv run slop`, the container image, where `slop`
+# is the entry point on the PATH, and names rather than commands (headings, link text, a
+# heading quoted by its title, a `slop` on its own in prose). Container passages outside the
+# container page are listed here by the words around them, and each must still be on its page.
+DOT_SLOP_PAGES = sorted(
+    {
+        ROOT / "README.md",
+        ROOT / "START-HERE.md",
+        ROOT / "AGENTS.md",
+        *(ROOT / "docs").rglob("*.md"),
+        *(ROOT / "evals").rglob("*.md"),
+    }
+)
+CONTAINER_PAGES = {"docs/deploying.md"}
+CONTAINER_PASSAGES: dict[str, tuple[str, ...]] = {
+    "README.md": (
+        "`slop` as the entry point, `slop serve` by default",
+        "`slop doctor` answers cleanly inside it",
+    ),
+    "docs/CHANGELOG.md": ("`slop doctor` reports cleanly inside it",),
+}
+SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+FENCE_LINE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^`]*)$")
+
+
+def _prose(text: str) -> str:
+    """The text outside code fences, with headings blanked; the body of a ```markdown fence
+    counts as prose (a page template, a skill file). Line breaks are kept."""
+    out, fence = [], None
+    for line in text.split("\n"):
+        m = FENCE_LINE_RE.match(line)
+        if fence is None and m:
+            lang = m.group(2).strip().split(" ")[0]
+            fence = (m.group(1)[0], len(m.group(1)), lang in ("markdown", "md"))
+            out.append("")
+        elif fence and m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]:
+            if not m.group(2).strip():
+                fence = None
+            out.append("" if fence is None else line)
+        elif fence and not fence[2]:
+            out.append("")
+        else:
+            out.append("" if re.match(r"^ {0,3}#{1,6} ", line) else line)
+    return "\n".join(out)
+
+
+def heading_names(pages: list[Path]) -> list[str]:
+    """The headings that name a command in inline code, such as "Experiment records,
+    `slop eval list` and `slop eval diff`": quoted elsewhere, they are titles."""
+    found = set()
+    for page in pages:
+        for title in re.findall(r"^ {0,3}#{1,6} (.+)$", page.read_text(encoding="utf-8"), re.M):
+            if "`slop " in title:
+                found.add(title.strip())
+    return sorted(found)
+
+
+def bare_slop(text: str, names: list[str] = ()) -> list[str]:
+    """Every `slop COMMAND` written without the `./` in the shell blocks and inline code of a
+    markdown page. Link text (`[...](...)`) and the titles in `names` are names, not commands,
+    and are skipped."""
+    lines = [line for b in FENCE_RE.findall(text) for line in shell_lines(b)]
+    prose = _prose(text)
+    prose = re.sub(r"\[[^\[\]]*\]\(", lambda m: re.sub(r"[^\n]", " ", m.group(0)), prose)
+    for name in names:
+        prose = re.sub(r"\s+".join(map(re.escape, name.split())), "", prose)
+    for para in re.split(r"\n[ \t]*\n", prose):
+        for m in SPAN_RE.finditer(para):
+            lines.append(m.group(2).replace("\n", " "))
+    found = []
+    for line in lines:
+        try:
+            tokens = split(normalise(line))
+        except ValueError:
+            tokens = normalise(line).split()
+        segment: list[str] = []
+        for tok in [*tokens, "&&"]:
+            if tok not in SEPARATORS:
+                segment.append(tok)
+                continue
+            while segment and (
+                re.fullmatch(r"[A-Z_]+=\S*", segment[0]) or segment[0] in LEADING_KEYWORDS
+            ):
+                segment.pop(0)
+            if segment[:1] == ["slop"] and len(segment) > 1:
+                found.append(" ".join(segment))
+            segment = []
+    return found
+
+
+def test_the_docs_write_commands_as_dot_slop():
+    bad = []
+    names = heading_names(DOT_SLOP_PAGES)
+    for page in DOT_SLOP_PAGES:
+        rel = str(page.relative_to(ROOT))
+        if rel in CONTAINER_PAGES:
+            continue
+        text = page.read_text(encoding="utf-8")
+        for passage in CONTAINER_PASSAGES.get(rel, ()):
+            assert passage in text, f"{rel}: the container passage {passage!r} is gone"
+            text = text.replace(passage, "")
+        bad += [f"{rel}: {cmd}" for cmd in bare_slop(text, names)]
+    assert not bad, (
+        "commands written as a bare `slop` (write `./slop`, run from the checkout root):\n"
+        + "\n".join(bad)
+    )
+
+
+def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
+    page = (
+        "# Lab: `slop vram` says it fits\n\n"
+        "Run `slop eval diff RUN_A RUN_B`, or `SLOP_TOP_K=8 ./slop search\nq`. The `slop`\n"
+        "CLI; `uv run slop doctor` works too; see [`slop ask`](#slop-ask) and [Lab: `slop\n"
+        'vram` says it fits](lab.md), or read "Lab: `slop vram`\nsays it fits".\n\n'
+        "```sh\n./slop ingest\nfor e in chain adk; do slop ask -e $e q; done\n"
+        "docker compose run --rm app corpus fetch\nmake setup  # then slop doctor\n```\n\n"
+        "```python\nexamples('slop study')\n```\n\n"
+        "````markdown\n1. Run `slop eval list`.\n\n```sh\nslop eval run -n 2\n```\n````\n"
+    )
+    names = ["Lab: `slop vram` says it fits"]
+    assert bare_slop(page, names) == [
+        "slop ask -e $e q",
+        "slop eval run -n 2",
+        "slop eval diff RUN_A RUN_B",
+        "slop eval list",
+    ]
+    assert "slop vram" in bare_slop(page)  # the quoted title, once it is not a known heading

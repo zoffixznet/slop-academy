@@ -350,7 +350,7 @@ def test_screener_sessions_name_real_topics_styles_and_levels():
     from slop_academy.screener.topics import TOPIC_NAMES
 
     known = set(TOPIC_NAMES) | set(get_args(StyleName)) | set(get_args(Difficulty))
-    found = re.findall(r"`(slop screener[^`]*)`", text())
+    found = re.findall(r"`\./(slop screener[^`]*)`", text())
     assert len(found) >= 12
     unknown = [v for c in found for v in OPTION_RE.findall(c) if v not in known]
     assert not unknown, f"the path names screener options that do not exist: {unknown}"
