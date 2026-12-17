@@ -526,7 +526,7 @@ it bought nothing on the ordinary tickets. Even so, the best version still took 
 smaller model took it three or four times in six whatever the prompt said. Instructions that
 arrive inside the data and get followed as if the developer had written them are called
 **prompt injection**. The model reads one stream of text and has no hard line between the two.
-The guide "Prompt injection and guardrails: when text is both data and instructions" is about
+The guide [Prompt injection and guardrails: when text is both data and instructions](11-prompt-injection-and-guardrails.md) is about
 defences that do not depend on the model behaving.
 
 The general rule: **an instruction lowers the odds of a failure; only code removes it.** Every
