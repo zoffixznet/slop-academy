@@ -49,7 +49,8 @@ the question and each document, splits them into words, and drops very common wo
 `file`. Then it scores each document by the question words it contains.
 
 Simply counting matches has three flaws. **BM25** ("best matching", from the Okapi search
-system of the 1980s and 1990s), the scoring almost every search engine uses, fixes each one.
+system of the 1980s and 1990s), the default scoring in most text search engines, fixes each
+one.
 
 **Rare words count more.** `upload` is in three of the five documents, so matching it says
 little; `exe` is in one, so matching it says a lot. Each word gets a weight called **IDF**
@@ -131,11 +132,11 @@ C 0.58
 E 0.38
 ```
 
-D is not last; it is absent, because it shares no word with the question. Real engines also
-reduce words to a stem, so "files" would match "file", and keep an **inverted index**: like the
-index at the back of a book, it maps each word to the documents containing it, so a query
-touches only those. That is why keyword search over millions of documents takes milliseconds
-and needs no GPU.
+D is not last; it is absent, because it shares no word with the question. Real engines usually
+also reduce words to a stem, so "files" would match "file", and keep an **inverted index**:
+like the index at the back of a book, it maps each word to the documents containing it, so a
+query touches only those. That is why keyword search over millions of documents takes
+milliseconds and needs no GPU.
 
 ## Dense and sparse: two shapes of vector
 
@@ -149,8 +150,9 @@ anything you could name. That is **dense**:
 [0.021, 0.023, -0.121, -0.023, ... 764 more]
 ```
 
-Keyword search sees B as one slot per word in the vocabulary, holding that word's weight in B.
-Our documents use 59 distinct words and B uses 9, so 50 slots are zero. A real collection has
+Keyword search sees B as one slot for every distinct word in the whole collection (its
+**vocabulary**), holding that word's weight in B, or zero if B lacks the word. Our documents
+use 59 distinct words and B uses 9, so 50 slots are zero. A real collection has
 hundreds of thousands of words and a document uses a few hundred, so nearly every slot is
 zero. That is **sparse**, stored as just the non-zero entries, each a word you can read:
 
@@ -227,9 +229,10 @@ first two questions:
 The first is the typical keyword win. An embedding holds the gist, and "a question about
 uploading a file" fits A, B and C alike. Identifiers (error codes, ticket numbers, function
 names) are the extreme case: in the embeddings guide a
-[ticket-number search](04-embeddings-and-similarity.md#what-semantic-search-is-good-at-and-what-it-misses)
-put the right ticket fourth of 300. The second is the typical embedding win: the same meaning
-in different words. Keyword search cannot match words that are not there.
+[search for one ticket number](04-embeddings-and-similarity.md#what-semantic-search-is-good-at-and-what-it-misses)
+put the right ticket fourth, behind tickets whose numbers merely looked alike. The second is
+the typical embedding win: the same meaning in different words. Keyword search cannot match
+words that are not there.
 
 | | Keyword search (BM25) | Embedding search |
 |---|---|---|
@@ -286,9 +289,10 @@ search never found it, so it falls far behind.
 
 The 60 is a constant, often written k (no relation to the top k below), from the
 [2009 paper](https://cormack.uwaterloo.ca/cormacksigir09-rrf.pdf) that introduced RRF, whose
-authors found it "near-optimal, but that the choice was not critical". It flattens the curve: without it, first place would score 1/1 and second 1/2, and
-one list's favourite would dominate. With 60, first and second differ by little, so agreement
-between the lists matters most. Elasticsearch defaults to 60 too. In code (append):
+authors found it "near-optimal, but that the choice was not critical". It flattens the curve:
+without it, first place would score 1/1 and second 1/2, and one list's favourite would
+dominate. With 60, first and second differ by little, so agreement between the lists matters
+most. Elasticsearch defaults to 60 too. In code (append):
 
 ```python
 def rrf(rankings, k=60):
@@ -317,19 +321,21 @@ guide.
 
 Three properties to remember:
 
-1. **Agreement wins.** A document both searches found at rank 61 or better beats any document
-   only one found, even in first place (2/121 is more than 1/61). Usually right, but an
-   identifier only keyword search can see sinks below all of those.
-2. **The score is not relevance.** The top hit of a hopeless question scores about 0.0328
-   (1/61 + 1/61), like the top hit of an easy one. Never threshold it; to detect "nothing
-   relevant", use something like the best cosine similarity, tested on real questions.
+1. **Agreement wins.** A document at rank 61 or better in both lists beats any document that
+   is in only one list, even in first place there (2/121 is more than 1/61). That is usually
+   right, but it has a cost: when the answer is a page that only keyword search can find, say
+   by its error code, that page lands below every document both searches returned.
+2. **The score is not relevance.** It depends only on positions. Whatever both searches put
+   first scores 0.0328 (1/61 + 1/61), whether it answers the question or is merely the least
+   bad of a hopeless lot. Never threshold it; to detect "nothing relevant", use something like
+   the best cosine similarity, tested on real questions.
 3. **It needs no tuning**, hence the default. A [2023 study](https://arxiv.org/abs/2210.11934)
    found a well-tuned weighted sum can beat it: a strong default, not the last word.
 
 Now the line from the start: `dense#1 sparse#2` means first in the embedding list and second
 in the keyword list, so `rrf` = 1/61 + 1/62 = 0.03252, the same as A. `dense=0.741` is the
 cosine similarity. A hit marked `dense#-` came from keyword search alone, so it scores at most
-1/61 = 0.0164 and sits below every hit both searches found.
+1/61 = 0.0164 and, by the first property, sits below the hits both searches found.
 
 ## How many to fetch, how many to keep
 
