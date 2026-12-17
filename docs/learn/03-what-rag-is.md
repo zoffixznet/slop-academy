@@ -22,12 +22,12 @@ you get duplicate rows. The answer reads just as confidently as a correct one wo
 nothing in it tells you which half to trust.
 
 The fix is not a bigger model. It is to stop asking the model to remember, and to hand it the
-relevant page instead. That is retrieval-augmented generation, RAG for short, and every answer
-in this course is produced that way. When you run `slop ask` in your first hour, each line of
-its output is one step of the pipeline this guide builds from nothing. By the end you will
-know what each step does, why documents are cut into pieces and what the size of the pieces
-changes, how to make a citation something you can check rather than trust, and the first
-question to ask when an answer comes out wrong.
+relevant page instead. That is retrieval-augmented generation, RAG for short, and it is how
+most systems that answer questions about a company's own documents work, including the one you
+will run in your first hour of this course. This guide builds that pipeline from nothing. By
+the end you will know what each step does, why documents are cut into pieces and what the size
+of the pieces changes, how to make a citation something you can check rather than trust, and
+the first question to ask when an answer comes out wrong.
 
 ## RAG by hand, in two calls
 
@@ -119,7 +119,8 @@ Anthropic's advice is that below about 200,000 tokens, roughly 500 pages, you ca
 retrieval and send everything. Even when it fits, three costs remain:
 
 - **Money.** Input tokens are billed on every call. A 150,000-token prompt answered 1,000 times
-  a day is 150 million input tokens a day.
+  a day is 150 million input tokens a day. Providers discount a prompt whose opening repeats
+  from call to call (prompt caching), which shrinks this bill without removing it.
 - **Time.** The model has to read the whole prompt before the first word of the answer appears.
 - **Attention.** Models use long inputs unevenly. The 2023 study "Lost in the Middle" found
   accuracy was often highest when the relevant text sat at the start or end of the input, and
@@ -165,9 +166,10 @@ flowchart LR
 How does search decide which chunks "most likely answer" a question? There are two main
 families. Keyword search scores a chunk by the words it shares with the question. Embedding
 search compares meaning, so it can match "re-run" with "restarts". The next two guides build
-both from scratch, starting with
-[Embeddings: turning meaning into numbers you can search](04-embeddings-and-similarity.md). For
-now, treat search as a black box: give it a question and a number k, get back the k best
+both from scratch:
+[Embeddings: turning meaning into numbers you can search](04-embeddings-and-similarity.md) and
+[Keyword search, hybrid search and how two rankings become one](05-keyword-and-hybrid-search.md).
+For now, treat search as a black box: give it a question and a number k, get back the k best
 chunks in order.
 
 Here is what the model receives in the answering phase, with three retrieved chunks:
@@ -530,8 +532,9 @@ looks like a citation and is not one. Code can reject it and ask again, or refus
 The second reply passes, and it is wrong. The quote really is in `p3`, but the answer says the
 opposite of what `p3` means. A passing check proves the passage was offered and that the quoted
 words are in it. It does not prove the answer follows from those words. Catching that takes a
-reader: a person, or a second model asked whether each claim is supported, which the guide on
-evals covers along with how far to trust such a judge.
+reader: a person, or a second model asked whether each claim is supported.
+[How do you know it works? Evals from scratch](08-evals-from-scratch.md) covers that second
+model, and how far to trust it.
 
 This gap is not hypothetical. In 2023, Nelson Liu, Tianyi Zhang and Percy Liang audited four
 commercial AI search engines (Bing Chat, NeevaAI, perplexity.ai and YouChat) and found that only
@@ -542,7 +545,8 @@ Whether it supports the sentence is still your problem.
 
 ## The two ways RAG fails
 
-Every wrong RAG answer has one of two causes, and the first job is to find out which.
+When the documents contain the answer and the system still gets it wrong, there are two
+possible causes, and the first job is to find out which.
 
 - **Retrieval failure: the right passage never reached the prompt.** It was not indexed at
   all; it was indexed but ranked below k; it was split across chunks so neither half matched
@@ -688,8 +692,8 @@ model can still be given retrieved passages.
 
    </details>
 
-7. An answer is wrong, and the chunk that answers the question came back second in the search
-   results. Where do you look, and where is it pointless to look?
+7. An answer is wrong. The search returned five chunks, and the one that answers the question
+   came back second. Where do you look, and where is it pointless to look?
 
    <details><summary>Answer</summary>
 
@@ -739,20 +743,20 @@ model can still be given retrieved passages.
 
 ## Try it here
 
-Read [Your first hour](../first-hour.md) next. Its section 2 runs the whole answering phase with
-`slop ask` (search, prompt, one model call, citation check), and its section 3 runs the retrieval
-half alone with `slop search`, without calling the model.
+Read [Your first hour](../first-hour.md) next. Its first question, `./slop ask`, runs the whole
+answering phase: search, prompt, one model call, citation check.
 
 Once the index is built, try the debugging habit from this guide on the question it started
-with:
+with. `./slop search` runs the retrieval half alone, without calling the model, and
+`./slop ask --context` lists the chunks the model was given next to its answer:
 
 ```sh
-slop search --full "Does a LangGraph node carry on from the line where interrupt() was called when it resumes?"
-slop ask --context "Does a LangGraph node carry on from the line where interrupt() was called when it resumes?"
+./slop search --full "Does a LangGraph node carry on from the line where interrupt() was called when it resumes?"
+./slop ask --context "Does a LangGraph node carry on from the line where interrupt() was called when it resumes?"
 ```
 
 Find the chunk that contains "restarts the entire node from the beginning". At what rank did it
-come back? Would it survive `slop search -k 3`? Did the answer cite it?
+come back? Would it survive `./slop search -k 3`? Did the answer cite it?
 
 Then [lab 01](../labs/01-tune-chunking-and-recall.md) changes the chunk size and measures what
 happens to retrieval. Before you run it, write down your prediction using the table in
