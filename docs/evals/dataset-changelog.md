@@ -11,6 +11,18 @@ below; either exclude them from the comparison or re-record the baseline (`make 
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
 
+## 2026-12-17: commands in the descriptions and header comments
+
+No case changed. The description or header comments of `compute.yaml`, `conversations.yaml`,
+`coverage.yaml`, `golden.yaml`, `golden-hard.yaml`, `redteam-v2.yaml` and `trajectories.yaml`
+now write their commands as `./slop`, which changes each file's hash. `./slop eval diff`
+between a run recorded before this and one recorded after warns that the dataset changed;
+every case and its id are the same, so all of them are still paired and the numbers compare as
+before. The corpus manifests of labs 49 and 70 (`evals/documents/sources.yaml` and
+`evals/access/sources.yaml`) changed the same way, so a diff across the change on those corpora
+also warns that the runs searched different corpora (`sha` differs), though the documents are
+the same.
+
 ## 2026-10-24: a retrieval scope for golden-hard
 
 No case changed; `golden-hard.yaml` gained a `retrieval:` scope. Its runs now search only the framework
