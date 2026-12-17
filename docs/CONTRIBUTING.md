@@ -20,7 +20,7 @@ To run the app itself, add the models, the docs and the index:
 
 ```bash
 cp .env.example .env    # optional: every setting has a working default
-make setup              # install, models, slop corpus fetch, slop ingest, slop doctor
+make setup              # install, models, ./slop corpus fetch, ./slop ingest, ./slop doctor
 ```
 
 `./slop doctor` says what is still missing. Keep experiments away from your study data with a

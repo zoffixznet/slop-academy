@@ -438,6 +438,7 @@ CONTAINER_PASSAGES: dict[str, tuple[str, ...]] = {
 }
 SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 FENCE_LINE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^`]*)$")
+COMMENT_CMD_RE = re.compile(r"(?<![./\w-])slop ([a-z][\w-]*)")
 
 
 def _prose(text: str) -> str:
@@ -472,11 +473,26 @@ def heading_names(pages: list[Path]) -> list[str]:
     return sorted(found)
 
 
+def shell_comment(line: str) -> str:
+    """The `# ...` comment that ends a shell line, outside quotes ('' when there is none)."""
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[i + 1 :]
+    return ""
+
+
 def bare_slop(text: str, names: list[str] = ()) -> list[str]:
     """Every `slop COMMAND` written without the `./` in the shell blocks and inline code of a
-    markdown page. Link text (`[...](...)`) and the titles in `names` are names, not commands,
-    and are skipped."""
-    lines = [line for b in FENCE_RE.findall(text) for line in shell_lines(b)]
+    markdown page, and in the comments of its shell blocks (`# then slop doctor` is an
+    instruction too). Link text (`[...](...)`) and the titles in `names` are names, not
+    commands, and are skipped."""
+    shell = [line for b in FENCE_RE.findall(text) for line in shell_lines(b)]
+    lines = list(shell)
     prose = _prose(text)
     prose = re.sub(r"\[[^\[\]]*\]\(", lambda m: re.sub(r"[^\n]", " ", m.group(0)), prose)
     for name in names:
@@ -502,6 +518,11 @@ def bare_slop(text: str, names: list[str] = ()) -> list[str]:
             if segment[:1] == ["slop"] and len(segment) > 1:
                 found.append(" ".join(segment))
             segment = []
+    top = set(cli().commands)  # in a comment's prose, only a real command counts
+    for line in shell:
+        found += [
+            m.group(0) for m in COMMENT_CMD_RE.finditer(shell_comment(line)) if m.group(1) in top
+        ]
     return found
 
 
@@ -530,7 +551,9 @@ def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
         "CLI; `uv run slop doctor` works too; see [`slop ask`](#slop-ask) and [Lab: `slop\n"
         'vram` says it fits](lab.md), or read "Lab: `slop vram`\nsays it fits".\n\n'
         "```sh\n./slop ingest\nfor e in chain adk; do slop ask -e $e q; done\n"
-        "docker compose run --rm app corpus fetch\nmake setup  # then slop doctor\n```\n\n"
+        "docker compose run --rm app corpus fetch\nmake setup  # then slop doctor\n"
+        "./slop ask 'why # slop ingest' -k 3  # see `./slop eval list`, not another slop process\n"
+        "```\n\n"
         "```python\nexamples('slop study')\n```\n\n"
         "````markdown\n1. Run `slop eval list`.\n\n```sh\nslop eval run -n 2\n```\n````\n"
     )
@@ -540,5 +563,6 @@ def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
         "slop eval run -n 2",
         "slop eval diff RUN_A RUN_B",
         "slop eval list",
+        "slop doctor",
     ]
     assert "slop vram" in bare_slop(page)  # the quoted title, once it is not a known heading
