@@ -644,7 +644,7 @@ Two choices come up every time you build a judge:
   usually fine, since judging is a different task. Your labels settle it for your case.
 
 How to measure a judge's error properly, and the biases judges are known for, are the subject
-of [Can you trust the grader?](README.md).
+of [Can you trust the grader?](20-judging-the-judge.md).
 
 ## The loop: measure, change one thing, measure again
 

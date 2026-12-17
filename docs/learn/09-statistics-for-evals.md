@@ -117,7 +117,7 @@ What the interval does **not** claim:
   the draw, from the kind of questions you drew from.
 - **Anything about systematic errors.** A judge that is too generous, a wrong expected answer
   in the dataset, test questions that leaked into the prompt: these shift the score the same way
-  every run, and no interval shows them. [Can you trust the grader?](README.md), a later guide,
+  every run, and no interval shows them. [Can you trust the grader?](20-judging-the-judge.md), a later guide,
   covers the judge.
 - **Protection from questions that share a fate.** The usual interval assumes each question is
   a separate piece of evidence. If ten questions all ask about one document, and the system
