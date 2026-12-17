@@ -6,7 +6,7 @@ import json
 import sys
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -78,6 +78,11 @@ console = Console()
 err = Console(stderr=True)
 
 
+def _print_json(data: Any) -> None:
+    """JSON for programs: plain text, never highlighted, even when FORCE_COLOR is set."""
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
 def _plain(text: object) -> str:
     """Text from documents or a model, made safe to put inside a markup string."""
     from rich.markup import escape
@@ -125,7 +130,7 @@ def doctor(as_json: JsonOpt = False) -> None:
     checks = run_checks(settings())
     failed = [c for c in checks if c.required and not c.ok]
     if as_json:
-        console.print_json(json.dumps({"ok": not failed, "checks": [c.__dict__ for c in checks]}))
+        _print_json({"ok": not failed, "checks": [c.__dict__ for c in checks]})
     else:
         table = Table(show_header=True, header_style="bold")
         table.add_column("check")
@@ -263,7 +268,7 @@ def search(
         rt.store.require()
         hits = rt.retriever.search(query, k=top_k or settings().top_k, source=source)
     if as_json:
-        console.print_json(json.dumps([h.model_dump() for h in hits]))
+        _print_json([h.model_dump() for h in hits])
         return
     for h in hits:
         c = h.chunk
@@ -839,17 +844,22 @@ class LabStatus(StrEnum):
 )
 def curriculum(
     lab: Annotated[
-        str | None, typer.Argument(help="A lab number (7, 07 or lab07) to show or update.")
+        str | None,
+        typer.Argument(
+            help="A lab number (7, 07 or lab07), not a level: shows that lab, with the guides "
+            "to read before it. Leave it out to list every level, its guides first."
+        ),
     ] = None,
     set_status: Annotated[
         LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
     ] = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """The labs in recommended order, your status on each, and the experiments named after them.
+    """Every level in order, its concept guides first, then its labs with your status on each
+    and the experiments named after them. With a lab number, that one lab.
 
-    Name an eval run `labNN-something` (`./slop eval run -x lab07-first-try`) and it is listed
-    under lab NN.
+    `./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something`
+    (`./slop eval run -x lab07-first-try`) and it is listed under lab NN.
     """
     from . import curriculum as cur
 
@@ -890,11 +900,16 @@ def _print_curriculum(plan) -> None:
     for level in plan.levels:
         hands_on, gpu = level.hours()
         head = f"[bold]{level.heading}[/]"
-        if level.page:
+        if level.page and not level.learn:
             head += f": docs/{level.page.path} ({level.page.minutes} min)"
         elif level.labs:
             head += f": {len(level.labs)} labs, {hours(hands_on)} + {hours(gpu)} GPU"
         console.print(head, highlight=False)
+        for d in level.learn:
+            console.print(f"  learn first: docs/{d.path} ({d.minutes} min)", highlight=False)
+        if level.page and level.learn:
+            page = level.page
+            console.print(f"  then: docs/{page.path} ({page.minutes} min)", highlight=False)
         if not level.labs:
             continue
         table = Table("lab", "title", "time", "status", "runs", show_lines=False)
@@ -918,6 +933,12 @@ def _print_curriculum(plan) -> None:
     nxt = plan.next_lab()
     if nxt is not None:
         console.print(f"next: lab {nxt.code}, {nxt.title} (docs/{nxt.path})", highlight=False)
+    console.print(
+        "`./slop curriculum NN` shows lab NN (a lab number, not a level) with the guides to read "
+        "before it",
+        highlight=False,
+        markup=False,
+    )
 
 
 def _print_lab(lab) -> None:
@@ -931,6 +952,9 @@ def _print_lab(lab) -> None:
     console.print(f"lab:     docs/{lab.path}", highlight=False)
     if lab.note:
         console.print(f"note:    {lab.note}", highlight=False)
+    for d in lab.learn:
+        where = f"{d.title} (coming)" if d.coming else f"docs/{d.path} ({d.minutes} min)"
+        console.print(f"learn:   {where}", highlight=False)
     for d in lab.guide:
         console.print(f"guide:   docs/{d.path} ({d.minutes} min)", highlight=False)
     for d in lab.reading:

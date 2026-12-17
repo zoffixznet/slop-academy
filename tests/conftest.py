@@ -26,6 +26,21 @@ FIXTURE_MANIFEST = FIXTURES / "corpus" / "sources.yaml"
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def pytest_configure(config):
+    """Plain output, whatever the shell or CI sets. FORCE_COLOR makes Rich (and the pytest runs
+    some tests start) write colour codes into the output the tests match, and the CLI builds
+    its consoles when it is imported, so the setting has to go before collection imports it."""
+    os.environ.pop("FORCE_COLOR", None)
+    os.environ["NO_COLOR"] = "1"
+
+
+@pytest.fixture(autouse=True)
+def _plain_output(monkeypatch):
+    """Keep every test's output free of colour codes, even if something set FORCE_COLOR again."""
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.setenv("NO_COLOR", "1")
+
+
 def pytest_collection_modifyitems(items):
     """Property tests run many generated examples each, so they count as slow too:
     `make test-fast` leaves them out, `make test` runs them."""

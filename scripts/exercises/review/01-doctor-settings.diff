@@ -1,5 +1,5 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index abc037c..467ea74 100644
+index d17d939..baf4b22 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@ -3,6 +3,7 @@
@@ -10,7 +10,7 @@ index abc037c..467ea74 100644
  import sys
  from enum import Enum, StrEnum
  from pathlib import Path
-@@ -15,7 +16,7 @@ from rich.table import Table
+@@ -15,7 +16,7 @@ from rich.table import Column, Table
  from .config import Settings, get_settings
  from .engines.base import REGISTRY
  from .errors import SlopError
@@ -19,7 +19,7 @@ index abc037c..467ea74 100644
  
  
  def examples(*lines: str) -> str:
-@@ -93,6 +94,10 @@ def _root(
+@@ -108,6 +109,10 @@ def _root(
      _State.debug = debug
      s = settings()
      setup_logging(s.logs_dir, verbose=verbose, debug=debug)
@@ -30,7 +30,7 @@ index abc037c..467ea74 100644
      if s.tracing != "off":
          import atexit
  
-@@ -107,15 +112,29 @@ def _root(
+@@ -122,15 +127,27 @@ def _root(
  # --- doctor -----------------------------------------------------------------------
  
  
@@ -52,20 +52,18 @@ index abc037c..467ea74 100644
 +    checks = run_checks(s)
      failed = [c for c in checks if c.required and not c.ok]
      if as_json:
--        console.print_json(json.dumps({"ok": not failed, "checks": [c.__dict__ for c in checks]}))
-+        console.print_json(
-+            json.dumps(
-+                {
-+                    "ok": not failed,
-+                    "checks": [c.__dict__ for c in checks],
-+                    "settings": effective_settings(s),
-+                }
-+            )
+-        _print_json({"ok": not failed, "checks": [c.__dict__ for c in checks]})
++        _print_json(
++            {
++                "ok": not failed,
++                "checks": [c.__dict__ for c in checks],
++                "settings": effective_settings(s),
++            }
 +        )
      else:
          table = Table(show_header=True, header_style="bold")
          table.add_column("check")
-@@ -125,6 +144,13 @@ def doctor(as_json: JsonOpt = False) -> None:
+@@ -140,6 +157,13 @@ def doctor(as_json: JsonOpt = False) -> None:
              status = "[green]ok[/]" if c.ok else ("[red]FAIL[/]" if c.required else "[yellow]--[/]")
              table.add_row(c.name, status, c.detail)
          console.print(table)
@@ -80,10 +78,10 @@ index abc037c..467ea74 100644
          raise typer.Exit(1)
  
 diff --git a/src/slop_academy/doctor.py b/src/slop_academy/doctor.py
-index 267aafb..d152f6d 100644
+index 474a24b..4a885f0 100644
 --- a/src/slop_academy/doctor.py
 +++ b/src/slop_academy/doctor.py
-@@ -134,5 +134,13 @@ def _store_check(settings: Settings) -> Check:
+@@ -274,5 +274,13 @@ def _store_check(settings: Settings) -> Check:
          return Check("vector store", False, str(exc))
  
  

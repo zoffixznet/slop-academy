@@ -23,6 +23,8 @@ BASELINE_SAMPLE ?= 40
 # (several seconds, about half a gigabyte), and past eight the run stops getting shorter while
 # the memory keeps growing. TEST_WORKERS=0 runs everything in one process.
 TEST_WORKERS    ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$(( n < 8 ? n : 8 )))
+# Extra pytest arguments for `make test` and `make test-fast`, for example --color=yes in CI.
+PYTEST_ARGS     ?=
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 DOCKER_IMAGE    ?= slop-academy:local
@@ -101,10 +103,10 @@ setup: install models ## First-time bootstrap: install, models, fetch the docs, 
 	$(SLOP) doctor
 
 test: ## Run unit and API tests in parallel (no network, no Ollama; TEST_WORKERS=0 for one process)
-	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal
+	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal $(PYTEST_ARGS)
 
 test-fast: ## The unit tests minus the slow ones (git worktrees, subprocesses, property tests), in parallel
-	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e'
+	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e' $(PYTEST_ARGS)
 
 coverage: ## Unit-test line and branch coverage per module: terminal table plus HTML under build/coverage/html
 	@mkdir -p build/coverage

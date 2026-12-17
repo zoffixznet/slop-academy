@@ -235,6 +235,41 @@ def test_the_http_guard_is_probed_once(fake_ollama, tmp_path, monkeypatch):
     assert not check().ok
 
 
+def test_urls_are_shown_without_their_credentials(fake_ollama, tmp_path, monkeypatch):
+    import httpx
+
+    def post(target, json, timeout):
+        return httpx.Response(200, json={"label": "safe"}, request=httpx.Request("POST", target))
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setenv("SLOP_OLLAMA_BASE_URL", "http://ollama-user:s3cret-pw@gpu-box:11434")
+    monkeypatch.setenv("SLOP_GUARD_CLASSIFIER", "true")
+    monkeypatch.setenv("SLOP_GUARD_PROVIDER", "http")
+    monkeypatch.setenv("SLOP_GUARD_URL", "https://guard:t0ken-value@guard.example.com/classify")
+    res = CliRunner().invoke(app, ["doctor", "--json"])
+    assert "s3cret-pw" not in res.output and "t0ken-value" not in res.output
+    assert "ollama-user" not in res.output
+    details = {c["name"]: c["detail"] for c in json.loads(res.stdout)["checks"]}
+    assert details["ollama reachable"].startswith("http://***@gpu-box:11434 ")
+    assert details["guard classifier"] == "https://***@guard.example.com/classify (http)"
+    res = CliRunner().invoke(app, ["doctor"])
+    assert "s3cret-pw" not in res.output and "t0ken-value" not in res.output
+    # an error message that quotes the URL loses the credentials too
+    fake_ollama.down = True
+    monkeypatch.setattr(
+        FakeOllama,
+        "version",
+        lambda self: (_ for _ in ()).throw(
+            OllamaUnavailable(f"cannot reach Ollama at {self.base_url}", hint="start it")
+        ),
+    )
+    detail = by_name(doctor.run_checks(Settings(), check_store=False))["ollama reachable"].detail
+    assert "s3cret-pw" not in detail and "http://***@gpu-box:11434" in detail
+    assert doctor.without_credentials("see http://host:1/x and ftp://u@h/") == (
+        "see http://host:1/x and ftp://***@h/"
+    )
+
+
 def test_an_ollama_guard_or_one_switched_off_gets_no_http_check(fake_ollama, tmp_path):
     off = Settings(data_dir=tmp_path, guard_provider="http")
     assert "guard classifier" not in by_name(doctor.run_checks(off, check_store=False))

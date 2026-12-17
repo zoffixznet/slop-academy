@@ -95,7 +95,7 @@ def guide_commands(inline: bool = False) -> list[list[str]]:
 
 def test_the_guide_walks_through_the_main_commands():
     used = {" ".join(c[1:3]) for c in guide_commands() if c[0].endswith("slop")}
-    for expected in ("ask", "search", "compare", "screener", "progress", "curriculum"):
+    for expected in ("ask", "serve", "ingest", "curriculum"):
         assert any(u.split()[0] == expected for u in used if u), expected
     for expected in ("eval run", "eval list", "eval diff"):
         assert expected in used, expected
@@ -146,19 +146,14 @@ def test_the_checker_rejects_what_it_should():
 
 
 def test_quoted_defaults_match_the_code():
-    """The numbers the guide quotes (budget, refusal floor, chunking, top-k, the diff's score
-    threshold, the search preview length) are the code's current defaults."""
+    """The numbers the guide quotes (budget, chunking, top-k) are the code's current
+    defaults."""
     from slop_academy.config import Settings
-    from slop_academy.evals.report import PER_CASE_SCORE_DELTA
 
-    text = GUIDE.read_text(encoding="utf-8")
+    text = " ".join(GUIDE.read_text(encoding="utf-8").split())
     s = Settings(_env_file=None)
     assert f"`SLOP_VRAM_BUDGET_MB`, {s.vram_budget_mb} by default" in text
-    assert f"`SLOP_MIN_DENSE_SCORE` ({s.min_dense_score})" in text
+    assert f"chunks of up to {s.chunk_size:,} characters" in text
     assert f"default chunking, {s.chunk_size}/{s.chunk_overlap}" in text
     assert f"chunk_size: {s.chunk_size} -> 800" in text
-    assert s.top_k == 5 and re.search(r"retrieve five\s+chunks", text)
-    assert f"score changes of {PER_CASE_SCORE_DELTA} or more" in text
-    cli = (ROOT / "src" / "slop_academy" / "cli.py").read_text(encoding="utf-8")
-    preview = re.search(r"first (\d+) characters of the chunk", text).group(1)
-    assert f"[:{preview}]" in cli
+    assert s.top_k == 5 and "retrieve five chunks" in text

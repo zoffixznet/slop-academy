@@ -10,6 +10,8 @@
 #   why:    one paragraph on what the level is for
 #   done:   what being done with the level looks like
 #   page:   the page that is the level, relative to docs/ (levels without labs)
+#   learn:  the concept guides to read before the level's reading and labs, in order,
+#           relative to docs/learn/; they are listed first under the level
 #   labs:   the labs, in the order to do them; a lab with no `track` is for everyone at that
 #           level, a lab with one belongs to that track's part of the level
 #
@@ -22,6 +24,8 @@
 #   hours:   hands_on (at the keyboard) and gpu (unattended: evals and ingests that run
 #            while you do something else); rough, for planning
 #   after:   labs to do first (the order below already respects them)
+#   learn:   concept guides to read before the lab (file names under docs/learn/); one the
+#            guides index still lists as coming is shown as coming
 #   guide:   field-guide pages (paths relative to docs/field-guide/)
 #   reading: source reading guides (paths relative to docs/field-guide/reading-the-source/)
 #   note:    optional, one line about a requirement worth knowing up front
@@ -68,17 +72,30 @@ tracks:
 levels:
   - level: 0
     title: Get it running
+    learn:
+      - 01-how-language-models-work.md
+      - 02-tokens-context-and-chat.md
+      - 03-what-rag-is.md
     page: first-hour.md
     why: >-
-      Install, build the index, ask one question and read every line of the answer, run one
-      screener round, tour the web app and measure one change. Nothing here needs to be
-      understood yet; it needs to work.
+      Install and build the index, reading the first concept guides while it downloads, then
+      ask one question, see where the answer came from and measure one change.
     done: >-
       `./slop doctor` passes, you have one eval run named after lab 01 and one screener score
       in `./slop progress`.
 
   - level: 1
     title: Foundations
+    learn:
+      - 04-embeddings-and-similarity.md
+      - 05-keyword-and-hybrid-search.md
+      - 06-prompting-basics.md
+      - 07-structured-output.md
+      - 08-evals-from-scratch.md
+      - 09-statistics-for-evals.md
+      - 10-sampling-and-logprobs.md
+      - 11-prompt-injection-and-guardrails.md
+      - 12-running-models-locally.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is
@@ -89,20 +106,27 @@ levels:
     labs:
       - lab: 1
         hours: {hands_on: 2, gpu: 0.5}
+        learn: [03-what-rag-is.md, 04-embeddings-and-similarity.md, 05-keyword-and-hybrid-search.md,
+                08-evals-from-scratch.md, 09-statistics-for-evals.md]
         guide: [rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md, langchain.md]
       - lab: 4
         hours: {hands_on: 3, gpu: 1}
+        learn: [06-prompting-basics.md, 07-structured-output.md, 08-evals-from-scratch.md,
+                09-statistics-for-evals.md]
         after: [1]
         guide: [evals.md]
         reading: [pydantic-evals.md]
       - lab: 5
         hours: {hands_on: 3, gpu: 1}
+        learn: [11-prompt-injection-and-guardrails.md, 12-running-models-locally.md]
         after: [4]
         guide: [guardrails-and-safety.md, vram-budget.md]
         reading: [ollama.md]
       - lab: 65
         hours: {hands_on: 5, gpu: 0.75}
+        learn: [02-tokens-context-and-chat.md, 06-prompting-basics.md, 07-structured-output.md,
+                10-sampling-and-logprobs.md]
         after: [1]
         guide: [tokens-and-sampling.md, structured-output.md, evals.md, judge-statistics.md]
         reading: [ollama.md]

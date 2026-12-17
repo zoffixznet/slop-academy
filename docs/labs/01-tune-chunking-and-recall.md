@@ -38,8 +38,8 @@ either source).
 - [LLM evals](../field-guide/evals.md#confidence-intervals-and-experiment-discipline),
   "Confidence intervals and experiment discipline": what an interval and a paired diff mean
   before you read your first one.
-- [The first hour](../first-hour.md#7-the-first-lab-measure-a-chunking-change), section 7:
-  this lab's loop run once end to end, with the diff explained line by line.
+- [The first hour](../first-hour.md#4-change-one-thing-and-measure-it-about-20-minutes), section 4:
+  this lab's loop run once end to end, with how to read the diff.
 - The [chain walkthrough](../field-guide/walkthroughs/chain.md): where retrieval sits in the
   baseline engine and what the model sees.
 - Reading guides: [the Qdrant client](../field-guide/reading-the-source/qdrant-client.md)

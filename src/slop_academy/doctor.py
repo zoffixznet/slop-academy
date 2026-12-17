@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,15 @@ def shown_path(path: Path) -> str:
     except (OSError, ValueError):
         return str(path)
     return f"./{rel.as_posix()}" if rel.parts else "."
+
+
+_USERINFO = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@")
+
+
+def without_credentials(text: str) -> str:
+    """`text` with the user name and password taken out of every URL in it:
+    `http://user:pass@host` reads `http://***@host`, so a report can be pasted anywhere."""
+    return _USERINFO.sub(r"\1***@", text)
 
 
 def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
@@ -119,6 +129,10 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():
         checks.append(Check(key, present, "set" if present else "not set (optional)", False))
+    # The URLs in the details (Ollama, the guard server, the ones in error messages) may carry
+    # credentials; the report is printed, logged and pasted into bug reports.
+    for check in checks:
+        check.detail = without_credentials(check.detail)
     return checks
 
 
