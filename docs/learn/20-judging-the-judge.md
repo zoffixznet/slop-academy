@@ -110,6 +110,10 @@ from both of you, they are equally good. Now look at the missed column. Judge A 
 15 misses. Judge B caught 9. Judge A says "covered" to nearly everything, and since most answers
 do cover their points, saying yes to everything is right most of the time.
 
+The two cells where you disagree have the names the evals guide gave them. The top right is the
+**false passes**: the judge said covered where you said missed, 14 for Judge A. The bottom left
+is the **false fails**: the judge said missed where you said covered, 1 for Judge A.
+
 ### How much agreement is free
 
 The fix is to ask how much agreement a judge would get without reading the answers at all.
@@ -173,11 +177,11 @@ Two comparisons tell you more than any label:
 - **Against people.** Have a second person label the same items and compute your kappa with
   them. If two careful people only reach 0.6 on your task, a judge at 0.55 is doing nearly as
   well as a second person would. The most cited study of model judges, by Lianmin Zheng and
-  colleagues in 2023, framed its headline this way: GPT-4 agreed with human experts on 85% of
-  comparisons, and the experts agreed with each other on 81%.
+  colleagues in 2023, framed its headline this way: leaving ties aside, GPT-4 agreed with human
+  experts on 85% of comparisons, and the experts agreed with each other on 81%.
 - **Against the errors you care about.** Report the two error counts beside kappa: false passes
-  (the judge says covered where you said missed) and false fails. For a judge that guards a
-  release, the false passes are the bad answers it lets through.
+  and false fails. For a judge that guards a release, the false passes are the bad answers it
+  lets through.
 
 Kappa has a blind spot of its own: when one label is rare, a handful of items decides it. Judge
 B saw only 15 misses. Had it caught 12 of them instead of 9, its kappa would be 0.60 instead of
@@ -302,7 +306,8 @@ orders all 10 times.
 So position decides only when the two answers are close, which is exactly when you are trying to
 detect a small improvement. Large judges do it too. Lianmin Zheng and colleagues gave three
 judges pairs of very similar answers: GPT-4 gave the same verdict after a swap in 65% of pairs,
-GPT-3.5 in 46%, and Claude-v1 in 24%, picking the first answer in 75% of them.
+GPT-3.5 in 46%, and Claude-v1 in 24%. In 75% of the pairs, Claude-v1 picked whichever answer it
+was shown first.
 
 The fix comes from the same paper: ask twice with the order swapped, and count a win only when
 the same answer wins both times. Anything else is a tie.
@@ -490,7 +495,8 @@ on whatever the judge rewards without anyone intending it. Vyas Raina and collea
 phrases that, appended to any answer, pushed judges to their maximum score, and found scoring
 one answer far easier to fool this way than comparing two. Yulai Zhao and colleagues saw replies
 of nothing but a colon, or an opener such as "Let's solve this problem step by step.", graded as
-correct by many judges, including GPT-o1 and Claude-4.
+correct by a wide range of judges, including GPT-o1 and Claude-4, even though each judge had
+the correct answer in front of it to compare against.
 
 As the test bench showed, a sentence in the rubric is a hypothesis, not a defence. Keep a few
 of these attacks among your judge's own test cases, prefer comparisons where you can, and check
@@ -600,8 +606,9 @@ all three times only 42% of the time. The two numbers answer different questions
 - **pass^k** fits when every attempt must work, as when the same request comes from many
   customers who each get one conversation. A task the agent handles only most of the time shows
   up as a low pass^k, where pass@k would hide it. The τ-bench study introduced pass^k for this
-  reason; in its simulated retail customer service, gpt-4o succeeded on fewer than half the
-  tasks, and its pass^8 was below 25%.
+  reason. On its simulated customer-service tasks, gpt-4o succeeded on fewer than half overall,
+  and on the retail tasks its pass^8 was below 25%: it solved fewer than one task in four on
+  all eight tries.
 
 The formulas assume independent tries with the same chance of success. In practice you run each
 task n times and count the successes; τ-bench estimates pass^k as the share of all groups of k
