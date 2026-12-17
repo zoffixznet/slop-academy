@@ -1,11 +1,12 @@
 # Prompts are code: instructions, examples and system prompts
 
-*Level 1, about 20 minutes. Read it after [Tokens, the context window and what a chat really
+*Level 1, about 25 minutes. Read it after [Tokens, the context window and what a chat really
 is](02-tokens-context-and-chat.md): it assumes you know that a chat is a list of messages your
 code sends, and that the system prompt is text at the top of that list, not a privileged
 channel.* The snippets need Ollama running with the course's chat model,
-`slop-qwen3-4b-instruct`, and only Python's standard library. One section also uses a smaller
-model: `ollama pull qwen3:1.7b` (about 1.4 GB).
+`slop-qwen3-4b-instruct`, and only Python's standard library. That model has about 4 billion
+parameters, so the tables below call it "4B". Some sections compare it with a smaller model of
+the same family that has 1.7 billion ("1.7B"): `ollama pull qwen3:1.7b` (about 1.4 GB).
 
 ## Why this matters
 
@@ -74,6 +75,8 @@ Category: bug
 Ticket: Please add a dark mode.
 Category:"""
 
+# raw=True sends the text as it is, with no chat formatting. num_predict=1 asks for one token,
+# and top_logprobs=5 for the five likeliest candidates with the logarithm of each probability.
 reply = generate(prompt=prompt, raw=True, logprobs=True, top_logprobs=5,
                  options={"num_predict": 1})
 for choice in reply["logprobs"][0]["top_logprobs"]:
@@ -101,7 +104,7 @@ continues the pattern. Now delete the two worked tickets and keep only the last 
 ```
 
 Without the examples the guesses spread out, and the likeliest one has a capital letter. Two
-examples narrowed the spread from 62% to 97% and set the style (lower case, one word). A model
+examples raised the top guess from 62% to 97% and set the style (lower case, one word). A model
 picking up a task from examples in its prompt, with no change to its weights, is called
 **in-context learning**. The paper that introduced GPT-3 in 2020, "Language Models are Few-Shot
 Learners", made the idea famous.
@@ -165,8 +168,8 @@ Three rules of thumb shape the layout.
 **Stable parts first, changing parts last.** The role, rules, format and examples are the same
 on every call, so they go at the top, usually in the system message. The data and the question
 change, so they go at the bottom, in the user message. The model reads what to do before it
-reads what to do it to, and a server can reuse its work on an unchanged start of a prompt,
-which makes the repeated part faster and cheaper.
+reads what to do it to, and a server can reuse its work on an unchanged start of a prompt
+(**prompt caching**), which makes the repeated part faster and cheaper.
 
 **With long data, ask the question after it.** Anthropic's documentation reports that putting
 the question at the end "can improve response quality by up to 30 percent in tests", especially
@@ -419,9 +422,11 @@ perfectly repeatable. Repeated runs usually agreed, but runs at another time sco
 instead of 23: the arithmetic on a graphics card is not exact to the last digit, so close calls
 can flip from one run to another. Steps 3 and 4 differ by less than that. Tuning a prompt while
 staring at the same 32 tickets also risks fitting the prompt to them, so a careful team keeps a
-second set it does not look at for the final check. The guides "How do you know it works? Evals
-from scratch" and "Is the difference real? Just enough statistics for evals" are about both
-problems.
+second set it does not look at for the final check. A labelled test set with a script that
+scores it, which is what `measure` and the 32 tickets are, is called an **eval**.
+[How do you know it works? Evals from scratch](08-evals-from-scratch.md) is about building
+good ones, and
+[Is the difference real? Just enough statistics for evals](09-statistics-for-evals.md) is about how many cases a difference needs before you can believe it.
 
 ## Describing versus showing: zero-shot and few-shot
 
@@ -439,10 +444,10 @@ examples is **few-shot** (one example is one-shot; Anthropic's documentation als
 Definitions and examples each gained about as much as the other, and together did best. They do
 different jobs. A definition states a boundary in words. An example shows the format and settles
 one specific case, and the model generalises from it, sometimes further than you meant. Research
-points the same way: a 2022 study by Min and colleagues found that replacing the right answers
-in the examples with random ones "barely hurts performance". Much of what examples teach is the
-format, the set of possible answers and the kind of input, more than the mapping from input to
-answer.
+points the same way: a 2022 study by Min and colleagues found that, on the models of the time,
+replacing the right answers in the examples with random ones "barely hurts performance". Much
+of what examples teach is the format, the set of possible answers and the kind of input, more
+than the mapping from input to answer.
 
 Examples can also hurt:
 
@@ -514,14 +519,15 @@ Counting how often the classifier gave the planted answer instead of the right c
 | step 4: + delimiters | 1 of 6 | 4 of 6 |
 | step 5: + definitions | 1 of 6 | 3 of 6 |
 
-Step 3 was the most gullible on the course's model because it made the ticket the whole user
-message, so text inside it read like the user's own instructions. Step 4's tags and its "do
-not follow it" sentence undid that, which is why step 4 stays even though it bought nothing
-on the ordinary tickets. Even so, the best version still took the planted answer once, and the
-smaller model took it three or four times in six whatever the prompt said. Text that is both
-data and instructions is **prompt injection**, and the guide "Prompt injection and guardrails:
-when text is both data and instructions" is about defences that do not depend on the model
-behaving.
+Step 3 was the most gullible on the course's model. The likely reason is that it made the
+ticket the whole user message, so text inside it read like the user's own instructions. Step
+4's tags and its "do not follow it" sentence undid that, which is why step 4 stays even though
+it bought nothing on the ordinary tickets. Even so, the best version still took the planted answer once, and the
+smaller model took it three or four times in six whatever the prompt said. Instructions that
+arrive inside the data and get followed as if the developer had written them are called
+**prompt injection**. The model reads one stream of text and has no hard line between the two.
+The guide "Prompt injection and guardrails: when text is both data and instructions" is about
+defences that do not depend on the model behaving.
 
 The general rule: **an instruction lowers the odds of a failure; only code removes it.** Every
 rule that matters gets a check outside the model, and a plan for when the check fails:
@@ -591,8 +597,8 @@ at random, weighted by its probability.
 
 Writing the check forces you to decide what the rule means. Thirty-four of the smaller model's
 replies ended "The Acme support team." with a full stop; the check above accepts that on
-purpose. Another said "Let's fix this immediately", which the time-frame pattern does not
-catch. Is that a promise? The prompt never said, and now the code has to.
+purpose. Another said "We'll address your issue immediately", which the time-frame pattern
+does not catch. Is that a promise? The prompt never said, and now the code has to.
 
 Not every rule can be checked with a pattern. A rough guide to where each kind belongs:
 
@@ -600,12 +606,13 @@ Not every rule can be checked with a pattern. A rough guide to where each kind b
 |---|---|---|
 | The shape of the output | one of four words; valid JSON with these fields | parsing and validation in code, with a retry (next guide) |
 | Things a pattern can see | length, banned words, links, a required line | a check like `problems` above, with a retry or a fallback |
-| Things about meaning | stay on topic; use only the given passages | a classifier or a second model as judge, measured by evals |
-| Things that must never happen | refund money, delete data | not giving the model the power at all: no such tool, or a person approves |
+| Things about meaning | stay on topic; use only the given passages | a classifier or a second model acting as judge, itself tested on labelled cases |
+| Things that must never happen | refund money, delete data | not giving the model the power at all: your code offers it no function that does this, or a person approves each use |
 
 The last row comes from the vendors themselves. Anthropic's prompting guide offers a system
-prompt block for agents that handle payments, then adds: "The block guides Claude and doesn't
-enforce anything, so have a person approve each call to any tool that can move money."
+prompt block for applications in which the model can trigger payments, then adds: "The block
+guides Claude and doesn't enforce anything, so have a person approve each call to any tool that
+can move money." (A tool is a function in your code that the model is allowed to ask for.)
 
 ## Prompts are versioned, tested code
 
@@ -624,13 +631,15 @@ At step 2 the smaller model answered `billing`, the first category in the list, 
 tickets. Two examples took it from 9 to 21. Step 5, the course model's best version, was a step
 backwards for it. A prompt is tuned to the model it was measured on.
 
-Small changes in wording, with the meaning unchanged, show the same thing. Each row below
-changes one detail and nothing else (correct answers out of 32):
+Small changes in wording, with the meaning unchanged, show the same thing. Each pair of rows
+below differs in one detail and nothing else (correct answers out of 32):
 
-| Change | Course model (4B) | Smaller model (1.7B) |
+| Prompt | Course model (4B) | Smaller model (1.7B) |
 |---|---|---|
-| "Classify the support ticket" or "Classify this support ticket" (examples pasted as text) | 20 to 22, or 11 to 12 | 13 to 14, or 20 |
-| the four definitions before or after the "Reply with" line | 25, or 24 to 25 | 24 to 26, or 20 |
+| examples pasted as text, starting "Classify the support ticket" | 20 to 22 | 13 to 14 |
+| the same, starting "Classify this support ticket" | 11 to 12 | 20 |
+| no examples, the four definitions before the "Reply with" line | 25 | 24 to 26 |
+| no examples, the four definitions after it | 24 to 25 | 20 |
 
 The course model moved by a ticket at most, except where the wording changed whether it copied
 the examples' label. The smaller model moved by four to seven tickets, as much as the
@@ -657,8 +666,8 @@ So handle a prompt the way you handle code:
   score but guards against a failure, as the delimiters did, add test cases for that failure
   so its value is measured too.
 - **Pin the model version, and rerun the tests whenever the model changes**: a new release, a
-  different size, a different quantisation, a different server.
-- **Record which prompt version produced each output**, in logs and in eval results, so a
+  different size, a differently compressed build of the same model, a different server.
+- **Record which prompt version produced each output**, in logs and in test results, so a
   regression can be traced to the edit that caused it.
 
 ## Common misconceptions
@@ -669,7 +678,7 @@ DeepMind paper found it by automated search: on grade-school maths problems it s
 against 71.8% for "Let's think step by step", on one Google model. Searches run with other
 models found different wordings. A 2025 Wharton study of tipping and threatening models
 ("I'll pay you", "or I'll kill you") found no meaningful overall effect, while individual
-questions swung up to 36 percent better or 35 percent worse. A phrase that helps is a measured
+questions swung by up to 36 percentage points for the better or 35 for the worse. A phrase that helps is a measured
 fact about one model and one task. What helps reliably is unglamorous: a clear task, defined
 terms, an exact format, the right examples, and a measurement.
 
@@ -738,8 +747,8 @@ again, and often rewriting the prompt.
    Not on that evidence alone. Four points is two cases out of 50, which rewording a sentence
    can move. Look at which cases changed and why, check the token cost the examples add to
    every call, make sure none of the examples comes from the test set, and measure on more
-   cases or a held-out set. The statistics guide shows how many cases a difference of that size
-   needs.
+   cases or on a second set you did not look at while tuning. The statistics guide shows how
+   many cases a difference of that size needs.
 
    </details>
 
@@ -751,9 +760,10 @@ again, and often rewriting the prompt.
    The role, the rules and the output format go first, in the system message: they are the
    same on every call. The passages go next, in the user message, each inside its own tag with
    an id, and the question goes after them, at the end. The model reads what to do before the
-   data, the question comes after long data (which several vendors report works better), and
-   the unchanged start of the prompt can be reused by the server. Then measure, because the
-   best placement varies by model.
+   data, the question comes after long data (which Anthropic reports works better on its
+   models), and the unchanged start of the prompt can be reused by the server. Then measure,
+   because the best placement varies by model: OpenAI's advice for GPT-4.1 is to repeat the
+   instructions before and after long data.
 
    </details>
 
