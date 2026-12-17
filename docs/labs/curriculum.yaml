@@ -72,6 +72,7 @@ levels:
     title: Get it running
     learn:
       - 01-how-language-models-work.md
+      - 02-tokens-context-and-chat.md
     page: first-hour.md
     why: >-
       Install and build the index, reading the first concept guides while it downloads, then

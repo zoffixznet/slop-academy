@@ -682,8 +682,8 @@ tokens before you send when it matters.
 
 ## Try it here
 
-- Next comes [your first hour](../first-hour.md). When your first answer prints its usage line,
-  do the arithmetic from "Reading a usage line" on your own numbers. To see the counts as data,
+- In [your first hour](../first-hour.md), when your first answer prints its usage line, do
+  the arithmetic from "Reading a usage line" on your own numbers. To see the counts as data,
   including the largest single prompt (`peak_input_tokens`), add `--json`:
 
   ```sh

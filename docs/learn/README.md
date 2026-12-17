@@ -7,7 +7,7 @@ level's guides come first in that level: read them before its reading and labs.
 | # | Guide | Time | Level |
 |---|---|---|---|
 | 1 | [What a language model actually does with your text](01-how-language-models-work.md) | 30 min | Level 0 |
-| 2 | Tokens, the context window and what a chat really is (coming) | 25 min | Level 0 |
+| 2 | [Tokens, the context window and what a chat really is](02-tokens-context-and-chat.md) | 25 min | Level 0 |
 | 3 | RAG from first principles: answering from documents instead of memory (coming) | 30 min | Level 0 |
 | 4 | [Embeddings: turning meaning into numbers you can search](04-embeddings-and-similarity.md) | 25 min | Level 1 |
 | 5 | Keyword search, hybrid search and how two rankings become one (coming) | 20 min | Level 1 |
