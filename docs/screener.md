@@ -148,7 +148,7 @@ with your answer. Three checks keep the score about what you wrote.
 - **Every covered point needs a quote from your answer.** For each rubric point it counts as
   covered, the grade has to quote the words of your answer that cover it. A quote that is not
   in your answer (compared ignoring case, whitespace and punctuation), or that holds nothing
-  but the question's own words, does not count: the grade is sent back to the grader to fix,
+  but a phrase lifted from the question, does not count: the grade is sent back to the grader to fix,
   and a point still without a quote after the retries is moved to missed. When points are dropped,
   the score is held to what the remaining points allow (5 times the share of rubric points
   still covered, rounded up), and an answer with no covered point scores 0. The feedback names

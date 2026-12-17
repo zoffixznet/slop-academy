@@ -370,6 +370,59 @@ def test_a_quote_made_only_of_the_questions_words_is_not_evidence():
     assert not answers.quote_in_answer("valid by", reply.replace(",", " and"))
 
 
+SCENARIO = Question(
+    topic="rag",
+    style="debugging",
+    prompt=(
+        "A support bot answers from a knowledge base. After a config change its answers turned "
+        "generic, and the log shows `retrieved 0 chunks, score threshold 0.9` for most "
+        "queries. What most likely went wrong, and how would you confirm and fix it?"
+    ),
+    rubric=[
+        RubricPoint(point="the score threshold filters out every chunk", chunk_id="c1"),
+        RubricPoint(point="lower the threshold and check retrieval again", chunk_id="c2"),
+    ],
+)
+
+
+def test_an_answer_built_from_a_scenarios_terms_is_evidence():
+    """A debugging question names the parts of the system, and a right answer reuses them. A
+    quote with no word of its own counts, as long as the question never said that phrase."""
+    reply = "No chunks are retrieved, so the bot answers from the model alone."
+    assert not answers.new_words("no chunks are retrieved", SCENARIO.prompt)
+    assert answers.is_evidence("No chunks are retrieved", reply, SCENARIO.prompt)
+    graded = _grade(
+        evidence=[Evidence(point=1, quote="No chunks are retrieved")],
+        covered=[1],
+        missed=[2],
+        score=2,
+    )
+    out = g.grade_answer(
+        StubbornGrader(graded), SCENARIO, RETRIEVED, reply, topic="rag", style="debugging"
+    )
+    assert out.llm_calls == 1 and out.dropped_points == 0
+    assert out.grade.covered == [1] and out.grade.score == 2
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "score threshold 0.9",  # the scenario's own log line
+        "the log shows retrieved 0 chunks",
+        "Its answers turned generic",
+        "threshold",
+        "it is so",  # filler only
+    ],
+)
+def test_a_phrase_lifted_from_the_question_is_not_evidence(quote):
+    reply = (
+        "Its answers turned generic and the log shows retrieved 0 chunks, score threshold 0.9, "
+        "and it is so because of the threshold."
+    )
+    assert answers.quote_in_answer(quote, reply)
+    assert not answers.is_evidence(quote, reply, SCENARIO.prompt)
+
+
 def test_grades_stored_before_evidence_still_load_but_the_grader_must_fill_it():
     old = {
         "score": 3,

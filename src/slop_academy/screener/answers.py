@@ -170,8 +170,22 @@ def quote_in_answer(quote: str, answer: str) -> bool:
     return f" {' '.join(q)} " in f" {' '.join(words(answer))} "
 
 
+def _said_in_question(quote: str, question: str) -> bool:
+    """Whether the content words of `quote` are a phrase of the question: the same words in
+    the same order, filler and word endings aside."""
+    said = [_stem(w) for w in _content(quote)]
+    asked = [_stem(w) for w in _content(question)]
+    return any(asked[i : i + len(said)] == said for i in range(len(asked) - len(said) + 1))
+
+
 def is_evidence(quote: str, answer: str, question: str) -> bool:
     """Whether `quote` can show that the answer covered a rubric point: it appears in the
-    answer, and it says something the question did not (a quote made only of the question's
-    words, or only of filler, shows nothing)."""
-    return quote_in_answer(quote, answer) and bool(new_words(quote, question))
+    answer, it holds a content word (a quote of filler alone shows nothing), and it is not a
+    phrase lifted from the question.
+
+    A quote made only of the question's vocabulary still counts when it puts those words
+    together in a way the question did not: a debugging or design question describes a whole
+    scenario, and a correct answer ("no chunks are retrieved") is often built from its terms."""
+    if not quote_in_answer(quote, answer) or not _content(quote):
+        return False
+    return bool(new_words(quote, question)) or not _said_in_question(quote, question)
