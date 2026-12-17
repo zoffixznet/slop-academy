@@ -23,7 +23,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 15 | [LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four](15-why-frameworks.md) | 35 min | Level 2 |
 | 16 | [Graphs, state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) | 30 min | Level 2 |
 | 17 | [Seeing inside a run: traces and spans](17-tracing-and-observability.md) | 25 min | Level 2 |
-| 18 | When first-pass search is not enough: reranking, query rewriting and filters (coming) | 30 min | Level 2, RAG depth |
+| 18 | [When first-pass search is not enough: reranking, query rewriting and filters](18-better-retrieval.md) | 30 min | Level 2, RAG depth |
 | 19 | Memory is just text you choose to send again (coming) | 30 min | Level 2, Agents |
 | 20 | Can you trust the grader? Agreement, bias and noise in LLM judges (coming) | 25 min | Level 2, Evals |
 | 21 | Designing so that injection cannot hurt: trust boundaries, least privilege and sandboxes (coming) | 30 min | Level 2, Safety |
