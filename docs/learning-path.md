@@ -128,6 +128,8 @@ Learn first:
 - [ ] 30 min: [How do you know it works? Evals from scratch](learn/08-evals-from-scratch.md)
 - [ ] 30 min: [Is the difference real? Just enough statistics for
       evals](learn/09-statistics-for-evals.md)
+- [ ] 25 min: [Why the same prompt gives different answers: sampling, temperature and
+      confidence](learn/10-sampling-and-logprobs.md)
 - [ ] 30 min: [Prompt injection and guardrails: when text is both data and
       instructions](learn/11-prompt-injection-and-guardrails.md)
 - [ ] 30 min: [Running a model on your own GPU: weights, quantization and
@@ -221,7 +223,7 @@ Screener:
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
 misses on the red-team sets.
 
-**Time:** 13 h of labs plus 3.2 h of unattended GPU time, 8.2 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 29.1 h at the keyboard.
+**Time:** 13 h of labs plus 3.2 h of unattended GPU time, 8.7 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 29.5 h at the keyboard.
 
 ## Level 2: practitioner
 
@@ -920,13 +922,13 @@ table above.
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
 | Level 0 | 3.1 h | 0.5 h | 1 day | 2 evenings |
-| Level 1 | 29.1 h | 3.2 h | 5 days | 10 evenings |
+| Level 1 | 29.5 h | 3.2 h | 5 days | 10 evenings |
 | Level 2, everyone | 35.4 h | 8 h | 6 days | 12 evenings |
 | Level 2, everyone plus Agents | 74.2 h | 16 h | 13 days | 25 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 412.8 h | 110.2 h | 69 days (about 14 weeks) | 138 evenings (about 32 months) |
+| Everything | 413.2 h | 110.2 h | 69 days (about 14 weeks) | 138 evenings (about 32 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

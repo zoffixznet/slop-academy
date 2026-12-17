@@ -517,7 +517,7 @@ E FAIL supported=True key_points=[False, False, False]
 ```
 
 (`temperature` 0 asks for the most likely reply every time; the same script gave the same
-grades on every run. [The sampling guide](README.md) explains why that is
+grades on every run. [The sampling guide](10-sampling-and-logprobs.md) explains why that is
 likely but not guaranteed.)
 
 ### Why a judge is plausible, and why it is suspect

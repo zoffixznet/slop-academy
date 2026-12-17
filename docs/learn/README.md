@@ -15,7 +15,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 7 | Getting data, not prose: schemas, validation and retries (coming) | 25 min | Level 1 |
 | 8 | [How do you know it works? Evals from scratch](08-evals-from-scratch.md) | 30 min | Level 1 |
 | 9 | [Is the difference real? Just enough statistics for evals](09-statistics-for-evals.md) | 30 min | Level 1 |
-| 10 | Why the same prompt gives different answers: sampling, temperature and confidence (coming) | 25 min | Level 1 |
+| 10 | [Why the same prompt gives different answers: sampling, temperature and confidence](10-sampling-and-logprobs.md) | 25 min | Level 1 |
 | 11 | [Prompt injection and guardrails: when text is both data and instructions](11-prompt-injection-and-guardrails.md) | 30 min | Level 1 |
 | 12 | [Running a model on your own GPU: weights, quantization and memory](12-running-models-locally.md) | 30 min | Level 1 |
 | 13 | Tools and agents: letting the model decide what to do next (coming) | 30 min | Level 2 |

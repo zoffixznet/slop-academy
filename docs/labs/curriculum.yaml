@@ -92,6 +92,7 @@ levels:
       - 06-prompting-basics.md
       - 08-evals-from-scratch.md
       - 09-statistics-for-evals.md
+      - 10-sampling-and-logprobs.md
       - 11-prompt-injection-and-guardrails.md
       - 12-running-models-locally.md
     why: >-

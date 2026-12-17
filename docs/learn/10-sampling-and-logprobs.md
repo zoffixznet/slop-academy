@@ -1,8 +1,7 @@
 # Why the same prompt gives different answers: sampling, temperature and confidence
 
 Level 1, about 25 minutes. Read [guide 1](01-how-language-models-work.md) and
-[guide 2](02-tokens-context-and-chat.md) first, and the statistics guide (guide 9 in
-[the guide list](README.md)) for the part about evals. Snippets marked "offline" run with plain
+[guide 2](02-tokens-context-and-chat.md) first, and [the statistics guide](09-statistics-for-evals.md) for the part about evals. Snippets marked "offline" run with plain
 Python. The others need Ollama running with the course's chat model, `slop-qwen3-4b-instruct`,
 and the `lm.py` helper from guide 1 saved next to them.
 
