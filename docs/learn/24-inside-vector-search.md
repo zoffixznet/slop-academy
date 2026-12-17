@@ -152,7 +152,7 @@ the map sideways).
 
 Trace the first search, `ef=1`, by hand. It starts at A, 19.1 squares from the target. Of A's
 neighbours, J is closest to the target (15.0), so it moves there; then to K (14.0), then to c
-(11.2). Now c's only neighbours are K (14.0) and V (12.5), both farther from the target than c,
+(11.2). Now c's only neighbours are K (14.0) and V (11.7), both farther from the target than c,
 so the search stops and answers c. The true nearest point is R, 2.2 squares away. The way there
 goes through V, which first leads *away* from the target, and a walk that only moves closer can
 never take that step.
@@ -198,9 +198,10 @@ layer it appears in.
 It works like driving to an address in another city: the motorway to the nearest exit, then
 main roads, then streets, each level getting you close enough for the next to finish quickly.
 Where the analogy breaks: nobody plans these roads. Which vectors reach the upper layers is a
-random draw when each one is inserted, with the chance shrinking fast for each layer up. The
-paper shows that this makes search cost grow with the logarithm of the collection's size, not
-in proportion to it.
+random draw when each one is inserted, with the chance shrinking fast for each layer up. In
+the paper's experiments this makes search cost grow roughly with the logarithm of the
+collection's size, not in proportion to it: a thousand times the vectors costs a few times the
+work, not a thousand times.
 
 Building the graph is itself a search: each new vector searches the graph so far for its
 nearest neighbours and links to the best of them, preferring neighbours in different directions
@@ -222,8 +223,9 @@ Three practical points follow:
 - **The search-time list is the knob you turn in production.** It is set per query or per
   session, without rebuilding anything. Changing M or the build-time list means a rebuild.
 - **The graph costs memory beside the vectors.** The guidelines of FAISS, a widely used
-  vector search library, give HNSW's memory as `d * 4 + M * 2 * 4` bytes per vector (layer 0 keeps up to twice M links of 4 bytes
-  each). At 768 numbers and M = 16, that is 3,072 bytes of vector and 128 of links: about 4%.
+  vector search library, give HNSW's memory as `d * 4 + M * 2 * 4` bytes per vector (layer 0
+  keeps up to twice M links of 4 bytes each). At 768 numbers and M = 16, that is 3,072 bytes
+  of vector and 128 of links: about 4% on top.
 - **Filters and graphs do not mix easily.** A filter such as "only the HR handbook" applied
   after the walk can leave fewer than k results, and skipping filtered-out vectors during the
   walk can cut the graph into pieces. Qdrant adds extra links for indexed metadata fields, and
@@ -283,9 +285,9 @@ script and modules with side effects on import, such as `antigravity`, which ope
 
 Next, a graph index over those vectors, and the same search as before with similarity in place
 of distance (the dot product, which for these unit-length vectors is the cosine similarity from
-the embeddings guide). It is a simplified HNSW: one layer, no limit on links per vector, and each new
-vector linked to its exact 16 nearest. Then it searches 200 held-back sentences with several
-values of ef and counts how many of each query's true 10 nearest neighbours it found:
+the embeddings guide). It is a simplified HNSW: one layer, no limit on links per vector, and
+each new vector linked to its exact 16 nearest. Then it searches 200 held-back sentences with
+several values of ef and counts how many of each query's true 10 nearest neighbours it found:
 
 ```python
 import time
@@ -445,14 +447,16 @@ The last three lines show the standard fix:
 With 40 candidates, binary plus rescoring finds 88% of the true neighbours; with 100, 95%. Only
 the shortlist touches the full vectors, so they can live on disk while the small copy sits in
 memory. Qdrant has both as settings (`rescore` and `oversampling`), and pgvector does the same
-in SQL: search a `binary_quantize(...)` index, then "re-rank by the original vectors".
+in SQL: search a `binary_quantize(...)` index, then "Re-rank by the original vectors for
+better recall".
 
 Binary did badly alone partly because these vectors are short for it. Qdrant's
 [quantization guide](https://qdrant.tech/documentation/guides/quantization/) says binary
 quantization "is only efficient for high-dimensional vectors and requires a centered
-distribution of vector components", and that one bit lost a lot below about a thousand
-dimensions. These have 768. (Subtracting each dimension's average before taking the sign, so
-the numbers centre on zero, raised binary alone to 70% and 40-candidate rescoring to 94%.) On a
+distribution of vector components". In its own test, binary alone kept 76 to 77% of the true
+neighbours with a 3,072-number model and 53 to 55% with a 512-number one. These have 768, and
+their numbers are not centred on zero. (Subtracting each dimension's average before taking the
+sign, which centres them, raised binary alone to 70% and 40-candidate rescoring to 94%.) On a
 1,024-number model, Hugging Face's
 [quantization study](https://huggingface.co/blog/embedding-quantization) found binary kept
 about 92.5% of retrieval quality, and about 96% with rescoring. That measures how well the
@@ -475,16 +479,21 @@ vector a sixth of the size, and better.
 The number of dimensions is not quality; training is. Dimensions decide cost: storage, memory
 and exact-search time all grow in a straight line with them. Some models, that one and
 nomic-embed-text v1.5 among them, are trained so that the first part of the vector works on its
-own, which is compression by dropping dimensions instead of bits.
+own, which is compression by dropping dimensions instead of bits. The name to search for is
+**Matryoshka embeddings**, after the nested dolls. Cutting an ordinary model's vectors the
+same way damages them.
 
 When you compare models, put these side by side:
 
 - **Retrieval quality on your own questions**: retrieval recall at k and hit rate on a labelled
-  set, as paired differences against the model you have.
+  set, for the new model and the one you have on the same questions, so you can compare them
+  question by question (the paired comparison of the
+  [statistics guide](09-statistics-for-evals.md)).
 - **Dimensions**: memory and search cost.
 - **Model size**: how long ingest takes, how long each query's embedding takes, and how much
   GPU memory it needs.
-- **Maximum input length**: text past it is silently dropped.
+- **Maximum input length**: text past it is usually cut off without a warning, so the end of
+  a long chunk never reaches the vector.
 - **Fit**: languages, your domain (code, legal text, product names), the query and document
   prefixes it expects, and its licence.
 
@@ -597,7 +606,7 @@ question gets a vector per token too. The score is called **MaxSim**: for each q
 find its single best match among the chunk's tokens, then add up those best matches.
 
 Look at what that does for `nsmallest`. The model's vocabulary has no such word, so the question
-splits into four tokens: `ns`, `mal`, `les`, `t`. Printing each one's best match in the right
+splits into four word pieces: `ns`, `mal`, `les`, `t`. Printing each one's best match in the right
 chunk shows each finding the same piece there, with similarities of 0.86 to 0.91. One vector
 for the whole chunk averaged that match away among everything else the chunk says; per-token
 vectors keep it. The vectors are contextual, too: each token's vector depends on the words
@@ -620,7 +629,7 @@ index at the back, every term with where it appears. Where it breaks: a book's i
 words, while these entries carry meaning in context, so near-synonyms match too.
 
 The costs are real. That first chunk takes 171 × 96 × 4 bytes, about 66 KB, against 3 KB for one
-768-number vector: some twenty times the storage. ColBERTv2's compression cut that "by 6--10"
+768-number vector: some twenty times the storage. ColBERTv2's compression cut that six to ten
 times ([paper](https://arxiv.org/abs/2112.01488)), and a common pattern skips indexing token
 vectors altogether: fetch a pool with ordinary search, then rescore only the pool with MaxSim.
 And on the paraphrased questions in the last two rows, the single vector won one of the two:
@@ -777,7 +786,9 @@ Read the three rows together. The heading path "Version history > Retention" nam
 so it is enough on its own, and the generated line adds nothing there. "Admin console >
 Retention" does not say audit logs, and with only the heading path the chunk came third, behind
 the activity feed's "Entries are kept for 30 days". The generated line names audit logs, and the
-chunk comes first. (With no heading path at all, it came fifth.) The rule: the cheap fix, the heading path, works when the heading names the subject; a
+chunk comes first. (With no heading path at all, it came fifth.)
+
+The rule: the cheap fix, the heading path, works when the heading names the subject; a
 generated line earns its cost when the subject is named somewhere else in the document.
 
 ### Contextual retrieval
@@ -827,7 +838,8 @@ calls at every level, again whenever the documents change.
 ### Pictures and page images
 
 There are two ways to make images and scanned pages findable. The first turns them into text: a
-small vision-language model describes each image, and the description is indexed like any chunk.
+small vision-language model (a chat model that accepts images as well as text) describes each
+image, and the description is indexed like any chunk.
 It fits the pipeline you have, and finds only what the description mentions. The second embeds
 the page image itself. **ColPali** ([Faysse and others, 2024](https://arxiv.org/abs/2407.01449))
 cuts a page image into patches and produces one vector per patch, about 1,030 vectors of 128
@@ -849,8 +861,8 @@ Roughly in the order the problems show up:
 | Broad questions over long documents | a summary tree | summary calls at every level |
 
 Qdrant agrees about the first row. It builds no HNSW graph for a segment until its vectors pass
-a size threshold (10,000 KB in its current documentation, a few thousand vectors of 768
-numbers), because "While a segment is small, a full scan is fast, and building an index would
+a size threshold (10,000 KB by default in current versions, which is about 3,300 vectors of
+768 numbers), because "While a segment is small, a full scan is fast, and building an index would
 cost more than it saves."
 
 ## Common misconceptions
