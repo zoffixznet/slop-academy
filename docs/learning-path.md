@@ -620,6 +620,11 @@ solution notes are the shape to aim for.
 
 ### Everyone
 
+Learn first:
+
+- [ ] 30 min: [More than one agent: when splitting the work helps and when it does
+      not](learn/23-multi-agent-systems.md)
+
 Read first:
 
 - [ ] 20 min: [Multi-agent orchestration](field-guide/multi-agent-orchestration.md):
@@ -640,7 +645,7 @@ Screener:
 
 - [ ] 30 min: `./slop screener -t multi-agent -t evals -q 5 --difficulty advanced`.
 
-**Time:** 10 h of labs plus 3 h of unattended GPU time, 0.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 11.2 h at the keyboard.
+**Time:** 10 h of labs plus 3 h of unattended GPU time, 1.2 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 11.8 h at the keyboard.
 
 ### RAG depth, Level 3
 
@@ -916,7 +921,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `./slop progress`.
 
-**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 11.3 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 211.8 h at the keyboard.
+**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 11.8 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 212.3 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -981,10 +986,10 @@ table above.
 | Level 1 | 29.9 h | 3.2 h | 5 days | 10 evenings |
 | Level 2, everyone | 37.9 h | 8 h | 7 days | 13 evenings (about 3 months) |
 | Level 2, everyone plus Agents | 77.2 h | 16 h | 13 days | 26 evenings (about 6 months) |
-| Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
-| Level 3, everyone plus RAG depth | 65.5 h | 28 h | 11 days | 22 evenings (about 5 months) |
+| Level 3, everyone | 11.8 h | 3 h | 2 days | 4 evenings |
+| Level 3, everyone plus RAG depth | 66 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 420.8 h | 110.2 h | 71 days (about 14 weeks) | 141 evenings (about 33 months) |
+| Everything | 421.3 h | 110.2 h | 71 days (about 14 weeks) | 141 evenings (about 33 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
