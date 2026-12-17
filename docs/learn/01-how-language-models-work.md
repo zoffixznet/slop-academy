@@ -1,6 +1,6 @@
 # What a language model actually does with your text
 
-Level 0, about 25 minutes, nothing to read first. Read it while `make setup` downloads. The
+Level 0, about 30 minutes, nothing to read first. Read it while `make setup` downloads. The
 Python snippets run once setup has finished: they need Ollama running and the course's chat
 model, `slop-qwen3-4b-instruct`, and only the standard library unless a snippet says otherwise.
 
@@ -31,6 +31,9 @@ every piece of text it knows. These are the top five, as percentages:
        ' in'   5.1%
      ' what'   2.7%
 ```
+
+(Run it yourself and the figures can differ by a point or so, and close neighbours can swap
+places: the arithmetic on a graphics card is not exact to the last digit.)
 
 Three things are worth noticing.
 
@@ -72,7 +75,7 @@ def ollama(endpoint, **body):
 def chat(message):
     """Send one user message and return the model's reply."""
     reply = ollama("chat", messages=[{"role": "user", "content": message}],
-                   options={"temperature": 0})
+                   options={"temperature": 0})  # explained in the next section
     return reply["message"]["content"]
 ```
 
@@ -135,15 +138,15 @@ flowchart LR
 
 That is all generation is. Every token the model writes becomes input for the next one, so it
 writes strictly left to right and cannot go back and change an earlier token. Four consequences
-show up in every lab:
+show up in everything you build:
 
 - **Nothing in the loop knows the answer is finished.** Above, the model ran on into "So, the"
   and stopped only because the loop allowed twelve tokens. Chat models are trained to produce a
   special end-of-reply token when a reply is complete, and the server stops at that token or at
   a length limit you set. A reply cut off mid-sentence usually hit the limit.
 - **Each token costs one full run of the model.** A 300-token answer is 300 runs, one after
-  another. That is why long answers are slow, and why hosted services price output tokens
-  separately from input tokens.
+  another. That is why long answers are slow, and why hosted services charge several times
+  more for a token the model writes than for a token it reads.
 - **The pick does not have to be the top token.** This loop always took the most likely one,
   which is what `"temperature": 0` asks for. By default a server draws at random, weighted by
   the probabilities, so a less likely token sometimes wins and the text goes another way from
@@ -236,8 +239,8 @@ scale buys, but it does not change what kind of thing it is.
 ### What "4B" means
 
 Model names usually carry a parameter count. Qwen3 4B has about 4.0 billion parameters. The
-course's embedding model (see the table below) has 137 million. Large hosted models have
-hundreds of billions or more, though most providers do not publish the number.
+course's embedding model (see the table below) has 137 million. The largest hosted models are
+thought to have hundreds of billions or more; their providers do not publish the number.
 
 Some arithmetic with real figures:
 
@@ -297,7 +300,8 @@ chat product seems to remember, one of three things is happening:
 
 ## Why it knows things, and why it makes things up
 
-Ask the local model about a Python feature, at temperature 0 so the answer is repeatable:
+Ask the local model about a Python feature, at temperature 0 so the answer barely changes
+from run to run:
 
 ```python
 from lm import chat
@@ -313,10 +317,11 @@ feature in Python, allowing type hints to be used in a more consistent and forwa
 way. It was introduced in Python 3.7.
 ```
 
-Every claim is wrong. PEP 750 adds template strings (t-strings) to Python 3.14. It was written
-in July 2024 and accepted in April 2025, so the model saw little or no text about it. Yet the
-answer reads exactly like a right one: the right length, a calm tone, a plausible topic
-(`from __future__ import annotations` really did arrive in Python 3.7, from a different PEP).
+Your wording may differ slightly; the substance will not. Every claim is wrong. PEP 750 adds
+template strings (t-strings) to Python 3.14. It was written in July 2024 and accepted in April
+2025, so the model saw little or no text about it. Yet the answer reads exactly like a right
+one: the right length, a calm tone, a plausible topic (`from __future__ import annotations`
+really did arrive in Python 3.7, from a different PEP).
 
 Now put the facts in the text:
 
@@ -395,10 +400,10 @@ Size is a trade, not a ranking.
   to a third party, and the exact model behind a name can change.
 
 A 4B model is not a toy. On the benchmark table its makers published, this one scores 69.6 on
-MMLU-Pro, a hard multiple-choice knowledge test: level with its 30-billion-parameter sibling
-(69.1) and above OpenAI's small hosted GPT-4.1 nano (62.8). Those are the vendor's numbers on a
-general test. Whether a model is good enough for your task is something you measure on your
-task, and the course teaches you how.
+MMLU-Pro, a hard multiple-choice knowledge test: level with a 30-billion-parameter model from
+the same family (69.1) and above OpenAI's small hosted GPT-4.1 nano (62.8). Those are the
+vendor's numbers on a general test. Whether a model is good enough for your task is something
+you measure on your task, and the course teaches you how.
 
 ## Where the model runs
 
@@ -624,13 +629,9 @@ documentation its makers publish), or measure.
   training), for an engineer who wants the mechanism without the maths.
 - [Intro to Large Language Models](https://www.youtube.com/watch?v=zjkBMFhNj_g), Andrej
   Karpathy, 1 hour. A model as a parameters file plus a small program that runs it, and how
-  pretraining and fine-tuning make an assistant. The best single hour on the big picture.
-- [Deep Dive into LLMs like ChatGPT](https://www.youtube.com/watch?v=7xTGNNLPyMI), Andrej
-  Karpathy, about 3.5 hours. The whole pipeline from web text to chat assistant, hallucinations
-  included. For when you want the full story.
-- [What Is ChatGPT Doing … and Why Does It Work?](https://writings.stephenwolfram.com/2023/02/what-is-chatgpt-doing-and-why-does-it-work/),
-  Stephen Wolfram. A long essay that starts from next-word probabilities and builds up. Suits
-  readers who like to see the numbers.
+  pretraining and fine-tuning make an assistant. The best single hour on the big picture. His
+  [Deep Dive into LLMs like ChatGPT](https://www.youtube.com/watch?v=7xTGNNLPyMI) is the
+  3.5-hour version, hallucinations included.
 - [Why language models hallucinate](https://openai.com/index/why-language-models-hallucinate/),
   OpenAI, with [the paper](https://arxiv.org/abs/2509.04664) behind it. The argument that both
   training and test scoring reward guessing. The post is short; the paper has the detail.
