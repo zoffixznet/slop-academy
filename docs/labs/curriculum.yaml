@@ -85,6 +85,7 @@ levels:
     title: Foundations
     learn:
       - 04-embeddings-and-similarity.md
+      - 05-keyword-and-hybrid-search.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is

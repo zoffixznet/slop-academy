@@ -10,7 +10,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 2 | [Tokens, the context window and what a chat really is](02-tokens-context-and-chat.md) | 25 min | Level 0 |
 | 3 | RAG from first principles: answering from documents instead of memory (coming) | 30 min | Level 0 |
 | 4 | [Embeddings: turning meaning into numbers you can search](04-embeddings-and-similarity.md) | 25 min | Level 1 |
-| 5 | Keyword search, hybrid search and how two rankings become one (coming) | 20 min | Level 1 |
+| 5 | [Keyword search, hybrid search and how two rankings become one](05-keyword-and-hybrid-search.md) | 20 min | Level 1 |
 | 6 | Prompts are code: instructions, examples and system prompts (coming) | 20 min | Level 1 |
 | 7 | Getting data, not prose: schemas, validation and retries (coming) | 25 min | Level 1 |
 | 8 | How do you know it works? Evals from scratch (coming) | 30 min | Level 1 |
