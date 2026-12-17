@@ -443,7 +443,7 @@ FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})([^`]*)$")
 SHELL_FENCE_RE = re.compile(
     r"^[ \t]*```(?:sh|bash|shell|console)[^\n]*\n(.*?)^[ \t]*```", re.M | re.S
 )
-PROSE_CMD_RE = re.compile(r"(?<![./\w-])slop ([a-z][\w-]*)")
+PROSE_CMD_RE = re.compile(r"(?<![./\w-])slop\s+([a-z][\w-]*)")
 
 
 def _prose(text: str) -> str:
@@ -480,9 +480,9 @@ def heading_names(pages: list[Path]) -> list[str]:
 
 def prose_commands(text: str) -> list[str]:
     """Each `slop COMMAND` in plain prose without the `./`. Only a real command counts, so
-    "another slop process" is a name."""
+    "another slop process" is a name. A line break may fall between the two words."""
     top = set(cli().commands)
-    return [m.group(0) for m in PROSE_CMD_RE.finditer(text) if m.group(1) in top]
+    return [f"slop {m.group(1)}" for m in PROSE_CMD_RE.finditer(text) if m.group(1) in top]
 
 
 def shell_comment(line: str) -> str:
@@ -499,19 +499,25 @@ def shell_comment(line: str) -> str:
 
 
 def bare_slop(text: str, names: list[str] = ()) -> list[str]:
-    """Every `slop COMMAND` written without the `./` in the shell blocks and inline code of a
-    markdown page, and in the comments of its shell blocks (`# then slop doctor` is an
-    instruction too). Link text (`[...](...)`) and the titles in `names` are names, not
-    commands, and are skipped."""
+    """Every `slop COMMAND` written without the `./` in the shell blocks, inline code and plain
+    prose of a markdown page, and in the comments of its shell blocks (`# then slop doctor` is
+    an instruction too). A command behind a wrapper (`timeout 60 slop ask`) counts; `uv run
+    slop` and a `docker` line do not. Link text (`[...](...)`), HTML comments and the titles in
+    `names` are names, not commands, and are skipped."""
     shell = [line for b in SHELL_FENCE_RE.findall(text) for line in shell_lines(b)]
     lines = list(shell)
-    prose = _prose(text)
+    # A shell block inside a ```markdown fence is prose to `_prose`; it was read above.
+    prose = SHELL_FENCE_RE.sub(lambda m: re.sub(r"[^\n]", "", m.group(0)), _prose(text))
+    prose = re.sub(r"<!--.*?-->", "", prose, flags=re.S)
     prose = re.sub(r"\[[^\[\]]*\]\(", lambda m: re.sub(r"[^\n]", " ", m.group(0)), prose)
     for name in names:
         prose = re.sub(r"\s+".join(map(re.escape, name.split())), "", prose)
+    plain = []
     for para in re.split(r"\n[ \t]*\n", prose):
         for m in SPAN_RE.finditer(para):
             lines.append(m.group(2).replace("\n", " "))
+        plain.append(SPAN_RE.sub(" ", para))
+    top = set(cli().commands)
     found = []
     for line in lines:
         try:
@@ -529,9 +535,16 @@ def bare_slop(text: str, names: list[str] = ()) -> list[str]:
                 segment.pop(0)
             if segment[:1] == ["slop"] and len(segment) > 1:
                 found.append(" ".join(segment))
+            elif segment[:1] != ["docker"]:
+                for k in range(1, len(segment) - 1):
+                    if segment[k] == "slop" and segment[k + 1] in top:
+                        if segment[k - 2 : k] != ["uv", "run"]:
+                            found.append(" ".join(segment[k:]))
+                        break
             segment = []
     for line in shell:
         found += prose_commands(shell_comment(line))
+    found += prose_commands("\n\n".join(plain))
     return found
 
 
@@ -580,6 +593,16 @@ def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
     assert prose_commands("Verify with slop vram, not ./slop search or another slop process") == [
         "slop vram"
     ]
+
+
+def test_the_dot_slop_check_reads_plain_prose_and_wrapped_commands():
+    page = (
+        "Then run slop\ningest again, not another slop process or the slop study-hall app.\n"
+        "<!-- cli-reference: slop doctor -->\n\n"
+        "```sh\ntimeout 60 slop ask q\nnohup slop serve &\nuv run slop doctor\n"
+        "docker compose exec app slop doctor\n```\n"
+    )
+    assert bare_slop(page) == ["slop ask q", "slop serve", "slop ingest"]
 
 
 # The eval files a learner reads as text: the screener's question bank (its questions, model
