@@ -25,6 +25,7 @@
   <header class="stage-head">
     <h2 id="level-{{ loop.index }}">{% if level.label %}<span class="stage-no">{{ level.label }}</span> {% endif %}{{ level.title }}</h2>
     {% if level.why %}<p>{{ level.why }}</p>{% endif %}
+    {% if level.learn %}<p class="small"><strong>Learn first:</strong> {% for d in level.learn %}<a href="/docs/{{ d.path }}">{{ d.title }}</a> ({{ d.minutes }} min){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     {% if level.page %}<p class="small"><a href="/docs/{{ level.page.path }}">{{ level.page.title }}</a>, about {{ level.page.minutes }} min of reading plus the downloads.</p>{% endif %}
     {% if level.labs %}<p class="small">{{ level.labs|length }} lab{{ "s" if level.labs|length != 1 }}, about {{ "%g"|format(hands_on) }} h hands-on and {{ "%g"|format(gpu) }} h of unattended GPU time.</p>{% endif %}
     {% if level.done %}<p class="small"><strong>Done when:</strong> {{ level.done }}</p>{% endif %}

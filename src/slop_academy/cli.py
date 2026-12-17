@@ -886,11 +886,16 @@ def _print_curriculum(plan) -> None:
     for level in plan.levels:
         hands_on, gpu = level.hours()
         head = f"[bold]{level.heading}[/]"
-        if level.page:
+        if level.page and not level.learn:
             head += f": docs/{level.page.path} ({level.page.minutes} min)"
         elif level.labs:
             head += f": {len(level.labs)} labs, {hours(hands_on)} + {hours(gpu)} GPU"
         console.print(head, highlight=False)
+        for d in level.learn:
+            console.print(f"  learn first: docs/{d.path} ({d.minutes} min)", highlight=False)
+        if level.page and level.learn:
+            page = level.page
+            console.print(f"  then: docs/{page.path} ({page.minutes} min)", highlight=False)
         if not level.labs:
             continue
         table = Table("lab", "title", "time", "status", "runs", show_lines=False)

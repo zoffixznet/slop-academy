@@ -10,6 +10,8 @@
 #   why:    one paragraph on what the level is for
 #   done:   what being done with the level looks like
 #   page:   the page that is the level, relative to docs/ (levels without labs)
+#   learn:  the concept guides to read before the level's reading and labs, in order,
+#           relative to docs/learn/; they are listed first under the level
 #   labs:   the labs, in the order to do them; a lab with no `track` is for everyone at that
 #           level, a lab with one belongs to that track's part of the level
 #
