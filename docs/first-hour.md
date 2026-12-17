@@ -92,7 +92,7 @@ the model's work: here the model's quote from the page did not match the page wo
 so it was sent back to try again (`2 retries`) and the quote it still got wrong was dropped
 (the `guard` line), and the last line counts the model calls, the tokens (pieces of text)
 sent and received, and the time. Searching first and then answering from what was found is
-called retrieval-augmented generation, or RAG; [the learning guides](learn/README.md) explain why it works and where it breaks.
+called retrieval-augmented generation, or RAG; [RAG from first principles](learn/03-what-rag-is.md) explains why it works and where it breaks.
 
 Ask a question of your own about LangChain, LangGraph, PydanticAI or Google ADK. When the
 documents do not cover it, the answer says `refused` and explains that it will not guess,

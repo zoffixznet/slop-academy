@@ -343,7 +343,7 @@ Two numbers control a hybrid search:
 
 - The **candidate pool**: how many results each search returns before fusion, say 20 each.
 - **top k**: how many fused results go into the prompt, say 5
-  ([RAG from first principles](README.md) introduced it).
+  ([RAG from first principles](03-what-rag-is.md) introduced it).
 
 ```mermaid
 flowchart LR

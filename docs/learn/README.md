@@ -8,7 +8,7 @@ level's guides come first in that level: read them before its reading and labs.
 |---|---|---|---|
 | 1 | [What a language model actually does with your text](01-how-language-models-work.md) | 30 min | Level 0 |
 | 2 | [Tokens, the context window and what a chat really is](02-tokens-context-and-chat.md) | 25 min | Level 0 |
-| 3 | RAG from first principles: answering from documents instead of memory (coming) | 30 min | Level 0 |
+| 3 | [RAG from first principles: answering from documents instead of memory](03-what-rag-is.md) | 30 min | Level 0 |
 | 4 | [Embeddings: turning meaning into numbers you can search](04-embeddings-and-similarity.md) | 25 min | Level 1 |
 | 5 | [Keyword search, hybrid search and how two rankings become one](05-keyword-and-hybrid-search.md) | 20 min | Level 1 |
 | 6 | [Prompts are code: instructions, examples and system prompts](06-prompting-basics.md) | 25 min | Level 1 |
@@ -34,3 +34,8 @@ level's guides come first in that level: read them before its reading and labs.
 
 Start with guide 1. [The learning path](../learning-path.md) lists each guide at the top of its
 level, and `./slop curriculum` shows them first under each level.
+
+Some pages include diagrams written as Mermaid: code blocks that start with `` ```mermaid ``
+and a line such as `flowchart LR`. GitHub shows them as pictures, and so does VS Code with the
+"Markdown Preview Mermaid Support" extension; any other viewer shows them as text, which is
+still readable.
