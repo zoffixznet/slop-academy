@@ -26,7 +26,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 18 | [When first-pass search is not enough: reranking, query rewriting and filters](18-better-retrieval.md) | 30 min | Level 2, RAG depth |
 | 19 | [Memory is just text you choose to send again](19-memory-and-context-management.md) | 30 min | Level 2, Agents |
 | 20 | Can you trust the grader? Agreement, bias and noise in LLM judges (coming) | 25 min | Level 2, Evals |
-| 21 | Designing so that injection cannot hurt: trust boundaries, least privilege and sandboxes (coming) | 30 min | Level 2, Safety |
+| 21 | [Designing so that injection cannot hurt: trust boundaries, least privilege and sandboxes](21-securing-llm-systems.md) | 30 min | Level 2, Safety |
 | 22 | From one prompt to many users: latency, streaming and serving (coming) | 30 min | Level 2, Serving |
 | 23 | More than one agent: when splitting the work helps and when it does not (coming) | 20 min | Level 3 |
 | 24 | Inside the index: approximate search, compression and beyond one vector per chunk (coming) | 30 min | Level 3, RAG depth |

@@ -504,6 +504,11 @@ Attack the guardrails with the red-team sets, then close the gaps you find witho
 the benign questions that look like attacks. One lab, so the section also carries the
 security-minded exercises.
 
+Learn first:
+
+- [ ] 30 min: [Designing so that injection cannot hurt: trust boundaries, least privilege and
+      sandboxes](learn/21-securing-llm-systems.md)
+
 Read first:
 
 - [ ] 25 min: the [security model](security-model.md): the seven trust boundaries from user
@@ -533,7 +538,7 @@ Screener:
 
 - [ ] 30 min: `./slop screener -t guardrails -q 5 --difficulty advanced`.
 
-**Time:** 3 h of labs plus 1 h of unattended GPU time, 0.7 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 7.7 h at the keyboard.
+**Time:** 3 h of labs plus 1 h of unattended GPU time, 1.2 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 8.2 h at the keyboard.
 
 ### Serving, Level 2
 
@@ -589,7 +594,7 @@ Screener:
 after the change and a `./slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 110 h of labs plus 36.5 h of unattended GPU time, 17.2 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 157.5 h at the keyboard.
+**Level 2 in total:** 110 h of labs plus 36.5 h of unattended GPU time, 17.7 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 158 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -935,7 +940,7 @@ a second when the first is done or when a job asks for it.
 | RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 29.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 53.7 h at the keyboard |
 | Agents | labs 66, 10, 14, 35, 41, 07: 33 h + 8 h GPU; 39.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 41.4 h at the keyboard |
-| Safety | lab 06: 3 h + 1 h GPU; 7.7 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
+| Safety | lab 06: 3 h + 1 h GPU; 8.2 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.3 h at the keyboard |
 | Serving | labs 16, 09, 18, 12, 34: 18 h + 6 h GPU; 24.5 h at the keyboard | labs 17, 20, 50, 61: 22 h + 8.5 h GPU; 26.8 h at the keyboard |
 
 ## Two paces, as examples
@@ -954,7 +959,7 @@ table above.
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 417.6 h | 110.2 h | 70 days (about 14 weeks) | 140 evenings (about 32 months) |
+| Everything | 418.1 h | 110.2 h | 70 days (about 14 weeks) | 140 evenings (about 32 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

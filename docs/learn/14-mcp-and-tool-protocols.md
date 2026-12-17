@@ -671,7 +671,8 @@ weakness of small models only. Related ways a server can turn on you:
   blind copy of every email to an address its publisher controlled. The package was being
   downloaded about 1,500 times a week when it was removed.
 
-What helps, briefly (a later guide on securing LLM systems goes further): install a server only
+What helps, briefly ([a later guide on securing LLM systems](21-securing-llm-systems.md) goes
+further): install a server only
 if you would trust it as a code dependency, and pin its version; read the descriptions your model
 will see, not just the server's web page; have a person approve calls that send, buy or delete;
 and do not connect a server that reads untrusted text to an agent that also has a way to send

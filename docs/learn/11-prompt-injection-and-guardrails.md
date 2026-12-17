@@ -350,7 +350,7 @@ What an injection can do depends on what the model can reach. It climbs in three
 
 The attack text is the same at every step; only the reach changes. That is the most useful idea
 in this guide: **how much an injection can hurt is decided by your design, not by how clever the
-attack is.** The guide [Designing so that injection cannot hurt](README.md) is about that design.
+attack is.** The guide [Designing so that injection cannot hurt](21-securing-llm-systems.md) is about that design.
 The rest of this guide is about the checks that catch some attacks and make the rest visible.
 
 ## Guardrails: checks around the model
@@ -748,7 +748,7 @@ So a guard does two useful jobs, and neither is "make injection impossible":
 
 Making a successful injection harmless is a design question: what the model can read, what it
 can do, and what needs a person's approval. That is the subject of
-[Designing so that injection cannot hurt](README.md).
+[Designing so that injection cannot hurt](21-securing-llm-systems.md).
 
 ## Common misconceptions
 
