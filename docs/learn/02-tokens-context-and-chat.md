@@ -369,8 +369,8 @@ That has three consequences:
 - **A long conversation eventually meets the window**, and then the previous section applies.
 - **You decide what the model remembers.** Because the list is yours, you can drop, shorten or
   rewrite old turns before you send it. You can even write an `assistant` message the model
-  never said, and it will treat it as its own earlier reply. A later guide, "Memory is just text
-  you choose to send again", is about doing this well.
+  never said, and it will treat it as its own earlier reply. A later guide, [Memory is just text
+  you choose to send again](19-memory-and-context-management.md), is about doing this well.
 
 Some hosted APIs offer to store the conversation for you (OpenAI's `previous_response_id`, for
 example). That saves you sending the list over the network, but the model still reads all of

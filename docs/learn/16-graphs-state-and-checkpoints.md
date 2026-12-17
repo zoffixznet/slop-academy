@@ -586,7 +586,7 @@ Two settings decide how much a crash can lose:
 A checkpoint is not long-term memory. It belongs to one thread. A user's new conversation is a
 new thread, and a new thread starts empty: the name they gave you yesterday, in another thread,
 is not in it. Memory that crosses threads is a separate thing, which LangGraph calls a *store*;
-the guide "Memory is just text you choose to send again" covers it.
+the guide [Memory is just text you choose to send again](19-memory-and-context-management.md) covers it.
 
 It is not the model's context either: it holds the state, and the model only sees what a node
 sends.
