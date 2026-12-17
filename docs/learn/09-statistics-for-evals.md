@@ -75,7 +75,7 @@ of the "real" 0.80. If you had run it once, got 0.70, changed a setting and got 
 have believed you had found a ten-point improvement.
 
 The general picture: your eval set is a small sample from a much larger collection of questions
-your system could be asked. A paper from Anthropic on eval statistics calls it the "question
+your system could be asked. An article from Anthropic on eval statistics calls it the "question
 universe". The number you care about is the system's average over that whole universe; call it
 the **true score**. You never see it. You see the score on your sample, which wobbles around the
 true score, and how far it wobbles depends above all on how many questions you have.
@@ -122,9 +122,9 @@ What the interval does **not** claim:
 - **Protection from questions that share a fate.** The usual interval assumes each question is
   a separate piece of evidence. If ten questions all ask about one document, and the system
   either handles that document or does not, they are closer to one piece of evidence than to
-  ten, and the interval comes out too narrow. Anthropic's eval paper found intervals that ignore
-  such groups can be more than three times too narrow. The fix is to resample whole groups (all
-  the questions of a document together) in the recipe below.
+  ten, and the interval comes out too narrow. The Anthropic article reports that intervals which
+  ignore such groups can be more than three times too narrow. The fix is to resample whole
+  groups (all the questions of a document together) in the recipe below.
 
 ## The bootstrap: an interval from a for-loop
 
@@ -202,11 +202,11 @@ About 95%, as promised. Each interval was computed from its own 30 results alone
 knowing the true score.
 
 Why a loop and not a formula? For a plain right-or-wrong average there is a textbook formula,
-and it gives nearly the same answer (about ±0.14 here). The paper from Anthropic calls the
-bootstrap unnecessary in that simple case. The loop earns its place because it works unchanged
-for any score you can compute from per-question values: a mean reciprocal rank, a judge's 1-to-5
-grade, a median latency, or the difference between two runs, which is next. You do not need to
-know the formula for any of them.
+and it gives nearly the same answer (about ±0.14 here). The paper behind the Anthropic article
+calls the bootstrap unnecessary in that simple case. The loop earns its place because it works
+unchanged for any score you can compute from per-question values: a mean reciprocal rank, a
+judge's 1-to-5 grade, a median latency, or the difference between two runs, which is next. You
+do not need to know the formula for any of them.
 
 The bag analogy breaks down in two places, and both matter:
 
@@ -327,10 +327,11 @@ come out clear of zero? Simulating it 1,000 times at each size:
 | 400 | 81% |
 | 800 | 98% |
 
-At 30 questions, a real 4-point gain is detected about as often as a change that does nothing
-at all gets a verdict by luck. "No detectable difference" from a small eval mostly means the
-eval was too small to look. The chance that an eval detects an effect that is really there is
-called its **power**, and a common target is 80%.
+At 30 questions, a real 4-point gain is detected 5% of the time, and 5% is also how often a
+95% interval is built to give a verdict by luck to a change that does nothing at all. "No
+detectable difference" from a small eval mostly means the eval was too small to look. The
+chance that an eval detects an effect that is really there is called its **power**, and a
+common target is 80%.
 
 ### How width shrinks with size
 
@@ -358,8 +359,9 @@ less when it is nearer 0 or 1: ±0.18 at 30 questions, ±0.10 at 100, ±0.05 at 
 
 ### How many questions a change needs
 
-Before you run an experiment, decide the smallest change you would care about. Call it `d`.
-Then estimate how many questions a paired comparison needs to detect it with 80% power:
+Before you run an experiment, decide the smallest change you would care about. Call it `d`,
+written as a fraction: 4 points is 0.04. Then estimate how many questions a paired comparison
+needs to detect it with 80% power:
 
 > questions ≈ 8 × s² / d²
 
@@ -434,9 +436,9 @@ left over from a previous experiment.
 about. Then the run answers a question you asked, instead of you finding a question the run
 answers.
 
-**Do not rerun until the verdict says "better".** Every rerun is another chance for luck to
-produce one. The same trap is well known in web A/B testing, where checking the results every
-day and stopping at the first good-looking day greatly inflates false wins.
+**Do not keep rerunning until the verdict says "better".** Every rerun is another chance for
+luck to produce one. The same trap is well known in web A/B testing, where checking the results
+every day and stopping at the first good-looking day greatly inflates false wins.
 
 **Be suspicious of the best of many tries.** Try ten variants and keep the one with the best
 verdict, and luck gets ten chances. In a simulation of ten changes that did nothing, compared on
