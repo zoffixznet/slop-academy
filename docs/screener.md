@@ -135,8 +135,10 @@ with your answer. Three checks keep the score about what you wrote.
 
 - **A reply that does not attempt the question scores 0 without a grading call.** That is an
   empty reply; "I don't know" in any of its forms ("idk", "no idea", "not sure", "dunno",
-  "pass", "skip", in any case and with any punctuation); the question said back; or a reply
-  with fewer than two words of its own beyond the question's. The feedback still shows what a
+  "pass", "skip", "I give up", "never heard of it", in any case and with any punctuation);
+  the question said back; or a reply too short to cover anything: a single content word, or
+  nothing the question did not already say. Two words are enough when one of them is yours
+  ("cosine similarity" answers a question about similarity metrics). The feedback still shows what a
   strong answer covers and the sources it comes from (for a bank question, its hand-written
   model answer), so you know what to read before the topic comes back. "I don't know, but I
   think it..." followed by an attempt is graded as usual: a guess can earn credit.

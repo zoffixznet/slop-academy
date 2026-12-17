@@ -19,9 +19,11 @@ from typing import Literal
 
 NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
 
-# An answer has to add at least this many different content words of its own (words that are
-# neither filler nor in the question) to be sent to the grader. One word ("embeddings") cannot
-# cover a rubric point of an open question; two ("cosine similarity") can.
+# An answer has to hold at least this many different content words (words that are not
+# filler) to be sent to the grader, at least one of them its own. One word ("embeddings")
+# cannot cover a rubric point of an open question; two ("cosine similarity") can, even when
+# the question already used one of them. With this many words of its own an answer is always
+# graded, however much of the question it repeats besides.
 MIN_NEW_WORDS = 2
 
 # Function words and the vocabulary of not knowing: none of them, on their own, says anything
@@ -81,9 +83,7 @@ _DONT_KNOW = (
     "have not studied",
 )
 
-_FLATTEN = str.maketrans(
-    {"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'}
-)
+_FLATTEN = str.maketrans({"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'})
 
 
 def words(text: str) -> list[str]:
@@ -139,8 +139,12 @@ def non_answer(answer: str, question: str) -> NonAnswer | None:
 
     "empty": nothing but whitespace or punctuation. "dont-know": "I don't know", "idk", "no
     idea", "not sure", "pass", "skip", "dunno" and the like, with nothing of substance
-    besides. "restatement": the question's own words said back. "too-short": fewer than
-    `MIN_NEW_WORDS` words of its own, too little to cover any rubric point."""
+    besides. "restatement": at least half of the question's own content words said back, with
+    next to nothing added. "too-short": fewer than `MIN_NEW_WORDS` content words, or none the
+    question did not already use; too little to cover any rubric point.
+
+    A short answer that reuses a word of the question is still an answer: "cosine similarity"
+    to a question about similarity metrics is graded."""
     if not words(answer):
         return "empty"
     fresh = new_words(answer, question)
@@ -148,9 +152,12 @@ def non_answer(answer: str, question: str) -> NonAnswer | None:
         return None
     if _says_dont_know(answer):
         return "dont-know"
-    content = _content(answer)
-    if content and len(content) - len(fresh) >= len(fresh):
+    said = {_stem(w) for w in _content(answer)}
+    asked = {_stem(w) for w in _content(question)}
+    if asked and 2 * len(said & asked) >= len(asked):
         return "restatement"
+    if fresh and len(said) >= MIN_NEW_WORDS:
+        return None
     return "too-short"
 
 

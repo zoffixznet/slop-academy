@@ -168,6 +168,51 @@ def test_the_question_said_back_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "restatement"
 
 
+SHORT_BUT_REAL = [
+    ("Which similarity metric is commonly used to compare embeddings?", "Cosine similarity."),
+    (
+        "What does the temperature parameter control when a model generates text?",
+        "randomness of the generated text",
+    ),
+    (
+        "What does the temperature parameter control when a model generates text?",
+        "How random the text is",
+    ),
+    ("What does a reranker do to retrieved chunks?", "reorders chunks by relevance"),
+]
+
+
+@pytest.mark.parametrize(("question", "reply"), SHORT_BUT_REAL)
+def test_a_short_answer_that_reuses_a_word_of_the_question_is_graded(question, reply):
+    # One word of its own next to one the question used is an answer, not the question said
+    # back: it goes to the grader.
+    assert answers.non_answer(reply, question) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "It makes sure the final output is valid while it streams, obviously.",
+        "Good question! " + QUESTION.prompt,
+        QUESTION.prompt + " " + QUESTION.prompt,
+    ],
+)
+def test_most_of_the_question_with_a_word_added_is_still_a_restatement(reply):
+    assert answers.non_answer(reply, QUESTION.prompt) == "restatement"
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("Is BM25 lexical or semantic, and why does that matter?", "lexical"),
+        ("Is BM25 lexical or semantic, and why does that matter?", "It is lexical."),
+        ("Which similarity metric is commonly used to compare embeddings?", "cosine"),
+    ],
+)
+def test_one_content_word_is_too_short_whoever_said_it_first(question, reply):
+    assert answers.non_answer(reply, question) == "too-short"
+
+
 @pytest.mark.parametrize("reply", ["schemas", "It validates.", "yes"])
 def test_a_reply_too_short_to_cover_a_point_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "too-short"
