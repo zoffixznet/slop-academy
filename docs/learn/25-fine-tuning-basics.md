@@ -25,11 +25,12 @@ it. The second is where fine-tuning earns its keep. By the end of this guide you
 what training actually does to a model, why it changes behaviour far more readily than it adds
 facts, and how to tell which of your problems it solves.
 
-The other surprise is the hardware. Training every weight of the course's 4B chat model the
-ordinary way needs about 64 GB of graphics-card memory before it has read a single example: data
-centre equipment. Training a small add-on to the same model with its frozen weights stored in 4
-bits needs about 3 GB plus working space, which fits on a gaming card. The add-on is called
-LoRA, and it is why fine-tuning is something you can try at home this week.
+The other surprise is the hardware. Training every weight of Qwen3 4B (the 4-billion-parameter
+chat model this course runs) the ordinary way needs about 64 GB of graphics-card memory before it
+has read a single example: data centre equipment. Training a small add-on to the same model with
+its frozen weights stored in 4 bits needs about 3 GB plus working space, which fits on a gaming
+card. The add-on is called LoRA, and it is why fine-tuning is something you can try at home this
+week.
 
 ## Training, from zero: fitting a line
 
@@ -355,22 +356,32 @@ trained:
 - the weight itself, 2 bytes at 16 bits;
 - its gradient, another 2 bytes;
 - a 32-bit master copy of the weight, so that tiny updates are not lost to rounding (4 bytes);
-- and the **optimizer state**. The standard optimizer, AdamW, keeps two running averages of
-  each weight's recent gradients and uses them to pick a better step size for that weight:
-  4 bytes each, 8 in all.
+- and the **optimizer state**. The optimizer is the code that performs the "step" part of the
+  loop. The line-fitting example used the plainest one: subtract learning rate times gradient.
+  The standard one for language models, AdamW, also keeps two running averages of each
+  weight's recent gradients and uses them to pick a better step size for that weight: 4 bytes
+  each, 8 in all.
 
 That is about **16 bytes per trained parameter**, the figure from Microsoft's
 [ZeRO paper](https://arxiv.org/abs/1910.02054), and it is before the working memory for the
-examples themselves. For the course's 4B chat model, 4.02 billion × 16 bytes is 64 GB. Even
+examples themselves. For Qwen3 4B, 4.02 billion × 16 bytes is 64 GB. Even
 Qwen3 0.6B, a model of 0.6 billion parameters, needs 9.5 GB. Hence the belief that fine-tuning
 needs a data centre.
 
 ### Rank, with a 4 × 4 example
 
+One fact about how a model's numbers are arranged is needed first. They are not one long list.
+The model is a stack of **layers** (28 of them in Qwen3 0.6B), and nearly all of each layer's
+weights sit in a few large grids of numbers, which this guide calls **weight tables**;
+the mathematical name is **matrix**. A table takes a list of numbers in and gives a list of
+numbers out: each output is the inputs multiplied by one row of the table and added up. A
+table with 1,024 inputs and 1,024 outputs therefore holds 1,024 × 1,024 weights, and passing
+text through the model is mostly a long series of these multiplications.
+
 LoRA (low-rank adaptation, [Hu and others, 2021](https://arxiv.org/abs/2106.09685)) avoids most
-of that. It **freezes** every original weight (no gradients, no optimizer state, no changes) and
-trains a small correction next to each chosen weight table. The correction is built in a
-particular way, which is easiest to see on a small example.
+of the training cost. It **freezes** every original weight (no gradients, no optimizer state, no
+changes) and trains a small correction next to each chosen weight table. The correction is built
+in a particular way, which is easiest to see on a small example.
 
 Take a column of four numbers and a row of four numbers, and multiply every pair:
 
@@ -383,9 +394,11 @@ column:  1           3    0    1    2
 ```
 
 That is a 4 × 4 table of 16 numbers, built from only 8. It is also limited: every row is a
-multiple of the same row `3 0 1 2`. A table made this way can only push in one direction, and it
-is called **rank 1**. Add a second column-times-row product and the table can push in two
-directions: rank 2. A **rank-r** table is the sum of r such products, and storing it takes r
+multiple of the same row `3 0 1 2`. So whatever four numbers you feed it, the four that come
+out are always some multiple of the column `1 2 0 -1`: only the size of the multiple depends
+on the input. A table made this way can push its output in just one direction, and it is called
+**rank 1**. Add a second column-times-row product and the table can push in two directions:
+rank 2. A **rank-r** table is the sum of r such products, and storing it takes r
 columns and r rows.
 
 LoRA's correction for a weight table is exactly that: a tall, thin matrix `B` (the r columns)
@@ -460,7 +473,10 @@ high: a sign the add-on is learning too little.
 ### Counting it on a real model
 
 Here are the real counts for Qwen3 0.6B, from the layer sizes in its published configuration,
-with LoRA on all seven weight tables of each of its 28 layers:
+with LoRA on all seven weight tables of each of its 28 layers. Each layer has two parts:
+**attention**, which lets every token draw on the tokens before it (four tables, known as q, k,
+v and o), and a **feed-forward** part, which then transforms each token's numbers on their own
+(three tables). To count parameters you need only each table's size:
 
 ```python
 # Qwen3 0.6B, from its published config.json
@@ -520,7 +536,7 @@ bits keeps most of a model's quality; here it is only ever read, never trained. 
 fine-tuned a 65-billion-parameter model on one 48 GB graphics card and matched 16-bit fine-tuning
 on the tasks it measured.
 
-For the course's 4B chat model, before activations:
+For Qwen3 4B, before activations:
 
 | How you train Qwen3 4B | Memory for weights and training state |
 |---|---|
@@ -535,9 +551,10 @@ The price is speed: the 4-bit weights are unpacked on the fly at every step.
 Does training only a small add-on cost quality? It depends on how much there is to learn.
 [Biderman and others (2024)](https://arxiv.org/abs/2405.09673) trained on billions of tokens of
 code and maths, far more than a typical fine-tune, and found that LoRA learned less than full
-fine-tuning but also forgot less of everything else. At typical fine-tuning sizes, Thinking
-Machines (2025) found LoRA matched full fine-tuning, provided it was applied to every layer,
-including the feed-forward tables, and given a learning rate about ten times higher.
+fine-tuning but also forgot less of everything else. At typical fine-tuning sizes, [Thinking
+Machines (2025)](https://thinkingmachines.ai/blog/lora/) found LoRA matched full fine-tuning,
+provided it was applied to every layer, including the feed-forward tables, and given a learning
+rate about ten times higher.
 
 ## Four kinds of fine-tuning
 
@@ -816,8 +833,9 @@ less of what the base model could do.
    <details><summary>Answer</summary>
 
    Only for grading, and only once the comparison is paired and has an interval. Compare it too
-   with how often the large grader agrees with itself when it grades the same answers twice: no
-   student can agree with its teacher more than the teacher agrees with itself. Everywhere else it
+   with how often the large grader agrees with itself when it grades the same answers twice: if
+   that is about 90%, most of the missing 12 points are the teacher's own inconsistency and
+   more training will not recover them. Everywhere else it
    is still a 0.6B model, perhaps slightly worse than before it was tuned. Check it for forgetting
    before it is used for anything but grading.
 
