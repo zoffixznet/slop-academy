@@ -68,7 +68,9 @@ you want.
 Frequent words end up as one piece, rare words are spelled out from smaller pieces, and nothing
 is ever "unknown", because the bytes are always there to fall back on.
 
-The idea fits in twenty lines of Python. This runs with the standard library alone:
+The idea fits in twenty lines of Python. This toy starts from letters instead of bytes, and
+from ten words instead of a large sample, so that you can follow every merge. It runs with the
+standard library alone:
 
 ```python
 from collections import Counter
@@ -253,12 +255,14 @@ simple tasks (Chroma's "Context Rot" report, 2025). Anthropic's documentation pu
 plainly: more context is not automatically better.
 
 So treat the window as a hard ceiling, and put in what the question needs rather than
-everything that fits. Choosing what goes in is most of the work in the retrieval and agent
-parts of this course.
+everything that fits. Choosing what goes in is most of the work in two later parts of this
+course: retrieval (looking up the passages a question needs and pasting them into the prompt)
+and agents (programs that call the model in a loop and run tools between the calls).
 
 ## A chat is a list you send again every time
 
-Talk to the model with three HTTP calls. The first sends one message:
+Talk to the model with three HTTP calls. The first sends one message (`jq` only picks two
+fields out of the JSON response; leave it off to see everything):
 
 ```sh
 curl -s http://localhost:11434/api/chat -d '{
@@ -478,15 +482,17 @@ From this follow most of the practical rules about speed and cost:
   thousands of tokens are another matter: there, reading takes real time too.)
 - **Output is capped and priced higher.** Hosted APIs charge per token, separately for input and
   output. In the price lists of Anthropic and OpenAI at the end of 2026, an output token costs
-  five times an input token.
-- **Yet input usually dominates the bill.** A retrieval system reads pages of documents to write
-  a paragraph. An agent resends its growing history on every step: ten steps that each add
-  1,000 tokens of tool results send 1,000 + 2,000 + ... + 10,000 = 55,000 input tokens. If the
-  agent writes 2,000 output tokens in all, output at five times the price is still only about
-  15% of the cost.
+  five to six times an input token.
+- **Yet input usually dominates the bill.** A retrieval system pastes pages of looked-up
+  documents into the prompt to get a paragraph back. An agent, a program that calls the model
+  in a loop and runs tools between the calls, resends its growing history on every step: ten
+  steps that each add 1,000 tokens of tool results send 1,000 + 2,000 + ... + 10,000 = 55,000
+  input tokens. If the agent writes 2,000 output tokens in all, output at five times the price
+  is still only about 15% of the cost.
 
-"Thinking" models add a twist: they write a long hidden draft before the answer. Those are
-output tokens too, billed and slow like any others.
+"Thinking" models add a twist: they write a long draft before the answer, which many apps and
+APIs hide or summarise. Those are output tokens too, billed and slow like any others, and they
+take up room in the window.
 
 ## Reading a usage line
 
@@ -621,9 +627,9 @@ tokens before you send when it matters.
 
    <details><summary>Answer</summary>
 
-   The model was called three times: twice it asked for a tool to be run, and the third call
-   wrote the answer. Each call resent the growing conversation, which is why input is so much
-   larger than output. The 7,420 is a sum over the three calls, so no single prompt was
+   The model was called three times and asked for two tools to be run; most likely the first
+   two calls each asked for one tool and the third wrote the answer. Each call resent the
+   growing conversation, which is why input is so much larger than output. The 7,420 is a sum over the three calls, so no single prompt was
    necessarily near 8,192; the largest single call is what has to fit. The time includes
    running the two tools as well as writing 388 tokens.
 
