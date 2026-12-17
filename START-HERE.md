@@ -75,13 +75,13 @@ and is time you spend reading.
 
 | Level | What you can do afterwards | Time at the keyboard |
 |---|---|---|
-| Level 0: get it running | Everything is installed, you have asked your first question and read the whole answer, and you have measured one change. | 2.2 h, plus the downloads |
-| Level 1: foundations | You can measure retrieval, tell a trustworthy answer from a confident one, calibrate a judge before believing it, say what the guardrails miss, and count a prompt's real tokens and check a model's own confidence. | 25.9 h |
+| Level 0: get it running | Everything is installed, you have asked your first question and read the whole answer, and you have measured one change. | 2.6 h, plus the downloads |
+| Level 1: foundations | You can measure retrieval, tell a trustworthy answer from a confident one, calibrate a judge before believing it, say what the guardrails miss, and count a prompt's real tokens and check a model's own confidence. | 27.7 h |
 | Level 2: practitioner | You can build an agent in any of the four frameworks that calls tools reliably and pauses for a person, read a trace, and put a price on an answer. | 35.4 h for the shared part, then 7.7 h to 38.8 h for one track |
 | Level 3: advanced | You can orchestrate several agents, audit a judge for bias, run the loop that turns real feedback into test cases, and fine-tune, serve or attack a model inside the same budget. | 11.2 h for the shared part, then 26.8 h to 53.7 h for one track |
 | Level 4: capstone | You can take documents nobody has measured for you, decide what good enough means, build the eval set, find and fix the failure that matters, and show the result with numbers someone else can check. | 17 h |
 
-Everything, every track included, is about 408.7 h at the keyboard: fourteen weeks full time, or
+Everything, every track included, is about 410.8 h at the keyboard: fourteen weeks full time, or
 about two and a half years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.
@@ -123,10 +123,14 @@ make setup       # installs, pulls the models, fetches the docs, builds the inde
 not set; only `FAIL` needs fixing. `./slop` is the course's command; `make install-cli` lets
 you type `slop` instead.
 
-**Second, Level 0.** Do [your first hour](docs/first-hour.md). It walks you through asking
-a question and reading every line of the answer, looking at what retrieval returned, comparing
-engines, one screener question, the web app, and your first measured change. Stop when it
-says stop.
+**While it downloads, read.** The [concept guides](docs/learn/README.md) explain the ideas
+the course is built on, from first principles. Start with
+[What a language model actually does with your text](docs/learn/01-how-language-models-work.md),
+then the other Level 0 guides in the index.
+
+**Second, Level 0.** Do [your first hour](docs/first-hour.md). It takes you from setup to
+your first question, shows you where the answer came from, and has you measure your first
+change the way every lab does.
 
 **Third, a baseline.** Take one short screener session, without looking anything up, and see
 it recorded:
@@ -148,5 +152,5 @@ whose screener score is lowest.
 you choose, measured end to end and written up. It is the answer to "walk me through a
 system you built".
 
-Something not working? The first hour ends with a table of the messages you might see and what
-to do about each, and `./slop doctor` names the step that is missing.
+Something not working? The first hour's setup section has a table of the messages you might
+see and what to do about each, and `./slop doctor` names the step that is missing.

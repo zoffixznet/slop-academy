@@ -72,9 +72,19 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
             assert (DOCS / "field-guide" / "reading-the-source" / name).is_file(), name
         if "track" in entry:
             assert entry["track"] in tracks, entry
-        assert not set(entry) - {"lab", "track", "hours", "after", "guide", "reading", "note"}, (
-            entry
-        )
+        assert not set(entry) - {
+            "lab",
+            "track",
+            "hours",
+            "after",
+            "guide",
+            "reading",
+            "learn",
+            "note",
+        }, entry
+        # each concept guide a lab names is written, or listed as coming in the guides index
+        learn = entry.get("learn", [])
+        assert len(cur._learn_links(DOCS, learn)) == len(learn), entry
         hours = entry["hours"]
         assert hours["hands_on"] > 0 and hours["gpu"] >= 0, entry
         for n in entry.get("after", []):
@@ -218,6 +228,72 @@ def test_each_level_lists_its_learning_guides_first(tmp_path, settings, monkeypa
     ]
     assert [page.index(s) for s in order] == sorted(page.index(s) for s in order)
     assert "<strong>Learn first:</strong>" in page
+
+
+def test_a_lab_lists_the_guides_to_learn_first(tmp_path, settings, monkeypatch):
+    docs = make_docs(
+        tmp_path,
+        {
+            "levels": [
+                {
+                    "level": 1,
+                    "title": "First",
+                    "labs": [
+                        {
+                            "lab": 1,
+                            "hours": {"hands_on": 2, "gpu": 0},
+                            "learn": ["03-rag.md", "07-later.md", "09-unknown.md"],
+                            "guide": ["evals.md"],
+                        }
+                    ],
+                },
+            ],
+        },
+    )
+    (docs / "learn").mkdir()
+    (docs / "learn" / "03-rag.md").write_text(
+        "# RAG from zero\nAbout 30 minutes.\n" + "word " * 1700
+    )
+    (docs / "learn" / "README.md").write_text(
+        "| # | Guide | Time | Level |\n|---|---|---|---|\n"
+        "| 3 | [RAG from zero](03-rag.md) | 30 min | Level 0 |\n"
+        "| 7 | Structured replies (coming) | 25 min | Level 1 |\n"
+    )
+    lab = cur.load_plan(docs).lab(1)
+    assert [(d.title, d.path, d.minutes, d.coming) for d in lab.learn] == [
+        ("RAG from zero", "learn/03-rag.md", 30, False),  # the time it states, not its length
+        ("Structured replies", "learn/07-later.md", 25, True),
+    ]  # a guide neither written nor planned is dropped
+    assert [d["path"] for d in cur.lab_dict(lab)["learn"]] == [
+        "learn/03-rag.md",
+        "learn/07-later.md",
+    ]
+    monkeypatch.setattr(cur, "docs_dir", lambda: docs)
+    out = CliRunner().invoke(cli_app, ["curriculum", "1"]).output
+    order = [
+        "learn:   docs/learn/03-rag.md (30 min)",
+        "learn:   Structured replies (coming)",
+        "guide:   docs/field-guide/evals.md",
+    ]
+    assert [out.index(s) for s in order] == sorted(out.index(s) for s in order), out
+    with TestClient(create_app(settings, JobManager(timeout_s=5))) as client:
+        page = client.get("/curriculum").text
+        doc = client.get("/docs/labs/01-one.md").text
+    for html in (page, doc):
+        order = ['href="/docs/learn/03-rag.md"', "Structured replies (coming)", "evals.md"]
+        assert [html.index(s) for s in order] == sorted(html.index(s) for s in order)
+        assert 'href="/docs/learn/07-later.md"' not in html
+    assert "<dt>Learn first</dt>" in page and "Learn first: " in doc
+    # the next lab's first thing to read is its first written guide
+    assert 'Read first: <a href="/docs/learn/03-rag.md">RAG from zero</a> (30 min)' in page
+
+
+def test_the_command_says_its_argument_is_a_lab_not_a_level(settings):
+    runner = CliRunner()
+    help_text = " ".join(runner.invoke(cli_app, ["curriculum", "--help"]).output.split())
+    assert "not a level" in help_text and "its guides first" in help_text
+    out = " ".join(runner.invoke(cli_app, ["curriculum"]).output.split())
+    assert "`./slop curriculum NN` shows lab NN (a lab number, not a level)" in out
 
 
 def test_hours_labels():
