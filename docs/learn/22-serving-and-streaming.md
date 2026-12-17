@@ -1,6 +1,6 @@
 # From one prompt to many users: latency, streaming and serving
 
-*Level 2, about 30 minutes. It builds on [Tokens, the context window and what a chat really
+*Level 2, about 35 minutes. It builds on [Tokens, the context window and what a chat really
 is](02-tokens-context-and-chat.md), which showed that reading a prompt (**prefill**) is fast and
 writing the answer (**decode**) is slow, and on [Running a model on your own
 GPU](12-running-models-locally.md), which showed where a loaded model's memory goes.* Snippets
@@ -121,7 +121,8 @@ them:
 
 The split matters because different things move each number. This offline snippet estimates
 both for five shapes of request, from the writing speed measured above, the reading speed for
-long prompts from guide 2 (about 6,000 tokens per second) and 0.1 s for HTTP and getting started:
+long prompts (guide 2 measured about 6,500 tokens per second; 6,000 here, to stay on the safe
+side) and 0.1 s for HTTP and getting started:
 
 ```python
 # latency.py: rough timings for different shapes of request
@@ -395,8 +396,11 @@ server that speaks it works with all of them on its first day.
 "Compatible" means the shared core, not everything:
 
 - **Each server implements a subset.** Ollama's documentation lists what it supports on this
-  endpoint; for example, it ignores the API key and does not return log probabilities
-  ([guide 10](10-sampling-and-logprobs.md)).
+  endpoint; for example, it ignores the API key, and it ignores `n`, the setting that asks for
+  several answers to one request: ask for two and one comes back, with no error. The lists also
+  go out of date. The same page marks log probabilities
+  ([guide 10](10-sampling-and-logprobs.md)) as unsupported, and current versions return them.
+  Test the feature you depend on against the server you will use.
 - **What differs between servers lives outside the shared shape**: thinking controls, prompt
   caching, and a server's own settings such as Ollama's context window size (`num_ctx`). That is
   why the snippet in the next section uses Ollama's own API instead.
@@ -578,8 +582,9 @@ Every request in progress needs its own KV cache. Guide 12 worked out the size f
 model: 147,456 bytes per token. The memory column of the table follows from that:
 
 - One slot of 1,024 tokens: 2.72 GB on the card.
-- Each further 1,024-token slot: 147,456 × 1,024 bytes, about 0.15 GB. Four slots were 0.45 GB
-  more than one, eight slots 1.14 GB more (the server's working space grows a little too).
+- Each further 1,024-token slot: 147,456 × 1,024 bytes, about 0.15 GB. Four slots were 0.46 GB
+  more than one, against 0.45 GB for three more caches. Eight slots were 1.14 GB more, against
+  1.06 GB for seven more caches: the server's working space grows a little too.
 - Eight slots of 1,024 tokens took 3.86 GB, the same as one request with an 8,192-token window
   (3.87 GB in guide 12).
 
@@ -655,6 +660,17 @@ turned three wrong answers into three right ones. The model reads "strawberry" a
 not as letters ([guide 2](02-tokens-context-and-chat.md#tokens-the-pieces-the-model-reads)), and
 in its working it spelled the word out and counted.
 
+These two rows are the extremes, chosen to show both ends. Four other questions were tried the
+same way, and on none of them did thinking turn a wrong answer into a right one, because the
+answers were already right without it. Two were word problems with several steps, each ending
+"give just the number" (or the name). With thinking off, the model ignored that instruction,
+wrote its working into the answer itself, and was right all six times in 75 to 140 tokens. With
+thinking on, it returned the bare answer, also right all six times, after 320 to 1,400 tokens
+of working. A model does not need a thinking mode to reason step by step: any model reasons by
+writing, and one that is allowed to show its steps in the answer gets much of the benefit. What
+thinking mode adds is working that is longer, kept out of the answer, and done whether or not
+the question calls for it.
+
 What this means for serving:
 
 - **Thinking tokens are output tokens.** They take decode time at the usual rate, they are billed
@@ -672,8 +688,9 @@ What this means for serving:
   shape.
 
 Thinking pays on problems with several steps that can each go wrong: arithmetic, logic puzzles,
-planning, tricky code. It is wasted on lookups, extraction, classification and small talk. Like
-the choice of model (the last part of the next section), it is a decision to make per kind of
+planning, tricky code. It is wasted on lookups, extraction, classification and small talk. Which
+side a kind of request falls on is something to measure, as above, not to assume. Like the
+choice of model (the last part of the next section), it is a decision to make per kind of
 request, not once for the whole application.
 
 ## The habits around every model call
@@ -886,8 +903,9 @@ can clear (`429`, `503`, dropped connections), with backoff, in one layer, and n
 action that has side effects without a way to recognise the repeat.
 
 **"Thinking makes a model better, so switch it on everywhere."** On the capital of Australia it
-cost 40 times the tokens for the same one-word answer. It pays on problems with several steps,
-and costs time and money everywhere else.
+cost 40 times the tokens for the same one-word answer, and of six questions tried it corrected
+the answer to one. It pays on some problems with several steps, and costs time and money
+everywhere else.
 
 ## Check yourself
 
@@ -980,9 +998,9 @@ and costs time and money everywhere else.
 
    <details><summary>Answer</summary>
 
-   Only the scheduling problem: it has several steps that can each go wrong. Extracting a date
-   and replying to thanks gain nothing, and thinking would multiply their tokens and delay the
-   first visible word.
+   Only the scheduling problem: it has several steps that can each go wrong, so it is the one
+   worth testing with thinking on and off. Extracting a date and replying to thanks gain
+   nothing, and thinking would multiply their tokens and delay the first visible word.
 
    </details>
 
@@ -992,8 +1010,8 @@ and costs time and money everywhere else.
   NVIDIA. Precise definitions of time to first token, inter-token latency and throughput, and
   how each moves as requests are added. Read it before you benchmark anything.
 - [LLM Inference Handbook](https://handbook.modular.com/), Modular. A free online book on
-  serving: the metrics, batching, choosing and running a server, in plain language. The best
-  next step after this guide.
+  serving: the metrics, batching, and planning and running a deployment, in plain language. The
+  best next step after this guide.
 - [How continuous batching enables 23x throughput in LLM inference](https://www.anyscale.com/blog/continuous-batching-llm-inference),
   Anyscale, 2023. Static and continuous batching with clear pictures, and the measurements
   behind the numbers above.
