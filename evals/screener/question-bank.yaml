@@ -4373,7 +4373,7 @@ questions:
     source: 2
   - point: "Unset it and let the Modelfile's num_ctx govern"
     source: 1
-  - point: "Verify with slop vram and the /api/ps size_vram sum"
+  - point: "Verify with ./slop vram and the /api/ps size_vram sum"
     source: 3
   model_answer: >-
     The override is sent with every request, and a `num_ctx` larger than the Modelfile's
@@ -4568,7 +4568,7 @@ questions:
     source: 1
   - point: "Otherwise requests queue and every case's latency_s is inflated"
     source: 1
-  - point: "Check /api/ps size_vram during the run, not slop vram before it"
+  - point: "Check /api/ps size_vram during the run, not ./slop vram before it"
     source: 2
   model_answer: >-
     Against a single local server, four cases can only finish faster if the server runs
@@ -4610,7 +4610,7 @@ questions:
     source: 2
   - point: "Thinking models need thinking off or structured output breaks"
     source: 2
-  - point: "Compare quality with slop compare --model and latency side by side"
+  - point: "Compare quality with ./slop compare --model and latency side by side"
     source: 1
   model_answer: >-
     The 8B model does not fit fully on the GPU, so the options are partial offload (fewer
@@ -4800,7 +4800,7 @@ questions:
   rubric:
   - point: "Each slot gets its own num_ctx of KV cache: about 4.5 GB instead of 1.1 GB at 8K"
     source: 2
-  - point: "slop vram still estimates one slot, so the budget check misses it"
+  - point: "./slop vram still estimates one slot, so the budget check misses it"
     source: 2
   - point: "The eval runner and the web worker send one request at a time: no speed-up"
     source: 1
@@ -4996,7 +4996,7 @@ questions:
     source: 2
   - point: "Minimal MCP client test isolates server from framework issues"
     source: 2
-  - point: "Compare chunk ids and order with slop search"
+  - point: "Compare chunk ids and order with ./slop search"
     source: 3
   model_answer: >-
     The server process builds the same `Runtime` the CLI uses (settings, vector store,
@@ -5025,7 +5025,7 @@ questions:
     path: docs/labs/10-mcp-search-docs.md
     heading: "Lab 10: expose search_docs as an MCP server and consume it from another framework > Stretch goal"
   rubric:
-  - point: "Baseline ranked results for fixed queries with slop search"
+  - point: "Baseline ranked results for fixed queries with ./slop search"
     source: 1
   - point: "Same chunk ids in the same order through the MCP tool"
     source: 1
@@ -5291,7 +5291,7 @@ questions:
     path: tool-protocols.md
     heading: Tool protocols > How to debug it
   rubric:
-  - point: "slop search prints the unguarded ranking the engines never see"
+  - point: "./slop search prints the unguarded ranking the engines never see"
     source: 1
   - point: "The context guard dropped a chunk that describes injection"
     source: 2

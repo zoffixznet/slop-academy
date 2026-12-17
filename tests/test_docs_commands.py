@@ -30,6 +30,7 @@ from functools import cache
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.core import TyperGroup
 from typer.exceptions import TyperException
 from typer.main import get_command
@@ -442,7 +443,7 @@ FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})([^`]*)$")
 SHELL_FENCE_RE = re.compile(
     r"^[ \t]*```(?:sh|bash|shell|console)[^\n]*\n(.*?)^[ \t]*```", re.M | re.S
 )
-COMMENT_CMD_RE = re.compile(r"(?<![./\w-])slop ([a-z][\w-]*)")
+PROSE_CMD_RE = re.compile(r"(?<![./\w-])slop ([a-z][\w-]*)")
 
 
 def _prose(text: str) -> str:
@@ -475,6 +476,13 @@ def heading_names(pages: list[Path]) -> list[str]:
             if "`slop " in title:
                 found.add(title.strip())
     return sorted(found)
+
+
+def prose_commands(text: str) -> list[str]:
+    """Each `slop COMMAND` in plain prose without the `./`. Only a real command counts, so
+    "another slop process" is a name."""
+    top = set(cli().commands)
+    return [m.group(0) for m in PROSE_CMD_RE.finditer(text) if m.group(1) in top]
 
 
 def shell_comment(line: str) -> str:
@@ -522,11 +530,8 @@ def bare_slop(text: str, names: list[str] = ()) -> list[str]:
             if segment[:1] == ["slop"] and len(segment) > 1:
                 found.append(" ".join(segment))
             segment = []
-    top = set(cli().commands)  # in a comment's prose, only a real command counts
     for line in shell:
-        found += [
-            m.group(0) for m in COMMENT_CMD_RE.finditer(shell_comment(line)) if m.group(1) in top
-        ]
+        found += prose_commands(shell_comment(line))
     return found
 
 
@@ -572,3 +577,40 @@ def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
         "slop doctor",
     ]
     assert "slop vram" in bare_slop(page)  # the quoted title, once it is not a known heading
+    assert prose_commands("Verify with slop vram, not ./slop search or another slop process") == [
+        "slop vram"
+    ]
+
+
+# The eval files a learner reads as text: the screener's question bank (its questions, model
+# answers and rubric points), and the comments and description of each dataset and of each
+# lab's corpus manifest.
+EVAL_TEXT_FILES = [
+    ROOT / "evals" / "screener" / "question-bank.yaml",
+    *sorted((ROOT / "evals" / "datasets").glob("*.yaml")),
+    ROOT / "evals" / "access" / "sources.yaml",
+    ROOT / "evals" / "documents" / "sources.yaml",
+]
+
+
+def eval_text(path: Path) -> str:
+    """The prose of an eval file. A dataset's cases are left out: they are eval data, and their
+    wording is what the runs before were measured on."""
+    raw = path.read_text(encoding="utf-8")
+    if path.name == "question-bank.yaml":
+        return raw
+    data = yaml.safe_load(raw)
+    description = data.get("description") or "" if isinstance(data, dict) else ""
+    comments = [line for line in raw.splitlines() if line.lstrip().startswith("#")]
+    return "\n".join([*comments, description])
+
+
+def test_the_eval_files_write_commands_as_dot_slop():
+    bad = [
+        f"{path.relative_to(ROOT)}: {cmd}"
+        for path in EVAL_TEXT_FILES
+        for cmd in prose_commands(eval_text(path))
+    ]
+    assert not bad, (
+        "commands written as a bare `slop` in eval text (write `./slop`):\n" + "\n".join(bad)
+    )

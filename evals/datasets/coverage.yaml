@@ -5,7 +5,7 @@ kind: golden
 name: coverage
 description: Broad, multi-part questions. Each one's key points come from three or more sections of the documentation,
   so a single top-k retrieval rarely sees them all. Compare an orchestrating engine against the baseline engines
-  on coverage and recall@5 with slop eval diff.
+  on coverage and recall@5 with `./slop eval diff`.
 cases:
 - id: cov-01
   topic: langgraph
