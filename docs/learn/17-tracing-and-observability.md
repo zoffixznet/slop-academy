@@ -1,6 +1,6 @@
 # Seeing inside a run: traces and spans
 
-*Level 2, about 20 minutes. Read it after "Tools and agents: letting the model decide what to
+*Level 2, about 25 minutes. Read it after "Tools and agents: letting the model decide what to
 do next": it assumes you know what a tool call and an agent loop are.* No snippet here calls a
 model. Each model call is a stand-in that sleeps for a moment and returns fixed text, so
 everything runs offline in about a second. Save the snippets in one new folder under the names
@@ -40,9 +40,9 @@ build one by hand, and name the parts of the standard toolchain that records the
 ```text
 answer                 |████████████████████████████████████████| 6.84 s
   agent run            |████████████████████████████████████████| 6.81 s
-    chat small-model   |████████                                | 1.38 s
-    tool search_docs   |        ███████████████                 | 2.57 s
-    chat small-model   |                       █████████████████| 2.83 s
+    chat small-model   |███████                                 | 1.21 s
+    tool search_docs   |       ████████████████████             | 3.42 s
+    chat small-model   |                           █████████████| 2.15 s
 ```
 
 ## Why LLM programs need this more than most
@@ -57,7 +57,7 @@ but may not be able to guess which service is at fault, nor why it is behaving p
   to retry an answer that failed validation (see
   [structured output](07-structured-output.md)), to summarise old messages. In 2024 Hamel
   Husain intercepted the traffic of popular libraries: one "hello world" made two model calls,
-  a LangChain chain made four, and DSPy's minimal example made hundreds.
+  an experimental LangChain chain made four, and DSPy's minimal example made hundreds.
 - **Prompts assembled at run time.** The text the model receives is a template, filled with
   search results and history, sometimes trimmed to fit, sometimes extended by the library's own
   instructions. You never wrote that text down, so you cannot read it in your code.
@@ -120,8 +120,9 @@ def waterfall(spans, width=40):
 
 `span()` is a `with` block. On the way in it notes the time and looks at which span is already
 open: that one becomes the parent. On the way out it notes the time again and files the span.
-Now use it on a small RAG program, with stand-ins for the embedding model, the vector search
-and the chat model:
+Now use it on a small [RAG](03-what-rag-is.md) program: embed the question, search for
+matching text, and have the model answer from what the search found. Stand-ins play the
+embedding model, the vector search and the chat model:
 
 ```python
 # rag.py: a small RAG program with three hand-made spans
@@ -182,9 +183,9 @@ answer       |██████████████████████
 Read the first four lines. Every span carries the same **trace id**, `T1`: that is what makes
 them one request. Each has its own **span id**. Three name `S1` as their **parent**, and `S1`
 has none, which makes it the **root span**: the whole request. The spans finished inner first,
-because a parent cannot end before its children. The extra values (`k=3`, `hits`, the model
-name, the prompt) are **attributes**: key/value pairs you attach to a span to say what it
-worked on.
+because a `with` block cannot close before the blocks inside it. The extra values (`k=3`,
+`hits`, the model name, the prompt) are **attributes**: key/value pairs you attach to a span
+to say what it worked on.
 
 The general rule: **a span is a named, timed step with a parent; a trace is every span that
 shares one trace id, and the parent pointers turn them into a tree.** Real tracers use random
@@ -222,7 +223,7 @@ usually do not. A typical one holds:
 | The exact input messages | the system prompt, the filled template, the history | What the model saw, after every bit of code that changed it |
 | The output | the text, or the tool calls it asked for | What it said before your code parsed or acted on it |
 | Token counts | 1,210 prompt, 85 completion | What the call cost, and how the prompt grows turn by turn |
-| Duration and status | 1.38 s, OK or error | Where the time went, and which call failed |
+| Duration and status | 1.21 s, OK or error | Where the time went, and which call failed |
 
 Other steps get their own kinds of span. A **tool span** records the tool's name, arguments
 and result. A **retriever span** records the query and the documents that came back, with
@@ -243,22 +244,23 @@ flowchart LR
     subgraph proc["Your program"]
         code["Your code<br/>spans you open yourself"]
         inst["Instrumentors<br/>spans for the libraries you use"]
-        sdk["OpenTelemetry SDK<br/>collects finished spans"]
+        sdk["OpenTelemetry SDK<br/>collects finished spans,<br/>exports them"]
         code --> sdk
         inst --> sdk
     end
-    sdk -- "OTLP: spans over HTTP" --> back["Backend such as Phoenix<br/>stores spans, draws waterfalls"]
+    sdk -- "OTLP: spans over the network" --> back["Backend such as Phoenix<br/>stores spans, draws waterfalls"]
 ```
 
 - **Instrumentation** is any code that creates spans. **Manual instrumentation** is what you
   did above: you wrap your own steps. An **instrumentor** (also called auto-instrumentation)
   is a package that wraps another library's functions from the outside, so that every chat
-  call or tool call in LangChain, PydanticAI or the OpenAI client opens a span without you
-  editing that library.
+  call or tool call in LangChain, LiteLLM or the OpenAI client opens a span without you
+  editing that library. Some libraries need no wrapper: PydanticAI creates spans itself once
+  you switch that on.
 - **OpenTelemetry** (OTel) is the open standard for producing this data. It defines the API
   your code calls, an SDK that collects finished spans and hands them to an **exporter**, and
-  a wire format, **OTLP**, for sending them elsewhere. Because it is a standard, the same
-  spans can go to any backend that speaks OTLP.
+  a wire format, **OTLP**, for sending them elsewhere over HTTP or gRPC. Because it is a
+  standard, the same spans can go to any backend that speaks OTLP.
 - A **backend** stores spans and gives you a UI: a list of traces, a waterfall for each, and
   the attributes of any span you click. Arize **Phoenix** is the one the course runs locally.
   Langfuse, LangSmith, Jaeger and Honeycomb are others.
@@ -266,10 +268,12 @@ flowchart LR
   "the token count" in their own columns only if it knows which attribute holds them.
   **OpenInference** is a set of conventions for LLM programs, built on OpenTelemetry: an
   `openinference.span.kind` attribute says whether a span is an `LLM`, `TOOL`, `RETRIEVER`,
-  `AGENT`, `EMBEDDING` or `CHAIN` step, and names such as `llm.input_messages` and
-  `llm.token_count.prompt` hold the details. Phoenix reads it. OpenTelemetry also has its own
-  conventions for model calls, with names such as `gen_ai.usage.input_tokens`; they are still
-  marked as in development, and some libraries emit them while some backends read the other.
+  `AGENT`, `EMBEDDING` or `CHAIN` step (a `CHAIN` is glue: a step that only calls other
+  steps), and names such as `llm.input_messages` and `llm.token_count.prompt` hold the
+  details. Phoenix reads it. OpenTelemetry also has its own conventions for model calls, with
+  names such as `gen_ai.usage.input_tokens`; they are still marked as in development. The two
+  sets do not mix on their own: a library that writes one set shows up with empty prompt and
+  token columns in a backend that reads only the other, until something translates.
 
 Here is `rag.py` again, with the real SDK in place of the toy. The spans are the same; only
 the machinery changed:
@@ -338,27 +342,30 @@ find the slow step and guess its cause:
 ```text
 answer                     |████████████████████████████████████████| 6.84 s
   agent run                |████████████████████████████████████████| 6.81 s
-    chat small-model       |████████                                | 1.38 s  prompt 1,210 tokens
-    tool search_docs       |        ███████████████                 | 2.57 s
-      embed                |        ███████████████                 | 2.49 s
-      vector search        |                      ▏                 | 0.03 s
-    chat small-model       |                       █████████████████| 2.83 s  prompt 2,960 tokens
+    chat small-model       |███████                                 | 1.21 s  prompt 1,210 tokens
+    tool search_docs       |       ████████████████████             | 3.42 s
+      embed                |       ███████████████████              | 3.34 s
+      vector search        |                          ▏             | 0.03 s
+    chat small-model       |                           █████████████| 2.15 s  prompt 2,960 tokens
 ```
 
 <details><summary>Answer</summary>
 
-The `embed` span: 2.49 seconds to turn a one-line question into numbers, a job that takes tens
+The `embed` span: 3.34 seconds to turn a one-line question into numbers, a job that takes tens
 of milliseconds once the embedding model is loaded. The likely cause is a cold start. A local
 model server such as Ollama keeps a model in memory for five minutes after its last use by
 default, then unloads it, and the next call pays to load it again. Run the question twice: if
 `embed` drops to milliseconds, warm the model at startup or keep it loaded longer. The chat
-model, the usual suspect, is not the biggest single step.
+model, the usual suspect, is not the biggest step: neither chat call took as long as `embed`.
 
 </details>
 
 The method is the same every time. Start at the root. At each level, follow the widest bar
-down. Compare each parent with the sum of its children, to spot self time. And look for
-repeats: the same step twice in a row is often a retry.
+down. Compare each parent with the sum of its children, to spot self time. Look for repeats:
+the same step twice in a row is often a retry. And judge each bar against what that kind of
+step should cost, not only against its neighbours. A chat call that writes a paragraph takes
+a second or two however well things are going; an embedding of one sentence that takes a
+second is a fault even when a chat call next to it is wider.
 
 ### How many model calls really happened?
 
