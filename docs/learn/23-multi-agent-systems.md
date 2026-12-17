@@ -1,6 +1,6 @@
 # More than one agent: when splitting the work helps and when it does not
 
-*Level 3, about 20 minutes. Read it after [Tools and agents: letting the model decide what to do
+*Level 3, about 30 minutes. Read it after [Tools and agents: letting the model decide what to do
 next](13-tool-calling-and-the-agent-loop.md), [Graphs, state and checkpoints: workflows that
 branch, pause and resume](16-graphs-state-and-checkpoints.md) and [Memory is just text you choose
 to send again](19-memory-and-context-management.md): it assumes you know the agent loop and its
@@ -15,8 +15,8 @@ snippet near the end runs offline. Save the files in one new folder and run each
 In June 2025, on consecutive days, two companies that build agents published opposite advice.
 Cognition, which makes the coding agent Devin, posted "Don't Build Multi-Agents". The next day
 Anthropic described the research feature of its Claude app: a lead agent that hands parts of a
-question to several sub-agents searching at the same time. On Anthropic's internal research eval
-it beat a single agent by 90.2%, and it used about 15 times the tokens of a chat.
+question to several sub-agents searching at the same time. On Anthropic's own set of research
+test questions it beat a single agent by 90.2%, and it used about 15 times the tokens of a chat.
 
 Both are right, about different kinds of task. Here is a small version of the same tension,
 measured for this guide: one question comparing three price plans, ten runs of each of four
@@ -256,7 +256,8 @@ def fixed_split(question, log):
 
 The team adds little: a planner, which is one model call with a JSON schema ([guide
 07](07-structured-output.md)); three ordinary agent loops in threads; and one call that sees the
-question and the three reports. Each worker sees one sub-question and nothing else.
+question and the three reports. Each worker sees one sub-question and nothing else. Sending the
+parts out side by side is called a **fan-out**, and combining what comes back is the **merge**.
 
 <details><summary>compare.py: ten runs of each setup</summary>
 
@@ -306,7 +307,7 @@ with open("runs.jsonl", "a") as saved:
 
 </details>
 
-Ten runs of each, at the model's normal settings, averaged:
+Ten runs of each, averaged. The model samples its words as usual, so no two runs are the same:
 
 | Per run | One agent | One agent, one more sentence | Planner and 3 workers | Fixed split, 3 workers |
 |---|---|---|---|---|
@@ -360,10 +361,10 @@ order history and "the main agent receives only the 50-100 tokens it actually ne
 **Parallelism.** Independent workers can run at the same time, so a fan-out takes about as long
 as its slowest worker. Anthropic reports that parallel sub-agents, each making parallel tool
 calls, cut research time "by up to 90% for complex queries". On one GPU, though, parallel
-requests share the hardware: alone, each fixed-split worker took 0.7 seconds; in three threads,
-the three took 1.6 seconds together. (How many requests Ollama works on at once is a setting,
-`OLLAMA_NUM_PARALLEL`, and each slot needs memory.) The planner and the final call overlap with
-nothing. Anthropic's 2026 article: "The primary benefit of parallelization is thoroughness, not
+requests share the hardware. The three fixed-split workers took 0.7 seconds each when run one
+after another, 2.1 seconds in all; run in three threads they took 1.6 seconds, a quarter saved,
+not two thirds. (How many requests Ollama works on at once is a setting, `OLLAMA_NUM_PARALLEL`,
+and each slot needs memory.) The planner and the final call overlap with nothing. Anthropic's 2026 article: "The primary benefit of parallelization is thoroughness, not
 speed."
 
 **A focused prompt and fewer tools per worker.** [Guide
@@ -400,7 +401,7 @@ equivalent tasks".
 
 **Information lost at every hand-over.** Each report is a summary by a model that knows only its
 own sub-question, and the next model reads only the summary. In one of the planner runs made for
-this guide, two workers reported:
+this guide, the workers sent to research storage and support reported:
 
 ```text
 storage worker:  Team plan: Not explicitly mentioned in the provided results
@@ -408,9 +409,15 @@ support worker:  Team Plan: Chat support replies within 3 hours on weekdays. [..
                  supports up to 25 users and includes 1 TB of storage.
 ```
 
-The final answer said "Team: Not available". It believed the report whose topic matched, not the
-stray fact in the other one. The 8 "no plan meets the requirement" answers above are the same
-loss: "not in the two pages I saw" became "does not exist" one hand-over later.
+Under storage, the final answer said "Team: Not available". It believed the report whose topic
+matched, not the stray fact in the other one. The 8 "no plan meets the requirement" answers above
+are the same loss: "not in the two pages I saw" became "does not exist" one hand-over later.
+
+A simple count catches only part of this. `compare.py` counts the facts that appear in a
+worker's report but not in the answer. It caught the dropped "1 TB" in that run, yet it printed
+0.0 for every setup in the table, while 8 of the planner's 10 answers there were wrong. No fact
+was dropped in those: a worker's "not specified" was believed. You find that by reading the
+reports beside the answer, which is why `compare.py` saves both.
 
 LangChain measured this kind of loss in 2025. On a customer-service benchmark, their supervisor
 retold each worker's answer to the user in its own words and dropped details, which they compared
@@ -468,8 +475,8 @@ flowchart LR
 **Hand-off.** One agent passes the conversation to another and steps out. The new agent talks to
 the user from then on; control does not come back on its own. A triage agent handing a customer
 to a refund agent is the classic case. In OpenAI's Agents SDK a hand-off is a tool the model
-calls, named `transfer_to_refund_agent` by default, and the receiving agent "gets to see the
-entire previous conversation history" unless you filter it.
+calls, named `transfer_to_refund_agent` by default for an agent called "Refund agent", and the
+receiving agent "gets to see the entire previous conversation history" unless you filter it.
 
 ```mermaid
 flowchart LR
@@ -519,8 +526,8 @@ part's boundaries, what the other parts cover and the form of the report.
 
 What comes back matters as much. Ask for findings with exact numbers and sources, keep "I
 searched and it is not there" apart from "I did not look", and give the reports to the step that
-writes the answer word for word, not through another model's paraphrase. Anthropic's workers
-save their output to storage and pass back only a reference to it.
+writes the answer word for word, not through another model's paraphrase. For long outputs,
+Anthropic has workers save their work to storage and pass back only a reference to it.
 
 Two rules of thumb follow. **Split by context, not by role.** In an experiment with planner,
 implementer, tester and reviewer agents, Anthropic found that "the subagents spent more tokens on
@@ -528,8 +535,9 @@ coordination than on actual work", and it advises that "an agent handling a feat
 also handle its tests".
 The experiment above shows it in small: split by plan, each worker owned everything one page
 answers; split by topic, every worker needed every page. **Let many read, but one write.**
-Anthropic's final report is written by one agent in one call, and Cognition's second principle
-is "Actions carry implicit decisions, and conflicting decisions carry bad results".
+Anthropic's sub-agents only search and read, and the lead agent alone puts the findings
+together; Cognition's second principle is "Actions carry implicit decisions, and conflicting
+decisions carry bad results".
 
 ### How parallel results merge
 
@@ -602,8 +610,9 @@ is the pattern to copy:
   team did, to tell better decomposition apart from more searching.
 - **Several runs per question, with quality beside cost**: right answers next to calls, tokens and
   seconds, compared in pairs with an interval ([guide 09](09-statistics-for-evals.md)).
-- **A look at the hand-overs.** Compare what the workers found with what reached the answer, as
-  the `lost` count in `compare.py` does, and read each agent's calls in a trace ([guide
+- **A look at the hand-overs.** Compare what the workers found with what reached the answer. A
+  count like `lost` in `compare.py` is a start, but it read zero here while workers' "not
+  specified" was turning into wrong answers, so also read each agent's calls in a trace ([guide
   17](17-tracing-and-observability.md)).
 
 OpenAI's guide gives the order to work in: "Our general recommendation is to maximize a single
@@ -622,7 +631,7 @@ unless your code puts that text in its messages. Every hand-over is a summary yo
 loses whatever the summary leaves out.
 
 **"Multi-agent is the next level after single-agent."** It is a shape for one kind of task: broad,
-parallel, mostly reading, too big for one context. It is not an upgrade. It sits in Level 3
+parallel, mostly reading, too big for one context. It is not an upgrade. You learn it late
 because it builds on everything before it, not because good systems end up there. OpenAI,
 Anthropic and LangChain all advise starting with one agent.
 
@@ -716,15 +725,17 @@ Anthropic and LangChain all advise starting with one agent.
   SDK's [orchestration page](https://openai.github.io/openai-agents-python/multi_agent/) shows
   agents as tools and hand-offs in code. For one vendor's whole picture.
 - [LangChain, "Benchmarking multi-agent architectures"](https://www.langchain.com/blog/benchmarking-multi-agent-architectures)
-  (2025): a single agent, a supervisor and a swarm compared as unrelated tools pile up, and the
-  supervisor fixes worth nearly 50%. For a hand-over loss measured and repaired.
+  (2025): a single agent, a supervisor and a swarm (agents that hand off to one another, with
+  nobody in charge) compared as unrelated tools pile up, and the supervisor fixes worth nearly
+  50%. For a hand-over loss measured and repaired.
 - [Cemri and others, "Why Do Multi-Agent LLM Systems Fail?"](https://arxiv.org/abs/2503.13657)
   (2025): 14 failure modes found in over 1,600 annotated runs of seven frameworks. A checklist for
   reading your own traces.
 - [Kim and others, "Towards a Science of Scaling Agent Systems"](https://arxiv.org/abs/2512.08296)
   (2025, revised 2026), with Google Research's
   [summary](https://research.google/blog/towards-a-science-of-scaling-agent-systems-when-and-why-agent-systems-work/):
-  one agent against four team designs under the same budget. For evidence on which tasks a team
+  one agent against four team designs under the same budget. The summary describes the paper's
+  first version, with four benchmarks; the revision has six. For evidence on which tasks a team
   helps.
 
 ## Try it here
