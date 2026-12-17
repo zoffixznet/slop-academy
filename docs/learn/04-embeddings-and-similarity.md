@@ -24,8 +24,8 @@ This is the engine under most RAG systems, and under semantic search, duplicate 
 recommendations. It is also where many RAG bugs live: when an assistant answers from the wrong
 document, often the search never returned the right one. To debug that, you need to know what
 a similarity score means, what this kind of search is good at, and what it cannot see. By the
-end of this guide you will be able to read a search result like `dense=0.741` and know what it
-does and does not tell you.
+end of this guide you will be able to read a score such as 0.74 next to a search result and know
+what it does and does not tell you.
 
 ## Meaning as a position
 
@@ -47,8 +47,8 @@ Each pair of numbers is a point on a flat map:
       |
   0.5 |
       |
-      |                         * kitten (0.8, 0.2)
-      |                            * cat (0.9, 0.1)
+      |                     * kitten (0.8, 0.2)
+      |                        * cat (0.9, 0.1)
   0.0 +------------------------------------ animals
      0.0           0.5           1.0
 ```
@@ -76,9 +76,9 @@ You can only compare whole vectors with each other.
 An embedding model is a neural network, like a chat model, but it has a different job.
 
 A chat model reads text and writes more text. An embedding model reads text and returns one
-vector. It writes no words at all. It is also much smaller: nomic-embed-text has about 137
-million parameters (the learned numbers inside a model), where chat models have billions, and
-the whole model is under 300 MB.
+vector. It writes no words at all. It is usually much smaller too: nomic-embed-text has about
+137 million parameters (the learned numbers inside a model), where chat models have billions,
+and the whole model is under 300 MB.
 
 How does it learn to put related texts near each other? It is trained on a very large number
 of text pairs that belong together, such as a question and the passage that answers it, or a
@@ -88,7 +88,8 @@ closer, while vectors of texts that do not belong together move apart. This is c
 pairs, which is why two embedding models can disagree about which texts are similar.
 
 Here is a real one. The snippet asks the embedding model, running locally in Ollama, for the
-vectors of six sentences:
+vectors of six sentences. (`slop-nomic-embed-text` is the name the course's setup gives
+nomic-embed-text; the last section says how to run the snippets.)
 
 ```python
 import numpy as np
@@ -216,16 +217,18 @@ number moves:
 
 | Pair | nomic-embed-text | Qwen3-Embedding-0.6B |
 |---|---|---|
-| cat / kitten | 0.80 | 0.70 |
-| password / forgot login | 0.72 | 0.63 |
+| cat / kitten | 0.80 | 0.71 |
+| password / forgot login | 0.72 | 0.62 |
 | stocks / shares | 0.84 | 0.83 |
 | the twelve unrelated pairs | 0.47 to 0.57 | 0.20 to 0.42 |
 
-Both models put the right pairs on top. They disagree on every absolute number. A cutoff of 0.5
-cleanly separates related from unrelated for the second model, and lets most of the unrelated
-pairs through for the first. Even one model shifts its scores when the label in front of the text
-changes: with `clustering: ` instead of `search_document: `, nomic-embed-text scores the
-password pair 0.84 and the unrelated pairs 0.55 to 0.60.
+(Qwen3-Embedding got the bare sentences, because it expects no label on documents.)
+
+Both models put the right pairs on top. They disagree on almost every absolute number. A cutoff
+of 0.5 cleanly separates related from unrelated for the second model, and lets most of the
+unrelated pairs through for the first. Even one model shifts its scores when the label in front
+of the text changes: with `clustering: ` instead of `search_document: `, nomic-embed-text
+scores the password pair 0.84 and the unrelated pairs 0.55 to 0.60.
 
 So the rules are:
 
@@ -243,9 +246,10 @@ that "what matters is the relative order of the scores instead of the absolute v
 ## Semantic search: embed once, compare many
 
 Searching by embeddings is called **semantic search** (search by meaning) or **dense
-retrieval**. The vectors are called dense because every one of their numbers is in use, unlike
-the vectors of keyword search, which have one slot per word of the vocabulary and are almost
-all zeros. Semantic search has two phases:
+retrieval**. The vectors are called dense because every one of their numbers is in use. Keyword
+search can be described with vectors too, with one slot per word of the vocabulary and zeros
+for every word a text does not contain. Those are almost all zeros, which is why keyword search
+is also called **sparse** retrieval. Semantic search has two phases:
 
 1. **Indexing**, done once. Split the documents into chunks, embed every chunk, and store the
    vectors.
@@ -327,8 +331,13 @@ between releases.
 
 The search itself is three lines: one matrix product scores every chunk, and a sort picks the
 best. Comparing the question with everything like this is called **exact** or **brute-force**
-search. The first question found `heapq.merge` while sharing only one word with it ("sorted"):
-"combine" matched "merge", "several" matched "multiple", "stream" matched "output".
+search. The first question found `heapq.merge` while sharing only one word that matters with it
+("sorted"): "combine" matched "merge", "several" matched "multiple", "stream" matched "output".
+
+Look at the scores as well as the order. The second question's three hits score 0.656, 0.655
+and 0.647, and the third of them is not about comparing files at all. The numbers alone would
+not tell you which hits to trust. The previous section's rule holds here too: the order is the
+result, and the scores are only how it was reached.
 
 ## What semantic search is good at, and what it misses
 
@@ -341,12 +350,14 @@ Three experiments with the same model show where that bites.
 
 **A rare name inside a long chunk.** In the search above, `nsmallest` found `heapq.nsmallest`
 first, by a wide margin. That works because each chunk is one line and the name is a large part
-of it. Rebuild the corpus with chunks of about 1,000 characters, several functions each, and
-the same query puts the chunk containing `nsmallest()` at rank 13. One vector has to summarize
-the whole chunk, and one identifier among several functions' worth of text hardly shifts it.
+of it. Rebuild the corpus from the full docstrings, packed into chunks of about 1,000
+characters with several functions in each, and the same query puts the chunk containing
+`nsmallest()` at rank 13 of 127, behind chunks about temporary files and floating-point
+comparison. One vector has to summarize the whole chunk, and one identifier among several
+functions' worth of text hardly shifts it.
 
-**Identifiers.** Make 300 support tickets that differ mainly by their number and search for one
-of them. Append this to the script above:
+**Identifiers.** Make 300 support tickets that differ mainly by their number, search for one of
+them, then search for every one of them in turn. Append this to the script above:
 
 ```python
 import random
@@ -359,6 +370,11 @@ chunks = [f"Ticket {random.randint(10000, 99999)}: customer says {random.choice(
           for _ in range(300)]
 doc_vecs = embed(chunks, "search_document: ")
 search("Ticket 55089", k=5)
+
+ids = [c.split(":")[0] for c in chunks]  # "Ticket 55089" and the 299 others
+scores = embed(ids, "search_query: ") @ doc_vecs.T  # every number against every ticket
+first = sum(int(row.argmax() == i) for i, row in enumerate(scores))
+print(first, "of", len(ids), "ticket numbers find their own ticket first")
 ```
 
 ```text
@@ -367,11 +383,15 @@ search("Ticket 55089", k=5)
   0.646  Ticket 54299: customer says the app crashes on start.
   0.644  Ticket 55089: customer says the password reset email never came.
   0.631  Ticket 75889: customer says the login link expired.
+262 of 300 ticket numbers find their own ticket first
 ```
 
-The right ticket comes fourth, behind tickets whose numbers merely look alike. A number has no
-meaning for the model to capture, only a shape. A keyword search would find the exact string
-at once.
+Ticket 55089 comes fourth, behind tickets whose numbers merely look alike. It is not typical:
+most numbers do find their own ticket. But about one lookup in eight returns the wrong ticket
+first, and nothing in the scores marks which ones. A number has no meaning for the model to
+capture, only a shape, so near-identical digits make near-identical vectors. For an exact
+lookup, right seven times in eight is a bug. A keyword search finds the exact string every
+time.
 
 **Negation.** One small word can reverse a sentence and barely move its vector. Append:
 
@@ -440,11 +460,11 @@ Exact search costs time in proportion to the number of vectors. As a rough guide
 vectors fill about 300 MB of memory. At tens of millions of vectors, or many queries a second,
 comparing with everything stops being affordable.
 
-An **approximate nearest neighbour** (ANN) index solves this by looking at only a small fraction
-of the vectors. The most common kind today, HNSW, links every vector to a handful of its
-neighbours, forming a graph. A search starts somewhere in the graph and keeps hopping to
-whichever neighbour is closer to the query, until no hop gets closer. In pgvector it is one
-line:
+An **approximate nearest neighbour** (ANN) index solves this by looking at only a small
+fraction of the vectors. The most common kind today, HNSW (hierarchical navigable small world),
+links every vector to a handful of its neighbours, forming a graph. A search starts somewhere
+in the graph and keeps hopping to whichever neighbour is closer to the query, until no hop gets
+closer. In pgvector it is one line:
 
 ```sql
 CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);
@@ -493,8 +513,8 @@ one gist per chunk.
 ## Common misconceptions
 
 **"Embeddings are the chat model's understanding of my text, and the chat model reads them."**
-They come from a separate, much smaller model trained only to place related texts near each
-other. In RAG they decide which chunks are retrieved; the chat model then receives those chunks
+They come from a separate, usually much smaller model trained only to place related texts near
+each other. In RAG they decide which chunks are retrieved; the chat model then receives those chunks
 as text. Chat models do turn text into vectors internally (you may read about their "embedding
 layer"), but those vectors stay inside the chat model and are not what a RAG system stores; a
 chat API has no way to accept them.
@@ -504,9 +524,10 @@ this guide, unrelated sentences scored about 0.5 and paraphrases about 0.8; with
 unrelated sentences scored 0.2 to 0.4. Only the order of the scores, within one model and one
 query, is reliable, and any threshold has to be calibrated for the model.
 
-**"Semantic search replaces keyword search."** It wins on paraphrase and loses on identifiers,
-rare names inside long chunks, and negation. Keyword search has the opposite profile, so most
-production systems use both.
+**"Semantic search replaces keyword search."** It wins on paraphrase. It is unreliable on
+identifiers and on rare names inside long chunks, and it barely registers negation. Keyword
+search is exact on names and identifiers and blind to paraphrase, so most production systems
+use both.
 
 **"A vector database is a special kind of AI."** It is a database with an index for
 nearest-neighbour queries. The intelligence is in the embedding model that produced the vectors;
@@ -559,8 +580,9 @@ retrieval quality on your own questions, with the cost of each model next to it.
    <details><summary>Answer</summary>
 
    An identifier has no meaning for the model to encode, only its look, so orders with similar
-   digits land near each other. Add exact matching: keyword search next to the semantic search
-   (hybrid search), or a filter on an order-number metadata field.
+   digits land near each other and sometimes outrank the right one. Add exact matching: keyword
+   search next to the semantic search (hybrid search), or a filter on an order-number metadata
+   field.
 
    </details>
 
