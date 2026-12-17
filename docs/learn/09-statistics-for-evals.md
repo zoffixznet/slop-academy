@@ -1,7 +1,7 @@
 # Is the difference real? Just enough statistics for evals
 
 About 30 minutes. This guide builds on
-[How do you know it works? Evals from scratch](README.md), which showed how to build an eval: a
+[How do you know it works? Evals from scratch](08-evals-from-scratch.md), which showed how to build an eval: a
 fixed set of questions, a score for each answer, and an average you compare across runs. This
 guide is about reading that average: how much of it is luck, and when a change between two
 runs is real. It assumes no statistics; if you can write a `for` loop, you can follow it.

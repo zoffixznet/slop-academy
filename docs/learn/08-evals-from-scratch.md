@@ -678,7 +678,7 @@ A few rules make the loop trustworthy:
 
 One question is left: when the new run scores 0.74 and the old one 0.71, is that a real
 improvement or the luck of which questions you picked? The answer takes a little statistics,
-and [Is the difference real?](README.md) gives exactly that much.
+and [Is the difference real?](09-statistics-for-evals.md) gives exactly that much.
 
 ## Common misconceptions
 

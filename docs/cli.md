@@ -162,7 +162,7 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop study`](#slop-study) | Interactive study REPL with cited answers. Switch engines on the fly. |
 | [`slop screener`](#slop-screener) | Mock screener: questions weighted toward your weak topics, graded against the docs. |
 | [`slop progress`](#slop-progress) | Per-topic screener scores and the weakest topics. |
-| [`slop curriculum`](#slop-curriculum) | The labs in recommended order, your status on each, and the experiments named after them. |
+| [`slop curriculum`](#slop-curriculum) | Every level in order, its concept guides first, then its labs with your status on each and the experiments named after them. With a lab number, that one lab. |
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
 | [`slop token`](#slop-token) | Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab. |
@@ -734,11 +734,13 @@ slop progress --json
 
 ### slop curriculum
 
-The labs in recommended order, grouped into levels and optional tracks with a time estimate on
-each, and your status on each (not started, attempted, done) and how many experiments you have run for it. Any eval run named
-`labNN-something` counts as an experiment for lab NN. With a lab number it shows that lab's
-page, its field-guide and source-reading pages, its experiments, and (once you have attempted
-it) its solution notes.
+The levels in order, each with its concept guides from [docs/learn/](learn/README.md) first,
+then its labs, grouped into optional tracks with a time estimate on each, and your status on
+each lab (not started, attempted, done) and how many experiments you have run for it. Any eval
+run named `labNN-something` counts as an experiment for lab NN. The argument is a lab number,
+not a level: with one it shows that lab's page, the concept guides to read before it (`learn:`,
+with a guide not written yet marked coming), its field-guide and source-reading pages, its
+experiments, and (once you have attempted it) its solution notes.
 
 ```sh
 slop curriculum 12
@@ -759,14 +761,15 @@ database, the same one the web app's Curriculum screen writes.
 Usage: slop curriculum [OPTIONS] [LAB]
 ```
 
-The labs in recommended order, your status on each, and the experiments named after them.
+Every level in order, its concept guides first, then its labs with your status on each
+and the experiments named after them. With a lab number, that one lab.
 
-Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
+`./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
 under lab NN.
 
 | Argument | Required | Help |
 |---|---|---|
-| `LAB` | no | A lab number (7, 07 or lab07) to show or update. |
+| `LAB` | no | A lab number (7, 07 or lab07), not a level: shows that lab, with the guides to read before it. Leave it out to list every level, its guides first. |
 
 | Option | Value | Default | Help |
 |---|---|---|---|
