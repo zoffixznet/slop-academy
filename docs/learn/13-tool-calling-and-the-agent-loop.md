@@ -136,7 +136,8 @@ Read it field by field:
 - `content` is empty. The model wrote no answer, only requests.
 - `tool_calls` holds two of them in one reply. Several calls in one turn are called **parallel
   tool calls**: the model needs both temperatures and neither depends on the other. Each call
-  has an `id`, so a result can be matched to its call.
+  has an `id`. OpenAI and Anthropic make you quote it in the result, to match a result to its
+  call; Ollama goes by the tool's name and the order of the results.
 - `done_reason` is `"stop"`, the same as for a finished answer. On Ollama, the way to know the
   model wants a tool is that `tool_calls` is there.
 - `tokens_in` is 170. The same question without the tool is 18. The definition, plus the
@@ -345,6 +346,9 @@ model call 3: 383 tokens in
 answer: Lisbon is warmer than Oslo. The temperature in Lisbon is 19°C, while in Oslo it is 4°C. The difference is 15°C.
 ```
 
+Your wording will differ a little from run to run, because the model picks each token partly
+at random; the numbers in the answer came out right in every run made for this guide.
+
 Three model calls and four tool calls. Nobody wrote "look up the people, then the weather"
 anywhere: the model chose each step from what the step before returned. And watch the input
 grow, 248, 319, 383 tokens, because every call sends the whole history again, as the chat guide
@@ -438,16 +442,17 @@ run 6: 41 model calls, 40 searches, 89004 tokens in
 Twenty-five of the thirty runs ended within six model calls and between 182 and 2,698 input
 tokens; a typical run took four calls and about 1,500 tokens. The other five read all forty
 pages, one call per page: 41 model calls and about 89,000 input tokens each, sixty times a
-typical run. The limit of 60 never fired, but only because the tool ran out of pages. With
-`max_steps=6`, those five runs would have stopped after about 2,700 tokens, without an answer,
+typical run. The limit of 60 never fired, but only because the results said there were forty
+pages. With `max_steps=6`, those five runs would have stopped after about 2,700 tokens, without an answer,
 which the caller can report.
 
 Nothing in the code changed between the cheap runs and the expensive ones. The model followed
-the tool's own words, "Call again with page=2 for more", until there were no more pages. Had
-there been 400 pages, nothing in the loop would have stopped it before the conversation outgrew
-the context window, and on a hosted API you pay for every call. A tool's result is part of the
-prompt, so design results that do not invite an endless next step: return the best few
-matches, and say that is all there is.
+the tool's own words, "Call again with page=2 for more", up to page 40 of 40. Had the results
+said 400 pages, a loop without a limit would have kept going. Once the conversation outgrew the
+context window, Ollama would have dropped the oldest messages without a word, as the chat guide
+showed, and carried on; a hosted API charges for every one of those calls. A tool's result is
+part of the prompt, so design results that do not invite an endless next step: return the best
+few matches, and say that is all there is.
 
 The real fix, though, is in the loop. Anthropic's guide to agents advises: "include stopping
 conditions (such as a maximum number of iterations) to maintain control." The usual set:
@@ -488,8 +493,8 @@ answer.
 
 | Per question | Pipeline | Agent, "use the tool" | Agent, "always search" |
 |---|---|---|---|
-| Model calls | 1.00 | 1.43 | 1.82 |
-| Searches | 1, run by code | 0.42 | 0.82 |
+| Model calls | 1.00 | 1.43 | 1.83 |
+| Searches | 1, run by code | 0.43 | 0.83 |
 | Tokens in | 89 | 340 | 452 |
 | Tokens out | 36 | 68 | 61 |
 | Seconds | 0.35 | 0.61 | 0.62 |
@@ -611,11 +616,13 @@ On this model and these questions, the pipeline won on every line:
 - **Told to "use the tool", the agent mostly did not.** It searched for fewer than half the
   questions and answered the rest with "I don't have information about the cost of a colour
   print", without looking. The answer was one call away.
-- **Told to always search, it searched and got most answers right,** for five times the input
-  tokens of the pipeline and nearly twice the time. The tool definition alone is most of that.
+- **Told to always search, it searched for 33 of the 40 questions and got most answers
+  right,** for five times the input tokens of the pipeline and nearly twice the time. The tool
+  definition, sent with every call, is most of that.
 - **It never searched a second time**, though the prompt invited it: at most one search for any
-  question. The question about "kids' books" failed in both setups, because the pages say
-  "children's", and the agent never tried another word.
+  question. The question about "kids' books" failed in all three setups, because the pages
+  say "children's". The pipeline's one search had no way round that. The agent could have
+  tried another word, and never did.
 
 A larger model may well use the freedom better and search again where this one gave up; that
 is worth measuring on your own questions. The costs remain either way: more calls, more tokens,
@@ -664,8 +671,8 @@ did the same with "I don't have information about...". A related failure: in one
 always search first, the smaller model replied "I will search the documents to find the year
 the library's east wing was built." and stopped. It announced a call and never made it.
 Calling a tool is always the model's choice. Hosted APIs let you force one (`tool_choice` on
-OpenAI and Anthropic); Ollama has no such setting, so a firm instruction or a pipeline is what
-you have.
+OpenAI and Anthropic); Ollama's chat API has no such setting, so a firm instruction or a
+pipeline is what you have.
 
 **Wrong arguments.** Chip Huyen's survey of agents sorts these into three kinds: a tool that
 does not exist, a real tool with invalid arguments (missing, extra or of the wrong type), and a
@@ -714,10 +721,9 @@ first call of the Cairo question:
 | those 2 and 28 more (`get_forecast`, `get_humidity`, `find_hotel`, `send_email` and so on) | 2,056 | 30 of 30 |
 
 The extra 28 tools changed nothing in the answers and made the input more than eight times
-larger. On this
-model's 8,192-token context window, they take a quarter of the room before the conversation
-starts, and they are sent again at every step of the loop. With dozens or hundreds of tools,
-choosing among them also gets harder. A 2025 paper on this "prompt bloat", RAG-MCP, found that
+larger. On this model's 8,192-token context window, they take a quarter of the room before the
+conversation starts, and they are sent again at every step of the loop. With dozens or hundreds
+of tools, choosing among them also gets harder. A 2025 paper on this "prompt bloat", RAG-MCP, found that
 giving the model only the few tools a search step picked, instead of the whole set, raised the
 share of right tool choices from 13.62% to 43.13% on its benchmark and cut the prompt by more
 than half. Anthropic reports seeing tool definitions take "134K tokens before optimization",
@@ -740,8 +746,8 @@ a model, not what it is.
 **"Agents are the advanced, better version of a pipeline."** They are a trade. An agent can
 follow paths you did not write, and it pays for that in model calls, tokens, time and
 predictability. On the library questions, the pipeline was right more often, at a fifth of the
-input tokens. Start with a pipeline, and let the model decide only the steps you cannot write down in
-advance.
+input tokens. Start with a pipeline, and let the model decide only the steps you cannot write
+down in advance.
 
 **"More tools make an agent more capable."** Each tool costs tokens on every call, and similar
 tools make the choice harder. Twenty-eight unneeded tools above cost more than eight times the
@@ -829,10 +835,11 @@ input and bought nothing. A few well-described tools beat many vague ones.
    <details><summary>Answer</summary>
 
    The tool's error message: say what was wrong and what a valid id looks like, for example
-   "error: no order '10442'. Order ids look like A-12345." Without examples the model might copy
-   (the structured-output guide showed a model copying an example id from an error). Measured
-   above, a helpful message took the right answers from 0 of 10 to 10 of 10 on the course's
-   model. Also describe the format in the parameter's description, so the first call is right.
+   "error: no order '10442'. An order id is a letter, a hyphen and five digits, exactly as the
+   customer wrote it." Describe the format and leave out a sample id: the structured-output
+   guide showed a model copying an example id out of an error message. Measured above, a
+   helpful message took the right answers from 0 of 10 to 10 of 10 on the course's model. Also
+   describe the format in the parameter's description, so the first call is right.
 
    </details>
 
