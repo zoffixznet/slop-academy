@@ -136,6 +136,9 @@ levels:
 
   - level: 2
     title: Practitioner
+    learn:
+      - 15-why-frameworks.md
+      - 16-graphs-state-and-checkpoints.md
     why: >-
       The four frameworks as working tools: agents that call tools reliably and pause for a
       person, traces that show where time and tokens go, a cost model, and error analysis that

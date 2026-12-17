@@ -1,7 +1,7 @@
 # Tokens, the context window and what a chat really is
 
-*Level 0, about 25 minutes. Read it after "What a language model actually does with your
-text" and before your first hour with the course.*
+*Level 0, about 25 minutes. Read it after [What a language model actually does with your
+text](01-how-language-models-work.md) and before your first hour with the course.*
 
 ## Why this matters
 
