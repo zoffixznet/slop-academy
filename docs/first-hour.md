@@ -153,7 +153,8 @@ ones above are placeholders). Read the diff in this order: the verdict beside ea
 better by ...", "B worse by ..." or "no detectable difference"); then the questions that
 gained or lost their passage, which is usually where the real finding is; then
 `Settings that differ (A -> B)`, which should list only `chunk_size: 1200 -> 800`. Anything
-else there means the comparison is not the one you think it is. The learning guides of Level 1 explain how the verdict is reached.
+else there means the comparison is not the one you think it is.
+[Is the difference real? Just enough statistics for evals](learn/09-statistics-for-evals.md) explains how the verdict is reached.
 
 Put the index back and mark the lab as started:
 
