@@ -220,7 +220,7 @@ whether it is frozen, and a `*` on the one the settings pick) and `show NAME[@VE
 stored text with placeholders unfilled, the header on stderr so the text can be piped):
 
 ```python
-@prompts_app.command("show", epilog=examples("slop prompts show answer", "slop prompts show answer@v2"))
+@prompts_app.command("show", epilog=examples("./slop prompts show answer", "./slop prompts show answer@v2"))
 def prompts_show(prompt: Annotated[str, typer.Argument(help="NAME or NAME@VERSION ...")]) -> None:
     """Print a prompt's text exactly as stored, placeholders unfilled."""
     from . import prompts

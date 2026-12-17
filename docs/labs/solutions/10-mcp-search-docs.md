@@ -96,7 +96,7 @@ feedback (PydanticAI's `MCPToolset` does so by default, `tool_error_behavior="re
 print to stdout; the app's logs already go to the log file and, with `--verbose`, to stderr.
 
 ```python
-@app.command(epilog=examples("slop mcp", "slop mcp --http --port 8421"))
+@app.command(epilog=examples("./slop mcp", "./slop mcp --http --port 8421"))
 def mcp(http: bool = False, host: str = "127.0.0.1", port: int = 8421) -> None:
     """Serve search_docs as an MCP server: stdio by default (for clients that spawn it), or HTTP."""
     with build_runtime(settings()) as rt:

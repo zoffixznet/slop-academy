@@ -217,7 +217,7 @@ class BearerToken:
 ```python
     if not is_loopback(host):
         if not token:
-            raise ConfigError(f"`slop a2a --host {host}` makes the agent reachable from the "
+            raise ConfigError(f"`./slop a2a --host {host}` makes the agent reachable from the "
                               "network, and anyone who can reach it can use your index and model",
                               hint="set SLOP_A2A_TOKEN (or pass --token), or bind to 127.0.0.1")
         log.warning("A2A agent bound to %s:%s is reachable from the network; ...", host, port)
@@ -450,7 +450,7 @@ class LGA2AEngine(Engine):
     def __init__(self, rt, model=None):          # model: an httpx transport, for tests
         super().__init__(rt, model)
         if reason := self.not_ready(self.settings):
-            raise ConfigError(reason, hint="start `slop a2a` and set SLOP_A2A_URL")
+            raise ConfigError(reason, hint="start `./slop a2a` and set SLOP_A2A_URL")
         self.url, self.transport = self.settings.a2a_url, model
         graph = StateGraph(State)
         graph.add_node("call_remote", self._call_remote)

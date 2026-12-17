@@ -166,7 +166,7 @@ def preflight(limit, cases, estimate, models, prices):
         return 0.0
     if estimate is None:
         raise BudgetExceeded("no previous run with token counts to project this run's cost from",
-                             hint="run a few cases without --budget first (slop eval run -n 3 ...)")
+                             hint="run a few cases without --budget first (./slop eval run -n 3 ...)")
     projected = estimate.cost * cases
     if projected > limit:
         raise BudgetExceeded(f"projected cost ${projected:.4f} for {cases} cases is over the "

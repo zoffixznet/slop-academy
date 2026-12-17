@@ -196,7 +196,7 @@ if scope is not None:
     raise ConfigError(
         "the embedder or chunking settings changed since the index was built, so it "
         "has to be rebuilt as a whole, not updated file by file",
-        hint="run `slop ingest` without --since",
+        hint="run `./slop ingest` without --since",
     )
 ```
 
