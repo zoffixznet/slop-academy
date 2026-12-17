@@ -114,7 +114,7 @@ hour: setup, the first `./slop ask` read line by line, `./slop search`, `./slop 
 question, a screener round, the web app's screens, and lab 01 measured with `./slop eval run`,
 `./slop eval list` and `./slop eval diff`.
 
-Every command in these docs is run from the checkout root and written as `./slop ...`.
+Every `slop` command in these docs is written as `./slop ...` and run from the checkout root.
 `./slop` is a small launcher that runs the CLI from the project's virtualenv and always uses
 this checkout's `.env` and data dir, so nothing has to be installed system-wide; from another
 directory, call it by its path. `./slop --install-completion` adds tab completion for bash, zsh

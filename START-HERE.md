@@ -41,9 +41,9 @@ notes exist for after you have tried.
   answers from, and the index it builds over that documentation.
 - No account and no API key. Cloud models are optional, and the few labs that want one say so.
 
-Every command in the course is run from the root of your checkout and written as `./slop ...`:
-`./slop` is a small launcher there that runs the course's command from the project's own
-environment, so nothing needs installing system-wide. `make install-cli` is optional, for
+Every `slop` command in the course is written as `./slop ...` and run from the root of your
+checkout: `./slop` is a small launcher there that runs the course's command from the project's
+own environment, so nothing needs installing system-wide. `make install-cli` is optional, for
 anyone who wants a global `slop` on their PATH; with it, the `./` can be dropped.
 
 ## The words you will meet first
