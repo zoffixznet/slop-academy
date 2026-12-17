@@ -120,21 +120,21 @@ validated. The
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-off --note "answer() before streaming"
+./slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-off --note "answer() before streaming"
 # wire stream(), make answer() drain it, then:
-slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-on --note "run_stream_events draft, same result"
-slop eval list
-slop eval diff <lab16-pai-stream-off run> <lab16-pai-stream-on run>
-slop eval history -p lab16-
+./slop eval run -e pydantic-ai -n 20 -x lab16-pai-stream-on --note "run_stream_events draft, same result"
+./slop eval list
+./slop eval diff <lab16-pai-stream-off run> <lab16-pai-stream-on run>
+./slop eval history -p lab16-
 ```
 
-Repeat per engine, with the engine in the experiment name so `slop eval history -p lab16-`
+Repeat per engine, with the engine in the experiment name so `./slop eval history -p lab16-`
 keeps them apart. Success is every quality row and `mean_llm_calls` reading "no detectable
 difference", `mean_latency_s` reading "no detectable difference" (a "B worse by ..." with
 the bracket clear of zero means the streaming path added a call or a wait), and the new
 first-token column sitting well under `latency s` on every row of the `stream-on` report,
 with a mean and interval you can quote from `summary.intervals` once the column is a
-summary metric. In the browser, `slop serve`, ask a question, and watch tokens land in the
+summary metric. In the browser, `./slop serve`, ask a question, and watch tokens land in the
 progress view before the final answer replaces it; `tests/test_web.py` should gain a test
 in which `FakeEngine.stream()` yields tokens and `sse_events()` sees them before `status`.
 

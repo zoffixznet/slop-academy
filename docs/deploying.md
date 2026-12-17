@@ -1,6 +1,6 @@
 # Running in containers, and CI
 
-Slop Academy is built to run from a checkout (`make setup`, then `slop`). The container setup
+Slop Academy is built to run from a checkout (`make setup`, then `./slop`). The container setup
 is an alternative for when you want the app, a Qdrant server and Arize Phoenix as one stack
 with nothing installed on the host but Docker and Ollama, or want a reproducible image of a
 given commit. This page explains the pieces, how they connect, and what they do not do.

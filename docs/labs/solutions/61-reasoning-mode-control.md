@@ -36,7 +36,7 @@ applies when `SLOP_REASONING` is on or a level, so the judge (always off) is nev
 The judge held still with its own temperature. `SLOP_TEMPERATURE` reaches the judge through
 `_judge_for()`, so a run at 0.6 would change the grader along with the thing graded.
 `SLOP_JUDGE_TEMPERATURE` (unset: follow `SLOP_TEMPERATURE`) pins it; the 0.6 run sets it to
-0.1. Both new settings are in `SETTING_KEYS`, so `slop eval diff` names them.
+0.1. Both new settings are in `SETTING_KEYS`, so `./slop eval diff` names them.
 
 Everything else is measurement: a wire probe script (`scripts/think_probe.py`) for the
 controls, and the eval runs of the lab's plan, compared per question kind.
@@ -234,13 +234,13 @@ All runs: `SLOP_CHAT_MODEL=ollama:slop-qwen3-4b` (the hybrid 4B under the tag ab
 `SLOP_JUDGE_MODEL` empty, so the judge is the same weights with thinking off in every run,
 `SLOP_TEMPERATURE=0.1` unless stated, the shared index, one chat model and the embedder on
 the GPU (4.3 GB in `ollama ps`). `golden-hard` is 63 cases: 20 `hx-`, 15 `hm-`, 16 `hr-`, 12
-`hn-`. Intervals are the 95% bootstrap intervals `slop eval run` and `slop eval diff` print;
+`hn-`. Intervals are the 95% bootstrap intervals `./slop eval run` and `./slop eval diff` print;
 per-kind paired differences use the same `paired_bootstrap()` from
 `src/slop_academy/evals/stats.py` on rows paired by case id.
 
 ### Proving the model thinks, and the controls on the wire
 
-`slop ask --json` on "What does LangGraph's interrupt() do, and how do you resume the graph?":
+`./slop ask --json` on "What does LangGraph's interrupt() do, and how do you resume the graph?":
 with `SLOP_REASONING=on`, two model calls (one schema retry), thinking of 1,683 and 5,707
 characters, 18.5 s, `output_tokens` 490; with it off, one call, no thinking, 2.4 s,
 `output_tokens` 221. Thinking went out and came back; the token count barely moved (below).
@@ -296,7 +296,7 @@ What it says:
 Means per case; no run had an errored case. `hard-on-t06` sets `SLOP_TEMPERATURE=0.6` and
 `SLOP_JUDGE_TEMPERATURE=0.1` (the experiment record shows both).
 
-Paired against thinking off (`slop eval diff`, B minus A):
+Paired against thinking off (`./slop eval diff`, B minus A):
 
 | metric | on | on, t=0.6 | budget 512 |
 |---|---|---|---|
@@ -453,7 +453,7 @@ easier set, with less room for it to help.
   reports the second call's prompt count and the streamed thinking plus the answer as output.
 - **`SLOP_THINKING_BUDGET=` (empty) is a validation error.** An empty value does not mean
   unset; leave the variable out.
-- **Do not edit the worktree while a measurement runs from it.** Each `slop eval run` imports
+- **Do not edit the worktree while a measurement runs from it.** Each `./slop eval run` imports
   the code when it starts, so a change mid-pipeline lands in the next run and not the current
   one; the runs here were all taken from one commit.
 

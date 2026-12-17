@@ -247,7 +247,7 @@ def graph_path(self) -> Path:
 to `Retriever(..., expander=expander)`; `build_expander()` returns `None` for an empty name
 and raises a `ConfigError` with a hint to run the build script when the graph file is
 missing. `expander`, `graph_db`, `graph_slots` and `graph_gap_only` go into `SETTING_KEYS` in
-`src/slop_academy/evals/experiments.py`, so `slop eval diff` lists them under "Settings that
+`src/slop_academy/evals/experiments.py`, so `./slop eval diff` lists them under "Settings that
 differ".
 
 Tests (`tests/test_graph.py`, 22 of them) build a five-chunk graph by hand over the fixture
@@ -265,18 +265,18 @@ document and gap filters, stale mentions, fusion through `Retriever.search()` wi
 
 All runs are retrieval-only at k = 5 against the same index, on the 35 `hm-`/`hx-` cases of
 `golden-hard` ("hard") and the 254 cases of `golden` ("main"), each paired with its hybrid
-baseline through `slop eval diff`:
+baseline through `./slop eval diff`:
 
 ```sh
-slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-hybrid
-slop eval run --retrieval-only -x lab28-hybrid-main
-SLOP_EXPANDER=graph slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-graph
-SLOP_EXPANDER=graph slop eval run --retrieval-only -x lab28-graph-main
-SLOP_EXPANDER=graph SLOP_GRAPH_SLOTS=0 slop eval run --retrieval-only -d golden-hard \
+./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-hybrid
+./slop eval run --retrieval-only -x lab28-hybrid-main
+SLOP_EXPANDER=graph ./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-graph
+SLOP_EXPANDER=graph ./slop eval run --retrieval-only -x lab28-graph-main
+SLOP_EXPANDER=graph SLOP_GRAPH_SLOTS=0 ./slop eval run --retrieval-only -d golden-hard \
     --case 'hm-*' --case 'hx-*' -x lab28-graph-all
-SLOP_EXPANDER=graph SLOP_GRAPH_GAP_ONLY=1 slop eval run --retrieval-only -d golden-hard \
+SLOP_EXPANDER=graph SLOP_GRAPH_GAP_ONLY=1 ./slop eval run --retrieval-only -d golden-hard \
     --case 'hm-*' --case 'hx-*' -x lab28-graph-gap
-slop eval diff <lab28-hybrid run> <lab28-graph run>
+./slop eval diff <lab28-hybrid run> <lab28-graph run>
 ```
 
 Each variant also runs on the main set (`-x lab28-graph-all-main` and so on). The identifier
@@ -284,7 +284,7 @@ graph is a second graph file, built and selected with `SLOP_GRAPH_DB`:
 
 ```sh
 SLOP_GRAPH_DB=data/graph-ids.sqlite uv run python scripts/build_graph.py --extractor identifiers
-SLOP_EXPANDER=graph SLOP_GRAPH_DB=data/graph-ids.sqlite slop eval run --retrieval-only \
+SLOP_EXPANDER=graph SLOP_GRAPH_DB=data/graph-ids.sqlite ./slop eval run --retrieval-only \
     -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-ids
 ```
 
@@ -320,7 +320,7 @@ The paired differences (graph minus hybrid, 95% bootstrap interval):
 | identifier graph, one slot | -0.03 [-0.09, +0.03] | -0.01 [-0.03, +0.02] | +0.00 [-0.02, +0.02] | -0.00 [-0.00, +0.00] |
 | identifier graph, whole neighbourhood | -0.01 [-0.07, +0.03] | +0.02 [-0.06, +0.11] | -0.01 [-0.02, +0.01] | **-0.08 [-0.12, -0.05]** |
 
-Bold rows are the ones `slop eval diff` calls "better" or "worse"; every other cell reads "no
+Bold rows are the ones `./slop eval diff` calls "better" or "worse"; every other cell reads "no
 detectable difference".
 
 The success criterion is not met. No variant gives a `recall@5` row on the hard cases that
@@ -385,8 +385,8 @@ altogether and brings two in.
 ### End to end
 
 ```sh
-slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-hybrid
-SLOP_EXPANDER=graph slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
+./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-hybrid
+SLOP_EXPANDER=graph ./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
 ```
 
 With the one-slot graph, coverage is 0.30 in both runs (0.00 [-0.11, +0.13]), faithfulness

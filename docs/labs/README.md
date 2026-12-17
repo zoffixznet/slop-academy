@@ -27,7 +27,7 @@ to the reading, exercises and screener sessions that go with it: five levels, op
 by interest after Level 1, a time estimate on every unit and the prerequisites of every lab.
 The [glossary](../glossary.md) defines the terms the labs use.
 
-Every command a lab uses (`slop eval run`, `slop eval diff`, `slop eval history`, `slop compare`
+Every command a lab uses (`./slop eval run`, `./slop eval diff`, `./slop eval history`, `./slop compare`
 and the rest), with its options, exit codes and the settings it reads, is in the
 [command-line reference](../cli.md).
 
@@ -41,11 +41,11 @@ the files to touch, an example and the test that proves it worked.
 
 [curriculum.yaml](curriculum.yaml) places each lab in a level and, after Level 1, a track, with
 its hours (hands-on and unattended GPU time), the labs it builds on, and the field-guide pages
-and source reading guides to read alongside it. `slop curriculum` (or the Curriculum screen in
-`slop serve`) shows that arrangement, lets you mark each lab not started, attempted or done, and
+and source reading guides to read alongside it. `./slop curriculum` (or the Curriculum screen in
+`./slop serve`) shows that arrangement, lets you mark each lab not started, attempted or done, and
 lists the eval runs you named after it: name a run `labNN-something`
-(`slop eval run -x lab07-first-try`) and it shows up under lab NN.
-`slop eval history -p lab07-` (or the Experiments screen's lab07- chip) charts those runs over
+(`./slop eval run -x lab07-first-try`) and it shows up under lab NN.
+`./slop eval history -p lab07-` (or the Experiments screen's lab07- chip) charts those runs over
 time against the baseline. Writing a new lab? [Adding a lab](../CONTRIBUTING.md#adding-a-lab) lists
 the files it touches and the tests that check them.
 

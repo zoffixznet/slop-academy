@@ -19,7 +19,7 @@ model, as a kappa.
   experiment records), "The self-preference caveat", "Position and verbosity bias",
   "Calibrating against hand labels", "Judge failures" and "Common mistakes".
 - The README's [Experiments and intervals](../../README.md#experiments-and-intervals) (what
-  `slop eval diff` prints and how to read a verdict) and
+  `./slop eval diff` prints and how to read a verdict) and
   [Choosing a judge](../../README.md#choosing-a-judge) (the second judge).
 - [Engine walkthroughs](../field-guide/walkthroughs/README.md): the five-engine table and
   the paragraph after it. Those are single runs; this lab is about why that is not enough.
@@ -97,18 +97,18 @@ of a 40-case run and pairs with it. Read "Confidence intervals and experiment di
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 150 -x lab19-judge-n150 --note "absolute judge, local 4B, 150 cases"
-slop eval run -e chain -n 40 -x lab19-judge-n40 --note "same, 40 cases"
-slop eval run -e chain -n 10 -x lab19-judge-n10 --note "same, 10 cases"
+./slop eval run -e chain -n 150 -x lab19-judge-n150 --note "absolute judge, local 4B, 150 cases"
+./slop eval run -e chain -n 40 -x lab19-judge-n40 --note "same, 40 cases"
+./slop eval run -e chain -n 10 -x lab19-judge-n10 --note "same, 10 cases"
 # re-judge the 40-case report with a second judge (your script writes a new run directory):
 SLOP_JUDGE_MODEL=google:gemini-2.5-flash <your re-judge script> <lab19-judge-n40 run> -x lab19-judge-n40-gemini
-slop eval list
-slop eval diff <lab19-judge-n40 run> <lab19-judge-n40-gemini run>
-slop eval history -p lab19-
+./slop eval list
+./slop eval diff <lab19-judge-n40 run> <lab19-judge-n40-gemini run>
+./slop eval history -p lab19-
 ```
 
 Give the re-judged run its own experiment record (`experiment_record()` with the name and a
-note saying which judge), so `slop eval list` shows the judge next to the run and the diff
+note saying which judge), so `./slop eval list` shows the judge next to the run and the diff
 reports `judge_model` under "Settings that differ", which here is the one setting that
 should differ.
 

@@ -7,7 +7,7 @@ times and measure the grader's test-retest agreement; grade identical answers un
 difficulty level and under different question styles and measure how much the grading rule,
 rather than the answer, moves the score; and check that the score agrees with the grader's
 own covered and missed rubric points. Report each as a number with an interval, and say how
-large a change in a topic's mean score has to be before `slop progress` should believe it.
+large a change in a topic's mean score has to be before `./slop progress` should believe it.
 
 ## Before you start
 
@@ -58,7 +58,7 @@ test-retest; changing only `difficulty` or `style` changes only the grading rule
 `graded_turns(settings, session_id)` in `src/slop_academy/screener/session.py` reads a
 session's checkpoint history and returns every graded turn as a `GradedTurn`: the question
 and rubric, the documents it was grounded in, the answer as given, and the grade it got.
-Sessions come from scripted-answer mode (`slop screener -q N --answers-file answers.txt
+Sessions come from scripted-answer mode (`./slop screener -q N --answers-file answers.txt
 --json`, answers separated by lines containing only `---`), and `--topic`, `--style` and
 `--difficulty` pin what gets asked. The grading rules live in
 `src/slop_academy/screener/styles.py`: each style's `grade` text and the per-level line from
@@ -93,7 +93,7 @@ a topic's difficulty level. Run this lab against a copy of your data directory
   one-line generic answer ("it depends on the use case, you have to consider trade-offs")
   is a weak one; an answer about a different topic is off-topic; the empty string is the
   floor. You know the expected order of those five, which is a test the grader must pass.
-- The question bank removes the first problem. `slop screener --bank` asks hand-written
+- The question bank removes the first problem. `./slop screener --bank` asks hand-written
   questions from `evals/screener/question-bank.yaml`, each with a fixed rubric, a difficulty
   and a model answer written ahead of time, so the answer ladder can be built before any
   session runs and the same questions come back in every run. In
@@ -125,17 +125,17 @@ a topic's difficulty level. Run this lab against a copy of your data directory
   points missed).
 - Use the noise floor. If two grades of the same answer differ by a standard deviation `s`,
   a topic mean over `n` answers moves by about `s / sqrt(n)` from noise alone; say how many
-  answers a topic needs before a one-point change in `slop progress` is real.
+  answers a topic needs before a one-point change in `./slop progress` is real.
 
 ## Eval command
 
 ```sh
 export SLOP_DATA_DIR=<a copy of your data directory>
 printf 'first draft\n---\nsecond draft\n---\nthird draft\n' > answers.txt
-slop screener -q 3 --answers-file answers.txt -s technical -d intermediate --json
-slop screener -q 3 --answers-file answers.txt -s design -d intermediate --json
-slop screener --bank -q 3 --answers-file answers.txt -s technical -d intermediate --json
-slop screener --list
+./slop screener -q 3 --answers-file answers.txt -s technical -d intermediate --json
+./slop screener -q 3 --answers-file answers.txt -s design -d intermediate --json
+./slop screener --bank -q 3 --answers-file answers.txt -s technical -d intermediate --json
+./slop screener --list
 uv run python scripts/<your regrading script> <session id> <session id> --repeats 5 \
     --levels basic,intermediate,advanced --out runs/lab29-grades.jsonl
 SLOP_TEMPERATURE=0 uv run python scripts/<your regrading script> <session id> <session id> \
@@ -148,7 +148,7 @@ more answers than questions.) Success is a table with test-retest agreement (kap
 with its interval) at the default temperature and at 0, the per-level and per-style score
 shift for the strong answer with intervals next to the retest noise, the count of ladder
 ordering violations, the score-versus-coverage correlation, and one sentence on how many
-answers per topic `slop progress` needs before a change is meaningful.
+answers per topic `./slop progress` needs before a change is meaningful.
 
 ## Stretch goal
 
@@ -161,7 +161,7 @@ agreement gained, and keep whichever buys the most agreement per call.
 ## Checkpoint questions
 
 1. Two grades of the same answer differ by a standard deviation of 0.6. How many answers does
-   a topic need before a one-point change in its `slop progress` mean is more than noise, and
+   a topic need before a one-point change in its `./slop progress` mean is more than noise, and
    what does `SLOP_TEMPERATURE=0` remove from that figure and what does it leave?
 2. Why does grading bank questions separate grader noise from question noise, and what does
    a generated-question session mix into the retest that the bank does not?

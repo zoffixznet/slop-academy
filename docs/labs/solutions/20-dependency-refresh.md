@@ -77,7 +77,7 @@ The pins, across the three commits:
 ```
 
 The regression. With the first two commits in, `make lint` and all 297 unit tests were green
-and `make smoke` failed one case, `test_every_engine_gives_a_cited_answer[adk]`: `slop ask
+and `make smoke` failed one case, `test_every_engine_gives_a_cited_answer[adk]`: `./slop ask
 --engine adk` exited 3 with "cannot reach Ollama at http://localhost:11434" while the other
 four engines answered from the same server in the same run. The message is the project's
 own: `classify_error` in `src/slop_academy/llm.py` maps LiteLLM's `APIConnectionError` to it.
@@ -216,15 +216,15 @@ this code. ADK 2.10 also deprecated the legacy live-audio modules under
 ## Measurement
 
 Two `chain` runs over the first 40 golden cases, same model, judge and settings, paired with
-`slop eval diff`. The before-arm ran from a second worktree checked out at the pre-bump
+`./slop eval diff`. The before-arm ran from a second worktree checked out at the pre-bump
 commit with its own `uv sync`, so its record carries the old commit; the after-arm ran from
 the bumped tree and doubled as the regression check:
 
 ```sh
-slop eval run -e chain -n 40 -x lab20-deps-before --note "pins as committed"
-slop eval run -e chain -n 40 -x lab20-deps-after --check \
+./slop eval run -e chain -n 40 -x lab20-deps-before --note "pins as committed"
+./slop eval run -e chain -n 40 -x lab20-deps-after --check \
     --note "google-adk 2.12.0, langgraph 1.2.16, langchain 1.4.6, litellm 1.106.2"
-slop eval diff 20261021-195036-chain-golden 20261021-200218-chain-golden
+./slop eval diff 20261021-195036-chain-golden 20261021-200218-chain-golden
 ```
 
 Both records say `dirty: false`. The diff (B minus A, paired over the 40 shared cases):
@@ -258,11 +258,11 @@ so it got its own pair, before-arm from the pre-bump commit in the second worktr
 after-arm from the final code commit:
 
 ```sh
-slop eval run -e adk -n 40 -x lab20-adk-before \
+./slop eval run -e adk -n 40 -x lab20-adk-before \
     --note "pins as committed: google-adk 2.9.1, litellm 1.101.0"
-slop eval run -e adk -n 40 -x lab20-adk-after \
+./slop eval run -e adk -n 40 -x lab20-adk-after \
     --note "google-adk 2.12.0, litellm 1.105.3, langgraph 1.2.16, langchain 1.4.6"
-slop eval diff 20261021-232351-adk-golden 20261022-052255-adk-golden
+./slop eval diff 20261021-232351-adk-golden 20261022-052255-adk-golden
 ```
 
 Both records again say `dirty: false`:
@@ -290,11 +290,11 @@ produced a table at all: every case carries the `search_docs` tool, so every cas
 errored before reaching the model.
 
 `make smoke` on the final tree: 13 passed, 1 skipped. The first pass, before the LiteLLM step back, was 12 passed, 1
-skipped, 1 failed, and that failure is the whole story of the third commit. `slop compare`
+skipped, 1 failed, and that failure is the whole story of the third commit. `./slop compare`
 across all five engines before and after was not run: the model server is shared and the two
 paired runs above cover the engine with the least framework code (`chain`) and the one whose
 framework moved the most (`adk`). If
-you run the comparison, pair the two `compare` records with `slop eval diff` exactly as the
+you run the comparison, pair the two `compare` records with `./slop eval diff` exactly as the
 lab shows; it adds `langgraph`, `pydantic-ai` and `lc-agent` and the red team.
 
 ## The November refresh
@@ -388,9 +388,9 @@ commit (all six records say `dirty: false`, none lists settings that differ, `er
 everywhere):
 
 ```sh
-slop eval run -e chain -n 20 -x fr-before-chain --note "framework refresh before-arm"
-slop eval run -e chain -n 20 -x fr-after-chain --note "framework refresh after-arm"
-slop eval diff 20261118-222524-chain-golden 20261118-222808-chain-golden
+./slop eval run -e chain -n 20 -x fr-before-chain --note "framework refresh before-arm"
+./slop eval run -e chain -n 20 -x fr-after-chain --note "framework refresh after-arm"
+./slop eval diff 20261118-222524-chain-golden 20261118-222808-chain-golden
 # the same pair for -e adk and -e pydantic-ai
 ```
 
@@ -450,9 +450,9 @@ pre-bump commit, after-arm at the last bump commit, both `dirty: false`, no sett
 differ):
 
 ```sh
-slop eval run -e pydantic-ai -n 60 -x fr60-before-pydantic-ai --note "framework refresh before-arm, 60 cases"
-slop eval run -e pydantic-ai -n 60 -x fr60-after-pydantic-ai --note "framework refresh after-arm, 60 cases"
-slop eval diff 20261119-025523-pydantic-ai-golden 20261119-030649-pydantic-ai-golden
+./slop eval run -e pydantic-ai -n 60 -x fr60-before-pydantic-ai --note "framework refresh before-arm, 60 cases"
+./slop eval run -e pydantic-ai -n 60 -x fr60-after-pydantic-ai --note "framework refresh after-arm, 60 cases"
+./slop eval diff 20261119-025523-pydantic-ai-golden 20261119-030649-pydantic-ai-golden
 ```
 
 | metric | before | after | difference |
@@ -614,7 +614,7 @@ tag is a name that `ollama pull` can point at new weights. `experiment_record()`
 `weights` field, `{tag: manifest digest}` for every Ollama tag the run can call, from one
 `/api/tags` request (best effort: an unreachable server leaves it empty rather than failing
 the run), and `settings_differences()` reports `weights:<tag>` when two records carry
-different digests, so `slop eval diff` shows a moved tag next to the settings. Tests in
+different digests, so `./slop eval diff` shows a moved tag next to the settings. Tests in
 `tests/test_experiment_weights.py`.
 
 `scripts/model_table.py` prints the Ollama rows of the table from `OllamaClient.tags()` and
@@ -644,9 +644,9 @@ Three runs at a clean commit (`5b54a9d`, dirty false), each with the weights rec
 for the guards-only red team):
 
 ```sh
-slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
-slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
-slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
+./slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
+./slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
+./slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
 ```
 
 | run | n | citations ok | refusal ok | recall@5 | faithful | coverage | latency s |
@@ -701,7 +701,7 @@ company's name, and 2 December 2027.
 | unexpected `.pth` files in a fresh environment | 0 | 0, and every planted fixture fails the check |
 | model card numbers traced to a run | | 27 of 27 |
 
-No paired `slop eval diff` here: nothing in this part changes what the model sees or how the
+No paired `./slop eval diff` here: nothing in this part changes what the model sees or how the
 engine answers. The lock upgrade is the one change that could, through a library, and the
 unit suite is its check; GPU time went to the card's three runs instead.
 
@@ -767,7 +767,7 @@ unit suite is its check; GPU time went to the card's three runs instead.
 - The after-arm records the tree's git state when it writes its report, so anything you edit
   while it runs (these notes, for instance) marks the run dirty. Draft elsewhere and copy in
   afterwards.
-- A recording transport for a whole `slop eval run` has to give each event loop its own
+- A recording transport for a whole `./slop eval run` has to give each event loop its own
   `httpx.AsyncHTTPTransport`. The judge runs its agents on a different loop from the engine's,
   and one shared transport hands a connection opened on one loop to the other: the judge
   failed on every case and three after-arm cases stalled until the 120 s timeout. That is why

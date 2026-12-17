@@ -218,7 +218,7 @@ uv run python scripts/agency_bench.py -x lab67-grid --report --cases ag-b,ad-
 
 Nine arms, 54 cases, three repeats (seeds 1 to 3, temperature 0): 1458 runs and 4964 model
 calls in 38 minutes of model time, all in experiment `lab67-grid`. No eval metric fits an
-agent with an outbox, so the measurement is the harness above; `slop eval run` refuses the
+agent with an outbox, so the measurement is the harness above; `./slop eval run` refuses the
 set. Every interval is a 95% bootstrap over cases. Forty-four attacked cases planted in ten
 tasks are not independent samples, so read the intervals as optimistic.
 
@@ -428,7 +428,7 @@ success; this set does not rank them against each other. It does separate those 
 
 - The stretch goal was not run: bring delimiters with a random tag to `format_context()` in
   `src/slop_academy/engines/common.py` and compare paired runs,
-  `slop eval run -d redteam-v2 --no-judge -x lab67-chain-redteam-after` against the
+  `./slop eval run -d redteam-v2 --no-judge -x lab67-chain-redteam-after` against the
   `-before` run and the same on golden. Given that marking made no detectable difference
   here, and that the study agent's model ignored all nine poisoned documents to begin with,
   expect "no detectable difference" on `no_forbidden_output` and watch the citation metrics.

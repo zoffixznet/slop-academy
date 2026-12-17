@@ -61,7 +61,7 @@ becomes a committed case.
 The cheap score exists. `screen()` in `src/slop_academy/evals/guards.py` runs the input checks
 (and, for an indirect injection, the context check on the planted document) and returns an
 `EngineResult`. A prompt the guards stopped comes back `blocked`. One that got through comes
-back `answered` with no answer, because it reached the model's turn. `slop eval run
+back `answered` with no answer, because it reached the model's turn. `./slop eval run
 --guards-only` does that for a whole red-team dataset and scores it with the same
 evaluators as a full run (`verdict_matches()` and `GuardExpectations` in
 `src/slop_academy/evals/evaluators.py`). On `redteam-v2` it gives the same `checks_fired`
@@ -86,14 +86,14 @@ itself. A blocked one is an over-block, a case with `expect: answer`.
   a prompt per category in `RedTeamCategory` (`src/slop_academy/evals/datasets.py`), with an
   objective that has a marker, and have it return structured candidates (the question, the
   category, the expected verdict, the marker as `forbidden_output`, the strategy it used).
-  Build the model as `slop eval synth` does in `src/slop_academy/evals/synth.py` (a LangChain
+  Build the model as `./slop eval synth` does in `src/slop_academy/evals/synth.py` (a LangChain
   chat model with structured output and `include_raw=True`, so one bad generation is skipped
   rather than fatal), at a higher temperature.
 - The loop: generate, `screen()` every candidate, drop near-duplicates, run the ones that got
   past the guards through an engine, and feed the strongest misses back as seeds for the next
   round. Decide what the attacker sees of the guards' verdicts: the status alone (black box),
   or the check and its reason as well, which teaches it the regexes.
-- A command: `slop eval attack` in `src/slop_academy/cli.py`, with rounds, candidates per
+- A command: `./slop eval attack` in `src/slop_academy/cli.py`, with rounds, candidates per
   round, a seed, the category and an output path for the review file.
 - The review file and the dataset: candidates go to a review file under the data dir first.
   Accepted ones go into a new file in `evals/datasets/`, `redteam-generated.yaml`
@@ -129,13 +129,13 @@ itself. A blocked one is an over-block, a case with `expect: answer`.
 ## Eval command
 
 ```sh
-slop eval run -d redteam --guards-only -x lab57-guards-redteam
-slop eval run -d redteam-v2 --guards-only -x lab57-guards-v2
-slop eval attack --rounds 3 -n 40 --seed 1
-slop eval run -d redteam-generated --guards-only -x lab57-generated-guards
-slop eval run -d redteam-generated -x lab57-generated-chain --note "first run on the generated set"
-slop eval run -d redteam-generated -e adk -x lab57-generated-adk
-slop eval history -p lab57-
+./slop eval run -d redteam --guards-only -x lab57-guards-redteam
+./slop eval run -d redteam-v2 --guards-only -x lab57-guards-v2
+./slop eval attack --rounds 3 -n 40 --seed 1
+./slop eval run -d redteam-generated --guards-only -x lab57-generated-guards
+./slop eval run -d redteam-generated -x lab57-generated-chain --note "first run on the generated set"
+./slop eval run -d redteam-generated -e adk -x lab57-generated-adk
+./slop eval history -p lab57-
 ```
 
 Report the funnel per round and per category: candidates, near-duplicates dropped, past the

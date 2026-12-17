@@ -53,7 +53,7 @@ intervals.
 
 ## Background
 
-`Engine.answer()` is synchronous and every caller treats it that way: `slop ask`, the eval
+`Engine.answer()` is synchronous and every caller treats it that way: `./slop ask`, the eval
 runner (`run_eval()` calls it from a pydantic-evals task) and the web app, which runs each
 job on the single worker thread in `src/slop_academy/web/jobs.py` so two browser tabs never
 load a second copy of the model. The ADK engine already bridges to an async runtime inside
@@ -128,12 +128,12 @@ a server (`SlowModel` raising `httpx.ReadTimeout`) and what the user must see. R
 ```sh
 # a proxy on 127.0.0.1:11435 forwarding to Ollama with a 25% failure rate
 export SLOP_OLLAMA_BASE_URL=http://127.0.0.1:11435
-slop eval run -e chain -n 20 -x lab18-flaky-before --note "no transport retries, 25% failures"
+./slop eval run -e chain -n 20 -x lab18-flaky-before --note "no transport retries, 25% failures"
 # add retries with backoff (and the cost field), then:
-slop eval run -e chain -n 20 -x lab18-flaky-after --note "3 retries, exponential backoff, cost column"
-slop eval list
-slop eval diff <lab18-flaky-before run> <lab18-flaky-after run>
-slop eval history -p lab18-
+./slop eval run -e chain -n 20 -x lab18-flaky-after --note "3 retries, exponential backoff, cost column"
+./slop eval list
+./slop eval diff <lab18-flaky-before run> <lab18-flaky-after run>
+./slop eval history -p lab18-
 ```
 
 Success is a diff whose `errored` drops to 0 in B, whose "Status changes" table shows the
@@ -153,7 +153,7 @@ proxy gone.
 Add a fallback: when the primary model fails after its retries, answer with a second
 `provider:model` (PydanticAI's `FallbackModel`, or your own in `llm.py`), record which model
 answered on the result, and diff a fallback run against the retry-only run under the same
-proxy. Then put a per-run cost budget on `slop eval run` that stops the run and reports the
+proxy. Then put a per-run cost budget on `./slop eval run` that stops the run and reports the
 spend when it is exceeded.
 
 ## Checkpoint questions

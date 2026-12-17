@@ -25,7 +25,7 @@ holding the topic, the retrieved chunks, the question, the grade and `history`; 
 compiled with a `SqliteSaver` (`langgraph/checkpoint/sqlite/__init__.py:SqliteSaver`) in
 `src/slop_academy/screener/graph.py:build_graph`, keyed by `thread_id = session_id`
 (`src/slop_academy/screener/graph.py:session_config`), in `Settings.checkpoints_db`. That is
-what lets `slop screener --resume <id>` continue after a Ctrl-C.
+what lets `./slop screener --resume <id>` continue after a Ctrl-C.
 `src/slop_academy/screener/session.py:ScreenerSession.pending` reads the thread with
 `graph.get_state(config)` without a model call, and
 `src/slop_academy/screener/session.py:graded_turns` walks `get_state_history` to recover
@@ -107,7 +107,7 @@ means a thread that grows forever and a new session that starts empty; putting p
 state in the store means a replay that reads something another thread changed.
 
 **A store vs. the progress database.** The progress database is an aggregate (attempts and
-mean score per topic) and `slop progress` reads it; a per-question memory next to it would be
+mean score per topic) and `./slop progress` reads it; a per-question memory next to it would be
 a second source of truth for the same rows. The solution kept the aggregate as it was and put
 items in the store; the alternative, growing the progress table into the memory, trades one
 file for two readers of the same schema.
@@ -152,7 +152,7 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
 - **A thread id that is not the session id.** Exercise 04 moved the session id from
   `configurable.thread_id` into run `metadata`; metadata is stored next to every checkpoint
   but is not part of the key, so every session became one conversation and the second
-  `slop screener` printed the first session's summary
+  `./slop screener` printed the first session's summary
   (`docs/exercises/04-screener-thread-id.md`).
 - **Writing memory in the wrong node.** In `summarize`, a session abandoned after two
   questions leaves nothing; in `ask`, anything before `interrupt()` runs twice on resume
@@ -172,7 +172,7 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
   `progress.weighted_topic_choice`; a new chooser for the memory weights silently bypassed it
   and the test failed with an ungrounded-rubric error far from the cause. The boost went into
   `weighted_topic_choice` as an optional argument instead.
-- **A read-only command that creates the database.** `slop progress` must not create the
+- **A read-only command that creates the database.** `./slop progress` must not create the
   store file; the solution's reader checks the file exists first, and only the session opens
   (and migrates) it.
 - **Prompt growth nobody counted.** Eight remembered prompts and six missed points add 150 to
@@ -189,8 +189,8 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
 
 ## How to debug it
 
-- **What a session remembers.** `slop screener --list` shows every session and its progress;
-  `slop progress --json` shows the per-topic scores and the weak spots, which with the lab's
+- **What a session remembers.** `./slop screener --list` shows every session and its progress;
+  `./slop progress --json` shows the per-topic scores and the weak spots, which with the lab's
   memory follow the same weights the picker draws from
   (`src/slop_academy/services.py:progress_overview`). `session_view()` and `graded_turns()`
   read a session's history from its checkpoint with no model loaded, which is how a metric
@@ -209,7 +209,7 @@ Each of these was made in the lab solutions or the exercises; the pointers show 
   `_structured_call` is the two-line addition the solution recommends, because two drafts
   sent back could be the rubric-grounding check or the duplicate check and the log alone
   cannot say.
-- **Whether memory changed the chat model.** It should not: `slop eval diff` between a
+- **Whether memory changed the chat model.** It should not: `./slop eval diff` between a
   memory-off and a memory-on `chain` run reads "no detectable difference" on every row, and
   the diff lists the setting under the settings that differ once it joins
   `src/slop_academy/evals/experiments.py:SETTING_KEYS`.

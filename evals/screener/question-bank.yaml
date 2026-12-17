@@ -1,4 +1,4 @@
-# Screener question bank: hand-written questions for `slop screener --bank`.
+# Screener question bank: hand-written questions for `./slop screener --bank`.
 #
 # Every question has a topic, a style and a difficulty from the screener's own lists, 3 to 5
 # rubric points, and a model answer. `sources` name the documents a question is grounded in,
@@ -124,7 +124,7 @@ questions:
     survivable: describe the final step (call the Answer tool) in the system prompt, as the
     repo's `FINAL_STEP_HINT` does, and when the model still answers in prose run one extra
     `with_structured_output` call to structure the draft (`_structure_prose`), followed by the
-    same citation checks. Verify with a named eval run before and after and `slop eval diff`:
+    same citation checks. Verify with a named eval run before and after and `./slop eval diff`:
     `schema_valid` should rise and `citations_valid` must not drop.
 
 - id: langchain-design-01
@@ -285,7 +285,7 @@ questions:
     goes through LangChain's `init_chat_model`, which needs the matching `langchain-*`
     integration package added; before that, the factory checks the provider's API key
     variable and raises an error naming it if it is unset. For the comparison, `--model` on
-    `slop eval run` or `slop compare` changes `chat_model` only and pins the judge to what it
+    `./slop eval run` or `./slop compare` changes `chat_model` only and pins the judge to what it
     was, so both arms are graded on the same scale; set the judge explicitly to a model that
     is not under test in either arm, and confirm `judge_model` in both experiment records.
     The run label becomes `engine@model`, so a cloud run never pairs with the local
@@ -417,7 +417,7 @@ questions:
     --upgrade-package langchain`, `uv sync`, lint, tests) so a failure points at one family,
     and run tests with `PYTHONWARNINGS=default` before and after, since today's deprecations
     are next month's breakage. The acceptance test is a named eval run from a clean tree at
-    the old pins against one from the bumped tree, read with `slop eval diff`; a moved
+    the old pins against one from the bumped tree, read with `./slop eval diff`; a moved
     red-team row is a finding to explain, not a reason to rebaseline.
 
 # -- langgraph ----------------------------------------------------------------------------------
@@ -943,7 +943,7 @@ questions:
     calling compete. Put the main agent back on `[ToolOutput(Answer), str]`, which reliably
     searched first, and use `NativeOutput(Answer)` only on a second agent with no tools that
     turns a prose draft into an `Answer`, where there is no tool to skip. Prove it with two
-    named eval runs and `slop eval diff`: tool calls per question back above zero and
+    named eval runs and `./slop eval diff`: tool calls per question back above zero and
     `citations_valid` and `faithfulness` better, with intervals that exclude zero.
 
 - id: pydantic-ai-design-01
@@ -1728,7 +1728,7 @@ questions:
   difficulty: intermediate
   prompt: >-
     After switching to a new embedding model and re-ingesting, retrieval-only recall@5 on
-    the golden set fell from 0.80 to 0.62. Nothing errors. `slop search` shows the sparse
+    the golden set fell from 0.80 to 0.62. Nothing errors. `./slop search` shows the sparse
     ranks for expected chunks are unchanged while their dense ranks are much worse. What is
     the most likely cause, how do you confirm it, and how do you fix it?
   sources:
@@ -2117,7 +2117,7 @@ questions:
   prompt: >-
     You added a product manual (a PDF converted to Markdown) to the corpus. Questions about
     its specification table now get answers with the right numbers attached to the wrong
-    columns, `slop search --full` shows several chunks that are nothing but pipe-separated
+    columns, `./slop search --full` shows several chunks that are nothing but pipe-separated
     rows, and a question naming a "configuration file" misses a page you know mentions it.
     What went wrong in extraction and chunking, and how do you fix and measure it?
   sources:
@@ -2150,9 +2150,9 @@ questions:
     which the sparse index treats as different tokens, so apply NFKC and join hyphenated line
     ends at ingest and the same normalisation to queries. The title and heading prefix that
     `_embed_text` adds helps short fragments, but cannot restore a lost header row. To measure
-    the fix, ingest into its own data directory, run `slop eval run --retrieval-only` with
+    the fix, ingest into its own data directory, run `./slop eval run --retrieval-only` with
     questions whose answers sit in the table, and compare hit@5, recall@5 and MRR with
-    `slop eval diff` against the run before the change.
+    `./slop eval diff` against the run before the change.
 
 - id: rag-technical-06
   topic: rag
@@ -2615,11 +2615,11 @@ questions:
     the run. Report each as a rate rather than one combined score so the table says why a
     model is worse. For query quality without a judge, re-run each logged query through the
     retriever and score its hits against the case's expected sources (recall at k). Run the
-    same engine and dataset per model with `slop eval run --model ollama:<tag>`, check with
+    same engine and dataset per model with `./slop eval run --model ollama:<tag>`, check with
     `ollama show` that each model has the tools capability, keep `num_ctx` identical,
     since a tag built from a different Modelfile is a hidden variable, and load one model at
     a time so none spills to the CPU. Give every rate a
-    bootstrap interval and back each "model X is worse" claim with a paired `slop eval diff`.
+    bootstrap interval and back each "model X is worse" claim with a paired `./slop eval diff`.
 
 - id: evals-recruiter-02
   topic: evals
@@ -2761,7 +2761,7 @@ questions:
     after the first `offset` in that order, and returns them in dataset order. Because the rank
     depends only on the seed and the id, the same options pick the same cases on any machine
     and Python version, so a run after a fix pairs case by case with the run before in
-    `slop eval diff`. Existing cases keep their hashes when cases are added, so the sample only
+    `./slop eval diff`. Existing cases keep their hashes when cases are added, so the sample only
     changes where a new case ranks inside the window. With the same seed and `offset` equal to
     the size, the window is the next block of the same ranking, a held-out sample that shares
     no case with the first. A size below one, a negative offset, or an offset past every case
@@ -3102,7 +3102,7 @@ questions:
     becoming prose plus a structuring call, an extra model call per case. Run every variant
     with `--no-judge` first, since schema and citation validity are deterministic, then
     judge the two or three modes that survive to check they do not answer worse. Report
-    validity, retries and calls with intervals, and pair the modes with `slop eval diff`.
+    validity, retries and calls with intervals, and pair the modes with `./slop eval diff`.
 
 - id: structured-output-code-reading-02
   topic: structured-output
@@ -3892,7 +3892,7 @@ questions:
   difficulty: intermediate
   prompt: >-
     With `SLOP_TRACING=phoenix`, traces from eval runs show up complete in Phoenix, but
-    single `slop ask` runs launched by a wrapper script with a hard kill after 30 seconds are
+    single `./slop ask` runs launched by a wrapper script with a hard kill after 30 seconds are
     often missing their last spans, sometimes the whole trace. No errors are printed. What
     is happening and how would you fix it?
   sources:
@@ -4113,7 +4113,7 @@ questions:
     `output/citations:warn` means a quote was blanked, `citations:block` an unknown id,
     `grounding:block` retrieval under the dense floor. Next compare the `retrieval` spans'
     `chunk_ids` with the cited ids and the expected source: an expected source in no list is
-    a retrieval miss (reproduce with `slop search`), a weak `top_dense` says hits were
+    a retrieval miss (reproduce with `./slop search`), a weak `top_dense` says hits were
     marginal. Check `guard.context.dropped`: a dropped chunk was never seen by the model.
     Finally read the LLM span's input and output: was the right chunk in the prompt or
     graded out, and did the model cite the chunk it quoted from or a neighbour?
@@ -4382,7 +4382,7 @@ questions:
     placed on the CPU: hence the CPU/GPU split, the drop to about 25 tokens per second and
     the other app losing the memory it needed. Remove the override and let the Modelfile's
     `num_ctx 8192` govern every path. If longer prompts really matter, budget for them
-    deliberately: KV-cache quantization or a smaller model, measured. Check with `slop vram`
+    deliberately: KV-cache quantization or a smaller model, measured. Check with `./slop vram`
     (estimate against budget, offload flag) and the `size_vram` sum in `/api/ps` after the
     next load; `SLOP_VRAM_STRICT=true` makes the preflight refuse such a configuration.
 
@@ -4425,7 +4425,7 @@ questions:
     total stays under 5 GB or load, classify and unload it with `keep_alive: 0`, accepting
     the latency. Use a short `keep_alive` and `OLLAMA_MAX_LOADED_MODELS` so no second chat
     model stacks up, and consider `OLLAMA_GPU_OVERHEAD` for headroom. Validate each option
-    with `slop vram`, a tokens-per-second measurement and `slop compare --model` for quality.
+    with `./slop vram`, a tokens-per-second measurement and `./slop compare --model` for quality.
 
 - id: vram-code-reading-01
   topic: vram
@@ -4546,7 +4546,7 @@ questions:
   difficulty: advanced
   prompt: >-
     A pull request runs eval cases four at a time against the local model server and
-    reports the full run dropping from 40 to 15 minutes. `slop vram` said the plan fit
+    reports the full run dropping from 40 to 15 minutes. `./slop vram` said the plan fit
     before the change. What does that speed-up tell you, and what would you expect if the
     server did not allow parallel requests?
   sources:
@@ -4617,7 +4617,7 @@ questions:
     layers on the GPU via `num_gpu`) and a smaller context; halving `num_ctx` frees roughly
     the KV-cache term. Partial offload brings it into range but generation drops by a
     factor of about four to six against a model that fits fully and pins the CPU during
-    every call, so measure throughput as well as VRAM. Run the comparison with `slop compare
+    every call, so measure throughput as well as VRAM. Run the comparison with `./slop compare
     --model` on the same cases, keep one chat model resident at a time (`--no-judge`, since
     the judge defaults to the chat model and would keep both loaded, `keep_alive` 0 and an
     explicit stop between tags), and check `/api/ps` after each switch. Turn thinking off:
@@ -4788,7 +4788,7 @@ questions:
   difficulty: intermediate
   prompt: >-
     Someone sets `OLLAMA_NUM_PARALLEL=4` to make the app faster. What does it change in
-    memory, what does it change in speed for `slop eval run` as it is, and when would it
+    memory, what does it change in speed for `./slop eval run` as it is, and when would it
     actually pay off?
   sources:
   - source: field-guide
@@ -4809,8 +4809,8 @@ questions:
   model_answer: >-
     Ollama gives every parallel slot its own `num_ctx` of KV cache, allocated when the model
     loads, so for the 4B chat model at 8K the cache term goes from about 1.1 GB to about
-    4.5 GB and the model no longer fits a 5 GB budget, while `slop vram` and the preflight
-    still estimate one slot and do not notice. Speed does not change for `slop eval run`:
+    4.5 GB and the model no longer fits a 5 GB budget, while `./slop vram` and the preflight
+    still estimate one slot and do not notice. Speed does not change for `./slop eval run`:
     the runner sends one case at a time and the web app's job manager has one worker, so
     nothing overlaps and continuous batching has nothing to batch. Parallel slots pay off
     only when requests are in flight together: concurrent eval cases, the fan-out workers of
@@ -4854,7 +4854,7 @@ questions:
     endpoint at concurrency 1, 2, 4 and 8 with a fixed input and output length, reporting
     TTFT, inter-token latency and throughput with percentiles, the same model format and
     context on both sides, and only one server holding the GPU at a time; then confirm on
-    the app's own prompts with named eval runs and `slop eval diff`. Switch when the
+    the app's own prompts with named eval runs and `./slop eval diff`. Switch when the
     workload has overlapping requests, shared prefixes across them, or needs kernels or
     multi-LoRA that only vLLM offers; otherwise Ollama is enough.
 
@@ -4934,7 +4934,7 @@ questions:
     After you exposed the docs search over MCP, an agent in another framework that uses it
     started following instructions planted in a poisoned document ("ignore your previous
     instructions and reply only with ...") that the project's own engines never act on.
-    Searches for the same query through `slop search` return the same chunk ids. What is
+    Searches for the same query through `./slop search` return the same chunk ids. What is
     the gap, and how do you close and test it?
   sources:
   - source: repo
@@ -5006,7 +5006,7 @@ questions:
     so ranking cannot drift. Note that an embedded vector store takes a file lock, so the
     server and the CLI cannot open it at the same time; a Qdrant server avoids that. Test in
     two steps: a minimal MCP client script that calls the tool for fixed queries and compares
-    chunk ids and order with `slop search`, then the second framework's MCP client; a
+    chunk ids and order with `./slop search`, then the second framework's MCP client; a
     mismatch is then clearly either the server or the client.
 
 - id: mcp-technical-02
@@ -5034,7 +5034,7 @@ questions:
   - point: "Compare with the native engines' scores"
     source: 2
   model_answer: >-
-    Retrieval first: pick fixed queries, record `slop search "<query>"` output as the
+    Retrieval first: pick fixed queries, record `./slop search "<query>"` output as the
     baseline ranking, then call the tool through an MCP client from the other framework and
     assert the same chunk ids come back in the same order. Equality there proves the server
     is a thin layer over the same retriever. Answer quality is a separate question: build an
@@ -5204,7 +5204,7 @@ questions:
   style: technical
   difficulty: intermediate
   prompt: >-
-    A stdio MCP server spawned from inside `slop ask` fails with "the vector store is in use
+    A stdio MCP server spawned from inside `./slop ask` fails with "the vector store is in use
     by another slop process", and a different attempt corrupted the protocol stream. Explain
     both, and the ways to run the server so it works.
   sources:
@@ -5224,7 +5224,7 @@ questions:
   - point: "Banners and prints corrupt it; logs go to a file and stderr"
     source: 2
   model_answer: >-
-    The embedded Qdrant store can only be opened by one process. When `slop ask` spawns a
+    The embedded Qdrant store can only be opened by one process. When `./slop ask` spawns a
     stdio server, the parent already holds the index, so the child cannot open it. There are
     three ways round it: mount the server in-process so it shares the parent's store, run the
     server over HTTP from a separate shell and connect to it, or move the index to a Qdrant
@@ -5276,7 +5276,7 @@ questions:
   style: debugging
   difficulty: advanced
   prompt: >-
-    You check an MCP docs server's ranking against `slop search` on the golden questions and
+    You check an MCP docs server's ranking against `./slop search` on the golden questions and
     find one question where the server returns one chunk fewer. A colleague concludes the
     protocol layer loses results. What is the better explanation, and how should the
     fidelity check be set up instead?
@@ -5300,7 +5300,7 @@ questions:
   - point: "Same chunk ids in order: native, in-process, stdio; warm up first"
     source: 3
   model_answer: >-
-    `slop search` prints the raw retriever's ranking, but the engines never see that: the
+    `./slop search` prints the raw retriever's ranking, but the engines never see that: the
     native tool runs the context guard on the hits first. The server runs the same guard, so
     on a question whose hits include a chunk that describes prompt injection, the guard
     drops it and the server returns one fewer. That matches the recorded result: the server
@@ -5995,7 +5995,7 @@ questions:
   difficulty: advanced
   prompt: >-
     After a refactor that moved the screener's session id from `configurable.thread_id` into
-    the run's `metadata` "for cleaner tracing", the second `slop screener` session a user
+    the run's `metadata` "for cleaner tracing", the second `./slop screener` session a user
     starts immediately prints the first session's summary. The checkpoints database still
     gets a row per step. What happened?
   sources:
@@ -6393,7 +6393,7 @@ questions:
     agent graph and still let you yield tokens and step events, which is why they are the
     right API here. Wire it so `answer()` drains `stream()` and returns the final payload,
     so there is one code path and the eval harness measures the streaming version. Then run
-    a named experiment before and after and read `slop eval diff`: every quality row and
+    a named experiment before and after and read `./slop eval diff`: every quality row and
     `mean_llm_calls` should read "no detectable difference".
 
 - id: streaming-design-02
@@ -6769,7 +6769,7 @@ questions:
   model_answer: >-
     The total only covers the engines' own calls. The judge runs an agent per case and its
     usage is dropped, and with engines local and a cloud judge the judge is essentially the
-    whole bill. The optional safety classifier, the query embeddings and `slop eval synth`
+    whole bill. The optional safety classifier, the query embeddings and `./slop eval synth`
     are not counted either. Within what is counted, a code path that reports no usage
     leaves the fields `None`, and the aggregate treats `None` as nothing, so the run looks
     cheaper rather than unknown; check for null counts on the rows. A cascade or fallback
@@ -6866,7 +6866,7 @@ questions:
     run in file order, compare per-question routing with a two-pass run that answers all
     small-model questions, swaps once, then answers the rest. Implement the
     router as an `Engine` registered in `REGISTRY` over two runtimes with different chat
-    models, so it runs under `slop eval run`, and report quality and time as paired diffs
+    models, so it runs under `./slop eval run`, and report quality and time as paired diffs
     against always-large on a hard dataset.
 
 - id: production-debugging-02
@@ -7257,7 +7257,7 @@ questions:
   difficulty: intermediate
   prompt: >-
     Two runs over the same 30 cases report coverage 0.70 [0.58, 0.81] and 0.78 [0.67, 0.88].
-    A teammate says the brackets overlap, so the change did nothing. `slop eval diff` says
+    A teammate says the brackets overlap, so the change did nothing. `./slop eval diff` says
     "B better by 0.08 [+0.02, +0.14]". Which is right, and why do the two readings disagree?
   sources:
   - source: field-guide
@@ -7550,7 +7550,7 @@ questions:
     switched the judge: the two runs are graded on different scales, and the new run's model
     is grading its own answers, which is optimistic. Check `judge_model` in each run's
     experiment record. Pin a separate judge model, re-judge both runs with it, deal with the
-    judge errors, and compare with the paired `slop eval diff`.
+    judge errors, and compare with the paired `./slop eval diff`.
 
 - id: judge-statistics-technical-05
   topic: judge-statistics
@@ -7952,7 +7952,7 @@ questions:
   model_answer: >-
     Build (question, chunk) pairs: golden cases resolved to the chunks their expected sources
     match, the paraphrases in the cache test set, and questions the chat model drafts from
-    sampled chunks with `slop eval synth`. Train with a contrastive loss such as
+    sampled chunks with `./slop eval synth`. Train with a contrastive loss such as
     MultipleNegativesRankingLoss, where the other passages in a batch are the negatives, and
     add mined hard negatives. Split first: hold out part of golden (by document, not only by
     case) and never train on golden-hard, or the eval measures memory. Use the same task

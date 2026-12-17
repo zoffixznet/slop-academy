@@ -62,9 +62,9 @@ point at places to look (not at answers; not every one of them leads to a proble
 
 1. What does AGENTS.md ask for before a change to retrieval is called safe? Which of those
    does the test plan show?
-2. Run it: `slop eval run --retrieval-only -x before` on your base branch and
-   `slop eval run --retrieval-only -x after` on the review branch, then `slop eval list` and
-   `slop eval diff RUN_A RUN_B`. Do the same with `-d golden-hard`. What moved, and is the
+2. Run it: `./slop eval run --retrieval-only -x before` on your base branch and
+   `./slop eval run --retrieval-only -x after` on the review branch, then `./slop eval list` and
+   `./slop eval diff RUN_A RUN_B`. Do the same with `-d golden-hard`. What moved, and is the
    interval clear of zero?
 3. Pick a case that lost its hit (`lg-02` is one). Read its `expected_sources` in
    `evals/datasets/golden.yaml` and `ExpectedSource.matches` in

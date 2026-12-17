@@ -257,7 +257,7 @@ app's own pages in headless Chromium; nothing lets a model drive it.
 
 ## How to debug it
 
-- **What the model asked for.** `slop ask -e pydantic-ai --json "the question"` prints the run's
+- **What the model asked for.** `./slop ask -e pydantic-ai --json "the question"` prints the run's
   `tool_log`: every call with its arguments, whether it ran or was rejected, and why. Eval rows
   carry the same log, and the [tracing page](tracing.md) shows the tool spans with timing.
 - **Whether the guard fired.** A rejected call shows `"status": "rejected"` and a reason in the
@@ -370,9 +370,9 @@ name: retrieval-change-check
 description: Use after changing retrieval, chunking or embeddings in slop-academy, before
   saying the change is done. Runs the retrieval evals before and after and compares them.
 ---
-1. Stash the change, run `slop eval run --retrieval-only -x before`, then unstash.
-2. Run `slop eval run --retrieval-only -x after` on the same index.
-3. Run `slop eval diff` on the two runs. Report every metric whose interval excludes zero,
+1. Stash the change, run `./slop eval run --retrieval-only -x before`, then unstash.
+2. Run `./slop eval run --retrieval-only -x after` on the same index.
+3. Run `./slop eval diff` on the two runs. Report every metric whose interval excludes zero,
    and the cases that lost a hit, in the pull request.
 ```
 
@@ -403,14 +403,14 @@ to retrieval, chunking or embeddings, the retrieval-only evals need no chat mode
 minutes:
 
 ```bash
-slop eval run --retrieval-only -x before   # on the base branch
-slop eval run --retrieval-only -x after    # with the change, same index
-slop eval list
-slop eval diff RUN_A RUN_B                  # paired differences with intervals
+./slop eval run --retrieval-only -x before  # on the base branch
+./slop eval run --retrieval-only -x after   # with the change, same index
+./slop eval list
+./slop eval diff RUN_A RUN_B                # paired differences with intervals
 ```
 
 For a change to prompts, guardrails or an engine, run a sample with the judge before and after
-(`slop eval run -n 20`), read some of the answers that changed (the
+(`./slop eval run -n 20`), read some of the answers that changed (the
 [error analysis page](error-analysis.md) says how), and put the run names in the pull request.
 [Review exercise 13](../exercises/review/13-one-chunk-per-page.md) is an agent's pull request
 that passes every unit test and loses nine points of hit@5, which only the eval runs above
@@ -475,7 +475,7 @@ show.
 - **An agent's pull request to the retriever passes every unit test. What do you check before
   approving?** Who else reads the changed output; whether any test was edited and why; whether
   each new test fails without the change; and a retrieval-only eval before and after on the same
-  index, compared with `slop eval diff`, with the run names in the pull request.
+  index, compared with `./slop eval diff`, with the run names in the pull request.
 - **How do you tell whether a new test tests the change?** Revert the source change, keep the
   test and run it. A test that still passes checks something that was already true, often
   because its fixture is too small to exercise the new code path.

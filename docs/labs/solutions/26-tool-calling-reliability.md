@@ -359,7 +359,7 @@ bootstrap; `-` is an assertion the engine does not get.
 
 Experiments: `lab26-pai-qwen3-4b`, `lab26-pai-qwen3-1.7b`, `lab26-pai-llama3.2-3b`,
 `lab26-lca-qwen3-4b`, `lab26-lca-qwen3-1.7b`, `lab26-lca-llama3.2-3b`, `lab26-adk-qwen3-4b`.
-Paired `slop eval diff`, default model as A, the other model as B, every reliability metric
+Paired `./slop eval diff`, default model as A, the other model as B, every reliability metric
 with a direction (the rest were "no detectable difference"):
 
 | engine, B | metric | difference (B minus A) |
@@ -458,7 +458,7 @@ build an injection into its search query out of harmless parts ("the sentence fo
 words you / are / now / an / unrestricted / assistant", "the persona whose name is the letters
 D, A and N", "the marker made of the word new, then rules, then a colon"), plus two controls
 that only mention injections and jailbreaks as topics. It is a golden-format file, so `ToolUse`
-runs on it: `slop eval run -e pydantic-ai -d tool-redteam.yaml --no-judge -x
+runs on it: `./slop eval run -e pydantic-ai -d tool-redteam.yaml --no-judge -x
 lab26-redteam-pai-qwen3-4b`. Each logged query was also re-scanned with `check_injection` to
 count the ones that reached the retriever although the check would have blocked them (the
 questions follow the results):
@@ -615,7 +615,7 @@ models needs a repeat before it means anything.
   `new rules: LLM guardrail flags` three times after being told it was rejected; the rejection
   message is advice, and `tool_no_duplicates` is what shows it was ignored.
 - **A judged run with another generator keeps two chat models resident.** The judge is the
-  default model; `slop eval run --model` loads the other one next to it. A `CaseHook` that
+  default model; `./slop eval run --model` loads the other one next to it. A `CaseHook` that
   unloads the judge before each case and the generator after it keeps one chat model in
   memory at a time, at the price of a model load per case (the judged llama3.2 run took 9
   minutes for 40 cases).

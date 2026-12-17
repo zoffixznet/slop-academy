@@ -23,7 +23,7 @@ a smaller problem, never as a second source of truth. For each source:
    answer: no git checkout, no recorded commit, a base that is not a commit in the checkout
    (rebased away, a shallow clone without it), or a manifest entry (`include`, `exclude`,
    `path`, `format`) that changed since the commit was recorded. A change of embedder or
-   chunking still rebuilds the whole index, as `slop ingest` does.
+   chunking still rebuilds the whole index, as `./slop ingest` does.
 
 One more piece makes renames and small edits cheap: before embedding, the chunks about to be
 deleted are fetched with their vectors, and every new chunk whose embedded text (title,
@@ -254,9 +254,9 @@ def record_state(self, state: dict[str, dict]) -> None:
 
 `run_ingest()` in `src/slop_academy/runtime.py` records the same state after a plain full
 ingest (the `plan_source(..., full=True)` call runs before loading and is kept out of the
-`load` timing), so the first `--incremental` after any `slop ingest` already has a base.
+`load` timing), so the first `--incremental` after any `./slop ingest` already has a base.
 
-`slop ingest` in `src/slop_academy/cli.py` gets three flags:
+`./slop ingest` in `src/slop_academy/cli.py` gets three flags:
 
 - `--since REV`: local sources diff from `REV`; git sources (the shallow documentation clones)
   still start from their recorded commit, since `REV` means nothing in their history.
@@ -296,12 +296,12 @@ assert snapshot(rt) == full_snapshot(tmp_path)
 
 Setup: a scratch data dir with a copy of the fetched corpus, and a separate clone of this
 repository as the `repo` and `field-guide` sources, through a manifest of its own (selected
-from the environment, as the [CLI reference](../../cli.md) describes for `slop corpus`), so
+from the environment, as the [CLI reference](../../cli.md) describes for `./slop corpus`), so
 the checkout under test can be moved from commit to commit without touching the working copy.
 One full build at a base commit (463 documents, 8,290 chunks, 71 s: `embed` 48 s, `write`
 22 s), then the qdrant directory copied into a second data dir. From there the two indexes
-were walked through the same five ranges: index I with `slop ingest --incremental`, index F
-with today's plain `slop ingest` from an unmodified checkout (no vector reuse, full load and
+were walked through the same five ranges: index I with `./slop ingest --incremental`, index F
+with today's plain `./slop ingest` from an unmodified checkout (no vector reuse, full load and
 compare). Ranges 3 and 4 are commits on a throwaway branch; range 5 goes back to the tip of
 the main branch, so it undoes both.
 
@@ -313,7 +313,7 @@ the main branch, so it undoes both.
 | 4. renames: 9 pure, 1 with an edit, 1 Python module, 1 page moved across sources | 12 R | 12 added, 12 removed | 208 | 208 / 12 |
 | 5. back to the main branch | 21 (12 R, 9 M) | 12 added, 9 updated, 12 removed | 396 | 396 / 21 |
 
-Seconds as `slop ingest --json` reports them (`load` / `compare` / `embed` / `write`), and
+Seconds as `./slop ingest --json` reports them (`load` / `compare` / `embed` / `write`), and
 staleness as the `--incremental --dry-run` count of documents that differ from the working
 tree:
 
@@ -338,14 +338,14 @@ vectors costs about as much as it saves. `write` does not change at all, and is 
 largest phase: every chunk of a touched document is deleted and upserted again, reused
 vectors included.
 
-Wall-clock time to fresh, from an uncommitted one-line edit to `slop ingest` returning, three
+Wall-clock time to fresh, from an uncommitted one-line edit to `./slop ingest` returning, three
 runs each: the full pass 2.55 to 2.77 s (reported `seconds` 1.0 to 1.18), the incremental one
 1.74 to 1.80 s (reported 0.21). About 1.5 s of every run is starting the process and opening
 the embedded Qdrant store, which no amount of incremental logic removes; a watcher that keeps
 the store open (the stretch goal) is what gets time to fresh near the 0.2 s.
 
 Retrieval-only eval, golden set, 254 cases, top-k 5, both indexes at the main branch's tip
-after range 5 (experiments `lab40-full` and `lab40-incremental`), `slop eval diff` B minus A:
+after range 5 (experiments `lab40-full` and `lab40-incremental`), `./slop eval diff` B minus A:
 
 | metric | full pass | incremental | difference |
 |---|---|---|---|
@@ -355,7 +355,7 @@ after range 5 (experiments `lab40-full` and `lab40-incremental`), `slop eval dif
 
 Beyond the metrics, the ranked top 5 of every one of the 254 cases is identical between the
 two runs, so the reused vectors rank exactly as re-embedded ones would. The matching baseline
-for this diff is the `lab40-full` run itself: earlier retrieval-only runs in `slop eval list`
+for this diff is the `lab40-full` run itself: earlier retrieval-only runs in `./slop eval list`
 were taken on other corpus commits, so a diff against them would measure the corpus change.
 
 Scale matters for reading these numbers: this corpus is 463 documents, so a full `load` is
@@ -401,9 +401,9 @@ ones grow with the size of the corpus.
   range that shifts when lines are added above, so they need a payload update even when the
   vector stays. `set_payload` per document plus upserting only new ids would cut range 3's
   0.9 s write to a fraction.
-- The stretch goal: a `post-commit` hook is two lines (`#!/bin/sh` and `slop ingest
-  --incremental >/dev/null 2>&1 &`), but it fails while `slop
-  serve` holds the embedded store. A watcher inside `slop serve` that queues the same call
+- The stretch goal: a `post-commit` hook is two lines (`#!/bin/sh` and `./slop ingest
+  --incremental >/dev/null 2>&1 &`), but it fails while `./slop
+  serve` holds the embedded store. A watcher inside `./slop serve` that queues the same call
   through the web job lock avoids both the lock conflict and the 1.5 s startup.
 - A larger corpus (all of LangChain's docs rather than three folders) to see the `load` and
   `compare` gap open up; at 463 documents it is half a second.

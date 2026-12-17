@@ -18,7 +18,7 @@
 #   from              the golden.yaml case the sources and key points come from
 #
 # Cases run in file order (one at a time), so the turns of a conversation reach an engine in
-# order and one conversation ends before the next starts. `slop eval run -d conversations`
+# order and one conversation ends before the next starts. `./slop eval run -d conversations`
 # scores every turn like any golden case: a single-shot engine sees each follow-up alone,
 # which is the baseline. load_conversations() reads the same file with the turn structure
 # checked, and turn_of() splits a case id into conversation and turn.
@@ -41,7 +41,7 @@ kind: golden
 name: conversations
 description: 'Short study conversations: follow-up questions that lean on earlier turns (pronouns, "and
   in ADK?", "which of those two"), follow-ups the earlier retrieval already answers, a topic switch, and
-  follow-ups the docs cannot answer. Run with `slop eval run -d conversations`; cases run in file order,
+  follow-ups the docs cannot answer. Run with `./slop eval run -d conversations`; cases run in file order,
   one conversation after another. load_conversations() reads the turn structure.'
 cases:
 - id: cv-01-t1

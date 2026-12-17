@@ -24,12 +24,12 @@ most cases, and an explanation for every case whose path differs.
 - [Framework comparison](../field-guide/framework-comparison.md): "State and sessions",
   "Retries" and "Testing with fakes", the rows the port has to satisfy.
 - [Multi-agent orchestration](../field-guide/multi-agent-orchestration.md): "What lab 31
-  builds" in "Where this repo uses it" (the "Path changes" table of `slop eval diff` read as
+  builds" in "Where this repo uses it" (the "Path changes" table of `./slop eval diff` read as
   a behavioural diff of two graphs) and "The frameworks' own primitives, as installed", the
   fan-out, routing and pausing primitives each target offers.
 - The [langgraph walkthrough](../field-guide/walkthroughs/langgraph.md) and the
   [adk walkthrough](../field-guide/walkthroughs/adk.md): one real question through each
-  graph, which is what the path table of `slop eval diff` will compare.
+  graph, which is what the path table of `./slop eval diff` will compare.
 - Reading guides: [LangGraph](../field-guide/reading-the-source/langgraph.md), items 1, 3
   and 5 (the state graph, branches, and the loop that merges state after every node);
   [Google ADK](../field-guide/reading-the-source/google-adk.md), items 13 and 14 (the
@@ -73,7 +73,7 @@ joins). The
 [framework comparison](../field-guide/framework-comparison.md) lines the three up row by row.
 
 Every eval row stores the steps the engine took (`trace`, the names passed to
-`RunState.step()`), and `slop eval diff` lists the cases whose step path changed between the
+`RunState.step()`), and `./slop eval diff` lists the cases whose step path changed between the
 two runs under "Path changes" (all of them in `--json`). If the port names its steps the way
 the original names its nodes, that table is a behavioural diff of the two graphs.
 
@@ -84,7 +84,7 @@ the original names its nodes, that table is a behavioural diff of the two graphs
   runs the graph and returns `run.finish(...)`, `run.blocked(...)` or `run.schema_failure(...)`
   the way the original does.
 - `REGISTRY` in `src/slop_academy/engines/base.py`: one line, and the port is available to
-  `slop ask -e`, `slop eval run -e` and `slop compare -e`.
+  `./slop ask -e`, `./slop eval run -e` and `./slop compare -e`.
 - `tests/test_engine_langgraph.py`: the original's behaviour as tests with a scripted fake
   model (happy path, rewrite then success, rewrite budget then refusal, citation retry,
   blocked injection, off-topic, canary leak). Write the same seven for the port, with that
@@ -122,15 +122,15 @@ the original names its nodes, that table is a behavioural diff of the two graphs
 ## Eval command
 
 ```sh
-slop eval run -e langgraph -d golden-hard -x lab31-original
-slop eval run -e langgraph -d golden-hard -x lab31-original-rerun
-slop eval run -e crag-adk -d golden-hard -x lab31-port --note "ADK Workflow port"
-slop eval diff <lab31-original run> <lab31-original-rerun run>   # the noise floor
-slop eval diff <lab31-original run> <lab31-port run>
-slop eval run -e langgraph -n 60 -x lab31-original-main
-slop eval run -e crag-adk -n 60 -x lab31-port-main
-slop eval diff <lab31-original-main run> <lab31-port-main run>
-slop eval history -p lab31-
+./slop eval run -e langgraph -d golden-hard -x lab31-original
+./slop eval run -e langgraph -d golden-hard -x lab31-original-rerun
+./slop eval run -e crag-adk -d golden-hard -x lab31-port --note "ADK Workflow port"
+./slop eval diff <lab31-original run> <lab31-original-rerun run>  # the noise floor
+./slop eval diff <lab31-original run> <lab31-port run>
+./slop eval run -e langgraph -n 60 -x lab31-original-main
+./slop eval run -e crag-adk -n 60 -x lab31-port-main
+./slop eval diff <lab31-original-main run> <lab31-port-main run>
+./slop eval history -p lab31-
 ```
 
 (`crag-adk` is whatever name you register.) Success is two diffs whose quality rows all read

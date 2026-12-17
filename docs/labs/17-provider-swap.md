@@ -3,7 +3,7 @@
 ## Goal
 
 Run the `adk` engine natively on Gemini and the `pydantic-ai` engine on a cloud provider,
-with the judge pinned to one model for every run, and use `slop eval diff` to show how tool
+with the judge pinned to one model for every run, and use `./slop eval diff` to show how tool
 calling and structured output behave differently from the local 4B model: `citations ok`,
 `schema ok`, retries and LLM calls per answer, and what it cost in tokens.
 
@@ -61,14 +61,14 @@ provider extra of `pydantic-ai-slim`, and `adk_model()` returns the bare model n
 `google:` so ADK
 talks to Gemini natively, and a `LiteLlm("provider/model")` for anything else. Every path
 checks the key first (`_require_key`, `KEY_ENV`: `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`) and raises `ProviderUnavailable` naming the variable; `slop doctor` lists
+`OPENAI_API_KEY`) and raises `ProviderUnavailable` naming the variable; `./slop doctor` lists
 which keys are set (`cloud_keys_present()`). The pinned `google-adk` already brings
 `google-genai`, which is what PydanticAI's google provider imports, so the Gemini judge in
 README's "Choosing a judge" works without another package.
 
 The judge is kept fixed by construction: `_eval_settings()` in `src/slop_academy/cli.py`
 applies `--model` to `chat_model` only and pins `judge_model` to what it was, so every
-configuration in `slop eval run --model` or `slop compare --model` is graded by the same
+configuration in `./slop eval run --model` or `./slop compare --model` is graded by the same
 judge. The run label becomes `engine@model`, which keeps `baseline_key()` from ever
 comparing a cloud run with the local baseline, and `experiment.json` records `chat_model`
 and `judge_model` (`SETTING_KEYS` in `src/slop_academy/evals/experiments.py`), so the
@@ -114,7 +114,7 @@ Gemini 2.5 model thinks unless told otherwise, and that shows up in latency and 
 - On a cloud model, try `pydantic-ai` with `ToolOutput(Answer)` alone and the structurer
   skipped, and watch `citations ok`: a stronger model quoting verbatim is where the biggest
   single change usually shows.
-- `SLOP_CHAT_MODEL=google:gemini-2.5-flash slop ask -e adk "<question>" --json` is the
+- `SLOP_CHAT_MODEL=google:gemini-2.5-flash ./slop ask -e adk "<question>" --json` is the
   fastest way to see one answer's usage and trace before paying for a run.
 
 ## Eval command
@@ -122,19 +122,19 @@ Gemini 2.5 model thinks unless told otherwise, and that shows up in latency and 
 ```sh
 export GOOGLE_API_KEY=...
 export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
-slop eval run -e adk -n 20 -x lab17-adk-local --note "qwen3 4B through LiteLLM"
-slop eval run -e adk -n 20 --model google:gemini-2.5-flash -x lab17-adk-gemini --note "native Gemini"
-slop eval run -e pydantic-ai -n 20 -x lab17-pai-local --note "qwen3 4B, Ollama provider"
-slop eval run -e pydantic-ai -n 20 --model anthropic:claude-sonnet-4-5 -x lab17-pai-cloud --note "cloud, same judge"
-slop eval list
-slop eval diff <lab17-adk-local run> <lab17-adk-gemini run>
-slop eval diff <lab17-pai-local run> <lab17-pai-cloud run>
-slop eval history -p lab17-
+./slop eval run -e adk -n 20 -x lab17-adk-local --note "qwen3 4B through LiteLLM"
+./slop eval run -e adk -n 20 --model google:gemini-2.5-flash -x lab17-adk-gemini --note "native Gemini"
+./slop eval run -e pydantic-ai -n 20 -x lab17-pai-local --note "qwen3 4B, Ollama provider"
+./slop eval run -e pydantic-ai -n 20 --model anthropic:claude-sonnet-4-5 -x lab17-pai-cloud --note "cloud, same judge"
+./slop eval list
+./slop eval diff <lab17-adk-local run> <lab17-adk-gemini run>
+./slop eval diff <lab17-pai-local run> <lab17-pai-cloud run>
+./slop eval history -p lab17-
 ```
 
-`slop compare -e adk -e pydantic-ai -d golden -n 20 --model ollama:slop-qwen3-4b-instruct
+`./slop compare -e adk -e pydantic-ai -d golden -n 20 --model ollama:slop-qwen3-4b-instruct
 --model google:gemini-2.5-flash -x lab17-provider-swap` does both engines in one record,
-and `slop eval diff` on two such comparisons pairs them result by result. Success is a diff
+and `./slop eval diff` on two such comparisons pairs them result by result. Success is a diff
 whose "Settings that differ" lists only `chat_model`, with `judge_model` identical in both
 records; whose `citations_valid`, `schema_valid` and `coverage` rows have a verdict you can
 defend (expect "B better by ..." on citations and schema with the bracket clear of zero,
@@ -147,7 +147,7 @@ the first run is known. Write the token totals and the price next to the verdict
 
 ## Stretch goal
 
-Run all five engines on one cloud model with `slop compare --model ...` and rank them by
+Run all five engines on one cloud model with `./slop compare --model ...` and rank them by
 cost per answered case rather than by quality alone; then turn thinking on and off for the
 Gemini runs (find the setting in each framework's model configuration) and diff those two,
 to see what reasoning tokens buy on this task.

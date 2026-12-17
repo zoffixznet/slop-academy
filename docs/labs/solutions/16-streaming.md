@@ -370,11 +370,11 @@ The paired diffs, 20 golden cases per engine, `stream-off` recorded from the unc
 and `stream-on` from the branch, each pair over the same 20 case ids:
 
 ```sh
-slop eval run -e <engine> -n 20 -x lab16-<engine>-stream-off --note "answer() before streaming"
+./slop eval run -e <engine> -n 20 -x lab16-<engine>-stream-off --note "answer() before streaming"
 # wire stream(), make answer() drain it, then:
-slop eval run -e <engine> -n 20 -x lab16-<engine>-stream-on --note "answer() drains stream()"
-slop eval list
-slop eval diff <stream-off run> <stream-on run>
+./slop eval run -e <engine> -n 20 -x lab16-<engine>-stream-on --note "answer() drains stream()"
+./slop eval list
+./slop eval diff <stream-off run> <stream-on run>
 ```
 
 `B minus A` with the diff's paired 95% intervals:
@@ -458,7 +458,7 @@ What the first token measures differs by engine, and that is the finding.
 
 The browser half of the criterion is covered by the web tests (`token` events reach
 `sse_events()` before `status`, a cancel stops a slow stream) and by asking a question in
-`slop serve`: the draft line fills token by token in the progress view and the final
+`./slop serve`: the draft line fills token by token in the progress view and the final
 answer replaces it.
 
 ## Gotchas
@@ -508,7 +508,7 @@ answer replaces it.
 - Stream the `langgraph` grader's verdicts too (`custom` mode with `get_stream_writer`,
   "kept 3 of 5") and show the rewrite loop as it happens, the lab's stretch goal; the
   `updates` half is already on the connection.
-- A streaming flag on `slop ask` over the same `stream()`, printing tokens and steps to the
+- A streaming flag on `./slop ask` over the same `stream()`, printing tokens and steps to the
   terminal, so the CLI and the web app share one streaming path.
 - Measure the draft's fate: how often the agents' streamed prose differs materially from
   the structured answer that replaces it, which is the honest cost of showing a draft early.

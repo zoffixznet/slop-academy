@@ -156,7 +156,7 @@ delegate it to the framework once it's configured correctly.
 - **The first-run banner.** From 2.43 PydanticAI prints a banner (its version, the agent, an
   invitation to set up Logfire) to stderr on a process's first agent run, when stderr is a
   terminal or a coding agent runs the process. In this app it landed above the first
-  `slop ask --engine pydantic-ai` answer, so `pydantic_ai_model()` sets
+  `./slop ask --engine pydantic-ai` answer, so `pydantic_ai_model()` sets
   `pydantic_ai.BANNER_ENABLED = False` before any agent can run; `PYDANTIC_AI_NO_BANNER` does
   the same from the environment.
 - **PydanticAI's own `usage.tool_calls` undercounts rejected calls.** `search_docs`'s
@@ -224,7 +224,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 
 ## How to debug it
 
-- **`slop ask -e pydantic-ai "..." --json`.** `trace` is the step list: `input_guard`,
+- **`./slop ask -e pydantic-ai "..." --json`.** `trace` is the step list: `input_guard`,
   `agent_run`, one `search_docs` per tool call, `fallback_search` when the model never searched,
   one `structure_answer` per structuring attempt, `output_guard`. `usage.tool_calls` counts
   every attempt, `usage.retries` every validator rejection that led to another request and every structuring retry,

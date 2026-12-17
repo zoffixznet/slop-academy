@@ -6,7 +6,7 @@
 # easy; what goes wrong is the arithmetic. A small model multiplies six numbers in its head
 # and is off by a factor, or rounds an RRF score to the wrong digit. This set measures what a
 # code-execution tool (lab 52) buys: run an agent engine without the tool and with it, and
-# compare with `slop eval diff`. Retrieval metrics are not the point here; read `coverage`
+# compare with `./slop eval diff`. Retrieval metrics are not the point here; read `coverage`
 # (the judge checks the number in each key point) and the per-case answers.
 #
 # Kinds, by id prefix (12 cases):

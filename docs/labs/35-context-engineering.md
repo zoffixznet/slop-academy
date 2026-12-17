@@ -148,15 +148,15 @@ differ, which is worth reading before you choose.
 ## Eval command
 
 ```sh
-slop eval run -e lc-agent -d golden-hard -x lab35-lc-baseline
-slop eval run -e pydantic-ai -d golden-hard -x lab35-pai-baseline
-slop eval run -e adk -d golden-hard -x lab35-adk-baseline
-slop eval run -e lc-agent-trimmed -d golden-hard -x lab35-lc-trimmed --note "tool results deduped"
-slop eval run -e lc-agent-summary -d golden-hard -x lab35-lc-summary --note "SummarizationMiddleware, tokens 5000"
-slop eval diff <lab35-lc-baseline run> <lab35-lc-trimmed run>
-slop eval diff <lab35-lc-baseline run> <lab35-lc-summary run>
+./slop eval run -e lc-agent -d golden-hard -x lab35-lc-baseline
+./slop eval run -e pydantic-ai -d golden-hard -x lab35-pai-baseline
+./slop eval run -e adk -d golden-hard -x lab35-adk-baseline
+./slop eval run -e lc-agent-trimmed -d golden-hard -x lab35-lc-trimmed --note "tool results deduped"
+./slop eval run -e lc-agent-summary -d golden-hard -x lab35-lc-summary --note "SummarizationMiddleware, tokens 5000"
+./slop eval diff <lab35-lc-baseline run> <lab35-lc-trimmed run>
+./slop eval diff <lab35-lc-baseline run> <lab35-lc-summary run>
 jq '[.cases[] | .peak_input_tokens // 0] | max' <run dir>/report.json
-slop eval history -p lab35-
+./slop eval history -p lab35-
 ```
 
 (`lc-agent-trimmed` and `lc-agent-summary` are what you add.) Success is a table with one

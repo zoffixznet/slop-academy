@@ -280,7 +280,7 @@ Gotchas for why), retrieval identical in all three (hit@5 0.60, MRR 0.40 each):
 same model build (`20261029-132902-chain-golden`), and `lab51-live-other-build` on
 `qwen3:4b`, the earlier hybrid-thinking release of the same model size with thinking off,
 standing in for "the tag was re-pulled and the weights changed"
-(`20261029-133202-chain@qwen3_4b-golden`). `slop eval diff`, B minus A, paired:
+(`20261029-133202-chain@qwen3_4b-golden`). `./slop eval diff`, B minus A, paired:
 
 | metric | recorded vs live (same build) | recorded vs other build | live vs other build |
 |---|---|---|---|
@@ -362,7 +362,7 @@ with an interval only from the eval.
   unit tests do not. The recording fixture clears the `SLOP_*` variables (keeping the server
   address) and rebuilds `Settings` like the `settings` fixture, or every request would carry
   another model tag, keep-alive or `num_ctx` and miss.
-- **A judge on another model breaks the VRAM budget.** `slop eval run --model` keeps the
+- **A judge on another model breaks the VRAM budget.** `./slop eval run --model` keeps the
   judge on the configured chat model, and the PydanticAI judge goes through `/v1`, which
   ignores `keep_alive`, so the judge and the other generator would both be resident. The
   drift runs were made with `--no-judge` (and the generator stopped between builds); a
@@ -378,7 +378,7 @@ with an interval only from the eval.
 ## What to try next
 
 - Cassettes for the screener graph (several calls per session, with state carried between
-  them) and for `slop eval run` itself, so the judge's parsing runs in CI too.
+  them) and for `./slop eval run` itself, so the judge's parsing runs in CI too.
 - A CI job on a schedule that runs `make cassette-drift`, posts the report, and opens a pull
   request with the re-recorded cassettes when only answer drift was found.
 - Store the request bodies once per prompt (a content hash pointing into a shared file):

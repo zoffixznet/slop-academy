@@ -6,7 +6,7 @@ is dropped, its id is retired. Appending new cases does not need an entry.
 
 Changing a case changes what a score on that case means, so a run recorded before a change
 and a run recorded after it are not measuring quite the same thing. When you compare across a
-change (`slop eval diff`, or `--check` against `evals/baseline.json`), look up the changed ids
+change (`./slop eval diff`, or `--check` against `evals/baseline.json`), look up the changed ids
 below; either exclude them from the comparison or re-record the baseline (`make rebaseline`)
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
@@ -93,7 +93,7 @@ of the cases below.
 
 #### Re-run of the changed cases
 
-All 31 changed cases were re-run with `slop eval run -e chain --case ...` (default 4B chat model
+All 31 changed cases were re-run with `./slop eval run -e chain --case ...` (default 4B chat model
 as answerer and judge, top-k 5) to check that each one still behaves as a case: its expected
 sources exist, a correct answer can earn its key points, and a failure points at the engine or
 the guard rather than at the case. Every expected source in golden and golden-hard was also

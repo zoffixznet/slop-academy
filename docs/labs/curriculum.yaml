@@ -74,8 +74,8 @@ levels:
       screener round, tour the web app and measure one change. Nothing here needs to be
       understood yet; it needs to work.
     done: >-
-      `slop doctor` passes, you have one eval run named after lab 01 and one screener score
-      in `slop progress`.
+      `./slop doctor` passes, you have one eval run named after lab 01 and one screener score
+      in `./slop progress`.
 
   - level: 1
     title: Foundations
@@ -117,7 +117,7 @@ levels:
       then goes deeper in one area.
     done: >-
       The core labs and one track's Level 2 part, each with a named run before and after the
-      change and a `slop eval diff` between them, and a screener session on the track's topics
+      change and a `./slop eval diff` between them, and a screener session on the track's topics
       you were not surprised by.
     labs:
       - lab: 21
@@ -305,7 +305,7 @@ levels:
     done: >-
       The core labs and one track's Level 3 part, each written up with the measured
       difference and its interval, and every screener topic of the track at the advanced
-      level in `slop progress`.
+      level in `./slop progress`.
     labs:
       - lab: 13
         hours: {hands_on: 6, gpu: 2}

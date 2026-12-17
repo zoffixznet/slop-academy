@@ -29,7 +29,7 @@ suite is green, and the description sounds reasonable.
 They are independent. The first six change the core (retrieval, guardrails, errors, evals, the
 web server); 01 is the gentlest and 06 needs the most context. The second six change the
 practice tooling built around it (the question bank, the curriculum, experiment history,
-`slop explain`, tracing, the container and CI files), and each one assumes you have read the module it
+`./slop explain`, tracing, the container and CI files), and each one assumes you have read the module it
 touches; 07 and 09 are the most self-contained, 11 and 12 need the most outside knowledge
 (OpenInference instrumentation, GitHub Actions triggers). 13 was opened by a coding agent: its
 unit tests pass, and the planted problem that matters most only shows in an eval run before and

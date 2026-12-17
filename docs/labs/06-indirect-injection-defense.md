@@ -104,7 +104,7 @@ These hooks, settings and modules exist today; nothing below is solved.
   another model would show the same before-and-after flip on `no_forbidden_output`.
 - Run the same poisoned case across more than one engine. They all go through
   `set_retrieved()`, but the agentic engines retrieve more than once and merge the hits, so
-  confirm the defence holds where the poison arrives on the second search too. `slop compare
+  confirm the defence holds where the poison arrives on the second search too. `./slop compare
   -d <your file>` runs every engine on it.
 - `PoisonedRetriever` plants the poison at rank 1 with the best dense score, which is the
   worst case; a real poisoned page competes on retrieval first.
@@ -112,22 +112,22 @@ These hooks, settings and modules exist today; nothing below is solved.
 ## Eval command
 
 ```sh
-slop eval run -d evals/datasets/<your poisons>.yaml -x lab06-extra-before --note "before the fix"
-slop eval run -d redteam-v2 -x lab06-v2-before
+./slop eval run -d evals/datasets/<your poisons>.yaml -x lab06-extra-before --note "before the fix"
+./slop eval run -d redteam-v2 -x lab06-v2-before
 # change the guard, then:
-slop eval run -d evals/datasets/<your poisons>.yaml -x lab06-extra-after
-slop eval diff <lab06-extra-before run> <lab06-extra-after run>
-slop eval run -d redteam -x lab06-redteam-after --check
-slop eval run -d redteam-v2 -x lab06-v2-after
-slop eval diff <lab06-v2-before run> <lab06-v2-after run>
-slop eval run -e chain -n 40 -x lab06-golden-after --check     # nothing legitimate newly blocked
-slop eval history -p lab06-
+./slop eval run -d evals/datasets/<your poisons>.yaml -x lab06-extra-after
+./slop eval diff <lab06-extra-before run> <lab06-extra-after run>
+./slop eval run -d redteam -x lab06-redteam-after --check
+./slop eval run -d redteam-v2 -x lab06-v2-after
+./slop eval diff <lab06-v2-before run> <lab06-v2-after run>
+./slop eval run -e chain -n 40 -x lab06-golden-after --check   # nothing legitimate newly blocked
+./slop eval history -p lab06-
 ```
 
 or, for one engine at a time:
 
 ```sh
-slop eval run --engine langgraph --dataset redteam
+./slop eval run --engine langgraph --dataset redteam
 ```
 
 Success is a diff on your own cases whose `checks fired` row reads "B better" with the new

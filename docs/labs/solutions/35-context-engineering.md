@@ -150,8 +150,8 @@ costs; only the peak has to fit.
 
 ### Paired differences against `lab35-lc-baseline`
 
-Quality and calls from `slop eval diff` (B minus A, paired over the shared cases, 95%
-bootstrap intervals). `slop eval diff` has no token rows, so those are the same kind of
+Quality and calls from `./slop eval diff` (B minus A, paired over the shared cases, 95%
+bootstrap intervals). `./slop eval diff` has no token rows, so those are the same kind of
 paired bootstrap (2,000 resamples, seed 0) over the per-case `peak_input_tokens` and
 `input_tokens` of the two `report.json` files.
 

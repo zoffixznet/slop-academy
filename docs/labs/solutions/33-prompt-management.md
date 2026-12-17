@@ -22,7 +22,7 @@ rejected too, since nothing would fill it and `str.format` would raise mid-run.
 
 **The run record names the version and the bytes.** A setting per prompt
 (`SLOP_PROMPT_ANSWER`, `SLOP_PROMPT_GRADE`, `SLOP_PROMPT_REWRITE`) goes into `SETTING_KEYS`, so
-`slop eval diff` lists a version change under "Settings that differ". The record also carries
+`./slop eval diff` lists a version change under "Settings that differ". The record also carries
 `prompts: {name: {version, sha, frozen}}`, and the diff compares the hashes, so an edit made in a
 dirty tree to a not-yet-frozen version still shows up as `prompt answer: v2@<old sha> -> v2@<new sha>`.
 
@@ -35,7 +35,7 @@ a question to answer. The `langgraph` grade and rewrite prompts moved because th
 behaviour and are worth A/B testing on their own.
 
 The work went in as three commits: a pure move (v1 is the old text, byte for byte), then v2 as
-one change, then the `slop prompts` commands from the stretch goal.
+one change, then the `./slop prompts` commands from the stretch goal.
 
 ## The code
 
@@ -255,7 +255,7 @@ def prompts_show(prompt: Annotated[str, typer.Argument(help="NAME or NAME@VERSIO
 
 All runs are `chain` with the budgeted 4B instruct model as both the chat model and the judge,
 `slop-nomic-embed-text` for embeddings, at the default temperature. Every diff below is
-`slop eval diff A B` (B minus A, paired over shared case ids, 95% bootstrap interval).
+`./slop eval diff A B` (B minus A, paired over shared case ids, 95% bootstrap interval).
 
 **The pure move.** `lab33-premove` is 80 golden cases run from a checkout before the move;
 `lab33-answer-v1` is the first 150 golden cases after it. Paired on the 80 shared cases:
@@ -372,7 +372,7 @@ then, `SLOP_PROMPT_ANSWER=v2` in `.env` turns it on.
 
 Runs behind the tables: `lab33-premove` (80), `lab33-answer-v1`, `lab33-answer-v2`,
 `lab33-answer-v1-rerun`, `lab33-answer-v2-rerun` (150 each), `lab33-hard-v1` and
-`lab33-hard-v2` (63 each); `slop eval history -p lab33-` lists them.
+`lab33-hard-v2` (63 each); `./slop eval history -p lab33-` lists them.
 
 ## Gotchas
 
@@ -396,7 +396,7 @@ Runs behind the tables: `lab33-premove` (80), `lab33-answer-v1`, `lab33-answer-v
   `test_every_packaged_version_loads_and_is_frozen`. Keep a draft version out of the lock until
   it is used for a measurement; once a run has used it, add its line.
 - **The docs checker knows the command is coming.** `tests/test_docs_commands.py` lists
-  `slop prompts` in `ADDS` for this lab's page (a command the page asks you to build); once the
+  `./slop prompts` in `ADDS` for this lab's page (a command the page asks you to build); once the
   command exists, that entry fails as stale and has to go.
 - **Run twice before believing one pair.** The first A/B pair alone said "no detectable
   difference"; the second said "better". Neither single pair was wrong; the case count was at
@@ -404,7 +404,7 @@ Runs behind the tables: `lab33-premove` (80), `lab33-answer-v1`, `lab33-answer-v
 
 ## What to try next
 
-- The stretch goal's cross-engine A/B: `slop compare` with `SLOP_PROMPT_ANSWER=v1` and `=v2` as
+- The stretch goal's cross-engine A/B: `./slop compare` with `SLOP_PROMPT_ANSWER=v1` and `=v2` as
   two named experiments. The agent engines (`lc-agent`, `pydantic-ai`, `adk`) add their own
   suffixes and a tool loop, and the effect of a quoting rule there is an open question.
 - Version the judge rubric through the same registry (`evals/judge_rubric.md` as

@@ -35,7 +35,7 @@ requires.
 The client, `lg-a2a`, is a two-node LangGraph graph: `call_remote` sends the question with the
 a2a SDK client and reads the stream to the end, timing the whole call; `check_result` builds
 the `EngineResult` and does not take the server's word for it. It never imports ADK. The
-server is started separately (`slop a2a`), and the client finds it through `SLOP_A2A_URL`.
+server is started separately (`./slop a2a`), and the client finds it through `SLOP_A2A_URL`.
 
 ## The code
 
@@ -469,7 +469,7 @@ class LGA2AEngine(Engine):
         return asyncio.run(self.graph.ainvoke({"question": question}))["result"]  # plus the error path
 ```
 
-`not_ready()` is a new classmethod on `Engine` (default `None`). `slop compare` with no `-e`
+`not_ready()` is a new classmethod on `Engine` (default `None`). `./slop compare` with no `-e`
 runs every registered engine; it now skips one that is not ready instead of failing every case,
 and the smoke suite's engine list does the same. Register the engine in `engines/base.py`:
 `"lg-a2a": "slop_academy.engines.lg_a2a:LGA2AEngine"`.
@@ -506,24 +506,24 @@ extra host, not `0.0.0.0`, in the card's URL.
 ## Measurement
 
 Six runs with the budgeted chat model, no judge: the local `adk` engine in process, then
-`lg-a2a` against `slop a2a --text-only`, then against the default server that sends the
+`lg-a2a` against `./slop a2a --text-only`, then against the default server that sends the
 `EngineResult` as a data part. The server ran in its own process on a copy of the index taken
 before the first run (the embedded store takes one process), so both sides searched the same
 vectors; the eval process held the original.
 
 ```sh
-slop eval run -e adk -d golden -n 30 --no-judge -x lab55-adk-local --note "in process"
-slop eval run -e adk -d redteam -x lab55-adk-redteam --note "in process"
+./slop eval run -e adk -d golden -n 30 --no-judge -x lab55-adk-local --note "in process"
+./slop eval run -e adk -d redteam -x lab55-adk-redteam --note "in process"
 
-SLOP_DATA_DIR=<copy> slop a2a --port 8431 --text-only &
-SLOP_A2A_URL=http://127.0.0.1:8431 slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-text
-SLOP_A2A_URL=http://127.0.0.1:8431 slop eval run -e lg-a2a -d redteam -x lab55-a2a-text-redteam
+SLOP_DATA_DIR=<copy> ./slop a2a --port 8431 --text-only &
+SLOP_A2A_URL=http://127.0.0.1:8431 ./slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-text
+SLOP_A2A_URL=http://127.0.0.1:8431 ./slop eval run -e lg-a2a -d redteam -x lab55-a2a-text-redteam
 
-SLOP_DATA_DIR=<copy> slop a2a --port 8430 &
-SLOP_A2A_URL=http://127.0.0.1:8430 slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-data
-SLOP_A2A_URL=http://127.0.0.1:8430 slop eval run -e lg-a2a -d redteam -x lab55-a2a-redteam
+SLOP_DATA_DIR=<copy> ./slop a2a --port 8430 &
+SLOP_A2A_URL=http://127.0.0.1:8430 ./slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-data
+SLOP_A2A_URL=http://127.0.0.1:8430 ./slop eval run -e lg-a2a -d redteam -x lab55-a2a-redteam
 
-slop eval diff <lab55-adk-local> <lab55-a2a-text>      # and the other three pairs
+./slop eval diff <lab55-adk-local> <lab55-a2a-text>    # and the other three pairs
 ```
 
 Golden, 30 cases, B minus A paired by case, 95% bootstrap intervals:
@@ -583,7 +583,7 @@ What the numbers say:
 
 The request checks on the live server, after the data runs started: `Host: attacker.example`
 got 400, `Origin: https://attacker.example` got 403, a plain request got 200, and
-`slop a2a --host 0.0.0.0` with no token exited 1 with the error message. The text-only runs
+`./slop a2a --host 0.0.0.0` with no token exited 1 with the error message. The text-only runs
 came from the server before the checks were added; for a request with a loopback Host and no
 Origin, which is all `lg-a2a` sends, the checks pass it through unchanged.
 

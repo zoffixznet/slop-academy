@@ -415,8 +415,8 @@ running server.
 Two questions: did streaming change the answers (it must not, since `answer()` now consumes
 the same generator), and what does a reader of the page gain.
 
-**The answers.** `slop eval run -e chain -n 40 --experiment lab09-chain-stream`, then
-`slop eval diff` against the 40-case `chain` baseline on the same case ids (B minus A,
+**The answers.** `./slop eval run -e chain -n 40 --experiment lab09-chain-stream`, then
+`./slop eval diff` against the 40-case `chain` baseline on the same case ids (B minus A,
 paired, A and B are means over the 40 shared cases):
 
 | metric | baseline | streamed | difference |
@@ -439,7 +439,7 @@ call per attempt, as before. Streaming costs nothing measurable in end-to-end la
 the grammar-constrained call takes as long whether the client reads it in pieces or whole.
 
 **The wait.** Not an eval metric, so `scripts/streaming_latency.py` measures it through the
-running server (`SLOP_WEB_API_STREAMING=true slop serve`, then `--n 10`): the first 10 golden
+running server (`SLOP_WEB_API_STREAMING=true ./slop serve`, then `--n 10`): the first 10 golden
 questions through the Study screen's job API and again through `/v1/chat/completions` with
 `stream: true`, one at a time, bootstrap 95% intervals:
 

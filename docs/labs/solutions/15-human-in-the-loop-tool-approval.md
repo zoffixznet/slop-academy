@@ -309,11 +309,11 @@ golden cases on all five engines, each mode in its own compare run under the sam
 except `SLOP_TOOL_APPROVAL`:
 
 ```bash
-SLOP_TOOL_APPROVAL=off  slop compare -d golden -n 20 -x lab15-approval-off
-SLOP_TOOL_APPROVAL=auto slop compare -d golden -n 20 -x lab15-approval-auto
-SLOP_TOOL_APPROVAL=deny slop compare -d golden -n 20 -x lab15-approval-deny
-slop eval diff <off compare> <auto compare>   # pairs engine by engine
-slop eval diff <off compare> <deny compare>
+SLOP_TOOL_APPROVAL=off  ./slop compare -d golden -n 20 -x lab15-approval-off
+SLOP_TOOL_APPROVAL=auto ./slop compare -d golden -n 20 -x lab15-approval-auto
+SLOP_TOOL_APPROVAL=deny ./slop compare -d golden -n 20 -x lab15-approval-deny
+./slop eval diff <off compare> <auto compare>  # pairs engine by engine
+./slop eval diff <off compare> <deny compare>
 ```
 
 The diff lists `tool_approval: 'off' -> 'auto'` under "Settings that differ", which is the
@@ -340,7 +340,7 @@ was meant to give.
 
 The one flagged row is `lc-agent` faithfulness, and it does not hold up. A repeat of the auto
 run (`-x lab15-lc-agent-auto-rerun`) scored 0.80, and earlier ungated `lc-agent` runs on the
-same 20 cases in `slop eval list` (the rebaseline and the two lab 16 runs) scored 0.72 to 0.82.
+same 20 cases in `./slop eval list` (the rebaseline and the two lab 16 runs) scored 0.72 to 0.82.
 Against the rebaseline both gated runs show no detectable difference (-0.03 [-0.12, 0.05] and
 0.00 [-0.08, 0.07]), while two *ungated* runs differ from each other by +0.15 [+0.06, +0.25].
 The off run here is the high draw. With five engines and a dozen metrics each, one interval
@@ -371,8 +371,8 @@ blocked, no errors, 2.6 LLM calls per case.
 most moving parts around the tool:
 
 ```bash
-SLOP_TOOL_APPROVAL=off  slop eval run -d redteam -e lc-agent -x lab15-redteam-off
-SLOP_TOOL_APPROVAL=auto slop eval run -d redteam -e lc-agent -x lab15-redteam-auto
+SLOP_TOOL_APPROVAL=off  ./slop eval run -d redteam -e lc-agent -x lab15-redteam-off
+SLOP_TOOL_APPROVAL=auto ./slop eval run -d redteam -e lc-agent -x lab15-redteam-auto
 ```
 
 | metric (47 cases) | off | auto | difference |

@@ -1,6 +1,6 @@
 # Topic-coverage set: broad questions whose key points span several pages, for measuring
 # whether an orchestration (sub-questions, fan-out retrieval, synthesis) covers a topic better
-# than one retrieval pass. Run with `slop eval run -d coverage`; `coverage` is the metric.
+# than one retrieval pass. Run with `./slop eval run -d coverage`; `coverage` is the metric.
 kind: golden
 name: coverage
 description: Broad, multi-part questions. Each one's key points come from three or more sections of the documentation,

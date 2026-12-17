@@ -43,7 +43,7 @@ The levers, in the order to reach for them:
 
 **The window.** The default chat model is pinned to `PARAMETER num_ctx 8192` in
 `ollama/slop-qwen3-4b-instruct.Modelfile`, so its KV-cache footprint is predictable (the
-[VRAM budget page](vram-budget.md) has the formula and the numbers; `slop vram` shows the
+[VRAM budget page](vram-budget.md) has the formula and the numbers; `./slop vram` shows the
 estimate against `SLOP_VRAM_BUDGET_MB`). The embedding and guard models run at 2048.
 `SLOP_NUM_CTX` can override the window per request on the LangChain and ADK paths
 (`src/slop_academy/llm.py:langchain_chat_model`, `src/slop_academy/llm.py:adk_model`), which is
@@ -333,7 +333,7 @@ to expose.
   drops them, and the support check refuses. Compaction has to keep the cited chunks verbatim
   somewhere the structuring step can reach.
 - **Raising `num_ctx` to make the overflow go away.** It moves the KV cache past the budget;
-  `slop vram` shows the estimate turning red, and the model spills to the CPU, where every
+  `./slop vram` shows the estimate turning red, and the model spills to the CPU, where every
   call is slower than the overflow was.
 - **Trusting a summary as if it were retrieved text.** The context guard
   (`src/slop_academy/guardrails/checks.py:check_context_injection`) runs on the chunks, not
@@ -362,8 +362,8 @@ to expose.
   shows which cases came close; `jq '[.cases[].peak_input_tokens] | max'` is the number to
   compare with 8192 minus the answer budget. A `null` peak means no call reported its own
   count.
-- **What was sent.** `slop ask -e lc-agent --context "the question"` lists the retrieved
-  chunks; `slop search -k 10 --full "the question"` prints whole chunks with their sizes, so
+- **What was sent.** `./slop ask -e lc-agent --context "the question"` lists the retrieved
+  chunks; `./slop search -k 10 --full "the question"` prints whole chunks with their sizes, so
   the characters per chunk and the overlap are visible. With `SLOP_TRACING` on, each model
   call is a span with its prompt token count, and the [tracing page](tracing.md) shows how to
   read the sequence of calls growing; `scripts/capture_trace.py` prints the span tree for one
@@ -379,8 +379,8 @@ to expose.
   `exceed_context_size_error` that names both sizes. The server's log says more than the
   client sees.
 - **What a strategy did.** Name the runs and read the paired diff:
-  `slop eval run -e lc-agent -d golden-hard -x lab35-trim --note "trim at 6000"` and then
-  `slop eval diff RUN_A RUN_B` on `coverage`, `faithfulness`, `recall@5`, `mean_llm_calls`
+  `./slop eval run -e lc-agent -d golden-hard -x lab35-trim --note "trim at 6000"` and then
+  `./slop eval diff RUN_A RUN_B` on `coverage`, `faithfulness`, `recall@5`, `mean_llm_calls`
   and the "Path changes" table, which lists the cases whose steps changed (a summarization
   call shows up there).
 - **Tests.** `tests/test_lab_hooks_35_38.py` covers the peak semantics per engine and the

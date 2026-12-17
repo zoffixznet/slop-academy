@@ -6,7 +6,7 @@ Open this only after attempting [the lab](../21-structured-output-modes.md).
 
 Change one thing per run: how the `Answer` schema is requested. Each mode is a subclass of an
 existing engine that overrides a single hook, so the prompt, retrieval, `top_k`, the retry
-budget (`output_retries=2`) and the guards are inherited untouched, and `slop eval diff`
+budget (`output_retries=2`) and the guards are inherited untouched, and `./slop eval diff`
 between a mode and its framework's default compares exactly that one choice.
 
 | framework | default (what the engine ships with) | variants |
@@ -74,7 +74,7 @@ class ADKOutputSchemaEngine(ADKEngine):
 Two small hooks make that possible. `ChainEngine` gains `format_hint: str = ""`, appended to
 the system prompt. `ADKEngine` gains `output_schema: type | None = None`, and `build_agent()`
 passes `output_schema=engine.output_schema` to the `Agent`. Each variant has a `REGISTRY`
-entry in `engines/base.py` so `slop eval run -e` accepts it; `slop compare` without `-e` now
+entry in `engines/base.py` so `./slop eval run -e` accepts it; `./slop compare` without `-e` now
 runs `MAIN_ENGINES` (the five engines) rather than every registry entry, so the variants do
 not multiply the default comparison.
 
@@ -156,16 +156,16 @@ Ten runs with `--no-judge`, the first 40 golden cases each, the default local ch
 (a 4B instruct model), temperature 0.1, `output_retries=2`, one experiment per mode:
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x lab21-chain-schema --note "json_schema (default)"
-slop eval run -e chain-fc -n 40 --no-judge -x lab21-chain-fc --note "function_calling"
-slop eval run -e chain-json -n 40 --no-judge -x lab21-chain-json --note "json_mode plus the shape in the prompt"
-slop eval run -e pydantic-ai -n 40 --no-judge -x lab21-pai-tool --note "[ToolOutput, str]"
-slop eval run -e pydantic-ai-native -n 4 --no-judge -x lab21-pai-native --note "NativeOutput"
-slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x lab21-pai-prompted --note "PromptedOutput"
-slop eval run -e lc-agent -n 40 --no-judge -x lab21-lca-tool --note "ToolStrategy"
-slop eval run -e lc-agent-provider -n 40 --no-judge -x lab21-lca-provider --note "ProviderStrategy"
-slop eval run -e adk -n 40 --no-judge -x lab21-adk-prompt --note "no output_schema, shape in the prompt"
-slop eval run -e adk-schema -n 40 --no-judge -x lab21-adk-schema --note "output_schema=Answer"
+./slop eval run -e chain -n 40 --no-judge -x lab21-chain-schema --note "json_schema (default)"
+./slop eval run -e chain-fc -n 40 --no-judge -x lab21-chain-fc --note "function_calling"
+./slop eval run -e chain-json -n 40 --no-judge -x lab21-chain-json --note "json_mode plus the shape in the prompt"
+./slop eval run -e pydantic-ai -n 40 --no-judge -x lab21-pai-tool --note "[ToolOutput, str]"
+./slop eval run -e pydantic-ai-native -n 4 --no-judge -x lab21-pai-native --note "NativeOutput"
+./slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x lab21-pai-prompted --note "PromptedOutput"
+./slop eval run -e lc-agent -n 40 --no-judge -x lab21-lca-tool --note "ToolStrategy"
+./slop eval run -e lc-agent-provider -n 40 --no-judge -x lab21-lca-provider --note "ProviderStrategy"
+./slop eval run -e adk -n 40 --no-judge -x lab21-adk-prompt --note "no output_schema, shape in the prompt"
+./slop eval run -e adk-schema -n 40 --no-judge -x lab21-adk-schema --note "output_schema=Answer"
 ```
 
 Every pair's experiment records show no settings difference apart from the engine. The
@@ -187,7 +187,7 @@ prose-then-structure fallback did.
 | ADK, prompt only | 0.95 [0.88, 1.00] | 0.60 [0.45, 0.75] | 0.05 [0.00, 0.12] | - | 1.00 | 0.55 [0.33, 0.80] | 1.55 [1.33, 1.80] |
 | ADK, `output_schema` | 1.00 [1.00, 1.00] | 0.68 [0.53, 0.82] | 0.00 | - | 1.00 | 0.45 [0.25, 0.68] | 1.45 [1.25, 1.68] |
 
-Paired against each framework's default (`slop eval diff A B`, B minus A, plus the same
+Paired against each framework's default (`./slop eval diff A B`, B minus A, plus the same
 paired bootstrap over the per-case first-try flags):
 
 | pair (A -> B) | first try, direct | `schema_valid` | `mean_retries` | `mean_llm_calls` | other rows with a direction |

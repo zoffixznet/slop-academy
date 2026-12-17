@@ -41,6 +41,11 @@ notes exist for after you have tried.
   answers from, and the index it builds over that documentation.
 - No account and no API key. Cloud models are optional, and the few labs that want one say so.
 
+Every command in the course is run from the root of your checkout and written as `./slop ...`:
+`./slop` is a small launcher there that runs the course's command from the project's own
+environment, so nothing needs installing system-wide. `make install-cli` is optional, for
+anyone who wants a global `slop` on their PATH; with it, the `./` can be dropped.
+
 ## The words you will meet first
 
 Eight terms carry most of the course. Each links to its glossary entry.
@@ -96,7 +101,7 @@ the ones you are weakest on, and it raises the difficulty of a topic as you impr
 
 Use it like this: one short session before Level 1, answered honestly without looking anything
 up, so you have a baseline; one session at the end of each level or track on that section's
-topics (the learning path gives the exact command each time); and `slop progress` whenever you
+topics (the learning path gives the exact command each time); and `./slop progress` whenever you
 want to see where you stand. A low score is information, not a verdict: it tells you which labs
 to go back to.
 
@@ -105,7 +110,7 @@ to go back to.
 Most labs have reference notes under `docs/labs/solutions/`: one approach, the key code, the
 measured difference, the mistakes made along the way. They are written for after your own
 attempt. Each lab ends with checkpoint questions; answer those first, then open the notes and
-compare. The curriculum screen (`slop curriculum`) shows the link to a lab's notes only once
+compare. The curriculum screen (`./slop curriculum`) shows the link to a lab's notes only once
 you have marked the lab attempted, which is a small nudge in the right direction. Reading a
 solution first turns a lab into a tutorial, and tutorials do not stick.
 
@@ -120,8 +125,7 @@ make setup       # installs, pulls the models, fetches the docs, builds the inde
 ```
 
 `--` in the doctor's status column marks an optional check, such as a cloud API key you have
-not set; only `FAIL` needs fixing. `./slop` is the course's command; `make install-cli` lets
-you type `slop` instead.
+not set; only `FAIL` needs fixing.
 
 **Second, Level 0.** Do [your first hour](docs/first-hour.md). It walks you through asking
 a question and reading every line of the answer, looking at what retrieval returned, comparing
