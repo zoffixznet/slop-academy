@@ -78,9 +78,18 @@ The screener:
 
 ## Level 0: get it running
 
-From a fresh checkout to a first measured result. Install, build the index, ask your first
-question and see where the answer came from, then measure one change for lab 01 the way
-every later lab measures its own.
+From a fresh checkout to a first measured result. Start `make setup` (section 1 of the first
+hour) and read the guides below while it downloads: what a language model does with your
+text, what tokens and the context window are, and what RAG is. Then ask your first question,
+see where the answer came from, and measure one change for lab 01 the way every later lab
+measures its own.
+
+Learn first (while `make setup` runs):
+
+- [ ] 30 min: [What a language model actually does with your
+      text](learn/01-how-language-models-work.md)
+
+Then:
 
 - [ ] [Your first hour](first-hour.md): 1 h hands-on, 0.5 h GPU. The downloads and the
       first index build are most of the GPU time; `slop doctor` says when they are done.
@@ -94,7 +103,7 @@ every later lab measures its own.
 **Done when:** `slop doctor` passes, you have one eval run named after lab 01 and one
 screener score in `slop progress`.
 
-**Time:** 1 h of labs plus 0.5 h of unattended GPU time, 0.5 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 1.7 h at the keyboard.
+**Time:** 1 h of labs plus 0.5 h of unattended GPU time, 1 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 2.2 h at the keyboard.
 
 ## Level 1: foundations
 
@@ -895,14 +904,14 @@ table above.
 
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
-| Level 0 | 1.7 h | 0.5 h | 1 day | 1 evening |
+| Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
 | Level 1 | 26.3 h | 3.2 h | 5 days | 9 evenings |
 | Level 2, everyone | 35.4 h | 8 h | 6 days | 12 evenings |
 | Level 2, everyone plus Agents | 74.2 h | 16 h | 13 days | 25 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 408.6 h | 110.2 h | 69 days (about 14 weeks) | 137 evenings (about 32 months) |
+| Everything | 409.1 h | 110.2 h | 69 days (about 14 weeks) | 137 evenings (about 32 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

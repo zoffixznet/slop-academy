@@ -165,7 +165,8 @@ change harder and the measurement sharper. Lab 01's own page has the rest of it,
 
 ## Next
 
-1. Open [the guides index](learn/README.md): it lists the concept guides in order, with
-   the ones still being written marked coming. Read those of Level 0 first.
+1. Read the Level 0 guides you have not read yet, starting with
+   [What a language model actually does with your text](learn/01-how-language-models-work.md).
+   [The guides index](learn/README.md) lists them all.
 2. Then [the learning path](learning-path.md): the rest of Level 0, then Level 1, which starts
    with its own guides. `./slop curriculum` shows the same list in the terminal.

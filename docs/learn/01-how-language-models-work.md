@@ -653,7 +653,8 @@ Once `make setup` has finished:
 - `./slop ask --context "What is reciprocal rank fusion?"` runs the three-step shape for real:
   the passages a search found and pasted into the prompt, the answer, and a last line with the
   number of model calls and the tokens in and out.
-- [Your first hour](../first-hour.md) is next: it reads that output line by line.
+- [Your first hour](../first-hour.md), after the next two guides, asks a first question and says
+  in plain words what each part of the answer shows.
 - Later, [lab 65](../labs/65-tokens-sampling-logprobs.md) measures the model's probabilities on
   the course's own questions, and [lab 66](../labs/66-agent-loop-by-hand.md) writes, by hand,
   the loop that lets a model call tools, against the same HTTP API used here.

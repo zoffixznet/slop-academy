@@ -70,6 +70,8 @@ tracks:
 levels:
   - level: 0
     title: Get it running
+    learn:
+      - 01-how-language-models-work.md
     page: first-hour.md
     why: >-
       Install and build the index, reading the first concept guides while it downloads, then
