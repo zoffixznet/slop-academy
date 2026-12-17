@@ -232,9 +232,13 @@ def grade_messages(
     return [SystemMessage(system), HumanMessage(_candidate_answer_block(answer))]
 
 
+_ANSWER_TAG = re.compile(r"[<\uff1c\ufe64\u2039\u3008](\s*/?\s*candidate[\s_-]*answer)", re.I)
+
+
 def _candidate_answer_block(answer: str) -> str:
-    """The answer between tags it cannot close or reopen itself."""
-    text = re.sub(r"<(/?)candidate_answer", r"&lt;\1candidate_answer", answer, flags=re.I)
+    """The answer between tags it cannot close or reopen itself, however the tag is spaced,
+    cased or drawn (a full-width or small angle bracket reads as "<" to a model)."""
+    text = _ANSWER_TAG.sub(lambda m: "&lt;" + m.group(1), answer)
     return f"<candidate_answer>\n{text}\n</candidate_answer>"
 
 
