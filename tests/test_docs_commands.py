@@ -24,6 +24,7 @@ the same kind of list for what each solution adds.
 
 from __future__ import annotations
 
+import ast
 import re
 import shlex
 from functools import cache
@@ -637,3 +638,60 @@ def test_the_eval_files_write_commands_as_dot_slop():
     assert not bad, (
         "commands written as a bare `slop` in eval text (write `./slop`):\n" + "\n".join(bad)
     )
+
+
+# What the program prints: error hints, the doctor's details, the CLI's messages and the web
+# pages. Comments and docstrings describe the code (a command's docstring is its help, which
+# docs/cli.md repeats and the checks above read), so only the other string literals count.
+PRINTED_ALLOWED = {
+    # The analytics schema's own SQL comments, which lab 44's text-to-SQL model reads.
+    "src/slop_academy/analytics.py": ("or with slop curriculum",),
+}
+
+
+def printed_strings(source: str) -> list[str]:
+    """The string literals of a module that are not docstrings, f-string parts included."""
+    tree = ast.parse(source)
+    docs = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs
+    ]
+
+
+def test_the_program_prints_commands_as_dot_slop():
+    src = ROOT / "src" / "slop_academy"
+    bad = []
+    for path in sorted(src.rglob("*.py")):
+        rel = str(path.relative_to(ROOT))
+        for text in printed_strings(path.read_text(encoding="utf-8")):
+            for allowed in PRINTED_ALLOWED.get(rel, ()):
+                text = text.replace(allowed, "")
+            bad += [f"{rel}: {cmd}" for cmd in prose_commands(text)]
+    for path in sorted((src / "web").rglob("*")):
+        if path.suffix in (".html", ".js"):
+            rel = str(path.relative_to(ROOT))
+            bad += [f"{rel}: {cmd}" for cmd in prose_commands(path.read_text(encoding="utf-8"))]
+    assert not bad, (
+        "commands the program prints with a bare `slop` (write `./slop`):\n" + "\n".join(bad)
+    )
+
+
+def test_the_printed_check_skips_comments_and_docstrings():
+    source = (
+        '"""Run `slop doctor` first."""\n'
+        "def f(name):\n"
+        '    """`slop eval run`."""\n'
+        "    # slop ingest\n"
+        '    raise Exception("x", hint=f"run `slop ingest -s {name}`")\n'
+    )
+    texts = printed_strings(source)
+    assert [cmd for t in texts for cmd in prose_commands(t)] == ["slop ingest"]
