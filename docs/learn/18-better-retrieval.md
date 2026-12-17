@@ -19,7 +19,7 @@ follow-up, "Does that work for whole folders too?", and the page that answers it
 thirtieth out of 46.
 
 Neither is a bug in the search. The first is a passage that covers six topics and is buried
-under ten pages about links. The second is a question that makes no sense without the
+under nine pages about links. The second is a question that makes no sense without the
 conversation before it. There is a fix for each, and for several other ways first-pass search
 falls short: a second model that re-reads the top results, a rewritten question, a made-up
 answer used as a search key, several searches instead of one, filters, sending the whole
@@ -158,7 +158,7 @@ An embedding model is a **bi-encoder**: it turns the question and each passage i
 *separately*, and you compare the vectors. The passage's vector is made once, when the
 documents are indexed, before anyone has asked anything. It has to stand for everything the
 passage says. The release notes cover dark mode, thumbnails, settings, folder colours,
-keyboard shortcuts and link tracking, so link tracking is a sixth of what that vector holds.
+keyboard shortcuts and link tracking, so link tracking is one of six things that vector holds.
 Pages that are only about links sit closer to a question about links.
 
 A **cross-encoder** reads the question and one passage *together*, as one input, and outputs a
@@ -256,8 +256,8 @@ useless, which is harmless: only the top five go anywhere.
 
 At scale the gain is real but smaller than one hand-picked question suggests. In Anthropic's
 [contextual retrieval](https://www.anthropic.com/news/contextual-retrieval) tests, reranking the
-top 150 candidates down to 20 cut the share of questions whose answer was missing from the 20
-from 2.9% to 1.9%.
+top 150 candidates down to 20 cut the share of relevant passages missing from the 20 from 2.9%
+to 1.9%.
 
 ### The ceiling: a reranker only sees the pool
 
@@ -354,11 +354,11 @@ for q, right in [("Can I get my money back?", "billing-refund"),
 Can I get my money back?
   plain: 'billing-refund' is #2, top 2: ['trash-empty', 'billing-refund']
   HyDE:  'billing-refund' is #1, top 2: ['billing-refund', 'account-delete']
-  guess: Yes, you can get your money back under certain circumstances. If you've made a payment for a file-sharing service and later decide to cancel, you may be eligible for a refund. Refunds are typically processed within 7–14 business days after we receive your cancellation request. [...]
+  guess: Yes, you can get your money back under certain circumstances. If you've made a payment for a file-sharing service and later decide to cancel, you may be eligible for a refund. Refunds are typically processed within 5–7 business days, depending on the payment method and the specific service plan. [...]
 What happens to my files if I stop paying?
   plain: 'billing-cancel' is #1, top 2: ['billing-cancel', 'account-delete']
   HyDE:  'billing-cancel' is #2, top 2: ['account-delete', 'billing-cancel']
-  guess: If you stop paying for your subscription, your account will remain active for a grace period [...] After that period, your files will be removed from the app, and you will no longer be able to view or download them. [...]
+  guess: If you stop paying for your subscription, your account will remain active for a grace period of 30 days, during which you can still access and download your files. After that period, your files will be permanently deleted from our servers, and you will no longer be able to access them. [...]
 ```
 
 The guesses are shortened here (`[...]`), and their wording may differ when you run it.
@@ -434,8 +434,9 @@ more: a model call per hop, one after another, and it can stop too early or wand
 ### Metadata filters
 
 Suppose the help centre had one page on offline files for Android and one for iPhone. They
-would say nearly the same thing in nearly the same words, so their embeddings would be nearly the same, and no
-amount of similarity could tell which one an Android user needs. But the app knows the user's device.
+would say nearly the same thing in nearly the same words, so their embeddings would be nearly
+the same, and no amount of similarity could tell which one an Android user needs. But the app
+knows the user's device.
 
 **Metadata** is the extra fields you store with each passage: platform, product version,
 plan, language, date, and who may see it. A **metadata filter** restricts the search to
