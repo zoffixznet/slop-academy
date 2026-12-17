@@ -74,8 +74,11 @@ git clone --depth 1 --branch b11982 https://github.com/ggml-org/llama.cpp ~/src/
 A grader is a narrow task with a fixed input format and a fixed output schema, which is what
 small fine-tuned models are good at. The screener's grade step sends two messages (the grading
 instructions with the rubric and the numbered documents, then the candidate's answer) and
-expects a `Grade` back: a 0 to 5 `score`, the rubric numbers in `covered` and `missed`, a
-summary, feedback, a model answer, citations and an optional follow-up. The default chat model
+expects a `Grade` back: an `evidence` quote from the answer for each covered point, the
+rubric numbers in `covered` and `missed`, a 0 to 5 `score`, a summary, feedback, a model
+answer, citations and an optional follow-up. A covered point whose quote is not in the answer
+is dropped after the call, so a model that skips or invents quotes loses the points it
+claimed. The default chat model
 does this well enough; the questions this lab answers are whether a model a third its size can
 do it as well after a few hundred examples, what it costs to get there, and how you would know.
 
@@ -90,7 +93,9 @@ The pieces already in the repo:
   as a `GradedTurn` (question and rubric, retrieved chunks, the answer, the grade it got),
   and `ProgressStore.list_sessions()` in `src/slop_academy/screener/progress.py` lists the
   sessions. Your own practice sessions are real data; scripted sessions
-  (`./slop screener --bank --answers-file`) make more.
+  (`./slop screener --bank --answers-file`) make more. Leave out turns the grader never saw
+  (`src/slop_academy/screener/answers.py:non_answer` flags them: they scored 0 without a
+  grading call) and grades recorded before the `evidence` field existed, which have none.
 - **A grader of its own.** `SLOP_GRADER_MODEL` (empty by default, meaning the chat model) makes
   the screener grade with another model than the one that writes questions; the context's
   `grading` property is what the grade node calls. `./slop vram` and `./slop doctor` count the

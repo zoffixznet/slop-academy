@@ -93,6 +93,9 @@ a topic's difficulty level. Run this lab against a copy of your data directory
   one-line generic answer ("it depends on the use case, you have to consider trade-offs")
   is a weak one; an answer about a different topic is off-topic; the empty string is the
   floor. You know the expected order of those five, which is a test the grader must pass.
+  The floor never reaches the grader: an empty reply (like "I don't know" or the question
+  said back) scores 0 without a grading call (`src/slop_academy/screener/answers.py`), so it
+  checks the pipeline, not the model. The off-topic rung is the lowest one the model grades.
 - The question bank removes the first problem. `./slop screener --bank` asks hand-written
   questions from `evals/screener/question-bank.yaml`, each with a fixed rubric, a difficulty
   and a model answer written ahead of time, so the answer ladder can be built before any
@@ -154,8 +157,10 @@ answers per topic `./slop progress` needs before a change is meaningful.
 
 Make the grader consistent and show it with the same measurements: derive the score from
 the covered rubric points instead of asking for it (a fixed mapping, with the level rule as
-a cap), or grade three times and take the median, or ask for the evidence quote from the
-answer for each covered point before the score. Compare cost (calls per grade) against the
+a cap), or grade three times and take the median. The grader already quotes the answer for
+each covered point before it scores, and a covered point without a quote is dropped
+afterwards; `grade_answer()` reports how many in `dropped_points`, so count how often the
+check fires before and after your change. Compare cost (calls per grade) against the
 agreement gained, and keep whichever buys the most agreement per call.
 
 ## Checkpoint questions

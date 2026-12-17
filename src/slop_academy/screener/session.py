@@ -26,7 +26,13 @@ from .bank import QuestionBankError, load_bank
 from .graph import build_graph, screener_context, session_config
 from .progress import ProgressStore, SessionInfo, SessionOptions, TopicStats
 from .styles import LEVELS, STYLE_NAMES
-from .topics import TOPIC_NAMES, get_topic
+from .topics import (
+    FIRST_SESSION_DIFFICULTY,
+    FIRST_SESSION_STYLES,
+    FOUNDATIONAL_TOPICS,
+    TOPIC_NAMES,
+    get_topic,
+)
 
 
 class ScreenerError(SlopError):
@@ -52,10 +58,12 @@ class GradeSource:
 
 @dataclass(frozen=True)
 class GradePoint:
-    """A rubric point, and the number of the source that grounds it (None if unknown)."""
+    """A rubric point, the number of the source that grounds it (None if unknown), and for a
+    covered point the words of the candidate's answer that cover it."""
 
     text: str
     source: int | None = None
+    evidence: str = ""
 
 
 @dataclass(frozen=True)
@@ -123,7 +131,11 @@ def _grade_feedback(entry: dict) -> GradeFeedback:
 
     def point(p: dict | str) -> GradePoint:
         if isinstance(p, dict):
-            return GradePoint(text=scrub_chunk_ids(p["point"], known), source=p.get("source"))
+            return GradePoint(
+                text=scrub_chunk_ids(p["point"], known),
+                source=p.get("source"),
+                evidence=p.get("evidence") or "",
+            )
         ids = [i for i in chunk_ids_in(p) if i in by_chunk]
         return GradePoint(text=scrub_chunk_ids(p, known), source=by_chunk[ids[0]] if ids else None)
 
@@ -199,6 +211,30 @@ def session_options(
     return SessionOptions(
         topics=tuple(topics), styles=tuple(styles), difficulty=difficulty, questions=questions
     )
+
+
+def first_session_options(
+    options: SessionOptions, progress_db: Path, bank: Path | str | None = None
+) -> SessionOptions:
+    """The options for a new session, with a newcomer's defaults when the learner has no
+    graded answer yet: a first session asks basic technical questions (how the technology
+    works) on the foundational topics, the ones Level 1 covers. Each restriction the learner
+    chose (topics, styles, a difficulty other than auto) is kept; the defaults fill only what
+    was left open. A learner with any graded answer gets `options` unchanged, and so does a
+    combination the defaults cannot satisfy (a bank with no such question, say)."""
+    if progress.total_answers(progress_db) > 0:
+        return options
+    styles = list(options.styles) or list(FIRST_SESSION_STYLES)
+    topics = list(options.topics) or [
+        t for t in FOUNDATIONAL_TOPICS if any(get_topic(t).supports(s) for s in styles)
+    ]
+    difficulty = (
+        options.difficulty if options.difficulty not in ("", "auto") else FIRST_SESSION_DIFFICULTY
+    )
+    try:
+        return session_options(topics, styles, difficulty, options.questions, bank)
+    except ScreenerError:
+        return options
 
 
 class ScreenerSession:
@@ -523,7 +559,12 @@ def render_grade(g: GradeFeedback, show_follow_up: bool = True) -> str:
 
     lines = [f"score: {g.score}/5  {g.summary}".rstrip(), ""]
     lines.append("covered:")
-    lines += [f"  + {p.text}{ref(p.source)}" for p in g.covered] or ["  (nothing yet)"]
+    for p in g.covered:
+        lines.append(f"  + {p.text}{ref(p.source)}")
+        if p.evidence:
+            lines.append(f'      you said: "{p.evidence}"')
+    if not g.covered:
+        lines.append("  (nothing yet)")
     lines.append("missed:")
     lines += [f"  - {p.text}{ref(p.source)}" for p in g.missed] or ["  (nothing)"]
     if show_follow_up and g.follow_up:

@@ -142,7 +142,9 @@ your first question, shows you where the answer came from, and has you measure y
 change the way every lab does.
 
 **Third, a baseline.** Take one short screener session, without looking anything up, and see
-it recorded:
+it recorded. A first session asks basic questions on the Level 1 topics. When you do not know
+an answer, say so: "I don't know" scores 0 and shows what a strong answer covers and where to
+read about it.
 
 ```sh
 ./slop screener -q 3

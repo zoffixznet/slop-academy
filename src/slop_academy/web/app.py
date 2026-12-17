@@ -562,7 +562,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         import uuid
 
         from ..screener.progress import ProgressStore
-        from ..screener.session import ScreenerError, session_options
+        from ..screener.session import ScreenerError, first_session_options, session_options
 
         try:
             options = session_options(
@@ -574,6 +574,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
             )
         except ScreenerError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        options = first_session_options(options, settings.progress_db, settings.question_bank)
         session_id = uuid.uuid4().hex
         store = ProgressStore(settings.progress_db)
         try:

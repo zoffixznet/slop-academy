@@ -78,7 +78,13 @@ are however long the candidate takes to type.)
    difficulty comes from the topic's level in the progress database; a new topic starts at
    `intermediate`. Here the session options pinned topic and style.
 2. **`retrieve`** searches with the topic's `hint`, a retrieval query from
-   `src/slop_academy/screener/topics.py:TOPICS`, not the question (there is no question yet).
+   `src/slop_academy/screener/topics.py:TOPICS`, not the question (there is no question yet),
+   and keeps only concept material (`src/slop_academy/screener/topics.py:is_concept`): framework
+   documentation, the learning guides and the field guide's concept sections, never the
+   repository's code or its "Where this repo uses it" sections, so the question is about the
+   technology rather than this codebase. For a topic with no corpus source of its own, the
+   learning guides are searched separately and the two rankings fused
+   (`src/slop_academy/screener/graph.py:_concept_hits`).
    The `retrieval` and `guard.context` spans sit beside the graph spans, not inside `retrieve`,
    for the reason given in the [LangGraph walkthrough](langgraph.md#the-trace). Five chunks:
    the field guide's LangGraph concept section and four LangChain docs pages (interrupts,
@@ -103,14 +109,21 @@ are however long the candidate takes to type.)
    time `interrupt()` returns the candidate's text. That is why `ask` only rebuilds its payload
    from state before calling `interrupt()`: anything with a side effect there would happen twice.
 6. **`grade`** (10.3 s): the candidate's answer goes through PII redaction
-   (`src/slop_academy/guardrails/checks.py:check_pii`) first, then one structured call to
-   `Grade` with the rubric, the style's grading rule, the difficulty rule and the same five
-   chunks. The retry checks are grade citations (id exists, quote is verbatim:
-   `src/slop_academy/screener/graph.py:_invalid_grade_citations`) and rubric numbers
-   (`src/slop_academy/screener/graph.py:_invalid_rubric_numbers`). The reply passed first
-   time. `src/slop_academy/screener/graph.py:_tidy_grade` then normalises it: each rubric
-   point in exactly one of covered or missed, chunk ids scrubbed from the prose.
-   Score 3 of 5, points 1 and 4 covered, 2, 3 and 5 missed.
+   (`src/slop_academy/guardrails/checks.py:check_pii`) first. A reply that does not attempt
+   the question (empty, an "I don't know" in any form, the question said back, or too short to
+   cover a point: `src/slop_academy/screener/answers.py:non_answer`) stops there with a score
+   of 0 and no model call. This one is an attempt, so one structured call to `Grade` follows,
+   with the rubric, the style's grading rule, the difficulty rule and the same five chunks;
+   the answer goes in a message of its own between `<candidate_answer>` tags. The retry checks
+   are grade citations (id exists, quote is verbatim:
+   `src/slop_academy/screener/graph.py:_invalid_grade_citations`), rubric numbers
+   (`src/slop_academy/screener/graph.py:_invalid_rubric_numbers`), and a quote from the answer
+   for every covered point (`src/slop_academy/screener/graph.py:_unsupported_points`). The
+   reply passed first time. `src/slop_academy/screener/graph.py:_keep_supported` moves any
+   covered point still without a quote from the answer to missed and lets the score follow
+   the points that remain, and `src/slop_academy/screener/graph.py:_tidy_grade` normalises the
+   rest: each rubric point in exactly one of covered or missed, chunk ids scrubbed from the
+   prose. Score 3 of 5, points 1 and 4 covered, 2, 3 and 5 missed.
 7. **`route_after_grade`** found a `follow_up` in the grade ("What happens if a node performs
    a database write before calling interrupt(), and that write is not idempotent?") and routed
    to **`follow_up_ask`**, which interrupts again.
@@ -161,11 +174,14 @@ grade
            Topic: langgraph. Style: technical. Question asked: ...
            Rubric, what a strong answer covers (numbered): 1. ... 5. ...
            <the style's grading rule>  This is an intermediate question: a 5 needs ...
+           Grade only the candidate's answer: the text between <candidate_answer> ...
+           Fill evidence first: for every rubric point the answer covers, ... a quote ...
            Score from 0 to 5 ... If one more question would meaningfully probe a gap, put that
            question in follow_up ...
-           <documents> the same five <doc> blocks </documents>               (7165 chars)
-  [human]  Candidate's answer:
+           <documents> the same five <doc> blocks </documents>
+  [human]  <candidate_answer>
            <the redacted answer>
+           </candidate_answer>
 ```
 
 Built by `src/slop_academy/screener/graph.py:_question_system_prompt` and

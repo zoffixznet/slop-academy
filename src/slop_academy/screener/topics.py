@@ -11,11 +11,83 @@ material), so retrieval falls back to ranking the whole corpus by the hint text.
 up the repository's own implementation of the topic (the repo corpus source chunks Python per
 function and class). Topics with no code of their own in the repository leave it unset and are
 never asked as code-reading questions.
+
+Every other style asks about the concept, so its question is written only from concept
+material (`is_concept`): the framework documentation, the learning guides in docs/learn, and
+the parts of the field guide that explain an idea; never the repository's own source, its
+other pages, or the field guide's "Where this repo uses it" sections. A question written from
+those asks about this codebase's internals, which is not what an interviewer asks and not
+what a newcomer can answer.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+
+from ..schemas import Chunk
+
+# The corpus source holding the repository itself (its code, README, labs and design pages).
+REPO_SOURCE = "repo"
+FIELD_GUIDE_SOURCE = "field-guide"
+# The field-guide sections that explain the idea itself. The others describe this repository:
+# "Where this repo uses it", "Gotchas actually hit in this codebase", the common mistakes and
+# debugging notes (made, planted and measured here), and the self-check questions.
+CONCEPT_SECTIONS = frozenset(
+    {
+        "The concept",
+        "Trade-offs and alternatives",
+        "Design trade-offs and alternatives",
+        "In production",
+    }
+)
+# The learning guides: tutorials on the concepts themselves, indexed with the repo source.
+# Their closing sections are a reading list and exercises in this repository.
+LEARN_GUIDES = "docs/learn/"
+LEARN_SKIPPED_SECTIONS = frozenset({"Try it here", "Go deeper"})
+# Text that points into the repository: its paths, its command, its settings, its labs.
+_REPO_DETAIL = re.compile(
+    r"src/slop_academy|\btests/|\bscripts/|`slop\b|\./slop\b|\bSLOP_[A-Z]"
+    r"|\bthis (?:repo|repository|codebase)\b|\b[Ll]abs? \d",
+)
+
+# A learner's first session: the topics Level 1 of the learning path covers, asked as direct
+# questions about how the technology works, at the basic level.
+FOUNDATIONAL_TOPICS: tuple[str, ...] = ("rag", "evals", "structured-output", "guardrails")
+FIRST_SESSION_STYLES: tuple[str, ...] = ("technical",)
+FIRST_SESSION_DIFFICULTY = "basic"
+
+
+def _sections(chunk: Chunk) -> list[str]:
+    return [p.strip() for p in (chunk.heading or "").split(" > ")]
+
+
+def is_learning_guide(chunk: Chunk) -> bool:
+    """Whether a chunk is the body of a learning guide (docs/learn), not its index page or
+    its closing reading list and exercises."""
+    parts = _sections(chunk)
+    return (
+        chunk.source == REPO_SOURCE
+        and chunk.line_start is None
+        and chunk.path.startswith(LEARN_GUIDES)
+        and chunk.path != f"{LEARN_GUIDES}README.md"
+        and not (len(parts) >= 2 and parts[1] in LEARN_SKIPPED_SECTIONS)
+    )
+
+
+def is_concept(chunk: Chunk) -> bool:
+    """Whether a chunk explains a concept rather than this repository: framework
+    documentation, the body of a learning guide, and the concept sections of the field
+    guide's top-level pages; none of them naming a repository path, command, setting or lab.
+    Source code is never concept material."""
+    if chunk.line_start is not None or _REPO_DETAIL.search(chunk.text):
+        return False
+    if chunk.source == REPO_SOURCE:
+        return is_learning_guide(chunk)
+    if chunk.source != FIELD_GUIDE_SOURCE:
+        return True
+    parts = _sections(chunk)
+    return "/" not in chunk.path and len(parts) >= 2 and parts[1] in CONCEPT_SECTIONS
 
 
 @dataclass(frozen=True)

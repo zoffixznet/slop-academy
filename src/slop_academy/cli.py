@@ -715,6 +715,7 @@ def screener(
     from .screener.session import (
         PendingPrompt,
         ScreenerSession,
+        first_session_options,
         render_prompt,
         render_summary,
         run_interactive,
@@ -739,6 +740,17 @@ def screener(
     cfg = settings()
     source = cfg.screener_questions if bank is None else ("bank" if bank else "generate")
     options = session_options(topic, style, difficulty, source, cfg.question_bank)
+    if not resume and answers_file is None:
+        # A learner's first interactive session starts at the basics; scripted runs (labs,
+        # test data) get exactly the options they were given.
+        chosen = options
+        options = first_session_options(options, cfg.progress_db, cfg.question_bank)
+        if options != chosen and not as_json:
+            plain(
+                f"First session: {options.difficulty} {' and '.join(options.styles)} questions "
+                f"on {', '.join(options.topics)}. Choose your own with --topic, --style or "
+                "--difficulty.\n"
+            )
     vram_preflight()
     with build_runtime(settings()) as rt:
         rt.store.require()

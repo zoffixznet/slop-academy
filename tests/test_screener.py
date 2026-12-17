@@ -37,6 +37,49 @@ from slop_academy.screener.session import (
 from slop_academy.screener.topics import TOPIC_NAMES, TOPICS, get_topic
 
 _DOC_ID = re.compile(r'<doc id="([^"]+)"')
+_ANSWER = re.compile(r"<candidate_answer>\n(.*)\n</candidate_answer>", re.DOTALL)
+
+# Answers that attempt the question, for tests that need the grader to see one (a reply such
+# as "an answer" is scored 0 without the grader).
+ANSWER = "Hybrid search fuses dense and sparse rankings."
+ANSWERS = [
+    ANSWER,
+    "A checkpointer saves graph state per thread.",
+    "Structured output validates replies against a schema.",
+    "Guardrails redact PII and block prompt injection.",
+    "Tracing records spans with timings per step.",
+]
+
+
+_RUBRIC_LINE = re.compile(r"^(\d+)\. ", re.MULTILINE)
+
+
+def rubric_numbers(messages) -> list[int]:
+    """The numbers of the rubric points listed in a grading prompt."""
+    text = getattr(messages[0], "content", "") if messages else ""
+    rubric = text.split("Rubric, what a strong answer covers (numbered):", 1)[-1].split("\n\n")[0]
+    return [int(n) for n in _RUBRIC_LINE.findall(rubric)] or [1]
+
+
+def answer_in(messages) -> str:
+    """The candidate's answer in a grading prompt, or "" when there is none."""
+    for m in messages:
+        found = _ANSWER.search(getattr(m, "content", "") or "")
+        if found:
+            return found.group(1)
+    return ""
+
+
+def with_evidence(payload: dict, answer: str) -> dict:
+    """A grade payload with a quote from the answer for every covered point that has none,
+    the way a grader that follows the prompt fills evidence in."""
+    quoted = {e["point"] for e in payload.get("evidence") or []}
+    extra = [
+        {"point": n, "quote": answer}
+        for n in payload.get("covered") or []
+        if isinstance(n, int) and n not in quoted and answer
+    ]
+    return {**payload, "evidence": [*(payload.get("evidence") or []), *extra]}
 
 
 class DocGroundedChat(FakeMessagesListChatModel):
@@ -54,6 +97,8 @@ class DocGroundedChat(FakeMessagesListChatModel):
     # "{id}" in any string is replaced with the chunk id the prompt grounds in.
     grades: list = Field(default_factory=list)
     rubric_points: list = Field(default_factory=lambda: ["a key point"])
+    # Scripted grades get a quote from the answer for each covered point they do not quote.
+    quote_answer: bool = True
     calls: int = 0
     seen: list = Field(default_factory=list)
 
@@ -80,17 +125,22 @@ class DocGroundedChat(FakeMessagesListChatModel):
                 }
             elif self.grades:
                 payload = json.loads(json.dumps(self.grades.pop(0)).replace("{id}", chunk_id))
+                if self.quote_answer:
+                    payload = with_evidence(payload, answer_in(messages))
             else:
-                payload = {
-                    "score": self.score,
-                    "summary": "Solid, specific answer.",
-                    "covered": [1],
-                    "missed": [],
-                    "feedback": "solid, specific answer",
-                    "model_answer": "a concise correct answer",
-                    "citations": [],
-                    "follow_up": None,
-                }
+                payload = with_evidence(
+                    {
+                        "score": self.score,
+                        "summary": "Solid, specific answer.",
+                        "covered": rubric_numbers(messages),
+                        "missed": [],
+                        "feedback": "solid, specific answer",
+                        "model_answer": "a concise correct answer",
+                        "citations": [],
+                        "follow_up": None,
+                    },
+                    answer_in(messages),
+                )
             msg = AIMessage(
                 content=json.dumps(payload),
                 usage_metadata={"input_tokens": 10, "output_tokens": 10, "total_tokens": 20},
@@ -175,7 +225,13 @@ def test_weighted_choice_is_deterministic_for_a_seeded_rng():
 def test_scripted_session_completes_and_records_progress(runtime):
     model = DocGroundedChat()
     summary = run_scripted(
-        runtime, answers=["first answer", "second answer"], questions=2, model=model
+        runtime,
+        answers=[
+            "Hybrid search fuses dense and sparse rankings.",
+            "A checkpointer saves graph state per thread.",
+        ],
+        questions=2,
+        model=model,
     )
     assert isinstance(summary, SessionSummary)
     assert len(summary.questions) == 2
@@ -188,7 +244,12 @@ def test_scripted_session_completes_and_records_progress(runtime):
 
 def test_invalid_rubric_chunk_id_triggers_a_retry(runtime):
     model = DocGroundedChat(bad_rubric_first=True, score=3)
-    summary = run_scripted(runtime, answers=["an answer"], questions=1, model=model)
+    summary = run_scripted(
+        runtime,
+        answers=["Structured output validates replies against a schema."],
+        questions=1,
+        model=model,
+    )
     assert isinstance(summary, SessionSummary)
     assert summary.questions[0].score == 3
     # the first Question call is rejected for an ungrounded chunk id and retried, then one
@@ -216,7 +277,12 @@ def test_scripted_session_runs_out_of_answers_raises(runtime):
 
     model = DocGroundedChat()
     try:
-        run_scripted(runtime, answers=["only one"], questions=2, model=model)
+        run_scripted(
+            runtime,
+            answers=["Guardrails redact PII and block prompt injection."],
+            questions=2,
+            model=model,
+        )
     except ScreenerError:
         pass
     else:
@@ -245,13 +311,13 @@ def test_interrupt_then_resume_in_a_fresh_graph_object_continues_the_session(run
         assert peeked.prompt == pending.prompt
         assert model2.calls == 0, "peeking at a paused session must not touch the model"
 
-        after_q1 = session2.answer(sid, "answer to question one")
+        after_q1 = session2.answer(sid, "Hybrid search fuses dense and sparse rankings.")
         assert isinstance(after_q1, PendingPrompt)
         assert after_q1.question_index == 2
         assert after_q1.previous is not None
         assert after_q1.previous.score == 4
 
-        summary = session2.answer(sid, "answer to question two")
+        summary = session2.answer(sid, "A checkpointer saves graph state per thread.")
         assert isinstance(summary, SessionSummary)
         assert len(summary.questions) == 2
     finally:
@@ -273,7 +339,12 @@ def test_ctrl_c_during_grading_pauses_and_a_fresh_session_resumes(runtime):
     model1 = DocGroundedChat(interrupt_grade=True)
     shown: list[str] = []
     outcome = run_interactive(
-        runtime, None, 1, input_fn=lambda _: "my answer", output_fn=shown.append, model=model1
+        runtime,
+        None,
+        1,
+        input_fn=lambda _: "Structured output validates replies against a schema.",
+        output_fn=shown.append,
+        model=model1,
     )
     assert outcome.paused and outcome.summary is None
 
@@ -329,7 +400,10 @@ def test_grade_points_resolve_to_rubric_text_and_sources(runtime):
         grades=[confused, fixed], rubric_points=["names the Agent class", "tests with TestModel"]
     )
     summary = run_scripted(
-        runtime, answers=["I built an agent.", "With TestModel."], questions=1, model=model
+        runtime,
+        answers=["I built an agent.", "With TestModel."],
+        questions=1,
+        model=model,
     )
     g = summary.questions[0]
     assert model.calls == 3  # question, rejected grade, fixed grade

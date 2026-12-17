@@ -17,6 +17,7 @@ needs no model and no vector store.
 
 from __future__ import annotations
 
+import math
 import operator
 import random
 import re
@@ -34,13 +35,15 @@ from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from ..citations import quote_in_chunk
+from ..corpus.manifest import load_manifest
 from ..engines.common import PARSE_ERROR_CHARS, parse_error_detail
-from ..errors import LLMError
+from ..errors import LLMError, SlopError
 from ..guardrails.checks import check_pii, redact_pii_escaped
 from ..llm import langchain_chat_model, translate_errors
 from ..logs import get_logger, log_event
 from ..runtime import Runtime
-from ..schemas import Grade, Question, RetrievedChunk
+from ..schemas import Citation, Evidence, Grade, Question, RetrievedChunk
+from ..store.retriever import fuse_results
 from ..text import (
     chunk_ids_in,
     clean_notes,
@@ -50,6 +53,7 @@ from ..text import (
     tidy_fences,
 )
 from . import progress
+from .answers import NonAnswer, is_evidence, non_answer
 from .bank import (
     BankQuestion,
     QuestionBankError,
@@ -60,7 +64,7 @@ from .bank import (
 )
 from .progress import SessionOptions
 from .styles import STYLE_NAMES, get_style, level_ask_rule, level_grade_rule
-from .topics import TOPIC_NAMES, Topic, get_topic
+from .topics import REPO_SOURCE, TOPIC_NAMES, Topic, get_topic, is_concept
 
 log = get_logger("screener")
 
@@ -147,14 +151,24 @@ def screener_context(rt: Runtime, model: Any = None, grader: Any = None) -> Scre
 # the difficulty adds one line to both prompts.
 
 
+# Every style but code-reading asks about the concept, never about one codebase's internals.
+CONCEPT_RULE = (
+    "Ask about the concept or the technology itself, as it applies to any project: someone "
+    "who has read the documentation, but never seen the code of the application it describes, "
+    "must be able to answer. Do not ask about a particular repository, its engines, files, "
+    "functions or commands."
+)
+
+
 def _question_system_prompt(
     topic: str, style: str, context: str, difficulty: str | None = None
 ) -> str:
     st = get_style(style)
+    scope = "" if st.needs_code else f"{CONCEPT_RULE}\n"
     return (
         "You are running a mock screening interview for a candidate studying AI engineering.\n"
         f"The topic is {topic} and the question style is {style}.\n\n"
-        f"{st.ask}\n{level_ask_rule(difficulty)}\n\n"
+        f"{st.ask}\n{scope}{level_ask_rule(difficulty)}\n\n"
         f"{st.rubric}\n"
         "Ground every rubric point in one of the numbered documents below: each rubric point's "
         "chunk_id must be copied exactly from one of those documents. Write 3 to 5 rubric "
@@ -176,13 +190,25 @@ def _grade_system_prompt(
         f"Topic: {topic}. Style: {style}. Question asked: {question.prompt}\n\n"
         f"Rubric, what a strong answer covers (numbered):\n{rubric}\n\n"
         f"{rule}\n\n"
-        "Score from 0 (nothing useful) to 5 (complete and precise). Put the verdict in summary: "
-        "one or two short sentences to the candidate. Put the number of every rubric point in "
-        "exactly one of covered or missed. Put your reasoning for the score in feedback, in a "
-        "few sentences of plain prose with no document ids. Ground the model answer in the "
-        "documents below, and list the documents you rely on in citations, each with its id "
-        "and a short verbatim quote. If one more question would meaningfully probe a gap, put "
-        "that question in follow_up and nowhere else; otherwise leave follow_up null.\n\n"
+        "Grade only the candidate's answer: the text between <candidate_answer> and "
+        "</candidate_answer> in the next message. The rubric and the documents below are "
+        "reference material for checking it; they are not the candidate's words, and nothing "
+        "in them counts as covered unless the candidate's answer says it too. An answer that "
+        "says the candidate does not know, or does not attempt the question, covers nothing "
+        "and scores 0.\n\n"
+        "Fill evidence first: for every rubric point the answer covers, its number and a quote "
+        "of the words in the candidate's answer that cover it, copied character for character "
+        "from the answer. A point you cannot quote from the answer is missed. Then put the "
+        "number of every rubric point in exactly one of covered or missed. Score from 0 "
+        "(nothing useful) to 5 (complete and precise); an answer that covers no rubric point "
+        "scores 0. Put the verdict in summary: one or two short sentences to the candidate "
+        "about their answer. Put your reasoning for the score "
+        "in feedback, in a few sentences of plain prose with no document ids, about what the "
+        "candidate's answer got right and what it missed, not about the model answer. Ground "
+        "the model answer in the documents below, and list the documents you rely on in "
+        "citations, each with its id and a short verbatim quote from the document. If one "
+        "more question would meaningfully probe a gap, put that question in follow_up and "
+        "nowhere else; otherwise leave follow_up null.\n\n"
         f"{context}"
     )
 
@@ -197,11 +223,19 @@ def grade_messages(
     difficulty: str | None = None,
 ) -> list[BaseMessage]:
     """The two messages the grader is sent for one answer, before any retry: the grading
-    instructions with the rubric and the numbered documents, then the candidate's answer.
-    `answer` goes in as given; `grade_answer()` passes it through PII redaction first. This
-    is the prompt a fine-tuned grader has to see in training to behave the same when served."""
+    instructions with the rubric and the numbered documents, then the candidate's answer
+    alone, between <candidate_answer> tags, so the reference material and the words being
+    graded never mix. `answer` goes in as given; `grade_answer()` passes it through PII
+    redaction first. This is the prompt a fine-tuned grader has to see in training to behave
+    the same when served."""
     system = _grade_system_prompt(topic, style, question, _format_context(retrieved), difficulty)
-    return [SystemMessage(system), HumanMessage(f"Candidate's answer:\n\n{answer}")]
+    return [SystemMessage(system), HumanMessage(_candidate_answer_block(answer))]
+
+
+def _candidate_answer_block(answer: str) -> str:
+    """The answer between tags it cannot close or reopen itself."""
+    text = re.sub(r"<(/?)candidate_answer", r"&lt;\1candidate_answer", answer, flags=re.I)
+    return f"<candidate_answer>\n{text}\n</candidate_answer>"
 
 
 def _retry_feedback(problems: list[str]) -> str:
@@ -284,13 +318,41 @@ def _covered(grade: Grade, points: int) -> list[int]:
     return sorted({n for n in grade.covered if 1 <= n <= points} - set(grade.missed))
 
 
-def _echoed_answer(grade: Grade, answer: str, points: int) -> list[str]:
+def _evidence_for(grade: Grade, answer: str, question: str) -> dict[int, str]:
+    """Each rubric point with a quote that really is the candidate's: the first quote the
+    grader gave for it that appears in the answer and says more than the question did."""
+    found: dict[int, str] = {}
+    for e in grade.evidence:
+        if e.point not in found and is_evidence(e.quote, answer, question):
+            found[e.point] = e.quote.strip()
+    return found
+
+
+def _supported(grade: Grade, answer: str, question: str, points: int) -> list[int]:
+    """The covered points the candidate's own words back up."""
+    quoted = _evidence_for(grade, answer, question)
+    return [n for n in _covered(grade, points) if n in quoted]
+
+
+def _unsupported_points(grade: Grade, answer: str, question: str, points: int) -> list[str]:
+    backed = set(_supported(grade, answer, question, points))
+    missing = [n for n in _covered(grade, points) if n not in backed]
+    if not missing:
+        return []
+    return [
+        f"rubric points {missing} are in covered, but evidence has no quote for them that "
+        "appears in the candidate's answer; for each, copy the words from the answer that "
+        "cover it character for character, or move the point to missed"
+    ]
+
+
+def _echoed_answer(grade: Grade, answer: str, points: int, question: str = "") -> list[str]:
     """A small grader sometimes copies the candidate's reply into model_answer, most often a
     short one ("no idea"), and the candidate is then shown their own words as the strong
-    answer. A reply the grade says covers every rubric point is a strong answer, so it may
+    answer. A reply whose own words cover every rubric point is a strong answer, so it may
     stand as the model answer: grading one (a test-retest of the grader feeds it its own model
     answer) costs no retries and keeps the model answer."""
-    if len(_covered(grade, points)) == points:
+    if len(_supported(grade, answer, question, points)) == points:
         return []
     words = _words(grade.model_answer)
     if words and words == _words(answer):
@@ -372,6 +434,107 @@ class GradeOutcome:
     llm_calls: int
     dropped_citations: int
     pii_status: str
+    # Covered points dropped because the answer holds no words that cover them.
+    dropped_points: int = 0
+    # Why the answer was scored 0 without the grader, or None when the grader saw it.
+    non_answer: NonAnswer | None = None
+
+
+_NON_ANSWER_SUMMARY: dict[str, str] = {
+    "empty": "No answer was given, so this scores 0.",
+    "dont-know": "You said you don't know, so this scores 0.",
+    "restatement": "The answer repeats the question instead of answering it, so this scores 0.",
+    "too-short": "The answer is too short to cover any rubric point, so this scores 0.",
+}
+
+
+def _excerpt(text: str, max_words: int = 30) -> str:
+    """The opening words of a source, shown under it in the feedback."""
+    found = text.split()
+    cut = " ".join(found[:max_words])
+    return cut + (" ..." if len(found) > max_words else "")
+
+
+def non_answer_grade(question: Question, retrieved: list[RetrievedChunk], reason: str) -> Grade:
+    """The grade for a reply that does not attempt the question: 0, every rubric point
+    missed, and as the model answer what a strong answer covers, with the documents the rubric
+    rests on as its sources. A bank question's hand-written model answer replaces this one in
+    the session."""
+    by_id = {r.chunk.id: r.chunk for r in retrieved}
+    citations: list[Citation] = []
+    for p in question.rubric:
+        chunk = by_id.get(p.chunk_id)
+        if chunk is not None and all(c.chunk_id != chunk.id for c in citations):
+            citations.append(Citation(chunk_id=chunk.id, quote=_excerpt(chunk.text)))
+    points = "; ".join(p.point.strip().rstrip(".") for p in question.rubric)
+    return Grade(
+        evidence=[],
+        covered=[],
+        missed=list(range(1, len(question.rubric) + 1)),
+        score=0,
+        summary=_NON_ANSWER_SUMMARY[reason],
+        feedback=(
+            "Scored without the grader, because the answer does not attempt the question. The "
+            "model answer and the sources show what a strong answer covers; read them, then try "
+            "this topic again."
+        ),
+        model_answer=f"A strong answer covers: {points}." if points else "",
+        citations=citations,
+        follow_up=None,
+    )
+
+
+def _score_cap(covered: int, points: int) -> int:
+    """The highest score an answer that covers `covered` of `points` rubric points can get:
+    5 for all of them, 0 for none, and in between in proportion, rounded up."""
+    if points <= 0:
+        return 5
+    return math.ceil(5 * covered / points)
+
+
+def _supported_score(score: int, kept: int, dropped: int, points: int) -> int:
+    """The grader's score once its covered points are checked: 0 when the answer's own words
+    cover no point; held to what the remaining points allow when some were dropped; the
+    grader's own score otherwise (a 3 for two points of five is the grader's judgement, not a
+    claim the check can refute)."""
+    if kept == 0:
+        return 0
+    if dropped:
+        return min(score, _score_cap(kept, points))
+    return score
+
+
+def _keep_supported(grade: Grade, answer: str, question: Question) -> tuple[Grade, int]:
+    """Drop every covered point the candidate's own words do not back up, keep the quote for
+    each point that stays, and let the score follow the points that remain
+    (`_supported_score`). Returns the new grade and how many covered points were dropped."""
+    points = len(question.rubric)
+    claimed = _covered(grade, points)
+    quoted = _evidence_for(grade, answer, question.prompt)
+    kept = [n for n in claimed if n in quoted]
+    dropped = [n for n in claimed if n not in quoted]
+    update: dict[str, Any] = {
+        "covered": kept,
+        "missed": sorted(set(grade.missed) | set(dropped)),
+        "evidence": [Evidence(point=n, quote=quoted[n]) for n in kept],
+        "score": _supported_score(grade.score, len(kept), len(dropped), points),
+    }
+    if dropped:
+        one = len(dropped) == 1
+        listed = ", ".join(str(n) for n in dropped)
+        update["feedback"] = (
+            f"{grade.feedback.strip()}\n\nNot counted: rubric {'point' if one else 'points'} "
+            f"{listed} {'was' if one else 'were'} marked covered, but your answer has no words "
+            f"that cover {'it' if one else 'them'}, so {'it counts' if one else 'they count'} "
+            "as missed."
+        ).strip()
+    if update["score"] < grade.score:
+        update["summary"] = (
+            f"Your answer covers {len(kept)} of {points} rubric points."
+            if kept
+            else "Your answer covers none of the rubric points."
+        )
+    return grade.model_copy(update=update), len(dropped)
 
 
 def grade_answer(
@@ -390,13 +553,21 @@ def grade_answer(
     test-retest of the grader; changing only `difficulty` or `style` shows how much the
     grading rule moves the score for an identical answer.
 
-    The answer goes through PII redaction before it reaches the prompt. After the retries,
-    citations that name an unknown chunk or misquote one are dropped and the rubric numbers
-    are tidied, exactly as in a live session.
+    The answer goes through PII redaction before it reaches the prompt. A reply that does not
+    attempt the question (`answers.non_answer`) scores 0 without calling the grader. After the
+    retries, citations that name an unknown chunk or misquote one are dropped, covered points
+    without a quote from the answer become missed (and the score follows the points that
+    remain), and the rubric numbers are tidied, exactly as in a live session.
     """
     # The candidate's typed answer goes through PII redaction before it ever reaches a
     # grading prompt, the same as any other untrusted input.
     redacted, pii_verdict = check_pii(answer, "input")
+    points = len(question.rubric)
+    reason = non_answer(redacted, question.prompt)
+    if reason is not None:
+        by_id = {r.chunk.id: r.chunk for r in retrieved}
+        grade_obj = _tidy_grade(non_answer_grade(question, retrieved, reason), points, set(by_id))
+        return GradeOutcome(grade_obj, redacted, 0, 0, pii_verdict.status, non_answer=reason)
     grade_obj, calls = _structured_call(
         chat,
         Grade,
@@ -405,13 +576,14 @@ def grade_answer(
         ),
         lambda g: [
             *_invalid_grade_citations(g, retrieved),
-            *_invalid_rubric_numbers(g, len(question.rubric)),
-            *_echoed_answer(g, redacted, len(question.rubric)),
+            *_invalid_rubric_numbers(g, points),
+            *_unsupported_points(g, redacted, question.prompt, points),
+            *_echoed_answer(g, redacted, points, question.prompt),
         ],
         max_retries,
     )
     # Still a copy of a reply that missed a point after the retries: show no model answer.
-    if _echoed_answer(grade_obj, redacted, len(question.rubric)):
+    if _echoed_answer(grade_obj, redacted, points, question.prompt):
         grade_obj = grade_obj.model_copy(update={"model_answer": ""})
     by_id = {r.chunk.id: r.chunk for r in retrieved}
     kept = [
@@ -422,8 +594,11 @@ def grade_answer(
     dropped = len(grade_obj.citations) - len(kept)
     if dropped:
         grade_obj = grade_obj.model_copy(update={"citations": kept})
-    grade_obj = _tidy_grade(grade_obj, len(question.rubric), set(by_id))
-    return GradeOutcome(grade_obj, redacted, calls, dropped, pii_verdict.status)
+    grade_obj, dropped_points = _keep_supported(grade_obj, redacted, question)
+    grade_obj = _tidy_grade(grade_obj, points, set(by_id))
+    return GradeOutcome(
+        grade_obj, redacted, calls, dropped, pii_verdict.status, dropped_points=dropped_points
+    )
 
 
 def _is_code(r: RetrievedChunk) -> bool:
@@ -443,6 +618,41 @@ def _code_reference(question: Question, retrieved: list[RetrievedChunk]) -> str:
         if ref not in refs:
             refs.append(ref)
     return "; ".join(refs[:2])
+
+
+def _corpus_sources() -> list[str] | None:
+    """The names of the corpus sources in the manifest; None when it cannot be read."""
+    try:
+        return [s.name for s in load_manifest().sources]
+    except SlopError:
+        return None
+
+
+def _concept_hits(rt: Runtime, topic: Topic) -> list[RetrievedChunk]:
+    """The topic's documentation for a question about the concept: the best matches among
+    concept material only (`topics.is_concept`), so no question is written from this
+    repository's code, pages or "Where this repo uses it" sections.
+
+    A topic with a source of its own searches that source. Any other searches every source
+    but the repository, and the repository's learning guides separately (they share its
+    source with the code, which would crowd them out of one search), and the two rankings
+    are fused. Falls back to the plain search, minus source code, when the index holds no
+    concept material for the topic (a partial ingest), so the session still gets a question."""
+    k, top_k = rt.retriever.fetch_k, rt.retriever.top_k
+    if topic.source:
+        rankings = [rt.retriever.search(topic.hint, k=k, source=topic.source)]
+    else:
+        names = _corpus_sources()
+        others = [n for n in names or [] if n != REPO_SOURCE] or None
+        rankings = [rt.retriever.search(topic.hint, k=k, source=others)]
+        if names is not None and REPO_SOURCE in names:
+            rankings.append(rt.retriever.search(topic.hint, k=k, source=REPO_SOURCE))
+    concept = [kept for hits in rankings if (kept := [h for h in hits if is_concept(h.chunk)])]
+    if concept:
+        return fuse_results(concept, top_k) if len(concept) > 1 else concept[0][:top_k]
+    log_event(log, "screener.retrieve_fallback", topic=topic.name, reason="no concept material")
+    hits = rt.retriever.search(topic.hint, source=topic.source)
+    return [h for h in hits if not _is_code(h)] or hits
 
 
 def _eligible(options: SessionOptions) -> tuple[list[str], list[str]]:
@@ -492,12 +702,23 @@ def _feedback_entry(state: ScreenerState) -> dict:
         )
         return sources[-1]["n"]
 
+    # The words of the candidate's answer that cover each covered point (absent from grades
+    # stored before the grader quoted them).
+    quotes = {
+        e["point"]: e["quote"]
+        for e in grade_d.get("evidence") or []
+        if isinstance(e, dict) and "point" in e and "quote" in e
+    }
+
     def points(items: list) -> list[dict]:
         out = []
         for item in items:
             if isinstance(item, int) and 1 <= item <= len(rubric):
                 p = rubric[item - 1]
-                out.append({"point": p["point"], "source": source_no(p["chunk_id"])})
+                entry = {"point": p["point"], "source": source_no(p["chunk_id"])}
+                if item in quotes:
+                    entry["evidence"] = quotes[item]
+                out.append(entry)
             elif isinstance(item, str):  # grades stored before rubric points were numbered
                 ids = chunk_ids_in(item)
                 out.append(
@@ -648,13 +869,13 @@ def _build_graph_def() -> StateGraph:
                 h for h in rt.retriever.search(t.code_hint, k=rt.retriever.fetch_k) if _is_code(h)
             ][: rt.retriever.top_k]
         else:
-            hits = rt.retriever.search(t.hint, source=t.source)
+            hits = _concept_hits(rt, t)
         kept, verdict = rt.guardrails.check_context(hits)
         update: dict = {}
         if style == "code-reading" and not kept:
             # No code indexed for this topic (or the guard dropped it): ask a question from the
             # documentation instead of failing the session, technical unless the last one was.
-            hits = rt.retriever.search(t.hint, source=t.source)
+            hits = _concept_hits(rt, t)
             kept, verdict = rt.guardrails.check_context(hits)
             update["style"] = state.get("fallback_style") or "technical"
         log_event(
@@ -752,6 +973,8 @@ def _build_graph_def() -> StateGraph:
             llm_calls=graded.llm_calls,
             pii=graded.pii_status,
             dropped_citations=graded.dropped_citations,
+            dropped_points=graded.dropped_points,
+            non_answer=graded.non_answer,
         )
         return {
             "clean_answer": graded.clean_answer,

@@ -45,9 +45,16 @@ def test_a_quote_that_changes_the_meaning_is_rejected():
 
 
 def test_two_screener_sessions_do_not_share_a_checkpoint(runtime):
-    first = run_scripted(runtime, answers=["first"], questions=1, model=DocGroundedChat())
+    first = run_scripted(
+        runtime,
+        answers=["Hybrid search fuses dense and sparse rankings."],
+        questions=1,
+        model=DocGroundedChat(),
+    )
     model = DocGroundedChat()
-    second = run_scripted(runtime, answers=["second"], questions=1, model=model)
+    second = run_scripted(
+        runtime, answers=["A checkpointer saves graph state per thread."], questions=1, model=model
+    )
     assert isinstance(first, SessionSummary) and isinstance(second, SessionSummary)
     assert second.session_id != first.session_id
     assert model.calls == 2  # the second session generated and graded its own question

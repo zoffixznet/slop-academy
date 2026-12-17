@@ -117,8 +117,13 @@ its rubric, the retrieved chunks the grader saw, the answer as typed and the
 `src/slop_academy/schemas.py:Grade` it got. That is a complete SFT example once rendered in the
 prompt shape the grader uses: the system message from
 `src/slop_academy/screener/graph.py:_grade_system_prompt` (topic, style, rubric, the
-difficulty rule and the formatted documents), the human message `Candidate's answer:` followed
-by the answer, and the assistant message the `Grade` as JSON.
+difficulty rule and the formatted documents), the human message with the answer between
+`<candidate_answer>` tags, and the assistant message the `Grade` as JSON, its `evidence` quotes
+first. Leave out two kinds of turn: answers that
+`src/slop_academy/screener/answers.py:non_answer` flags were scored 0 without a grading call,
+so their grade is not the grader's work; and grades recorded before the `evidence` field
+existed have it empty, so a model trained on them learns to skip the quotes and then has every
+covered point dropped. Regrade those with `grade_answer()` first, or train on newer sessions.
 `src/slop_academy/screener/graph.py:grade_answer` is the same step without the session, so the
 fine-tuned model can be put in the grader's seat on the same inputs. Scripted sessions
 (`./slop screener --answers-file`, `src/slop_academy/screener/session.py:run_scripted`, or

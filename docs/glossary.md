@@ -233,9 +233,10 @@ to read everything in, the [learning path](learning-path.md).
 - **Golden set**: The versioned questions with expected sources, key points and refusal
   expectations that the answer quality is measured on. See `evals/datasets/golden.yaml`,
   `src/slop_academy/evals/datasets.py:GoldenCase`.
-- **Grade**: The screener grader's structured verdict: a 0 to 5 score, covered and missed
-  rubric points by number, feedback, a model answer and citations. See
-  `src/slop_academy/schemas.py:Grade`.
+- **Grade**: The screener grader's structured verdict: a quote from the answer for each
+  covered rubric point, covered and missed rubric points by number, a 0 to 5 score, feedback,
+  a model answer and citations. A covered point whose quote is not in the answer is moved to
+  missed. See `src/slop_academy/schemas.py:Grade`.
 - **Grader**: The screener step that grades one answer against its rubric and documents; calling
   it again with the same input is a test-retest. See `src/slop_academy/screener/graph.py:grade_answer`.
 - **GraphRAG**: Extracting entities and relations into a graph and retrieving by graph
