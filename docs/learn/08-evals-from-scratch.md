@@ -3,7 +3,7 @@
 About 30 minutes. This guide builds on
 [RAG from first principles](03-what-rag-is.md), which split a wrong answer into a retrieval
 failure or a generation failure, and on
-[Getting data, not prose](README.md), which made model replies into data that code
+[Getting data, not prose](07-structured-output.md), which made model replies into data that code
 can check. Here you put those pieces together into a measurement you can repeat.
 
 ## Why this matters
@@ -179,7 +179,7 @@ These are the first graders to build, because they never disagree with themselve
 
 **Is it the right shape?** If the system must return JSON with an answer and a list of
 citations, parse it and validate it against the schema.
-[Getting data, not prose](README.md) shows how. The grade is pass or fail, and
+[Getting data, not prose](07-structured-output.md) shows how. The grade is pass or fail, and
 the share of passing cases tells you how often your program receives something it cannot use.
 
 **Are the citations real?** Every cited passage must be one that was actually given to the

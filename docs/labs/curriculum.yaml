@@ -90,6 +90,7 @@ levels:
       - 04-embeddings-and-similarity.md
       - 05-keyword-and-hybrid-search.md
       - 06-prompting-basics.md
+      - 07-structured-output.md
       - 08-evals-from-scratch.md
       - 09-statistics-for-evals.md
       - 10-sampling-and-logprobs.md

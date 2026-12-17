@@ -833,7 +833,8 @@ again, and often rewriting the prompt.
 
 - Find the five parts in a real production prompt: [walkthrough: chain](../field-guide/walkthroughs/chain.md#the-prompt-the-model-saw),
   "The prompt the model saw". One part is not in the text at all; the walkthrough says where it
-  went, and the next guide, "Getting data, not prose: schemas, validation and retries",
+  went, and the next guide,
+  [Getting data, not prose: schemas, validation and retries](07-structured-output.md),
   explains why.
 - Change one thing in the course's answer prompt and measure it. Copy the built-in prompt to a
   file, edit one rule (keep the line containing `{canary}`, which a guard needs), then compare
