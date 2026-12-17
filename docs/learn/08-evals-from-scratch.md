@@ -161,10 +161,11 @@ The dataset must not leak into what it measures. If the golden questions and the
 up in the prompt as examples, in the search index, or in a model's training data, the eval
 measures whether the system remembers the answer key. Scores go up, and they mean nothing.
 
-Public benchmarks show how real this is. In 2024 a team at Scale AI wrote about 1,200 new
-grade-school maths problems in the style of a famous benchmark, GSM8K, and found that some
-models scored up to 8% lower on the new problems than on the published ones. The models most
-likely to generate the published problems word for word tended to show the biggest drops.
+Public benchmarks show how real this is. In 2024 a team at Scale AI
+[wrote about 1,200 new grade-school maths problems](https://arxiv.org/abs/2405.00332) in the
+style of a famous benchmark, GSM8K, and found that some models scored up to 8% lower on the new
+problems than on the published ones. The models most likely to generate the published problems
+word for word tended to show the biggest drops.
 
 A quieter leak: tuning a prompt again and again against the same 40 cases until they all pass.
 Each change is reasonable, and together they fit the prompt to those 40 questions. The usual
@@ -380,10 +381,10 @@ it. Without the per-case list, 0.88 is just a number.
 their passage, and all three numbers fall. This is the easy kind of breakage to catch.
 
 **Pinning a page moves only MRR.** Suppose someone decides that the returns policy is the most
-visited page, so search should always show it first. Every right passage is still in the top
-5, just one place lower, so hit@5 and recall@5 do not move at all. Only MRR, the metric that
-cares about position, drops from 0.81 to 0.50. If you had watched hit@5 alone, you would have
-shipped this without noticing.
+visited page, so search should always show it first. Every right passage that was in the top 5
+is still there, pushed one place down for every question that is not about returns, so hit@5
+and recall@5 do not move at all. Only MRR, the metric that cares about position, drops from
+0.81 to 0.50. If you had watched hit@5 alone, you would have shipped this without noticing.
 
 There is also a breakage none of these metrics would notice: a change to the prompt or the
 model that makes the answers worse while search stays the same. Retrieval metrics cannot see
@@ -450,7 +451,8 @@ One pass, four fails, each for a different reason.
 This script asks the course's local model to grade all five, with the rubric above turned into
 instructions. It asks for the reasoning as data: first a list of the answer's claims, each
 marked supported or not, then a mark for each key point. Code, not the model, combines those
-marks into the verdict.
+marks into the verdict. Unlike the earlier snippets it needs a model server, Ollama, running
+on your computer; if you would rather not run it yet, its real output is printed below.
 
 ```python
 import json
@@ -528,10 +530,11 @@ time, about as often as the humans agreed with each other.
 
 It is suspect because it is a model, with every failure a model has. It can miss things, it can
 be swayed by how an answer looks, and it can be confidently wrong. In another 2023 study, Peiyi
-Wang and colleagues showed that just swapping the order in which two answers were shown let
-Vicuna-13B "beat ChatGPT on 66 over 80 tested queries with ChatGPT as an evaluator". A
-judge is a measuring instrument, and every instrument has error. The only way to know how much
-is to measure it against something you trust. Here, that is your own labels.
+Wang and colleagues [showed](https://arxiv.org/abs/2305.17926) that just swapping the order in
+which two answers were shown let a weaker model, Vicuna-13B, "beat ChatGPT on 66 over 80 tested
+queries with ChatGPT as an evaluator". A judge is a measuring instrument, and every instrument
+has error. The only way to know how much is to measure it against something you trust. Here,
+that is your own labels.
 
 ## Calibrate the judge before you believe it
 
@@ -554,7 +557,9 @@ Agreement alone can flatter a judge badly. Hamel Husain, who consults on evals f
 gives the example: if 5% of your answers are bad, a judge that passes everything agrees with
 you 95% of the time and catches none of them.
 
-Now read the reasons, not just the verdicts. This is where the judge gives itself away:
+Now read the reasons, not just the verdicts. The script printed only the claims the judge
+marked unsupported; add `print(verdict["claims"])` inside the loop to see every claim it
+listed. This is where the judge gives itself away:
 
 - For D, the judge's list of claims does not contain "return shipping is free" at all. Its
   "claims" are the three key points, copied over. It graded what a good answer should say,
@@ -818,9 +823,10 @@ the per-case rows.
   Laura Carnevali for Pinecone. Recall@k, MRR and two metrics this guide skipped, MAP and NDCG,
   each with a worked example and code.
 - [Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685),
-  Zheng and others, 2023. The paper that made model judges mainstream, and named their position,
-  length and self-preference biases. The introduction and the sections on the judge's
-  limitations read fine without a machine-learning background.
+  Zheng and others, 2023. The paper that made model judges mainstream, and named three of
+  their biases: position, verbosity (longer answers win) and self-enhancement (a judge favours
+  its own answers). The introduction and the sections on the judge's limitations read fine
+  without a machine-learning background.
 - [Who Validates the Validators?](https://arxiv.org/abs/2404.12272), Shankar and others, 2024.
   A study of people building judges, the source of "criteria drift". For when you want to know
   why labelling changes your own rubric.
@@ -828,8 +834,8 @@ the per-case rows.
 ## Try it here
 
 - `./slop eval run --retrieval-only` scores the course's search on its golden set of questions
-  about the framework documentation: hit@5, recall@5 and MRR, in under a minute, with no chat
-  model. Each number comes with a range; the statistics guide explains it.
+  about the framework documentation: hit@5, recall@5 and MRR, with no chat model, so it is
+  quick. Each number comes with a range; the statistics guide explains it.
 - `./slop eval run -n 5` sends five golden questions through the whole pipeline and grades the
   answers: schema and citation checks, refusal correctness, and a local judge's faithfulness
   and coverage. Open the report it writes and read the per-case rows, not only the summary.
