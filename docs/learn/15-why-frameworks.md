@@ -689,7 +689,7 @@ frameworks "often create extra layers of abstraction that can obscure the underl
 hundred, and you will know every one of them.
 
 **You can mix.** A LangGraph node can call a PydanticAI agent. A tool served over MCP (the guide
-"MCP and friends: tools that live in another process") works with all four. A framework is a
+[MCP and friends: tools that live in another process](14-mcp-and-tool-protocols.md)) works with all four. A framework is a
 library, not a platform, unless you let it become one.
 
 **The choice matters less than it seems.** All six programs above got the same answer, because
