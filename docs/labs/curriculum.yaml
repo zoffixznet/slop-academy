@@ -357,6 +357,10 @@ levels:
 
   - level: 3
     title: Advanced
+    track_learn:
+      rag: [25-fine-tuning-basics.md]
+      evals: [25-fine-tuning-basics.md]
+      safety: [25-fine-tuning-basics.md]
     why: >-
       Multi-agent systems and the data flywheel for everyone, then per track: GraphRAG,
       embedding models, index tuning, multi-vector and learned sparse retrieval, chunk context,

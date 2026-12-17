@@ -30,7 +30,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 22 | [From one prompt to many users: latency, streaming and serving](22-serving-and-streaming.md) | 35 min | Level 2, Serving |
 | 23 | More than one agent: when splitting the work helps and when it does not (coming) | 20 min | Level 3 |
 | 24 | Inside the index: approximate search, compression and beyond one vector per chunk (coming) | 30 min | Level 3, RAG depth |
-| 25 | Changing the model itself: what fine-tuning is and when it is worth it (coming) | 35 min | Level 3, RAG depth, Evals and Safety |
+| 25 | [Changing the model itself: what fine-tuning is and when it is worth it](25-fine-tuning-basics.md) | 35 min | Level 3, RAG depth, Evals and Safety |
 
 Start with guide 1. [The learning path](../learning-path.md) lists each guide at the top of its
 level, and `./slop curriculum` shows them first under each level.
