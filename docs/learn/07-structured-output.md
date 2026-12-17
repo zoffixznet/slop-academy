@@ -34,9 +34,9 @@ That is valid JSON, and it is no use to code that reads `data["name"]` and check
 `data["action"] == "refund"`. Send 20 such messages five times each, and all 100 replies are
 valid JSON. Not one has the fields the code expects.
 
-Now fix the shape: make the server accept only replies with exactly the right fields. Every
-reply is then valid, and with a vague prompt 60 of 100 are still wrong, with
-answers like `"name": "vase"`. The reply has the right shape and the wrong content.
+Now fix the shape: make the server produce only replies with exactly the right fields. Every
+reply is then valid, and with a vague prompt 60 of 100 are still wrong, with answers like
+`"name": "vase"`. The reply has the right shape and the wrong content.
 
 So getting data out of a model is two jobs. The first is getting the shape reliably. The second
 is checking everything the shape cannot promise. This guide covers both.
@@ -115,7 +115,8 @@ must look like. Read it line by line and it says what the class says. The docume
 object. `name` is a string. `order_id` is either a string or `null`, the JSON word for "no
 value". `action` is a string, and only one of the four listed (an **enum**, short for
 enumeration, is a fixed list of allowed values). And all three keys are **required**: a document
-without one of them is invalid.
+without one of them is invalid. The `title` entries are labels Pydantic adds for people; they
+constrain nothing.
 
 Going the other way, from text back to an object, is called **validation**: checking that data
 matches the class and building the object from it. Save this as `validate_demo.py` beside the
@@ -175,7 +176,7 @@ obvious:
 
 - **No JSON at all.** A sentence before the object ("Here is the extracted data:"), or the
   object wrapped in a Markdown code block that starts with three backticks. `json.loads` fails
-  on both. The smaller model wrapped 85 of 100 replies to the opening prompt this
+  on both. The smaller model, 1.7B, wrapped 85 of its 100 replies to the opening prompt this
   way.
 - **JSON, but cut off.** The reply hit the length limit halfway through an object.
 - **JSON in the wrong shape.** Keys the model chose itself (`customer_name`, `request`), a
@@ -210,10 +211,12 @@ name, a sentence on what it does and a JSON Schema for its arguments. Chat model
 answer some requests with a **tool call**: a structured request, kept apart from the reply's
 text, that names the tool and gives the arguments as JSON. Your code is meant to run the
 function and send the result back. For extraction you never run anything: you offer a tool
-whose arguments are the fields you want, and take the arguments. This is still the model's
-choice, though. It can answer in text instead, and unless the provider offers a strict mode,
-the arguments are not checked against the schema. (The guide "Tools and agents: letting the
-model decide what to do next" covers tools properly.)
+whose arguments are the fields you want, and take the arguments. Two things can still go
+wrong. Calling the tool is the model's choice: it can answer in text instead, unless the API
+lets you force a call (OpenAI and Anthropic have a `tool_choice` setting for that). And the
+arguments are only the model's attempt at the schema; nothing checks them, unless the provider
+offers a **strict mode**, which applies the third way below to the arguments. (The guide
+"Tools and agents: letting the model decide what to do next" covers tools properly.)
 
 **3. Constrain the decoding.** Send the schema to the server, and the server lets the model
 write only tokens that keep the output valid against it. On Ollama this is the `format` field of
@@ -226,9 +229,16 @@ line: "While both ensure valid JSON is produced, only Structured Outputs ensure 
 adherence." On Ollama, JSON mode is `"format": "json"` and the schema version is `"format":
 <the schema>`.
 
-Here are the three ways measured on the 20 messages, each sent five times at the model's normal
-settings: 100 replies per row. "Valid" means the reply passed `Request.model_validate`; "all
-three right" compares the fields with the answers a person wrote down.
+Libraries give the three ways their own names. PydanticAI calls them prompted output, tool
+output and native output. LangChain's `with_structured_output` takes a `method`:
+`function_calling` is the tool call, `json_schema` is constrained decoding and `json_mode` is
+JSON mode. Whatever the name, ask which of the three it is.
+
+Here are the three ways measured on the 20 messages, each sent five times: 100 replies per row.
+The calls use the model's normal settings, which pick each token partly at random, so the same
+message can get different replies. "Valid" means the reply passed `Request.model_validate`;
+"all three right" compares the fields with the answers a person wrote down. The tool-call row
+does not force the call.
 
 | How it asked | Valid, 4B | All three right, 4B | Valid, 1.7B | All three right, 1.7B |
 |---|---|---|---|---|
@@ -274,13 +284,6 @@ JUST_JSON = ("Extract the customer's name, the order id and what they want from 
 SPELLED_OUT = ("Extract the customer's name, the order id and what they want from the customer's "
                'message. Reply with JSON only, with the keys "name", "order_id" (null if the '
                'message has none) and "action" (one of "refund", "replace", "cancel", "track").')
-
-
-def constrained(schema_class, system, message, **extra):
-    """One call with the schema enforced by the server; returns the reply's text."""
-    reply = chat([{"role": "system", "content": system}, {"role": "user", "content": message}],
-                 format=schema_class.model_json_schema(), **extra)
-    return reply["message"]["content"]
 ```
 
 ```python
@@ -398,8 +401,7 @@ Four things stand out.
 
 - **Spelling out the keys did most of the work.** It took both models from no valid replies to
   all 100. On a schema this small, a clear prompt produced the right shape with or without
-  enforcement; the smaller model's 85 broken replies to "Answer in JSON." were all JSON wrapped
-  in a code block.
+  enforcement.
 - **A tool call is still the model's choice.** The smaller model answered in plain text instead
   of calling the tool 3 times in 100. Yet its tool calls had the best content: with the
   spelled-out prompt, it wrote `null` for the order id of six messages that do have one, in
@@ -485,10 +487,12 @@ starts with them. At step 5 the mask allows `bill` as well as `billing`, because
 part of a word and `bill` can still be finished as `billing`. At every step the model may only
 pick from the allowed list, so whatever it picks, the result is valid.
 
-Now the real model. Ollama reports, beside each token it wrote, the model's own top choices
-before the mask was applied. Here is the support ticket from the prompting guide, with a schema
-that allows only `{"category": ...}`. Save as `walk.py` beside `structured.py`, the helper in the
-box above the measurements:
+Now the real model. Asked with `logprobs`, Ollama reports beside each token it wrote the
+model's own top choices and their probabilities, as they were before the mask was applied. (It
+sends each probability as a logarithm, hence the `math.exp` below; [Why the same prompt gives
+different answers](10-sampling-and-logprobs.md) covers them.) Here is the support ticket from
+the prompting guide, with a schema that allows only `{"category": ...}`. Save as `walk.py`
+beside `structured.py`, the helper in the box above the measurements:
 
 ```python
 import math
@@ -516,7 +520,7 @@ for prompt in (f"Classify this support ticket as billing, bug, account or featur
     print()
 ```
 
-The first prompt says nothing about JSON (the output is trimmed to the interesting steps):
+The first prompt says nothing about JSON. Each line is one token of the reply:
 
 ```text
 wrote '{\n'        the model's top three: 'This' 99.9%, 'The' 0.1%, ' This' 0.0%
@@ -558,9 +562,11 @@ many. Instead it compiles the schema once into a set of rules, a **grammar**, an
 into something like a state machine: given what has been written so far, which tokens may come
 next? Willard and Louf's 2023 paper behind the Outlines library showed how to precompute that
 for a whole vocabulary so that each step is a fast lookup; OpenAI describes converting each
-schema into a "context-free grammar". Compiling takes time once per schema. OpenAI's launch post
-says typical schemas take "under 10 seconds" on the first request and complex ones "up to a
-minute", after which the result is cached; Anthropic caches compiled schemas for 24 hours.
+schema into a "context-free grammar", the kind of rule set that also defines programming
+languages and, unlike a regular expression, can describe nesting to any depth. Compiling takes
+time once per schema. OpenAI's launch post says typical schemas take "under 10 seconds" on the
+first request and complex ones "up to a minute", after which the result is cached; Anthropic
+caches compiled schemas for up to 24 hours.
 
 ### What it costs
 
@@ -616,7 +622,8 @@ content worse, and the checks that catch what is left.
 ### When the schema leaves no right answer
 
 Three of the 20 messages mention no order id. Suppose the class insists on one, and on its
-format:
+format (`Field` is Pydantic's way of attaching extra rules to a field, here a regular
+expression):
 
 ```python
 class ForcedId(Request):
@@ -627,8 +634,9 @@ Under constrained decoding the model has no way to say "there is none". It must 
 that matches the pattern, and it always did. Asked ten times about each of those three
 messages, it wrote `"order_id": "A-12345"` 24 times out of 30, and `A-20231`, `A-00012` or
 `A-00123` the rest. That is a **hallucination**, an invented fact, produced on demand by the
-schema. OpenAI's guide warns about exactly this: "The model will always try to adhere to the provided schema,
-which can result in hallucinations if the input is completely unrelated to the schema."
+schema. OpenAI's guide warns about exactly this: "The model will always try to adhere to the
+provided schema, which can result in hallucinations if the input is completely unrelated to the
+schema."
 
 The rule: every field the input might not contain needs a way to say so, such as `null` or an
 `"unknown"` value in an enum, and every classification needs an "other". Then tell the model in
@@ -842,8 +850,8 @@ def problems(request, message):
 
 Both tests matter. One of the messages without an id asks to cancel "my most recent order", and
 with the "Answer in JSON." prompt the model wrote `"order_id": "most recent"`, which does appear
-in the message. Only the format test rejects it. A real system would also look the id up in the customer's order
-history.
+in the message. Only the format test rejects it. A real system would also look the id up in the
+customer's order history.
 
 ## Validate, then retry with the error
 
@@ -952,10 +960,10 @@ what to check in their logs.
 ## Common misconceptions
 
 **"JSON mode, or a schema, guarantees a correct answer."** It guarantees a shape, and not even
-always that: a refusal or the length limit can still cut the reply short. Every reply in the
-vague-prompt row above was valid and 60 of 100 were wrong, with a product in the
-name field and "unknown" in the id field. OpenAI's own guide says "Structured Outputs can
-still contain mistakes."
+always that: a reply cut off at the length limit is not valid, and a hosted model that declines
+the request returns a refusal in place of your object. Every reply in the vague-prompt row above
+was valid and 60 of 100 were wrong, with a product in the name field and "unknown" in the id
+field. OpenAI's own guide says "Structured Outputs can still contain mistakes."
 
 **"Constrained decoding makes the model smarter."** It makes the output parseable. The model's
 knowledge and judgement are unchanged, and a badly chosen shape makes answers worse: answering
@@ -1037,8 +1045,10 @@ gives up.
 
    </details>
 
-6. A RAG answer comes back as valid JSON with `"citations": [{"id": "d4", "quote": "..."}]`. Name
-   two checks your code should run before showing it.
+6. Your code sends a question with five numbered passages and asks for an answer that cites
+   them (the setup [RAG from first principles](03-what-rag-is.md) describes). The reply is valid
+   JSON with `"citations": [{"id": "d4", "quote": "..."}]`. Name two checks your code should run
+   before showing it.
 
    <details><summary>Answer</summary>
 
