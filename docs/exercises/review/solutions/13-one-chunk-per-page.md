@@ -114,12 +114,12 @@ agent's change, not the end.
 
 > Requesting changes. The duplicate Sources entries are a display problem; please fix them in
 > `render_result` and the web answer view by grouping citations by page, and leave the
-> retriever as it was. As it stands, `slop eval run --retrieval-only` before and after on the
+> retriever as it was. As it stands, `./slop eval run --retrieval-only` before and after on the
 > same index gives golden hit@5 0.87 to 0.78 (paired difference -0.09, interval -0.13 to -0.04)
 > and recall@5 0.86 to 0.78; `lg-02`, the user's own question, loses its section. The docstring's
 > "eval scores are unaffected" is not true: the metrics match headings, not documents, and the
 > refusal floor reads a different chunk's score. Please restore the questions in the two
 > poisoned-chunk tests: they failed because of the behaviour change. The new test passes
 > without the change (`c.md` is one chunk, its first section is under 60 characters). For the
-> next revision, put both eval run names and the `slop eval diff` output in the description, as
+> next revision, put both eval run names and the `./slop eval diff` output in the description, as
 > AGENTS.md asks.

@@ -353,7 +353,7 @@ def test_the_field_guide_size_the_hints_quote_is_what_ingest_would_cut(tmp_path)
     have to stay near what the loader and the default chunker make of `field-guide`."""
     [page] = LABS
     quoted = re.search(
-        r"`slop ingest -s field-guide` into a fresh collection is (?:about )?(\d+) documents and "
+        r"`\./slop ingest -s field-guide` into a fresh collection is (?:about )?(\d+) documents and "
         r"about ([\d,]+) chunks",
         " ".join(base.read(page).split()),
     )

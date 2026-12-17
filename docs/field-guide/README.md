@@ -16,7 +16,7 @@ at work.
 
 - [RAG and vector databases](rag-and-vector-databases.md): chunking, hybrid dense/sparse
   retrieval, Qdrant embedded vs. server, reciprocal rank fusion, the retrieval mistakes made
-  here, and how to read `slop search`, the retrieval span and the retrieval-only eval.
+  here, and how to read `./slop search`, the retrieval span and the retrieval-only eval.
   - [Vector index tuning](rag-and-vector-databases.md#vector-index-tuning)
   - [Multimodal retrieval](rag-and-vector-databases.md#multimodal-retrieval)
   - [Multi-vector and learned sparse retrieval](rag-and-vector-databases.md#multi-vector-and-learned-sparse-retrieval)
@@ -172,7 +172,7 @@ at work.
 - [Engine walkthroughs](walkthroughs/README.md): one real question traced through each of the
   five engines and the screener graph, step by step: nodes and hooks, the prompt the model saw,
   tool calls, retries, guard verdicts, where the time went and what to change.
-- [Explaining the code](../explain.md): `slop explain path:symbol` explains any function in this
+- [Explaining the code](../explain.md): `./slop explain path:symbol` explains any function in this
   repository with line-level citations, and `--context` shows which related code it picked and why.
 - [Reading the source](reading-the-source/README.md): ordered reading lists into the
   installed LangGraph, LangChain, PydanticAI, Google ADK, pydantic-evals, Qdrant client and

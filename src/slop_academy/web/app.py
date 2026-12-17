@@ -203,7 +203,7 @@ def create_app(settings: Settings | None = None, jobs: JobManager | None = None)
         message = f"unexpected error: {type(exc).__name__}"
         if request.url.path.startswith("/api/"):
             return JSONResponse({"error": message, "fix": None}, status_code=500)
-        return page(request, "error.html", "", status_code=500, error=message, fix="slop doctor")
+        return page(request, "error.html", "", status_code=500, error=message, fix="./slop doctor")
 
     # -- job plumbing ---------------------------------------------------------------------------
 

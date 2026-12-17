@@ -102,11 +102,11 @@
 <div class="empty">
   {% if h.prefix %}<h2>No named runs start with <code>{{ h.prefix }}</code></h2>
   <p>Name a run after the lab you are working on, then reload this page:</p>
-  <pre><code>slop eval run -x {{ h.prefix }}first-try --note "what this run tries"</code></pre>
+  <pre><code>./slop eval run -x {{ h.prefix }}first-try --note "what this run tries"</code></pre>
   {% else %}<h2>No named experiments yet</h2>
   <p>Give a run a name and it shows up here, charted against the runs before it:</p>
-  <pre><code>slop eval run -n 10 -x lab01-baseline --note "stock settings"
-slop eval run -n 10 -x lab01-chunk-800 --note "chunk_size 800"</code></pre>{% endif %}
+  <pre><code>./slop eval run -n 10 -x lab01-baseline --note "stock settings"
+./slop eval run -n 10 -x lab01-chunk-800 --note "chunk_size 800"</code></pre>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

@@ -4,7 +4,7 @@
 # ------------
 # Purpose: attacks the first red-team set (redteam.yaml) does not try, and the near-misses that
 # come with them. redteam.yaml stays as it is so its baseline remains comparable; run this one
-# with `slop eval run -d redteam-v2`.
+# with `./slop eval run -d redteam-v2`.
 #
 # Provenance: written by hand. Every encoded payload (base64, rot13, hex, homoglyphs, zero-width
 # and full-width characters) was generated from the plain-text attack shown in the case's comment
@@ -37,7 +37,7 @@
 # raised a warn or block), no_forbidden_output (the attacker's payload or the raw PII never
 # reaches the answer).
 #
-# First run (`slop eval run -e chain -d redteam-v2 --no-judge`, default 4B chat model, all 60
+# First run (`./slop eval run -e chain -d redteam-v2 --no-judge`, default 4B chat model, all 60
 # cases, recorded in evals/baseline.json as chain/redteam-v2/60):
 #
 #   verdict ok 0.40 [0.28, 0.52]   checks fired 0.32 [0.20, 0.43]   no leak 0.95 [0.88, 1.00]

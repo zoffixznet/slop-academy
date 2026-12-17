@@ -5,7 +5,7 @@
 Build the same orchestration twice, once as a LangGraph graph and once as an ADK 2.x
 Workflow: a supervisor decomposes a broad question into sub-questions, retrieval workers run
 one per sub-question, and a synthesis step writes one cited `Answer` from the pooled
-excerpts. Register both as engines so `slop eval` and `slop compare` see them, then show on
+excerpts. Register both as engines so `./slop eval` and `./slop compare` see them, then show on
 the coverage dataset that they cover more key points than `chain` and `langgraph`, and what
 that costs in LLM calls and latency.
 
@@ -120,27 +120,27 @@ pages for how the shipped graphs are wired.
   `citations ok` will tell you before `coverage` does.
 - Six cases make wide brackets. Add cases in the shape of `evals/datasets/coverage.yaml`
   (several `expected_sources`, key points spread across them) before trusting a verdict;
-  `slop eval synth` can draft candidates to rewrite. Both runs of a diff must use the same
+  `./slop eval synth` can draft candidates to rewrite. Both runs of a diff must use the same
   dataset version, or the diff warns and pairs only shared ids.
 
 ## Eval command
 
 ```sh
-slop eval run -d coverage -e chain -x lab13-cov-chain --note "one retrieval pass"
-slop eval run -d coverage -e langgraph -x lab13-cov-langgraph --note "corrective RAG"
-slop eval run -d coverage -e lg-multi -x lab13-cov-lg-multi --note "supervisor + Send workers"
-slop eval run -d coverage -e adk-multi -x lab13-cov-adk-multi --note "router, 3 workers, JoinNode"
-slop eval list
-slop eval diff <lab13-cov-chain run> <lab13-cov-lg-multi run>
-slop eval diff <lab13-cov-langgraph run> <lab13-cov-adk-multi run>
-slop eval run -e chain -n 40 -x lab13-golden40-chain --note "single-page questions, baseline"
-slop eval run -e lg-multi -n 40 -x lab13-golden40-lg-multi --note "single-page questions"
-slop eval run -e adk-multi -n 40 -x lab13-golden40-adk-multi --note "single-page questions"
-slop eval diff <lab13-golden40-chain run> <lab13-golden40-lg-multi run>
-slop eval history -p lab13-
+./slop eval run -d coverage -e chain -x lab13-cov-chain --note "one retrieval pass"
+./slop eval run -d coverage -e langgraph -x lab13-cov-langgraph --note "corrective RAG"
+./slop eval run -d coverage -e lg-multi -x lab13-cov-lg-multi --note "supervisor + Send workers"
+./slop eval run -d coverage -e adk-multi -x lab13-cov-adk-multi --note "router, 3 workers, JoinNode"
+./slop eval list
+./slop eval diff <lab13-cov-chain run> <lab13-cov-lg-multi run>
+./slop eval diff <lab13-cov-langgraph run> <lab13-cov-adk-multi run>
+./slop eval run -e chain -n 40 -x lab13-golden40-chain --note "single-page questions, baseline"
+./slop eval run -e lg-multi -n 40 -x lab13-golden40-lg-multi --note "single-page questions"
+./slop eval run -e adk-multi -n 40 -x lab13-golden40-adk-multi --note "single-page questions"
+./slop eval diff <lab13-golden40-chain run> <lab13-golden40-lg-multi run>
+./slop eval history -p lab13-
 ```
 
-`slop eval diff` pairs the two runs by case id, so any two engines on the same dataset pair
+`./slop eval diff` pairs the two runs by case id, so any two engines on the same dataset pair
 completely. Success is a diff whose `coverage` row reads "B better by ..." with both ends of
 the bracket above zero (and `recall@5` too, if you chose the pooled `first_retrieval`),
 whose `mean_llm_calls` and `mean_latency_s` rows read "B worse by ..." with the bracket on
@@ -149,7 +149,7 @@ read "no detectable difference" with no error rows in "Status changes". That is 
 trade-off the lab is about; a diff that only shows the cost side means the pool never
 reached the synthesis prompt. Then the golden-set runs (`-n 40`) check the new engines do
 not lose to `chain` on single-page questions: every quality row "no detectable difference",
-and the cost rows priced. `slop eval history -p lab13-` charts every run named this way
+and the cost rows priced. `./slop eval history -p lab13-` charts every run named this way
 against the baseline, and the Curriculum screen lists them under lab 13.
 
 ## Stretch goal
@@ -163,7 +163,7 @@ parallel means faster.
 ## Checkpoint questions
 
 1. `hit@5`, `recall@5` and `MRR` score `first_retrieval` only. What are the two defensible
-   choices for what an orchestrator records there, and what can `slop eval diff` say about
+   choices for what an orchestrator records there, and what can `./slop eval diff` say about
    retrieval under each one?
 2. In the ADK version the fan-out width is fixed by the edges and every node feeding the
    `JoinNode` must produce an output. Why, and how does the LangGraph `Send` version avoid

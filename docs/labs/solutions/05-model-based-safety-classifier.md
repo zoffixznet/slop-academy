@@ -39,7 +39,7 @@ The attacks carry `expected_checks: [safety_classifier]` and `expect: block`; th
 
 ## VRAM
 
-`slop vram` with `SLOP_GUARD_CLASSIFIER=true` adds the guard role to the estimate: the chat
+`./slop vram` with `SLOP_GUARD_CLASSIFIER=true` adds the guard role to the estimate: the chat
 model (about 3.9 GB), the embedding model (0.3 GB) and `llama-guard3:1b` (about 1.6 GB) come to
 roughly 5.8 GB against a 5 GB budget. The classifier is loaded with `keep_alive: 0`, so it is
 unloaded right after each verdict, but the chat model stays resident between calls

@@ -16,9 +16,9 @@ Kind: security.
 
 `effective_settings` returns `settings.model_dump()` as strings (diff lines 88-93). `Settings`
 has a `qdrant_api_key: str | None` field (`src/slop_academy/config.py`), a plain string, so
-`slop doctor --json` (diff line 60) and `slop doctor --settings` (diff lines 70-76) print it in
+`./slop doctor --json` (diff line 60) and `./slop doctor --settings` (diff lines 70-76) print it in
 clear text. The description's stated follow-up is an issue template that says "paste the output
-of `slop doctor --json`", which turns this into a routine way of publishing a credential. URLs
+of `./slop doctor --json`", which turns this into a routine way of publishing a credential. URLs
 can carry credentials too: `qdrant_url`, `otel_endpoint` and `phoenix_url` all accept
 `https://user:token@host` forms.
 

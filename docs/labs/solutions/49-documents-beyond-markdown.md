@@ -379,7 +379,7 @@ report.duplicates = [f"{d.dropped.path} (kept {d.kept.path}, {d.reason})" for d 
 
 with two settings next to the chunking ones (`dedup_documents: bool = False`,
 `dedup_threshold: float = 0.6`), a `duplicates` list on `IngestReport`, and one line in
-`slop ingest`'s output. Deduplicating after loading every source means a page that two
+`./slop ingest`'s output. Deduplicating after loading every source means a page that two
 sources both carry is caught too; the dropped document then disappears from the index on the
 next ingest like any deleted file.
 
@@ -432,7 +432,7 @@ Per kind (hits out of cases, and the sum of reciprocal ranks):
 | `dd-` (3) | 3, 2.0 | 3, 3.0 | 3, 2.5 | 3, 3.0 | 3, 3.0 |
 | `dh-` (3) | 1, 1.0 | 3, 3.0 | 3, 3.0 | 3, 3.0 | 3, 3.0 |
 
-Paired differences, `slop eval diff` B minus A:
+Paired differences, `./slop eval diff` B minus A:
 
 | from, to | hit@5 | MRR |
 |---|---|---|
@@ -567,7 +567,7 @@ intervals are so wide.
   seconds (`test_many_unclosed_skipped_tags_and_stray_end_tags_parse_in_linear_time`).
 - **One hostile PDF stopped the whole ingest.** The loader called the extractor with no
   `try`, so anything it raised (pdfminer's `PDFSyntaxError` on a malformed file, a
-  `RecursionError`, Pillow's `DecompressionBombError`) ended `slop ingest` for every source.
+  `RecursionError`, Pillow's `DecompressionBombError`) ended `./slop ingest` for every source.
   The PDF path had no bounds either: every page was read, an image-only page was rendered at
   300 DPI whatever its size (a 200-inch MediaBox is a 60000x60000 render), and Tesseract ran
   with no time limit, so a noisy page could hang the ingest. The loader now catches the

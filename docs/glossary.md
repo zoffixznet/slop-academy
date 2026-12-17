@@ -3,7 +3,7 @@
 The terms the field guide, the labs, the exercises and the code use, each with a short
 definition and a pointer to the page or the code that shows it. A pointer in the form
 `path:Symbol` names a function, class, method or setting in that file (dotted for a method or a
-nested function); open it with your editor or with `slop explain`. For the job-description
+nested function); open it with your editor or with `./slop explain`. For the job-description
 vocabulary mapped to labs, see the [concepts map](field-guide/concepts-map.md); for an order
 to read everything in, the [learning path](learning-path.md).
 
@@ -194,7 +194,7 @@ to read everything in, the [learning path](learning-path.md).
   answer must come from; retrieval metrics count matches against it. See
   `src/slop_academy/evals/datasets.py:ExpectedSource`.
 - **Experiment history**: Every named run over time, grouped by dataset and engine, against the
-  committed baseline; `slop eval history` and the Experiments screen show it. See
+  committed baseline; `./slop eval history` and the Experiments screen show it. See
   `src/slop_academy/evals/history.py:build_history`.
 - **Experiment record**: What is stored with a named run: name, note, timestamp, git commit
   and dirty flag, the effective settings and the dataset version. See
@@ -446,7 +446,7 @@ to read everything in, the [learning path](learning-path.md).
   and averaged over cases. See
   [judge statistics](field-guide/judge-statistics.md#repeated-trials-passk-passk-and-flaky-cases),
   [lab 36](labs/36-trajectory-evals.md).
-- **Path changes**: The part of `slop eval diff RUN_A RUN_B` that shows where two runs took
+- **Path changes**: The part of `./slop eval diff RUN_A RUN_B` that shows where two runs took
   different steps or tools on the same case, used to prove a ported graph behaves the same. See
   `src/slop_academy/evals/report.py:diff_results`, [lab 31](labs/31-framework-migration.md).
 - **Peak input tokens**: The largest prompt any single model call in a run sent, which is what
@@ -520,10 +520,10 @@ to read everything in, the [learning path](learning-path.md).
 - **Refusal**: An answer that says the documents do not cover the question, marked `refused`
   and carrying no citations. Refusing correctly is scored like answering correctly. See
   `src/slop_academy/guardrails/policy.py:REFUSAL_NO_CONTEXT`.
-- **Regression check**: `slop eval run --check`: fail when a metric dropped and its paired
+- **Regression check**: `./slop eval run --check`: fail when a metric dropped and its paired
   interval excludes zero, when a metric could not be computed, or when errors rose. See
   `src/slop_academy/evals/report.py:regressions`.
-- **Repeated run**: An eval run made with `slop eval run --repeat N`, which runs every case N
+- **Repeated run**: An eval run made with `./slop eval run --repeat N`, which runs every case N
   times with one row per trial and averages each case's trials before it averages over cases.
   See `src/slop_academy/evals/runner.py:run_eval`,
   `src/slop_academy/evals/report.py:trials_by_case`.

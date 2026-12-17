@@ -274,7 +274,7 @@ of each search in `self.findings` (reset in `begin()`, so the session events car
 small worker dicts), and inherits `answer()` and `_drive()`.
 
 Registration is two lines in `REGISTRY` (`engines/base.py`), after which the CLI's engine
-choices, `slop eval`, `slop compare` and the web app's engine chips all have them; the chips
+choices, `./slop eval`, `./slop compare` and the web app's engine chips all have them; the chips
 want a line each in `ENGINE_NOTES` (`web/app.py`).
 
 Tests. `tests/test_supervisor.py` covers the cleaning, the parser (object, bare list, fenced,
@@ -295,14 +295,14 @@ the lab's eval command with `lab13-` experiment names; the two golden runs check
 orchestration costs and buys on ordinary questions, most of which have one part.
 
 ```sh
-slop eval run -d coverage -e chain     -x lab13-cov-chain     --note "one retrieval pass, 12 coverage cases"
-slop eval run -d coverage -e langgraph -x lab13-cov-langgraph --note "corrective RAG, 12 coverage cases"
-slop eval run -d coverage -e lg-multi  -x lab13-cov-lg-multi  --note "supervisor + Send workers, 12 coverage cases"
-slop eval run -d coverage -e adk-multi -x lab13-cov-adk-multi --note "planner, 3 workers, JoinNode, 12 coverage cases"
-slop eval run -e lg-multi  -n 40 -x lab13-golden40-lg-multi  --note "lg-multi, first 40 golden cases"
-slop eval run -e adk-multi -n 40 -x lab13-golden40-adk-multi --note "adk-multi, first 40 golden cases"
-slop eval list
-slop eval diff <cov chain run> <cov lg-multi run>      # and the other pairs below
+./slop eval run -d coverage -e chain     -x lab13-cov-chain     --note "one retrieval pass, 12 coverage cases"
+./slop eval run -d coverage -e langgraph -x lab13-cov-langgraph --note "corrective RAG, 12 coverage cases"
+./slop eval run -d coverage -e lg-multi  -x lab13-cov-lg-multi  --note "supervisor + Send workers, 12 coverage cases"
+./slop eval run -d coverage -e adk-multi -x lab13-cov-adk-multi --note "planner, 3 workers, JoinNode, 12 coverage cases"
+./slop eval run -e lg-multi  -n 40 -x lab13-golden40-lg-multi  --note "lg-multi, first 40 golden cases"
+./slop eval run -e adk-multi -n 40 -x lab13-golden40-adk-multi --note "adk-multi, first 40 golden cases"
+./slop eval list
+./slop eval diff <cov chain run> <cov lg-multi run>    # and the other pairs below
 ```
 
 ### The coverage set (12 multi-part questions)

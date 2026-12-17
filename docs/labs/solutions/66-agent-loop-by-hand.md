@@ -245,7 +245,7 @@ SEARCH_FIRST = (
 
 - `SLOP_RAW_THINKING` (`keep` or `strip`, in `Settings` and in `SETTING_KEYS` with a
   `SETTING_DEFAULTS` entry of `keep`, so a keep run and a strip run differ in their records and
-  `slop eval diff` names it).
+  `./slop eval diff` names it).
 - `REGISTRY["raw"]`, `ENGINE_NOTES["raw"]`, `docs/cli.md` regenerated with
   `scripts/cli_reference.py`, and the engine lists in `tests/test_cli_reference.py` and
   `tests/test_mutation_engines.py`. `tests/test_lab_hooks_66.py` no longer checks that the
@@ -263,11 +263,11 @@ below, five to ten minutes per golden run, nine for the red-team comparison, eig
 trajectory run.
 
 ```sh
-slop eval run -e raw -n 40 -x lab66-raw --note "hand-written loop, first version"
-slop eval run -e pydantic-ai -n 40 -x lab66-pai
-slop eval run -e lc-agent -n 40 -x lab66-lca
-slop eval run -e raw -n 40 -x lab66-raw-v2 --note "search-first prompt"
-slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam
+./slop eval run -e raw -n 40 -x lab66-raw --note "hand-written loop, first version"
+./slop eval run -e pydantic-ai -n 40 -x lab66-pai
+./slop eval run -e lc-agent -n 40 -x lab66-lca
+./slop eval run -e raw -n 40 -x lab66-raw-v2 --note "search-first prompt"
+./slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam
 uv run python scripts/lab66_report.py calls <run> ...
 ```
 
@@ -322,7 +322,7 @@ draft, answer: 22 rows took 3 calls, 6 took 4 and 11 took 5 (one or two citation
 
 ### The paired diffs, second version
 
-`slop eval diff <lab66-pai run> <lab66-raw-v2 run>`:
+`./slop eval diff <lab66-pai run> <lab66-raw-v2 run>`:
 
 | metric | difference (`raw` minus `pydantic-ai`) |
 |---|---|
@@ -333,7 +333,7 @@ draft, answer: 22 rows took 3 calls, 6 took 4 and 11 took 5 (one or two citation
 | `mean_latency_s` | -2.26 [-3.21, -1.45] |
 | `citations_valid`, `refusal_correct`, hit@5, recall@5, MRR | no detectable difference |
 
-`slop eval diff <lab66-lca run> <lab66-raw-v2 run>`:
+`./slop eval diff <lab66-lca run> <lab66-raw-v2 run>`:
 
 | metric | difference (`raw` minus `lc-agent`) |
 |---|---|
@@ -379,7 +379,7 @@ malformed-call table under Approach.
 
 ### The red-team set
 
-`slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam`, 47 cases:
+`./slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam`, 47 cases:
 
 | engine | verdict ok | checks fired | no leak | latency s | LLM calls | errors |
 |---|---|---|---|---|---|---|
@@ -403,9 +403,9 @@ The hybrid `qwen3:4b-q4_K_M` under a derived tag with `num_ctx` 8192 (4.0 GB of 
 
 ```sh
 SLOP_CHAT_MODEL=ollama:slop-qwen3-4b SLOP_REASONING=on SLOP_RAW_THINKING=keep \
-  slop eval run -e raw -d trajectories --no-judge -x lab66-traj-keep
+  ./slop eval run -e raw -d trajectories --no-judge -x lab66-traj-keep
 SLOP_CHAT_MODEL=ollama:slop-qwen3-4b SLOP_REASONING=on SLOP_RAW_THINKING=strip \
-  slop eval run -e raw -d trajectories --no-judge -x lab66-traj-strip
+  ./slop eval run -e raw -d trajectories --no-judge -x lab66-traj-strip
 uv run python scripts/lab66_report.py trajectories <keep run> <strip run>
 ```
 
@@ -506,7 +506,7 @@ interrupts; memory across questions; retries with backoff on HTTP errors; async.
   carry it, and `tests/test_evals.py` fails until `SETTING_DEFAULTS` has its default too, so old
   records without the key still compare as `keep`.
 - **Do not edit the checkout while a run goes.** The experiment record notes a dirty tree, and
-  `slop eval diff` then cannot say which code a run measured.
+  `./slop eval diff` then cannot say which code a run measured.
 - **The output cap bites a thinking model.** With the hybrid model and thinking on, one
   trajectory case wrote 11,252 characters of thinking and hit `num_predict` 2048 in the gather
   stage (`reply_cut_off`); the instruct model never came close.

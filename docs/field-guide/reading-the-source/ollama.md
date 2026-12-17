@@ -8,11 +8,11 @@ clients' code and Ollama's API documentation agree on. Ask your server what it i
 `curl -s localhost:11434/api/version`.
 
 Nothing in this repository talks to "Ollama" in one way. The chain, langgraph and lc-agent
-engines, the screener and `slop eval synth` go through LangChain's `ChatOllama` (the `ollama`
+engines, the screener and `./slop eval synth` go through LangChain's `ChatOllama` (the `ollama`
 Python package, native `/api/chat`); the pydantic-ai engine goes through the OpenAI SDK to
 Ollama's OpenAI-compatible `/v1/chat/completions`; the adk engine goes through LiteLLM's
 `ollama_chat` provider (native `/api/chat` again, with its own translation); and embeddings,
-the guard classifier, `slop vram` and `slop doctor` use plain `httpx` against `/api/embed`,
+the guard classifier, `./slop vram` and `./slop doctor` use plain `httpx` against `/api/embed`,
 `/api/chat`, `/api/show`, `/api/ps` and `/api/tags`. The same model therefore receives three
 differently shaped requests, and the differences decide whether thinking is off, which context
 size is used, whether the model is reloaded, and how long it stays in VRAM.
@@ -146,14 +146,14 @@ run and compare `expires_at` and `context_length`.
 
 1. For the chain, pydantic-ai and adk engines, write down the endpoint, how thinking is
    switched off, and where `num_ctx` comes from. If `SLOP_NUM_CTX` differs from the Modelfile's
-   `num_ctx`, what happens on the server when `slop compare` runs the engines one after
+   `num_ctx`, what happens on the server when `./slop compare` runs the engines one after
    another, and what does it cost?
 2. A generation hangs. For each of the three chat paths and for `OllamaClient`, which timeout
    fires, which exception type reaches `classify_error`, and would anything retry it if the
    repository had not set `max_retries = 0`?
 3. `/api/ps` reports a model whose `size_vram` is smaller than its `size`. What does that mean
    for speed, which `/api/show` and Modelfile fields would you look at first, and how does
-   `slop vram` tell this case apart from a model that fits?
+   `./slop vram` tell this case apart from a model that fits?
 4. The chat tag configured here does not begin with `qwen`. Which profile would
    `OllamaProvider.model_profile` give it on its own, and what does that change about tool
    schemas and streamed output compared with a tag that does? `pydantic_ai_model` in

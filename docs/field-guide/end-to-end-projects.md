@@ -36,7 +36,7 @@ A paired difference does better than two separate intervals because each case is
 with itself. For a pass or fail assertion, only the cases that flipped carry information:
 with 40 cases, 6 flipping to pass and 2 to fail, the difference is +0.10 and its interval is
 still about ±0.13. A change that moves few cases needs either more cases or a metric with
-more resolution per case (a score rather than a pass). `slop eval diff` reports the paired
+more resolution per case (a score rather than a pass). `./slop eval diff` reports the paired
 interval for every metric the two runs share, so read the interval before the mean.
 
 ### What goes into the set
@@ -62,7 +62,7 @@ but nobody can tell what its numbers mean.
 
 ### Drafted cases and what they miss
 
-Generating questions from the documents is cheap and fills a set quickly. `slop eval synth`
+Generating questions from the documents is cheap and fills a set quickly. `./slop eval synth`
 samples chunks and asks the chat model for a question, key points and a reference answer per
 chunk. The trap is that a drafted question starts from the answer: it reuses the chunk's
 words, it is answered by exactly one chunk, and it rarely asks what a user who does not know
@@ -126,7 +126,7 @@ know it worked.
   and never scored.
 - **Drafts with their origin.** `src/slop_academy/evals/synth.py:synthesize` writes each
   draft with `provenance` holding `origin: synth`, the chunk id, the model, the seed and a
-  hash of the prompt (`src/slop_academy/evals/synth.py:PROMPT_VERSION`); `slop eval synth`
+  hash of the prompt (`src/slop_academy/evals/synth.py:PROMPT_VERSION`); `./slop eval synth`
   saves the drafts with the excerpt each came from. Hand-written cases get a provenance
   mapping of their own, so the two can be split after review.
 - **Chunks without a model.** `src/slop_academy/corpus/load.py:load_document` and
@@ -138,7 +138,7 @@ know it worked.
   a hash and its case count, and the corpus from
   `src/slop_academy/evals/experiments.py:corpus_version`: the manifest with a hash, and the
   collection. `src/slop_academy/services.py:diff_eval_runs` pairs two runs and reports the
-  settings that differ, a changed dataset and a changed corpus, and `slop eval diff` prints a
+  settings that differ, a changed dataset and a changed corpus, and `./slop eval diff` prints a
   warning for the last two.
 - **Intervals.** `src/slop_academy/evals/stats.py:bootstrap_mean` for a group's mean,
   `src/slop_academy/evals/stats.py:paired_bootstrap` for a change on the same cases, and
@@ -207,7 +207,7 @@ know it worked.
 - **hit@5 is high on drafts and low on hand-written cases.** The documents and the users use
   different words. Query rewriting, a different embedder or synonyms in the chunk text are the
   candidate changes, and the hand-written group is the one to measure them on.
-- **The paired interval contains zero.** Look at the per-case flips `slop eval diff` lists.
+- **The paired interval contains zero.** Look at the per-case flips `./slop eval diff` lists.
   Few flips means the change touched few cases (a narrow fix, or the cases do not exercise
   it). Many flips both ways means noise: repeat the run with `--repeat` to see how much the
   cases move with nothing changed.
@@ -265,7 +265,7 @@ asks how the system works and how you know.
 - **What has to be true for two runs to be worth diffing?** Same dataset version, same corpus
   and one deliberate difference in settings or code. The experiment record carries the
   dataset hash, the corpus manifest hash and collection, and the effective settings, and
-  `slop eval diff` warns when the dataset or the corpus changed.
+  `./slop eval diff` warns when the dataset or the corpus changed.
 - **What makes a figure in a write-up checkable?** It names the experiment that produced it,
   and that experiment's record says the commit, the settings, the dataset version and the
   corpus. A reader with the folder and the repository can then rerun it and expect a result

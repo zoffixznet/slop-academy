@@ -3,8 +3,8 @@
 Sixteen bugs, each one a patch that breaks something real in a realistic way. You get the report
 the way a user would write it, a way to reproduce it, and a check that fails until it is fixed.
 The work is the part in between: getting from a symptom to a cause with the tools the project
-already has (`slop search`, `--debug` logs, `--json` results and their traces, eval runs and
-`slop eval diff`, the unit tests and their fakes), then fixing it properly.
+already has (`./slop search`, `--debug` logs, `--json` results and their traces, eval runs and
+`./slop eval diff`, the unit tests and their fakes), then fixing it properly.
 
 Each exercise has a separate solution note in [solutions/](solutions/) with one diagnosis path,
 the root cause and a fix. Read it after you have a fix of your own, or when you are stuck for
@@ -32,7 +32,7 @@ long enough that the next step is reading rather than thinking.
 They are independent; do them in any order. 02, 03, 06, 07 and 09 to 16 except 13 can
 be worked entirely offline. The first eight break the core answer path (retrieval, guards,
 citations, judging); 09 to 16 break the tools around it (the screener's levels and question
-bank, the curriculum, experiment history, `slop explain`, tracing, the regression gate and the
+bank, the curriculum, experiment history, `./slop explain`, tracing, the regression gate and the
 code chunker), where a defect tends to look like a display glitch rather than a wrong answer.
 
 For the other side of the same skill, catching defects before they land, the
@@ -71,11 +71,11 @@ checkout, before applying the patch, with the same command you will run afterwar
 retrieval-only eval costs only embeddings:
 
 ```bash
-slop eval run --retrieval-only -d golden-hard -x hunt-ref
+./slop eval run --retrieval-only -d golden-hard -x hunt-ref
 ```
 
 Judged runs cost model calls, so keep them small (`-n 20` or `-n 30`) and use the same `-n` on
-both sides; `slop eval diff` pairs the cases and tells you whether a change is bigger than the
+both sides; `./slop eval diff` pairs the cases and tells you whether a change is bigger than the
 noise.
 
 ### Keep your real data out of it

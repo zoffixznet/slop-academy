@@ -234,7 +234,7 @@ every resume. Against 20-odd seconds of model time that is under two percent and
 shows, undetectable; it is the number to re-check if sessions grow to dozens of questions,
 since the replay is linear in session length. The stretch goal holds in both passes: the same
 session id and answers draw the same topics and styles through either graph, and with a
-deterministic model the scores match too, which is what `slop progress` would show as
+deterministic model the scores match too, which is what `./slop progress` would show as
 identical output.
 
 ## Gotchas
@@ -249,14 +249,14 @@ identical output.
 - `ResumabilityConfig` is marked experimental and warns once on construction. It is needed for
   the no-message continue path (a run cut off inside `grade`); answering a pending question
   works without it because a function response counts as a new message.
-- The two session files are separate. `slop screener --list` and `slop progress` read the
+- The two session files are separate. `./slop screener --list` and `./slop progress` read the
   shared progress database, so sessions from either orchestration show up, but
-  `slop screener --resume` opens the LangGraph graph and will not find an ADK session; the
+  `./slop screener --resume` opens the LangGraph graph and will not find an ADK session; the
   CLI is not wired to the ADK driver (see below).
 - `--session_service_uri sqlite:///data/adk_sessions.sqlite` is relative to the directory
   `adk web` runs in, and the default `memory://` loses every session when the server stops.
 - Under `adk web` the first message's text is ignored (the graph starts from `begin`, which
-  seeds `questions_target` to 3 and registers the session for `slop progress`), and the
+  seeds `questions_target` to 3 and registers the session for `./slop progress`), and the
   question arrives in the UI as an `adk_request_input` function call to answer, not as chat
   text.
 - Every resume replays the full event history to rebuild node state. It is cheap at a few
@@ -274,7 +274,7 @@ identical output.
 
 ## What to try next
 
-- Wire the ADK driver into `slop screener` (an `--orchestration adk` flag) and the web
+- Wire the ADK driver into `./slop screener` (an `--orchestration adk` flag) and the web
   screener screen, which only need `start`/`pending`/`answer` and already consume the shared
   `PendingPrompt` and `SessionSummary` shapes.
 - Replace the two LangChain structured calls with ADK `Agent`s carrying `output_schema`

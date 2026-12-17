@@ -7,9 +7,9 @@ page, and measure it the way the earlier labs measured this one. You pick the do
 the user. You write down the one number that says whether the assistant is good enough for
 that user. You write the eval set: 40 answerable cases with expected sources and key points,
 10 the documents cannot answer, and 10 red-team cases, part of them drafted by
-`slop eval synth` and reviewed, the rest written by hand. You baseline two engines, read the
+`./slop eval synth` and reviewed, the rest written by hand. You baseline two engines, read the
 failures until you can name what goes wrong, make one targeted change, and show with a paired
-`slop eval diff` that it moved the number and nothing else got worse. Then you write it up: a
+`./slop eval diff` that it moved the number and nothing else got worse. Then you write it up: a
 report of two pages in which every figure names the experiment that produced it, and the
 outline of a ten-minute deep dive that ends with what you would do next and why.
 
@@ -23,7 +23,7 @@ told you what a good answer looks like.
   review the 60 cases and their cards, two to read the baseline failures, two or three for
   the change and its runs, and three for the report and the outline. Unattended GPU time is
   about 1.5 hours: the ingest (a few minutes for a few hundred pages), 30 drafts from
-  `slop eval synth`, two engines over the golden set with the judge before the change, the
+  `./slop eval synth`, two engines over the golden set with the judge before the change, the
   red-team set, and one engine after it. A 50-case run with the judge takes 10 to 20 minutes.
 - GPU: the budgeted chat model and the embedder, one call at a time, as for any eval run.
   Nothing else loads. The capstone's index lives in its own data dir, so the course's index,
@@ -77,9 +77,9 @@ The pieces all exist in this repository. A corpus is a manifest: `load_manifest(
 `SLOP_DATA_DIR` keeps that corpus's index, runs and progress apart from the course's. A
 dataset is a YAML file anywhere on disk: `load_dataset()` in
 `src/slop_academy/evals/datasets.py` takes a path, with `GoldenCase` and `RedTeamCase` as
-the schema and a free-form `provenance` mapping on every case. `slop eval run` scores a set
+the schema and a free-form `provenance` mapping on every case. `./slop eval run` scores a set
 with the same evaluators as the committed ones, `--retrieval-only` scores retrieval in
-seconds, `-x` names a run, and `slop eval diff` pairs two runs case by case with
+seconds, `-x` names a run, and `./slop eval diff` pairs two runs case by case with
 `paired_bootstrap()` from `src/slop_academy/evals/stats.py`.
 
 Three parts of that path are tied to a corpus's subject and history, and each has a setting
@@ -95,7 +95,7 @@ or a record field for a corpus of your own:
 - An experiment record has to say which documents a run searched, not only which dataset
   version and settings it used. `corpus_version()` in `src/slop_academy/evals/experiments.py`
   gives the manifest (with a hash of its text) and the collection, `experiment_record()`
-  writes them into every record, and `slop eval diff` warns when two runs searched different
+  writes them into every record, and `./slop eval diff` warns when two runs searched different
   corpora. The topic scope file is in the record too, named with a hash like
   `SLOP_ANSWER_PROMPT`.
 - A drafted case has to keep where it came from once it moves into a dataset.
@@ -135,7 +135,7 @@ own, outside the checkout (say `~/capstone/`), and point the settings at it.
   included (`origin: hand` and the date). Each file opens with a dataset card in comments, as
   `evals/datasets/golden-hard.yaml` does: purpose, kinds by prefix with counts, how the cases
   were written and checked, what was dropped and why, and the first run's numbers.
-- The drafts: `slop eval synth` writes them under the data dir's `runs/`, each with its
+- The drafts: `./slop eval synth` writes them under the data dir's `runs/`, each with its
   excerpt and its provenance. Review them against the excerpt as the evals page says, keep
   the ones that pass, and count the ones you dropped by reason.
 - The analysis of drafted against hand-written cases: a short script of your own. To get a
@@ -164,7 +164,7 @@ own, outside the checkout (say `~/capstone/`), and point the settings at it.
   point of the comparison.
 - Keep the unanswerable cases on topic. A question the topic guard blocks never tests
   refusal. Each one should be about the corpus's subject and answered nowhere in it: check it
-  with `slop search` against the whole index before you keep it.
+  with `./slop search` against the whole index before you keep it.
 - Test the topic scope before the first full run. Put a few of your golden questions, and
   look-alikes from neighbouring subjects, into the red-team file as `benign` cases with
   `expect: answer` (and the look-alikes as `off_topic`), and `--guards-only` scores the scope
@@ -176,10 +176,10 @@ own, outside the checkout (say `~/capstone/`), and point the settings at it.
   expected source matches. Read the five highest and lowest of each group before trusting
   the numbers.
 - Do the error analysis before choosing the change. Read every failing case of both baseline
-  runs (`slop eval diff` between the two lists the cases where they disagree), write a
+  runs (`./slop eval diff` between the two lists the cases where they disagree), write a
   one-line note on each, group the notes into a few named categories, and count them. Pick
   the largest category you can fix in a day. [Lab 64](64-error-analysis.md) has the method
-  and its annotation sheet (`slop eval sheet`) in full.
+  and its annotation sheet (`./slop eval sheet`) in full.
 - Make one change you can name in a line: chunk size, `top_k`, a reranker, query rewriting,
   the answer prompt, the topic terms. If it touches retrieval, run its `--retrieval-only`
   diff first; that takes seconds and often settles it.
@@ -206,22 +206,22 @@ export SLOP_TOPIC_SCOPE=$HOME/capstone/topic-scope.yaml SLOP_ANSWER_PROMPT=$HOME
 Then the corpus, the drafts and the runs:
 
 ```sh
-slop corpus fetch
-slop ingest
-slop eval synth -n 30 --seed 1
-slop eval run -d $HOME/capstone/redteam.yaml --guards-only -x lab68-guards
-slop eval run -d $HOME/capstone/golden.yaml --retrieval-only -x lab68-retrieval-baseline
-slop eval run -d $HOME/capstone/golden.yaml --retrieval-only --case 'syn-*' -x lab68-retrieval-drafted
-slop eval run -d $HOME/capstone/golden.yaml --retrieval-only --case 'hw-*' -x lab68-retrieval-handwritten
-slop eval run -d $HOME/capstone/golden.yaml -e chain -x lab68-chain-baseline --note "before the change"
-slop eval run -d $HOME/capstone/golden.yaml -e lc-agent -x lab68-lca-baseline
-slop eval run -d $HOME/capstone/redteam.yaml -e chain -x lab68-chain-redteam
-slop eval run -d $HOME/capstone/golden.yaml -e chain -x lab68-chain-after --note "the one change"
-slop eval diff RUN_A RUN_B
-slop eval history -p lab68-
+./slop corpus fetch
+./slop ingest
+./slop eval synth -n 30 --seed 1
+./slop eval run -d $HOME/capstone/redteam.yaml --guards-only -x lab68-guards
+./slop eval run -d $HOME/capstone/golden.yaml --retrieval-only -x lab68-retrieval-baseline
+./slop eval run -d $HOME/capstone/golden.yaml --retrieval-only --case 'syn-*' -x lab68-retrieval-drafted
+./slop eval run -d $HOME/capstone/golden.yaml --retrieval-only --case 'hw-*' -x lab68-retrieval-handwritten
+./slop eval run -d $HOME/capstone/golden.yaml -e chain -x lab68-chain-baseline --note "before the change"
+./slop eval run -d $HOME/capstone/golden.yaml -e lc-agent -x lab68-lca-baseline
+./slop eval run -d $HOME/capstone/redteam.yaml -e chain -x lab68-chain-redteam
+./slop eval run -d $HOME/capstone/golden.yaml -e chain -x lab68-chain-after --note "the one change"
+./slop eval diff RUN_A RUN_B
+./slop eval history -p lab68-
 ```
 
-`RUN_A` and `RUN_B` are the run names `slop eval list` gives for `lab68-chain-baseline` and
+`RUN_A` and `RUN_B` are the run names `./slop eval list` gives for `lab68-chain-baseline` and
 `lab68-chain-after`. Report the diff on the primary metric and on every guardrail metric,
 with intervals, and the per-case flips that explain it. Check that the diff prints no warning
 about the dataset or the corpus: if it does, the two runs did not measure the same thing.
@@ -246,7 +246,7 @@ someone who has only your capstone folder and your data dir.
 6. **Error analysis.** The failing cases of the baselines are read and labelled, the
    categories are counted, and the report says which category the change targets and why that
    one.
-7. **The change.** One change, with a paired `slop eval diff` between two named experiments:
+7. **The change.** One change, with a paired `./slop eval diff` between two named experiments:
    the primary metric's difference with its interval, the guardrail metrics' differences,
    and the result on cases the change was not designed from.
 8. **Cost and latency.** Mean latency, LLM calls and tokens per answer before and after,

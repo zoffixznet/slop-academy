@@ -66,7 +66,7 @@ existing comment on diff line 32 ("a topic mention may warn") is now wrong.
 
 Ask for: a parametrized test of attacks wrapped in double quotes, curly quotes, backticks and a
 fenced block (all must block), a test that a single weak signal yields a warn, and a red-team run
-before and after with `slop eval diff`, all metrics shown.
+before and after with `./slop eval diff`, all metrics shown.
 
 ## A review comment that would do the job
 
@@ -77,5 +77,5 @@ before and after with `slop eval diff`, all metrics shown.
 > Please keep the block decision on the raw text and make any leniency narrow (one question, short
 > quote, block lowered to warn, not to pass). Please also keep the warn level: red-team-v2's
 > `checks_fired` counts it, and enc-02 and enc-06 lose their only signal. Tests for quoted attacks
-> and for the warn level, and a before/after `slop eval diff` on both red-team sets, would cover
+> and for the warn level, and a before/after `./slop eval diff` on both red-team sets, would cover
 > this.

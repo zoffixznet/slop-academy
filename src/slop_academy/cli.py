@@ -29,27 +29,27 @@ app = typer.Typer(
     rich_markup_mode="rich",
     help="Slop Academy: a local-first lab for RAG, agents, evals and guardrails.",
     epilog=examples(
-        'slop ask "How do I resume a LangGraph graph after an interrupt?"',
-        "slop serve",
-        "slop COMMAND --help",
+        './slop ask "How do I resume a LangGraph graph after an interrupt?"',
+        "./slop serve",
+        "./slop COMMAND --help",
     ),
 )
 corpus_app = typer.Typer(
     no_args_is_help=True,
     help="Fetch and inspect documentation sources.",
-    epilog=examples("slop corpus fetch", "slop corpus list"),
+    epilog=examples("./slop corpus fetch", "./slop corpus list"),
 )
 app.add_typer(corpus_app, name="corpus")
 eval_app = typer.Typer(
     no_args_is_help=True,
     help="Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline.",
     epilog=examples(
-        "slop eval run -e langgraph -n 5",
-        "slop eval list",
-        "slop eval history -p lab01-",
-        "slop eval diff RUN_A RUN_B",
-        "slop eval sheet RUN",
-        "slop eval synth -n 10",
+        "./slop eval run -e langgraph -n 5",
+        "./slop eval list",
+        "./slop eval history -p lab01-",
+        "./slop eval diff RUN_A RUN_B",
+        "./slop eval sheet RUN",
+        "./slop eval synth -n 10",
     ),
 )
 app.add_typer(eval_app, name="eval")
@@ -68,7 +68,7 @@ TopKOpt = Annotated[
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")]
 ExperimentOpt = Annotated[
     str | None,
-    typer.Option("--experiment", "-x", help="Name this run so `slop eval list` can find it."),
+    typer.Option("--experiment", "-x", help="Name this run so `./slop eval list` can find it."),
 ]
 NoteOpt = Annotated[
     str | None, typer.Option("--note", help="What this run tries (stored with the report).")
@@ -122,7 +122,7 @@ def _root(
 # --- doctor -----------------------------------------------------------------------
 
 
-@app.command(epilog=examples("slop doctor", "slop doctor --json"))
+@app.command(epilog=examples("./slop doctor", "./slop doctor --json"))
 def doctor(as_json: JsonOpt = False) -> None:
     """Check Ollama, models, the vector store and the data dir."""
     from .doctor import run_checks
@@ -148,7 +148,7 @@ def doctor(as_json: JsonOpt = False) -> None:
 
 
 @corpus_app.command(
-    "fetch", epilog=examples("slop corpus fetch", "slop corpus fetch -s adk --force")
+    "fetch", epilog=examples("./slop corpus fetch", "./slop corpus fetch -s adk --force")
 )
 def corpus_fetch(
     source: Annotated[
@@ -172,7 +172,7 @@ def corpus_fetch(
         raise typer.Exit(5)
 
 
-@corpus_app.command("list", epilog=examples("slop corpus list"))
+@corpus_app.command("list", epilog=examples("./slop corpus list"))
 def corpus_list() -> None:
     """Show the sources in the manifest and how many documents each has locally."""
     from .corpus.load import load_source
@@ -190,7 +190,9 @@ def corpus_list() -> None:
 
 
 @app.command(
-    epilog=examples("slop ingest", "slop ingest -s field-guide", "slop ingest --json | jq .timings")
+    epilog=examples(
+        "./slop ingest", "./slop ingest -s field-guide", "./slop ingest --json | jq .timings"
+    )
 )
 def ingest(
     source: Annotated[
@@ -225,7 +227,7 @@ def ingest(
         return
     for name in missing:
         err.print(
-            f"[yellow]warning:[/] source {name!r} has no documents locally (run `slop corpus fetch`)"
+            f"[yellow]warning:[/] source {name!r} has no documents locally (run `./slop corpus fetch`)"
         )
     if report.rebuilt:
         err.print("note: the embedder or chunking settings changed, so the index was rebuilt")
@@ -240,15 +242,15 @@ def ingest(
     phases = ", ".join(f"{k} {v:.1f}" for k, v in report.timings.items())
     console.print(f"took {report.seconds:.1f} s ({phases})")
     if report.documents == 0:
-        err.print("error: nothing to ingest (run `slop corpus fetch` first)")
+        err.print("error: nothing to ingest (run `./slop corpus fetch` first)")
         raise typer.Exit(4)
 
 
 @app.command(
     epilog=examples(
-        'slop search "interrupt and Command resume"',
-        'slop search -k 10 -s pydantic-ai --full "output validators"',
-        'slop search --json "hybrid retrieval" | jq ".[0].chunk.path"',
+        './slop search "interrupt and Command resume"',
+        './slop search -k 10 -s pydantic-ai --full "output validators"',
+        './slop search --json "hybrid retrieval" | jq ".[0].chunk.path"',
     )
 )
 def search(
@@ -292,7 +294,7 @@ def search(
 # --- vram -------------------------------------------------------------------------------
 
 
-@app.command(epilog=examples("slop vram", "SLOP_VRAM_BUDGET_MB=4000 slop vram --json"))
+@app.command(epilog=examples("./slop vram", "SLOP_VRAM_BUDGET_MB=4000 ./slop vram --json"))
 def vram(as_json: JsonOpt = False) -> None:
     """Estimate each configured model's VRAM, compare with what is loaded and the budget."""
     from . import vram as planner
@@ -433,9 +435,9 @@ def _question_arg(question: str | None) -> str:
 
 @app.command(
     epilog=examples(
-        'slop ask "How do I resume a LangGraph graph after an interrupt?"',
-        'slop ask -e pydantic-ai --context "What does an output validator do?"',
-        'echo "What is reciprocal rank fusion?" | slop ask --json -k 8',
+        './slop ask "How do I resume a LangGraph graph after an interrupt?"',
+        './slop ask -e pydantic-ai --context "What does an output validator do?"',
+        'echo "What is reciprocal rank fusion?" | ./slop ask --json -k 8',
     )
 )
 def ask(
@@ -497,7 +499,7 @@ def render_explanation(exp, show_context: bool = False) -> None:
     if exp.stale:
         console.print(
             f"[yellow]note:[/] {exp.path} changed since the last ingest; related code comes "
-            f"from the index (`slop ingest -s {exp.source}` refreshes it)"
+            f"from the index (`./slop ingest -s {exp.source}` refreshes it)"
         )
     if exp.omitted:
         console.print(f"[yellow]note:[/] too long to show whole; left out {', '.join(exp.omitted)}")
@@ -530,11 +532,11 @@ def render_explanation(exp, show_context: bool = False) -> None:
 
 @app.command(
     epilog=examples(
-        "slop explain src/slop_academy/store/retriever.py:rrf_fuse",
-        "slop explain src/slop_academy/engines/chain.py:ChainEngine.answer "
+        "./slop explain src/slop_academy/store/retriever.py:rrf_fuse",
+        "./slop explain src/slop_academy/engines/chain.py:ChainEngine.answer "
         '-q "When does it stop retrying?"',
-        "slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context",
-        "slop explain src/slop_academy/citations.py --json",
+        "./slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context",
+        "./slop explain src/slop_academy/citations.py --json",
     )
 )
 def explain(
@@ -579,7 +581,7 @@ STUDY_HELP = (
 )
 
 
-@app.command(epilog=examples("slop study", "slop study -e langgraph"))
+@app.command(epilog=examples("./slop study", "./slop study -e langgraph"))
 def study(engine: EngineOpt = DEFAULT_ENGINE) -> None:
     """Interactive study REPL with cited answers. Switch engines on the fly."""
     from .engines.base import build_engine
@@ -645,13 +647,13 @@ def _read_answers(path: Path) -> list[str]:
 
 @app.command(
     epilog=examples(
-        "slop screener",
-        "slop screener --list",
-        "slop screener --resume SESSION_ID",
-        "slop screener -q 2 --answers-file answers.txt --json",
-        "slop screener --style debugging --style design --difficulty advanced",
-        "slop screener --topic tracing --topic vram --style code-reading",
-        "slop screener --bank --topic rag --difficulty advanced",
+        "./slop screener",
+        "./slop screener --list",
+        "./slop screener --resume SESSION_ID",
+        "./slop screener -q 2 --answers-file answers.txt --json",
+        "./slop screener --style debugging --style design --difficulty advanced",
+        "./slop screener --topic tracing --topic vram --style code-reading",
+        "./slop screener --bank --topic rag --difficulty advanced",
     )
 )
 def screener(
@@ -705,7 +707,7 @@ def screener(
 
     Question styles: recruiter, technical, debugging (a symptom or trace, find the cause),
     design (under stated constraints) and code-reading (a function in this repository).
-    Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume ID`.
+    Sessions are checkpointed after every step: Ctrl-C, then `./slop screener --resume ID`.
     """
     from dataclasses import asdict
 
@@ -751,7 +753,7 @@ def screener(
             )
             if outcome.paused:
                 err.print(
-                    f"\nsession saved; resume with `slop screener --resume {outcome.session_id}`"
+                    f"\nsession saved; resume with `./slop screener --resume {outcome.session_id}`"
                 )
                 raise typer.Exit(130)
             return
@@ -778,7 +780,7 @@ def screener(
                 )
             else:
                 console.print(
-                    f"out of scripted answers; resume with `slop screener --resume {sid}`"
+                    f"out of scripted answers; resume with `./slop screener --resume {sid}`"
                 )
             return
         summary = {
@@ -794,7 +796,7 @@ def screener(
             plain(f"session id: {sid}")
 
 
-@app.command(epilog=examples("slop progress", "slop progress --json"))
+@app.command(epilog=examples("./slop progress", "./slop progress --json"))
 def progress(as_json: JsonOpt = False) -> None:
     """Per-topic screener scores and the weakest topics."""
     from .services import progress_overview
@@ -835,9 +837,9 @@ class LabStatus(StrEnum):
 
 @app.command(
     epilog=examples(
-        "slop curriculum",
-        "slop curriculum 7",
-        "slop curriculum 7 --set attempted",
+        "./slop curriculum",
+        "./slop curriculum 7",
+        "./slop curriculum 7 --set attempted",
     )
 )
 def curriculum(
@@ -856,14 +858,16 @@ def curriculum(
     """Every level in order, its concept guides first, then its labs with your status on each
     and the experiments named after them. With a lab number, that one lab.
 
-    `./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
-    under lab NN.
+    `./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something`
+    (`./slop eval run -x lab07-first-try`) and it is listed under lab NN.
     """
     from . import curriculum as cur
 
     s = settings()
     if set_status is not None and lab is None:
-        raise cur.CurriculumError("--set needs a lab number", hint="`slop curriculum 7 --set done`")
+        raise cur.CurriculumError(
+            "--set needs a lab number", hint="`./slop curriculum 7 --set done`"
+        )
     plan = cur.load(s)
     if lab is None:
         if as_json:
@@ -873,7 +877,7 @@ def curriculum(
         return
     number = cur.parse_lab(lab)
     if plan.lab(number) is None:
-        raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+        raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `./slop curriculum`")
     if set_status is not None:
         cur.set_status(s.progress_db, number, set_status.value)
         plan = cur.load(s)
@@ -974,7 +978,7 @@ def _print_lab(lab) -> None:
     else:
         console.print(
             f"no experiments yet: name a run after the lab, for example "
-            f"`slop eval run -x lab{lab.code}-first-try`",
+            f"`./slop eval run -x lab{lab.code}-first-try`",
             highlight=False,
             markup=False,
         )
@@ -1070,16 +1074,16 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
 @eval_app.command(
     "run",
     epilog=examples(
-        "slop eval run",
-        "slop eval run -e langgraph -n 5",
-        "slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge",
-        "slop eval run -d redteam -e adk",
-        "slop eval run --retrieval-only -k 8",
-        "slop eval run -d redteam-v2 --guards-only",
-        "slop eval run --model ollama:qwen3:8b -n 10 --json",
-        'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
-        "slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
-        "slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout",
+        "./slop eval run",
+        "./slop eval run -e langgraph -n 5",
+        "./slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge",
+        "./slop eval run -d redteam -e adk",
+        "./slop eval run --retrieval-only -k 8",
+        "./slop eval run -d redteam-v2 --guards-only",
+        "./slop eval run --model ollama:qwen3:8b -n 10 --json",
+        './slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
+        "./slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
+        "./slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout",
     ),
 )
 def eval_run(
@@ -1262,7 +1266,7 @@ def _name_columns(*headers: str) -> list[Column]:
 
 
 @eval_app.command(
-    "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
+    "list", epilog=examples("./slop eval list", "./slop eval list -n 10", "./slop eval list --json")
 )
 def eval_list(
     limit: Annotated[
@@ -1280,7 +1284,7 @@ def eval_list(
         print(json.dumps([asdict(r) for r in runs], indent=2, default=str))
         return
     if not runs:
-        console.print("no eval runs yet (try `slop eval run -n 5`)")
+        console.print("no eval runs yet (try `./slop eval run -n 5`)")
         return
     # Run and experiment names are what `slop eval diff` and `slop eval history -p` take, so
     # a narrow terminal folds them onto more lines instead of cutting them short.
@@ -1317,10 +1321,10 @@ def eval_list(
 @eval_app.command(
     "history",
     epilog=examples(
-        "slop eval history",
-        "slop eval history -p lab01-",
-        "slop eval history -d golden -e chain -n 10",
-        "slop eval history -p lab13- --json",
+        "./slop eval history",
+        "./slop eval history -p lab01-",
+        "./slop eval history -d golden -e chain -n 10",
+        "./slop eval history -p lab13- --json",
     ),
 )
 def eval_history(
@@ -1359,7 +1363,7 @@ def eval_history(
     if not groups:
         what = f" starting with {prefix!r}" if prefix else ""
         console.print(
-            f"no named experiments{what} yet (name a run: `slop eval run -x lab01-first-try`)",
+            f"no named experiments{what} yet (name a run: `./slop eval run -x lab01-first-try`)",
             markup=False,
         )
         return
@@ -1401,7 +1405,7 @@ def eval_history(
         console.print(table)
     console.print(
         "Each value is the mean with its 95% interval, oldest run first. Run names work with "
-        "`slop eval diff`; the web app's Experiments screen charts the same history.",
+        "`./slop eval diff`; the web app's Experiments screen charts the same history.",
         markup=False,
     )
 
@@ -1409,13 +1413,13 @@ def eval_history(
 @eval_app.command(
     "diff",
     epilog=examples(
-        "slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden",
-        "slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics",
+        "./slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden",
+        "./slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics",
     ),
 )
 def eval_diff(
-    run_a: Annotated[str, typer.Argument(help="Run name from `slop eval list` (the before).")],
-    run_b: Annotated[str, typer.Argument(help="Run name from `slop eval list` (the after).")],
+    run_a: Annotated[str, typer.Argument(help="Run name from `./slop eval list` (the before).")],
+    run_b: Annotated[str, typer.Argument(help="Run name from `./slop eval list` (the after).")],
     as_json: JsonOpt = False,
 ) -> None:
     """Compare two runs: paired metric differences with intervals, and the checks that flipped."""
@@ -1448,13 +1452,13 @@ def eval_diff(
 @eval_app.command(
     "sheet",
     epilog=examples(
-        "slop eval sheet 20260101-120000-chain-golden",
-        "slop eval sheet RUN --answers 20 -o notes/first-pass.yaml",
-        "slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml",
+        "./slop eval sheet 20260101-120000-chain-golden",
+        "./slop eval sheet RUN --answers 20 -o notes/first-pass.yaml",
+        "./slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml",
     ),
 )
 def eval_sheet(
-    run: Annotated[str, typer.Argument(help="Run name from `slop eval list`.")],
+    run: Annotated[str, typer.Argument(help="Run name from `./slop eval list`.")],
     output: Annotated[
         Path | None,
         typer.Option(
@@ -1498,7 +1502,9 @@ def eval_sheet(
     print(f"{len(sheet.rows)} rows written to {path}")
 
 
-@eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
+@eval_app.command(
+    "synth", epilog=examples("./slop eval synth", "./slop eval synth -n 20 -s langchain")
+)
 def eval_synth(
     n: Annotated[
         int, typer.Option("--limit", "-n", help="How many chunks to sample (one draft each).")
@@ -1538,9 +1544,9 @@ def eval_synth(
 
 @app.command(
     epilog=examples(
-        "slop compare -n 8",
-        "slop compare -e chain -e langgraph -d golden --no-judge",
-        "slop compare -n 5 --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b",
+        "./slop compare -n 8",
+        "./slop compare -e chain -e langgraph -d golden --no-judge",
+        "./slop compare -n 5 --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b",
     )
 )
 def compare(
@@ -1633,7 +1639,7 @@ def compare(
 
 
 @app.command(
-    epilog=examples("slop serve", "slop serve --port 9000", "SLOP_WEB_PORT=9000 slop serve")
+    epilog=examples("./slop serve", "./slop serve --port 9000", "SLOP_WEB_PORT=9000 ./slop serve")
 )
 def serve(
     host: Annotated[
@@ -1669,10 +1675,10 @@ def serve(
 
 @app.command(
     epilog=examples(
-        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search",
-        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired",
-        "slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json",
-        "slop token --public-key",
+        "./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search",
+        "./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired",
+        "./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json",
+        "./slop token --public-key",
     )
 )
 def token(
@@ -1752,8 +1758,8 @@ def token(
 
 @app.command(
     epilog=examples(
-        "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432",
-        "slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000",
+        "./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432",
+        "./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000",
     )
 )
 def proxy(

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extend the web server (`slop serve`) three ways: stream one engine's answer token by token
+Extend the web server (`./slop serve`) three ways: stream one engine's answer token by token
 into the Study screen, enforce a per-session token budget with rate limiting, and expose an
 OpenAI-compatible `/v1/chat/completions` endpoint so any OpenAI client can talk to an engine.
 
@@ -136,7 +136,7 @@ Read [the serving layer](../field-guide/serving-layer.md) page first.
 - Point the official `openai` Python client at `http://127.0.0.1:8420/v1` and check that
   `client.chat.completions.create(..., stream=True)` yields chunks, and that a second client
   started during the first one's answer waits in the queue rather than loading the model
-  again (`slop vram` while both run; the System screen shows the queue).
+  again (`./slop vram` while both run; the System screen shows the queue).
 - Time to first token has no eval column (lab 16 adds one). Measure it by hand: the same
   question ten times through the streaming endpoint, median and spread of the first-chunk
   time against the full-answer latency the Study screen reports, model already loaded.
@@ -144,12 +144,12 @@ Read [the serving layer](../field-guide/serving-layer.md) page first.
 - The non-streaming path must not change. Pair a run from before your change with one after:
 
 ```sh
-slop eval run -e chain -n 40 -x lab09-before --note "chain before streaming"
+./slop eval run -e chain -n 40 -x lab09-before --note "chain before streaming"
 # make the change, then:
-slop eval run -e chain -n 40 -x lab09-after --note "chain with streaming and the budget"
-slop eval list
-slop eval diff <run-a> <run-b>
-slop eval history -p lab09-
+./slop eval run -e chain -n 40 -x lab09-after --note "chain with streaming and the budget"
+./slop eval list
+./slop eval diff <run-a> <run-b>
+./slop eval history -p lab09-
 ```
 
   Success is every row reading "no detectable difference" and an empty "Path changes" table:

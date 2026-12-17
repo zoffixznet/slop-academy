@@ -33,7 +33,7 @@ dependencies managed by uv.
   and review pull requests with planted problems. Never apply one to the code. When a change of yours stops one
   applying, regenerate it with its problems intact, as `docs/exercises/README.md` and
   `docs/exercises/review/README.md` describe.
-- Local models share one GPU within a budget (`SLOP_VRAM_BUDGET_MB`, checked by `slop vram`).
+- Local models share one GPU within a budget (`SLOP_VRAM_BUDGET_MB`, checked by `./slop vram`).
   Never add a default that loads a larger model, a second copy or parallel requests.
 - Nothing personal in code, tests, docs or commits: placeholders such as jane.doe@example.com.
 
@@ -44,13 +44,13 @@ prompts, guardrails or an engine needs an eval run before and after on the same 
 both run names and the diff in the pull request:
 
 ```bash
-slop eval run --retrieval-only -x before   # on the base branch
-slop eval run --retrieval-only -x after    # on yours
-slop eval list                             # the two run names
-slop eval diff RUN_A RUN_B
+./slop eval run --retrieval-only -x before  # on the base branch
+./slop eval run --retrieval-only -x after   # on yours
+./slop eval list                            # the two run names
+./slop eval diff RUN_A RUN_B
 ```
 
-Answer quality needs the model: `slop eval run -n 20` before and after. If you cannot run them
+Answer quality needs the model: `./slop eval run -n 20` before and after. If you cannot run them
 (no Ollama, no index), say so in the pull request instead of claiming the change is safe.
 
 ## Writing

@@ -49,7 +49,7 @@ proxy to show that a 2026-07-28 request needs no session affinity.
   tool result gets back into the run; [Google ADK](../field-guide/reading-the-source/google-adk.md)
   for its tool nodes. The ADK docs in the corpus cover MCP from the client side (the
   `adk` source's MCP overview and its custom-tools page on MCP toolsets, found with
-  `slop search "MCP toolset" --source adk`).
+  `./slop search "MCP toolset" --source adk`).
 - Failure modes: [5, tool not called](../field-guide/failure-modes.md#5-tool-not-called)
   (15% of `pydantic-ai` cases never searched; an MCP tool the model calls less often than the
   native one is a result, not noise) and
@@ -68,8 +68,8 @@ proxy to show that a 2026-07-28 request needs no session affinity.
   and the status each failure gets, and what the pinned SDK does and does not do for you), and
   in "Common mistakes" the entries "One shared API key for every client" and "A scope check
   that answers 200".
-- For part 2: [the command-line reference](../cli.md), "Lab tools": `slop token` (the local
-  issuer, and the bad tokens it can mint) and `slop proxy` (the round-robin proxy and its
+- For part 2: [the command-line reference](../cli.md), "Lab tools": `./slop token` (the local
+  issuer, and the bad tokens it can mint) and `./slop proxy` (the round-robin proxy and its
   counters).
 - For part 2: [lab 55](55-a2a-agent.md) puts an agent behind HTTP with one static bearer token,
   the habit this part replaces, and [lab 54](54-vector-index-tuning.md) runs the Qdrant server
@@ -106,14 +106,14 @@ MCP-aware client, regardless of which agent framework that client is built on.
   shaped the same way every engine already presents retrieved context.
 - `src/slop_academy/corpus/sources.yaml`: the `adk` source already fetches
   `docs/mcp/**/*.md` and `docs/tools-custom/**/*.md` from the ADK docs, so once the corpus is
-  ingested, `slop search "MCP"` can pull up ADK's own MCP integration docs as background
+  ingested, `./slop search "MCP"` can pull up ADK's own MCP integration docs as background
   reading.
 
 ## Extension points that exist
 
 - `Runtime` in `src/slop_academy/runtime.py` (`settings`, `retriever`, `guardrails`) and
   `build_runtime(settings)`, a context manager that opens the index. The embedded Qdrant store
-  is single-occupancy: a server process and a `slop ask` process cannot both open it, which
+  is single-occupancy: a server process and a `./slop ask` process cannot both open it, which
   decides whether your server runs in-process or against `make qdrant-up` with
   `SLOP_QDRANT_URL` set.
 - `Retriever.search(query, k=None, source=None)`: `k` defaults to `Settings.top_k`, `source`
@@ -138,10 +138,10 @@ MCP-aware client, regardless of which agent framework that client is built on.
   same way or lab 26 and lab 36 lose the engine.
 - Engine registration: `REGISTRY` in `src/slop_academy/engines/base.py` maps each engine name
   to its `module:Class`, and `engine_class()` and `available_engines()` read it; adding an
-  entry makes the engine a choice for `-e` on `slop ask`, `slop eval run` and `slop compare`.
+  entry makes the engine a choice for `-e` on `./slop ask`, `./slop eval run` and `./slop compare`.
 - `pydantic_ai.mcp` (`MCPToolset`) is in the installed PydanticAI but needs the `mcp` extra,
   which `pyproject.toml` does not include; the server side is a second dependency. Pin both.
-- A `slop mcp` command does not exist; `src/slop_academy/cli.py` shows how commands are
+- A `./slop mcp` command does not exist; `src/slop_academy/cli.py` shows how commands are
   registered and how `build_runtime()` is used inside one.
 - Tests to mirror: `tests/test_engine_pydantic_ai.py` (the scripted fakes in `tests/fakes.py`
   that count tool and model calls) and `tests/test_lab_hooks.py`.
@@ -168,7 +168,7 @@ MCP-aware client, regardless of which agent framework that client is built on.
 
 There's no existing eval that scores an MCP server directly. Measure success in two steps.
 
-Ranking fidelity first: use `slop search "<query>"` to get a baseline ranked result set for a
+Ranking fidelity first: use `./slop search "<query>"` to get a baseline ranked result set for a
 fixed query, then confirm an MCP client (built in another framework) retrieves the same chunk
 ids and ranking through the tool call. Then widen it to every golden question
 (`load_dataset("golden")` in `src/slop_academy/evals/datasets.py`), three ways: `Retriever.search()`
@@ -179,11 +179,11 @@ change the latency, never the ranking.
 Then the engine comparison, which is what the stretch goal asks:
 
 ```sh
-slop eval run -e pydantic-ai -n 40 -x lab10-native --note "native search_docs tool"
-slop eval run -e <your mcp engine> -n 40 -x lab10-mcp --note "search_docs over MCP"
-slop eval list
-slop eval diff <run-a> <run-b>
-slop eval history -p lab10-
+./slop eval run -e pydantic-ai -n 40 -x lab10-native --note "native search_docs tool"
+./slop eval run -e <your mcp engine> -n 40 -x lab10-mcp --note "search_docs over MCP"
+./slop eval list
+./slop eval diff <run-a> <run-b>
+./slop eval history -p lab10-
 ```
 
 Success is a diff where every row, `mean_tool_calls` and `mean_latency_s` included, reads "no
@@ -207,7 +207,7 @@ to the native engines in this codebase.
 2. Why should the diff between the native engine and the MCP engine read "no detectable
    difference" on every row, and what would a real drop in `mean_tool_calls` or a rise in
    `fallback_search` steps mean?
-3. Why can a server spawned as a subprocess by `slop ask` not open the embedded index, and
+3. Why can a server spawned as a subprocess by `./slop ask` not open the embedded index, and
    what are the two ways round it? Which one did you measure, and what does the other cost?
 
 ## Part 2: Remote MCP: Streamable HTTP transport and authorization with scoped, audience-bound tokens
@@ -216,7 +216,7 @@ to the native engines in this codebase.
 
 Part 1's server trusted its caller because its caller was its parent process, or the same
 process. Put the same server on the network: serve `search_docs` over Streamable HTTP as an
-OAuth resource server, run two replicas of it behind `slop proxy`, and show three things with
+OAuth resource server, run two replicas of it behind `./slop proxy`, and show three things with
 numbers:
 
 - the transport changes the latency, never the ranking: chunk-id parity and per-call latency
@@ -248,9 +248,9 @@ Handshake-era clients (protocol 2025-11-25 and older) still exist; against a ser
 sessions for them, a round-robin balancer sends the second request to a replica that never saw
 the session.
 
-No identity provider is involved. `slop token` plays the authorization server: a key pair in
+No identity provider is involved. `./slop token` plays the authorization server: a key pair in
 `<data dir>/auth` and RS256 access tokens with the claims a resource server checks, including
-the bad ones your table needs. `slop proxy` plays the load balancer. Everything on the server's
+the bad ones your table needs. `./slop proxy` plays the load balancer. Everything on the server's
 side is this part: nothing in the repository serves MCP over HTTP, verifies a token, publishes
 metadata or checks a scope.
 
@@ -260,7 +260,7 @@ metadata or checks a scope.
   config (the canonical URI clients use, the issuer, the key, the per-tool scopes, whether to
   run stateless), with the token checks, the metadata route, the per-tool scope check and the
   Origin and Host checks in front of or inside the MCP app.
-- Your `slop mcp` command: `--http` gains the options a replica needs (its port, the public
+- Your `./slop mcp` command: `--http` gains the options a replica needs (its port, the public
   URI, the stateless switch). The replicas listen on their own ports; clients only ever use
   the proxy's address.
 - A measurement script with three parts (parity and latency, the rejection table, the replica
@@ -276,9 +276,9 @@ metadata or checks a scope.
   `mint(audience=..., scopes=..., expired=..., issuer=..., untrusted_key=...)` returns a
   `MintedToken` (the token, its header and its claims); `public_key_pem()` and `jwks()` are what
   a verifier loads; `DEFAULT_ISSUER` is the `iss` every good token carries;
-  `LocalIssuer.generate()` is an in-memory issuer for tests. `slop token` does the same from a
+  `LocalIssuer.generate()` is an in-memory issuer for tests. `./slop token` does the same from a
   shell ([the reference](../cli.md#slop-token)).
-- `RoundRobinProxy` in `src/slop_academy/proxy.py` (`slop proxy`): each response carries an
+- `RoundRobinProxy` in `src/slop_academy/proxy.py` (`./slop proxy`): each response carries an
   `X-Upstream` header naming the replica, `snapshot()` (served at `/_proxy/stats`) counts
   requests, failures and status codes per replica, and nothing is retried.
   `tests/test_lab_hooks_10.py` shows how to put it in front of in-process apps with httpx
@@ -294,7 +294,7 @@ metadata or checks a scope.
   both replicas accept is the proxy's URL with the endpoint path (`http://127.0.0.1:8430/mcp`),
   not each replica's own port, and the metadata document's `resource` is the same string. A
   trailing slash, or `localhost` against `127.0.0.1`, is enough to fail every request.
-- Make each row of the table fail exactly one check: `slop token --expired`, `--issuer`,
+- Make each row of the table fail exactly one check: `./slop token --expired`, `--issuer`,
   `--untrusted-key`, a token without `--audience`, one for another server's URI, one for a
   replica's own URL, one without `--scope`, one with another tool's scope, a string that is not
   a JWT. A row that fails two checks proves nothing about either.
@@ -322,7 +322,7 @@ metadata or checks a scope.
   on its own (verify one token a few thousand times) so the table can say how much of the HTTP
   cost is the signature and how much the socket and the JSON.
 - Compare rankings with what the native tool returns (part 1's lesson): the guarded ranking,
-  not `slop search`.
+  not `./slop search`.
 - The MCP app starts its session manager in its lifespan, so an in-process test has to run the
   lifespan (Starlette's `TestClient` used as a context manager does).
 
@@ -330,18 +330,18 @@ metadata or checks a scope.
 
 ```sh
 make qdrant-up
-SLOP_QDRANT_URL=http://localhost:6333 slop ingest
-slop token --public-key
-SLOP_QDRANT_URL=http://localhost:6333 slop mcp --http --port 8431
-SLOP_QDRANT_URL=http://localhost:6333 slop mcp --http --port 8432
-slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+SLOP_QDRANT_URL=http://localhost:6333 ./slop ingest
+./slop token --public-key
+SLOP_QDRANT_URL=http://localhost:6333 ./slop mcp --http --port 8431
+SLOP_QDRANT_URL=http://localhost:6333 ./slop mcp --http --port 8432
+./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
 curl -si -X POST http://127.0.0.1:8430/mcp
 curl -s http://127.0.0.1:8430/_proxy/stats
 ```
 
-(`slop token --public-key` creates the issuer's key pair the first time and prints the public
+(`./slop token --public-key` creates the issuer's key pair the first time and prints the public
 key the replicas load. Each replica runs in its own shell with the options you gave
-`slop mcp --http`. The first `curl`, with no token, should come back 401 with a
+`./slop mcp --http`. The first `curl`, with no token, should come back 401 with a
 `resource_metadata` challenge.) Success is three tables and two sentences:
 
 - **Parity and latency**: for each of the five paths, golden questions whose chunk ids match
@@ -368,9 +368,9 @@ MCP-backed engine start with no token, follow the 401 to the metadata, fetch a t
 answer through the proxy:
 
 ```sh
-slop eval run -e pydantic-ai -n 40 -x lab10-native-2 --note "native search_docs tool"
-slop eval run -e <your mcp engine> -n 40 -x lab10-http --note "search_docs over HTTP, two replicas"
-slop eval diff <run-a> <run-b>
+./slop eval run -e pydantic-ai -n 40 -x lab10-native-2 --note "native search_docs tool"
+./slop eval run -e <your mcp engine> -n 40 -x lab10-http --note "search_docs over HTTP, two replicas"
+./slop eval diff <run-a> <run-b>
 ```
 
 Add the second tool from part 1's stretch goal under its own scope, give the client only

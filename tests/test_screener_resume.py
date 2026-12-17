@@ -88,7 +88,7 @@ def test_scripted_session_out_of_answers_then_resumed(screener_cli, tmp_path):
 
     # Plain-text mode prints the resume hint instead.
     res = invoke("screener", "-q", "2", "--answers-file", str(one))
-    assert "out of scripted answers; resume with `slop screener --resume" in res.output
+    assert "out of scripted answers; resume with `./slop screener --resume" in res.output
     assert "> my first answer" in res.output and "question 1/2" in res.output
 
     two = tmp_path / "two.yaml"
@@ -132,7 +132,7 @@ def test_interactive_ctrl_c_saves_and_resume_finishes(screener_cli):
     options["interrupt_grade"] = True
     res = invoke("screener", "-q", "2", input="my answer\n")
     assert res.exit_code == 130
-    assert "session saved; resume with `slop screener --resume" in res.output
+    assert "session saved; resume with `./slop screener --resume" in res.output
     sid = res.output.split("--resume ")[1].split("`")[0]
 
     options.clear()

@@ -158,11 +158,11 @@ def test_predictable_failures_show_the_fix(client, monkeypatch):
     assert "not reachable" in done["error"] and done["fix"] == "ollama serve"
 
     def unbuilt(*a, **k):
-        raise StoreNotBuilt("the vector store has not been built", hint="run `slop ingest`")
+        raise StoreNotBuilt("the vector store has not been built", hint="run `./slop ingest`")
 
     monkeypatch.setattr("slop_academy.services.answer_question", unbuilt)
     done = wait(client, client.post("/api/ask", json={"question": "What is RAG?"}).json()["id"])
-    assert done["fix"] == "slop ingest"
+    assert done["fix"] == "./slop ingest"
     assert client.get("/").status_code == 200  # the server keeps serving
 
 

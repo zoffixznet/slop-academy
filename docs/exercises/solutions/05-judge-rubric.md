@@ -40,7 +40,7 @@ reward length, tone or formatting, and the length bias listed under "Known biase
 
 Then make the next rubric change visible: record a hash of the judge's instructions in each
 run's experiment record (`experiment_record()` in `src/slop_academy/evals/experiments.py`
-already records settings, git state and dataset hashes) and show it in `slop eval diff`, so a
+already records settings, git state and dataset hashes) and show it in `./slop eval diff`, so a
 rubric change appears next to a model change instead of looking like nothing changed.
 
 ## Why the suite missed it

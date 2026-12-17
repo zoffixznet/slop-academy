@@ -142,13 +142,13 @@ worked out from a formula in the docs, with every input in the question.
 
 ```sh
 uv run pytest -q tests/test_lab52_sandbox.py
-slop eval run -e lc-agent -d compute -x lab52-before --note "no code tool"
-slop eval run -e lc-code -d compute -x lab52-after --note "run_python in the sandbox"
-slop eval diff <lab52-before run> <lab52-after run>
-slop eval run -e lc-agent -d golden -n 40 -x lab52-golden-before
-slop eval run -e lc-code -d golden -n 40 -x lab52-golden-after --note "the tool on questions that need no code"
-slop eval diff <lab52-golden-before run> <lab52-golden-after run>
-slop eval history -p lab52-
+./slop eval run -e lc-agent -d compute -x lab52-before --note "no code tool"
+./slop eval run -e lc-code -d compute -x lab52-after --note "run_python in the sandbox"
+./slop eval diff <lab52-before run> <lab52-after run>
+./slop eval run -e lc-agent -d golden -n 40 -x lab52-golden-before
+./slop eval run -e lc-code -d golden -n 40 -x lab52-golden-after --note "the tool on questions that need no code"
+./slop eval diff <lab52-golden-before run> <lab52-golden-after run>
+./slop eval history -p lab52-
 ```
 
 Report the containment table (each program: expected, observed, which limit fired), the

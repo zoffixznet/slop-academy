@@ -125,10 +125,10 @@ reply and checks the request it was sent.
 
 ```sh
 make test
-slop eval run -e chain -d golden -n 20 -x lab51-recorded --note "the questions the cassettes hold, at record time"
-slop eval run -e chain -d golden -n 20 -x lab51-live --note "the same questions, live, later"
-slop eval diff <lab51-recorded run> <lab51-live run>
-slop eval history -p lab51-
+./slop eval run -e chain -d golden -n 20 -x lab51-recorded --note "the questions the cassettes hold, at record time"
+./slop eval run -e chain -d golden -n 20 -x lab51-live --note "the same questions, live, later"
+./slop eval diff <lab51-recorded run> <lab51-live run>
+./slop eval history -p lab51-
 ```
 
 Report how many engine paths now run in `make test` without a model (which engines, which

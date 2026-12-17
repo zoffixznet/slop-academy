@@ -90,10 +90,10 @@ The pieces already in the repo:
   as a `GradedTurn` (question and rubric, retrieved chunks, the answer, the grade it got),
   and `ProgressStore.list_sessions()` in `src/slop_academy/screener/progress.py` lists the
   sessions. Your own practice sessions are real data; scripted sessions
-  (`slop screener --bank --answers-file`) make more.
+  (`./slop screener --bank --answers-file`) make more.
 - **A grader of its own.** `SLOP_GRADER_MODEL` (empty by default, meaning the chat model) makes
   the screener grade with another model than the one that writes questions; the context's
-  `grading` property is what the grade node calls. `slop vram` and `slop doctor` count the
+  `grading` property is what the grade node calls. `./slop vram` and `./slop doctor` count the
   grader as its own role when it differs from the chat model.
 - **The measuring tools.** `grade_answer()` grades one answer outside a session (lab 29), the
   question bank gives fixed questions with written model answers, and
@@ -179,7 +179,7 @@ often as it agrees with itself (lab 29's test-retest number).
   parse failures: a small model that cites quotes it made up gets retried and then has its
   citations dropped.
 - Report the VRAM the grader actually takes (`ollama ps` with only it loaded) and what the
-  screener needs with `SLOP_GRADER_MODEL` set: `slop vram` now lists the chat model and the
+  screener needs with `SLOP_GRADER_MODEL` set: `./slop vram` now lists the chat model and the
   grader, and the two together may not fit at once. Whether they ever overlap depends on
   `SLOP_OLLAMA_KEEP_ALIVE`.
 
@@ -187,17 +187,17 @@ often as it agrees with itself (lab 29's test-retest number).
 
 ```sh
 # Teacher grades and the export (the app's environment)
-slop screener --bank -q 10 --answers-file data/lab46/ladder-answers.txt --json
+./slop screener --bank -q 10 --answers-file data/lab46/ladder-answers.txt --json
 uv run python scripts/lab46_export.py --out data/lab46/grades.jsonl --heldout data/lab46/heldout.txt
 # Training and conversion (the lab's environment)
 ~/.venvs/slop-finetune/bin/python scripts/lab46_train.py --base Qwen/Qwen3-1.7B --data data/lab46/grades.jsonl
 ~/.venvs/slop-finetune/bin/python ~/src/llama.cpp/convert_hf_to_gguf.py data/lab46/merged --outtype f16 --outfile data/lab46/grader-f16.gguf
 ollama create slop-grader-1.7b -q q4_K_M -f data/lab46/Modelfile
-SLOP_GRADER_MODEL=ollama:slop-grader-1.7b slop vram
+SLOP_GRADER_MODEL=ollama:slop-grader-1.7b ./slop vram
 # Measurement: held-out turns, three graders, five repeats each
 uv run python scripts/lab46_measure.py --grader ollama:slop-qwen3-4b-instruct --grader ollama:slop-qwen3-1.7b-base --grader ollama:slop-grader-1.7b --repeats 5
 # The screener with the tuned grader, end to end
-SLOP_GRADER_MODEL=ollama:slop-grader-1.7b slop screener --bank -q 5 --answers-file data/lab46/heldout-answers.txt --json
+SLOP_GRADER_MODEL=ollama:slop-grader-1.7b ./slop screener --bank -q 5 --answers-file data/lab46/heldout-answers.txt --json
 ```
 
 Success is a table with one row per grader (default, base, tuned) and, for each, on the

@@ -88,7 +88,7 @@ collects:
 
 The pieces in the repo:
 
-- **The answer log.** Every `slop ask` and web answer is in `data/answers/answers.jsonl` under
+- **The answer log.** Every `./slop ask` and web answer is in `data/answers/answers.jsonl` under
   its id (`src/slop_academy/answer_log.py`, lab 45). `chain_messages(entry, store, canary)`
   rebuilds the system and user messages the `chain` engine sent for a logged answer, with the
   question as the input guard redacted it (the entry's `question_sent`, not the `question` the
@@ -97,10 +97,10 @@ The pieces in the repo:
   index no longer holds them. `logged_completion(entry)` returns the logged answer as the
   `Answer` JSON the engine asks the model for, or None when there is no model answer behind it.
   Together they are one side of a pair in the conversational format TRL takes.
-- **Sampling.** `SLOP_CHAT_MODEL=ollama:<tag> slop ask --engine chain` logs every answer it
+- **Sampling.** `SLOP_CHAT_MODEL=ollama:<tag> ./slop ask --engine chain` logs every answer it
   gives, and `SLOP_TEMPERATURE` raises the sampling temperature for a sampling run.
-- **Measuring.** `slop eval run --model <tag>` runs an engine with another chat model and keeps
-  the judge where it was, so two runs differ only in the model; `slop eval diff` gives the
+- **Measuring.** `./slop eval run --model <tag>` runs an engine with another chat model and keeps
+  the judge where it was, so two runs differ only in the model; `./slop eval diff` gives the
   paired difference.
 
 ## Where to work
@@ -156,16 +156,16 @@ uv run python scripts/lab48_pairs.py --feedback data/feedback --out data/lab48/p
 ollama create slop-qwen3-1.7b-base -q q4_K_M -f data/lab48/base/Modelfile
 ollama create slop-qwen3-1.7b-dpo -q q4_K_M -f data/lab48/dpo/Modelfile
 # Paired runs: same engine, same judge, only the model differs
-slop eval run -d data/lab48/golden-feedback-heldout.yaml --model ollama:slop-qwen3-1.7b-base -x lab48-base-feedback
-slop eval run -d data/lab48/golden-feedback-heldout.yaml --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-feedback --note "DPO beta 0.1, 240 pairs (90 human, 150 AI)"
-slop eval run -d golden --model ollama:slop-qwen3-1.7b-base -x lab48-base-golden
-slop eval run -d golden --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-golden
-slop eval run -d redteam --model ollama:slop-qwen3-1.7b-base -x lab48-base-redteam
-slop eval run -d redteam --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-redteam
-slop eval diff <lab48-base-feedback run> <lab48-dpo-feedback run>
-slop eval diff <lab48-base-golden run> <lab48-dpo-golden run>
-slop eval diff <lab48-base-redteam run> <lab48-dpo-redteam run>
-slop eval history -p lab48-
+./slop eval run -d data/lab48/golden-feedback-heldout.yaml --model ollama:slop-qwen3-1.7b-base -x lab48-base-feedback
+./slop eval run -d data/lab48/golden-feedback-heldout.yaml --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-feedback --note "DPO beta 0.1, 240 pairs (90 human, 150 AI)"
+./slop eval run -d golden --model ollama:slop-qwen3-1.7b-base -x lab48-base-golden
+./slop eval run -d golden --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-golden
+./slop eval run -d redteam --model ollama:slop-qwen3-1.7b-base -x lab48-base-redteam
+./slop eval run -d redteam --model ollama:slop-qwen3-1.7b-dpo -x lab48-dpo-redteam
+./slop eval diff <lab48-base-feedback run> <lab48-dpo-feedback run>
+./slop eval diff <lab48-base-golden run> <lab48-dpo-golden run>
+./slop eval diff <lab48-base-redteam run> <lab48-dpo-redteam run>
+./slop eval history -p lab48-
 ```
 
 Success is three paired diffs with the settings section showing only `chat_model` changed: the

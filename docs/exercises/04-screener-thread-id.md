@@ -2,10 +2,10 @@
 
 ## The report
 
-> I finished a one-question screener session yesterday. Today `slop screener` printed
+> I finished a one-question screener session yesterday. Today `./slop screener` printed
 > yesterday's summary, with yesterday's session id, instead of asking me anything.
-> `slop screener --list` shows today's session as active with 0 questions asked, and
-> `slop screener --resume` on today's id prints the same old summary. Starting a session in
+> `./slop screener --list` shows today's session as active with 0 questions asked, and
+> `./slop screener --resume` on today's id prints the same old summary. Starting a session in
 > the web app does the same thing.
 
 ## Reproduce
@@ -21,9 +21,9 @@ with the chat model available, run two scripted sessions back to back:
 
 ```bash
 printf 'An answer to whatever you ask.\n' > one-answer.txt
-slop screener -q 1 --answers-file one-answer.txt
-slop screener -q 1 --answers-file one-answer.txt
-slop screener --list
+./slop screener -q 1 --answers-file one-answer.txt
+./slop screener -q 1 --answers-file one-answer.txt
+./slop screener --list
 ```
 
 Offline check (fails until fixed):

@@ -1,6 +1,6 @@
 # The mock screener
 
-`slop screener` (and the Screener screen in the web app) runs a practice interview: it picks a
+`./slop screener` (and the Screener screen in the web app) runs a practice interview: it picks a
 topic and a question style, retrieves material for the topic, writes a question with a rubric
 grounded in that material, grades your typed answer against the rubric, and records the score.
 This page explains what it asks, how each kind of question is graded, and how difficulty
@@ -90,7 +90,7 @@ case, why a branch is there, what happens on an edge case, what would break if i
 - **Grounding:** the question is written from the repository's own Python source, retrieved
   through the `repo` corpus source (chunked per function and class with line ranges). The
   question ends with a `Code:` line giving the file, line range and qualified name, so you can
-  open the code. It needs the repository ingested (`slop ingest` indexes it by default); when
+  open the code. It needs the repository ingested (`./slop ingest` indexes it by default); when
   no code is indexed for the topic, the question falls back to a technical one (or, right after
   a technical question, to another documentation style).
 - **Rubric:** the behaviors of that code a correct answer describes: control flow, the values
@@ -115,23 +115,23 @@ and moves with your answers:
 - two answers in a row scoring 0 or 1, at the topic's level or below, move it down one level;
 - a score of 2 or 3 resets both streaks, so one lucky or unlucky answer never moves the level.
 
-`slop progress` shows each topic's current level next to its scores, and a second table with
-attempts and mean score per question style. `slop progress --json` has the same data under
+`./slop progress` shows each topic's current level next to its scores, and a second table with
+attempts and mean score per question style. `./slop progress --json` has the same data under
 `levels` and `styles`.
 
 ## Choosing what to practice
 
 ```bash
-slop screener                                        # everything, weighted toward weak spots
-slop screener --style debugging --style design       # only these styles
-slop screener --topic tracing --topic vram -q 5      # only these topics
-slop screener --style code-reading --difficulty advanced
-slop screener -q 2 --answers-file answers.txt --json # scripted answers, separated by ---
+./slop screener                                        # everything, weighted toward weak spots
+./slop screener --style debugging --style design       # only these styles
+./slop screener --topic tracing --topic vram -q 5      # only these topics
+./slop screener --style code-reading --difficulty advanced
+./slop screener -q 2 --answers-file answers.txt --json # scripted answers, separated by ---
 ```
 
 Within a session, the style changes from one question to the next (styles you have answered
 less often, or less well, come up more). A session's restrictions are saved with it, so
-`slop screener --resume ID` keeps them. The web API takes the same options when starting a
+`./slop screener --resume ID` keeps them. The web API takes the same options when starting a
 session: `POST /api/screener/sessions` with `{"questions": 3, "topics": [...], "styles":
 [...], "difficulty": "auto"}`, plus `"questions_from": "bank"` (or `"generate"`) to choose
 where questions come from; without it the `SLOP_SCREENER_QUESTIONS` setting decides.
@@ -147,10 +147,10 @@ on grounds at least one of them, so a bank session also quizzes what those pages
 teach.
 
 ```bash
-slop screener --bank                                 # draw every question from the bank
-slop screener --bank --topic mcp --topic multi-agent # bank questions on these topics only
-SLOP_SCREENER_QUESTIONS=bank slop screener           # make the bank the default
-slop screener --generate                             # generated questions, whatever the setting
+./slop screener --bank                                 # draw every question from the bank
+./slop screener --bank --topic mcp --topic multi-agent # bank questions on these topics only
+SLOP_SCREENER_QUESTIONS=bank ./slop screener           # make the bank the default
+./slop screener --generate                             # generated questions, whatever the setting
 ```
 
 `--bank` keeps everything else the same: topic and style weighting toward weak spots, the
@@ -168,7 +168,7 @@ session restrictions, difficulty, grading, follow-ups, progress and `--resume`. 
   (a corpus source, a path and a heading prefix, or a qualified name for code). Those chunks
   are looked up in your index and shown to the grader, plus the model answer as one more
   reference document. A document missing from your index (an older or partial ingest) is
-  replaced by an ordinary search on the question, so re-run `slop ingest` after updating the
+  replaced by an ordinary search on the question, so re-run `./slop ingest` after updating the
   checkout to get the exact grounding.
 - **The model answer in the feedback is the hand-written one**, not the grader's.
 

@@ -15,7 +15,7 @@ uv run python scripts/capture_trace.py screener --topic langgraph --style techni
 ```
 
 The scripted session goes through `src/slop_academy/screener/session.py:run_scripted`, the
-same path as `slop screener --answers-file`. It records the answer in the progress database,
+same path as `./slop screener --answers-file`. It records the answer in the progress database,
 so point `SLOP_DATA_DIR` at a scratch copy if you do not want a capture in your own history.
 
 ## The graph
@@ -93,7 +93,7 @@ are however long the candidate takes to type.)
 4. **`ask`** calls `interrupt(payload)`. The graph saves a checkpoint and `invoke` returns;
    `ScreenerSession` invokes with `version="v2"`, reads the payload from
    `GraphOutput.interrupts`, and `_from_result` turns it into the prompt the candidate sees.
-   Nothing is running now: the process could exit and `slop screener --resume` would pick up
+   Nothing is running now: the process could exit and `./slop screener --resume` would pick up
    from the checkpoint.
 
 ### Trace 2: grading the answer

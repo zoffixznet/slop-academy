@@ -241,9 +241,9 @@ the answer depends on how much each step needs the reasoning behind the previous
   Send the same conversation with and without a field (the thinking, a tool message) and
   compare `prompt_eval_count`: the difference is what the template rendered. That is how the
   numbers in "Reasoning across tool turns" were taken.
-- **Read the run's own record.** `slop ask -e <engine> --json` shows `trace` (the steps),
+- **Read the run's own record.** `./slop ask -e <engine> --json` shows `trace` (the steps),
   `tool_log` (each call, its status and its reason), `usage` and `thinking`. In an eval report
-  the same fields sit on every row, and `slop eval diff` shows the cases where the path
+  the same fields sit on every row, and `./slop eval diff` shows the cases where the path
   changed.
 - **Compare with a framework engine.** Run the same question through `lc-agent` or
   `pydantic-ai` with a recorder installed and diff the two request sequences. The difference is

@@ -7,7 +7,7 @@ for, what to read, what to do and what "done" looks like. After Level 1 the path
 optional tracks by interest, so you can go deep in one area without doing everything.
 
 The levels, tracks and estimates here are the same ones the Curriculum screen shows
-(`slop curriculum`, read from [labs/curriculum.yaml](labs/curriculum.yaml)), so the page and
+(`./slop curriculum`, read from [labs/curriculum.yaml](labs/curriculum.yaml)), so the page and
 the screen never disagree about what comes next. New to the project? Start with
 [START-HERE.md](../START-HERE.md) at the repository root, then Level 0 below. When a term is
 unfamiliar, the [glossary](glossary.md) defines it in a sentence or two, and the
@@ -42,14 +42,14 @@ that is working.
 Labs:
 
 - Run a baseline before changing anything, and name every eval run after the lab
-  (`slop eval run -x lab01-baseline`, then `-x lab01-chunk800`). The Curriculum screen lists
-  runs named `labNN-...` under their lab, `slop eval diff RUN_A RUN_B` compares two of them
-  with paired intervals, and `slop eval history -p lab01-` charts them over time.
-- Set the lab's status as you go: `slop curriculum 1 --set attempted`, then `--set done`
+  (`./slop eval run -x lab01-baseline`, then `-x lab01-chunk800`). The Curriculum screen lists
+  runs named `labNN-...` under their lab, `./slop eval diff RUN_A RUN_B` compares two of them
+  with paired intervals, and `./slop eval history -p lab01-` charts them over time.
+- Set the lab's status as you go: `./slop curriculum 1 --set attempted`, then `--set done`
   once the eval shows the result the lab asks for (or you can explain why it does not).
 - Answer the lab's checkpoint questions before opening its notes. Where
   `docs/labs/solutions/` has notes for a lab, read them only after your own attempt; the
-  Curriculum screen and `slop curriculum NN` show the link once the lab is marked attempted.
+  Curriculum screen and `./slop curriculum NN` show the link once the lab is marked attempted.
 - Labs marked optional need something outside the repository (a Postgres server, a cloud
   API key, a second judge); nothing later depends on them.
 
@@ -68,13 +68,13 @@ Exercises:
 
 The screener:
 
-- Take one short session before Level 1 (`slop screener -q 3`) and answer honestly without
-  looking anything up: it is a baseline, and `slop progress` keeps it. Each section below
+- Take one short session before Level 1 (`./slop screener -q 3`) and answer honestly without
+  looking anything up: it is a baseline, and `./slop progress` keeps it. Each section below
   ends with a session on its topics; the screener weights later questions toward the topics
   and styles you scored lowest on, so the sessions get harder where they should.
 - [screener.md](screener.md) explains the topics, the five question styles and how the
   difficulty level of a topic moves with your scores. The topic names in the commands below
-  are the ones `slop screener --topic` accepts.
+  are the ones `./slop screener --topic` accepts.
 
 ## Level 0: get it running
 
@@ -96,16 +96,16 @@ Learn first (while `make setup` runs):
 Then:
 
 - [ ] [Your first hour](first-hour.md): 1 h hands-on, 0.5 h GPU. The downloads and the
-      first index build are most of the GPU time; `slop doctor` says when they are done.
+      first index build are most of the GPU time; `./slop doctor` says when they are done.
 - [ ] 30 min: [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)
-      in the README, then `slop vram` once, so you know what fits before running evals for an
-      hour; and [Explaining the code](explain.md), so `slop explain` is at hand when a lab
+      in the README, then `./slop vram` once, so you know what fits before running evals for an
+      hour; and [Explaining the code](explain.md), so `./slop explain` is at hand when a lab
       points at a function.
 - [ ] 10 min: [the mock screener](screener.md), then the baseline session:
-      `slop screener -q 3`, and `slop progress` to see it recorded.
+      `./slop screener -q 3`, and `./slop progress` to see it recorded.
 
-**Done when:** `slop doctor` passes, you have one eval run named after lab 01 and one
-screener score in `slop progress`.
+**Done when:** `./slop doctor` passes, you have one eval run named after lab 01 and one
+screener score in `./slop progress`.
 
 **Time:** 1 h of labs plus 0.5 h of unattended GPU time, 1.9 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 3.1 h at the keyboard.
 
@@ -171,7 +171,7 @@ Read first:
 - [ ] 5 min: the text-splitter entries of the [LangChain reading guide](field-guide/reading-the-source/langchain.md),
       how the chunker that lab 01 tunes actually cuts.
 - [ ] 10 min: [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) reading guide:
-      `/api/chat` with `keep_alive` and `/api/ps`, which is what `slop vram` measures, before
+      `/api/chat` with `keep_alive` and `/api/ps`, which is what `./slop vram` measures, before
       lab 05.
 - [ ] 35 min: [Failure modes seen in the evals](field-guide/failure-modes.md): the table at
       the top first, then the entries on unfounded citations, paraphrased quotes and judge
@@ -182,7 +182,7 @@ Read first:
       Most labs undo or extend one of these choices.
 - [ ] 20 min: the README's [Evals](../README.md#evals), [Experiments and intervals](../README.md#experiments-and-intervals)
       and [Choosing a judge](../README.md#choosing-a-judge) sections, before the first full
-      `slop eval run` with the judge on.
+      `./slop eval run` with the judge on.
 
 Labs, in order:
 
@@ -218,8 +218,8 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t rag -t evals -t structured-output -t guardrails -q 5`.
-- [ ] 20 min: `slop screener -t rag -q 3 --style debugging`.
+- [ ] 30 min: `./slop screener -t rag -t evals -t structured-output -t guardrails -q 5`.
+- [ ] 20 min: `./slop screener -t rag -q 3 --style debugging`.
 
 **Done when:** From your own runs you can say what moved recall@5 and whether the paired
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
@@ -329,8 +329,8 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t langchain -t langgraph -t pydantic-ai -t adk -q 5`.
-- [ ] 20 min: `slop screener -q 3 --style code-reading`: the questions come from this
+- [ ] 30 min: `./slop screener -t langchain -t langgraph -t pydantic-ai -t adk -q 5`.
+- [ ] 20 min: `./slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
 **Time:** 24 h of labs plus 8 h of unattended GPU time, 8.2 h of reading, 4 h of exercises and 0.8 h of screener sessions: about 37 h at the keyboard.
@@ -369,7 +369,7 @@ Exercises:
 - [ ] [Exercise 16: search results from cli.py are filed under module](exercises/16-code-chunk-line-ranges.md): 1 h.
       Debugging, code chunking; works offline.
 - [ ] [Exercise 13: slop explain says a file changed when it did not](exercises/13-explain-staleness.md): 1 h.
-      Debugging, `slop explain` and the index's file hashes.
+      Debugging, `./slop explain` and the index's file hashes.
 - [ ] [Review 02: Cache embeddings across requests](exercises/review/02-query-embedding-cache.md): 1 h.
       Code review, after lab 27, when caching is fresh in your head.
 - [ ] [Design 01: A RAG service for a 50-person team](exercises/design/01-rag-service-for-a-team.md): 1.5 h.
@@ -379,7 +379,7 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t rag -q 5 --style design`.
+- [ ] 30 min: `./slop screener -t rag -q 5 --style design`.
 
 **Time:** 19 h of labs plus 7.5 h of unattended GPU time, 1.1 h of reading, 7.5 h of exercises and 0.5 h of screener sessions: about 28.1 h at the keyboard.
 
@@ -436,7 +436,7 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
+- [ ] 30 min: `./slop screener -t mcp -t agent-memory -t langgraph -t adk -q 5`.
 
 **Time:** 33 h of labs plus 8 h of unattended GPU time, 1.8 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 38.8 h at the keyboard.
 
@@ -471,7 +471,7 @@ Exercises:
 - [ ] [Exercise 12: two models, one zig-zag line](exercises/12-experiment-history-groups.md): 1 h.
       Debugging, experiment history. Do it once you have named runs of your own.
 - [ ] [Exercise 15: the regression check failed a better run](exercises/15-regression-check.md): 1 h.
-      Debugging, `slop eval run --check`.
+      Debugging, `./slop eval run --check`.
 - [ ] [Review 05: Run eval cases concurrently](exercises/review/05-concurrent-eval-cases.md): 1 h.
       Code review of a change to the harness you have been trusting all along.
 - [ ] [Design 02: Evals as a CI gate](exercises/design/02-evals-as-a-ci-gate.md): 1.5 h.
@@ -479,7 +479,7 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t evals -t judge-statistics -q 5`.
+- [ ] 30 min: `./slop screener -t evals -t judge-statistics -q 5`.
 
 **Time:** 13 h of labs plus 6 h of unattended GPU time, 1 h of reading, 4.5 h of exercises and 0.5 h of screener sessions: about 19 h at the keyboard.
 
@@ -503,7 +503,7 @@ Read first:
 Labs, in order:
 
 - [ ] [Lab 06: defend against indirect injection from a poisoned doc](labs/06-indirect-injection-defense.md): 3 h hands-on, 1 h GPU; after lab 05.
-      `slop eval run -d redteam-v2` before and after, and name the false positives each
+      `./slop eval run -d redteam-v2` before and after, and name the false positives each
       change introduced, not only the attacks it caught.
 
 Exercises:
@@ -516,7 +516,7 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
+- [ ] 30 min: `./slop screener -t guardrails -q 5 --difficulty advanced`.
 
 **Time:** 3 h of labs plus 1 h of unattended GPU time, 0.7 h of reading, 3.5 h of exercises and 0.5 h of screener sessions: about 7.7 h at the keyboard.
 
@@ -533,7 +533,7 @@ Read first:
       engines, the job queue that keeps model work inside the VRAM budget, and the Origin and
       Host checks.
 - [ ] 30 min: [Running local models on a VRAM budget](field-guide/vram-budget.md) again, now
-      with measurements of your own from `slop vram`.
+      with measurements of your own from `./slop vram`.
 - [ ] 25 min: the reading guides into [FastAPI and Starlette](field-guide/reading-the-source/fastapi.md),
       [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) and
       [LiteLLM](field-guide/reading-the-source/litellm.md).
@@ -566,12 +566,12 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t streaming -t production -t vram -t tracing -q 5 --style debugging`.
+- [ ] 30 min: `./slop screener -t streaming -t production -t vram -t tracing -q 5 --style debugging`.
 
 **Time:** 18 h of labs plus 6 h of unattended GPU time, 2 h of reading, 4 h of exercises and 0.5 h of screener sessions: about 24.5 h at the keyboard.
 
 **Done when:** The core labs and one track's Level 2 part, each with a named run before and
-after the change and a `slop eval diff` between them, and a screener session on the track's
+after the change and a `./slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
 **Level 2 in total:** 110 h of labs plus 36.5 h of unattended GPU time, 14.8 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 155.1 h at the keyboard.
@@ -608,7 +608,7 @@ Labs, in order:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t multi-agent -t evals -q 5 --difficulty advanced`.
+- [ ] 30 min: `./slop screener -t multi-agent -t evals -q 5 --difficulty advanced`.
 
 **Time:** 10 h of labs plus 3 h of unattended GPU time, 0.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 11.2 h at the keyboard.
 
@@ -666,7 +666,7 @@ Labs, in order:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t rag -q 5 --difficulty advanced`.
+- [ ] 30 min: `./slop screener -t rag -q 5 --difficulty advanced`.
 
 **Time:** 51 h of labs plus 25 h of unattended GPU time, 2.2 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 53.7 h at the keyboard.
 
@@ -691,7 +691,7 @@ Read first:
 Labs, in order:
 
 - [ ] [Lab 31: framework migration: port the corrective-RAG graph and prove it behaves the same](labs/31-framework-migration.md): 6 h hands-on, 2 h GPU; after lab 07.
-      What your port changed according to `slop eval diff`'s path table.
+      What your port changed according to `./slop eval diff`'s path table.
 - [ ] [Lab 38: reflection and self-critique, measured for quality versus cost](labs/38-reflection-and-self-critique.md): 3 h hands-on, 2 h GPU; after lab 26.
 - [ ] [Lab 44: text-to-SQL over your own experiments and progress](labs/44-text-to-sql-analytics.md): 4 h hands-on, 1 h GPU; after lab 26.
 - [ ] [Lab 52: a sandboxed code-execution tool for the agent](labs/52-sandboxed-code-execution.md): 6 h hands-on, 0.5 h GPU; after labs 15 and 26.
@@ -710,7 +710,7 @@ Exercises:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t multi-agent -t langgraph -t adk -t pydantic-ai -q 5 --difficulty advanced`.
+- [ ] 30 min: `./slop screener -t multi-agent -t langgraph -t adk -t pydantic-ai -q 5 --difficulty advanced`.
 
 **Time:** 39 h of labs plus 8 h of unattended GPU time, 1.6 h of reading, 1.5 h of exercises and 0.5 h of screener sessions: about 42.6 h at the keyboard.
 
@@ -760,8 +760,8 @@ Exercises:
 
 Screener:
 
-- [ ] 45 min: `slop screener -t judge-statistics -t evals -q 5 --difficulty advanced`, and
-      one `slop screener --bank -q 5` session from the hand-written question bank.
+- [ ] 45 min: `./slop screener -t judge-statistics -t evals -q 5 --difficulty advanced`, and
+      one `./slop screener --bank -q 5` session from the hand-written question bank.
 
 **Time:** 38 h of labs plus 19 h of unattended GPU time, 1.7 h of reading, 1 h of exercises and 0.8 h of screener sessions: about 41.4 h at the keyboard.
 
@@ -817,7 +817,7 @@ Labs, in order:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t guardrails -q 5 --difficulty advanced`.
+- [ ] 30 min: `./slop screener -t guardrails -q 5 --difficulty advanced`.
 
 **Time:** 32 h of labs plus 5 h of unattended GPU time, 1.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 34.3 h at the keyboard.
 
@@ -861,15 +861,15 @@ Exercises:
 
 Screener:
 
-- [ ] 45 min: `slop screener -t production -t vram -q 5 --style design`, then a final mixed
-      session, `slop screener -q 8`, and `slop progress`: compare every topic with the score
+- [ ] 45 min: `./slop screener -t production -t vram -q 5 --style design`, then a final mixed
+      session, `./slop screener -q 8`, and `./slop progress`: compare every topic with the score
       from before Level 1, and go back to the labs of the weakest one.
 
 **Time:** 22 h of labs plus 8.5 h of unattended GPU time, 1.6 h of reading, 2.5 h of exercises and 0.8 h of screener sessions: about 26.8 h at the keyboard.
 
 **Done when:** The core labs and one track's Level 3 part, each written up with the
 measured difference and its interval, and every screener topic of the track at the advanced
-level in `slop progress`.
+level in `./slop progress`.
 
 **Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 9.6 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 210.1 h at the keyboard.
 
@@ -900,7 +900,7 @@ Labs, in order:
 
 Screener:
 
-- [ ] 30 min: `slop screener -t evals -t production -q 4 --style recruiter --style design`,
+- [ ] 30 min: `./slop screener -t evals -t production -q 4 --style recruiter --style design`,
       then say your deep-dive outline out loud against a ten-minute timer.
 
 **Done when:** The rubric applied to your own records: every figure in the report names its

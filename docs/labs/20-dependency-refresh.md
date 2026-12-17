@@ -6,7 +6,7 @@ Do the monthly refresh from a fixed starting point: read the changelogs, bump `g
 `langgraph`, `langchain`, `pydantic-ai` and the OpenInference instrumentors (and
 `opentelemetry-sdk` once `google-adk` allows it) to the newest releases, resolve the
 `litellm` / `openai` constraint as the first puzzle, run the whole suite, and prove with a
-named experiment and `slop eval diff` that nothing regressed.
+named experiment and `./slop eval diff` that nothing regressed.
 
 [Part 2](#part-2-supply-chain-and-compliance-hash-enforced-installs-audits-model-provenance-a-model-card-and-a-governance-page),
 after the checkpoint questions, asks what the refresh cannot: whether every install and every
@@ -29,13 +29,13 @@ uv sync
 To keep `master` checked out as well, work in a second tree instead:
 `git worktree add -b lab-20 ../slop-lab-20 lab-20-start`, then `uv sync` in it, with
 `SLOP_HOME` set to your first checkout so both trees share its `.env`, index and run history.
-Run that tree's own launcher there (`./slop`, or `uv run slop`): a `slop` that
-`make install-cli` put on your PATH is a link to the first checkout, and it runs `master`'s
-code on `master`'s pins from any directory, so a before-arm run with it would measure the
-wrong side. In a single tree the same holds for the environment: after `git switch master`,
-`uv sync` again before running anything. Either way, read the guides listed below in the
-`lab-20` tree: there they describe the pins at the tag, while `master`'s copies already
-describe newer ones.
+Run the commands below from the root of that tree, so `./slop` (or `uv run slop`) is that
+tree's own launcher. A `slop` that `make install-cli` put on your PATH is a link to the first
+checkout, and it runs `master`'s code on `master`'s pins from any directory, as does `./slop`
+typed in the first checkout, so a before-arm run with either would measure the wrong side. In a
+single tree the same holds for the environment: after `git switch master`, `uv sync` again
+before running anything. Either way, read the guides listed below in the `lab-20` tree: there
+they describe the pins at the tag, while `master`'s copies already describe newer ones.
 
 Then refresh to whatever is newest on the day you do the lab. The releases, and with them the
 blockers, will have moved on since the tag, which is the point: the puzzle is finding out
@@ -167,9 +167,9 @@ LangChain and LangGraph release notes live on their repositories.
 - `make test` is offline and fast; `make smoke` is the first run against a real model
   server, and `test_every_engine_gives_a_cited_answer` is where a changed structured-output
   or tool-calling path shows. `make e2e` covers the web app; `make phoenix-up` with
-  `SLOP_TRACING=phoenix slop ask ...` covers the instrumentors; `make adk-web` covers the
+  `SLOP_TRACING=phoenix ./slop ask ...` covers the instrumentors; `make adk-web` covers the
   ADK dev UI entry point.
-- `slop doctor` after `uv sync`: the model server, the models and the store are checked
+- `./slop doctor` after `uv sync`: the model server, the models and the store are checked
   before anything else is blamed; `uv tree` shows what actually resolved.
 - The eval diff is the acceptance test. Run the before-arm from the committed pins on a
   clean tree so its `experiment.json` carries the old commit and no dirty flag, and the
@@ -182,19 +182,19 @@ LangChain and LangGraph release notes live on their repositories.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 -x lab20-deps-before --note "pins as committed"
-slop compare -n 40 -x lab20-deps-before --note "all engines, committed pins"
+./slop eval run -e chain -n 40 -x lab20-deps-before --note "pins as committed"
+./slop compare -n 40 -x lab20-deps-before --note "all engines, committed pins"
 # bump, fix, make lint, make test, make smoke, then:
-slop eval run -e chain -n 40 -x lab20-deps-after --note "google-adk, langgraph, langchain bumped to <versions>"
-slop compare -n 40 -x lab20-deps-after --note "all engines, bumped pins"
-slop eval list
-slop eval diff <lab20-deps-before run> <lab20-deps-after run>
-slop eval diff <lab20-deps-before compare> <lab20-deps-after compare>
-slop eval run -e chain -n 40 --check
-slop eval history -p lab20-
+./slop eval run -e chain -n 40 -x lab20-deps-after --note "google-adk, langgraph, langchain bumped to <versions>"
+./slop compare -n 40 -x lab20-deps-after --note "all engines, bumped pins"
+./slop eval list
+./slop eval diff <lab20-deps-before run> <lab20-deps-after run>
+./slop eval diff <lab20-deps-before compare> <lab20-deps-after compare>
+./slop eval run -e chain -n 40 --check
+./slop eval history -p lab20-
 ```
 
-`slop eval diff` pairs two comparisons result by result on matching label and dataset, so
+`./slop eval diff` pairs two comparisons result by result on matching label and dataset, so
 the second diff covers every engine on the golden sample and the whole red team. Success is
 every row reading "no detectable difference" in both diffs, empty "Checks that flipped" and
 "Status changes" tables, no "Settings that differ" line, `errored` at 0, and `--check`
@@ -215,7 +215,7 @@ instead of a blank terminal. Then try `requires-python = ">=3.13"`.
    day you do the lab, and which constraint does the resolver never check?
 2. Why must the before-arm run from a clean tree at the committed pins, and which fields of
    the experiment record would betray a mistake there?
-3. What does `slop eval diff` pair when both records are comparisons, and why is a red-team
+3. What does `./slop eval diff` pair when both records are comparisons, and why is a red-team
    row that moved the first one to chase after a bump?
 
 ## Part 2: supply chain and compliance: hash-enforced installs, audits, model provenance, a model card, and a governance page
@@ -332,7 +332,7 @@ enough for a model card to say which weights it describes is one of this part's 
 - Read each licence, not just its name. Record the base model behind each derived tag, and for
   a Hugging Face model the commit you pinned and the file's sha256 from the repository's
   metadata, not from a download you made later.
-- Generate the card's numbers from the records, never by hand: `slop eval list --json` finds
+- Generate the card's numbers from the records, never by hand: `./slop eval list --json` finds
   the runs, and each run directory holds its report and `experiment.json`. Give every number
   its run, commit, dataset version, n and interval. Cite the upstream model card for the
   training data rather than restating it, and say what the evals do not cover (the language,
@@ -353,10 +353,10 @@ uv audit --frozen --output-format json > audit-master.json
 (cd ../slop-lab-20 && uv audit --frozen --output-format json) > audit-part1.json
 (cd ../slop-lab-20-tag && uv audit --frozen --output-format json) > audit-tag.json
 make test
-slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
-slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
-slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
-slop eval list --json
+./slop eval run -e chain --sample 100 -x lab20-card --note "model card: golden, 100 sampled"
+./slop eval run -e chain -d golden-hard -x lab20-card-hard --note "model card: golden-hard"
+./slop eval run -e chain -d redteam --guards-only -x lab20-card-redteam --note "model card: red team"
+./slop eval list --json
 ```
 
 Success is:

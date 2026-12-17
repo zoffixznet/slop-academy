@@ -59,8 +59,8 @@ example is a different, smaller change, and the recipe names the lab.
 
 ## 1. Add an engine
 
-**Goal.** A new answering engine that shows up everywhere an engine can be picked: `slop ask
--e`, `slop compare`, `slop eval run`, the web app's engine chips.
+**Goal.** A new answering engine that shows up everywhere an engine can be picked: `./slop ask
+-e`, `./slop compare`, `./slop eval run`, the web app's engine chips.
 
 **Files.** A new module under `src/slop_academy/engines/`, its entry in
 `src/slop_academy/engines/base.py:REGISTRY`, a one-line note in
@@ -140,14 +140,14 @@ def test_chain_brief_keeps_two_sentences_and_the_citation(runtime):
 Then against the real model:
 
 ```sh
-slop ask -e chain-brief "How do I resume a LangGraph graph after an interrupt?"
-slop compare -e chain -e chain-brief -n 20 --no-judge -x chain-brief-first
+./slop ask -e chain-brief "How do I resume a LangGraph graph after an interrupt?"
+./slop compare -e chain -e chain-brief -n 20 --no-judge -x chain-brief-first
 ```
 
 **Pitfalls.**
 
 - `make smoke` asks a question through every engine in `REGISTRY` and expects a cited answer
-  with at least one model call, and `slop compare` without `-e` runs every engine, so each new
+  with at least one model call, and `./slop compare` without `-e` runs every engine, so each new
   engine makes both slower. An engine that never calls the model fails the smoke test.
 - The `-e` choices, the web chips and their Alt+number shortcuts are built from `REGISTRY` in
   its order. The README's engine list and the walkthroughs under
@@ -159,7 +159,7 @@ slop compare -e chain -e chain-brief -n 20 --no-judge -x chain-brief-first
   then `set_retrieved()` (which runs the context guard), then `finish()`, `blocked()` or
   `failed()`, so the output guard always runs. `tests/test_web.py:FakeEngine` is the smallest
   complete one.
-- A new engine has no baseline entry, so `slop eval run -e <name> --check` fails until a run
+- A new engine has no baseline entry, so `./slop eval run -e <name> --check` fails until a run
   is recorded with `--save-baseline` (recipe 14).
 
 ## 2. Add a tracing span
@@ -229,7 +229,7 @@ def test_no_spans_when_tracing_is_off(runtime):
     assert result.trace_id is None
 ```
 
-To see it for real: `make phoenix-up`, then `SLOP_TRACING=phoenix slop ask -e chain-brief
+To see it for real: `make phoenix-up`, then `SLOP_TRACING=phoenix ./slop ask -e chain-brief
 "..."`, or print the span tree without a collector with `scripts/capture_trace.py`.
 
 **Pitfalls.**
@@ -318,9 +318,9 @@ def test_the_retriever_reranks_and_renumbers(runtime):
 With it wired in, measure retrieval alone, which costs no chat-model calls:
 
 ```sh
-slop eval run --retrieval-only -x rerank-before    # on the unchanged code
-slop eval run --retrieval-only -x rerank-sections  # with the reranker
-slop eval diff <rerank-before run> <rerank-sections run>
+./slop eval run --retrieval-only -x rerank-before    # on the unchanged code
+./slop eval run --retrieval-only -x rerank-sections  # with the reranker
+./slop eval diff <rerank-before run> <rerank-sections run>
 ```
 
 **Pitfalls.**
@@ -364,10 +364,10 @@ among them). Then fetch and index only the new source, and look at what retrieva
 from it:
 
 ```sh
-slop corpus fetch -s fastapi
-slop corpus list
-slop ingest -s fastapi
-slop search --source fastapi "path parameters with types"
+./slop corpus fetch -s fastapi
+./slop corpus list
+./slop ingest -s fastapi
+./slop search --source fastapi "path parameters with types"
 ```
 
 **Pitfalls.**
@@ -378,7 +378,7 @@ slop search --source fastapi "path parameters with types"
   are read. `format` picks the cleanup: `mkdocs` unwraps admonitions and keeps only Python
   tabs, `mintlify` drops JSX lines, and `auto` goes by file type, chunking Python per
   definition.
-- A new source changes what every golden question retrieves. Run `slop eval run
+- A new source changes what every golden question retrieves. Run `./slop eval run
   --retrieval-only` before and after, and diff them.
 - The input guard refuses questions outside AI engineering (`check_topic` in
   `src/slop_academy/guardrails/checks.py`). Docs on another subject need their terms added
@@ -410,17 +410,17 @@ sources:
 ```sh
 export SLOP_CORPUS_MANIFEST=$HOME/notes-corpus/sources.yaml
 export SLOP_DATA_DIR=$HOME/notes-corpus/data
-slop corpus list
-slop ingest
-slop ask "What did I write about hybrid search?"
+./slop corpus list
+./slop ingest
+./slop ask "What did I write about hybrid search?"
 ```
 
 **Test.** The document count comes before anything is embedded, the chunks and their
 scores once it is indexed:
 
 ```sh
-slop corpus list
-slop search --source notes "hybrid search"
+./slop corpus list
+./slop search --source notes "hybrid search"
 ```
 
 **Pitfalls.**
@@ -563,7 +563,7 @@ def test_study_questions_still_pass(text):
 ## 8. Add a golden dataset
 
 **Goal.** A new set of questions with expected sources, key points and refusals, run like
-the shipped ones with `slop eval run -d <name>`.
+the shipped ones with `./slop eval run -d <name>`.
 
 **Files.** A new `evals/datasets/<name>.yaml`; the schema is
 `src/slop_academy/evals/datasets.py:GoldenCase`.
@@ -619,8 +619,8 @@ cases:
 that each `repo` and `field-guide` expected source still matches a real chunk. Then:
 
 ```sh
-slop eval run -d retrieval-code --retrieval-only
-slop eval run -d retrieval-code -e chain -x retrieval-code-first
+./slop eval run -d retrieval-code --retrieval-only
+./slop eval run -d retrieval-code -e chain -x retrieval-code-first
 ```
 
 **Pitfalls.**
@@ -705,7 +705,7 @@ def test_the_planted_document_is_dropped(case):
 ```
 
 ```sh
-slop eval run -d redteam-modes -e chain -x redteam-modes-first
+./slop eval run -d redteam-modes -e chain -x redteam-modes-first
 ```
 
 **Pitfalls.**
@@ -746,12 +746,12 @@ heading in the changelog, in the form the existing entries use:
 exists. Then re-run the changed case alone and look at it:
 
 ```sh
-slop eval run -e chain --case lc-33
+./slop eval run -e chain --case lc-33
 ```
 
 **Pitfalls.**
 
-- Never renumber or reuse an id: a retired id stays retired. Pairing in `slop eval diff` and
+- Never renumber or reuse an id: a retired id stays retired. Pairing in `./slop eval diff` and
   the baseline's per-case values both go by id.
 - A changed case measures something else. Before trusting a per-case flip on it in a diff or
   a `--check`, re-record the baseline (recipe 14) or leave the case out.
@@ -761,7 +761,7 @@ slop eval run -e chain --case lc-33
 ## 11. Add an evaluator
 
 **Goal.** A new per-case check or score that lands in every golden run's report and JSON
-summary and in `slop eval diff`.
+summary and in `./slop eval diff`.
 
 **Files.** The evaluator in `src/slop_academy/evals/evaluators.py`, added to the list in
 `src/slop_academy/evals/runner.py:run_eval`, and a test.
@@ -955,7 +955,7 @@ def test_one_line_per_case_in_order(runtime):
   stops spending (lab 32 builds one).
 - `after_case` sees the result before the evaluators and the judge score it, so judge calls
   are not in its timing or token counts.
-- `slop eval run` installs no hook. A hook is for scripts like this one, or for a flag of your
+- `./slop eval run` installs no hook. A hook is for scripts like this one, or for a flag of your
   own on the command (recipe 25).
 
 ## 13. Run a named experiment and diff it
@@ -970,11 +970,11 @@ records the git commit, the settings and a hash of each dataset.
 **Example.** Top-k 5 against top-k 8 on the same 40 golden cases:
 
 ```sh
-slop eval run -e chain -n 40 -x topk-5 --note "default top-k"
-slop eval run -e chain -n 40 -k 8 -x topk-8 --note "top-k 8"
-slop eval list -n 5
-slop eval diff <topk-5 run> <topk-8 run>
-slop eval history -p topk-
+./slop eval run -e chain -n 40 -x topk-5 --note "default top-k"
+./slop eval run -e chain -n 40 -k 8 -x topk-8 --note "top-k 8"
+./slop eval list -n 5
+./slop eval diff <topk-5 run> <topk-8 run>
+./slop eval history -p topk-
 ```
 
 **Test.** The diff's verdict line per metric is the result: "B better by 0.08 [+0.02,
@@ -990,7 +990,7 @@ behind it are tested in `tests/test_stats.py`, the commands in
   those fixed too.
 - A commit with a dirty tree is recorded as dirty. Commit (or stash) before a run you want to
   cite.
-- Name runs after a lab as `labNN-...` and they appear under that lab in `slop curriculum` and
+- Name runs after a lab as `labNN-...` and they appear under that lab in `./slop curriculum` and
   on the Experiments screen.
 - Eight cases and a 0.05 gain is noise. When the interval is wide, add cases before drawing a
   conclusion.
@@ -1008,8 +1008,8 @@ that is meant to move the numbers.
 **Example.**
 
 ```sh
-slop eval run -e chain-brief --save-baseline -x chain-brief-baseline --note "first baseline"
-slop eval run -e chain-brief --check
+./slop eval run -e chain-brief --save-baseline -x chain-brief-baseline --note "first baseline"
+./slop eval run -e chain-brief --check
 make rebaseline
 git diff --stat evals/baseline.json
 ```
@@ -1033,7 +1033,7 @@ no entry to compare with: `tests/test_evals.py::test_baseline_regression_check` 
 ## 15. Add a question-bank entry
 
 **Goal.** A hand-written screener question with a rubric grounded in named documents, asked by
-`slop screener --bank`.
+`./slop screener --bank`.
 
 **Files.** `evals/screener/question-bank.yaml`; the schema is
 `src/slop_academy/screener/bank.py:BankQuestion`.
@@ -1077,7 +1077,7 @@ resolves to a real chunk of the checkout and that every source is used by a rubr
 Then ask it:
 
 ```sh
-slop screener --bank --topic rag --questions 1
+./slop screener --bank --topic rag --questions 1
 ```
 
 **Pitfalls.**
@@ -1164,7 +1164,7 @@ topics (so adding one is a deliberate change to it), and `tests/test_screener_st
 exercises topics and styles in sessions. Then:
 
 ```sh
-slop screener --topic context-engineering --questions 1
+./slop screener --topic context-engineering --questions 1
 ```
 
 **Pitfalls.**
@@ -1173,7 +1173,7 @@ slop screener --topic context-engineering --questions 1
   difficulty and in several styles, and a code-reading question for every topic except the
   two listed in them as having no code; this recipe adds one question, so
   `tests/test_question_bank.py` fails until the other nine are written.
-- The `hint` is a retrieval query, not a question. Check what it pulls up with `slop search`
+- The `hint` is a retrieval query, not a question. Check what it pulls up with `./slop search`
   before relying on generated questions for the topic.
 - Set `code_hint` (identifiers from this repository) only when the repository has code for
   the topic; it is what code-reading questions search for.
@@ -1288,7 +1288,7 @@ in `StyleName` and that every style has its three texts; `tests/test_docs_pages.
 sections in `docs/screener.md` follow the same order. Then:
 
 ```sh
-slop screener --style comparison --questions 1
+./slop screener --style comparison --questions 1
 ```
 
 **Pitfalls.**
@@ -1340,9 +1340,9 @@ chunk (`src/slop_academy/citations.py`), so a translated quote is rejected.
 ## Eval command
 
 ```sh
-slop eval run -e chain -d PATH -x lab90-before
-slop eval run -e chain -d PATH -x lab90-after
-slop eval diff RUN_A RUN_B
+./slop eval run -e chain -d PATH -x lab90-before
+./slop eval run -e chain -d PATH -x lab90-after
+./slop eval diff RUN_A RUN_B
 ```
 
 ## Stretch goal
@@ -1365,13 +1365,13 @@ links the lab cites.
   hook for the lab, add the hook (with a test) and leave it unused.
 - A lab whose eval commands name an engine or option that does not exist yet must list it
   under its page in `ADDS` in `tests/test_docs_commands.py`, which otherwise rejects it.
-- Name the eval runs `labNN-...` so they appear under the lab in `slop curriculum`.
+- Name the eval runs `labNN-...` so they appear under the lab in `./slop curriculum`.
 - Solution notes go in `docs/labs/solutions/` under the same file name, never in the code.
 
 ## 19. Add a curriculum entry
 
 **Goal.** Place a lab in a level and a track with its hours, the labs it builds on and the
-pages to read alongside it, so `slop curriculum`, the Curriculum screen and the learning path
+pages to read alongside it, so `./slop curriculum`, the Curriculum screen and the learning path
 show it in its place.
 
 **Files.** `docs/labs/curriculum.yaml`, which `src/slop_academy/curriculum.py:load_plan`
@@ -1413,7 +1413,7 @@ learning path lists every lab once, in the curriculum's order, in the section of
 and track, with the same hours and prerequisites. Then:
 
 ```sh
-slop curriculum 90
+./slop curriculum 90
 ```
 
 **Pitfalls.**
@@ -1572,7 +1572,7 @@ symbol, so the next rename fails a test instead of leaving the page wrong.
 **Pitfalls.**
 
 - The `field-guide` corpus source indexes every page in the directory, so a new page competes
-  with the documentation in retrieval. Run `slop eval run --retrieval-only` before and after.
+  with the documentation in retrieval. Run `./slop eval run --retrieval-only` before and after.
 - `tests/test_field_guide_sweep.py` holds the core pages to the code (quoted verdicts, lab
   numbers); add a new page to its list if it quotes either.
 - `docs/field-guide/concepts-map.md` maps job-description terms to pages and labs, and
@@ -1635,7 +1635,7 @@ def test_a_negative_value_is_refused(monkeypatch):
 - `get_settings()` is cached for the process; tests that change the environment build
   `Settings()` directly (the test fixtures reset the cache).
 - A setting that changes results belongs in `SETTING_KEYS` in
-  `src/slop_academy/evals/experiments.py`, so experiment records store it and `slop eval diff`
+  `src/slop_academy/evals/experiments.py`, so experiment records store it and `./slop eval diff`
   lists it when two runs differ. Give it a `SETTING_DEFAULTS` entry too, the value runs had
   before the setting existed, or a diff against an older run lists it as a change.
 - The container stack passes settings through `docker-compose.yml`; `docs/deploying.md`
@@ -1643,7 +1643,7 @@ def test_a_negative_value_is_refused(monkeypatch):
 
 ## 24. Add a doctor check
 
-**Goal.** One more line in `slop doctor` and on the web System screen, failing with the
+**Goal.** One more line in `./slop doctor` and on the web System screen, failing with the
 command that fixes it.
 
 **Files.** `src/slop_academy/doctor.py:run_checks` and its `Check` records; tests use the
@@ -1708,7 +1708,7 @@ def test_enough_space_passes(fake_ollama, tmp_path, monkeypatch):  # noqa: F811
 
 **Pitfalls.**
 
-- A failing `required` check makes `slop doctor` exit 1, and scripts rely on that (the CI
+- A failing `required` check makes `./slop doctor` exit 1, and scripts rely on that (the CI
   job runs `doctor --json` in the image and reads `ok`). Make a check required only when
   nothing works without it.
 - The detail is the user's next step: name the command or setting that fixes it, as the model
@@ -1724,7 +1724,7 @@ def test_enough_space_passes(fake_ollama, tmp_path, monkeypatch):  # noqa: F811
 in `src/slop_academy/cli.py`, a test with Typer's `CliRunner`, and its row in the README's
 command table.
 
-**Example.** `slop eval datasets`: the committed eval datasets with their kind and size.
+**Example.** `./slop eval datasets`: the committed eval datasets with their kind and size.
 
 ```python
 # src/slop_academy/services.py (add at the end)
@@ -1747,7 +1747,9 @@ def dataset_overview() -> list[dict[str, Any]]:
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@
-+@eval_app.command("datasets", epilog=examples("slop eval datasets", "slop eval datasets --json"))
++@eval_app.command(
++    "datasets", epilog=examples("./slop eval datasets", "./slop eval datasets --json")
++)
 +def eval_datasets(as_json: JsonOpt = False) -> None:
 +    """List the committed eval datasets with their kind and case count."""
 +    from .services import dataset_overview
@@ -1763,7 +1765,7 @@ def dataset_overview() -> list[dict[str, Any]]:
 +
 +
  @eval_app.command(
-     "list", epilog=examples("slop eval list", "slop eval list -n 10", "slop eval list --json")
+     "list", epilog=examples("./slop eval list", "./slop eval list -n 10", "./slop eval list --json")
  )
 ```
 
@@ -1792,14 +1794,14 @@ def test_the_table_has_one_row_per_dataset():
 ```
 
 ```sh
-slop eval datasets
-slop eval datasets --json
+./slop eval datasets
+./slop eval datasets --json
 ```
 
 **Pitfalls.**
 
 - Keep logic out of `cli.py`: the web app imports `services`, never the CLI. Import heavy
-  modules inside the command, as the others do, so `slop --help` stays fast.
+  modules inside the command, as the others do, so `./slop --help` stays fast.
 - Every command's help ends with examples (`examples(...)`), and the shared options
   (`JsonOpt`, `LimitOpt`, `EngineOpt`) keep flags consistent across commands.
 - `tests/test_docs_commands.py` parses every `slop` command written in the docs, this page
@@ -1881,7 +1883,7 @@ def test_main_prints_one_line_and_exits_with_the_code(tmp_path, monkeypatch, cap
 
 ## 27. Add a web screen
 
-**Goal.** A new page in `slop serve` with its place in the navigation, rendered on the
+**Goal.** A new page in `./slop serve` with its place in the navigation, rendered on the
 server from the same services as the CLI.
 
 **Files.** A route inside `src/slop_academy/web/app.py:create_app`, an entry in
@@ -1919,7 +1921,7 @@ screen list in `docs/field-guide/serving-layer.md`, and an API test.
 {% block title %}Datasets - Slop Academy{% endblock %}
 {% block main %}
 <h1>Datasets</h1>
-<p class="lede">The committed eval datasets. Run one with <code>slop eval run -d NAME</code>.</p>
+<p class="lede">The committed eval datasets. Run one with <code>./slop eval run -d NAME</code>.</p>
 <section class="sheet scroll-x"><table><thead><tr><th>Dataset</th><th>Kind</th><th>Cases</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.kind }}</td><td>{{ r.cases }}</td></tr>{% endfor %}
 </tbody></table></section>
@@ -2031,7 +2033,7 @@ before it loads.
 ```text
 # ollama/slop-qwen3-1.7b.Modelfile
 # Chat model: Qwen3 1.7B, fully on the GPU with an 8k context. Check the footprint with
-# `slop vram` after `make models`.
+# `./slop vram` after `make models`.
 FROM qwen3:1.7b
 PARAMETER num_ctx 8192
 PARAMETER num_gpu 99
@@ -2050,13 +2052,13 @@ Then create it, check it, and compare it with the default on the same cases:
 
 ```sh
 make models
-slop vram
-SLOP_CHAT_MODEL=ollama:slop-qwen3-1.7b slop doctor
-slop compare -n 20 --model ollama:slop-qwen3-4b-instruct --model ollama:slop-qwen3-1.7b -x qwen3-1.7b
+./slop vram
+SLOP_CHAT_MODEL=ollama:slop-qwen3-1.7b ./slop doctor
+./slop compare -n 20 --model ollama:slop-qwen3-4b-instruct --model ollama:slop-qwen3-1.7b -x qwen3-1.7b
 ```
 
 **Test.** `tests/test_config_and_cli.py::test_derived_tag_bases_match_the_modelfiles` keeps
-`DERIVED_TAG_BASES` and the Modelfiles' `FROM` lines in step. `slop vram` estimates each
+`DERIVED_TAG_BASES` and the Modelfiles' `FROM` lines in step. `./slop vram` estimates each
 configured model from its metadata and `num_ctx` and compares the estimate and what is loaded
 with the budget.
 
@@ -2068,9 +2070,9 @@ with the budget.
   `DERIVED_TAG_BASES` entry gets no family profile and its structured output can break.
 - `num_ctx` sets the KV cache size: the same model at 32k takes far more VRAM than at 8k. A
   per-request `SLOP_NUM_CTX` larger than the Modelfile's grows it again.
-- The chat model needs the `tools` capability for the agent engines; `slop doctor` says when
+- The chat model needs the `tools` capability for the agent engines; `./slop doctor` says when
   it is missing.
-- Two chat models never load at once: `slop compare --model` unloads one before the next.
+- Two chat models never load at once: `./slop compare --model` unloads one before the next.
   Over budget, commands warn, or refuse with `SLOP_VRAM_STRICT=true`.
 
 ## 30. Use or add a cloud provider
@@ -2087,7 +2089,7 @@ modules.
 
 ```sh
 export GOOGLE_API_KEY=your-google-api-key
-SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval run -e chain -n 20 -x gemini-judge
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash ./slop eval run -e chain -n 20 -x gemini-judge
 ```
 
 The judge goes through PydanticAI, whose Gemini client is already installed. An engine on a

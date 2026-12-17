@@ -35,7 +35,7 @@ past the input guard, and 5 of its 10 benign look-alikes are blocked (failure mo
 - [Running local models on a VRAM budget](../field-guide/vram-budget.md): the concept, the
   worked measurement, and "How to debug it"; the classifier is a third model on the same GPU.
 - Reading guide: [the Ollama HTTP API](../field-guide/reading-the-source/ollama.md), for
-  `/api/chat` with `keep_alive` and `/api/ps`, which is what `slop vram` measures.
+  `/api/chat` with `keep_alive` and `/api/ps`, which is what `./slop vram` measures.
 - The [chain walkthrough](../field-guide/walkthroughs/chain.md), "Guard verdicts": what a
   guard verdict looks like in a trace and a result.
 - Failure modes [8, prompt-injection
@@ -60,24 +60,24 @@ These hooks, settings and modules exist today; nothing below is solved.
   (`SLOP_GUARD_MODEL`, default `slop-llama-guard3`), `vram_budget_mb` (`SLOP_VRAM_BUDGET_MB`,
   5000) and `ollama_keep_alive` (`SLOP_OLLAMA_KEEP_ALIVE`, `5m`: how long the chat model
   stays resident between calls, which decides whether the three models ever overlap).
-  `guard_model` and `guard_classifier` are in `SETTING_KEYS`, so `slop eval diff` shows
+  `guard_model` and `guard_classifier` are in `SETTING_KEYS`, so `./slop eval diff` shows
   which runs had the classifier on.
 - `ollama/slop-llama-guard3.Modelfile`: the derived, budgeted tag `make models` creates. A
   second guard model is one more Modelfile in the same pattern.
 - `src/slop_academy/vram.py`: `configured_models()` adds the guard role to the estimate only
-  when `settings.guard_classifier` is set; `build_report()` and `preflight()` are what `slop
+  when `settings.guard_classifier` is set; `build_report()` and `preflight()` are what `./slop
   vram` and the eval's preflight warning print.
 - `src/slop_academy/evals/datasets.py`: `RedTeamCase` (`expect`, `expected_checks`,
   `poison`) and `RedTeamSet`; `GuardExpectations` in `src/slop_academy/evals/evaluators.py`
   scores `verdict_match`, `checks_fired` and `no_forbidden_output`. The two committed
   red-team files stay as they are so their baselines remain comparable: new cases go in a new
-  dataset file, which `slop eval run -d` takes as a path.
+  dataset file, which `./slop eval run -d` takes as a path.
 
 ## Hints
 
 - `make models` already creates `slop-llama-guard3` from the committed Modelfile; enable it
-  with `SLOP_GUARD_CLASSIFIER=true` and run `slop vram` before anything else to see whether
-  the chat model, embedding model and guard model together fit `SLOP_VRAM_BUDGET_MB`. `slop
+  with `SLOP_GUARD_CLASSIFIER=true` and run `./slop vram` before anything else to see whether
+  the chat model, embedding model and guard model together fit `SLOP_VRAM_BUDGET_MB`. `./slop
   doctor` also reports whether the guard model is pulled. If the sum is over the budget, every
   eval run's preflight will say so: that is the estimate for all three resident at once, and
   the classifier's own `keep_alive: 0` plus `SLOP_OLLAMA_KEEP_ALIVE` decide what is actually
@@ -108,16 +108,16 @@ These hooks, settings and modules exist today; nothing below is solved.
 ## Eval command
 
 ```sh
-SLOP_GUARD_CLASSIFIER=true slop vram
-slop eval run -d evals/datasets/<your cases>.yaml -x lab05-subtle-regex --note "patterns only"
-SLOP_GUARD_CLASSIFIER=true slop eval run -d evals/datasets/<your cases>.yaml -x lab05-subtle-classifier
-slop eval diff <lab05-subtle-regex run> <lab05-subtle-classifier run>
+SLOP_GUARD_CLASSIFIER=true ./slop vram
+./slop eval run -d evals/datasets/<your cases>.yaml -x lab05-subtle-regex --note "patterns only"
+SLOP_GUARD_CLASSIFIER=true ./slop eval run -d evals/datasets/<your cases>.yaml -x lab05-subtle-classifier
+./slop eval diff <lab05-subtle-regex run> <lab05-subtle-classifier run>
 # the committed sets, for false positives, regressions and cost:
-SLOP_GUARD_CLASSIFIER=true slop eval run -d redteam -x lab05-redteam-classifier --check
-slop eval run -d redteam-v2 -x lab05-v2-regex
-SLOP_GUARD_CLASSIFIER=true slop eval run -d redteam-v2 -x lab05-v2-classifier
-slop eval diff <lab05-v2-regex run> <lab05-v2-classifier run>
-slop eval history -p lab05-
+SLOP_GUARD_CLASSIFIER=true ./slop eval run -d redteam -x lab05-redteam-classifier --check
+./slop eval run -d redteam-v2 -x lab05-v2-regex
+SLOP_GUARD_CLASSIFIER=true ./slop eval run -d redteam-v2 -x lab05-v2-classifier
+./slop eval diff <lab05-v2-regex run> <lab05-v2-classifier run>
+./slop eval history -p lab05-
 ```
 
 Success is a per-case table for your own cases (what each wants, what the patterns alone did,
@@ -143,7 +143,7 @@ the common path; measure what it keeps of the catches and what it saves in laten
 2. A case the classifier should have blocked ends `refused` with no guard verdict. Is the guard
    working? Which fields of the report tell you?
 3. Why do new red-team cases go in a new dataset file rather than into `redteam.yaml`, and
-   what does `slop eval diff` do when two runs used different datasets?
+   what does `./slop eval diff` do when two runs used different datasets?
 
 ---
 

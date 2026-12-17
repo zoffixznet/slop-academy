@@ -5,8 +5,8 @@
 > For lab 12 I ran `chain` three times with three model configs (`--model`, experiments
 > `lab12-4b-default`, `lab12-4b-ctx4096` and `lab12-8b-offload`). The Experiments screen shows
 > one `chain` chart for `golden` with a single line that jumps up and down from run to run, and
-> `slop eval history -p lab12-` prints one `chain` table with all three runs in it. The
-> reference line on that chart is the default model's baseline. `slop eval list` shows the three
+> `./slop eval history -p lab12-` prints one `chain` table with all three runs in it. The
+> reference line on that chart is the default model's baseline. `./slop eval list` shows the three
 > labels (`chain@...`) correctly. I expected one line per model config.
 
 ## Reproduce
@@ -20,9 +20,9 @@ git commit -qam "Exercise 12"
 Live, with the chat model and the tags from lab 12 (small and unjudged, so it stays cheap):
 
 ```bash
-slop eval run -e chain -n 5 --no-judge -x lab12-default
-slop eval run -e chain -n 5 --no-judge --model ollama:<another-chat-tag> -x lab12-other
-slop eval history -p lab12-
+./slop eval run -e chain -n 5 --no-judge -x lab12-default
+./slop eval run -e chain -n 5 --no-judge --model ollama:<another-chat-tag> -x lab12-other
+./slop eval history -p lab12-
 ```
 
 Offline, from results shaped like the `report.json` files a run writes:
@@ -48,7 +48,7 @@ uv run pytest -q tests/test_experiments.py::test_model_configs_of_one_engine_are
 
 <details><summary>Hint 1</summary>
 
-`slop eval list` and the history read the same report files, and only one of them gets the
+`./slop eval list` and the history read the same report files, and only one of them gets the
 model configs apart. Compare which fields of a result each one uses.
 
 </details>

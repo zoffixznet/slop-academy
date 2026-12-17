@@ -241,27 +241,27 @@ native run. Both tags stayed fully resident in every `/api/ps` sample (`size_vra
 `size`): 3.87 GB for the chat model alone during the MIPROv2 compile, 4.19 GB with the
 embedder during the eval runs, nothing else loaded. Every engine number is a `chain` run with the judge
 on. Intervals beside a single run are the 95% bootstrap intervals its report carries; every
-difference is `slop eval diff`, B minus A on the shared case ids, with its 95% paired
+difference is `./slop eval diff`, B minus A on the shared case ids, with its 95% paired
 bootstrap interval, and the settings section of every diff listed `answer_prompt` (file and
 hash) as the only change. Bold marks an interval that excludes zero.
 
-The runs, as made (`slop eval history -p lab58-` lists all seven). The prompt files are
+The runs, as made (`./slop eval history -p lab58-` lists all seven). The prompt files are
 `evals/prompts/lab58-<variant>.txt` rather than the lab's `prompts/*.md`, since they hold
 excerpts and JSON answers, not documentation; each variant's `--note` is its compile bill,
 read from the `.compile.json` beside the file:
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab58-hand-hard --note "built-in prompt"
-SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt slop eval run -e chain -d golden-hard -x lab58-mipro-zs-hard \
+./slop eval run -e chain -d golden-hard -x lab58-hand-hard --note "built-in prompt"
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt ./slop eval run -e chain -d golden-hard -x lab58-mipro-zs-hard \
     --note "MIPROv2 zero-shot prompt; MIPROv2 light, 0 demos: 199 calls, 420549 prompt tokens, 9.1 min, ..."
-SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt slop eval run -e chain -d golden-hard -x lab58-bfs-hard \
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt ./slop eval run -e chain -d golden-hard -x lab58-bfs-hard \
     --note "BootstrapFewShot prompt; BootstrapFewShot, 2 demos: 4 calls, 7746 prompt tokens, 0.2 min, ..."
-slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-hand-golden --note "built-in prompt, held-out slice"
-SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-mipro-zs-golden --note "..."
-SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-bfs-golden --note "..."
-SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-fs.txt slop eval run -e chain -d golden-hard -x lab58-mipro-fs-hard \
+./slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-hand-golden --note "built-in prompt, held-out slice"
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-zs.txt ./slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-mipro-zs-golden --note "..."
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-bfs.txt ./slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-bfs-golden --note "..."
+SLOP_ANSWER_PROMPT=evals/prompts/lab58-mipro-fs.txt ./slop eval run -e chain -d golden-hard -x lab58-mipro-fs-hard \
     --note "MIPROv2 prompt with demonstrations; MIPROv2 light, 2 demos: 200 calls, 765814 prompt tokens, 9.9 min, ..."
-slop eval diff <lab58-hand-hard run> <lab58-mipro-zs-hard run>      # and bfs-hard, mipro-fs-hard, and the two -golden pairs
+./slop eval diff <lab58-hand-hard run> <lab58-mipro-zs-hard run>    # and bfs-hard, mipro-fs-hard, and the two -golden pairs
 ```
 
 Neither variant won on `golden-hard`, so there was no winner to confirm; both went to the
@@ -288,7 +288,7 @@ which is also what `citations_valid` fails in the engine.
 The same program under `dspy.JSONAdapter()` (`evaluate --adapter json`), over the same 46
 cases: mean 0.318, no parse failures either, 1,861 prompt tokens a call (85,591 in all), 29
 zeros. Paired with the chat adapter's scores case by case (B minus A, 2,000 bootstrap
-resamples, 95%, the same as `slop eval diff`): -0.02 [-0.07, +0.02], five cases moved (one
+resamples, 95%, the same as `./slop eval diff`): -0.02 [-0.07, +0.02], five cases moved (one
 up, four down; `lc-04` fell from 0.75 to 0 and `lc-39` from 0.5 to 0). No detectable
 difference, and five moved cases is about what a rerun moves (the MIPROv2 winner's native
 rerun below, nearly the same instruction, moved four). The adapter is not what holds the
@@ -588,7 +588,7 @@ demonstrations teach the 25-word rule instead of breaking it (see What to try ne
    for zero-shot MIPROv2 (4 calls for BootstrapFewShot); the eval runs a hand edit needs too.
 2. The record's `answer_prompt` setting: `evals/prompts/lab58-mipro-zs.txt@e13513b7698f`, the
    path relative to the checkout and a hash of the text, so an edited file shows up as a
-   different hash in `slop eval diff`; the chat model is recorded beside it. It does not know
+   different hash in `./slop eval diff`; the chat model is recorded beside it. It does not know
    the optimizer, its settings and seed, the training and validation split, the proposer, the
    compile's calls and minutes, or what the search scored. Those are in the `.compile.json`
    committed beside the prompt and, as a summary, in every run's `--note`.

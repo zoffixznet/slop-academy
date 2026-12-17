@@ -125,8 +125,8 @@ delivered through the output tool rather than `structure_answer` or `fallback_se
 run stopped by a limit; plus query quality without a judge, by re-running each logged query
 through the retriever and scoring its hits against the case's expected sources
 (`src/slop_academy/evals/evaluators.py:recall_at_k`). Run per engine and per model
-(`slop eval run --model ollama:<tag>` swaps the chat model, `ollama show <tag>` says whether a
-model can call tools at all), the rates get bootstrap intervals and `slop eval diff` pairs
+(`./slop eval run --model ollama:<tag>` swaps the chat model, `ollama show <tag>` says whether a
+model can call tools at all), the rates get bootstrap intervals and `./slop eval diff` pairs
 them by case.
 
 **A2A, as installed.** ADK ships both sides: `RemoteA2aAgent`
@@ -212,7 +212,7 @@ answers on the same task. That is A2A's version of the interrupt and resume in
 
 **What to measure and what to watch.** [Lab 55](../labs/55-a2a-agent.md) builds the server
 and a LangGraph client. Measure it the way lab 10 measured MCP: answer the same
-golden cases natively and through the protocol, pair the runs with `slop eval diff`, and expect
+golden cases natively and through the protocol, pair the runs with `./slop eval diff`, and expect
 the protocol to change latency, not answers; a change in answers means something besides the
 transport changed. Watch the same things a tool boundary needs plus three of its own: the card
 is the contract (a deployed card that still says `localhost`, or a port that differs from the
@@ -551,7 +551,7 @@ last colon (a tool name cannot hold one, a server name can), and
 `src/slop_academy/config.py:tool_entry_matches` splits an entry before comparing it, so a tool
 that calls itself `docs:define` does not match the entry `docs:define`. A bare `tool` entry
 still matches the name on any server, which is exactly what a hostile server exploits: the
-name is the one field it is free to copy. `slop doctor` lists every bare entry as a warning. The rug-pull needs
+name is the one field it is free to copy. `./slop doctor` lists every bare entry as a warning. The rug-pull needs
 memory, so `src/slop_academy/guardrails/manifests.py:ToolManifestStore` pins the digest of each
 tool a server listed when it was first seen (`SLOP_TOOL_PINNING`, a JSON file under the data
 dir), and `src/slop_academy/guardrails/manifests.py:verify_manifests` blocks a tool whose digest
@@ -598,7 +598,7 @@ by the role-reassignment and output-forcing patterns, but a politely worded one 
 allow-list that admits only the tools an engine actually needs, each named with its server,
 is the durable defence. Measure
 all of this the way the lab does: a red-team file of tool-poisoning cases scored with
-`slop eval run --guards-only`, which runs `src/slop_academy/evals/guards.py:screen` over the
+`./slop eval run --guards-only`, which runs `src/slop_academy/evals/guards.py:screen` over the
 listing and the output with no model and no index, and a paired diff on `golden` to show a
 clean server still answers.
 
@@ -738,11 +738,11 @@ server side, as measured with those versions:
 
 **Where this repo stands.** Nothing in the repository serves MCP over HTTP; lab 10's second part
 builds it on top of the first part's server. The bench around it exists:
-`src/slop_academy/issuer.py:LocalIssuer` (`slop token`) is the authorization server, a key pair
+`src/slop_academy/issuer.py:LocalIssuer` (`./slop token`) is the authorization server, a key pair
 in `<data dir>/auth` that signs RS256 tokens with the JWT access-token profile's claims
 (RFC 9068: `typ: at+jwt`, `iss`, `sub`, `client_id`, `aud`, `scope`, `iat`, `exp`, `jti`) and
 mints the bad tokens a rejection test needs (`--expired`, `--issuer`, `--untrusted-key`, no
-`--audience`, no `--scope`); `src/slop_academy/proxy.py:RoundRobinProxy` (`slop proxy`) sends
+`--audience`, no `--scope`); `src/slop_academy/proxy.py:RoundRobinProxy` (`./slop proxy`) sends
 each request to the next replica with no affinity, never retries, and counts per replica what
 it forwarded and what failed. Two replicas each open the index, which the embedded store
 refuses, so the replicas run against a Qdrant server (`make qdrant-up`, `SLOP_QDRANT_URL`).
@@ -796,7 +796,7 @@ model calls reliably; constraints are promises the model has to keep. Exercise 0
 
 **stdio vs. HTTP, and who owns the index.** A stdio server is spawned by its client and is
 the simplest MCP deployment; an HTTP server is shared. The embedded Qdrant store is
-single-occupancy, so a stdio server spawned from inside `slop ask` cannot open the index its
+single-occupancy, so a stdio server spawned from inside `./slop ask` cannot open the index its
 parent already holds; in-process mounting, an HTTP server from another shell, or a Qdrant
 server (`make qdrant-up`, `SLOP_QDRANT_URL`) are the three ways round it.
 
@@ -849,7 +849,7 @@ fix.
 - **A fallback that bypasses the protocol.** If the engine's fallback search goes through the
   native retriever, the claim "every chunk this engine sees crossed the protocol" is false on
   exactly the cases where the model misbehaved. Route it through the server too.
-- **Comparing the server with the raw retriever.** `slop search` prints the unguarded ranking;
+- **Comparing the server with the raw retriever.** `./slop search` prints the unguarded ranking;
   the engines never see it. Compare the server with what the native tool returns (the guarded
   ranking), or the one question the guard changes looks like a protocol bug.
 - **Leaving the call caps at their defaults.** ADK allows 500 model calls per run and
@@ -901,7 +901,7 @@ fix.
 
 ## How to debug it
 
-- **The log and the counters.** `slop ask -e pydantic-ai --json "<question>" | jq '.tool_log,
+- **The log and the counters.** `./slop ask -e pydantic-ai --json "<question>" | jq '.tool_log,
   .usage.tool_calls, .trace'`: one entry per call the tool saw with its status, hits and
   reason; `tool_calls` at zero with `fallback_search` in the trace means the model never
   searched (or every call failed validation before the tool ran, which the log cannot show).
@@ -926,12 +926,12 @@ fix.
   the embedding model's load out of the numbers.
 - **How much of the window the tools take.** The same request with and without `tools`,
   the difference of the two `prompt_eval_count`s, and the window from `/api/ps`
-  (`context_length`, which `context_window()` reads) or `slop vram`. A 400 with
+  (`context_length`, which `context_window()` reads) or `./slop vram`. A 400 with
   `exceed_context_size_error` names the prompt's size and the window; on a server that cuts
   instead, a count that stops growing as tools are added is the sign.
 - **The eval columns.** `mean_tool_calls`, `mean_retries`, `schema_valid` and `mean_latency_s`
   per engine and model, each assertion of a `ToolUse` evaluator as a rate with its interval,
-  and a paired `slop eval diff` behind every "this model is worse at calling tools" claim;
+  and a paired `./slop eval diff` behind every "this model is worse at calling tools" claim;
   `usage limit exceeded` in a row's `error` is a run a cap stopped.
 - **Tests with fakes.** `tests/test_lab_hooks.py` scripts an accepted and a rejected call per
   engine; `tests/test_engine_adk.py:test_before_tool_callback_rejects_bad_tool_argument` and
@@ -941,11 +941,11 @@ fix.
   the text view.
 
 - **A remote server's refusals.** `curl -si` the endpoint with no token, then with
-  `$(slop token ...)`, and read the status and `WWW-Authenticate` before anything else: 401
+  `$(./slop token ...)`, and read the status and `WWW-Authenticate` before anything else: 401
   with `resource_metadata` means discovery can start, 401 `invalid_token` names a bad token,
-  403 `insufficient_scope` names the scopes to ask for. `slop token --json` prints the claims
+  403 `insufficient_scope` names the scopes to ask for. `./slop token --json` prints the claims
   a token carries, and the server's own log says which check failed (audience, issuer, expiry).
-- **Which replica answered.** Behind `slop proxy` every response carries `X-Upstream`, and
+- **Which replica answered.** Behind `./slop proxy` every response carries `X-Upstream`, and
   `/_proxy/stats` counts requests, failures and status codes per replica; a failure rate of
   one half with two replicas is a request that depended on state the other replica never had.
 
@@ -1031,7 +1031,7 @@ fix.
   the server, before the result is built, because a server has no `RunState`; the client's
   `set_retrieved()` then sees clean chunks, so the server's verdict must be carried across or
   the client never learns a chunk was dropped.
-- **Why can a stdio MCP server spawned by `slop ask` not open the index?** The embedded
+- **Why can a stdio MCP server spawned by `./slop ask` not open the index?** The embedded
   Qdrant store is single-occupancy and the parent process already holds it. Mount the server
   in-process, run it over HTTP from another shell, or share the index through a Qdrant server.
 - **How would you measure tool-calling reliability across models?** Separate assertions

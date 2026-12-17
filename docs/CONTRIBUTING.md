@@ -20,10 +20,10 @@ To run the app itself, add the models, the docs and the index:
 
 ```bash
 cp .env.example .env    # optional: every setting has a working default
-make setup              # install, models, slop corpus fetch, slop ingest, slop doctor
+make setup              # install, models, ./slop corpus fetch, ./slop ingest, ./slop doctor
 ```
 
-`slop doctor` says what is still missing. Keep experiments away from your study data with a
+`./slop doctor` says what is still missing. Keep experiments away from your study data with a
 separate data dir: `SLOP_DATA_DIR=./data-scratch` (any `data-*` directory is git-ignored).
 
 ## Checks
@@ -124,17 +124,17 @@ the solution.
    default, with tests next to the existing ones (`tests/test_lab_hooks*.py`).
 3. Place the lab in a level (and, after Level 1, a track) of `docs/labs/curriculum.yaml` with
    its hours, the labs it builds on, its field-guide pages and reading guides. An unplaced lab
-   still shows up in `slop curriculum`, but the tests fail.
+   still shows up in `./slop curriculum`, but the tests fail.
 4. Add it to the section of `docs/learning-path.md` for its level and track, with the same
    hours, to the list in `docs/labs/README.md`, and to the rows of
    `docs/field-guide/concepts-map.md` it deepens.
 5. If its eval command names an option, command or engine the reader is asked to add, list
    it under the lab in `ADDS` in `tests/test_docs_commands.py`.
-6. Have readers name their runs `labNN-...` (`slop eval run -x labNN-first-try`), so the
+6. Have readers name their runs `labNN-...` (`./slop eval run -x labNN-first-try`), so the
    Curriculum and Experiments screens group them under the lab.
 
 Solution notes live apart from the labs, in `docs/labs/solutions/`, and are kept out of the
-repository corpus so `slop ask` cannot hand them out. A note lists what its solution adds in
+repository corpus so `./slop ask` cannot hand them out. A note lists what its solution adds in
 `ADDED` in `tests/test_solution_notes.py`.
 
 ## Adding an exercise

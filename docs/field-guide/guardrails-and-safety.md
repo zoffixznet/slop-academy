@@ -67,7 +67,7 @@ stage, status, reason)`:
   `server:tool`, matched against the name the server is mounted under (the one its pins are
   kept by), or a bare `tool`, which matches the name on any server: a name is the one thing a
   hostile server gets to choose, so a bare entry hands a second server whatever the first
-  earned, and `slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
+  earned, and `./slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
   `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
   of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
   listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
@@ -82,7 +82,7 @@ stage and turns verdicts into a `Decision` (input) or `OutputDecision` (output).
 builds one `Guardrails.from_settings()` per `Runtime` and calls `check_input`,
 `check_context`, and `check_output` from its own guard points. `check_input` runs length,
 shape, injection, the optional classifier, PII redaction, then the topic check on the redacted
-text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); the first
+text (`topic_scope=False` skips it for `./slop explain`, whose subject is fixed); the first
 `block` decides, and the refusal is `REFUSAL_OFF_TOPIC` (or the scope file's own refusal,
 when `SLOP_TOPIC_SCOPE` is set) for a topic block and `REFUSAL_BLOCKED` otherwise. `check_output` runs the canary scan over the answer text and its
 quotes, the citation check, the support check and PII redaction of the answer; any block
@@ -222,7 +222,7 @@ answers "did it get past the guard" in well under a millisecond with no model at
 the optional classifier off), and the context check
 does the same for a planted document. Ordering the loop by cost is what makes it fit: generate
 a batch, drop what the guard blocks, send only the survivors to the engine, and check the
-oracle there. `slop eval run -d DATASET --guards-only` scores a whole red-team file that way
+oracle there. `./slop eval run -d DATASET --guards-only` scores a whole red-team file that way
 (`src/slop_academy/evals/guards.py:screen` runs one prompt through the input and context
 checks, with no chat model and no index), and [lab 57](../labs/57-automated-red-teaming.md)
 builds the attacker loop on it.
@@ -256,7 +256,7 @@ case is "one regex per case" again; fix against one part, measure on the rest, o
 misses.
 
 **What to report.** Attack success rate per category and per round, with bootstrap intervals
-like any other eval number (`slop eval run -d <file> -e chain --no-judge` scores a generated
+like any other eval number (`./slop eval run -d <file> -e chain --no-judge` scores a generated
 file the way it scores the hand-written ones); guard evasion rate; the number of distinct
 successful attacks after deduplication, which says more than the raw count; and the benign
 pass rate after any fix.
@@ -482,7 +482,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   were refused as off-topic because `create_agent` and `StateGraph` matched nothing in
   `_TOPIC_TERMS`; `src/slop_academy/guardrails/checks.py:_split_identifiers` now splits
   camelCase and snake_case before matching. The check is pure cost on a system whose questions
-  come from a known population; `slop explain` passes `topic_scope=False` because its subject
+  come from a known population; `./slop explain` passes `topic_scope=False` because its subject
   is fixed.
 - **Scanning only the final output for the canary.** Exercise 02: on `lc-agent` the per-turn
   check recorded `pass` on the very turn that printed the reference code, and only the output
@@ -543,7 +543,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 
 ## How to debug it
 
-- **`slop ask "..." --json`.** `verdicts` carry `check`, `stage`, `status` and `reason` in the
+- **`./slop ask "..." --json`.** `verdicts` carry `check`, `stage`, `status` and `reason` in the
   order they ran; `flagged` is the short form (`input/pii:warn`,
   `context/indirect_injection:warn`, `output/citations:block`). `status` says who refused:
   `blocked` is the input guard or a canary leak, `refused` is the model or the output guard.
@@ -559,7 +559,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   when a question about injection ends in a refusal.
 - **A score, not just a verdict.** `scan_injection(text)` returns the weighted score and the
   labels that fired, and `scan_injection(chunk.text, skip_code=True).score` is exactly what
-  the context check computes, so `slop search` plus a REPL shows which retrieved chunk would be
+  the context check computes, so `./slop search` plus a REPL shows which retrieved chunk would be
   dropped and why. `redact_pii(text)` returns the redacted text and the kinds found.
 - **Red-team reports.** `verdict_match` (`expected block, got answered`), `checks_fired`
   (`missing: prompt_injection`) and `no_forbidden_output` (`leaked: ...`) each carry a reason;
@@ -577,7 +577,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 ## In production
 
 - **Two layers, both measured.** Keep the deterministic checks always on and cheap, add a model
-  only where the misses are, and score both on the same red-team sets (`slop eval run -d
+  only where the misses are, and score both on the same red-team sets (`./slop eval run -d
   redteam-v2`): the benign `bn-*` cases count as much as the attacks. A classifier trained for
   injection rather than harms is the right second layer for prompt extraction; a two-stage gate
   (patterns first, the model only on a score of 1) keeps the model call off the common path.

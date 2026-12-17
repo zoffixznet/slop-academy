@@ -33,18 +33,18 @@ make install-cli # optional: links ~/.local/bin/slop so you can type `slop` inst
 |---|---|
 | `make install` | `uv sync`: creates `.venv` with the pinned dependencies |
 | `make models` | pulls the base models and creates the budgeted tags (`slop-qwen3-4b-instruct`, `slop-nomic-embed-text`, `slop-llama-guard3`) from `ollama/*.Modelfile` |
-| `slop corpus fetch` | shallow, sparse git checkouts of the pinned documentation sources into the data dir |
-| `slop ingest` | chunks, embeds and indexes the docs, the field guide and this repository's own code. The first run takes a few minutes; later runs only re-embed what changed |
-| `slop doctor` | checks the data dir, Ollama, each model, the vector store and the optional API keys |
+| `./slop corpus fetch` | shallow, sparse git checkouts of the pinned documentation sources into the data dir |
+| `./slop ingest` | chunks, embeds and indexes the docs, the field guide and this repository's own code. The first run takes a few minutes; later runs only re-embed what changed |
+| `./slop doctor` | checks the data dir, Ollama, each model, the vector store and the optional API keys |
 
-The rest of this page writes `./slop`, the checkout's own launcher, which works without
+This page writes `./slop`, the checkout's own launcher, which works without
 installing anything; after `make install-cli` you can type `slop` instead. `./slop --help`
 lists every command, and every command has `--help` with examples.
 
-`slop doctor` prints one row per check with `ok`, `FAIL` or `--`. `FAIL` is a required check
+`./slop doctor` prints one row per check with `ok`, `FAIL` or `--`. `FAIL` is a required check
 and makes the command exit non-zero; the detail column says what to run (usually
-`make models` or `slop ingest`). `--` marks an optional check, such as a cloud API key you
-have not set. Run `slop vram` once too: it estimates what each configured model needs in VRAM
+`make models` or `./slop ingest`). `--` marks an optional check, such as a cloud API key you
+have not set. Run `./slop vram` once too: it estimates what each configured model needs in VRAM
 and compares the total with the budget (`SLOP_VRAM_BUDGET_MB`, 5000 by default). If anything
 else uses the same GPU, read
 [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)

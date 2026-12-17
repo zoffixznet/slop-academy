@@ -10,7 +10,7 @@ LangChain chat model as its judge, so the same local 4B tag that judges this pro
 can judge for RAGAS too. Then whatever differs is the metric definition and the prompt, not
 the model.
 
-The comparison is over the same answers, not a second run. A `slop eval run` already holds
+The comparison is over the same answers, not a second run. A `./slop eval run` already holds
 everything RAGAS needs except the context text: the answer, the reference answer from the
 golden case, and the retrieved chunks as locators. The chain engine makes exactly one
 retriever call, so searching the same question again returns the same five chunks; the
@@ -93,7 +93,7 @@ judges order the cases the same way. Cases RAGAS left as NaN drop out of that pa
 The commands, start to finish:
 
 ```sh
-slop eval run -e chain -n 15 -x lab11-chain-n15 --note "project-side numbers for the RAGAS comparison"
+./slop eval run -e chain -n 15 -x lab11-chain-n15 --note "project-side numbers for the RAGAS comparison"
 uv run python scripts/lab11_ragas.py export data/runs/<run> -o <out-dir>
 <ragas-venv>/bin/python scripts/lab11_ragas.py score <out-dir>
 uv run python scripts/lab11_ragas.py table <out-dir>
@@ -103,7 +103,7 @@ uv run python scripts/lab11_ragas.py table <out-dir>
 
 Project side: experiment `lab11-chain-n15`, the chain engine on the first 15 golden cases with
 the local judge. 14 answered, `lg-01` was refused (as in the baseline). Its paired
-`slop eval diff` against the chain baseline over the same 15 cases (the run then behind
+`./slop eval diff` against the chain baseline over the same 15 cases (the run then behind
 `chain/golden/258` in `evals/baseline.json`, `20261021-161835-chain-golden`) finds no detectable
 difference on any metric (faithfulness 0.75 vs 0.75, coverage 0.58 to 0.62, difference 0.04
 [0.00, 0.11]; recall@5 and MRR identical), so the run is a fair stand-in for the baseline

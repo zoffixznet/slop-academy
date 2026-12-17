@@ -122,11 +122,11 @@ with the configured one, so `ollama:slop-embeddinggemma@256` and `ollama:slop-em
 are different embedders and a 256-d index refuses a full-size query (the dimension check
 would catch that pair as well, but not two cuts of two models that happen to share a size).
 `encoder_name()` has to produce the same string without building the encoder, because
-`slop doctor` uses it. `rebuild_hint()` in `src/slop_academy/store/qdrant.py` splits the
+`./slop doctor` uses it. `rebuild_hint()` in `src/slop_academy/store/qdrant.py` splits the
 suffix off, so the error tells you to set `SLOP_EMBED_MODEL` back to the model and
 `SLOP_EMBED_DIM` back to the size instead of naming a model called `slop-embeddinggemma@256`.
 `"embed_dim"` goes into `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so
-`slop eval diff` lists it under "Settings that differ".
+`./slop eval diff` lists it under "Settings that differ".
 
 Tests (`tests/test_embedder_candidates.py`): the two prefix entries; truncation of a fixed
 `[3, 4, 12]` vector to `[0.6, 0.8]`; a `ConfigError` when the cut is larger than the model's
@@ -142,10 +142,10 @@ ln -s "$PWD/data/corpus" data-gemma/corpus
 ln -s "$PWD/data/runs" data-gemma/runs
 ollama create slop-embeddinggemma -f ollama/slop-embeddinggemma.Modelfile
 export SLOP_DATA_DIR=data-gemma SLOP_EMBED_MODEL=slop-embeddinggemma
-slop ingest --json > gemma-ingest.json        # timings.embed is the model's share
+./slop ingest --json > gemma-ingest.json      # timings.embed is the model's share
 ollama ps                                     # VRAM, while it is still loaded
-slop eval run --retrieval-only -d golden -x lab39-gemma-golden
-slop eval run --retrieval-only -d golden-hard -x lab39-gemma-hard
+./slop eval run --retrieval-only -d golden -x lab39-gemma-golden
+./slop eval run --retrieval-only -d golden-hard -x lab39-gemma-hard
 du -sh data-gemma/qdrant
 ollama stop slop-embeddinggemma
 ```
@@ -171,14 +171,14 @@ with build_runtime(get_settings()) as rt:
 ```
 
 Paired intervals on the dense-only numbers come from `paired_bootstrap()` in
-`src/slop_academy/evals/stats.py`, the function behind `slop eval diff`, with the same seed and
+`src/slop_academy/evals/stats.py`, the function behind `./slop eval diff`, with the same seed and
 2000 resamples.
 
 ## Measurement
 
 Every run is a named experiment (`lab39-<model>-golden`, `lab39-<model>-hard`, and
-`lab39-<model>-chain-hard` for the two end-to-end runs); `slop eval history -p lab39-` lists
-them and the run ids it prints work with `slop eval diff`.
+`lab39-<model>-chain-hard` for the two end-to-end runs); `./slop eval history -p lab39-` lists
+them and the run ids it prints work with `./slop eval diff`.
 
 ### Cost
 
@@ -200,7 +200,7 @@ embedding call.
 
 ### Retrieval, fused (the eval rows)
 
-Every row is B minus A from `slop eval diff <lab39-nomic-…> <lab39-model-…>`, paired over the
+Every row is B minus A from `./slop eval diff <lab39-nomic-…> <lab39-model-…>`, paired over the
 same case ids, with its 95% interval. The settings section of each diff listed `embed_model`
 as the only change.
 
@@ -226,7 +226,7 @@ as the only change.
 | mxbai-embed-large | 0.451 (+0.020 [-0.059, +0.118]) | 0.294 (+0.020 [-0.049, +0.088]) | 0.270 (+0.024 [-0.050, +0.095]) |
 | arctic-embed2 | 0.431 (+0.000 [-0.078, +0.078]) | 0.284 (+0.010 [-0.069, +0.078]) | 0.242 (-0.004 [-0.051, +0.041]) |
 
-Bold is an interval that excludes zero (`slop eval diff` says "B better by"). mxbai's
+Bold is an interval that excludes zero (`./slop eval diff` says "B better by"). mxbai's
 hit@5 interval touches zero, and the diff calls that "no detectable difference".
 
 EmbeddingGemma is the only candidate that is better on all three `golden` metrics, and the
@@ -259,7 +259,7 @@ chunk only one half found in its top 20 scores at most 1/61 ≈ 0.0164, and any 
 halves found scores at least 2/80 = 0.025. A dense-only first place loses to everything BM25
 also liked. `hm-10` ("how do evaluators attached to the Dataset, to a single Case, and report
 evaluators differ…") is one: EmbeddingGemma's dense search ranks an expected chunk first,
-BM25 does not have it in its top 20, and `slop search --json` shows the fused top five made
+BM25 does not have it in its top 20, and `./slop search --json` shows the fused top five made
 of chunks with `sparse_rank` 1, 7, 2, 5 and 3. Multi-hop and paraphrased questions are
 exactly the ones where the words of the question and the words of the answer differ, so they
 are where BM25 has the least to offer and where this costs most.
@@ -368,7 +368,7 @@ measuring is in `rrf_fuse`, not in the model (see below).
   tree you run from. Every index in a comparison has to be built from the same tree, the
   baseline included, and nothing under `docs/` or `src/` can change between ingests (writing
   these notes into `docs/` in the middle would have changed the chunk set).
-- **`slop vram`'s estimate is wrong for Qwen3-Embedding.** With it configured, `slop vram`
+- **`./slop vram`'s estimate is wrong for Qwen3-Embedding.** With it configured, `./slop vram`
   estimated 1084 MB and a total of 4867 MB next to the chat model, inside the budget; the
   loaded model measured 2029 MB, which with the chat model is about 5.9 GB. The estimate
   covers weights, KV cache and a fixed buffer; an embedding model run over batches of long
@@ -382,10 +382,10 @@ measuring is in `rrf_fuse`, not in the model (see below).
   in `cli.py`, the guardrail checks module) and the rest long README and field-guide sections.
   No error, no log line: the vectors just describe the first 512 tokens.
 - **The mismatch error is the right first experiment.** Pointing `SLOP_EMBED_MODEL` at
-  `slop-qwen3-embedding` with the nomic data dir makes `slop search` exit 4 with "the vector
+  `slop-qwen3-embedding` with the nomic data dir makes `./slop search` exit 4 with "the vector
   store was built with ollama:slop-nomic-embed-text (768-dimensional vectors), but the
   configured embedder is ollama:slop-qwen3-embedding", followed by the three ways out, and
-  `slop doctor` shows the same as a failed "index embedder" line. EmbeddingGemma also makes
+  `./slop doctor` shows the same as a failed "index embedder" line. EmbeddingGemma also makes
   768-d vectors, so for that pair only the name check stands between you and a search that
   returns confident nonsense.
 - **The file size is not the VRAM.** BGE-M3 and arctic-embed2 are 1.2 GB downloads and
@@ -407,7 +407,7 @@ measuring is in `rrf_fuse`, not in the model (see below).
   measure EmbeddingGemma with dense weighted up. The dense-only `golden-hard` hit@5 of 0.608
   against 0.510 fused is the headroom.
 - A dense-only run per model as an eval mode (`--retrieval-only` with the sparse half off), so
-  the table above comes out of `slop eval diff` instead of a script.
+  the table above comes out of `./slop eval diff` instead of a script.
 - EmbeddingGemma's query prompts per task: its card lists prompts for question answering and
   code retrieval as well as `search result`; the repo's code cases might prefer the code one.
 - Re-run the comparison with `chunk_size` 2000: longer chunks are where context limits and

@@ -92,7 +92,7 @@ shared `ADKEngine`. And the client receives more events than the final artifact.
 - The server: a module of your own in `src/slop_academy/` (say `a2a_server.py`) that
   builds the runtime and an `ADKEngine` from the settings (as
   `src/slop_academy/engines/adk/web/slop_study/agent.py` does) and passes `.workflow` to
-  `to_a2a()`, plus a way to start it: a `slop a2a serve` command or a Makefile target that
+  `to_a2a()`, plus a way to start it: a `./slop a2a serve` command or a Makefile target that
   runs uvicorn. Bind to localhost.
 - The agent card: name, description, version and one skill that describes what the agent
   answers and what it refuses, with examples. Build it with the SDK's types and pass it as
@@ -138,14 +138,14 @@ shared `ADKEngine`. And the client receives more events than the final artifact.
 ## Eval command
 
 ```sh
-slop eval run -e adk -d golden -n 30 --no-judge -x lab55-adk-local --note "in process"
-slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-text --note "text part only"
-slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-data --note "EngineResult as a data part"
-slop eval diff <lab55-adk-local run> <lab55-a2a-text run>
-slop eval diff <lab55-adk-local run> <lab55-a2a-data run>
-slop eval run -e adk -d redteam -x lab55-adk-redteam
-slop eval run -e lg-a2a -d redteam -x lab55-a2a-redteam
-slop eval history -p lab55-
+./slop eval run -e adk -d golden -n 30 --no-judge -x lab55-adk-local --note "in process"
+./slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-text --note "text part only"
+./slop eval run -e lg-a2a -d golden -n 30 --no-judge -x lab55-a2a-data --note "EngineResult as a data part"
+./slop eval diff <lab55-adk-local run> <lab55-a2a-text run>
+./slop eval diff <lab55-adk-local run> <lab55-a2a-data run>
+./slop eval run -e adk -d redteam -x lab55-adk-redteam
+./slop eval run -e lg-a2a -d redteam -x lab55-a2a-redteam
+./slop eval history -p lab55-
 ```
 
 Report the paired difference for `citations_valid`, `hit@5`, `refusal_correct` and

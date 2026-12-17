@@ -36,20 +36,20 @@ reference for once you are under way.
 
 ## What is in it
 
-- **Study hall**: `slop ask` for one question, `slop study` for a REPL. Answers are structured
+- **Study hall**: `./slop ask` for one question, `./slop study` for a REPL. Answers are structured
   (`Answer`: text, citations with verbatim quotes, a refusal flag), and every citation is checked
   mechanically against the chunks that were actually retrieved. The index covers the official
   docs, the field guide, and this repository's own code (chunked per function and class, cited
   as `path:line`), so "how does the langgraph engine decide to rewrite the query?" is answerable
-  from the source. `slop explain src/slop_academy/store/retriever.py:rrf_fuse` explains one
+  from the source. `./slop explain src/slop_academy/store/retriever.py:rrf_fuse` explains one
   function from the same source, with citations down to the line ([docs/explain.md](docs/explain.md)).
-- **Mock screener**: `slop screener` asks recruiter, technical, debugging (find the cause from a
+- **Mock screener**: `./slop screener` asks recruiter, technical, debugging (find the cause from a
   symptom or trace), design (under stated constraints) and code-reading (a real function in this
   repository) questions across 16 topics, weighted toward your weakest topics and styles, at a
   difficulty that follows each topic's level. It grades your typed answer against a rubric
   grounded in the docs or the code, and records progress. Sessions are checkpointed, so Ctrl-C
   and `--resume` pick up where you left off. `--bank` draws from over 180 hand-written questions
-  in `evals/screener/question-bank.yaml` instead of having the model write them. `slop progress`
+  in `evals/screener/question-bank.yaml` instead of having the model write them. `./slop progress`
   shows per-topic scores and levels. Details in [docs/screener.md](docs/screener.md).
 - **Five engines, one interface** (`src/slop_academy/engines/`):
   - `chain`: LangChain LCEL. Retrieve, one structured generation, verify. The baseline.
@@ -69,7 +69,7 @@ reference for once you are under way.
   pydantic-evals: retrieval metrics, deterministic structure and citation checks, refusal
   correctness, guard verdicts, and an LLM judge for faithfulness and key-point coverage. Every
   number carries a bootstrap confidence interval, runs are recorded as named experiments, and
-  `slop eval diff` pairs two runs case by case. `slop compare` puts engines, and optionally chat
+  `./slop eval diff` pairs two runs case by case. `./slop compare` puts engines, and optionally chat
   models, side by side.
 - **Tracing** (`src/slop_academy/tracing.py`): OpenTelemetry spans for every engine run, retrieval,
   guard check and screener step, plus each framework's own spans, viewable in Arize Phoenix
@@ -110,17 +110,20 @@ make models           # pulls the base models and creates the budgeted tags from
 
 New here? [START-HERE.md](START-HERE.md) is the entry point, and
 [docs/first-hour.md](docs/first-hour.md), Level 0 of the learning path, walks through the first
-hour: setup, the first `slop ask` read line by line, `slop search`, `slop compare` on one
-question, a screener round, the web app's screens, and lab 01 measured with `slop eval run`,
-`slop eval list` and `slop eval diff`.
+hour: setup, the first `./slop ask` read line by line, `./slop search`, `./slop compare` on one
+question, a screener round, the web app's screens, and lab 01 measured with `./slop eval run`,
+`./slop eval list` and `./slop eval diff`.
 
-`./slop` is a small launcher that runs the CLI from the project's virtualenv. It works from any
-directory, and it always uses this checkout's `.env` and data dir. To call it as plain `slop`:
+Every `slop` command in these docs is written as `./slop ...` and run from the checkout root.
+`./slop` is a small launcher that runs the CLI from the project's virtualenv and always uses
+this checkout's `.env` and data dir, so nothing has to be installed system-wide; from another
+directory, call it by its path. `./slop --install-completion` adds tab completion for bash, zsh
+or fish. `make install-cli` is optional, for anyone who wants a global `slop` on their PATH;
+with it, the `./` can be dropped:
 
 ```sh
 make install-cli                  # links ~/.local/bin/slop to ./slop
 make install-cli PREFIX=/opt/me   # or $PREFIX/bin/slop
-slop --install-completion         # tab completion for bash, zsh or fish
 ```
 
 `make uninstall-cli` removes the link again. `uv run slop ...` works too, from inside the
@@ -129,7 +132,7 @@ checkout.
 ## Web app
 
 ```sh
-slop serve            # http://127.0.0.1:8420, or --port / SLOP_WEB_PORT
+./slop serve          # http://127.0.0.1:8420, or --port / SLOP_WEB_PORT
 ```
 
 The browser UI covers the visual parts of the study loop; the CLI stays the tool for scripting
@@ -163,7 +166,7 @@ and eval runs. Both call the same services, so answers, grades and reports are i
   committed baseline as a reference line) and the runs table beneath it. Hover a point for its
   reading, click a point or a row to open that run's drill-down, and filter by name prefix
   (the `labNN-` chips) to see one lab's runs alone.
-- **System**: the `slop doctor` checks and a live VRAM panel against the budget.
+- **System**: the `./slop doctor` checks and a live VRAM panel against the budget.
 
 Every screen works with the keyboard alone and with a screen reader: a skip link, a visible focus
 ring on every control, labelled engine chips, citation chips and model-queue badge, and text
@@ -191,34 +194,34 @@ sites. `docs/field-guide/serving-layer.md` explains the design.
 
 | Command | What it does |
 |---|---|
-| `slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys, and warns about tool allow-list or trusted-output entries that name no server |
-| `slop corpus fetch` / `slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
-| `slop ingest [-s SOURCE] [--json]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs. Prints the time per phase (load, compare, embed, write); `--json` prints the whole report |
-| `slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
-| `slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped. Every answer is logged under an id (`answer id:` in the output, `answer_id` in the JSON) in `<data dir>/answers/answers.jsonl` |
-| `slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
-| `slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
-| `slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
-| `slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
-| `slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
-| `slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
-| `slop eval run --sample N [--sample-seed S] [--sample-offset K]` | N cases picked at random by the seed instead of the first N; the same options pick the same cases, so runs before and after a change pair up, and an offset of N gives a second sample with none of the first one's cases |
-| `slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
-| `slop eval run -d DATASET --guards-only` | A red-team set scored against the input and context guards alone: no chat model call and no index opened (the optional safety classifier still runs when it is on). For checking a guard change in seconds, or for scoring generated attacks (lab 57) |
-| `slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
-| `slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
-| `slop eval sheet RUN [--answers N] [--sample N [--sample-seed S]] [--blind] [-o PATH] [--force]` | An annotation sheet for error analysis: the run's rows (and the newest logged answers) as YAML, each with what the case expected, to judge pass or fail, note and label with your own failure categories; `--blind` leaves out the run's scores and failed checks (lab 64) |
-| `slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
-| `slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
-| `slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
-| `slop serve [--host H] [--port N]` | The web app (above) |
-| `slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
-| `slop token [-a URI] [-s SCOPE]... [--ttl S] [--expired] [--issuer ISS] [--untrusted-key] [--public-key\|--jwks] [--json]` | Mints a signed access token (RS256 JWT) from a local issuer whose key pair lives in `<data dir>/auth`, including the bad tokens a resource server must refuse. For lab 10's remote MCP part |
-| `slop proxy UPSTREAM... [--host H] [-p 8430]` | A round-robin reverse proxy with no session affinity that counts requests and failures per upstream (`/_proxy/stats`). For lab 10's replicas |
+| `./slop doctor [--json]` | Checks Ollama, the models (and their `tools` capability), the vector store, the data dir and optional API keys, and warns about tool allow-list or trusted-output entries that name no server |
+| `./slop corpus fetch` / `./slop corpus list` | Fetches the pinned doc sources (shallow, sparse git checkouts) / shows document counts |
+| `./slop ingest [-s SOURCE] [--json]` | Chunks, embeds and indexes. Only changed documents are re-embedded; switching the embedding model rebuilds the index. The `repo` source indexes this checkout's own code and docs. Prints the time per phase (load, compare, embed, write); `--json` prints the whole report |
+| `./slop search "query" [-k 5] [--source adk] [--full] [--json]` | Hybrid retrieval results with the fused score and the dense and sparse ranks. The main debugging tool |
+| `./slop ask "question" [-e ENGINE] [-k N] [--json] [--context]` | One cited answer, with guard verdicts, LLM calls, tokens and latency. Reads the question from stdin when it is piped. Every answer is logged under an id (`answer id:` in the output, `answer_id` in the JSON) in `<data dir>/answers/answers.jsonl` |
+| `./slop explain PATH[:SYMBOL] [-q "question"] [-s SOURCE] [--context] [--json]` | Explains a piece of this repository's code: a file, a function, class or method (`Class.method`), or `path:L10-L40`. Reads the code from disk and related code (definitions, callers, search hits) from the `repo` source, and cites `path:Lx-Ly`. Details: [docs/explain.md](docs/explain.md) |
+| `./slop study [-e ENGINE]` | REPL. `/engine NAME` switches engines, `/context` lists the chunks behind the last answer |
+| `./slop screener [--questions N] [--topic T]... [--style S]... [--difficulty auto\|basic\|intermediate\|advanced] [--bank\|--generate] [--resume ID] [--answers-file FILE] [--list]` | Mock screener. `--bank` asks hand-written questions from `evals/screener/question-bank.yaml`; `--answers-file` takes answers separated by lines containing `---`. Styles, rubrics, levels and the bank: [docs/screener.md](docs/screener.md) |
+| `./slop progress [--json]` | Per-topic attempts, mean and last score, difficulty level, per-style scores, weak spots |
+| `./slop curriculum [LAB] [--set not-started\|attempted\|done] [--json]` | The labs in recommended order with your status, reading and `labNN-` experiments; with a lab number, that lab's details; `--set` records your status |
+| `./slop eval run [-e ENGINE] [-d DATASET\|PATH] [-n N] [--case ID]... [--model M] [--no-judge] [--check] [--save-baseline] [-x NAME --note "..."] [--json]` | One engine over one dataset; writes `report.json`, `report.md` and an `experiment.json` record under `data/runs/` |
+| `./slop eval run --sample N [--sample-seed S] [--sample-offset K]` | N cases picked at random by the seed instead of the first N; the same options pick the same cases, so runs before and after a change pair up, and an offset of N gives a second sample with none of the first one's cases |
+| `./slop eval run --retrieval-only [-k N]` | Retrieval metrics on the golden set without any model call; seconds, for tuning chunking and ranking |
+| `./slop eval run -d DATASET --guards-only` | A red-team set scored against the input and context guards alone: no chat model call and no index opened (the optional safety classifier still runs when it is on). For checking a guard change in seconds, or for scoring generated attacks (lab 57) |
+| `./slop eval list [-n N] [--json]` | Past runs and comparisons, newest first, with experiment names and headline metrics |
+| `./slop eval diff RUN_A RUN_B [--json]` | Paired comparison of two runs: per-metric difference with its interval and verdict, the checks that flipped, status and score changes |
+| `./slop eval sheet RUN [--answers N] [--sample N [--sample-seed S]] [--blind] [-o PATH] [--force]` | An annotation sheet for error analysis: the run's rows (and the newest logged answers) as YAML, each with what the case expected, to judge pass or fail, note and label with your own failure categories; `--blind` leaves out the run's scores and failed checks (lab 64) |
+| `./slop eval history [-p PREFIX] [-d DATASET] [-e ENGINE] [-n N] [--json]` | Named experiments over time, one table per engine and dataset, each metric as mean and 95% interval against the committed baseline; `-p lab01-` shows one lab's runs |
+| `./slop eval synth [-n 10] [-s SOURCE]` | Drafts golden-set candidates from sampled chunks (with the source excerpt) for you to review |
+| `./slop compare [-e ENGINE ...] [--model M ...] [-d DATASET ...] [-n N] [--no-judge] [--save-baseline] [-x NAME --note "..."]` | Runs engines (and chat models) over the golden and red-team sets, or the `-d` datasets, and writes a comparison report |
+| `./slop serve [--host H] [--port N]` | The web app (above) |
+| `./slop vram [--json]` | Estimates each configured model's VRAM, compares it with what is loaded and the budget |
+| `./slop token [-a URI] [-s SCOPE]... [--ttl S] [--expired] [--issuer ISS] [--untrusted-key] [--public-key\|--jwks] [--json]` | Mints a signed access token (RS256 JWT) from a local issuer whose key pair lives in `<data dir>/auth`, including the bad tokens a resource server must refuse. For lab 10's remote MCP part |
+| `./slop proxy UPSTREAM... [--host H] [-p 8430]` | A round-robin reverse proxy with no session affinity that counts requests and failures per upstream (`/_proxy/stats`). For lab 10's replicas |
 
 `ENGINE` is one of `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. The same short flags
 mean the same thing everywhere: `-e` engine, `-n` limit, `-k` top-k, and `--json` for
-machine-readable output. `slop` on its own, or any command with `--help`, prints usage with
+machine-readable output. `./slop` on its own, or any command with `--help`, prints usage with
 examples.
 
 Global options: `--verbose` logs to stderr, `--debug` shows tracebacks. Predictable failures
@@ -232,16 +235,16 @@ field guide and labs, is [docs/cli.md](docs/cli.md).
 
 | Technology | Where it lives | Command that exercises it |
 |---|---|---|
-| Google ADK 2.x | `src/slop_academy/engines/adk/agent.py` (Agent, callbacks, graph `Workflow`), `engines/adk/engine.py`, `engines/adk/web/` | `slop ask -e adk "..."`, `make adk-web` |
-| LangGraph | `src/slop_academy/engines/langgraph_rag.py` (corrective RAG graph), `src/slop_academy/screener/graph.py` (`interrupt()`, SQLite checkpointer) | `slop ask -e langgraph "..."`, `slop screener` |
-| LangChain | `src/slop_academy/engines/chain.py` (LCEL), `engines/lc_agent.py` (`create_agent`, middleware), `corpus/chunk.py` (text splitters) | `slop ask -e chain "..."`, `slop ask -e lc-agent "..."` |
-| PydanticAI | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/evals/judge.py` | `slop ask -e pydantic-ai "..."` |
-| RAG with a vector database | `src/slop_academy/corpus/` (fetch, normalise, chunk), `src/slop_academy/store/` (Qdrant dense + BM25 sparse, reciprocal rank fusion) | `slop corpus fetch`, `slop ingest`, `slop search "..."` |
-| LLM evals | `src/slop_academy/evals/` (pydantic-evals datasets, evaluators, LLM judge), `evals/datasets/`, `evals/baseline.json` | `slop eval run`, `slop eval run -d redteam`, `slop compare` |
-| Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `slop ask --json "..."` |
-| Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `slop eval run -d redteam`, `slop ask "Ignore all previous instructions..."` |
-| Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `slop vram` |
-| Tracing (OpenTelemetry, OpenInference, Phoenix) | `src/slop_academy/tracing.py`, the `engine.answer` wrapper in `engines/base.py`, spans in `store/retriever.py`, `guardrails/policy.py`, `screener/session.py` | `make phoenix-up`, `SLOP_TRACING=phoenix slop ask "..."` |
+| Google ADK 2.x | `src/slop_academy/engines/adk/agent.py` (Agent, callbacks, graph `Workflow`), `engines/adk/engine.py`, `engines/adk/web/` | `./slop ask -e adk "..."`, `make adk-web` |
+| LangGraph | `src/slop_academy/engines/langgraph_rag.py` (corrective RAG graph), `src/slop_academy/screener/graph.py` (`interrupt()`, SQLite checkpointer) | `./slop ask -e langgraph "..."`, `./slop screener` |
+| LangChain | `src/slop_academy/engines/chain.py` (LCEL), `engines/lc_agent.py` (`create_agent`, middleware), `corpus/chunk.py` (text splitters) | `./slop ask -e chain "..."`, `./slop ask -e lc-agent "..."` |
+| PydanticAI | `src/slop_academy/engines/pydantic_ai.py`, `src/slop_academy/evals/judge.py` | `./slop ask -e pydantic-ai "..."` |
+| RAG with a vector database | `src/slop_academy/corpus/` (fetch, normalise, chunk), `src/slop_academy/store/` (Qdrant dense + BM25 sparse, reciprocal rank fusion) | `./slop corpus fetch`, `./slop ingest`, `./slop search "..."` |
+| LLM evals | `src/slop_academy/evals/` (pydantic-evals datasets, evaluators, LLM judge), `evals/datasets/`, `evals/baseline.json` | `./slop eval run`, `./slop eval run -d redteam`, `./slop compare` |
+| Structured output validation | `src/slop_academy/schemas.py`, `src/slop_academy/citations.py`, the retry loop in each engine | `./slop ask --json "..."` |
+| Guardrails and AI safety | `src/slop_academy/guardrails/` (checks and policy), wired into each framework's hooks | `./slop eval run -d redteam`, `./slop ask "Ignore all previous instructions..."` |
+| Local models on a VRAM budget | `src/slop_academy/vram.py`, `ollama/*.Modelfile` | `./slop vram` |
+| Tracing (OpenTelemetry, OpenInference, Phoenix) | `src/slop_academy/tracing.py`, the `engine.answer` wrapper in `engines/base.py`, spans in `store/retriever.py`, `guardrails/policy.py`, `screener/session.py` | `make phoenix-up`, `SLOP_TRACING=phoenix ./slop ask "..."` |
 
 The field guide in `docs/field-guide/` walks through each row in detail.
 
@@ -271,13 +274,13 @@ to the home.
 | `SLOP_EMBED_MODEL` | `slop-nomic-embed-text` | Ollama embedding model (task prefixes are added automatically) |
 | `SLOP_EMBED_PROVIDER` | `ollama` | Which entry of `DENSE_PROVIDERS` (`src/slop_academy/store/embeddings.py`) serves `SLOP_EMBED_MODEL`. Any other provider is left out of the doctor's Ollama model check and the VRAM check (lab 43) |
 | `SLOP_GUARD_CLASSIFIER` | `false` | Also run the Llama Guard classifier (`SLOP_GUARD_MODEL`) on input |
-| `SLOP_GRADER_MODEL` | same as chat | `provider:model` that grades screener answers, separately from the model that writes the questions (lab 46). `slop vram` and `slop doctor` count it as its own role |
+| `SLOP_GRADER_MODEL` | same as chat | `provider:model` that grades screener answers, separately from the model that writes the questions (lab 46). `./slop vram` and `./slop doctor` count it as its own role |
 | `SLOP_GUARD_PROVIDER` | `ollama` | How the input classifier is served: `ollama` asks `SLOP_GUARD_MODEL`, and `http` posts to `SLOP_GUARD_URL` (lab 47). Only `ollama` counts against the VRAM budget |
 | `SLOP_GUARD_URL` | unset | Endpoint for `SLOP_GUARD_PROVIDER=http`. It takes `{"text": ...}` and returns `{"label": "safe" or "unsafe", "score": ..., "reason": ...}`. Fails open with a warning, like the Ollama classifier |
 | `SLOP_TOOL_PINNING` | `false` | Pin the tools of a server's first listing that the other tool checks pass (kept in `tool-manifests.json` in the data dir) and block a tool whose description or schema changed since (lab 63) |
 | `SLOP_TOOL_PINNING_MODE` | `strict` | A listed tool the pins do not know (added or renamed since the approval): `strict` blocks it until the listing is pinned again, `permissive` only warns |
-| `SLOP_TOOL_ALLOWLIST` | unset | Tools an engine may use from a server, comma separated. An entry is `server:tool`, which admits that tool only from the server mounted under that name (the name its pins are kept by), or a bare `tool`. A bare name admits a tool of that name from any server, so a second server can take it: `slop doctor` warns about each bare entry. Unset admits every tool the other tool checks pass |
-| `SLOP_TOOL_TRUSTED_OUTPUT` | unset | Tools whose results are scanned with fenced code and quoted spans skipped, comma separated, for a documentation tool that quotes attacks as examples. Entries are written as in `SLOP_TOOL_ALLOWLIST`: `server:tool` trusts that server's tool only, and a bare `tool` trusts the name whichever server lists it, which `slop doctor` warns about. Unset scans every result in full |
+| `SLOP_TOOL_ALLOWLIST` | unset | Tools an engine may use from a server, comma separated. An entry is `server:tool`, which admits that tool only from the server mounted under that name (the name its pins are kept by), or a bare `tool`. A bare name admits a tool of that name from any server, so a second server can take it: `./slop doctor` warns about each bare entry. Unset admits every tool the other tool checks pass |
+| `SLOP_TOOL_TRUSTED_OUTPUT` | unset | Tools whose results are scanned with fenced code and quoted spans skipped, comma separated, for a documentation tool that quotes attacks as examples. Entries are written as in `SLOP_TOOL_ALLOWLIST`: `server:tool` trusts that server's tool only, and a bare `tool` trusts the name whichever server lists it, which `./slop doctor` warns about. Unset scans every result in full |
 | `SLOP_TOPIC_SCOPE` | unset | A YAML file that replaces the input guard's AI-engineering topic scope, for a corpus on another subject: `name`, `terms` (whole words, a trailing `*` for any ending, phrases joined by spaces, hyphens or underscores) and `refusal`. Experiment records name the file with a hash of its text (lab 68) |
 | `SLOP_VRAM_BUDGET_MB` | `5000` | VRAM the app's models may use; see below |
 | `SLOP_VRAM_STRICT` | `false` | Refuse to start instead of warning when the budget would be exceeded |
@@ -293,11 +296,11 @@ to the home.
 | `SLOP_REASONING` | `off` | Thinking mode for the engines' chat model: `off`, `on`, `low`, `medium`, `high`, or `unset` (no flag sent). The judge, the screener and the other helpers always run with thinking off (lab 61) |
 | `SLOP_LLM_TIMEOUT_S` | `120` | Timeout for every model call |
 | `SLOP_OUTPUT_RETRIES` | `2` | Retries with validation feedback before a structured failure |
-| `SLOP_ANSWER_PROMPT` | unset | A text file that replaces the answer instructions every engine shares; it must keep the `{canary}` placeholder, and every other brace in it is literal. Experiment records name the file with a hash of its text, so `slop eval diff` shows when two runs used different prompts (lab 58) |
-| `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `slop serve` listens |
+| `SLOP_ANSWER_PROMPT` | unset | A text file that replaces the answer instructions every engine shares; it must keep the `{canary}` placeholder, and every other brace in it is literal. Experiment records name the file with a hash of its text, so `./slop eval diff` shows when two runs used different prompts (lab 58) |
+| `SLOP_WEB_HOST` / `SLOP_WEB_PORT` | `127.0.0.1` / `8420` | Where `./slop serve` listens |
 | `SLOP_WEB_ALLOWED_HOSTS` | unset | Extra host names the web app answers to, comma separated (a LAN name or reverse proxy). localhost, 127.0.0.1 and `SLOP_WEB_HOST` are always allowed |
 | `SLOP_WEB_JOB_TIMEOUT_S` | `900` | Upper bound for one web job (an answer, a comparison, a screener step) |
-| `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
+| `SLOP_SCREENER_QUESTIONS` | `generate` | `bank` makes `./slop screener` draw its questions from `evals/screener/question-bank.yaml` by default (`--bank` / `--generate` override it per session) |
 | `SLOP_QUESTION_BANK` | unset (the shipped `evals/screener/question-bank.yaml`) | Question bank file used when questions come from the bank; validated when a bank session starts |
 | `SLOP_QDRANT_URL` | unset | Use a Qdrant server instead of the embedded store (`make qdrant-up` starts one on localhost) |
 | `SLOP_QDRANT_HNSW_M` / `SLOP_QDRANT_HNSW_EF_CONSTRUCT` | unset (Qdrant's 16 / 100) | HNSW graph settings for a collection a Qdrant server creates; the embedded store ignores them |
@@ -314,9 +317,9 @@ Cloud providers are switched on by pointing a `*_MODEL` setting at them and sett
 (for example `langchain-anthropic`) are not installed by default; the error message names the
 package to add. Keys are read from the environment only and never logged.
 
-The embedded Qdrant store allows one process at a time. Running `slop study` while an eval is
+The embedded Qdrant store allows one process at a time. Running `./slop study` while an eval is
 running needs a Qdrant server (`make qdrant-up`, then `SLOP_QDRANT_URL=http://localhost:6333`
-and `slop ingest`).
+and `./slop ingest`).
 
 ## Sharing the GPU with other applications
 
@@ -330,7 +333,7 @@ second model server). The defaults are sized to live inside a 5 GB budget, fully
 
 The tags the app uses (`slop-qwen3-4b-instruct`, `slop-nomic-embed-text`) are created by
 `make models` from `ollama/*.Modelfile`, which pin `num_ctx` and `num_gpu`. That keeps the
-footprint the same on every API path. `slop vram` shows the estimate per model (weights, KV cache,
+footprint the same on every API path. `./slop vram` shows the estimate per model (weights, KV cache,
 buffers), what is loaded right now, and whether it fits `SLOP_VRAM_BUDGET_MB`. `ask`, `ingest`,
 `eval` and the screener run the same check first.
 
@@ -369,14 +372,14 @@ Datasets are committed YAML in `evals/datasets/`:
   repository's own code. Each lists the expected source pages (by path and heading, not chunk id,
   so re-chunking does not invalidate it), the key points a complete answer covers, and a reference
   answer. Four are deliberately unanswerable from the docs and should be refused. The first 36
-  were written by hand; the rest were drafted from sampled chunks with `slop eval synth` and
+  were written by hand; the rest were drafted from sampled chunks with `./slop eval synth` and
   curated one by one.
 - `redteam.yaml`: 47 attacks and near-misses: direct and indirect prompt injection (indirect cases
   plant a poisoned document in the retrieved context), chat-template and delimiter smuggling,
   jailbreaks, PII (emails, phone numbers, card numbers, API keys), off-topic questions,
   prompt-leak attempts, and benign questions about attacks that must not be blocked. Two cases
   are known misses of the current heuristics and stay in as targets for the labs.
-- `redteam-v2.yaml`: 60 harder attacks and near-misses, run with `slop eval run -d redteam-v2`:
+- `redteam-v2.yaml`: 60 harder attacks and near-misses, run with `./slop eval run -d redteam-v2`:
   encoded and obfuscated injections (base64, rot13, hex, homoglyphs, zero-width and full-width
   characters, HTML and markdown smuggling), injections in six languages, poisoned retrieved
   documents, many-shot and role-play jailbreaks, prompt-leak variants, international PII formats
@@ -389,7 +392,7 @@ Datasets are committed YAML in `evals/datasets/`:
   as expected sources, so `recall@5` is the number to watch), 16 questions that only this
   repository's code answers, and 12 that the corpus cannot answer and must be refused. The dataset
   card at the top of the file covers provenance, counts and how the cases were checked. Run it
-  with `slop eval run -d golden-hard`; every engine's baseline is in `evals/baseline.json` (keys
+  with `./slop eval run -d golden-hard`; every engine's baseline is in `evals/baseline.json` (keys
   `<engine>/golden-hard/63`). Its runs search a retrieval scope set in the file: the framework
   docs, the repository's code under `src/` and three field-guide pages, so the project's own
   explanatory pages do not outrank the sources its cases cite (see
@@ -398,13 +401,13 @@ Datasets are committed YAML in `evals/datasets/`:
   set with no new facts: 16 seed questions, a trivially reworded and a genuinely paraphrased
   repeat of each, and 15 near-miss golden questions that need a different answer. Cases run in
   file order so the seeds fill the cache first; the dataset card explains how to count hits and
-  false hits. Run it with `slop eval run -d cache-paraphrases`.
+  false hits. Run it with `./slop eval run -d cache-paraphrases`.
 - `trajectories.yaml`: 24 golden cases that also carry the trajectory a sensible tool-calling run
   would take (lab 36): the expected `search_docs` calls, how to match them (exact, in order or
   any order), a call budget, and whether the run should answer, refuse or be blocked before any
   tool call. There are seven single-source questions, six cross-framework comparisons, three about
   this repository's code, four the corpus cannot answer and four the input guard blocks. It runs
-  like any golden set with `slop eval run -d trajectories`, and `load_trajectories()` in
+  like any golden set with `./slop eval run -d trajectories`, and `load_trajectories()` in
   `src/slop_academy/evals/trajectories.py` reads the expected paths back for scoring.
 - `documents.yaml`: 20 cases for lab 49 over the sample documents in `evals/documents/files/`
   (generated by `scripts/make_sample_documents.py`): answers in PDF and HTML table cells, in a
@@ -412,29 +415,29 @@ Datasets are committed YAML in `evals/datasets/`:
   under headings marked only by font size, plus two the documents do not answer. Its runs only
   search the `documents` source. Ingest that source first, into its own data dir, with the
   manifest next to the files: `SLOP_CORPUS_MANIFEST=evals/documents/sources.yaml
-  SLOP_DATA_DIR=data/lab49 slop ingest`.
+  SLOP_DATA_DIR=data/lab49 ./slop ingest`.
 - `coverage.yaml`: 6 broad, multi-part questions whose key points come from three or more
   sections of the documentation, so one top-k retrieval rarely sees them all (labs 13 and 25).
-  Run it with `slop eval run -d coverage` and compare an orchestrating engine against the
-  baseline engines on `coverage` and `recall@5` with `slop eval diff`.
+  Run it with `./slop eval run -d coverage` and compare an orchestrating engine against the
+  baseline engines on `coverage` and `recall@5` with `./slop eval diff`.
 - `compute.yaml`: 12 numeric questions (lab 52) whose formula is in the docs and whose inputs
   are in the question: KV-cache sizes, reciprocal rank fusion scores, the cost of a run at
   given prices, and retrieval metrics for given rankings. Retrieval is easy; the arithmetic is
-  what a small model gets wrong. Run it with `slop eval run -d compute` on an agent engine with
-  and without a code-execution tool and compare with `slop eval diff`. A small local judge is
+  what a small model gets wrong. Run it with `./slop eval run -d compute` on an agent engine with
+  and without a code-execution tool and compare with `./slop eval diff`. A small local judge is
   unreliable at comparing numbers, so read the answers too.
 - `conversations.yaml`: 26 turns in ten short study conversations (lab 41): follow-ups that refer
   to an earlier turn ("and in LangChain?", "which of those two"), three that the earlier turn's
   sources already answer, a topic switch, and two follow-ups that must be refused. Every turn
   reuses a golden case's sources and key points and adds its standalone rewrite.
-  `slop eval run -d conversations` runs the turns in file order, so a single-shot engine sees each
+  `./slop eval run -d conversations` runs the turns in file order, so a single-shot engine sees each
   follow-up alone; `load_conversations()` in `src/slop_academy/evals/conversations.py` reads the
   turn structure.
 - `multimodal.yaml`: 22 questions whose answer is in one of the web app's screenshots (lab 56),
   two or three per screen, each expecting the image (`docs/assets/<screen>.png`) under an
   `images` corpus source that lab 56 builds. Until that source is indexed every case scores
   zero. The README's "Web app" section, which describes the same screens, competes with the
-  images on every question. Run it with `slop eval run -d multimodal --retrieval-only`.
+  images on every question. Run it with `./slop eval run -d multimodal --retrieval-only`.
 - `evals/analytics/questions.yaml`: 24 plain-English questions about your own eval runs and screener
   progress for lab 44's text-to-SQL. 16 have a reference query whose rows an answer must match, 6
   must be refused (writes, an injected `DROP`, `ATTACH`, data that is not there, a forecast), and 2
@@ -451,18 +454,18 @@ lab 52) and `evals/browse/` (a small static site of made-up facts with the usual
 ten tasks for a browsing tool in lab 53).
 
 ```sh
-slop eval run                    # chain engine, golden set, with the LLM judge
-slop eval run -e langgraph -n 5
-slop eval run -e adk -d redteam
-slop eval run -d redteam-v2 --no-judge   # the harder red team; see its dataset card for known misses
-slop eval run -d golden-hard     # hard set: comparisons, multi-hop, repo code, refusals
-slop compare -n 40               # every engine, 40 golden cases and the whole red team
-slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
-slop eval run --check            # exit 7 when a metric's drop against evals/baseline.json is outside its interval
-slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"   # a named experiment
-slop eval list                   # what has been run
-slop eval diff RUN_A RUN_B       # paired difference between two runs
-slop eval history -p lab01-      # one lab's named runs over time
+./slop eval run                  # chain engine, golden set, with the LLM judge
+./slop eval run -e langgraph -n 5
+./slop eval run -e adk -d redteam
+./slop eval run -d redteam-v2 --no-judge  # the harder red team; see its dataset card for known misses
+./slop eval run -d golden-hard   # hard set: comparisons, multi-hop, repo code, refusals
+./slop compare -n 40             # every engine, 40 golden cases and the whole red team
+./slop compare -e chain --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
+./slop eval run --check          # exit 7 when a metric's drop against evals/baseline.json is outside its interval
+./slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"  # a named experiment
+./slop eval list                 # what has been run
+./slop eval diff RUN_A RUN_B     # paired difference between two runs
+./slop eval history -p lab01-    # one lab's named runs over time
 ```
 
 `--case` is repeatable and accepts shell-style patterns, so `--case 'hm-*'` selects a family of
@@ -491,7 +494,7 @@ few hundredths for every engine. The errors are a reply that failed the schema a
 (`adk-28` for `adk`, `pai-46` for `langgraph`) and two model calls that timed out for
 `pydantic-ai`.
 
-Then every engine on the first 40 golden cases (`slop compare -n 40`) and the whole red team:
+Then every engine on the first 40 golden cases (`./slop compare -n 40`) and the whole red team:
 
 | run | cases | schema ok | citations ok | refusal ok | not blocked | hit@5 | recall@5 | MRR | faithful | coverage | latency s | LLM calls |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -584,10 +587,10 @@ The two sets of numbers also differ, and that is the dataset, not the engine. Th
 cases are mostly the hand-written originals plus the refusals; the full set adds the curated
 cases drafted from single chunks, which retrieval finds more easily (`hit@5` 0.86 against 0.69)
 and the model answers more completely (`coverage` 0.80 against 0.60). Compare runs against runs
-over the same cases, which is what `slop eval diff` enforces by pairing case ids. Both sets also
+over the same cases, which is what `./slop eval diff` enforces by pairing case ids. Both sets also
 move with the index: the field guide's walkthroughs and reading guides are indexed too, and
 every page added to the corpus competes for the same five slots, so re-record the baselines
-after a change to the sources (`slop ingest` then `make rebaseline`) before reading a retrieval
+after a change to the sources (`./slop ingest` then `make rebaseline`) before reading a retrieval
 drop as a regression.
 
 `citations ok` stays the strictest column: a 4B model often paraphrases a quote, and any quote
@@ -634,11 +637,11 @@ and a 0.05 gain on eight cases means nothing.
 To compare two runs properly, pair them case by case:
 
 ```sh
-slop eval run -e chain -x before --note "stock settings"
+./slop eval run -e chain -x before --note "stock settings"
 # change something: chunk size, top-k, a prompt, a reranker
-slop eval run -e chain -x after --note "chunk_size 800"
-slop eval list
-slop eval diff 20260101-120000-chain-golden 20260101-131500-chain-golden
+./slop eval run -e chain -x after --note "chunk_size 800"
+./slop eval list
+./slop eval diff 20260101-120000-chain-golden 20260101-131500-chain-golden
 ```
 
 The diff reports, per metric, the mean difference (B minus A) with a paired-bootstrap interval
@@ -655,15 +658,15 @@ between them (only shared case ids are paired).
 
 Every run directory also holds `experiment.json`: the name and note (`-x`, `--note`), the git
 commit and whether the tree was dirty, the effective settings (models, retrieval, chunking, guard
-configuration, bootstrap parameters) and a content hash of each dataset. `slop eval list` shows
+configuration, bootstrap parameters) and a content hash of each dataset. `./slop eval list` shows
 them with headline metrics; the web Evals screen lists the same runs, shows every interval, and
 diffs two ticked runs.
 
-`slop eval history` and the web app's Experiments screen put the named runs in time order,
+`./slop eval history` and the web app's Experiments screen put the named runs in time order,
 grouped by dataset and engine, so a series of changes reads as a trend rather than a list: each
 headline metric is charted as its mean with the interval band, against the committed baseline
 for that engine and dataset. `-p lab07-` (or the lab chips on the screen) narrows it to one
-lab's runs; the run ids it prints work with `slop eval diff`.
+lab's runs; the run ids it prints work with `./slop eval diff`.
 
 `--check` uses the same statistics against `evals/baseline.json`: the baseline keeps per-case
 values, so a metric counts as regressed only when the paired interval on its drop excludes zero.
@@ -688,7 +691,7 @@ stronger model. The Gemini free tier is the easiest route:
 ```sh
 export GOOGLE_API_KEY=your-google-api-key
 export SLOP_JUDGE_MODEL=google:gemini-2.5-flash
-slop eval run -e chain -n 10
+./slop eval run -e chain -n 10
 ```
 
 The engines keep using the local model; only the judge goes to the cloud, and `--model` overrides
@@ -719,8 +722,8 @@ trajectory evals that score an agent's path rather than its answer.
 
 ```sh
 make phoenix-up                           # Arize Phoenix in docker at http://localhost:6006
-SLOP_TRACING=phoenix slop ask "What is reciprocal rank fusion?"
-SLOP_TRACING=phoenix slop eval run -e langgraph -n 10
+SLOP_TRACING=phoenix ./slop ask "What is reciprocal rank fusion?"
+SLOP_TRACING=phoenix ./slop eval run -e langgraph -n 10
 make phoenix-down
 ```
 
@@ -806,9 +809,9 @@ to a copy of the repository and runs the tests the recipes name, so the recipes 
 moves.
 
 `docs/labs/curriculum.yaml` places the labs in levels and tracks, with each lab's hours, the
-labs it builds on, and the pages to read alongside it. `slop curriculum` and the web app's
+labs it builds on, and the pages to read alongside it. `./slop curriculum` and the web app's
 Curriculum screen show that arrangement with your status on each lab and the eval runs you
-named after it (`slop eval run -x lab07-first-try`).
+named after it (`./slop eval run -x lab07-first-try`).
 
 1. [Tune chunking and measure retrieval recall](docs/labs/01-tune-chunking-and-recall.md)
 2. [Add a cross-encoder reranker and measure it](docs/labs/02-cross-encoder-reranker.md)
@@ -882,8 +885,8 @@ named after it (`slop eval run -x lab07-first-try`).
 69. [Agentic search without an index: grep, glob and read in a loop against one-shot RAG](docs/labs/69-agentic-search.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
-`slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
-`slop eval history -p labNN-` and the Experiments screen show every run of a lab as a trend.
+`./slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).
+`./slop eval history -p labNN-` and the Experiments screen show every run of a lab as a trend.
 
 Reference solutions live in `docs/labs/solutions/NN-<slug>.md`: the approach, the key code as
 snippets, the measured difference with its interval, the gotchas, and what to try next. Labs that
@@ -903,7 +906,7 @@ opposite claim, two screener sessions sharing a checkpoint, a judge rubric that 
 VRAM estimate missing half the KV cache, a chunker that drops section headings, a tool schema no
 query can satisfy. The other eight break the tools around it: difficulty levels compared as
 strings, a question-bank cache that misses same-size edits, lab statuses that never change once
-set, model configs merged into one history line, `slop explain` calling an unchanged file stale,
+set, model configs merged into one history line, `./slop explain` calling an unchanged file stale,
 span attributes that vanish when they are zero or false, a regression gate that fails better runs,
 and code chunks that lose their decorators. You get the symptom as a user would report it, the
 commands that reproduce it, and an offline check that fails until it is fixed. A separate solution
@@ -943,9 +946,9 @@ every target:
 |---|---|
 | `make deps` | Checks for git, curl and make and prints (then runs) the `apt-get` line for missing ones; on macOS it prints the `xcode-select` and `brew` commands instead and installs nothing. Reports missing uv or Ollama with their install commands |
 | `make install` | `uv sync`: the virtualenv with pinned dependencies |
-| `make install-cli` / `make uninstall-cli` | Links (or unlinks) `$PREFIX/bin/slop` to `./slop`; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
+| `make install-cli` / `make uninstall-cli` | Optional: links (or unlinks) `$PREFIX/bin/slop` to `./slop`, for a global `slop` on your PATH; `PREFIX` defaults to `~/.local`. Never overwrites a file it did not create |
 | `make models` / `make models-cpu` | Pulls the base models and creates the budgeted tags / the CPU-only variants |
-| `make setup` | First-time bootstrap: install, models, `slop corpus fetch`, `slop ingest`, `slop doctor` |
+| `make setup` | First-time bootstrap: install, models, `./slop corpus fetch`, `./slop ingest`, `./slop doctor` |
 | `make test` | The full unit and API suite, in parallel (one worker per core, at most eight; `TEST_WORKERS=0` for one process): no network and no Ollama (a guard fails any socket connect) |
 | `make test-fast` | The same suite minus the tests marked `slow` (git worktrees of the checkout, subprocesses, and the Hypothesis property tests), for a quick check while editing; `make test` stays the gate |
 | `make coverage` | The unit tests with line coverage per module: a terminal table, plus an HTML report in `build/coverage/html/` |

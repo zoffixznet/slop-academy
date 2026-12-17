@@ -145,7 +145,7 @@ a 1; the default leaves it at 5; the setting reaches the grade node).
 
 ## Measurement
 
-This is not an eval metric, so there is no `slop eval run` or `slop eval diff` to pair against;
+This is not an eval metric, so there is no `./slop eval run` or `./slop eval diff` to pair against;
 the measurement is the regrade set above. Eight turns: four `technical` (rag twice,
 guardrails, multi-agent) and four `design` (adk, evals, langchain, mcp), each asked at
 `intermediate`, rubrics of five points, the default local chat model as both ladder writer and
@@ -154,8 +154,8 @@ eight questions is the honest sample size here, not 640.
 
 ```sh
 export SLOP_DATA_DIR=<a copy of the data directory>
-slop screener -q 4 --answers-file answers.txt -s technical -d intermediate --json
-slop screener -q 4 --answers-file answers.txt -s design -d intermediate --json
+./slop screener -q 4 --answers-file answers.txt -s technical -d intermediate --json
+./slop screener -q 4 --answers-file answers.txt -s design -d intermediate --json
 uv run python scripts/lab29_regrade.py A B --ladder ladder.json --repeats 5 \
     --levels basic,intermediate,advanced --out grades.jsonl
 uv run python scripts/lab29_regrade.py A B --ladder ladder.json --repeats 6 \
@@ -238,7 +238,7 @@ it does not fix the failure that matters: a grader that gives a 5 to "it depends
 out of six will give it a 5 as the median too. The capped rule fixes that for free, so it is
 the one to keep; it is opt-in so the original grader stays the control.
 
-How many answers `slop progress` needs: with the grader's own score the retest SD is 0.70, so
+How many answers `./slop progress` needs: with the grader's own score the retest SD is 0.70, so
 a topic needs about 4 answers in each period before a one-point change in its mean is outside
 the grader's noise; with the capped score (SD 0.41) about 2. That is the grader's share only.
 Your own answers vary from question to question far more than one grader varies on one answer,
@@ -254,7 +254,7 @@ so in practice the topic's own spread of scores, not 0.41, is the `s` to put in
   answer before this was caught; check the ladder text before spending an hour of grades on
   it. The question bank, added after this measurement, removes the problem for bank
   sessions: every bank question ships a rubric and a hand-written model answer, and
-  `graded_turns()` on a `slop screener --bank` session returns them with the chunks
+  `graded_turns()` on a `./slop screener --bank` session returns them with the chunks
   `ground()` chose.
 - A small model asked to leave one point out often does not. Five of eight partial answers
   still covered the forbidden point, and the grader correctly marked it covered. Check

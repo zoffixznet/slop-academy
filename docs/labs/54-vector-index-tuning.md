@@ -71,7 +71,7 @@ so several configurations can live on one server side by side.
 - The copy has to carry everything the runtime checks and searches: both named vectors
   (`dense` and `sparse`; retrieval is hybrid), the payloads, and the collection's `metadata`
   (the embedding model, dimension and chunking that `check_embedder()` and `check_dim()` in
-  `src/slop_academy/store/qdrant.py` compare). Without the metadata, `slop eval run` refuses
+  `src/slop_academy/store/qdrant.py` compare). Without the metadata, `./slop eval run` refuses
   the collection as built by an unknown embedder.
 - `IndexParams` in `src/slop_academy/store/qdrant.py` and the settings in
   `src/slop_academy/config.py`, for what is missing: rescoring
@@ -119,13 +119,13 @@ so several configurations can live on one server side by side.
 
 ```sh
 make qdrant-up
-SLOP_QDRANT_URL=http://localhost:6333 slop ingest
-SLOP_QDRANT_URL=http://localhost:6333 SLOP_QDRANT_EXACT=true slop eval run -d golden --retrieval-only -x lab54-exact
+SLOP_QDRANT_URL=http://localhost:6333 ./slop ingest
+SLOP_QDRANT_URL=http://localhost:6333 SLOP_QDRANT_EXACT=true ./slop eval run -d golden --retrieval-only -x lab54-exact
 uv run python scripts/lab54_index_sweep.py --out lab54-sweep.json
-SLOP_QDRANT_URL=http://localhost:6333 SLOP_COLLECTION=docs-m4 SLOP_QDRANT_HNSW_EF=8 slop eval run -d golden --retrieval-only -x lab54-m4-ef8
-SLOP_QDRANT_URL=http://localhost:6333 SLOP_COLLECTION=docs-binary slop eval run -d golden --retrieval-only -x lab54-binary
-slop eval diff <lab54-exact run> <lab54-m4-ef8 run>
-slop eval history -p lab54-
+SLOP_QDRANT_URL=http://localhost:6333 SLOP_COLLECTION=docs-m4 SLOP_QDRANT_HNSW_EF=8 ./slop eval run -d golden --retrieval-only -x lab54-m4-ef8
+SLOP_QDRANT_URL=http://localhost:6333 SLOP_COLLECTION=docs-binary ./slop eval run -d golden --retrieval-only -x lab54-binary
+./slop eval diff <lab54-exact run> <lab54-m4-ef8 run>
+./slop eval history -p lab54-
 ```
 
 Report the sweep as a table (configuration, dense recall@10, p50 and p95 latency, expected

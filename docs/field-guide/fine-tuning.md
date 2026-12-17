@@ -121,7 +121,7 @@ difficulty rule and the formatted documents), the human message `Candidate's ans
 by the answer, and the assistant message the `Grade` as JSON.
 `src/slop_academy/screener/graph.py:grade_answer` is the same step without the session, so the
 fine-tuned model can be put in the grader's seat on the same inputs. Scripted sessions
-(`slop screener --answers-file`, `src/slop_academy/screener/session.py:run_scripted`, or
+(`./slop screener --answers-file`, `src/slop_academy/screener/session.py:run_scripted`, or
 `src/slop_academy/screener/drive.py:run_driven` with a
 `src/slop_academy/screener/drive.py:ScriptedResponder`) produce graded turns without a human,
 and feeding strong, partial and wrong answers to the same questions gives the spread of
@@ -136,7 +136,7 @@ Rendered with `src/slop_academy/engines/common.py:system_prompt` and
 `src/slop_academy/engines/common.py:user_prompt`, a row whose citations verified and whose
 judge scores are high is an SFT example of the answering task. The answer log
 (`src/slop_academy/answer_log.py:read_answers`, written by
-`src/slop_academy/answer_log.py:record_answer`) holds the same for every `slop ask` and web
+`src/slop_academy/answer_log.py:record_answer`) holds the same for every `./slop ask` and web
 Study answer, with the effective settings, and is what [lab 45](../labs/45-data-flywheel.md)
 attaches thumbs up and down to.
 
@@ -167,15 +167,15 @@ to equal the `FROM` lines of the files in `ollama/`. PydanticAI's own lookup goe
 fine-tuned tag after its family (`qwen3-grader-ft`) and keep its Modelfile out of `ollama/`,
 or add it to the map and extend the test to accept a GGUF `FROM`.
 
-**Measuring it.** `slop eval run --model ollama:TAG` swaps the chat model for one run and
+**Measuring it.** `./slop eval run --model ollama:TAG` swaps the chat model for one run and
 leaves the judge alone (`src/slop_academy/config.py:Settings.judge`), so the fine-tuned and
-base models are graded on the same scale; `--experiment` names the run and `slop eval diff`
+base models are graded on the same scale; `--experiment` names the run and `./slop eval diff`
 gives the paired difference with intervals
 (`src/slop_academy/evals/stats.py:paired_bootstrap`). For the grading task,
 [lab 29](../labs/29-screener-grader-consistency.md)'s tooling is the harness: `grade_answer()`
 on the same `GradedTurn` list with the base and the fine-tuned model in the grader's seat,
 against a reference grade from a stronger judge or a hand label
-([lab 04](../labs/04-calibrate-the-judge.md)). `slop vram` estimates the new tag from its
+([lab 04](../labs/04-calibrate-the-judge.md)). `./slop vram` estimates the new tag from its
 `/api/show` metadata (`src/slop_academy/vram.py:estimate_model`) as soon as it is the
 configured chat model, and `src/slop_academy/vram.py:preflight` checks it before every
 command that loads a model. `src/slop_academy/ollama_api.py:OllamaClient.unload` drops a model
@@ -232,7 +232,7 @@ python convert_hf_to_gguf.py out/grader-merged --outfile grader-bf16.gguf --outt
 llama-quantize grader-bf16.gguf grader-Q4_K_M.gguf Q4_K_M
 ollama create qwen3-grader-ft -f Modelfile
 ollama show --modelfile qwen3-grader-ft
-slop eval run --model ollama:qwen3-grader-ft --dataset golden --experiment ft-grader-golden
+./slop eval run --model ollama:qwen3-grader-ft --dataset golden --experiment ft-grader-golden
 ```
 
 with a Modelfile next to the GGUF that pins the same things the shipped ones do:
@@ -262,7 +262,7 @@ install them in the environment you train in.
   examples in it, a stricter output mode ([lab 21](../labs/21-structured-output-modes.md)),
   better retrieval. Fine-tune when the same failure survives them on a task that repeats, and
   when there is an eval that can show the gain. Knowledge belongs in the index, not the
-  weights: a fine-tune that "teaches" the docs is out of date at the next `slop ingest`.
+  weights: a fine-tune that "teaches" the docs is out of date at the next `./slop ingest`.
 - **LoRA, QLoRA or full fine-tuning.** Full fine-tuning learns the most per example and
   needs about 16 bytes per parameter, close to 10 GB even for a 0.6B model, so it belongs on a
   rented or larger card; LoRA on bf16 weights is the default for 0.6 to 2B here; QLoRA is what
@@ -305,7 +305,7 @@ install them in the environment you train in.
 No generative model is fine-tuned in this repository, so these are the mistakes this data,
 this budget and this serving path invite, each with the place it would show up.
 
-- **Training on the eval.** Golden cases rendered as training examples make `slop eval run`
+- **Training on the eval.** Golden cases rendered as training examples make `./slop eval run`
   a memory test. Split before anything else, by case and better by source document, keep
   `golden-hard` and both red-team sets out of training entirely, and record the split in the
   experiment note.
@@ -367,16 +367,16 @@ this budget and this serving path invite, each with the place it would show up.
   compare with the bf16 generations. A difference in format (missing JSON, a stray role
   marker, no stop) points at the template; a difference in quality points at quantization.
   `ollama show --modelfile TAG` shows the template, parameters and the file it was built from.
-- **Does it fit?** `slop vram` with the tag as `SLOP_CHAT_MODEL` shows the estimate against
+- **Does it fit?** `./slop vram` with the tag as `SLOP_CHAT_MODEL` shows the estimate against
   `SLOP_VRAM_BUDGET_MB` and, once loaded, `size_vram` against `size` from `/api/ps`. During
   training, `nvidia-smi` for the process and `torch.cuda.max_memory_allocated()` for the peak.
-- **Is it better?** `slop eval run --model ollama:TAG -x ftNN-...` against the base on the
-  same held-out cases, then `slop eval diff` for the paired interval per metric;
-  `slop eval history -p ftNN-` lines the runs up over time. For the grader: agreement of
+- **Is it better?** `./slop eval run --model ollama:TAG -x ftNN-...` against the base on the
+  same held-out cases, then `./slop eval diff` for the paired interval per metric;
+  `./slop eval history -p ftNN-` lines the runs up over time. For the grader: agreement of
   `grade_answer()` scores with the reference grade, mean absolute score error, test-retest
   agreement over three or more regrades, and `GradeOutcome.llm_calls` above 1 (validation
   retries) and `dropped_citations`, the two signs of a grader that fights its output shape.
-- **Is it safe?** `slop eval run --model ollama:TAG --dataset redteam-v2 --no-judge` and the
+- **Is it safe?** `./slop eval run --model ollama:TAG --dataset redteam-v2 --no-judge` and the
   paired diff against the base: refusals that went missing show up as changed verdicts.
 
 ## In production
@@ -390,7 +390,7 @@ this budget and this serving path invite, each with the place it would show up.
   model can be rebuilt and an eval result traced to the exact data.
 - **A gate before promotion.** The fine-tuned model replaces the current one only when the
   paired diff on the held-out and safety sets shows no regression and the target metric
-  improves with an interval that excludes zero; the same rule `slop eval run --check` applies
+  improves with an interval that excludes zero; the same rule `./slop eval run --check` applies
   to the baseline.
 - **Model registry and versioned tags.** `qwen3-grader-ft:2026-10-01` rather than `:latest`,
   with the old tag kept for rollback, and the tag recorded on every eval row and answer

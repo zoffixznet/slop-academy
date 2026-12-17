@@ -60,7 +60,7 @@ deps: ## Check system tools (git, curl, make, uv, Ollama); on Linux, print and r
 install: ## Create the virtualenv and install pinned dependencies (uv sync)
 	$(UV) sync
 
-install-cli: ## Put `slop` on your PATH: link PREFIX/bin/slop to ./slop (PREFIX=~/.local)
+install-cli: ## Optional: a global `slop` on your PATH, linking PREFIX/bin/slop to ./slop (PREFIX=~/.local)
 	@mkdir -p "$(BINDIR)"
 	@target="$(BINDIR)/slop"; \
 	if [ -L "$$target" ] && [ "$$(readlink "$$target")" = "$(LAUNCHER)" ]; then \

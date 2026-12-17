@@ -20,9 +20,9 @@ plumbing before any number can be trusted:
 - Is the judge even consistent with itself? The same judge twice on the same report
   (test-retest) is the ceiling every other kappa should be read against.
 
-So the solution is mostly tooling: `slop eval judge RUN` re-scores a run's answers and writes
-a new run that `slop eval diff` pairs with the old one; `slop eval pairwise RUN_A RUN_B`
-judges each shared case in both orders; `slop eval agreement` computes kappa and plain
+So the solution is mostly tooling: `./slop eval judge RUN` re-scores a run's answers and writes
+a new run that `./slop eval diff` pairs with the old one; `./slop eval pairwise RUN_A RUN_B`
+judges each shared case in both orders; `./slop eval agreement` computes kappa and plain
 agreement between two runs' judges, or between a run's judge and a hand-label file in lab
 04's format. The judge rubric and `JudgeVerdict` are untouched, so the absolute scores stay
 comparable with every earlier run.
@@ -223,7 +223,7 @@ the paired coverage and faithfulness biases, and the list of points the raters d
 The three commands in `cli.py` are thin: load the run(s) with `load_eval_run`, run the VRAM
 preflight with the judge standing in for the chat model (a judge-only command never loads the
 engine's model), call the function, write a run directory (`write_run` for a re-judge, so
-`slop eval list` and `diff` see it; `pairwise-<stamp>/pairwise.json` for a pairwise
+`./slop eval list` and `diff` see it; `pairwise-<stamp>/pairwise.json` for a pairwise
 comparison), and record `rejudged_from` or the pair of run names in the experiment record.
 
 Tests: `tests/test_stats.py` checks kappa against the textbook 2x2 table (0.40), perfect and
@@ -244,9 +244,9 @@ All runs are `chain` with the default local 4B model as both engine and judge, o
 golden set (258 cases; `-n` takes the first N, which are the LangChain and LangGraph questions).
 
 ```sh
-slop eval run -e chain -n 150 -x lab19-judge-n150 --note "absolute judge, local 4B, 150 cases"
-slop eval run -e chain -n 40 -x lab19-judge-n40 --note "same, 40 cases"
-slop eval run -e chain -n 10 -x lab19-judge-n10 --note "same, 10 cases"
+./slop eval run -e chain -n 150 -x lab19-judge-n150 --note "absolute judge, local 4B, 150 cases"
+./slop eval run -e chain -n 40 -x lab19-judge-n40 --note "same, 40 cases"
+./slop eval run -e chain -n 10 -x lab19-judge-n10 --note "same, 10 cases"
 ```
 
 ### Interval width against n
@@ -317,7 +317,7 @@ as a smoke test: its coverage bracket is half a point wide.
 
 Lab 04's fifteen hand-labelled cases are answers from the committed baseline's 258-case run
 (`20261021-161835-chain-golden`), so the judge they calibrate is that run's.
-`slop eval agreement RUN --labels hand-labels.yaml` over the 50 key points:
+`./slop eval agreement RUN --labels hand-labels.yaml` over the 50 key points:
 
 | measure | judge vs hand labels |
 |---|---|
@@ -334,7 +334,7 @@ A kappa of 0.50 is "moderate" on the usual scale, and its interval runs from "sl
 (the judge gives points an answer does not state more often than it withholds points it
 does), and the paired bias of -0.05 still straddles zero.
 
-The same fifteen answers re-judged by the same judge (`slop eval judge RUN --case ID ...`,
+The same fifteen answers re-judged by the same judge (`./slop eval judge RUN --case ID ...`,
 experiment `lab19-rejudge-hand15-retest`; that run predates `retrieved_ids`, so the excerpts
 were retrieved again, and all 15 matched the stored locators) and compared with the labels
 again:
@@ -356,9 +356,9 @@ so the answers and excerpts are identical and only the judge's sampling differs.
 diff the lab asks for, which is also the check that the re-judge did not touch anything else:
 
 ```sh
-slop eval judge 20261021-191253-chain-golden -x lab19-rejudge-n40-retest-1
-slop eval judge 20261021-191253-chain-golden -x lab19-rejudge-n40-retest-2
-slop eval diff 20261021-191253-chain-golden <retest-1 run>
+./slop eval judge 20261021-191253-chain-golden -x lab19-rejudge-n40-retest-1
+./slop eval judge 20261021-191253-chain-golden -x lab19-rejudge-n40-retest-2
+./slop eval diff 20261021-191253-chain-golden <retest-1 run>
 ```
 
 | metric | n40 run | retest 1 | B minus A (paired) | verdict |
@@ -413,10 +413,10 @@ per-point checks returned through a tool call, and models of that size do not fi
 reliably. The pipeline for the comparison is all there; with a key it is one variable:
 
 ```sh
-SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval judge <n40 run> -x judge-n40-gemini
-slop eval diff <n40 run> <judge-n40-gemini run>
-slop eval agreement <retest-1 run> <judge-n40-gemini run>
-slop eval agreement 20261021-161835-chain-golden --labels hand-labels.yaml   # and the gemini re-judge of those 15
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash ./slop eval judge <n40 run> -x judge-n40-gemini
+./slop eval diff <n40 run> <judge-n40-gemini run>
+./slop eval agreement <retest-1 run> <judge-n40-gemini run>
+./slop eval agreement 20261021-161835-chain-golden --labels hand-labels.yaml  # and the gemini re-judge of those 15
 ```
 
 Read the judge-versus-judge kappa against the 0.86 to 0.90 test-retest ceiling above: a
@@ -430,7 +430,7 @@ The 40-case `chain` run against a 40-case `pydantic-ai` run of the same golden c
 swapped (62 verdicts, experiment `lab19-pairwise-chain-vs-pai`):
 
 ```sh
-slop eval pairwise 20261021-191253-chain-golden 20261021-174856-pydantic-ai-golden -x lab19-pairwise-chain-vs-pai
+./slop eval pairwise 20261021-191253-chain-golden 20261021-174856-pydantic-ai-golden -x lab19-pairwise-chain-vs-pai
 ```
 
 | measure | value |

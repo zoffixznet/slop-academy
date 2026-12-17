@@ -34,9 +34,9 @@ index d17d939..baf4b22 100644
  # --- doctor -----------------------------------------------------------------------
  
  
--@app.command(epilog=examples("slop doctor", "slop doctor --json"))
+-@app.command(epilog=examples("./slop doctor", "./slop doctor --json"))
 -def doctor(as_json: JsonOpt = False) -> None:
-+@app.command(epilog=examples("slop doctor", "slop doctor --json", "slop doctor --settings"))
++@app.command(epilog=examples("./slop doctor", "./slop doctor --json", "./slop doctor --settings"))
 +def doctor(
 +    as_json: JsonOpt = False,
 +    show_settings: Annotated[
@@ -81,7 +81,7 @@ diff --git a/src/slop_academy/doctor.py b/src/slop_academy/doctor.py
 index 474a24b..4a885f0 100644
 --- a/src/slop_academy/doctor.py
 +++ b/src/slop_academy/doctor.py
-@@ -256,5 +256,13 @@ def _store_check(settings: Settings) -> Check:
+@@ -274,5 +274,13 @@ def _store_check(settings: Settings) -> Check:
          return Check("vector store", False, str(exc))
  
  

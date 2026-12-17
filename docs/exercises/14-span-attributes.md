@@ -21,7 +21,7 @@ Live, with Phoenix and the chat model:
 
 ```bash
 make phoenix-up
-SLOP_TRACING=phoenix slop ask "What is reciprocal rank fusion?" -e chain
+SLOP_TRACING=phoenix ./slop ask "What is reciprocal rank fusion?" -e chain
 ```
 
 Open the trace in Phoenix (http://localhost:6006) and read the attributes of `engine.answer`,

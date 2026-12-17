@@ -139,6 +139,6 @@ def synthesize(
             f"the model returned no parseable draft for any of the {failed} sampled chunks"
         )
     drafts = GoldenSet(
-        name="drafts", description="Unreviewed drafts from `slop eval synth`", cases=cases
+        name="drafts", description="Unreviewed drafts from `./slop eval synth`", cases=cases
     )
     return drafts, context

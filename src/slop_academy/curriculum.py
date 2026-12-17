@@ -529,6 +529,6 @@ def parse_lab(value: str | int) -> int:
     text = str(value).strip().lower().removeprefix("lab").lstrip("-_ ")
     if not text.isdigit():
         raise CurriculumError(
-            f"not a lab number: {value!r}", hint="for example `slop curriculum 7`"
+            f"not a lab number: {value!r}", hint="for example `./slop curriculum 7`"
         )
     return int(text)

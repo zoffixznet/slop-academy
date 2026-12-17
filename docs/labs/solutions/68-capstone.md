@@ -107,9 +107,9 @@ and prints the next 40 characters of each from there. That is what made the mech
 readable: `quote ">>> auth = httpx.netrcauth()", chunk "pycon >>> auth = httpx.netrcau"` says
 the quote skipped the code fence's language tag without anyone opening the page.
 
-`split` is `slop eval diff` restricted to the cases of each `provenance.split` value: it calls
+`split` is `./slop eval diff` restricted to the cases of each `provenance.split` value: it calls
 `diff_results()` from `src/slop_academy/evals/report.py` on the dev cases, the holdout cases
-and all of them, with the bootstrap settings `slop eval diff` uses. `costs` prints mean
+and all of them, with the bootstrap settings `./slop eval diff` uses. `costs` prints mean
 latency, LLM calls and input and output tokens per answer, each with `bootstrap_mean()`.
 
 Tests: `tests/test_lab68_capstone.py`, 11 tests and no model. The stop words and identifier
@@ -218,7 +218,7 @@ measured difference.
 Two drafts of the quoting rule went through `quotes` on 8 dev cases first. Appending a rule
 to the old one passed 1 of 8; replacing the rule ("one sentence of prose, at most 20 words, no
 code or `>>>` lines, no joins, no ...") passed 3 of 8 and went to the full run. Paired, before
-against after, from `slop eval diff` and `lab68_capstone.py split`:
+against after, from `./slop eval diff` and `lab68_capstone.py split`:
 
 | | all (51) | dev (39) | holdout (12) |
 |---|---|---|---|
@@ -294,7 +294,7 @@ run's mean at 10.2 [3.8, 22.3] s.
    dataset's name, sha and case count, the corpus manifest's path and sha and the collection,
    the topic scope and answer prompt files each with a hash of its text, the chat and judge
    models, every retrieval setting, and the commit with its dirty flag. The reviewer hashes the
-   files in the folder now and compares; `slop eval history -p lab68-` lists every run with
+   files in the folder now and compares; `./slop eval history -p lab68-` lists every run with
    its experiment name. Here that check fails on one file by design: the golden set's card was
    corrected after the runs, and the report says so.
 
@@ -327,7 +327,7 @@ run's mean at 10.2 [3.8, 22.3] s.
   though the question is about exactly that chunk. Read the lowest five before trusting a mean.
 - **The dataset version hashes the file, comments included.** Correcting the card after the
   runs changed the golden set's sha, so a rerun of the folder's golden.yaml no longer matches
-  the records' sha and `slop eval diff` against the old runs warns. Fill the card before the
+  the records' sha and `./slop eval diff` against the old runs warns. Fill the card before the
   first run, or say in the report which sha the runs saw.
 - **An added prompt rule loses to the old one.** Draft A appended "never let a quote run from
   prose into code" and kept "copy a short span"; the 4B model followed the old rule on 7 of 8
