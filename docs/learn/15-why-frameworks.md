@@ -1,6 +1,6 @@
 # LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four
 
-*Level 2, about 30 minutes. Read it after "Tools and agents: letting the model decide what to do
+*Level 2, about 35 minutes. Read it after "Tools and agents: letting the model decide what to do
 next" and [Getting data, not prose: schemas, validation and retries](07-structured-output.md):
 it assumes you know the agent loop (call the model, run the tool it asked for, send the result
 back, repeat) and the three ways of asking a model for structured output.* The snippets need
@@ -19,13 +19,14 @@ again. Each was a few dozen lines of Python.
 So here is a fair question. Why do four large libraries exist to do this, with more than a
 thousand published versions between them, and why does this course teach all four?
 
-Below, one small job is done five ways: answer a customer's question from two passages of a
+Below, one small job is written six times: answer a customer's question from two passages of a
 returns policy, and return a typed object holding the answer and the passages it used. First
-with plain HTTP, then with LangChain, LangGraph, PydanticAI and Google ADK. All five sent nearly
-the same request to the same model and got the same answer back, give or take the wording. Then
-a small proxy cut the model's first reply in half, the way a reply looks when it hits the length
-limit. Three of the five programs crashed. PydanticAI quietly asked the model again and
-succeeded. LangGraph did exactly what its author had drawn, which here was to try again.
+with plain HTTP, then with LangChain (twice, because it has two styles), LangGraph, PydanticAI
+and Google ADK. All six gave the same model the same instructions and passages, and got the
+same answer back, give or take the wording. Then a small proxy cut the model's first reply in
+half, the way a reply looks when it hits the length limit. Three of the six programs crashed.
+Two quietly asked the model again and succeeded, and you would not have known unless you
+counted the calls. LangGraph did exactly what its author had drawn, which here was to try again.
 
 That is the whole guide in one paragraph. **A framework does not change what the model can do.
 It changes how your code is organised around the model, and it makes decisions for you.**
@@ -82,8 +83,9 @@ os.environ.setdefault("OLLAMA_BASE_URL", f"{OLLAMA}/v1")
 The instructions describe both fields in words. As the structured output guide showed, a schema
 fixes the shape of the reply, and only the prompt tells the model what each field means.
 
-Now the job with no framework at all: one HTTP request to Ollama, with the schema in the
-`format` field so that decoding is constrained to it, then validation. Save it as `raw.py`:
+Now the job with no framework at all: one HTTP request to Ollama, then validation. The schema
+goes in the `format` field, which turns on **constrained decoding**: the server lets the model
+produce only text that fits the schema. Save it as `raw.py`:
 
 ```python
 import json
@@ -145,9 +147,9 @@ can make a browser do anything new. They differ in how you organise request hand
 comes in the box and what they assume about your application. LLM frameworks are the same, with
 the model's API in the place of HTTP. The analogy breaks in one important place. HTTP has been
 stable for decades, while the APIs underneath LLM frameworks keep moving. OpenAI added tool
-calling ("function calling") in June 2023, about eight months after LangChain's first
-release, and schema-enforced output in 2024. Each change moved work from the frameworks into the APIs and
-left the frameworks to reorganise around it.
+calling ("function calling") in June 2023, about eight months after LangChain's first release,
+and schema-enforced output in 2024. Each change moved work from the frameworks into the APIs
+and left the frameworks to reorganise around it.
 
 ## Why there are four
 
@@ -172,9 +174,11 @@ not fit:
   production-grade reliability, you need full deterministic control over your application flow."
 
 Since then they have grown towards one another. LangChain's agent now runs on LangGraph, ADK has
-graphs, PydanticAI has a graph library and durable execution. What still separates them is where
-each one starts: LangChain from integrations, LangGraph from control flow, PydanticAI from types,
-ADK from a runtime. The next four sections take them in that order.
+graphs, and PydanticAI has a graph library and durable execution (runs that survive a restart).
+What still separates them is where each one starts: LangChain from integrations (connectors to
+models and data stores), LangGraph from control flow, PydanticAI from types, and ADK from a
+runtime (a service that runs agents and stores their conversations). The next four sections take
+them in that order.
 
 ## LangChain: building blocks joined into a pipeline
 
@@ -439,8 +443,9 @@ That is a lot of ceremony for one model call, and the ceremony is the point. Fou
 ADK assumes from the start that you are building an agent service: many users, many sessions,
 stored and served. It comes with the tools for that. `adk web` opens a browser UI where you
 chat with your agent and inspect every event, `adk eval` runs evaluation sets, and `adk deploy`
-targets Google Cloud (Cloud Run, Vertex AI Agent Engine or GKE). It runs Gemini models directly
-and other models through LiteLLM, as here.
+targets Google Cloud (Cloud Run, Vertex AI Agent Engine or GKE). It runs Gemini models directly.
+Other models go through LiteLLM, a separate library that translates one request format into
+each provider's API; that is the `LiteLlm(...)` wrapper in the program above.
 
 **Use it when** you want sessions, a development UI, evaluation and a deployment path in one
 package, especially on Google Cloud or with Gemini. **Watch for** the size: the most concepts to
@@ -456,7 +461,7 @@ reply it gets:
 | Program | Lines without imports | HTTP requests | How it asked for the shape | What it added | Input tokens |
 |---|---|---|---|---|---|
 | `raw.py` | 11 | 1 | `format` (constrained decoding) | nothing | 124 |
-| LangChain pipeline | 4 | 1 | `format` | nothing; it streamed the reply | 124 |
+| LangChain pipeline | 4 | 1 | `format` | nothing | 124 |
 | LangChain `create_agent` | 4 | 1 | a tool named `Answer` | the tool's definition | 270 |
 | LangGraph | 21 | 1 | `format` (through LangChain) | nothing | 124 |
 | PydanticAI | 4 | 1 | a tool named `final_result`, which the model must call | the tool's definition | 279 |
@@ -553,12 +558,18 @@ this at the end of it:
 You are an agent. Your internal name is "answerer".
 ```
 
+ADK's second request went to `/api/show`, Ollama's endpoint that describes a model. LiteLLM
+sent it to learn what the model supports. It is harmless here, and it is still a call to your server
+that appears nowhere in your code.
+
 PydanticAI did not use `format` at all. It turned `Answer` into a tool called `final_result`,
 described as "The final response which ends this conversation", and told the server the model
 must call a tool. That more than doubled the input: 279 tokens against 124. LangChain's two
 styles disagreed with each other: the pipeline used constrained decoding, the prebuilt agent a
-tool. None of these choices is wrong; the structured output guide measured all three ways. Each
-is a decision you did not make and will not see unless you look. Hamel Husain, a practitioner
+tool. All three LangChain-based programs also asked Ollama to stream the reply, although the
+code called `invoke` and never `stream`. None of these choices is wrong; the structured output
+guide measured all three ways of asking for a shape. Each is a decision you did not make and
+will not see unless you look. Hamel Husain, a practitioner
 who teaches LLM evaluation, made this point in a 2024 post with a blunt title, and gave this
 advice: "A framework agnostic way to see API calls is to setup a proxy that logs your outgoing
 API requests." That is what `proxy.py` above does.
@@ -574,9 +585,12 @@ June 2026. PyPI lists 535 versions of `langchain` since October 2022. ADK 2.0's 
 notes warn that some 1.x customisations are now "silently ignored". Code written against a
 framework has to be kept up with it.
 
-**Weight.** Before sending anything, importing ADK with LiteLLM (the library it uses to reach
-non-Google models) took about 4 seconds and 250 MB of memory. LangChain took about half a
-second, PydanticAI a little more, and `raw.py`'s imports about 0.05 seconds.
+**Weight.** A framework is code your program loads before it does anything. In these runs,
+`raw.py`'s imports took about 0.05 seconds. LangChain's and PydanticAI's took about half a
+second each. ADK's took a little under a second, and then LiteLLM, which ADK loads when the
+first model call is made, added more than 3 seconds and about 200 MB of memory. That matters
+for a command-line tool or a function that starts fresh on every request, and hardly at all for
+a server that starts once.
 
 LangChain's founder, Harrison Chase, looking back on its first three years, lists the
 complaints of 2023 his team could fix, such as "preventing breaking changes, making hidden
@@ -678,7 +692,7 @@ hundred, and you will know every one of them.
 "MCP and friends: tools that live in another process") works with all four. A framework is a
 library, not a platform, unless you let it become one.
 
-**The choice matters less than it seems.** All five programs above got the same answer, because
+**The choice matters less than it seems.** All six programs above got the same answer, because
 they sent the model the same instructions and the same passages. What changes answers is what the
 model sees: the prompt, the retrieved passages, the shape of the output, the model itself. Even
 LangChain's founder says so: "The hard part of building reliable agentic systems is making sure
@@ -687,9 +701,10 @@ context helps. One that hides it costs you, however short its examples.
 
 ## Common misconceptions
 
-**"You need a framework to build with LLMs."** To your code, a model is an HTTP API. `raw.py` did the whole job
-in eleven lines, and Anthropic's own guidance is to start there. A framework pays off when you
-need what it bundles (many providers, durable runs, a session store, a UI), not before.
+**"You need a framework to build with LLMs."** To your code, a model is an HTTP API. `raw.py`
+did the whole job in eleven lines, and Anthropic's own guidance is to start there. A framework
+pays off when you need what it bundles (many providers, durable runs, a session store, a UI),
+not before.
 
 **"LangGraph replaces LangChain; they are rivals."** They are two layers from the same company.
 LangChain's prebuilt agent is a LangGraph graph, and LangGraph nodes often call LangChain's
@@ -704,7 +719,8 @@ decisions can change cost and reliability, which is why you look at the requests
 **"Picking the right framework is the important decision."** The prompt, the retrieval, the
 output's shape and the evals that measure them move results far more. In the structured output
 guide, spelling out the keys in the prompt took valid replies from 0 in 100 to 100 in 100; in
-this guide, five frameworks given the same prompt gave the same answer. Teams also change
+this guide, six programs in four frameworks and none, given the same prompt, gave the same
+answer. Teams also change
 frameworks: LangChain itself was rewritten for 1.0, with the old version kept as
 `langchain-classic`. Keep your prompts, schemas and evals in plain code you own, and the
 framework stays replaceable.
@@ -732,8 +748,8 @@ framework stays replaceable.
    results are shaped), turning functions into tool schemas and running the loop, validation and
    retries, streaming, hooks for tracing, saved state for long runs. Costs: hidden prompts and
    calls (ADK's extra sentence, PydanticAI's forced tool), indirection (a traceback 66 calls
-   deep instead of 2), churn (a new major version of all four within nine months), and weight (four
-   seconds to import ADK with LiteLLM).
+   deep instead of 2), churn (a new major version of all four within nine months), and weight
+   (about four seconds to load ADK and LiteLLM before the first call).
 
    </details>
 
