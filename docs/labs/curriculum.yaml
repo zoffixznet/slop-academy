@@ -360,7 +360,7 @@ levels:
     learn:
       - 23-multi-agent-systems.md
     track_learn:
-      rag: [25-fine-tuning-basics.md]
+      rag: [24-inside-vector-search.md, 25-fine-tuning-basics.md]
       evals: [25-fine-tuning-basics.md]
       safety: [25-fine-tuning-basics.md]
     why: >-

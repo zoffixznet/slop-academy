@@ -651,6 +651,8 @@ Screener:
 
 Learn first:
 
+- [ ] 30 min: [Inside the index: approximate search, compression and beyond one vector per
+      chunk](learn/24-inside-vector-search.md)
 - [ ] 35 min: [Changing the model itself: what fine-tuning is and when it is worth
       it](learn/25-fine-tuning-basics.md)
 
@@ -708,7 +710,7 @@ Screener:
 
 - [ ] 30 min: `./slop screener -t rag -q 5 --difficulty advanced`.
 
-**Time:** 51 h of labs plus 25 h of unattended GPU time, 2.8 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 54.2 h at the keyboard.
+**Time:** 51 h of labs plus 25 h of unattended GPU time, 3.2 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 54.8 h at the keyboard.
 
 ### Agents, Level 3
 
@@ -921,7 +923,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `./slop progress`.
 
-**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 11.8 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 212.3 h at the keyboard.
+**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 12.3 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 212.8 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -967,7 +969,7 @@ a second when the first is done or when a job asks for it.
 
 | Track | Level 2 | Level 3 |
 |---|---|---|
-| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 29.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 54.2 h at the keyboard |
+| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 29.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 54.8 h at the keyboard |
 | Agents | labs 66, 10, 14, 35, 41, 07: 33 h + 8 h GPU; 39.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19.4 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 42 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 8.2 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.9 h at the keyboard |
@@ -987,9 +989,9 @@ table above.
 | Level 2, everyone | 37.9 h | 8 h | 7 days | 13 evenings (about 3 months) |
 | Level 2, everyone plus Agents | 77.2 h | 16 h | 13 days | 26 evenings (about 6 months) |
 | Level 3, everyone | 11.8 h | 3 h | 2 days | 4 evenings |
-| Level 3, everyone plus RAG depth | 66 h | 28 h | 11 days | 22 evenings (about 5 months) |
+| Level 3, everyone plus RAG depth | 66.5 h | 28 h | 12 days | 23 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 421.3 h | 110.2 h | 71 days (about 14 weeks) | 141 evenings (about 33 months) |
+| Everything | 421.8 h | 110.2 h | 71 days (about 14 weeks) | 141 evenings (about 33 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
