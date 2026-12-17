@@ -3,10 +3,10 @@ index 13b879d..d2086ba 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@ -820,6 +820,7 @@ class LabStatus(StrEnum):
-         "slop curriculum",
-         "slop curriculum 7",
-         "slop curriculum 7 --set attempted",
-+        'slop curriculum 7 --set attempted --note "stuck on the ADK resume"',
+         "./slop curriculum",
+         "./slop curriculum 7",
+         "./slop curriculum 7 --set attempted",
++        './slop curriculum 7 --set attempted --note "stuck on the ADK resume"',
      )
  )
  def curriculum(
@@ -22,7 +22,7 @@ index 13b879d..d2086ba 100644
      """The labs in recommended order, your status on each, and the experiments named after them.
 @@ -852,7 +856,7 @@ def curriculum(
      if plan.lab(number) is None:
-         raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+         raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `./slop curriculum`")
      if set_status is not None:
 -        cur.set_status(s.progress_db, number, set_status.value)
 +        cur.set_status(s.progress_db, number, set_status.value, note)

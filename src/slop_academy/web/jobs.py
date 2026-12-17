@@ -47,9 +47,9 @@ PROGRESS_EVENTS = {
 _FIXES: list[tuple[type[SlopError], str]] = [
     (OllamaUnavailable, "ollama serve"),
     (ModelNotPulled, "make models"),
-    (StoreNotBuilt, "slop corpus fetch && slop ingest"),
-    (StoreMismatch, "slop ingest"),
-    (StoreLocked, "slop doctor"),
+    (StoreNotBuilt, "./slop corpus fetch && ./slop ingest"),
+    (StoreMismatch, "./slop ingest"),
+    (StoreLocked, "./slop doctor"),
 ]
 
 

@@ -576,7 +576,7 @@ def explain(
     src = manifest.get(source)
     root = source_root(manifest, src, settings.corpus_dir)
     if root is None:
-        raise CorpusError(f"the {source!r} source has no files", hint="run `slop corpus fetch`")
+        raise CorpusError(f"the {source!r} source has no files", hint="run `./slop corpus fetch`")
     target = parse_target(spec)
     target = Target(resolve_path(target.path, root, source), target.symbol, target.lines)
     doc = load_document(manifest, source, target.path, settings.corpus_dir)

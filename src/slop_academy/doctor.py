@@ -230,7 +230,7 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"({', '.join(legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
             f"{settings.vector_config}, which needs the "
             f"{', '.join(n for n in config.leg_names if n not in legs)} leg(s) "
-            "(run `slop ingest` to rebuild, or build one index per vector config in its own "
+            "(run `./slop ingest` to rebuild, or build one index per vector config in its own "
             "data dir)",
         )
     extra = f" + {', '.join(legs)}" if legs else ""
@@ -241,13 +241,17 @@ def _store_check(settings: Settings) -> Check:
     from .store.qdrant import open_client  # local import: qdrant-client is slow to import
 
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
-        return Check("vector store", False, "not built: run `slop corpus fetch` then `slop ingest`")
+        return Check(
+            "vector store", False, "not built: run `./slop corpus fetch` then `./slop ingest`"
+        )
     try:
         client = open_client(settings)
         try:
             name = settings.collection_name()
             if not client.collection_exists(name):
-                return Check("vector store", False, f"collection {name} missing: run `slop ingest`")
+                return Check(
+                    "vector store", False, f"collection {name} missing: run `./slop ingest`"
+                )
             count = client.count(name).count
             return Check("vector store", count > 0, f"{name}: {count} chunks")
         finally:
