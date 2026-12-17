@@ -335,7 +335,8 @@ relevant" forever.
 
 What would stop it? LangGraph has a **recursion limit**: the most steps one run may take before
 it raises `GraphRecursionError`. In LangGraph 1.2 the default is 10,007 steps: over 3,300 laps
-of this loop, or more than 6,600 model calls. That limit is a crash barrier, not a budget. Keep the real
+of this loop, or more than 6,600 model calls. (Older releases stopped at 25, the number many
+tutorials still quote.) Either way that limit is a crash barrier, not a budget. Keep the real
 bound in the state, where the router can see it, so the run ends with an answer ("I could not
 find this in the docs") instead of an exception.
 
@@ -398,12 +399,12 @@ because not every key exists at the start). `add_conditional_edges` takes the so
 router and the nodes the router may return. `compile()` checks the wiring, so an edge to a node
 that does not exist fails there and not halfway through a run, and returns an object you can
 run. `stream(..., stream_mode="updates")` hands you each node's update as it happens, which is
-what the toy runner printed. `graph.get_graph().draw_mermaid()` prints a diagram like the one
-above.
+what the toy runner printed. `graph.get_graph().draw_mermaid()` returns the text of a diagram
+like the one above.
 
 What LangGraph adds over the toy: nodes that run side by side (all the nodes that run together
-form one **super-step**), reducers, streaming, hooks for tracing, and the subject of the next
-two sections.
+form one **super-step**), reducers, streaming, hooks that let other tools record every step,
+and the subject of the next two sections.
 
 ## Checkpoints: saving the run after every step
 
@@ -571,8 +572,10 @@ Two settings decide how much a crash can lose:
   before the next step starts. The default, `"async"`, writes in the background while the next
   step runs: faster, but a sudden kill can lose the newest checkpoints. Run with the default,
   the crash above lost all five steps (only the input survived) and `continue` redid everything.
-  With a search that took half a second, it lost the last two. Use `"sync"` when steps are
-  expensive or touch the outside world.
+  With a search that took half a second, it lost the last two. A node that raises an ordinary
+  exception loses nothing in either mode, because LangGraph finishes its writes before the
+  error reaches you; the gap only shows when the process itself dies (killed, out of memory,
+  power cut). Use `"sync"` when steps are expensive or touch the outside world.
 - **Where checkpoints live.** `InMemorySaver` keeps them in the process's memory, so they
   vanish when it exits: fine for tests and demos. `SqliteSaver` uses one file. Shared databases
   such as Postgres serve many processes. By default each checkpoint stores every key in full, so
@@ -632,6 +635,10 @@ it, saves a checkpoint whose next node is this one, and hands the payload back t
 resume, you call the graph again with the same thread id and `Command(resume=value)`. LangGraph
 then runs the node again **from its first line**, and this time `interrupt()` returns `value`
 instead of stopping.
+
+The checkpointer is not optional here. A graph compiled without one still hands back the
+payload on the first call, so the pause looks as if it worked; the resume then fails with
+"Cannot use Command(resume=...) without checkpointer", because nothing was saved to resume.
 
 Why from the first line? For the same reason as the crash: the node had not finished, and all
 that was saved is the state and the node's name. The line it stopped on and its local variables
@@ -815,13 +822,14 @@ One draft, one notification, and the email sent is the one approved. The rules b
   what the last line of output shows. Build the key from data already saved (the ticket number),
   never from a fresh random id made inside the node: after a crash, a new id would look like a
   new email. This only works if the receiving service honours such keys; many payment APIs do,
-  so check before you rely on it.
+  so check before you rely on it. The notification in `draft` has no key yet: a crash between
+  it and the end of `draft` would send it twice, so it needs the same treatment.
 - **After a long pause, check the world again before acting.** A price, a stock level or a
   permission may have changed while the run waited.
 
 One more trap: do not put `interrupt()` inside a `try` block that catches `Exception`. The pause
 is an exception, so a broad `except` swallows it, and the node carries on as if no one had been
-asked.
+asked. Call `interrupt()` outside the `try`, or catch only the errors you expect.
 
 The resume value can be any JSON value, not only "approve": `{"action": "edit", "text": "..."}`
 lets the person correct the draft, and the `send` node then sends their version.
@@ -837,10 +845,14 @@ and what runs again on resume.
 | LangChain agents (`create_agent` with `HumanInTheLoopMiddleware`) | the agent, before a tool you named runs | the same LangGraph checkpoints: it is built on LangGraph | the paused step, under the same rules |
 | PydanticAI | the run ends early: a tool marked `requires_approval=True` comes back as a `DeferredToolRequests` result | nothing by itself: you keep the message history | a new run, given that history and your decisions |
 | Google ADK 2.x | a workflow node that yields a `RequestInput` | the session's event log | by default nothing: the reply becomes the node's output; `rerun_on_resume=True` re-runs the node |
-| Durable execution engines (Temporal, DBOS, Restate) | any function, at any step | the result of every completed step, in a log | the whole function from the top, with completed steps returning their saved results |
+| Durable execution engines (Temporal, DBOS, Restate) | a workflow function, wherever it waits | the result of every completed step, in a log | the whole function from the top, with completed steps returning their saved results |
 
-The last row is the same idea taken further. Because the function re-runs from the top, its
-decisions must come out the same every time, and side effects still need idempotency keys.
+The last row is the same idea taken further. A **durable execution engine** runs an ordinary
+function and records the result of each step it completes (a model call, an HTTP request, a
+timer). After a crash or a wait it runs the function again from the top and feeds the recorded
+results back in, so the code arrives where it left off without redoing the work. Because the
+function re-runs from the top, its decisions must come out the same every time, and side
+effects still need idempotency keys.
 And with no framework at all, a table with one row per run and a `status` column (`drafted`,
 `awaiting_approval`, `sent`), plus a worker that moves rows along, is a state machine with
 checkpoints. For a single approval step it may be all you need.
@@ -851,11 +863,13 @@ checkpoints. For a single approval step it may be all you need.
 to wait, survive a restart, be inspected step by step, or branch and loop in ways you want to
 see. A chain of calls that finishes in seconds is a function, and simpler as one.
 
-**"Resume continues from the exact line that paused."** Nothing can, because the line number
-and the local variables died with the call stack. LangGraph runs the paused node again from its
-first line, so everything above `interrupt()` runs again: that is why the careless node drafted
-twice and notified twice. Other designs make other choices (ADK by default skips the paused
-node; durable execution engines re-run the whole function), and none of them resumes mid-line.
+**"Resume continues from the exact line that paused."** The line and the local variables were
+in the call stack, and the checkpoint does not hold them: it holds the state and the node's
+name. LangGraph runs the paused node again from its first line, so everything above
+`interrupt()` runs again: that is why the careless node drafted twice and notified twice. Other
+designs make other choices (ADK by default does not re-run the paused node; durable execution
+engines re-run the whole function and replay saved results), and none of them restores a
+stopped call stack.
 
 **"A checkpoint is long-term memory."** It is one thread's saved state. A new conversation is a
 new thread and starts empty. Memory across threads is a separate store that you design, fill
@@ -950,8 +964,9 @@ and database writes made by nodes are outside it. That is why they need to be sa
    <details><summary>Answer</summary>
 
    At the request the `answer` node built: which passages it put into the prompt. The model
-   sees only that text, not the state. A common cause is a node that uses only the latest
-   search's results, or a reducer that replaces the list where you expected it to append.
+   sees only that text, not the state. A common cause is a node that puts only the latest
+   search's results into the prompt. Check the state too: if `passages` has no reducer, the
+   second search replaced the list instead of adding to it.
 
    </details>
 
