@@ -1,7 +1,7 @@
 # LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four
 
-*Level 2, about 35 minutes. Read it after "Tools and agents: letting the model decide what to do
-next" and [Getting data, not prose: schemas, validation and retries](07-structured-output.md):
+*Level 2, about 35 minutes. Read it after [Tools and agents: letting the model decide what to do
+next](13-tool-calling-and-the-agent-loop.md) and [Getting data, not prose: schemas, validation and retries](07-structured-output.md):
 it assumes you know the agent loop (call the model, run the tool it asked for, send the result
 back, repeat) and the three ways of asking a model for structured output.* The snippets need
 Ollama running with the course's chat model, `slop-qwen3-4b-instruct`, and the packages the

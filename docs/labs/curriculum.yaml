@@ -137,6 +137,7 @@ levels:
   - level: 2
     title: Practitioner
     learn:
+      - 13-tool-calling-and-the-agent-loop.md
       - 15-why-frameworks.md
       - 16-graphs-state-and-checkpoints.md
     why: >-

@@ -98,6 +98,9 @@ Ask a question of your own about LangChain, LangGraph, PydanticAI or Google ADK.
 documents do not cover it, the answer says `refused` and explains that it will not guess,
 which is what you want from a tool you rely on. For later: `./slop study` is the same thing
 as a conversation in the terminal, and the web app below shows it in a browser.
+The `0 tool call(s)` on the last line is for the course's other engines, which let the model
+decide when to search instead of searching first; Level 2's guide
+[Tools and agents](learn/13-tool-calling-and-the-agent-loop.md) explains how.
 
 ## 3. See what the model was shown (optional, 5 minutes)
 

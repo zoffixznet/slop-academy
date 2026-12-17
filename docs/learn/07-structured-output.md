@@ -216,7 +216,7 @@ wrong. Calling the tool is the model's choice: it can answer in text instead, un
 lets you force a call (OpenAI and Anthropic have a `tool_choice` setting for that). And the
 arguments are only the model's attempt at the schema; nothing checks them, unless the provider
 offers a **strict mode**, which applies the third way below to the arguments. (The guide
-"Tools and agents: letting the model decide what to do next" covers tools properly.)
+[Tools and agents: letting the model decide what to do next](13-tool-calling-and-the-agent-loop.md) covers tools properly.)
 
 **3. Constrain the decoding.** Send the schema to the server, and the server lets the model
 write only tokens that keep the output valid against it. On Ollama this is the `format` field of
