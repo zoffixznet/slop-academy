@@ -437,7 +437,11 @@ CONTAINER_PASSAGES: dict[str, tuple[str, ...]] = {
     "docs/CHANGELOG.md": ("`slop doctor` reports cleanly inside it",),
 }
 SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
-FENCE_LINE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^`]*)$")
+FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})([^`]*)$")
+# A shell block at any depth: one inside a numbered step is indented with its list item.
+SHELL_FENCE_RE = re.compile(
+    r"^[ \t]*```(?:sh|bash|shell|console)[^\n]*\n(.*?)^[ \t]*```", re.M | re.S
+)
 COMMENT_CMD_RE = re.compile(r"(?<![./\w-])slop ([a-z][\w-]*)")
 
 
@@ -491,7 +495,7 @@ def bare_slop(text: str, names: list[str] = ()) -> list[str]:
     markdown page, and in the comments of its shell blocks (`# then slop doctor` is an
     instruction too). Link text (`[...](...)`) and the titles in `names` are names, not
     commands, and are skipped."""
-    shell = [line for b in FENCE_RE.findall(text) for line in shell_lines(b)]
+    shell = [line for b in SHELL_FENCE_RE.findall(text) for line in shell_lines(b)]
     lines = list(shell)
     prose = _prose(text)
     prose = re.sub(r"\[[^\[\]]*\]\(", lambda m: re.sub(r"[^\n]", " ", m.group(0)), prose)
@@ -555,12 +559,14 @@ def test_the_dot_slop_check_finds_bare_commands_and_skips_names():
         "./slop ask 'why # slop ingest' -k 3  # see `./slop eval list`, not another slop process\n"
         "```\n\n"
         "```python\nexamples('slop study')\n```\n\n"
-        "````markdown\n1. Run `slop eval list`.\n\n```sh\nslop eval run -n 2\n```\n````\n"
+        "````markdown\n1. Run `slop eval list`.\n\n```sh\nslop eval run -n 2\n```\n````\n\n"
+        "1. Re-index:\n\n   ```sh\n   slop ingest -s repo\n   ```\n"
     )
     names = ["Lab: `slop vram` says it fits"]
     assert bare_slop(page, names) == [
         "slop ask -e $e q",
         "slop eval run -n 2",
+        "slop ingest -s repo",
         "slop eval diff RUN_A RUN_B",
         "slop eval list",
         "slop doctor",
