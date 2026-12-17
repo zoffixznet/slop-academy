@@ -1,6 +1,6 @@
 # Running a model on your own GPU: weights, quantization and memory
 
-About 30 minutes. This guide builds on
+About 30 minutes to read, longer if you run the snippets. This guide builds on
 [What a language model actually does with your text](01-how-language-models-work.md), which
 showed that a model is a file of billions of numbers, and on
 [Tokens, the context window and what a chat really is](02-tokens-context-and-chat.md), which
@@ -90,11 +90,12 @@ The size of a model follows from one rule: **number of weights times bits per we
 8, is bytes.** The model's makers publish it at 16 bits per weight, which is 4.02 billion × 16 ÷ 8
 = 8.0 GB. The course's copy is 2.5 GB, so it stores about 5 bits per weight.
 
-The file format is **GGUF**, made by the llama.cpp project and used by llama.cpp, Ollama and LM
-Studio. One GGUF file holds every tensor plus the facts needed to run it: the architecture, the
-number of layers, the tokenizer's vocabulary and the chat template. That is why Ollama can run a
-model from one download. On Hugging Face you will also meet **safetensors** files, which hold
-the tensors only, usually at 16 bits; servers built on PyTorch, such as vLLM, load those.
+The file format is **GGUF**. It comes from llama.cpp, the open-source engine that Ollama is built
+on, and llama.cpp, Ollama and LM Studio all read it. One GGUF file holds every tensor plus the facts
+needed to run it: the architecture, the number of layers, the tokenizer's vocabulary and the chat
+template. That is why Ollama can run a model from one download. On Hugging Face, the site where most
+open models are published, you will also meet **safetensors** files, which hold the tensors only,
+usually at 16 bits; servers built on PyTorch, such as vLLM, load those.
 
 ## Quantization: storing each weight in fewer bits
 
@@ -171,7 +172,8 @@ the shape of the cost, not its size. The size you measure on the model itself, b
 ### Reading a quantization name
 
 These are the names you will see on GGUF files and Ollama tags. The bits per weight are averages
-that llama.cpp lists for one 8-billion-parameter model; they vary a little from model to model.
+over a whole file, worked out from the file sizes llama.cpp lists for one 8-billion-parameter
+model; they vary a little from model to model.
 
 | Name | What it means | Bits per weight |
 |---|---|---|
@@ -180,7 +182,7 @@ that llama.cpp lists for one 8-billion-parameter model; they vary a little from 
 | `Q6_K` | 6 bits, "K" scheme (below) | 6.6 |
 | `Q5_K_M` | 5 bits, K scheme, medium mix | 5.7 |
 | `Q4_K_M` | 4 bits, K scheme, medium mix: most tables at 4 bits, some at 6 | 4.9 |
-| `Q4_K_S` | 4 bits, K scheme, small mix: every table at 4 bits | 4.7 |
+| `Q4_K_S` | 4 bits, K scheme, small mix: nearly every table at 4 bits | 4.7 |
 | `Q3_K_M`, `Q2_K` | 3 and 2 bits | 4.0, 3.2 |
 | `IQ4_XS`, `IQ2_M`, ... | "i-quants": newer schemes guided by a record of which weights matter most | 2 to 4.7 |
 
@@ -229,15 +231,15 @@ are all three builds on the same graphics card, at temperature 0 (the most likel
 The "next token" column comes from eight short texts that the 16-bit build continued for 50
 tokens each. At each of those 400 points, every build was given the same text so far and asked
 for its single most likely next token. The 8-bit build agreed 391 times; the 4-bit build, 355
-times, about eight times in nine. The same small shift shows in single probabilities: after "The capital of France is", the three builds
-gave " Paris" 52.6%, 52.5% and 50.6%.
+times, about eight times in nine. The same small shift shows in single probabilities: after
+"The capital of France is", the three builds gave " Paris" 52.6%, 52.5% and 50.6%.
 
-The ten questions tell a different and important story. The 16-bit build answered that the
-capital of Burkina Faso is Conakry (it is Ouagadougou); the 8-bit and 4-bit builds got it right.
-All three got "Who was the second person to walk on the Moon?" wrong. The best build did worst,
+The ten questions tell a different and important story. The 16-bit build answered that the capital
+of Burkina Faso is Conakry (it is Ouagadougou); the 8-bit and 4-bit builds got it right. All three
+got "Who was the second person to walk on the Moon?" wrong. The most precise build did worst,
 because a borderline answer can tip either way when the numbers shift slightly. **Ten questions
-cannot see a quality difference of a few percent.** To compare two builds on your own task you
-need a few hundred questions and a paired comparison, which
+cannot see a quality difference of a few percent.** To compare two builds on your own task you need
+a few hundred questions and a paired comparison, which
 [Is the difference real?](09-statistics-for-evals.md) explains.
 
 Larger measurements agree. The llama.cpp project
@@ -255,9 +257,9 @@ the same next-token agreement:
 Studies that score quantized models on real benchmarks agree that 8-bit is close to lossless
 and 4-bit keeps most of the quality ([Jin et al., 2024](https://arxiv.org/abs/2402.16775);
 [Kurtic et al., 2024](https://arxiv.org/abs/2411.02355)); the table shows how fast quality falls
-below 4 bits. The cost differs from model
-to model: in the same llama.cpp measurements, Llama 2 7B at `Q4_K_M` kept its top token 94.7% of
-the time against Llama 3 8B's 91.9%, and the small Qwen3 1.7B above kept it 88.8% of the time.
+below 4 bits. The cost differs from model to model: in the same llama.cpp measurements, Llama 2
+7B at `Q4_K_M` kept its top token 94.7% of the time against Llama 3 8B's 91.9%, and the small
+Qwen3 1.7B above kept it 88.8% of the time.
 
 ### Why 4-bit is the usual local choice
 
@@ -383,6 +385,8 @@ too, which is the extra 0.1 GB in one row.) Two consequences:
 
 Ollama can also store the cache itself at 8 bits (the `OLLAMA_KV_CACHE_TYPE` setting, `q8_0`),
 which its documentation says uses about half the memory "with a very small loss in precision".
+It applies to every model the server runs, and only where the faster attention code Ollama
+calls Flash Attention is in use.
 
 ## Where the memory goes: a worked sum
 
@@ -460,8 +464,8 @@ ollama("generate", {"model": MODEL, "keep_alive": 0, "stream": False})  # free t
 ```
 
 Load times vary a little from run to run. `num_ctx` is Ollama's name for the window size and
-`keep_alive: 0` unloads the model, both covered below. If `size_vram` is less than `size`, part of the model did not fit on the card,
-which is the next section.
+`keep_alive: 0` unloads the model, which a later section covers. If `size_vram` is less than
+`size`, part of the model did not fit on the card, which is the next section.
 
 ## The GPU, the CPU and the model that half fits
 
@@ -515,8 +519,9 @@ through every layer, in order.
 
 So the practical rule: **a smaller model, a lower-bit build or a shorter window that fits
 entirely on the card usually beats a bigger model that spills.** A model on the CPU alone does
-run, and that is fine for trying one out. For real work, an eval of a few hundred questions or an
-agent making dozens of calls, a tenfold slowdown and a busy CPU are a different product.
+run, and that is fine for trying one out. For real work, such as scoring a model on a few
+hundred test questions (an **eval**) or a program that makes dozens of model calls for one task,
+a tenfold slowdown and a busy CPU are a different product.
 
 ## Loading, keeping and juggling models
 
@@ -530,11 +535,12 @@ request, then frees the memory. You can change that per request with `keep_alive
 it straight after the reply), for the whole server with `OLLAMA_KEEP_ALIVE`, or unload a model
 now with `ollama stop <model>`.
 
-The real budget problem is that an application rarely needs one model. A system that answers
-from documents uses an embedding model to search and a chat model to answer; an eval adds a
-judge model to grade the answers; a safety check may add a classifier. Each loaded model brings
-its own weights and its own cache, and the card may also be drawing your desktop or running
-another program's model. The budget is the sum of everything loaded at once.
+The real budget problem is that an application rarely needs one model. A system that answers from
+documents uses an embedding model (one that turns text into numbers that can be searched) to find
+the passages and a chat model to answer; an eval adds a judge model to grade the answers; a safety
+check may add a classifier. Each loaded model brings its own weights and its own cache, and the card
+may also be drawing your desktop or running another program's model. The budget is the sum of
+everything loaded at once.
 
 When a new model does not fit next to the ones already loaded, Ollama waits and unloads idle
 models to make room. That keeps it correct, but consider an eval that alternates two models that
