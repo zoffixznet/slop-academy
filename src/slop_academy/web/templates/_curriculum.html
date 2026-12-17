@@ -34,6 +34,8 @@
   {% for track, labs in groups %}
   {% set group_title = track.title if track else "Everyone" %}
   {% if groups|length > 1 %}<p class="small"><strong class="stage-no">{{ group_title }}</strong>{% if track and track.why %} {{ track.why }}{% else %} The labs everyone does at this level before, or alongside, a track.{% endif %}</p>{% endif %}
+  {% set track_guides = level.track_learn.get(track.key, []) if track else [] %}
+  {% if track_guides %}<p class="small"><strong>Learn first:</strong> {% for d in track_guides %}<a href="/docs/{{ d.path }}">{{ d.title }}</a> ({{ d.minutes }} min){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <ol class="route" aria-label="{{ level.label or level.title }}, {{ group_title }}">
   {% for lab in labs %}
     <li class="lab {{ lab.status }}{% if nxt and lab.number == nxt.number %} is-next{% endif %}" id="lab-{{ lab.code }}" data-lab="{{ lab.number }}" data-status="{{ lab.status }}"{% if lab.track %} data-track="{{ lab.track.key }}"{% endif %}>

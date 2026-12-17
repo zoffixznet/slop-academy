@@ -139,6 +139,8 @@ class Level:
     page: DocLink | None = None  # a level that is a page rather than labs (Level 0)
     labs: list[Lab] = field(default_factory=list)
     learn: list[DocLink] = field(default_factory=list)  # concept guides to read first
+    # the guides that open one track's part of the level, by track key
+    track_learn: dict[str, list[DocLink]] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
@@ -215,6 +217,9 @@ def level_dict(level: Level) -> dict[str, Any]:
         "done": level.done,
         "page": level.page.__dict__ if level.page else None,
         "learn": [link.__dict__ for link in level.learn],
+        "track_learn": {
+            key: [link.__dict__ for link in links] for key, links in level.track_learn.items()
+        },
         "hours": {"hands_on": hands_on, "gpu": gpu},
         "labs": [lab_dict(lab) for lab in level.labs],
     }
@@ -397,6 +402,12 @@ def load_plan(docs: Path) -> Curriculum:
         title = str(raw_level.get("title") or "")
         page = _link(docs, str(raw_level["page"])) if raw_level.get("page") else None
         learn = _learn_links(docs, raw_level.get("learn"))
+        raw_tracks = raw_level.get("track_learn") or {}
+        track_learn = {
+            str(key): links
+            for key, names in (raw_tracks.items() if isinstance(raw_tracks, dict) else [])
+            if str(key) in tracks and (links := _learn_links(docs, names))
+        }
         labs = []
         for entry in raw_level.get("labs") or []:
             lab = int(entry["lab"])
@@ -413,6 +424,7 @@ def load_plan(docs: Path) -> Curriculum:
                     page=page,
                     labs=labs,
                     learn=learn,
+                    track_learn=track_learn,
                 )
             )
     rest = [make(n, None, UNPLACED_LEVEL, {}) for n in sorted(files) if n not in placed]

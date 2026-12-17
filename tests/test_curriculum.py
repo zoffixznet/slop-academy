@@ -96,6 +96,10 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
             assert (DOCS / level["page"]).is_file(), level
         for name in level.get("learn", []):
             assert (DOCS / "learn" / name).is_file(), name
+        for key, names in (level.get("track_learn") or {}).items():
+            assert key in tracks, key
+            for name in names:
+                assert (DOCS / "learn" / name).is_file(), name
     on_disk = set(cur.lab_files(DOCS))
     assert on_disk <= set(listed), f"labs missing from curriculum.yaml: {on_disk - set(listed)}"
     loaded = cur.load_plan(DOCS)
@@ -228,6 +232,50 @@ def test_each_level_lists_its_learning_guides_first(tmp_path, settings, monkeypa
     ]
     assert [page.index(s) for s in order] == sorted(page.index(s) for s in order)
     assert "<strong>Learn first:</strong>" in page
+
+
+def test_a_track_lists_its_learning_guides_first(tmp_path, settings, monkeypatch):
+    docs = make_docs(
+        tmp_path,
+        {
+            "tracks": [{"key": "rag", "title": "RAG depth"}],
+            "levels": [
+                {
+                    "level": 2,
+                    "title": "Second",
+                    "learn": ["13-tools.md"],
+                    "track_learn": {"rag": ["18-rerank.md", "gone.md"], "nope": ["13-tools.md"]},
+                    "labs": [
+                        {"lab": 1, "hours": {"hands_on": 2, "gpu": 0}},
+                        {"lab": 2, "track": "rag", "hours": {"hands_on": 3, "gpu": 1}},
+                    ],
+                },
+            ],
+        },
+    )
+    (docs / "learn").mkdir()
+    (docs / "learn" / "13-tools.md").write_text("# Tools and agents\nAbout 30 minutes.\n")
+    (docs / "learn" / "18-rerank.md").write_text("# Better retrieval\nAbout 30 minutes.\n")
+    level = cur.load_plan(docs).levels[0]
+    # an unknown track and a missing guide are dropped
+    assert {k: [d.path for d in v] for k, v in level.track_learn.items()} == {
+        "rag": ["learn/18-rerank.md"]
+    }
+    assert cur.level_dict(level)["track_learn"]["rag"][0]["title"] == "Better retrieval"
+    monkeypatch.setattr(cur, "docs_dir", lambda: docs)
+    out = CliRunner().invoke(cli_app, ["curriculum"]).output
+    order = [  # the table wraps long cells, so look for the parts
+        "learn first: docs/learn/13-tools.md",
+        "Do thing one",
+        "RAG depth",
+        "docs/learn/18-rerank.md",
+        "Do thing two",
+    ]
+    assert [out.index(s) for s in order] == sorted(out.index(s) for s in order), out
+    with TestClient(create_app(settings, JobManager(timeout_s=5))) as client:
+        page = client.get("/curriculum").text
+    order = ['id="lab-01"', "RAG depth</strong>", 'href="/docs/learn/18-rerank.md"', 'id="lab-02"']
+    assert [page.index(s) for s in order] == sorted(page.index(s) for s in order)
 
 
 def test_a_lab_lists_the_guides_to_learn_first(tmp_path, settings, monkeypatch):
