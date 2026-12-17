@@ -75,6 +75,7 @@ levels:
     learn:
       - 01-how-language-models-work.md
       - 02-tokens-context-and-chat.md
+      - 03-what-rag-is.md
     page: first-hour.md
     why: >-
       Install and build the index, reading the first concept guides while it downloads, then
@@ -91,6 +92,9 @@ levels:
       - 06-prompting-basics.md
       - 08-evals-from-scratch.md
       - 09-statistics-for-evals.md
+      - 10-sampling-and-logprobs.md
+      - 11-prompt-injection-and-guardrails.md
+      - 12-running-models-locally.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is

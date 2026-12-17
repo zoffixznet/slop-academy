@@ -6,7 +6,7 @@ import json
 import sys
 from enum import Enum, StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -78,6 +78,11 @@ console = Console()
 err = Console(stderr=True)
 
 
+def _print_json(data: Any) -> None:
+    """JSON for programs: plain text, never highlighted, even when FORCE_COLOR is set."""
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
 def _plain(text: object) -> str:
     """Text from documents or a model, made safe to put inside a markup string."""
     from rich.markup import escape
@@ -125,7 +130,7 @@ def doctor(as_json: JsonOpt = False) -> None:
     checks = run_checks(settings())
     failed = [c for c in checks if c.required and not c.ok]
     if as_json:
-        console.print_json(json.dumps({"ok": not failed, "checks": [c.__dict__ for c in checks]}))
+        _print_json({"ok": not failed, "checks": [c.__dict__ for c in checks]})
     else:
         table = Table(show_header=True, header_style="bold")
         table.add_column("check")
@@ -261,7 +266,7 @@ def search(
         rt.store.require()
         hits = rt.retriever.search(query, k=top_k or settings().top_k, source=source)
     if as_json:
-        console.print_json(json.dumps([h.model_dump() for h in hits]))
+        _print_json([h.model_dump() for h in hits])
         return
     for h in hits:
         c = h.chunk
