@@ -914,6 +914,9 @@ def _print_curriculum(plan) -> None:
             if len(groups) > 1:
                 title = track.title if track else "Everyone"
                 table.add_row("", f"[italic]{title}[/]", "", "", "", end_section=False)
+            for d in level.track_learn.get(track.key, []) if track else []:
+                where = f"learn first: docs/{d.path} ({d.minutes} min)"
+                table.add_row("", where, "", "", "", end_section=False)
             for lab in labs:
                 style = _STATUS_STYLE[lab.status]
                 status = f"[{style}]{lab.status_label}[/]" if style else lab.status_label

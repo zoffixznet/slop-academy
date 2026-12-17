@@ -12,6 +12,8 @@
 #   page:   the page that is the level, relative to docs/ (levels without labs)
 #   learn:  the concept guides to read before the level's reading and labs, in order,
 #           relative to docs/learn/; they are listed first under the level
+#   track_learn: the same for a track's part of the level, by track key; they are listed
+#           first under that track
 #   labs:   the labs, in the order to do them; a lab with no `track` is for everyone at that
 #           level, a lab with one belongs to that track's part of the level
 #
@@ -146,21 +148,26 @@ levels:
     labs:
       - lab: 21
         hours: {hands_on: 4, gpu: 2}
+        learn: [15-why-frameworks.md]
         after: [4]
         guide: [structured-output.md, pydantic-ai.md]
         reading: [pydantic-ai.md, langchain.md, google-adk.md]
       - lab: 26
         hours: {hands_on: 3, gpu: 2}
+        learn: [13-tool-calling-and-the-agent-loop.md, 15-why-frameworks.md,
+                14-mcp-and-tool-protocols.md]
         after: [21]
         guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
         reading: [pydantic-ai.md, langchain.md]
       - lab: 15
         hours: {hands_on: 5, gpu: 1}
+        learn: [15-why-frameworks.md, 16-graphs-state-and-checkpoints.md]
         after: [26]
         guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 8
         hours: {hands_on: 3, gpu: 1}
+        learn: [17-tracing-and-observability.md]
         after: [1]
         guide: [tracing.md, evals.md]
         reading: [opentelemetry.md, langgraph.md, google-adk.md]
@@ -172,6 +179,7 @@ levels:
         note: A cloud key is optional; it is needed only to see the guard stop a paid run.
       - lab: 64
         hours: {hands_on: 6, gpu: 1}
+        learn: [17-tracing-and-observability.md]
         after: [4, 8]
         guide: [error-analysis.md, evals.md, judge-statistics.md, tracing.md]
         reading: [pydantic-evals.md]
@@ -180,34 +188,40 @@ levels:
       - lab: 2
         track: rag
         hours: {hands_on: 3, gpu: 1}
+        learn: [18-better-retrieval.md]
         after: [1]
         guide: [rag-and-vector-databases.md]
         reading: [qdrant-client.md]
       - lab: 23
         track: rag
         hours: {hands_on: 4, gpu: 2}
+        learn: [18-better-retrieval.md]
         after: [1]
         guide: [rag-and-vector-databases.md]
         reading: [langgraph.md]
       - lab: 24
         track: rag
         hours: {hands_on: 3, gpu: 1}
+        learn: [18-better-retrieval.md]
         after: [23]
         guide: [rag-and-vector-databases.md]
         reading: [qdrant-client.md, langgraph.md]
       - lab: 25
         track: rag
         hours: {hands_on: 3, gpu: 2}
+        learn: [18-better-retrieval.md]
         after: [1]
         guide: [rag-and-vector-databases.md, vram-budget.md]
       - lab: 27
         track: rag
         hours: {hands_on: 3, gpu: 1}
+        learn: [18-better-retrieval.md]
         after: [1]
         guide: [cost-and-routing.md, rag-and-vector-databases.md, evals.md]
       - lab: 40
         track: rag
         hours: {hands_on: 3, gpu: 0.5}
+        learn: [18-better-retrieval.md]
         after: [1]
         guide: [rag-and-vector-databases.md, serving-layer.md]
         reading: [qdrant-client.md]
@@ -215,12 +229,15 @@ levels:
       - lab: 66
         track: agents
         hours: {hands_on: 5, gpu: 1}
+        learn: [13-tool-calling-and-the-agent-loop.md, 14-mcp-and-tool-protocols.md]
         after: [26]
         guide: [agent-loop.md, tool-protocols.md, structured-output.md]
         reading: [ollama.md, pydantic-ai.md, langchain.md]
       - lab: 10
         track: agents
         hours: {hands_on: 7, gpu: 0.5}
+        learn: [13-tool-calling-and-the-agent-loop.md, 15-why-frameworks.md,
+                16-graphs-state-and-checkpoints.md, 14-mcp-and-tool-protocols.md]
         after: [26]
         guide: [tool-protocols.md, pydantic-ai.md, google-adk.md]
         reading: [google-adk.md, pydantic-ai.md]
@@ -228,12 +245,15 @@ levels:
       - lab: 14
         track: agents
         hours: {hands_on: 4, gpu: 1}
+        learn: [15-why-frameworks.md, 16-graphs-state-and-checkpoints.md,
+                19-memory-and-context-management.md]
         after: [15]
         guide: [agent-memory.md, langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
       - lab: 35
         track: agents
         hours: {hands_on: 7, gpu: 2.5}
+        learn: [15-why-frameworks.md, 19-memory-and-context-management.md]
         after: [25]
         guide: [context-engineering.md, langchain.md, vram-budget.md]
         reading: [langchain.md]
@@ -241,6 +261,7 @@ levels:
       - lab: 41
         track: agents
         hours: {hands_on: 4, gpu: 2}
+        learn: [15-why-frameworks.md, 19-memory-and-context-management.md]
         after: [35]
         guide: [context-engineering.md, langchain.md, serving-layer.md]
         reading: [langchain.md, fastapi.md]
@@ -248,6 +269,7 @@ levels:
       - lab: 7
         track: agents
         hours: {hands_on: 6, gpu: 1}
+        learn: [15-why-frameworks.md, 16-graphs-state-and-checkpoints.md]
         after: [15]
         guide: [human-in-the-loop.md, google-adk.md, langgraph.md]
         reading: [google-adk.md, langgraph.md]
@@ -255,6 +277,7 @@ levels:
       - lab: 19
         track: evals
         hours: {hands_on: 3, gpu: 2}
+        learn: [20-judging-the-judge.md]
         after: [4]
         guide: [judge-statistics.md, evals.md]
         reading: [pydantic-evals.md]
@@ -274,6 +297,7 @@ levels:
       - lab: 36
         track: evals
         hours: {hands_on: 5, gpu: 2}
+        learn: [15-why-frameworks.md, 16-graphs-state-and-checkpoints.md, 20-judging-the-judge.md]
         after: [26]
         guide: [judge-statistics.md, evals.md, google-adk.md]
         reading: [google-adk.md, pydantic-evals.md]
@@ -281,24 +305,28 @@ levels:
       - lab: 6
         track: safety
         hours: {hands_on: 3, gpu: 1}
+        learn: [21-securing-llm-systems.md]
         after: [5]
         guide: [guardrails-and-safety.md]
 
       - lab: 16
         track: serving
         hours: {hands_on: 4, gpu: 0.5}
+        learn: [22-serving-and-streaming.md]
         after: [26]
         guide: [streaming.md, serving-layer.md]
         reading: [langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
       - lab: 9
         track: serving
         hours: {hands_on: 4, gpu: 0.5}
+        learn: [22-serving-and-streaming.md]
         after: [16]
         guide: [serving-layer.md, streaming.md]
         reading: [fastapi.md, langchain.md]
       - lab: 18
         track: serving
         hours: {hands_on: 4, gpu: 1}
+        learn: [17-tracing-and-observability.md, 22-serving-and-streaming.md]
         after: [16]
         guide: [serving-layer.md, tracing.md]
         reading: [pydantic-ai.md, litellm.md]
@@ -333,6 +361,7 @@ levels:
     labs:
       - lab: 13
         hours: {hands_on: 6, gpu: 2}
+        learn: [23-multi-agent-systems.md]
         after: [26]
         guide: [multi-agent-orchestration.md, langgraph.md, google-adk.md]
         reading: [langgraph.md, google-adk.md]
@@ -345,6 +374,7 @@ levels:
       - lab: 28
         track: rag
         hours: {hands_on: 6, gpu: 6}
+        learn: [24-inside-vector-search.md]
         after: [23]
         guide: [rag-and-vector-databases.md]
         reading: [langgraph.md]
@@ -352,6 +382,7 @@ levels:
       - lab: 39
         track: rag
         hours: {hands_on: 2, gpu: 3}
+        learn: [24-inside-vector-search.md]
         after: [1]
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [qdrant-client.md, ollama.md]
@@ -359,6 +390,7 @@ levels:
       - lab: 43
         track: rag
         hours: {hands_on: 5, gpu: 3}
+        learn: [24-inside-vector-search.md, 25-fine-tuning-basics.md]
         after: [39]
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md, fine-tuning.md]
         reading: [qdrant-client.md, ollama.md]
@@ -366,6 +398,7 @@ levels:
       - lab: 54
         track: rag
         hours: {hands_on: 4, gpu: 0.5}
+        learn: [24-inside-vector-search.md]
         after: [39]
         guide: [rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md]
@@ -373,6 +406,7 @@ levels:
       - lab: 59
         track: rag
         hours: {hands_on: 5, gpu: 1.5}
+        learn: [24-inside-vector-search.md]
         after: [39]
         guide: [rag-and-vector-databases.md, evals.md, vram-budget.md]
         reading: [qdrant-client.md]
@@ -380,6 +414,7 @@ levels:
       - lab: 56
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
+        learn: [24-inside-vector-search.md]
         after: [39]
         guide: [rag-and-vector-databases.md, vram-budget.md, evals.md]
         reading: [ollama.md]
@@ -387,6 +422,7 @@ levels:
       - lab: 60
         track: rag
         hours: {hands_on: 6, gpu: 6}
+        learn: [24-inside-vector-search.md]
         after: [1, 39]
         guide: [rag-and-vector-databases.md, context-engineering.md, evals.md, vram-budget.md]
         reading: [ollama.md]
@@ -394,6 +430,7 @@ levels:
       - lab: 69
         track: rag
         hours: {hands_on: 6, gpu: 2}
+        learn: [24-inside-vector-search.md]
         after: [26, 40]
         guide: [rag-and-vector-databases.md, context-engineering.md, evals.md]
         reading: [langchain.md]
@@ -401,6 +438,7 @@ levels:
       - lab: 49
         track: rag
         hours: {hands_on: 5, gpu: 0.5}
+        learn: [24-inside-vector-search.md]
         after: [1, 40]
         guide: [document-processing.md, rag-and-vector-databases.md, evals.md]
         reading: [qdrant-client.md]
@@ -408,12 +446,14 @@ levels:
       - lab: 42
         track: rag
         hours: {hands_on: 4, gpu: 1}
+        learn: [24-inside-vector-search.md]
         after: [21]
         guide: [structured-output.md, rag-and-vector-databases.md, serving-layer.md]
         reading: [fastapi.md]
       - lab: 3
         track: rag
         hours: {hands_on: 3, gpu: 1}
+        learn: [24-inside-vector-search.md]
         after: [1]
         guide: [rag-and-vector-databases.md]
         reading: [qdrant-client.md]
@@ -422,6 +462,7 @@ levels:
       - lab: 31
         track: agents
         hours: {hands_on: 6, gpu: 2}
+        learn: [23-multi-agent-systems.md]
         after: [7]
         guide: [multi-agent-orchestration.md, framework-comparison.md, langgraph.md, google-adk.md, pydantic-ai.md]
         reading: [langgraph.md, google-adk.md, pydantic-ai.md]
@@ -454,6 +495,7 @@ levels:
       - lab: 55
         track: agents
         hours: {hands_on: 5, gpu: 0.5}
+        learn: [23-multi-agent-systems.md]
         after: [10]
         guide: [tool-protocols.md, google-adk.md, multi-agent-orchestration.md]
         reading: [google-adk.md, langgraph.md]
@@ -495,6 +537,7 @@ levels:
       - lab: 46
         track: evals
         hours: {hands_on: 7, gpu: 2.5}
+        learn: [25-fine-tuning-basics.md]
         after: [29]
         guide: [fine-tuning.md, judge-statistics.md, vram-budget.md, evals.md]
         reading: [ollama.md]
@@ -502,6 +545,7 @@ levels:
       - lab: 48
         track: evals
         hours: {hands_on: 7, gpu: 3.5}
+        learn: [25-fine-tuning-basics.md]
         after: [45, 46]
         guide: [fine-tuning.md, evals.md, judge-statistics.md, vram-budget.md]
         reading: [ollama.md]
@@ -524,6 +568,7 @@ levels:
       - lab: 47
         track: safety
         hours: {hands_on: 6, gpu: 1.5}
+        learn: [25-fine-tuning-basics.md]
         after: [5]
         guide: [guardrails-and-safety.md, fine-tuning.md, evals.md, vram-budget.md]
         reading: [fastapi.md, ollama.md]
