@@ -20,7 +20,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 12 | [Running a model on your own GPU: weights, quantization and memory](12-running-models-locally.md) | 30 min | Level 1 |
 | 13 | Tools and agents: letting the model decide what to do next (coming) | 30 min | Level 2 |
 | 14 | MCP and friends: tools that live in another process (coming) | 20 min | Level 2 |
-| 15 | LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four (coming) | 30 min | Level 2 |
+| 15 | [LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four](15-why-frameworks.md) | 35 min | Level 2 |
 | 16 | [Graphs, state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) | 30 min | Level 2 |
 | 17 | Seeing inside a run: traces and spans (coming) | 20 min | Level 2 |
 | 18 | When first-pass search is not enough: reranking, query rewriting and filters (coming) | 30 min | Level 2, RAG depth |

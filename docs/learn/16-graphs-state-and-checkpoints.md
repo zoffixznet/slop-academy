@@ -1,8 +1,8 @@
 # Graphs, state and checkpoints: workflows that branch, pause and resume
 
 *Level 2, about 30 minutes. Read it after "Tools and agents: letting the model decide what to
-do next" and "LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are
-four": it assumes you know what a tool call and an agent loop are, and that LangGraph is a
+do next" and [LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are
+four](15-why-frameworks.md): it assumes you know what a tool call and an agent loop are, and that LangGraph is a
 library for writing an LLM program as a graph.* No snippet here calls a model. Each model call
 is replaced by a stand-in that returns a fixed answer, so everything runs offline, in well under
 a second, with the same output every time. Some snippets need only Python's standard library;

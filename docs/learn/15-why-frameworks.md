@@ -125,8 +125,8 @@ to real users:
 - **A record of what happened.** Which prompts went out, how many calls, how many tokens, how long
   each took. The guide "Seeing inside a run: traces and spans" covers this.
 - **State that outlives one call.** A conversation's history, a run that waits until tomorrow for a
-  person to approve a step, a run that carries on after the server restarts. The guide "Graphs,
-  state and checkpoints: workflows that branch, pause and resume" covers this.
+  person to approve a step, a run that carries on after the server restarts. The guide [Graphs,
+  state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) covers this.
 
 Here is how much the first item alone involves. The same tool call, in three APIs:
 
