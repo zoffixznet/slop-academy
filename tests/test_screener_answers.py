@@ -110,6 +110,47 @@ def test_i_dont_know_in_any_form_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "dont-know"
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I don't know, never heard of it",
+        "No idea, I haven't learned this yet.",
+        "I give up",
+        "beats me",
+        "Nothing comes to mind",
+        "I'm drawing a blank",
+        "I'm not familiar with this",
+        "no clue whatsoever, sorry man",
+        "I don\u02bct know",
+        "N/A - don't know",
+    ],
+)
+def test_longer_ways_of_saying_i_dont_know_are_non_answers(reply):
+    assert answers.non_answer(reply, QUESTION.prompt) == "dont-know"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I D K",
+        "i d o n t k n o w",
+        "\u00af\\_(\u30c4)_/\u00af",
+        "n/a",
+        "blah blah blah",
+        "asdf asdf",
+        "haven't the foggiest",
+        "can you repeat the question",
+    ],
+)
+def test_padding_does_not_make_an_answer(reply):
+    # Lone letters, the pieces of a shrug and one word said several times add nothing.
+    assert answers.non_answer(reply, QUESTION.prompt) is not None
+
+
+def test_a_repeated_word_counts_once():
+    assert answers.new_words("buffers buffers BUFFERS", QUESTION.prompt) == ["buffers"]
+
+
 @pytest.mark.parametrize("reply", ["", "   ", "\n\t", "...", "?!"])
 def test_an_empty_reply_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "empty"

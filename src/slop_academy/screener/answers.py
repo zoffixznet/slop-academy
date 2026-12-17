@@ -19,9 +19,9 @@ from typing import Literal
 
 NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
 
-# An answer has to add at least this many content words of its own (words that are neither
-# filler nor in the question) to be sent to the grader. One word ("embeddings") cannot cover a
-# rubric point of an open question; two ("cosine similarity") can.
+# An answer has to add at least this many different content words of its own (words that are
+# neither filler nor in the question) to be sent to the grader. One word ("embeddings") cannot
+# cover a rubric point of an open question; two ("cosine similarity") can.
 MIN_NEW_WORDS = 2
 
 # Function words and the vocabulary of not knowing: none of them, on their own, says anything
@@ -39,6 +39,9 @@ can cant cannot could couldnt would wouldnt should shouldnt will wont
 have has had havent hasnt get got
 what which who whom whose when where why how about any all some something anything
 nothing one answer question idk dunno pass skip next
+never ever heard hear learned learnt studied study yet familiar unfamiliar recall
+blank drawing mind comes come give giving up beats clueless foggiest seen before
+none na anything everything much enough man dude repeat again later
 """
 _FILLER = frozenset(_FILLER_WORDS.split())
 
@@ -59,9 +62,28 @@ _DONT_KNOW = (
     "cant remember",
     "cannot remember",
     "no answer",
+    "give up",
+    "giving up",
+    "beats me",
+    "never heard",
+    "not familiar",
+    "unfamiliar",
+    "clueless",
+    "drawing a blank",
+    "comes to mind",
+    "cant recall",
+    "cannot recall",
+    "dont recall",
+    "do not recall",
+    "havent learned",
+    "have not learned",
+    "havent studied",
+    "have not studied",
 )
 
-_FLATTEN = str.maketrans({"‘": "'", "’": "'", "`": " ", "“": '"', "”": '"'})
+_FLATTEN = str.maketrans(
+    {"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'}
+)
 
 
 def words(text: str) -> list[str]:
@@ -83,14 +105,28 @@ def _stem(word: str) -> str:
     return word
 
 
+def _is_content(word: str) -> bool:
+    """A word that can say something about the subject: not filler, and not a lone letter or
+    symbol ("I D K" spelled out, the pieces of a shrug emoticon). A number counts."""
+    if word in _FILLER or not any(c.isalnum() for c in word):
+        return False
+    return len(word) > 1 or word.isdigit()
+
+
 def _content(text: str) -> list[str]:
-    return [w for w in words(text) if w not in _FILLER]
+    return [w for w in words(text) if _is_content(w)]
 
 
 def new_words(text: str, question: str) -> list[str]:
-    """The content words of `text` that the question does not already contain."""
+    """The different content words of `text` that the question does not already contain, in
+    the order they first appear. A word said twice counts once."""
     asked = {_stem(w) for w in words(question)}
-    return [w for w in _content(text) if _stem(w) not in asked]
+    found: dict[str, str] = {}
+    for w in _content(text):
+        stem = _stem(w)
+        if stem not in asked:
+            found.setdefault(stem, w)
+    return list(found.values())
 
 
 def _says_dont_know(text: str) -> bool:
