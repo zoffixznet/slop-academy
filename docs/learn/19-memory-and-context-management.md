@@ -195,6 +195,12 @@ assistant | Yes, until it reaches the local depot.
 A plain "last four messages" would have started at the tool result, with the call that asked
 for it gone.
 
+The rule needs a later user message to cut at. One long agent run has a single user message,
+the question, followed by nothing but tool calls and results, so this `trim` would find no safe
+place and drop everything after the system message. In a run like that, always keep the
+question, and cut just before an assistant message that makes a tool call, so each remaining
+result still has its call.
+
 What trimming loses is everything before the cut, completely. The order number 1182 has gone,
 so "Can I change the address?" no longer says of which order. That is fine for small talk and
 bad when the user stated something important early, which users usually do.
@@ -341,8 +347,8 @@ Two more moves deal with results that are already in the list:
 
 The last move concerns the long-term store. Suppose you have saved 300 facts about a user.
 Pasting all 300 into every system prompt costs thousands of tokens on every call, and drags
-facts about the user's dentist into a question about trains (the next sections show why that hurts).
-Send the few that this question needs instead. There are two ways to choose them:
+facts about the user's dentist into a question about trains (a later section shows why that
+hurts). Send the few that this question needs instead. There are two ways to choose them:
 
 - **Your code looks them up before the call:** by topic, by keyword, by date, or by meaning with
   embeddings. It is the same idea as retrieval in RAG ([guide 03](03-what-rag-is.md)).
@@ -543,12 +549,14 @@ for where, offset in (("top", 10), ("bottom", 20)):
 ```
 
 ```text
-time line at the top   : first call 0.97 s, second call 0.99 s
-time line at the bottom: first call 0.98 s, second call 0.15 s
+time line at the top   : first call 0.44 s, second call 0.44 s
+time line at the bottom: first call 0.45 s, second call 0.13 s
 ```
 
-The same text and the same number of tokens (Ollama's `prompt_eval_count` is 3,528 either way), yet
-the second call is more than six times faster when the changing line comes last.
+The same text and the same number of tokens (Ollama's `prompt_eval_count` is 3,528 either
+way), yet the second call is more than three times faster when the changing line comes last.
+The time spent reading the prompt almost disappears; what remains is the rest of the work in
+a call. Your times depend on your hardware, and the gap grows with the length of the prompt.
 
 Here is why. When the model reads a prompt, its work on each token depends on every token
 before it ([guide 12](12-running-models-locally.md#the-kv-cache-work-the-model-does-not-redo)
@@ -564,14 +572,16 @@ An analogy for engineers: git commit ids. A commit's id depends on its own conte
 commit before it. Change a commit near the start of a branch, and every later commit gets a new
 id, even those whose changes are identical. Add a commit at the end, and every earlier id
 stays. Where the analogy breaks: git keeps commits for good, while a server keeps cached work
-for minutes, and only while it has memory to spare.
+for minutes or hours, and only while it has memory to spare.
 
 Hosted APIs do the same, and pass the saving on in the price:
 
-- **OpenAI** caches automatically once a prompt is 1,024 tokens or longer. Cached input tokens
-  are "discounted up to 95%", and `usage.input_tokens_details.cached_tokens` in the response
-  says how many there were. Its documentation gives the same advice as the experiment: stable
-  instructions and reference material first, timestamps and per-user content at the end.
+- **OpenAI** caches by default, with no change to your request, once a prompt passes a minimum
+  length (1,024 tokens on its current models). Cached input tokens are "discounted up to 95%",
+  and `usage.input_tokens_details.cached_tokens` in the response says how many there were. On
+  its newest models, writing to the cache costs 1.25 times the normal input price. Its
+  documentation gives the same advice as the experiment: stable instructions and reference
+  material first, timestamps and per-user content at the end.
 - **Anthropic** caches when you ask, with a `cache_control` marker on the request or on up to
   four places in the prompt. Reading from the cache costs a tenth of the normal input price, or
   less on some newer models. Writing to it costs 1.25 times the normal price for the default
@@ -585,9 +595,12 @@ Hosted APIs do the same, and pass the saving on in the price:
 Anything that changes the start of the prompt breaks the cache:
 
 - a timestamp, a request id or the user's name near the top of the system prompt;
+- memories looked up for this question and pasted in above instructions that never change.
+  Put them after the stable part, as the SQLite example did;
 - adding, removing or reordering tools, which come first;
 - editing or deleting an old message. Trimming the oldest turn and replacing old turns with a
-  summary both change the start of the list, so the next call reads everything again;
+  summary both change the list near its start, so the next call reads everything after the
+  system prompt again;
 - building the same content in a different order each time, such as tool lists generated from
   a Python `set`;
 - waiting longer than the cache's lifetime, or, on a hosted API, landing on another server.
@@ -605,7 +618,9 @@ attention.
 
 **"The model remembers earlier sessions."** The weights do not change between calls. Anything
 remembered from an earlier session was saved by an application and pasted into this session's
-prompt. Delete it from the store and it is gone; no trace of it remains in the model.
+prompt. Delete it from the store and it is gone; no trace of it remains in the model. (A
+provider may use old conversations as training data for a later model. That is a different
+model, released later, and not something the one you are calling does.)
 
 **"Memory is a vector database."** A vector database is one way to look items up by meaning.
 Long-term memory is the whole design: what an item is, who writes it, how it is chosen for a
