@@ -1657,6 +1657,7 @@ optional (`required=False`), so it warns without failing the command:
 +++ b/src/slop_academy/doctor.py
 @@
  import os
+ import re
 +import shutil
  import tempfile
 @@
