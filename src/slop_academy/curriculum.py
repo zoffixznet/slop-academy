@@ -52,6 +52,7 @@ class DocLink:
     title: str
     path: str  # relative to the docs dir, for example "field-guide/evals.md"
     minutes: int = 0  # reading time from the page's length
+    coming: bool = False  # a planned concept guide that is not written yet
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,7 @@ class Lab:
     after: list[int] = field(default_factory=list)  # prerequisite labs
     guide: list[DocLink] = field(default_factory=list)
     reading: list[DocLink] = field(default_factory=list)
+    learn: list[DocLink] = field(default_factory=list)  # concept guides to read before the lab
     note: str = ""
     solution: str | None = None  # the solution notes, when the repository has them
     status: str = "not-started"
@@ -136,6 +138,7 @@ class Level:
     done: str = ""
     page: DocLink | None = None  # a level that is a page rather than labs (Level 0)
     labs: list[Lab] = field(default_factory=list)
+    learn: list[DocLink] = field(default_factory=list)  # concept guides to read first
 
     @property
     def label(self) -> str:
@@ -211,6 +214,7 @@ def level_dict(level: Level) -> dict[str, Any]:
         "why": level.why,
         "done": level.done,
         "page": level.page.__dict__ if level.page else None,
+        "learn": [link.__dict__ for link in level.learn],
         "hours": {"hands_on": hands_on, "gpu": gpu},
         "labs": [lab_dict(lab) for lab in level.labs],
     }
@@ -230,6 +234,7 @@ def lab_dict(lab: Lab) -> dict[str, Any]:
         "status": lab.status,
         "updated_at": lab.updated_at,
         "note": lab.note,
+        "learn": [link.__dict__ for link in lab.learn],
         "guide": [link.__dict__ for link in lab.guide],
         "reading": [link.__dict__ for link in lab.reading],
         "solution": lab.solution,
@@ -307,6 +312,40 @@ def _links(docs: Path, base: str, names: list[str] | None) -> list[DocLink]:
     return [link for link in links if link is not None]
 
 
+_STATED_MINUTES = re.compile(r"\b[Aa]bout (\d+) minutes\b")
+_PLANNED_ROW = re.compile(r"^\| (\d+) \| (.+?) \(coming\) \| (\d+) min \|", re.M)
+
+
+def _planned_guides(docs: Path) -> dict[int, tuple[str, int]]:
+    """{number: (title, minutes)} of the concept guides docs/learn/README.md lists as coming."""
+    try:
+        index = (docs / "learn" / "README.md").read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return {int(n): (title, int(m)) for n, title, m in _PLANNED_ROW.findall(index)}
+
+
+def _learn_links(docs: Path, names: list[str] | None) -> list[DocLink]:
+    """The concept guides `names` (file names under docs/learn/): the written ones as links, the
+    ones the guides index still lists as coming marked so, and any other name dropped."""
+    planned = _planned_guides(docs)
+    out = []
+    for name in names or []:
+        link = _link(docs, f"learn/{name}")
+        if link is not None:
+            # a guide states its own reading time near the top; its code and output blocks
+            # make the length-based estimate run long
+            head = (docs / link.path).read_text(encoding="utf-8")[:600]
+            if stated := _STATED_MINUTES.search(head):
+                link = DocLink(title=link.title, path=link.path, minutes=int(stated.group(1)))
+        if link is None and (m := re.match(r"(\d+)-", name)) and int(m.group(1)) in planned:
+            title, minutes = planned[int(m.group(1))]
+            link = DocLink(title=title, path=f"learn/{name}", minutes=minutes, coming=True)
+        if link is not None:
+            out.append(link)
+    return out
+
+
 def _hours(value: Any) -> float:
     try:
         return float(value or 0)
@@ -347,6 +386,7 @@ def load_plan(docs: Path) -> Curriculum:
             after=[int(n) for n in entry.get("after") or [] if int(n) in files],
             guide=_links(docs, "field-guide", entry.get("guide")),
             reading=_links(docs, "field-guide/reading-the-source", entry.get("reading")),
+            learn=_learn_links(docs, entry.get("learn")),
             note=str(entry.get("note") or ""),
             solution=f"labs/solutions/{path.name}" if solution.is_file() else None,
         )
@@ -356,13 +396,14 @@ def load_plan(docs: Path) -> Curriculum:
         number = int(number) if number is not None else None
         title = str(raw_level.get("title") or "")
         page = _link(docs, str(raw_level["page"])) if raw_level.get("page") else None
+        learn = _learn_links(docs, raw_level.get("learn"))
         labs = []
         for entry in raw_level.get("labs") or []:
             lab = int(entry["lab"])
             if lab in files and lab not in placed:
                 placed.add(lab)
                 labs.append(make(lab, number, title, entry))
-        if labs or page:
+        if labs or page or learn:
             levels.append(
                 Level(
                     number=number,
@@ -371,6 +412,7 @@ def load_plan(docs: Path) -> Curriculum:
                     done=str(raw_level.get("done") or ""),
                     page=page,
                     labs=labs,
+                    learn=learn,
                 )
             )
     rest = [make(n, None, UNPLACED_LEVEL, {}) for n in sorted(files) if n not in placed]

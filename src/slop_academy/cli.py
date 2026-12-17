@@ -837,16 +837,21 @@ class LabStatus(StrEnum):
 )
 def curriculum(
     lab: Annotated[
-        str | None, typer.Argument(help="A lab number (7, 07 or lab07) to show or update.")
+        str | None,
+        typer.Argument(
+            help="A lab number (7, 07 or lab07), not a level: shows that lab, with the guides "
+            "to read before it. Leave it out to list every level, its guides first."
+        ),
     ] = None,
     set_status: Annotated[
         LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
     ] = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """The labs in recommended order, your status on each, and the experiments named after them.
+    """Every level in order, its concept guides first, then its labs with your status on each
+    and the experiments named after them. With a lab number, that one lab.
 
-    Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
+    `./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
     under lab NN.
     """
     from . import curriculum as cur
@@ -886,11 +891,16 @@ def _print_curriculum(plan) -> None:
     for level in plan.levels:
         hands_on, gpu = level.hours()
         head = f"[bold]{level.heading}[/]"
-        if level.page:
+        if level.page and not level.learn:
             head += f": docs/{level.page.path} ({level.page.minutes} min)"
         elif level.labs:
             head += f": {len(level.labs)} labs, {hours(hands_on)} + {hours(gpu)} GPU"
         console.print(head, highlight=False)
+        for d in level.learn:
+            console.print(f"  learn first: docs/{d.path} ({d.minutes} min)", highlight=False)
+        if level.page and level.learn:
+            page = level.page
+            console.print(f"  then: docs/{page.path} ({page.minutes} min)", highlight=False)
         if not level.labs:
             continue
         table = Table("lab", "title", "time", "status", "runs", show_lines=False)
@@ -914,6 +924,12 @@ def _print_curriculum(plan) -> None:
     nxt = plan.next_lab()
     if nxt is not None:
         console.print(f"next: lab {nxt.code}, {nxt.title} (docs/{nxt.path})", highlight=False)
+    console.print(
+        "`./slop curriculum NN` shows lab NN (a lab number, not a level) with the guides to read "
+        "before it",
+        highlight=False,
+        markup=False,
+    )
 
 
 def _print_lab(lab) -> None:
@@ -927,6 +943,9 @@ def _print_lab(lab) -> None:
     console.print(f"lab:     docs/{lab.path}", highlight=False)
     if lab.note:
         console.print(f"note:    {lab.note}", highlight=False)
+    for d in lab.learn:
+        where = f"{d.title} (coming)" if d.coming else f"docs/{d.path} ({d.minutes} min)"
+        console.print(f"learn:   {where}", highlight=False)
     for d in lab.guide:
         console.print(f"guide:   docs/{d.path} ({d.minutes} min)", highlight=False)
     for d in lab.reading:

@@ -252,7 +252,40 @@ def test_the_levels_and_their_groups():
             if lv.number:
                 assert g.labs, f"{where} has no labs"
             assert g.time_line(), f"{where} has no Time line"
-    assert levels()[0].groups[0].units[0].kind == "page", "Level 0 is not the first-hour page"
+    assert any(u.kind == "page" for u in levels()[0].groups[0].units), (
+        "Level 0 does not hold the first-hour page"
+    )
+
+
+def is_learning_guide(u: Unit) -> bool:
+    return u.kind == "reading" and any(t.startswith("learn/") for t, _ in u.links)
+
+
+def test_learning_guides_come_first_and_match_the_curriculum():
+    """Every concept guide in docs/learn/ is on the path, each group's guides come before
+    anything else in it, and each level's core lists the guides curriculum.yaml gives it, in
+    the same order, so `slop curriculum` and the page agree."""
+    raw = {int(lv["level"]): lv for lv in plan()["levels"]}
+    wrong, listed = [], []
+    for lv in levels():
+        for g in lv.groups:
+            where = f"Level {lv.number}, {g.track or 'everyone'}"
+            names = []
+            for i, u in enumerate(g.units):
+                if not is_learning_guide(u):
+                    continue
+                if not all(is_learning_guide(v) for v in g.units[:i]):
+                    wrong.append(f"{where}: {u.text[:70]} comes after other units")
+                names += [t.removeprefix("learn/") for t, _ in u.links if t.startswith("learn/")]
+            listed += names
+            if g.track is None and names != list(raw[lv.number].get("learn") or []):
+                wrong.append(
+                    f"{where}: guides {names}, curriculum.yaml says {raw[lv.number].get('learn')}"
+                )
+    on_disk = sorted(p.name for p in (DOCS / "learn").glob("[0-9][0-9]-*.md"))
+    if sorted(set(listed)) != on_disk:
+        wrong.append(f"guides on disk {on_disk}, on the path {sorted(set(listed))}")
+    assert not wrong, "\n".join(wrong)
 
 
 def test_every_lab_appears_exactly_once():
