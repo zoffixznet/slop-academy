@@ -59,6 +59,9 @@ flowchart LR
     E --> F["One token"]
 ```
 
+The two middle boxes are drawn in the textbook order. Some servers trim first and apply the
+temperature afterwards, and that turns out to matter; more on it below.
+
 ## Temperature: sharpen or flatten before the draw
 
 **Temperature** is a number the logits are divided by before the softmax. Here it is on the toy
@@ -189,13 +192,15 @@ top-k 2 would still leave green a chance.
 
 Two practical details:
 
-- **The order varies by server.** llama.cpp's server trims first and applies temperature last;
-  Hugging Face's `transformers` applies temperature first. For top-p this changes which tokens
-  survive, so the same settings behave a little differently on different servers.
+- **The order varies by server.** Hugging Face's `transformers` library applies temperature
+  first and trims the reshaped probabilities. llama.cpp's server trims the model's own
+  probabilities first and applies temperature last, to the survivors only. With the first order a
+  high temperature lets more tokens through top-p; with the second it cannot let in a single
+  extra one. The same settings behave differently on different servers.
 - **Model makers publish recommended settings.** The model card for Qwen3 4B Instruct, the
-  course's chat model, suggests temperature 0.7, top-p 0.8, top-k 20 and min-p 0. Ollama ships
-  those as the model's defaults: `ollama show slop-qwen3-4b-instruct --parameters` prints them,
-  and they apply to any setting your request leaves out.
+  course's chat model, suggests temperature 0.7, top-p 0.8, top-k 20 and min-p 0 (off). Ollama
+  ships the first three as the model's defaults: `ollama show slop-qwen3-4b-instruct --parameters`
+  prints them, and they apply to any setting your request leaves out.
 
 ## Watching it happen: twenty runs at three temperatures
 
@@ -232,12 +237,12 @@ What is the capital of Australia? Reply with the city name only.
   temperature 1.5:  1 different, most common 20x 'Canberra'
 Suggest a name for a pet goldfish. Reply with the name only.
   temperature 0:  1 different, most common 20x 'Nemo'
-  temperature 0.7:  1 different, most common 20x 'Nemo'
-  temperature 1.5:  3 different, most common 14x 'Nemo'
+  temperature 0.7:  2 different, most common 17x 'Nemo'
+  temperature 1.5:  3 different, most common 13x 'Nemo'
 Write the opening sentence of a mystery novel. Reply with the sentence only.
   temperature 0:  1 different, most common 20x 'The body was found in the attic, lying f'
-  temperature 0.7: 20 different, most common  1x 'The body was found in the attic, face do'
-  temperature 1.5: 20 different, most common  1x 'The rain fell in silver sheets, turning '
+  temperature 0.7: 20 different, most common  1x 'The letter arrived with no return addres'
+  temperature 1.5: 20 different, most common  1x 'The rain fell in silver sheets that nigh'
 ```
 
 Your counts will differ a little; the pattern will not.
@@ -245,11 +250,15 @@ Your counts will differ a little; the pattern will not.
 **Canberra never changes.** The model is close to certain at every token, so there is nothing
 for temperature to redistribute. When the model is sure, temperature barely matters.
 
-**The goldfish is a surprise.** Twenty "Nemo"s at 0.7, the model's own recommended setting.
-The first token explains it: `'N'` (the start of "Nemo") gets 55% to 75% of the probability,
-depending on the call, and `'Pe'` (the start of "Pepper") most of the rest. Temperature 0.7 and
-top-p 0.8 together leave almost nothing but `'N'` to draw. Chat models are trained towards one
-preferred answer, and the default trimming keeps very little else.
+**The goldfish is a surprise.** A question with thousands of good answers gets two names at the
+model's recommended settings, and only three at more than twice the temperature. Run it sixty
+times instead of twenty and it is still the same three: Nemo, Pepper and Nimble. The first token
+explains it. The model gives `'N'` (the start of "Nemo" and "Nimble") about 62%, `'Pe'` (the
+start of "Pepper") about 22%, and spreads the rest over many others. Top-p 0.8 keeps `'N'` and
+`'Pe'`, because 62 plus 22 passes 80, and throws everything else away. This server trims before
+it applies temperature, so temperature can only shift the balance between the two survivors:
+`'N'` is drawn about 82% of the time at 0.7 and about 67% at 1.5. No temperature brings the
+discarded tokens back.
 
 **The mystery sentence is never the same twice** above temperature 0. Many openings are
 plausible at almost every word, so small differences early on grow into different sentences.
@@ -263,7 +272,8 @@ temperature 1.5: 15 different: {'Nemo': 3, 'Nimble': 2, 'Finny': 2, 'Nimbus': 2,
 ```
 
 More variety, and then the tail: `'N эксель'` (a Russian word glued to an N) and
-`'Splish.amazon'` are the low-probability tokens top-p exists to remove. The rule to take away:
+`'Splish.amazon'` are the low-probability tokens top-p exists to remove. Temperature 1.5 gave
+three names with the trimming on and fifteen with it off. The rule to take away:
 **how much answers vary depends on how spread out the model's probabilities are at each step,
 and on the trimming, at least as much as on temperature.**
 
@@ -294,12 +304,16 @@ and, as it turns out, what the hardware happened to compute. Temperature 0 remov
 altogether, and still does not promise identical output, for three reasons.
 
 **1. The arithmetic is not exact.** A graphics card adds up thousands of numbers for every score,
-in floating point, where (a + b) + c can differ from a + (b + c) in the last digits. Servers pick
-different ways to run the same sum depending on how much work arrives together. On a local
-Ollama, the same goldfish request gave `'N'` 62% on most calls and 54% on the first call after
-other programs had used the model. Greedy decoding still picked `'N'`; the gap was wide. Where
-two tokens are nearly tied, a shift like that flips the pick, and the rest of the answer follows
-the new path. In one batch of twenty temperature-0 runs of the mystery prompt, one sentence came
+in floating point, where (a + b) + c can differ from a + (b + c) in the last digits. Servers run
+the same sum in different ways depending on how the work is split up: how many requests arrive
+together, and how much of your prompt the server can reuse from its cache of earlier requests.
+On a local Ollama, the goldfish request gave `'N'` 54% the first time it was sent and 62% on
+every repeat, with the same model file and the same settings; the repeats reused the server's
+earlier work on the prompt. That is a bigger shift than rounding in the last digits usually
+causes, and this guide does not claim to know everything behind it. The lesson holds either way:
+the probabilities are not a pure function of your request. Greedy decoding still picked `'N'`
+both times, because the gap was wide. Where two tokens are nearly tied, a shift like that flips
+the pick, and the rest of the answer follows the new path. In one batch of twenty temperature-0 runs of the mystery prompt, one sentence came
 out different from the other nineteen; the next batch of twenty was identical.
 
 **2. Busy servers make it worse.** A hosted server batches your request with other people's, and
@@ -313,7 +327,8 @@ batch size), at a cost: the same job took 42 seconds instead of 26.
 says determinism "is not guaranteed". Anthropic's API, from the version dated 2026-10-21, rejects
 `temperature`, `top_p` and `top_k` with an error and always samples at the default temperature
 1.0; it recommends steering behaviour with the prompt instead. Some hosted reasoning models
-accept only their default temperature too.
+(models that work through a problem in hidden text before they answer) accept only their default
+temperature too.
 
 So design for variation. A test that asserts the exact text of a reply will fail some day for
 no reason you can fix. Assert properties instead (the JSON parses, the label is one of four, the
@@ -336,8 +351,8 @@ because the most likely next token after a repetition is often another repetitio
 Randomness also changes what an eval score means. With sampling on, a score includes some luck
 from the draws, so two runs of the same system give two different numbers. Three habits follow:
 
-- **Evaluate with the settings you will ship.** A score measured at temperature 0 says little
-  about a product that runs at 0.7.
+- **Evaluate with the settings you will ship.** A score measured at temperature 0 can flatter or
+  undersell a product that runs at 0.7.
 - **Keep the grader still.** If a model grades the answers, run it at temperature 0, or as close
   as its API allows, so the ruler does not wobble along with the thing it measures.
 - **Run the same configuration twice before believing a difference.** The gap between two
@@ -377,18 +392,19 @@ for step in reply["logprobs"]:
 
 ```text
 PEP 750 adds support for the `__future__` module to enable the use of the `annotations` feature in Python 3.7, and it is part of Python 3.7.
-           ' the'  <- choices were ' the' 56%, ' type' 14%, ' a' 6%
-         'future'  <- choices were 'future' 23%, 'init' 16%, 'slots' 11%
-            ' to'  <- choices were ' to' 54%, "'s" 44%, '’s' 1%
-    'annotations'  <- choices were 'annotations' 57%, 'typing' 13%, 'import' 4%
+           ' the'  <- choices were ' the' 57%, ' type' 14%, ' a' 6%
+         'future'  <- choices were 'future' 25%, 'init' 15%, 'slots' 12%
+            ' to'  <- choices were ' to' 51%, "'s" 48%, '’s' 1%
+    'annotations'  <- choices were 'annotations' 56%, 'typing' 14%, 'import' 4%
 ```
 
-(PEP 750 adds template strings to Python 3.14.) Read the steps:
+(PEP 750 adds template strings to Python 3.14. Run the snippet twice and the percentages move by
+a few points, which is the effect from the seeds section.) Read the steps:
 
-- **`'future'` at 23%** is where the answer was decided. The model was choosing between dunder
+- **`'future'` at 25%** is where the answer was decided. The model was choosing between dunder
   names, `__future__`, `__init__`, `__slots__`, and none of them got even a quarter. That is a
   guess, and the logprobs show it.
-- **`' to'` at 54%** against `"'s"` at 44% is only phrasing: "module to enable" or "module's".
+- **`' to'` at 51%** against `"'s"` at 48% is only phrasing: "module to enable" or "module's".
   A low probability is not always a weak fact.
 - **"3.7" does not appear at all.** Its tokens came out at 98% to 100%. Once the sentence said
   `__future__` and annotations, 3.7 was the version that fitted the sentence so far (that import
@@ -494,7 +510,9 @@ group  confidence from  to        average   right  gap
 overall: 26/40 right, mean confidence 95.6%
 ```
 
-Read it row by row, as you would by hand:
+Run it again and a few decisions near the group borders can swap groups (one run gave 3, 7, 7
+and 9 right), for the reason in the seeds section; the total was 26 of 40 every time. Read the
+table row by row, as you would by hand:
 
 - **Group 4**: the ten decisions it was most sure of, all printed as 1.0000 after rounding. It
   was right 9 times. A calibrated model at that confidence would essentially never be wrong.
@@ -505,14 +523,16 @@ Read it row by row, as you would by hand:
   two less confident ones 9 of 20. But not in a tidy order (group 2 did worse than group 1), and
   ten decisions per group is a small sample; guide 9 shows how wide the uncertainty on 10 is.
 
-The **expected calibration error** (ECE) compresses the table into one number: the average gap,
-each group weighted by its size. Here the groups are equal, so it is (33 + 60 + 20 + 10) ÷ 4,
-about 31 percentage points. Zero is perfect. Use the table to see where the gap is; the single
-number hides that.
+The **expected calibration error** (ECE) compresses the table into one number: the average size
+of the gap, ignoring its sign, each group weighted by how many decisions it holds. Here the
+groups are equal, so it is (33 + 60 + 20 + 10) ÷ 4, about 31 percentage points. Zero is perfect.
+(The usual recipe cuts the confidence scale into equal-width bands, 0 to 10%, 10 to 20% and so
+on. Nearly every decision here would land in the top band, so this table uses equal-size groups
+instead.) Use the table to see where the gap is; the single number hides that.
 
 None of this is peculiar to a small model. OpenAI's GPT-4 report found the pretrained model
-"highly calibrated" on a multiple-choice test, and that the fine-tuning that made it a chat model
-"hurts calibration significantly". Neural networks in general tend to overconfidence, and a
+"highly calibrated" on a multiple-choice test, and that the further training that turned it into
+a chat model "hurts calibration significantly". Neural networks in general tend to overconfidence, and a
 standard repair, from Guo and colleagues in 2017, is called temperature scaling: fit one
 temperature on a set of labelled examples so that the softened probabilities match the observed
 accuracy. It is the same knob as before, set from data instead of taste.
@@ -554,7 +574,7 @@ longer let you set temperature at all. Tests should check properties of a reply,
 **"Temperature is the creativity setting."** It changes how often less likely tokens are picked,
 nothing more. A 2024 study of story writing found temperature "weakly correlated with novelty"
 and moderately correlated with incoherence. And as the goldfish showed, raising it
-gives little variety when the model is sure and the trimming leaves one candidate. For more
+gives little variety when the trimming has already left only two candidates. For more
 varied output, change the prompt (ask for ten names, or for an unusual one) before you touch the
 temperature.
 
@@ -591,14 +611,15 @@ text. The course's model said 99% or more about every number it was asked about 
 
    </details>
 
-3. You raise the temperature to 1.2 for the goldfish prompt, leaving top-p at the model's 0.8,
-   and still get "Nemo" nearly every time. Why?
+3. At temperature 1.5 the goldfish prompt gave three names with top-p at the model's 0.8, and
+   fifteen with the trimming switched off. Why did the trimming matter more than the temperature?
 
    <details><summary>Answer</summary>
 
-   The model puts most of its probability on one or two first tokens, and top-p 0.8 trims away
-   nearly everything else, so temperature has little left to redistribute. More variety needs a
-   wider top-p (or a different prompt), not just more temperature.
+   The model puts most of its probability on two first tokens, and top-p 0.8 discards everything
+   else before the temperature is applied on this server. Temperature can then only shift the
+   balance between the survivors. More variety needs a wider top-p (or a different prompt), not
+   just more temperature.
 
    </details>
 
