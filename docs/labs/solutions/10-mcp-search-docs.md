@@ -108,14 +108,16 @@ def mcp(http: bool = False, host: str = "127.0.0.1", port: int = 8421) -> None:
             server.run(transport="stdio", show_banner=False)
 ```
 
-A client config for an MCP host is then `{"mcpServers": {"slop": {"command": "slop",
-"args": ["mcp"]}}}`, and the lab's "minimal client script" is five lines of fastmcp:
+A client config for an MCP host is then `{"mcpServers": {"slop": {"command":
+"/path/to/slop-academy/slop", "args": ["mcp"]}}}`, with the full path to the checkout's
+launcher: the host starts the server from its own working directory, where `./slop` is not
+found. The lab's "minimal client script" is five lines of fastmcp, run from the checkout root:
 
 ```python
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
-async with Client(StdioTransport(command="slop", args=["mcp"])) as client:
+async with Client(StdioTransport(command="./slop", args=["mcp"])) as client:
     result = await client.call_tool("search_docs", {"query": "interrupt and Command resume"})
     print([h["chunk"]["id"] for h in result.structured_content["hits"]])  # the ranking
     print(result.content[0].text)                                          # the <documents> block
@@ -257,7 +259,7 @@ async def rankings(client):
 native = {cid: [h.chunk.id for h in rt.retriever.search(q)] for cid, q in questions}
 inproc = asyncio.run(rankings(Client(build_server(rt))))
 # From a second process that holds no index (the embedded store is single-occupancy):
-stdio = asyncio.run(rankings(Client(StdioTransport(command="slop", args=["mcp"]))))
+stdio = asyncio.run(rankings(Client(StdioTransport(command="./slop", args=["mcp"]))))
 ```
 
 | path | identical to the native ranking | per call, median | p95 |
