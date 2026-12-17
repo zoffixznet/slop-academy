@@ -37,3 +37,6 @@ slop.toml
 
 # Mutation testing workspace (make mutate)
 mutants/
+
+# scratch space for students to play with
+/tmp/
