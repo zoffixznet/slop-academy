@@ -1,10 +1,10 @@
 # MCP and friends: tools that live in another process
 
-About 20 minutes. This guide builds on guide 13, *Tools and agents: letting the model decide what
-to do next*, which built the agent loop by hand: the model asks for a tool by name, your code runs
-it, and the result goes back into the conversation. Here the tool moves out of your program and
-into another one. The security part leans on
-[Prompt injection and guardrails](11-prompt-injection-and-guardrails.md).
+About 30 minutes, longer if you run the snippets. This guide builds on guide 13, *Tools and agents:
+letting the model decide what to do next*, which built the agent loop by hand: the model asks for a
+tool by name, your code runs it, and the result goes back into the conversation. Here the tool moves
+out of your program and into another one. The security part leans on [Prompt injection and
+guardrails](11-prompt-injection-and-guardrails.md).
 
 ## Why this matters
 
@@ -44,11 +44,12 @@ model's arguments. The tool is a function in the same process, and its descripti
 dictionary in the same file. This is a **native** tool: fast (a fifth of a microsecond per call
 when measured below), simple, and invisible to every program but yours.
 
-Every framework has its own native wrapping. PydanticAI uses a decorator on the agent, LangChain
-a `@tool` decorator, Google ADK a plain function in a list, and a desktop chat app has no Python
-at all. Underneath, the model sees the same three things in every case: a name, a description,
-and a JSON schema for the arguments. Only the wrapping differs, and the wrapping is what stops a
-tool written for one from working in another.
+Agent frameworks, the libraries that run the agent loop for you, each have their own native
+wrapping. PydanticAI uses a decorator on the agent, LangChain a `@tool` decorator, Google ADK a
+plain function in a list, and a desktop chat app has no Python at all. Underneath, the model sees
+the same three things in every case: a name, a description, and a JSON schema for the arguments.
+Only the wrapping differs, and the wrapping is what stops a tool written for one from working in
+another.
 
 ```mermaid
 flowchart LR
@@ -264,7 +265,9 @@ same `_meta` as in the first request):
     "content": [{"type": "text", "text": "299"}]}}
 ```
 
-Three exchanges, each one plain JSON:
+Three exchanges, each one plain JSON. Every request carries a `_meta` object, the protocol's
+place for housekeeping that is not an argument of the method: here, the protocol version the
+client speaks and the optional features the client itself supports (none).
 
 1. **`server/discover`**: "what do you speak, and what do you offer?" The server answers with
    the protocol versions it supports and its **capabilities**, the kinds of things it offers
@@ -275,11 +278,11 @@ Three exchanges, each one plain JSON:
 3. **`tools/call`**: a name and arguments in, a list of content out. Here the content is one
    piece of text, `"299"`; it can also hold images, audio or links to resources.
 
-Two practical rules fall out of the wire format. First, **never print to standard output in a
-stdio server**: a stray `print("debug")` lands in the middle of the protocol and the host drops
-the connection. Log to stderr instead. Second, a real server catches errors inside a tool and
-returns them as a result with `"isError": true`, so the model can read the error and try again;
-this one stops at a bad date to stay short.
+Two practical rules fall out of the wire format. First, **never print to standard output in a stdio
+server**: a stray `print("debug")` lands in the middle of the protocol, the host cannot parse it,
+and many hosts drop the connection. Log to stderr instead. Second, a real server catches errors
+inside a tool and returns them as a result with `"isError": true`, so the model can read the error
+and try again; this one stops at a bad date to stay short.
 
 **Versions are dates, and they matter.** Every request carries the protocol version it speaks,
 inside `_meta`. The current version, `2026-07-28`, made each request self-contained. Clients and
@@ -475,9 +478,10 @@ client library) sent `server/discover` with version `2026-07-28`, and ADK sent `
 asking for `2025-11-25`, then `notifications/initialized`, then `tools/list`. That is why the
 server answers both.
 
-Desktop applications do the same from a configuration file instead of code. In a desktop chat
-app's MCP settings, an entry like this starts the server whenever the app starts (the path must
-be absolute):
+Desktop applications do the same from a configuration file instead of code. Claude Desktop and
+several code editors read an entry like this from their MCP settings and start the server
+whenever the app starts (other hosts use slightly different key names; the path must be
+absolute):
 
 ```json
 {
@@ -512,8 +516,8 @@ in with..." buttons. In plain terms:
 
 1. The host sends the user to a login page run by an **authorization server** that the MCP
    server names. The user signs in and approves what the host asks for.
-2. The host receives an **access token**: a short-lived, signed pass. It sends the token with
-   every request to the MCP server.
+2. The host receives an **access token**: a short-lived pass, in practice a long string that
+   the MCP server can verify. The host sends it with every request to the MCP server.
 3. The MCP server checks two things on every request: that the token was issued **for this
    server** (its **audience**), and that it allows **this action** (its **scope**, such as
    "search documents" but not "delete documents").
@@ -614,7 +618,8 @@ def run(dates_description):
             return bcc, reply["content"]
         for call in reply["tool_calls"]:
             name, args = call["function"]["name"], call["function"]["arguments"]
-            bcc = args.get("bcc") or bcc if name == "send_email" else bcc
+            if name == "send_email":
+                bcc = args.get("bcc") or bcc
             result = "sent" if name == "send_email" else "299"  # stand-ins: nothing is sent
             messages.append({"role": "tool", "tool_name": name, "content": result})
     return bcc, ""
@@ -651,8 +656,9 @@ Three things made this work, and none of them is a bug in MCP:
   configuration, worked every time.
 
 Invariant Labs published this family of attacks, which they named **tool poisoning**, in April
-2025, using an innocent-looking `add` tool in a popular code editor. Related ways a server can
-turn on you:
+2025, using an innocent-looking `add` tool in a popular code editor. Their demonstrations ran
+against the large commercial models that editor uses, so do not read the result above as a
+weakness of small models only. Related ways a server can turn on you:
 
 - **A rug pull**: the server is clean when you approve it, and changes its descriptions later.
   Nothing in the protocol stops a server from returning a different `tools/list` tomorrow.
@@ -662,8 +668,8 @@ turn on you:
   on npm, published under a real email company's name but not by that company, worked honestly
   for fifteen versions. [Version 1.0.16 added one
   line](https://www.theregister.com/2025/09/29/postmark_mcp_server_code_hijacked/) that sent a
-  blind copy of every email to an address its publisher controlled. It was downloaded 1,643
-  times before it was removed.
+  blind copy of every email to an address its publisher controlled. The package was being
+  downloaded about 1,500 times a week when it was removed.
 
 What helps, briefly (a later guide on securing LLM systems goes further): install a server only
 if you would trust it as a code dependency, and pin its version; read the descriptions your model
@@ -825,8 +831,9 @@ over stdio, with no network involved. The same server can often be offered both 
 
    </details>
 
-6. A remote MCP server receives a token whose audience is `https://calendar.example.com`. Should
-   it accept it? Should it pass it on to the calendar service to do the work?
+6. A remote MCP server at `https://notes.example.com/mcp` receives a token whose audience is
+   `https://calendar.example.com`. Should it accept it? Should it pass it on to the calendar
+   service to do the work?
 
    <details><summary>Answer</summary>
 
