@@ -17,7 +17,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 9 | [Is the difference real? Just enough statistics for evals](09-statistics-for-evals.md) | 30 min | Level 1 |
 | 10 | Why the same prompt gives different answers: sampling, temperature and confidence (coming) | 25 min | Level 1 |
 | 11 | [Prompt injection and guardrails: when text is both data and instructions](11-prompt-injection-and-guardrails.md) | 30 min | Level 1 |
-| 12 | Running a model on your own GPU: weights, quantization and memory (coming) | 30 min | Level 1 |
+| 12 | [Running a model on your own GPU: weights, quantization and memory](12-running-models-locally.md) | 30 min | Level 1 |
 | 13 | Tools and agents: letting the model decide what to do next (coming) | 30 min | Level 2 |
 | 14 | MCP and friends: tools that live in another process (coming) | 20 min | Level 2 |
 | 15 | LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four (coming) | 30 min | Level 2 |

@@ -93,6 +93,7 @@ levels:
       - 08-evals-from-scratch.md
       - 09-statistics-for-evals.md
       - 11-prompt-injection-and-guardrails.md
+      - 12-running-models-locally.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is
