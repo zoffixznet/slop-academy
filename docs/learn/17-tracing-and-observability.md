@@ -1,7 +1,7 @@
 # Seeing inside a run: traces and spans
 
-*Level 2, about 25 minutes. Read it after "Tools and agents: letting the model decide what to
-do next": it assumes you know what a tool call and an agent loop are.* No snippet here calls a
+*Level 2, about 25 minutes. Read it after [Tools and agents: letting the model decide what to
+do next](13-tool-calling-and-the-agent-loop.md): it assumes you know what a tool call and an agent loop are.* No snippet here calls a
 model. Each model call is a stand-in that sleeps for a moment and returns fixed text, so
 everything runs offline in about a second. Save the snippets in one new folder under the names
 in their first lines. `rag.py` and `hidden.py` need only Python: run them with `python3`.

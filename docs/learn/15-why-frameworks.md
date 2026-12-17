@@ -123,7 +123,7 @@ to real users:
   Ollama sends one JSON object per line, OpenAI sends server-sent events, and a tool call's
   arguments can arrive split across several pieces.
 - **A record of what happened.** Which prompts went out, how many calls, how many tokens, how long
-  each took. The guide "Seeing inside a run: traces and spans" covers this.
+  each took. The guide [Seeing inside a run: traces and spans](17-tracing-and-observability.md) covers this.
 - **State that outlives one call.** A conversation's history, a run that waits until tomorrow for a
   person to approve a step, a run that carries on after the server restarts. The guide [Graphs,
   state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) covers this.

@@ -22,7 +22,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 14 | [MCP and friends: tools that live in another process](14-mcp-and-tool-protocols.md) | 30 min | Level 2 |
 | 15 | [LangChain, LangGraph, PydanticAI and Google ADK: what each is and why there are four](15-why-frameworks.md) | 35 min | Level 2 |
 | 16 | [Graphs, state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) | 30 min | Level 2 |
-| 17 | Seeing inside a run: traces and spans (coming) | 20 min | Level 2 |
+| 17 | [Seeing inside a run: traces and spans](17-tracing-and-observability.md) | 25 min | Level 2 |
 | 18 | When first-pass search is not enough: reranking, query rewriting and filters (coming) | 30 min | Level 2, RAG depth |
 | 19 | Memory is just text you choose to send again (coming) | 30 min | Level 2, Agents |
 | 20 | Can you trust the grader? Agreement, bias and noise in LLM judges (coming) | 25 min | Level 2, Evals |
