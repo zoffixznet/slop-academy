@@ -167,9 +167,9 @@ model at once, every word of the question can be checked against every word of t
 "who opened" against "see who opened". The model above, a small one called MiniLM, was trained
 on MS MARCO, a large set of real search queries paired with passages people judged relevant.
 
-The score is not a probability and not a cosine. In this guide's examples it runs from about
--10 to +7, and only the order within one question means anything; a 4.05 for one question
-and a 4.05 for another are not equally good matches. Cohere's
+The score is not a probability and not a cosine. For the question above it runs from about
+-11 to +4 across the 20 candidates, and only the order within one question means anything; a
+4.05 for one question and a 4.05 for another are not equally good matches. Cohere's
 [reranking guide](https://docs.cohere.com/docs/reranking-best-practices) says the same of its
 own scores, which it scales to between 0 and 1: they depend on the query.
 
@@ -182,10 +182,11 @@ the books you hand it.
 
 ### Why not rerank everything
 
-Speed decides the design. With embeddings, the passages are embedded once, ahead of time;
-each question costs one embedding and some vector arithmetic, milliseconds even over millions
-of passages. A cross-encoder has nothing to prepare ahead of time. Every question needs one
-run of the model *per passage*, because the passage must be read together with that question.
+Speed decides the design. With embeddings, the passages are embedded once, ahead of time; each
+question costs one embedding and some vector arithmetic, milliseconds even over millions of
+passages once the vectors sit in a database built for the job. A cross-encoder has nothing to
+prepare ahead of time. Every question needs one run of the model *per passage*, because the
+passage must be read together with that question.
 
 At a few milliseconds per short passage on an ordinary CPU, 20 candidates take well under a
 tenth of a second. A million passages would take most of an hour, per question. The
@@ -402,11 +403,15 @@ Which plan includes the Large Files add-on? ['plan-business', 'upload-limit', 'p
 ```
 
 The first search finds the first page and puts the Business page fifth, behind the Personal
-plan page, which is a wrong lead. Reranking does not help: it scores each passage against the
-question on its own, and the Business page on its own says nothing about uploads or 5 GB.
-Reranking these 20 candidates moves it from fifth to seventh. The words that connect the two
-pages, "Large Files add-on", are not in the question. They come from the first page. Once you
-have read it, the second search finds the Business page first.
+plan page, which is a wrong lead. Fifth is as good as a miss: the page got there only because
+the question says "plan" and there are just 46 articles. Nothing else in the question points at
+it, and in a help centre with thousands of articles it would be far outside the top five.
+Reranking does not help: it scores each passage against the question on its own, and the
+Business page on its own says nothing about uploads or 5 GB. Reranking these 20 candidates
+moves it from fifth to seventh, out of the prompt.
+
+The words that connect the two pages, "Large Files add-on", are not in the question. They come
+from the first page. Once you have read it, the second search finds the Business page first.
 
 That is a **multi-hop** question: answering it takes several steps, and each search depends on
 what an earlier one found. The authors of
@@ -421,13 +426,15 @@ flowchart LR
     R2 --> A["Answer: Business"]
 ```
 
-Some questions only *look* like several, and those can be split up front. "Do the Team and
-Business plans both allow password-protected links?" becomes two independent searches, one per
-plan, that can run at the same time; merge their results with reciprocal rank fusion, as in
-the hybrid search guide. Splitting a question into several searches is called **query
-decomposition**, or **multi-query** when a model writes several versions of the same question.
-Either way it costs a model call to split the question and one search per part. The loop costs
-more: a model call per hop, one after another, and it can stop too early or wander.
+Other questions are several questions at once, and none of the parts depends on another's
+answer. Those can be split up front. "How much more storage does the Team plan give than the
+Personal plan?" becomes two independent searches, one per plan, that can run at the same time;
+merge their results with reciprocal rank fusion, as in the hybrid search guide. In a large
+collection that keeps one part from crowding the other out of the top results. Splitting a
+question into several searches is called **query decomposition**, or **multi-query** when a
+model writes several versions of the same question. Either way it costs a model call to split
+the question and one search per part. The loop costs more: a model call per hop, one after
+another, and it can stop too early or wander.
 
 ## Filters and routing: search less of the collection
 
