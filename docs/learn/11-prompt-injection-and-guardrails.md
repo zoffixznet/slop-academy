@@ -2,7 +2,7 @@
 
 About 30 minutes. This guide builds on [Prompts are code](06-prompting-basics.md), which showed that
 marking data with tags lowers the odds of a planted instruction being followed, and on
-[RAG from first principles](README.md), which pastes retrieved passages into the prompt. It
+[RAG from first principles](03-what-rag-is.md), which pastes retrieved passages into the prompt. It
 also leans on one fact from [the tokens guide](02-tokens-context-and-chat.md#the-system-prompt-is-text-not-a-privileged-channel):
 the system prompt is the first lines of the same string as everything else.
 

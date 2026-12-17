@@ -92,6 +92,7 @@ levels:
       - 06-prompting-basics.md
       - 08-evals-from-scratch.md
       - 09-statistics-for-evals.md
+      - 11-prompt-injection-and-guardrails.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is
