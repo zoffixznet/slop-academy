@@ -1,6 +1,6 @@
 # Embeddings: turning meaning into numbers you can search
 
-About 25 minutes. This guide builds on [RAG from first principles](03-what-rag-is.md), which
+About 25 minutes. This guide builds on [RAG from first principles](README.md), which
 showed that a RAG system finds the passages that answer a question and pastes them into the
 prompt. This guide is about how the "finds" part works.
 

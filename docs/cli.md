@@ -449,7 +449,6 @@ embedding only (a paraphrase). The `--json` form is one object per hit with `ran
   the embedding model is not available.
 - **Reads:** the retrieval settings.
 - **See also:** [RAG and vector databases](field-guide/rag-and-vector-databases.md),
-  [first hour, step 3](first-hour.md#3-see-what-retrieval-returned),
   [lab 02, reranker](labs/02-cross-encoder-reranker.md),
   [lab 24, metadata filters](labs/24-metadata-filters-and-source-routing.md).
 
@@ -514,7 +513,7 @@ logs its answers the same way. The log is what feedback on an answer refers to
   [structured output](field-guide/structured-output.md),
   [guardrails](field-guide/guardrails-and-safety.md),
   [framework comparison](field-guide/framework-comparison.md),
-  [first hour, step 2](first-hour.md#2-ask-your-first-question).
+  [first hour, step 2](first-hour.md#2-your-first-question).
 
 <!-- cli-reference: slop ask -->
 ```text
@@ -1033,7 +1032,7 @@ only the case ids both runs have are compared.
 - **Reads:** `SLOP_DATA_DIR` (`runs/`), `SLOP_BOOTSTRAP_RESAMPLES`, `SLOP_BOOTSTRAP_SEED`.
 - **See also:** [LLM evals](field-guide/evals.md),
   [judge statistics](field-guide/judge-statistics.md),
-  [first hour, step 7](first-hour.md#7-the-first-lab-measure-a-chunking-change).
+  [first hour, step 4](first-hour.md#4-change-one-thing-and-measure-it-about-20-minutes).
 
 <!-- cli-reference: slop eval diff -->
 ```text

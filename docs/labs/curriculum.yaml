@@ -72,15 +72,16 @@ levels:
     title: Get it running
     page: first-hour.md
     why: >-
-      Install, build the index, ask one question and read every line of the answer, run one
-      screener round, tour the web app and measure one change. Nothing here needs to be
-      understood yet; it needs to work.
+      Install and build the index, reading the first concept guides while it downloads, then
+      ask one question, see where the answer came from and measure one change.
     done: >-
       `slop doctor` passes, you have one eval run named after lab 01 and one screener score
       in `slop progress`.
 
   - level: 1
     title: Foundations
+    learn:
+      - 04-embeddings-and-similarity.md
     why: >-
       What every later lab assumes: how retrieval works and how to measure it, how a structured
       answer is forced out of a model and checked, how an eval judge is calibrated before it is

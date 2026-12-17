@@ -78,13 +78,11 @@ The screener:
 
 ## Level 0: get it running
 
-From a fresh checkout to a first measured result, without needing to understand anything
-yet. Install, build the index, ask one question and read every line of the answer, see what
-retrieval returned, run the same question through several engines, answer one screener
-question, tour the web app, and measure one change for lab 01 the way every later lab
-measures its own.
+From a fresh checkout to a first measured result. Install, build the index, ask your first
+question and see where the answer came from, then measure one change for lab 01 the way
+every later lab measures its own.
 
-- [ ] [Your first hour](first-hour.md): 1.5 h hands-on, 0.5 h GPU. The downloads and the
+- [ ] [Your first hour](first-hour.md): 1 h hands-on, 0.5 h GPU. The downloads and the
       first index build are most of the GPU time; `slop doctor` says when they are done.
 - [ ] 30 min: [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)
       in the README, then `slop vram` once, so you know what fits before running evals for an
@@ -96,7 +94,7 @@ measures its own.
 **Done when:** `slop doctor` passes, you have one eval run named after lab 01 and one
 screener score in `slop progress`.
 
-**Time:** 1.5 h of labs plus 0.5 h of unattended GPU time, 0.5 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 2.2 h at the keyboard.
+**Time:** 1 h of labs plus 0.5 h of unattended GPU time, 0.5 h of reading, 0 h of exercises and 0.2 h of screener sessions: about 1.7 h at the keyboard.
 
 ## Level 1: foundations
 
@@ -105,6 +103,11 @@ answer is forced out of a model and checked, how an eval judge is calibrated bef
 believed, what a guardrail catches, and one engine (`chain`) read end to end. The habit the
 level teaches is the one every later lab depends on: a number, an interval and a paired diff
 before any claim that something got better.
+
+Learn first:
+
+- [ ] 25 min: [Embeddings: turning meaning into numbers you can
+      search](learn/04-embeddings-and-similarity.md)
 
 Read first:
 
@@ -194,7 +197,7 @@ Screener:
 interval excluded zero, how far the judge agreed with your hand labels, and what the guard
 misses on the red-team sets.
 
-**Time:** 13 h of labs plus 3.2 h of unattended GPU time, 5.1 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 25.9 h at the keyboard.
+**Time:** 13 h of labs plus 3.2 h of unattended GPU time, 5.5 h of reading, 7 h of exercises and 0.8 h of screener sessions: about 26.3 h at the keyboard.
 
 ## Level 2: practitioner
 
@@ -892,14 +895,14 @@ table above.
 
 | Path | At the keyboard | Unattended GPU | All at once, 6 h a day | One evening a week, 3 h |
 |---|---|---|---|---|
-| Level 0 | 2.2 h | 0.5 h | 1 day | 1 evening |
-| Level 1 | 25.9 h | 3.2 h | 5 days | 9 evenings |
+| Level 0 | 1.7 h | 0.5 h | 1 day | 1 evening |
+| Level 1 | 26.3 h | 3.2 h | 5 days | 9 evenings |
 | Level 2, everyone | 35.4 h | 8 h | 6 days | 12 evenings |
 | Level 2, everyone plus Agents | 74.2 h | 16 h | 13 days | 25 evenings (about 6 months) |
 | Level 3, everyone | 11.2 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 64.9 h | 28 h | 11 days | 22 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 408.7 h | 110.2 h | 69 days (about 14 weeks) | 137 evenings (about 32 months) |
+| Everything | 408.6 h | 110.2 h | 69 days (about 14 weeks) | 137 evenings (about 32 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole
