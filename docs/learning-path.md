@@ -372,10 +372,15 @@ Read first:
       [the repository as its own corpus](design-rationale.md#the-repository-as-its-own-corpus).
 - [ ] 35 min: [Failure modes](field-guide/failure-modes.md) again, now "Retrieval misses on
       multi-hop questions" and "Refusal when an answer existed" in full.
+- [ ] 15 min: [graded relevance, nDCG and choosing a reranker](field-guide/rag-and-vector-databases.md#graded-relevance-ndcg-and-choosing-a-reranker)
+      in the RAG page: the formula and its ideal ordering, pooling and unjudged results, and
+      the licence check, before lab 02's second part.
 
 Labs, in order:
 
-- [ ] [Lab 02: add a cross-encoder reranker and measure it](labs/02-cross-encoder-reranker.md): 3 h hands-on, 1 h GPU; after lab 01.
+- [ ] [Lab 02: add a cross-encoder reranker and measure it](labs/02-cross-encoder-reranker.md): 7 h hands-on, 1.5 h GPU; after lab 01.
+      Part 2 grades relevance by hand, scores nDCG, and compares MiniLM with a current small
+      reranker and its licence.
 - [ ] [Lab 23: query rewriting, HyDE and multi-query retrieval on multi-hop questions](labs/23-query-rewriting-hyde-multi-query.md): 4 h hands-on, 2 h GPU; after lab 01.
 - [ ] [Lab 24: metadata-filtered retrieval and source routing](labs/24-metadata-filters-and-source-routing.md): 3 h hands-on, 1 h GPU; after lab 23.
 - [ ] [Lab 25: long context versus RAG inside an 8K window](labs/25-long-context-versus-rag.md): 3 h hands-on, 2 h GPU; after lab 01.
@@ -403,7 +408,7 @@ Screener:
 
 - [ ] 30 min: `./slop screener -t rag -q 5 --style design`.
 
-**Time:** 19 h of labs plus 7.5 h of unattended GPU time, 2.1 h of reading, 7.5 h of exercises and 0.5 h of screener sessions: about 29.1 h at the keyboard.
+**Time:** 23 h of labs plus 8 h of unattended GPU time, 2.3 h of reading, 7.5 h of exercises and 0.5 h of screener sessions: about 33.3 h at the keyboard.
 
 ### Agents, Level 2
 
@@ -616,7 +621,7 @@ Screener:
 after the change and a `./slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 110 h of labs plus 36.5 h of unattended GPU time, 18.7 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 159 h at the keyboard.
+**Level 2 in total:** 114 h of labs plus 37 h of unattended GPU time, 18.9 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 163.2 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -670,7 +675,7 @@ Learn first:
 
 Read first:
 
-- [ ] 30 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md) again,
+- [ ] 40 min: [RAG and vector databases](field-guide/rag-and-vector-databases.md) again,
       now for the sections on embedding models, the store and what changes in production.
 - [ ] 10 min: [the Qdrant client](field-guide/reading-the-source/qdrant-client.md) and
       [the Ollama HTTP API](field-guide/reading-the-source/ollama.md) reading guides, the
@@ -722,7 +727,7 @@ Screener:
 
 - [ ] 30 min: `./slop screener -t rag -q 5 --difficulty advanced`.
 
-**Time:** 51 h of labs plus 25 h of unattended GPU time, 3.2 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 54.8 h at the keyboard.
+**Time:** 51 h of labs plus 25 h of unattended GPU time, 3.4 h of reading, 0 h of exercises and 0.5 h of screener sessions: about 54.9 h at the keyboard.
 
 ### Agents, Level 3
 
@@ -945,7 +950,7 @@ Screener:
 measured difference and its interval, and every screener topic of the track at the advanced
 level in `./slop progress`.
 
-**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 12.3 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 212.8 h at the keyboard.
+**Level 3 in total:** 192 h of labs plus 68.5 h of unattended GPU time, 12.5 h of reading, 5 h of exercises and 3.5 h of screener sessions: about 213 h at the keyboard.
 
 ## Level 4: capstone
 
@@ -991,7 +996,7 @@ a second when the first is done or when a job asks for it.
 
 | Track | Level 2 | Level 3 |
 |---|---|---|
-| RAG depth | labs 02, 23, 24, 25, 27, 40: 19 h + 7.5 h GPU; 29.1 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 54.8 h at the keyboard |
+| RAG depth | labs 02, 23, 24, 25, 27, 40: 23 h + 8 h GPU; 33.3 h at the keyboard | labs 28, 39, 43, 54, 59, 56, 60, 69, 49, 42, 03: 51 h + 25 h GPU; 54.9 h at the keyboard |
 | Agents | labs 66, 10, 14, 35, 41, 07: 33 h + 8 h GPU; 39.3 h at the keyboard | labs 31, 38, 44, 52, 53, 55, 62: 39 h + 8 h GPU; 42.6 h at the keyboard |
 | Evals | labs 19, 11, 33, 36: 13 h + 6 h GPU; 19.4 h at the keyboard | labs 22, 30, 29, 37, 46, 48, 51, 58: 38 h + 19 h GPU; 42 h at the keyboard |
 | Safety | lab 06: 3 h + 1 h GPU; 8.2 h at the keyboard | labs 47, 57, 63, 67, 70: 32 h + 5 h GPU; 34.9 h at the keyboard |
@@ -1011,9 +1016,9 @@ table above.
 | Level 2, everyone | 37.9 h | 8 h | 7 days | 13 evenings (about 3 months) |
 | Level 2, everyone plus Agents | 77.2 h | 16 h | 13 days | 26 evenings (about 6 months) |
 | Level 3, everyone | 11.8 h | 3 h | 2 days | 4 evenings |
-| Level 3, everyone plus RAG depth | 66.5 h | 28 h | 12 days | 23 evenings (about 5 months) |
+| Level 3, everyone plus RAG depth | 66.7 h | 28 h | 12 days | 23 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 421.8 h | 110.2 h | 71 days (about 14 weeks) | 141 evenings (about 33 months) |
+| Everything | 426.2 h | 110.8 h | 72 days (about 14 weeks) | 143 evenings (about 33 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

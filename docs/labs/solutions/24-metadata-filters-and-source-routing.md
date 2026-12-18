@@ -285,8 +285,9 @@ one miss in 305 cases, no detectable harm. If you route with an LLM, route soft.
   chunk that sat at sparse rank 25 unfiltered enters the sparse top 20, gains a second
   RRF term and overtakes the right chunk. Filtering is not monotone under rank fusion with
   a cut.
-- Retrieval-only runs report `mean_latency_s` 0, so the router's cost never shows in their
-  diffs; the accuracy script's timing column and the chain run are where it shows.
+- Retrieval-only runs reported `mean_latency_s` 0 when these runs were made, so the router's
+  cost never showed in their diffs; the accuracy script's timing column and the chain run are
+  where it showed. They now record each search's time (see the changelog).
 - The router hook applies to every search the retriever runs, including each
   `search_docs` call an agentic engine makes. With the LLM router that is one extra chat
   call per tool call, not per question.
@@ -320,3 +321,6 @@ one miss in 305 cases, no detectable harm. If you route with an LLM, route soft.
 - 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
   `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
   re-run gives different absolute numbers; the paired differences within each run pair stand.
+- 2026-12-17: retrieval-only rows now record each search's own time as `latency_s` (the
+  router's call included), so a diff of two retrieval-only runs shows the router's cost in its
+  `latency s` row. The runs above predate that and recorded 0.

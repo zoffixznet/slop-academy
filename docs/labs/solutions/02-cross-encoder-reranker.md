@@ -143,6 +143,168 @@ the next candidate reranker before paying for a judged run.
 - Rerank only when the fused scores are close (a confidence gate), to spend the CPU where the
   order was uncertain.
 
+## Part 2: graded relevance and nDCG
+
+### Approach
+
+Part 1's numbers say the reranker changes nothing, but they only ask one question: is a chunk
+from an expected source in the top 5, and how high is the first one? A section that answers the
+question just as well from another page counts as a miss. Part 2 grades the candidates 0 to 2,
+scores the order with nDCG, and runs a current reranker next to MiniLM. The second reranker is
+`BAAI/bge-reranker-v2-m3`, an XLM-RoBERTa-large cross-encoder that fastembed runs as ONNX on
+the CPU through the same `CrossEncoderReranker`, so the comparison changes one setting and
+nothing else. A decoder reranker such as `Qwen3-Reranker-0.6B` needs torch and its own
+environment; that is the stretch goal, not this table.
+
+### The code
+
+Part 1's code is on the solutions branch as the notes above describe it:
+`src/slop_academy/store/rerank.py`, the `reranker` setting (also in
+`experiments.SETTING_KEYS`, with `""` in `SETTING_DEFAULTS` so older runs do not show it as a
+change), and `tests/test_rerank.py`. Part 2 adds:
+
+- `src/slop_academy/evals/evaluators.py:graded_gains` turns a ranking into gains: the grade of
+  the most specific matching label, `None` for an unjudged chunk. The unit is the label: a
+  section earns its grade once, at its best rank, and a second chunk of the same section counts
+  0. The ideal ordering is one entry per label, so the run and the ideal count the same units.
+- `src/slop_academy/evals/evaluators.py:ndcg_at_k` uses linear gains and a log2(rank + 1)
+  discount, with the ideal taken from every label of the case. It returns `None` when no label
+  is above 0, because nDCG is undefined there and a 0 would drag the mean down.
+- `src/slop_academy/evals/evaluators.py:GradedRelevance` reports `ndcg@5`, `ndcg@10` and
+  `judged@10` for a case with labels at `-k 10` and nothing for a case without, plus `hit@5`
+  from the same ranking when the run's own k is not 5. A shallower run reports only the cuts it
+  ranked and names the judged fraction after its depth (`judged@5` at `-k 5`). Both evaluator lists in `runner.py` include it, so the
+  committed sets, which have no labels, score exactly as before.
+- `src/slop_academy/evals/pooling.py` builds the pool: `pool` writes the union of the `top`
+  lists of several runs as a sheet sorted by name, with no system names or ranks on it, and
+  `labels` turns the graded sheet into `relevance` lists. It refuses a sheet with a grade
+  missing.
+- `evals/datasets/golden-graded.yaml` holds 30 answerable golden cases (5 LangGraph, 5 ADK,
+  4 each PydanticAI and LangChain, 3 evals, 3 guardrails, 2 each structured output, RAG and
+  VRAM), copied with their expected sources and 355 labels: 201 graded 0, 96 graded 1 and 58
+  graded 2.
+
+`tests/test_lab02_ndcg.py` covers the field guide's worked example (0.540 against every label,
+0.674 against the retrieved list), an ideal ranking, a ranking of only unjudged chunks, a case
+with all labels at 0, a relevant chunk below k, the once-per-section rule, the evaluator in a
+retrieval-only run, and the pooling round trip. Part 1's hook test that said the labels are
+never scored now checks that the built-in metrics still ignore them while nDCG reads them.
+
+### Labelling
+
+The rubric, written before the first label: 2 means the section answers the question, or the
+main part of it, on its own; 1 means it is on topic and gives part of the answer or context the
+answer needs; 0 means it does not help with this question. A section about the same feature in
+another framework is a 0.
+
+```sh
+./slop eval run --retrieval-only -d golden-graded -k 10 -x lab02g-rrf
+SLOP_RERANKER=Xenova/ms-marco-MiniLM-L-6-v2 ./slop eval run --retrieval-only -d golden-graded -k 10 -x lab02g-minilm
+SLOP_RERANKER=BAAI/bge-reranker-v2-m3 ./slop eval run --retrieval-only -d golden-graded -k 10 -x lab02g-bge
+uv run python -m slop_academy.evals.pooling pool data/runs/<rrf run> data/runs/<minilm run> data/runs/<bge run> -o sheet.yaml
+# grade every candidate in sheet.yaml, then
+uv run python -m slop_academy.evals.pooling labels sheet.yaml -o labels.yaml
+```
+
+A run's `top` entry names a section (`source:path > heading`), not a chunk, so the pool held 353
+sections: 7 to 15 per question and about 12 on average, since several chunks of one section
+collapse into one line. Two expected sources never made
+any system's top 10 (`pai-01`'s agent introduction and `fg-10`'s per-framework hooks section).
+Both went in as grade 2 labels: they are known to be relevant, and leaving them out would raise
+every system's score on those questions. One person labelled the whole sheet in one sitting
+from each section's heading and its first lines. The twice-labelled subset the hints suggest
+was not done, so these labels carry an unmeasured amount of label noise.
+
+### Measurement
+
+The three runs again after labelling (experiments `lab02g-rrf-scored`, `lab02g-minilm-scored`
+and `lab02g-bge-scored`), each one straight after its pool run, which served as the warm-up.
+Thirty questions, `-k 10`, `fetch_k` 20, means with 95% bootstrap intervals:
+
+| system | nDCG@5 | nDCG@10 | MRR (top 10) | hit@5 | judged top 10 | rerank s/query | peak RSS |
+|---|---|---|---|---|---|---|---|
+| RRF alone | 0.64 [0.56, 0.70] | 0.73 [0.65, 0.79] | 0.71 [0.58, 0.85] | 0.87 [0.73, 0.97] | 1.00 | none (search 0.17 s) | 0.66 GB |
+| MiniLM-L-6 | 0.74 [0.68, 0.80] | 0.81 [0.75, 0.86] | 0.77 [0.64, 0.89] | 0.90 [0.77, 1.00] | 1.00 | 0.66 | 1.95 GB |
+| bge-reranker-v2-m3 | 0.71 [0.65, 0.76] | 0.80 [0.75, 0.85] | 0.82 [0.70, 0.93] | 0.93 [0.83, 1.00] | 1.00 | 6.98 | 7.13 GB |
+
+Paired differences (`./slop eval diff`, B minus A):
+
+| comparison | nDCG@5 | nDCG@10 | MRR | hit@5 |
+|---|---|---|---|---|
+| MiniLM minus RRF | +0.10 [+0.02, +0.20], better | +0.08 [-0.00, +0.18], no detectable difference | +0.06 [-0.09, +0.19], no detectable difference | +0.03 [-0.07, +0.13], no detectable difference |
+| bge minus MiniLM | -0.03 [-0.07, -0.00], worse | -0.01 [-0.05, +0.03], no detectable difference | +0.05 [-0.04, +0.16], no detectable difference | +0.03 [+0.00, +0.10], no detectable difference |
+| bge minus RRF | +0.07 [-0.01, +0.16], no detectable difference | +0.07 [-0.01, +0.17], no detectable difference | +0.11 [-0.03, +0.25], no detectable difference | +0.07 [+0.00, +0.17], no detectable difference |
+
+The rerank time is the run's mean `latency_s` minus RRF's 0.17 s, for 20 candidates on the
+CPU; neither reranker uses the GPU. Peak RSS is the whole `slop` process (`/usr/bin/time -v`),
+so a reranker's own share is the difference from RRF's 0.66 GB: about 1.3 GB for MiniLM and
+6.5 GB for bge-reranker-v2-m3. The bge pool run, which also loaded the model for the first
+time, peaked at 7.9 GB, just under the 8 GB memory cap the runs had.
+
+What this shows:
+
+- Graded labels find what part 1's binary metric missed. On these 30 questions MiniLM's nDCG@5
+  is 0.10 better than RRF alone, an interval that excludes 0, while its MRR and hit@5 moved by
+  amounts the interval cannot tell from noise, as they did in part 1. The reranker does not find
+  the expected chunk sooner. It fills the rest of the top 5 with other relevant sections in
+  place of repeats and near misses.
+- The newer model, about 25 times larger, is not better here. bge-reranker-v2-m3 has the best MRR and
+  hit@5 of the three but no detectable gain on either. Its nDCG@5 is 0.03 below MiniLM's, with
+  an interval that only just excludes 0, and it costs ten times the rerank time and five times
+  the memory. "MiniLM and bge are indistinguishable" is the honest reading on nDCG@10 and MRR.
+  To separate a 0.05 MRR difference with this spread (an interval about ±0.10 wide at 30
+  questions) would take about 120 questions. bge against RRF on nDCG@5 (+0.07, ±0.085) would
+  need about 45.
+- The judged fraction is 1.00 for all three only because all three were pooled. With labels
+  from RRF's top 10 alone, the same rankings give RRF 0.69 nDCG@5 (instead of 0.64), MiniLM 0.75
+  and bge 0.72, with only 77% and 78% of the rerankers' top 10 judged. The ideal ordering loses
+  the relevant sections RRF never found, so RRF is flattered and the gap shrinks from 0.10 to
+  0.06. That is checkpoint question 3 measured.
+
+Cases where nDCG@5 and MRR moved in opposite directions:
+
+| case | systems | nDCG@5 | MRR | what the reranker did |
+|---|---|---|---|---|
+| `lc-02` | RRF to MiniLM | 0.66 to 0.81 | 1.00 to 0.50 | RRF's top 5 holds three chunks of the expected PII section. MiniLM puts the guardrails page's PII section (grade 2, not the expected source) first and the expected one second, so MRR halves while the top 5 gains a second relevant section. |
+| `pai-46` | RRF to MiniLM | 0.64 to 0.71 | 1.00 to 0.33 | RRF's second and third places are two chunks of the general Evaluators section (0). MiniLM moves the span-based page's overview (2) and the `HasMatchingSpan` section (1) up and the expected "How It Works" down to third. |
+| `pai-46` | MiniLM to bge | 0.71 to 0.64 | 0.33 to 1.00 | bge puts "How It Works" back first and "Real-World Scenarios" (2) second, then three sections graded 0. |
+| `pai-06` | MiniLM to bge | 0.78 to 0.85 | 1.00 to 0.50 | bge ranks the core-concepts overview (2) above the expected Key Concepts section (2) and adds "Code-First Evaluation" (2). |
+| `lc-15` | RRF to bge | 0.61 to 0.52 | 0.50 to 1.00 | bge finds the observability page first but fills the rest of the top 5 with weaker sections. |
+
+For a prompt that holds the top 5 chunks, nDCG@5 is the number to act on. The model reads all
+five, and MRR's question (where the first expected-source chunk lands) matters most when only
+the first chunk is read or when the expected source is the only relevant one. `lc-02` shows
+the other side: the unit choice decides the score. If every chunk earned its grade, RRF's three
+copies of one section would score close to 1.0.
+
+### Licences
+
+| model | revision tested | licence | where read | base model (licence) | training data's terms |
+|---|---|---|---|---|---|
+| `Xenova/ms-marco-MiniLM-L-6-v2` (fastembed) | `a0914435` | none on the ONNX repo; fastembed's list says apache-2.0 | Hugging Face model API (`cardData`) for the ONNX repo and for `cross-encoder/ms-marco-MiniLM-L6-v2` at `233902d2` (apache-2.0) | `cross-encoder/ms-marco-MiniLM-L12-v2`, from Microsoft's MiniLM | MS MARCO (`sentence-transformers/msmarco` on the card), whose terms limit it to non-commercial research |
+| `BAAI/bge-reranker-v2-m3` (fastembed, from `onnx-community/bge-reranker-v2-m3-ONNX`) | ONNX `6f5ff652`, original `953dc6f6` | none on the ONNX repo; apache-2.0 on the original card | Hugging Face model API and the original model card | `BAAI/bge-m3` (MIT, at `5617a9f6`), itself from XLM-RoBERTa-large | not named on the card; FlagEmbedding's training notes are the next place to read |
+
+The sources disagree in two places. The ONNX conversions that fastembed downloads carry no
+licence field of their own; the apache-2.0 on fastembed's list comes from the original repo.
+And MiniLM's apache-2.0 weights were trained on MS MARCO, whose terms are non-commercial. A
+model card's licence covers the weights, not the data they came from. Whether that matters for
+a product is a question for whoever signs off on licences, and these notes do not settle it.
+Of the rerankers on fastembed's list, `jinaai/jina-reranker-v2-base-multilingual` is
+cc-by-nc-4.0, so "runs in the same library" says nothing about "may ship".
+
+### Gotchas
+
+- A label with an empty heading (a file's introduction, `source:path > ` in the sheet) matches
+  every chunk of the file. A section of that file that nobody labelled inherits the
+  introduction's grade. `labels` writes such a target without a `heading`, which is the matching
+  rule, but it is a wider label than the line on the sheet looks.
+- A heading label is a prefix, so a section label also grades its subsections unless they have
+  labels of their own.
+- bge-reranker-v2-m3 downloads 2.3 GB on first use, and its first run paid for the download in
+  its first query. Compare latency only on a run after the warm-up.
+- With a memory cap, give the ONNX model room. 8 GB was barely enough for a 30-question run at
+  `fetch_k` 20, with the process peaking at 7.1 to 7.9 GB.
+
 ## Changelog
 
 - 2026-10-22: named the runs behind both tables; the end-to-end baseline is the run behind
@@ -152,3 +314,5 @@ the next candidate reranker before paying for a judged run.
   differ on that one case.
 - 2026-10-23: the baselines were re-recorded, so the baseline entry named here now holds a newer
   run; the comparison still stands against the run it names.
+- 2026-11-20: added part 2 (graded relevance, nDCG and a second reranker), with its own runs
+  over `golden-graded`; part 1's tables are unchanged.

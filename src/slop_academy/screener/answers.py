@@ -41,13 +41,16 @@ can cant cannot could couldnt would wouldnt should shouldnt will wont
 have has had havent hasnt get got
 what which who whom whose when where why how about any all some something anything
 nothing one answer question idk dunno pass skip next
-never ever heard hear learned learnt studied study yet familiar unfamiliar recall
+never ever heard hear learned learnt studied study yet familiar unfamiliar
 blank drawing mind comes come give giving up beats clueless foggiest seen before
 none na anything everything much enough man dude repeat again later
 """
 _FILLER = frozenset(_FILLER_WORDS.split())
 
-# Phrases that say "I don't know" (or "skip this"), after normalisation.
+# Phrases that say "I don't know" (or "skip this"), after normalisation. Their words are taken
+# out of an answer before its content words are counted, so a phrase may hold a word that is
+# content anywhere else: "recall" is filler in "I can't recall" and a retrieval metric in
+# "precision and recall".
 _DONT_KNOW = (
     "idk",
     "dunno",
@@ -129,9 +132,16 @@ def new_words(text: str, question: str) -> list[str]:
     return list(found.values())
 
 
-def _says_dont_know(text: str) -> bool:
+def _without_dont_know(text: str) -> tuple[str, bool]:
+    """The words of `text` with every phrase of `_DONT_KNOW` taken out, and whether there was
+    one."""
     padded = f" {' '.join(words(text))} "
-    return any(f" {phrase} " in padded for phrase in _DONT_KNOW)
+    found = False
+    for phrase in _DONT_KNOW:
+        while f" {phrase} " in padded:
+            padded = padded.replace(f" {phrase} ", " ")
+            found = True
+    return padded.strip(), found
 
 
 def non_answer(answer: str, question: str) -> NonAnswer | None:
@@ -144,21 +154,22 @@ def non_answer(answer: str, question: str) -> NonAnswer | None:
     question did not already use; too little to cover any rubric point.
 
     A short answer that reuses a word of the question is still an answer: "cosine similarity"
-    to a question about similarity metrics is graded."""
+    to a question about similarity metrics is graded, and so is "not sure, cosine similarity?"
+    (an attempt after "I don't know" is judged on the attempt)."""
     if not words(answer):
         return "empty"
-    fresh = new_words(answer, question)
+    rest, dont_know = _without_dont_know(answer)
+    fresh = new_words(rest, question)
     if len(fresh) >= MIN_NEW_WORDS:
         return None
-    if _says_dont_know(answer):
-        return "dont-know"
-    said = {_stem(w) for w in _content(answer)}
+    said = {_stem(w) for w in _content(rest)}
     asked = {_stem(w) for w in _content(question)}
-    if asked and 2 * len(said & asked) >= len(asked):
-        return "restatement"
-    if fresh and len(said) >= MIN_NEW_WORDS:
+    restated = bool(asked) and 2 * len(said & asked) >= len(asked)
+    if fresh and len(said) >= MIN_NEW_WORDS and not restated:
         return None
-    return "too-short"
+    if dont_know:
+        return "dont-know"
+    return "restatement" if restated else "too-short"
 
 
 def quote_in_answer(quote: str, answer: str) -> bool:

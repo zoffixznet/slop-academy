@@ -545,7 +545,8 @@ def _run_retrieval_only(rt: Runtime, ds, cases, label: str) -> dict[str, Any]:
             ],
             "scores": {k: v.value for k, v in rc.scores.items()},
             "assertions": {},
-            "latency_s": 0.0,
+            # The search alone, a reranker's pass included: what a retrieval change costs.
+            "latency_s": round(rc.task_duration, 4),
             "llm_calls": 0,
             "tool_calls": 0,
             "retries": 0,
