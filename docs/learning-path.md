@@ -86,6 +86,12 @@ text, what tokens and the context window are, and what RAG is. Then ask your fir
 see where the answer came from, and measure one change for lab 01 the way every later lab
 measures its own.
 
+A preview of where the course goes: the first hour answers via the `chain` engine, which
+always searches the documents first and then answers, while the course's agent engines give
+the model tools, such as that search, and let it decide which one to call and when. That loop
+is what the `tool call(s)` count on the first hour's trace line counts, and Level 2's guide
+[Tools and agents](learn/13-tool-calling-and-the-agent-loop.md) explains it when you get there.
+
 Learn first (while `make setup` runs):
 
 - [ ] 30 min: [What a language model actually does with your
@@ -99,10 +105,14 @@ Then:
 
 - [ ] [Your first hour](first-hour.md): 1 h hands-on, 0.5 h GPU. The downloads and the
       first index build are most of the GPU time; `./slop doctor` says when they are done.
-- [ ] 30 min: [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)
-      in the README, then `./slop vram` once, so you know what fits before running evals for an
-      hour; and [Explaining the code](explain.md), so `./slop explain` is at hand when a lab
-      points at a function.
+- [ ] 30 min: [The GPU, the CPU and the model that half
+      fits](learn/12-running-models-locally.md#the-gpu-the-cpu-and-the-model-that-half-fits)
+      and [Loading, keeping and juggling
+      models](learn/12-running-models-locally.md#loading-keeping-and-juggling-models) in the
+      guide on running models locally (Level 1 reads all of it), then `./slop vram` once, so you
+      know what fits next to whatever else uses the GPU before running evals for an hour; and
+      [Explaining the code](explain.md), so `./slop explain` is at hand when a lab points at a
+      function.
 - [ ] 10 min: [the mock screener](screener.md), then the baseline session:
       `./slop screener -q 3`, and `./slop progress` to see it recorded.
 
@@ -837,15 +847,22 @@ Read first:
       in the tool protocols page: the four attack shapes, the tool guard stage, and what the
       description scanner catches and misses, before lab 63.
 - [ ] 10 min: [agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md#the-concept), "The
-      concept" only: the confused deputy and the lethal trifecta, before lab 67. The rest of
+      concept" only: the confused deputy and the lethal trifecta, which the securing guide
+      introduced ([the confused deputy](learn/21-securing-llm-systems.md#the-model-is-a-confused-deputy),
+      [the lethal trifecta](learn/21-securing-llm-systems.md#the-lethal-trifecta)), before lab 67. The rest of
       the page belongs to the Agents track.
 - [ ] 25 min: [structural defences against prompt injection](field-guide/guardrails-and-safety.md#structural-defences-against-prompt-injection)
       in the guardrails page: least agency and the lethal trifecta, data marking, a
       quarantined second model, plan-then-execute, and what each one leaves open, before
-      lab 67.
+      lab 67. It builds on the securing guide's
+      [least privilege](learn/21-securing-llm-systems.md#least-privilege-give-each-tool-the-smallest-reach) and
+      [keeping untrusted text away from the model that holds the
+      tools](learn/21-securing-llm-systems.md#keep-untrusted-text-away-from-the-model-that-holds-the-tools).
 - [ ] 20 min: [Permission-aware retrieval](field-guide/permission-aware-retrieval.md): where
       the access rule lives, pre-filter against post-filter, failing closed, the side paths a
-      correct filter does not cover and how to probe each one, before lab 70.
+      correct filter does not cover and how to probe each one, before lab 70. The securing
+      guide's [access control in retrieval](learn/21-securing-llm-systems.md#access-control-in-retrieval) is the
+      short version.
 - [ ] 10 min: [the OWASP Top 10 lists, mapped to the labs](field-guide/guardrails-and-safety.md#the-owasp-top-10-lists-mapped-to-the-labs)
       in the same page: which id each lab answers, and which ids nothing here covers.
 
@@ -886,10 +903,13 @@ Read first:
       CI workflow would have to change after labs 17 and 20.
 - [ ] 25 min: [Inference serving](field-guide/inference-serving.md): prefill and decode,
       continuous batching, the KV cache, prefix caching, quantization formats and when Ollama
-      is enough, before lab 50.
+      is enough, before lab 50. It picks up where the serving guide's
+      [where the time goes in one request](learn/22-serving-and-streaming.md#where-the-time-goes-in-one-request) and
+      [many requests at once](learn/22-serving-and-streaming.md#many-requests-at-once) stop.
 - [ ] 20 min: [Reasoning models](field-guide/reasoning-models.md): hybrid and non-thinking
       models, the thinking controls on each framework path, and the token-count and
-      default-model traps, before lab 61.
+      default-model traps, before lab 61. It builds on the serving guide's
+      [thinking models](learn/22-serving-and-streaming.md#thinking-models-paying-in-tokens-for-accuracy).
 - [ ] 30 min: [Supply chain and governance](field-guide/supply-chain-and-governance.md): what
       a lock's hashes protect against, audits, `.pth` files, pins by digest, weight formats and
       model digests, model cards, and the EU AI Act, NIST AI RMF and ISO/IEC 42001 for someone

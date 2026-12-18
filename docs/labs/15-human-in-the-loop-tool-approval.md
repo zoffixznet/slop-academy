@@ -72,7 +72,12 @@ effects it repeated or lost before and after idempotency keys.
   [guardrail layer](../exercises/design/03-guardrails-for-a-customer-agent.md) and
   [agent platform choice](../exercises/design/05-agent-platform-choice.md) design exercises
   both turn on durable approvals.
-- For part 2: [Human-in-the-loop](../field-guide/human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects),
+- For part 2, first the learning guide
+  [Graphs, state and checkpoints](../learn/16-graphs-state-and-checkpoints.md#checkpoints-saving-the-run-after-every-step),
+  "Checkpoints: saving the run after every step" (a crash and a resume by hand, and what the
+  durability setting decides a crash can lose) and "What a checkpoint is not" (restoring the
+  state does not undo an effect); then
+  [Human-in-the-loop](../field-guide/human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects),
   "Durable execution: crashes, replay and exactly-once side effects" (what a checkpoint holds
   and when it is written, the three crash windows, keys that survive a replay, and the durable
   backends); [LangGraph](../field-guide/langgraph.md), the screener's crash and resume notes
@@ -270,9 +275,9 @@ part builds its own small graph rather than bolting a checkpointer onto the engi
   clean run's four.
 - Resume latency is the resume process's wall time. A resume that has nothing left to do
   (killed after the last node) is the floor: imports and process start, not your graph.
-- An idempotency key must come out the same when a replay recomputes it. The thread id, the
-  question's index and the effect's kind do; `uuid4()`, the clock and the model's output do
-  not (a repeated model call at a temperature above zero writes a different card).
+- An idempotency key must come out the same when a replay recomputes it. For each value the
+  card-filing node could build one from, ask what a resumed process computes for it the
+  second time, and keep a key made with `uuid4()` in the table as a control.
 - Decide where the duplicate check lives and measure each choice: the receiver refusing a
   key it already holds (a wrapper over the ledger that reads before it appends; a real API
   takes an `Idempotency-Key` header), or the node recording "about to send" in its own store
@@ -296,10 +301,12 @@ what each mode costs when nothing crashes.
 
 Success: before the keys, duplicates appear only at the kill points between an effect and
 the checkpoint that records its step (name them), with `async` adding occasional ones just
-after it and `exit` turning every kill after an effect into a duplicate; after the keys,
-duplicated and lost are zero at every kill point in every mode, while repeated model calls
-and resume time are unchanged (keys stop repeated effects, not repeated work). The clean-run
-times show what `sync` costs over `async` per step on your machine.
+after it and `exit` turning every kill after an effect into a duplicate; after the keys, with
+the duplicate check placed where it cannot lose an effect, duplicated and lost are zero at
+every kill point in every mode, while repeated model calls and resume time are unchanged
+(keys stop repeated effects, not repeated work), and the other placement's rows show the
+point where it loses one. The clean-run times show what `sync` costs over `async` per step
+on your machine.
 
 ### Stretch goal
 
