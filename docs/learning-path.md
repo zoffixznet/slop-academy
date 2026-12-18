@@ -86,6 +86,12 @@ text, what tokens and the context window are, and what RAG is. Then ask your fir
 see where the answer came from, and measure one change for lab 01 the way every later lab
 measures its own.
 
+A preview of where the course goes: the first hour answers via the `chain` engine, which
+always searches the documents first and then answers, while the course's agent engines give
+the model tools, such as that search, and let it decide which one to call and when. That loop
+is what the `tool call(s)` count on the first hour's trace line counts, and Level 2's guide
+[Tools and agents](learn/13-tool-calling-and-the-agent-loop.md) explains it when you get there.
+
 Learn first (while `make setup` runs):
 
 - [ ] 30 min: [What a language model actually does with your
