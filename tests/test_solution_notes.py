@@ -53,6 +53,12 @@ ADDED: dict[str, set[str]] = {
         "src/slop_academy/store/rerank.py",
         "tests/test_rerank.py",
         "setting:reranker",
+        "src/slop_academy/evals/evaluators.py:graded_gains",
+        "src/slop_academy/evals/evaluators.py:ndcg_at_k",
+        "src/slop_academy/evals/evaluators.py:GradedRelevance",
+        "src/slop_academy/evals/pooling.py",
+        "evals/datasets/golden-graded.yaml",
+        "tests/test_lab02_ndcg.py",
     },
     "labs/03-pgvector-store": {
         "src/slop_academy/store/base.py",
