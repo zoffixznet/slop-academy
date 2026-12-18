@@ -152,7 +152,13 @@ def test_a_debugging_session_at_a_fixed_difficulty_uses_its_rubric_and_records_t
 ):
     model = DocGroundedChat(score=4)
     opts = session_options(["langgraph"], ["debugging"], "advanced")
-    summary = run_scripted(runtime, ["a diagnosis"], questions=1, model=model, options=opts)
+    summary = run_scripted(
+        runtime,
+        ["Hybrid search fuses dense and sparse rankings."],
+        questions=1,
+        model=model,
+        options=opts,
+    )
     g = summary.questions[0]
     assert (g.topic, g.style, g.difficulty) == ("langgraph", "debugging", "advanced")
     ask, grade = _system(model.seen[0]), _system(model.seen[1])
@@ -189,7 +195,17 @@ def test_auto_difficulty_follows_the_topics_level(runtime):
 
 def test_a_session_mixes_styles_without_repeating_one_back_to_back(runtime):
     model = DocGroundedChat()
-    summary = run_scripted(runtime, ["a", "b", "c", "d"], questions=4, model=model)
+    summary = run_scripted(
+        runtime,
+        [
+            "A checkpointer saves graph state per thread.",
+            "Structured output validates replies against a schema.",
+            "Guardrails redact PII and block prompt injection.",
+            "Tracing records spans with timings per step.",
+        ],
+        questions=4,
+        model=model,
+    )
     styles = [q.style for q in summary.questions]
     assert all(a != b for a, b in itertools.pairwise(styles))
     assert all(q.difficulty in LEVELS for q in summary.questions)
@@ -208,7 +224,16 @@ def test_a_code_reading_fallback_after_a_technical_question_picks_another_style(
 
     monkeypatch.setattr(progress, "weighted_style_choice", scripted)
     opts = session_options(["tracing"], ["technical", "code-reading", "design"])
-    summary = run_scripted(runtime, ["a", "b"], questions=2, model=DocGroundedChat(), options=opts)
+    summary = run_scripted(
+        runtime,
+        [
+            "Hybrid search fuses dense and sparse rankings.",
+            "A checkpointer saves graph state per thread.",
+        ],
+        questions=2,
+        model=DocGroundedChat(),
+        options=opts,
+    )
     assert [q.style for q in summary.questions] == ["technical", "design"]
 
 
@@ -242,7 +267,13 @@ def test_code_reading_falls_back_to_technical_when_no_code_is_indexed(settings, 
         ingest_documents(docs, rt.store, rt.dense, rt.sparse)
         model = DocGroundedChat()
         opts = session_options(["rag"], ["code-reading"])
-        summary = run_scripted(rt, ["an answer"], questions=1, model=model, options=opts)
+        summary = run_scripted(
+            rt,
+            ["Structured output validates replies against a schema."],
+            questions=1,
+            model=model,
+            options=opts,
+        )
     finally:
         rt.close()
     assert summary.questions[0].style == "technical"
@@ -306,7 +337,16 @@ def test_an_old_progress_database_is_migrated_and_keeps_its_history(runtime):
 
     # The legacy session (no stored options) runs with every topic and style allowed.
     model = DocGroundedChat()
-    summary = run_scripted(runtime, ["one", "two"], questions=2, session_id="legacy", model=model)
+    summary = run_scripted(
+        runtime,
+        [
+            "Guardrails redact PII and block prompt injection.",
+            "Tracing records spans with timings per step.",
+        ],
+        questions=2,
+        session_id="legacy",
+        model=model,
+    )
     assert len(summary.questions) == 2
     assert topic_stats(db)["rag"].attempts >= 2
 

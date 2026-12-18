@@ -166,17 +166,19 @@ from a list of answers, no human involved, for `--answers-file` and for tests.
 feedback-fed retry shape used everywhere else in this codebase, validating that every rubric
 point's `chunk_id` and every grading citation actually comes from the retrieved chunks
 (`_invalid_rubric_points`, `_invalid_grade_citations`), and that the grade's covered and
-missed rubric point numbers exist and do not overlap (`_invalid_rubric_numbers`). When the
+missed rubric point numbers exist and do not overlap (`_invalid_rubric_numbers`), and that
+every covered point comes with a quote found in the candidate's answer
+(`_unsupported_points`). When the
 retries run out it returns the last schema-valid object rather than failing, and the callers
 strip whatever is still ungrounded (`_tidy_grade`), the way the study-hall output guard cleans
 an answer; `ScreenerGenerationError` is raised only when no attempt ever parsed. The
 candidate's typed answer is redacted for PII (`check_pii`, from `guardrails/checks.py`) before
 it ever reaches a grading prompt, the same treatment any other untrusted input gets.
 
-`slop screener` starts a new session (or resumes one with `--resume ID`, after a Ctrl-C or
+`./slop screener` starts a new session (or resumes one with `--resume ID`, after a Ctrl-C or
 a crash); `--answers-file` replaces the interactive prompt with a scripted list of answers,
 the same no-human-involved idea `run_scripted()` gives unit tests and the CLI itself gives
-the smoke tests. `slop progress` shows per-topic scores and the weakest topics.
+the smoke tests. `./slop progress` shows per-topic scores and the weakest topics.
 
 ## Design trade-offs and alternatives
 
@@ -243,7 +245,7 @@ question at a time.
 - **A thread id that is not the session id.** Exercise 04 moves the session id from
   `configurable.thread_id` into run `metadata`. Metadata is stored next to every checkpoint
   but is not part of the key, so every session became one conversation: the second
-  `slop screener` printed the first session's summary. `session_config()` returns
+  `./slop screener` printed the first session's summary. `session_config()` returns
   `{"configurable": {"thread_id": session_id}}` and nothing else needs to be there
   (`docs/exercises/04-screener-thread-id.md`).
 - **Assuming a paused thread is paused at an interrupt.** A Ctrl-C or a timeout while `grade`
@@ -298,7 +300,7 @@ question at a time.
 
 ## How to debug it
 
-- **The node sequence.** `slop ask -e langgraph --json "<question>" | jq '.trace'` lists
+- **The node sequence.** `./slop ask -e langgraph --json "<question>" | jq '.trace'` lists
   the nodes in order: `input_guard`, `retrieve`, `grade_documents`, then either `generate` or
   `rewrite_query`, `retrieve`, `grade_documents` again (up to twice), then `generate`,
   `validate`, possibly `generate_retry` and `validate` again, and `output_guard` or `refuse`.
@@ -318,8 +320,8 @@ question at a time.
   `mermaid()` (or `graph.get_graph().draw_mermaid()` on any compiled graph) and follow the
   route names; `tests/test_engine_langgraph.py:test_mermaid_contains_every_node` keeps the
   diagram on this page honest.
-- **A stuck or confused session.** `slop screener --list` shows every session and its
-  progress; `slop screener --resume <id>` picks one up. Below that,
+- **A stuck or confused session.** `./slop screener --list` shows every session and its
+  progress; `./slop screener --resume <id>` picks one up. Below that,
   `graph.get_state(config)` returns `.values`, `.next` and `.interrupts`, which is exactly
   what `pending()` branches on, and `session_view()`
   (`src/slop_academy/screener/session.py:session_view`) reads all of it without loading a
@@ -330,7 +332,7 @@ question at a time.
 - **What was graded, and against what.** `graded_turns()` walks
   `graph.get_state_history(config)` oldest first and recovers each turn's question, retrieved
   chunks, typed answer and grade as they were at grading time; lab 29 regrades them to measure
-  the grader's consistency. `slop progress` shows the per-topic scores `record` wrote.
+  the grader's consistency. `./slop progress` shows the per-topic scores `record` wrote.
 - **The eval columns.** `retries` (rewrites included, see above), `llm_calls`, `latency_s`
   (median 7.5 s on the first 40 golden cases against `chain`'s 3.3 s on the full set, since
   every rewrite round is a rewrite call, a retrieval and another grade), and `status` with

@@ -167,7 +167,7 @@ def test_a_source_without_files_and_a_file_outside_the_source_name_the_fix(
             code_rt, "a.md", source="docs", model=_Scripted([]), manifest=load_manifest(empty)
         )
     assert exc.value.message == "the 'docs' source has no files"
-    assert exc.value.hint == "run `slop corpus fetch`"
+    assert exc.value.hint == "run `./slop corpus fetch`"
 
 
 def test_explain_code_opens_the_runtime_from_settings(monkeypatch):

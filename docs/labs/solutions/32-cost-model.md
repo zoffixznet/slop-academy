@@ -22,7 +22,7 @@ Three rules decide the arithmetic before any of it is written:
   more length than the run measured.
 - **A stopped run is partial, not failed.** Cases a budget stop never started are recorded
   as `skipped`, with no scores and no assertions, so they drop out of every mean instead of
-  counting as crashes. The report, the experiment record, `slop eval list` and `slop eval
+  counting as crashes. The report, the experiment record, `./slop eval list` and `./slop eval
   diff` all say the run stopped, and `--save-baseline` never sees it.
 
 The guard has two halves. The pre-flight half runs before anything loads a model: it finds
@@ -46,7 +46,7 @@ the PydanticAI judge, `/api/embed` the query embeddings.
 ## The code
 
 The change is about 1,100 lines with its tests (`src/slop_academy/evals/cost.py`, the judge ledger, the
-runner's skipped rows, `--budget`, `slop eval cost`, the report sections), more than the
+runner's skipped rows, `--budget`, `./slop eval cost`, the report sections), more than the
 snippets below carry in full; it lives on the `solutions/lab-32` branch. The snippets are
 the parts that hold the method.
 
@@ -166,7 +166,7 @@ def preflight(limit, cases, estimate, models, prices):
         return 0.0
     if estimate is None:
         raise BudgetExceeded("no previous run with token counts to project this run's cost from",
-                             hint="run a few cases without --budget first (slop eval run -n 3 ...)")
+                             hint="run a few cases without --budget first (./slop eval run -n 3 ...)")
     projected = estimate.cost * cases
     if projected > limit:
         raise BudgetExceeded(f"projected cost ${projected:.4f} for {cases} cases is over the "
@@ -263,7 +263,7 @@ if result.get("stopped"):
 `_budget_guard()` resolves the cases the run will cover with the runner's own selection
 (`select_cases(dataset, limit, case_ids)`, split out of `run_eval`), bills the judge only on
 a golden set with the judge on, finds the estimate with `services.reference_estimate()` and
-calls `preflight()`. `slop eval cost NAME [--project MODEL ...] [--all-models] [--json]`
+calls `preflight()`. `./slop eval cost NAME [--project MODEL ...] [--all-models] [--json]`
 takes an experiment name or a run directory, prints one row per run (engine and judge
 tokens, cost, `N of M (stopped)` for a stopped run), the total, and a projection table with
 the price table's date and the tokenizer caveat. `render_run()` gains a `## Cost` section
@@ -279,7 +279,7 @@ model (100 in, 20 out per call) under a table that prices local tokens, within o
 the limit, with the skipped row out of the means and out of `errored`; the guard counting
 the judge one case late; the diff marking a stopped side; and the CLI: a refused run raises
 `BudgetExceeded` with exit code 10 while a monkeypatched `vram_preflight` that fails the
-test proves nothing past the pre-flight ran, and `slop eval cost` prints and emits the
+test proves nothing past the pre-flight ran, and `./slop eval cost` prints and emits the
 totals and the projection.
 
 ## Measurement
@@ -335,7 +335,7 @@ class Proxy(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", 11555), Proxy).serve_forever()
 ```
 
-Then `SLOP_OLLAMA_BASE_URL=http://127.0.0.1:11555 slop eval run -e langgraph -n 30 -x
+Then `SLOP_OLLAMA_BASE_URL=http://127.0.0.1:11555 ./slop eval run -e langgraph -n 30 -x
 lab32-accounting`, and the proxy's log summed by path:
 
 | | requests | input tokens | output tokens |
@@ -351,7 +351,7 @@ embeddings: 42 requests (the langgraph engine re-embeds after a query rewrite), 
 the input tokens. The guarded run below agrees just as exactly (engine 42 calls, 129,863 in,
 17,552 out; judge 18 requests, 58,593 in, 4,161 out).
 
-**The per-experiment table and the projection.** `slop eval cost lab32-accounting --project
+**The per-experiment table and the projection.** `./slop eval cost lab32-accounting --project
 ...`, prices as of 2026-10-22, the same 30 cases:
 
 | same tokens on | engine | judge | total |
@@ -366,7 +366,7 @@ USD for 30 cases, an estimate (the counts are Qwen's tokenizer and Qwen's answer
 The judge is 26% of the input tokens here; with a local engine and a cloud judge it is the
 whole bill, about $0.001 per case on Gemini 2.5 Flash.
 
-**Pre-flight refusal.** `SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval run -e
+**Pre-flight refusal.** `SLOP_JUDGE_MODEL=google:gemini-2.5-flash ./slop eval run -e
 langgraph -n 30 --budget 0.01 -x lab32-guard` exits with code 10:
 
 ```
@@ -390,7 +390,7 @@ above its projection for 30 cases, and the guarded run changed a setting that ma
 dearer:
 
 ```sh
-SLOP_PRICES_FILE=prices-local-as-flash.yaml slop eval run -e chain -n 30 --top-k 10 \
+SLOP_PRICES_FILE=prices-local-as-flash.yaml ./slop eval run -e chain -n 30 --top-k 10 \
     --budget 0.1111 -x lab32-guard-local --note "top-k 10 under a budget projected from top-k 5"
 ```
 
@@ -405,7 +405,7 @@ Twice the context made a case cost $0.00583, 1.8 times the estimate. The guard s
 it; the report's cost section, the guard's ledger and the server's counts all give the same
 $0.1108. The summary says 30 cases, 11 skipped, 1 errored (a case whose answer failed schema validation after its retries, tokens counted
 all the same), and
-`slop eval diff` against the committed chain baseline pairs only the 19 cases that ran and
+`./slop eval diff` against the committed chain baseline pairs only the 19 cases that ran and
 says, under the header, "B stopped early (11 cases skipped): only the cases it ran are
 paired; its summary means are not comparable with a complete run's".
 
@@ -454,7 +454,7 @@ system prompt and the rubric) overstates what a cache-aware cloud bill would be.
 
 - The lab's own example budget for the refusal (`--budget 0.05` for 30 langgraph cases with
   a Flash judge) is not a refusal with these counts: the projection is $0.029. Pick the
-  limit from `slop eval cost ... --project`, not by feel.
+  limit from `./slop eval cost ... --project`, not by feel.
 - With the pre-flight in place, a stop in flight only happens when the estimate is wrong.
   That is the realistic case (a setting change, a wordier model, retries), but it means a
   test of the stop has to make cases dearer than the run the estimate came from.
@@ -481,5 +481,5 @@ system prompt and the rubric) overstates what a cache-aware cloud bill would be.
   rubric) at the cached rate, to see how much of a cloud judge's bill caching would save.
 - The stretch goal: sample `nvidia-smi --query-gpu=power.draw` during a run, add an
   electricity price, and give `ollama:*` a real per-run cost; then a cost-per-case metric in
-  `slop eval diff`, so a change that doubles the judge's tokens shows up as a regression.
+  `./slop eval diff`, so a change that doubles the judge's tokens shows up as a regression.
 - Count the embeddings and the guard classifier, the two remaining blind spots.

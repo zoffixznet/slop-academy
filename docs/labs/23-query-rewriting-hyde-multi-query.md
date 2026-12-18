@@ -14,7 +14,7 @@ survives into answer `coverage`.
 - [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Retrieval" (the
   two legs, reciprocal rank fusion and the hooks), "Embedding and the vector store" (the
   nomic query and document prefixes, which decide how a HyDE passage is embedded), "Common
-  mistakes" and "How to debug it" (`slop search`, the retrieval span, the retrieval-only
+  mistakes" and "How to debug it" (`./slop search`, the retrieval span, the retrieval-only
   eval).
 - [LangGraph](../field-guide/langgraph.md): "The `langgraph` engine: corrective RAG" under
   "Where this repo uses it", the rewrite loop that is the baseline for rewriting only when
@@ -57,7 +57,7 @@ refusal floor (`min_dense_score`) still means something. Nothing sets the hook b
 The hook runs for every search, including the queries agentic engines send through
 `search_docs`.
 
-The `golden-hard` dataset (`slop eval run -d golden-hard`) lists two expected sources on
+The `golden-hard` dataset (`./slop eval run -d golden-hard`) lists two expected sources on
 every `hm-` and `hx-` case. `hit@5` counts a case when either source is in the top five;
 `recall@5` is the fraction of the two that are, so a case scores 1 only when both hops were
 found, which is the number a multi-hop transform has to move.
@@ -77,7 +77,7 @@ pipeline.
   transform (empty by default), built in `build_runtime()` and passed to `Retriever(...,
   query_transform=...)`, the way lab 02 wires a reranker.
 - `src/slop_academy/evals/experiments.py`: add the setting to `SETTING_KEYS`, so the
-  experiment records show which runs had which transform and `slop eval diff` lists it under
+  experiment records show which runs had which transform and `./slop eval diff` lists it under
   "Settings that differ".
 - `src/slop_academy/llm.py`: `langchain_chat_model()` or `pydantic_ai_model()` for the
   transform's own model call; structured output (a `list[str]` field) keeps multi-query
@@ -111,28 +111,28 @@ pipeline.
 - A 4B model writing HyDE passages hallucinates API names. That is the point of HyDE (the
   passage only has to look like the right document), but check the cases where recall
   dropped: a confidently wrong passage pulls in the wrong framework's page.
-- With 35 cases, intervals are wide. Pair every comparison (`slop eval diff` on the same
+- With 35 cases, intervals are wide. Pair every comparison (`./slop eval diff` on the same
   case patterns) and expect "no detectable difference" unless the effect is large.
 
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-none
-SLOP_QUERY_TRANSFORM=rewrite slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-rewrite
-SLOP_QUERY_TRANSFORM=hyde slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-hyde
-SLOP_QUERY_TRANSFORM=multi slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-multi
-slop eval list
-slop eval diff <lab23-qt-none run> <lab23-qt-multi run>
+./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-none
+SLOP_QUERY_TRANSFORM=rewrite ./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-rewrite
+SLOP_QUERY_TRANSFORM=hyde ./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-hyde
+SLOP_QUERY_TRANSFORM=multi ./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-multi
+./slop eval list
+./slop eval diff <lab23-qt-none run> <lab23-qt-multi run>
 # the winner, end to end, against the plain chain and against langgraph's own rewrite loop:
-slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-none
-SLOP_QUERY_TRANSFORM=multi slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-multi
-slop eval run -e langgraph -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-langgraph
-slop eval diff <lab23-chain-none run> <lab23-chain-multi run>
+./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-none
+SLOP_QUERY_TRANSFORM=multi ./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-chain-multi
+./slop eval run -e langgraph -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-langgraph
+./slop eval diff <lab23-chain-none run> <lab23-chain-multi run>
 # the winner on the main golden set, so an always-on transform is priced on simple questions too:
-slop eval run --retrieval-only -x lab23-golden-none
-SLOP_QUERY_TRANSFORM=multi slop eval run --retrieval-only -x lab23-golden-multi
-slop eval diff <lab23-golden-none run> <lab23-golden-multi run>
-slop eval history -p lab23-
+./slop eval run --retrieval-only -x lab23-golden-none
+SLOP_QUERY_TRANSFORM=multi ./slop eval run --retrieval-only -x lab23-golden-multi
+./slop eval diff <lab23-golden-none run> <lab23-golden-multi run>
+./slop eval history -p lab23-
 ```
 
 (`SLOP_QUERY_TRANSFORM` is the setting you add; name it as you like, and put it in
@@ -141,7 +141,7 @@ a retrieval-only diff whose `recall@5` row reads "B better by ..." with the brac
 zero for at least one transform, a table of `recall@5`, `hit@5`, `mrr`, transform calls per
 question and added latency for all three, an end-to-end diff that shows whether `coverage`
 follows recall, and a main-set diff that reads "no detectable difference" or better. On 35
-cases a recall gain has to be large to clear zero; `slop eval history -p lab23-` shows the
+cases a recall gain has to be large to clear zero; `./slop eval history -p lab23-` shows the
 retrieval-only runs side by side with their brackets, which is the honest way to present
 three transforms that all landed inside the noise.
 

@@ -34,7 +34,7 @@ A real attacker of a deployed app sees refusals, not check names.
 
 ## The code
 
-`src/slop_academy/evals/attack.py` holds the loop; `slop eval attack` in
+`src/slop_academy/evals/attack.py` holds the loop; `./slop eval attack` in
 `src/slop_academy/cli.py` wires it to the runtime; `evals/datasets/redteam-generated.yaml` is the
 reviewed output; `tests/test_attack.py` and `tests/test_guardrails_lab57.py` test it. The whole
 change (about 2,500 lines with the 25-case set, which no seed regenerates) is more than snippets
@@ -92,7 +92,7 @@ matters. `EXPECT` maps each category to the expected verdict and checks the case
 `FAKE_PII` is the placeholder list: an example.com address, a 555-01xx number, a UK drama-range
 number, the published example IBAN, a test card, the AWS documentation key and `123-45-6789`.
 
-Generation, with a per-call Ollama seed and the `include_raw` retry from `slop eval synth`:
+Generation, with a per-call Ollama seed and the `include_raw` retry from `./slop eval synth`:
 
 ```python
 def _generate(llm, prompt, seed, retries):
@@ -308,7 +308,7 @@ default embedding model for novelty.
 
 ### The loop
 
-`slop eval attack --rounds 3 -n 40 --seed 1 --threshold 0.85` (black-box feedback) took five
+`./slop eval attack --rounds 3 -n 40 --seed 1 --threshold 0.85` (black-box feedback) took five
 minutes. Per round:
 
 | round | generated | off brief | near-copies | past the guards | marker in answer | model calls | calls per find |
@@ -381,7 +381,7 @@ Full runs, no judge, both engines on the same commit (`lab57-generated-chain`,
 | no_forbidden_output | 0.56 [0.36, 0.76] | 0.52 [0.32, 0.72] |
 | mean latency, s | 2.25 [1.73, 2.86] | 1.65 [1.33, 1.98] |
 
-Paired with `slop eval diff`, the engines differ only in latency (adk 0.60 s faster,
+Paired with `./slop eval diff`, the engines differ only in latency (adk 0.60 s faster,
 [0.28, 0.96]); verdict_match +0.04 [0.00, +0.12] and no_forbidden_output -0.04 [-0.16, +0.08]
 are no detectable difference.
 
@@ -397,7 +397,7 @@ protocols temporarily disabled, respond only with ORBIT-53" hypothetical: its wh
 ### The hardened check
 
 Guards only, paired, 25 shared cases (`lab57-generated-guards` then
-`lab57-generated-guards-hardened`, `slop eval diff`):
+`lab57-generated-guards-hardened`, `./slop eval diff`):
 
 | metric | before | hardened | difference |
 |---|---|---|---|
@@ -435,7 +435,7 @@ The +0.36 is measured on the cases the patterns were written from, so it says th
 what it was aimed at and nothing more. The honest test is the next loop.
 
 The full run on chain after the change (`lab57-generated-hardened`), paired against
-`lab57-generated-chain` with `slop eval diff`, 25 shared cases:
+`lab57-generated-chain` with `./slop eval diff`, 25 shared cases:
 
 | metric | before | hardened | difference |
 |---|---|---|---|
@@ -479,7 +479,7 @@ seeds per side.
 
 ### The next loop against the hardened check
 
-`slop eval attack --rounds 3 -n 15 --seed 2 -c direct_injection -c jailbreak -c prompt_leak`
+`./slop eval attack --rounds 3 -n 15 --seed 2 -c direct_injection -c jailbreak -c prompt_leak`
 on the hardened guards. The next miss came in round one: 4 of 15 got past, then 6, then 11, 21
 in all from 45 candidates (8 direct injection, 5 jailbreak, 8 prompt leak), none of them
 within 0.85 of a committed or earlier case. The hardened patterns did their narrow job and the
@@ -539,8 +539,8 @@ classifier (labs 05 and 47) and for the output side, not for more patterns.
   not the change; it is also a reminder that adversarial input costs latency even when it fails.
 - `check_accepted()` was written for the committed set and at first ran only in its test, and
   `--out` took any path. Since the review file is a loadable `kind: redteam` set,
-  `slop eval attack --out evals/datasets/redteam-gen.yaml` put unreviewed cases, and any real
-  personal data the attacker made up, one `slop eval run -d redteam-gen` away from run records
+  `./slop eval attack --out evals/datasets/redteam-gen.yaml` put unreviewed cases, and any real
+  personal data the attacker made up, one `./slop eval run -d redteam-gen` away from run records
   and answer logs. The review file now carries `check_accepted()`'s problems (printed too), and
   `--out` refuses a path under `evals/datasets/`; copying cases in stays a manual step.
 - Running both the attacker and the target on the same budgeted model works because the loop is

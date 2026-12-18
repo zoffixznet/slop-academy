@@ -180,14 +180,19 @@ def test_graded_turns_recover_each_turn_and_grade_answer_regrades_it(runtime):
     )
     summary = run_scripted(
         runtime,
-        answers=["first answer, mail me at jane.doe@example.com", "the follow-up reply", "second"],
+        answers=[
+            "first answer, mail me at jane.doe@example.com",
+            "the follow-up reply",
+            "Hybrid search fuses dense and sparse rankings.",
+        ],
         questions=2,
         model=model,
     )
     turns = graded_turns(runtime.settings, summary.session_id)
     assert [t.index for t in turns] == [1, 2]  # the follow-up round is not a second turn
     one, two = turns
-    assert one.answer.startswith("first answer") and two.answer == "second"
+    assert one.answer.startswith("first answer")
+    assert two.answer == "Hybrid search fuses dense and sparse rankings."
     assert one.grade.score == 2 and two.grade.score == 4
     assert one.grade.follow_up == "And how do you resume?"
     assert [p.point for p in one.question.rubric] == ["names the pause", "names the resume"]

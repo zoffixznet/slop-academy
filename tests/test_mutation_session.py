@@ -353,7 +353,7 @@ def test_answering_with_nothing_pending_names_the_session(runtime):
     with ScreenerSession(runtime, model=DocGroundedChat()) as session:
         sid = session.start(1)
         with pytest.raises(ScreenerError) as err:
-            session.answer(sid, "too early")
+            session.answer(sid, "Hybrid search fuses dense and sparse rankings.")
     assert err.value.message == f"session {sid!r} has no pending question to answer"
 
 
@@ -378,7 +378,7 @@ def _crash_mid_grade(runtime) -> str:
         sid = session.start(1)
         session.pending(sid)
         with pytest.raises(KeyboardInterrupt):
-            session.answer(sid, "an answer")
+            session.answer(sid, "A checkpointer saves graph state per thread.")
     return sid
 
 
@@ -418,10 +418,11 @@ def test_a_turn_waiting_on_its_follow_up_is_already_graded(runtime):
     with ScreenerSession(runtime, model=model) as session:
         sid = session.start(1, opts)
         session.pending(sid)
-        pending = session.answer(sid, "my answer")
+        pending = session.answer(sid, "Structured output validates replies against a schema.")
     assert isinstance(pending, PendingPrompt) and pending.kind == "follow_up"
     (turn,) = graded_turns(runtime.settings, sid)
-    assert (turn.index, turn.answer, turn.grade.score) == (1, "my answer", 2)
+    assert (turn.index, turn.grade.score) == (1, 2)
+    assert turn.answer == "Structured output validates replies against a schema."
     assert turn.difficulty == "advanced"
 
 

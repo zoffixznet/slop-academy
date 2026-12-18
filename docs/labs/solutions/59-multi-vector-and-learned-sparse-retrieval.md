@@ -26,12 +26,12 @@ side of every retrieval-only run; the GPU held only the Ollama embedder. Nothing
 puts the two ONNX models on the card, so every ingest second below is CPU time and every
 query millisecond includes a CPU encode of the question.
 
-The encoding pass is separated from the ingest. `slop ingest` under `all` works and is what
+The encoding pass is separated from the ingest. `./slop ingest` under `all` works and is what
 the lab's commands do, but it holds the embedder for the whole run while the two models spend
 most of an hour on the CPU; `scripts/lab59_legs.py encode` reads the chunks back from the
 hybrid index, encodes both legs once and saves them, and `build` copies the hybrid index's
 dense and sparse vectors and payloads into a new data dir and writes the saved legs through
-the same `VectorStore.ensure()` and `upsert()` an ingest uses. The result is the index `slop
+the same `VectorStore.ensure()` and `upsert()` an ingest uses. The result is the index `./slop
 ingest` would have built under that config, with the same point ids and metadata, and the
 chunks are identical across every index by construction (the `repo` source indexes the
 checkout, so two ingests from different commits would differ).
@@ -239,14 +239,14 @@ and for every query. The "ingest s" figures are what `timings["embed:<leg>"]` re
 full ingest; the hybrid row's 64 s is the embedder plus BM25, and the 30 s write is for the
 pair alone. Token vectors per chunk: mean 158, maximum 390 (1,390,805 in total, 96 floats
 each). Nonzero SPLADE weights per chunk: mean 143, maximum 308 (1,262,216 in total; BM25 has
-about 50). On the fixture corpus (37 chunks) a plain `slop ingest` under `all` reported
+about 50). On the fixture corpus (37 chunks) a plain `./slop ingest` under `all` reported
 `embed` 2.0 s, `embed:colbert` 3.4 s and `embed:splade` 9.3 s, model loads included, which is
 the product path the script replaces for the full corpus.
 
 ### Retrieval
 
-Retrieval-only runs, top-k 5, fetch-k 20, every row paired with `slop eval diff` against the
-hybrid baseline on the same case ids (B minus A, 95% paired bootstrap intervals; `slop eval
+Retrieval-only runs, top-k 5, fetch-k 20, every row paired with `./slop eval diff` against the
+hybrid baseline on the same case ids (B minus A, 95% paired bootstrap intervals; `./slop eval
 history -p lab59-` lists every run). The settings section of each diff showed `vector_config`
 as the only change.
 
@@ -315,7 +315,7 @@ MaxSim's cost grows with the number of query vectors.
 - **The flips are not random.** `repo-05` and `fg-19` are gained by every configuration and
   `repo-06` and `adk-24` lost by every one: chunks where the pair and the learned legs rank
   different near-duplicates of the same section first, which `hit@5` scores by path and
-  heading. Those four cases are the first thing to look at in `slop search` under each config
+  heading. Those four cases are the first thing to look at in `./slop search` under each config
   before trusting any row above by more than its interval.
 
 ### What I would ship

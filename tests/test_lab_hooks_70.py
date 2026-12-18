@@ -295,7 +295,7 @@ def test_lab_states_time_and_requirements():
 
 def test_the_eval_commands_diff_runs_not_experiment_names():
     # `slop eval diff` resolves run directories; an experiment name (`-x`) is not one.
-    diffs = re.findall(r"^slop eval diff (.+)$", LAB.read_text(encoding="utf-8"), re.M)
+    diffs = re.findall(r"^\./slop eval diff (.+)$", LAB.read_text(encoding="utf-8"), re.M)
     assert diffs == ["<lab70-golden-before run> <lab70-golden-filtered run>"]
 
 

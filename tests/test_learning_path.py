@@ -252,7 +252,44 @@ def test_the_levels_and_their_groups():
             if lv.number:
                 assert g.labs, f"{where} has no labs"
             assert g.time_line(), f"{where} has no Time line"
-    assert levels()[0].groups[0].units[0].kind == "page", "Level 0 is not the first-hour page"
+    assert any(u.kind == "page" for u in levels()[0].groups[0].units), (
+        "Level 0 does not hold the first-hour page"
+    )
+
+
+def is_learning_guide(u: Unit) -> bool:
+    return u.kind == "reading" and any(t.startswith("learn/") for t, _ in u.links)
+
+
+def test_learning_guides_come_first_and_match_the_curriculum():
+    """Every concept guide in docs/learn/ is on the path, each group's guides come before
+    anything else in it, and each level's core lists the guides curriculum.yaml gives it, in
+    the same order, so `slop curriculum` and the page agree; a track's part of a level lists
+    the guides curriculum.yaml gives that track under `track_learn`."""
+    raw = {int(lv["level"]): lv for lv in plan()["levels"]}
+    keys = {t["title"]: t["key"] for t in plan()["tracks"]}
+    wrong, listed = [], []
+    for lv in levels():
+        for g in lv.groups:
+            where = f"Level {lv.number}, {g.track or 'everyone'}"
+            names = []
+            for i, u in enumerate(g.units):
+                if not is_learning_guide(u):
+                    continue
+                if not all(is_learning_guide(v) for v in g.units[:i]):
+                    wrong.append(f"{where}: {u.text[:70]} comes after other units")
+                names += [t.removeprefix("learn/") for t, _ in u.links if t.startswith("learn/")]
+            listed += names
+            if g.track is None:
+                expected = raw[lv.number].get("learn") or []
+            else:
+                expected = (raw[lv.number].get("track_learn") or {}).get(keys[g.track]) or []
+            if names != list(expected):
+                wrong.append(f"{where}: guides {names}, curriculum.yaml says {expected}")
+    on_disk = sorted(p.name for p in (DOCS / "learn").glob("[0-9][0-9]-*.md"))
+    if sorted(set(listed)) != on_disk:
+        wrong.append(f"guides on disk {on_disk}, on the path {sorted(set(listed))}")
+    assert not wrong, "\n".join(wrong)
 
 
 def test_every_lab_appears_exactly_once():
@@ -350,7 +387,7 @@ def test_screener_sessions_name_real_topics_styles_and_levels():
     from slop_academy.screener.topics import TOPIC_NAMES
 
     known = set(TOPIC_NAMES) | set(get_args(StyleName)) | set(get_args(Difficulty))
-    found = re.findall(r"`(slop screener[^`]*)`", text())
+    found = re.findall(r"`\./(slop screener[^`]*)`", text())
     assert len(found) >= 12
     unknown = [v for c in found for v in OPTION_RE.findall(c) if v not in known]
     assert not unknown, f"the path names screener options that do not exist: {unknown}"

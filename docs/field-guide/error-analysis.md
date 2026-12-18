@@ -123,29 +123,29 @@ statistic here.
 
 ## Where this repo uses it
 
-**The rows.** Every `slop eval run` writes `report.json` under `data/runs/<run>/`, one row
+**The rows.** Every `./slop eval run` writes `report.json` under `data/runs/<run>/`, one row
 per case, built by `src/slop_academy/evals/runner.py:_summary_row`. A row holds what error
 analysis needs to judge an answer without re-running it: the `question`, the `status`, the
 `answer`, each citation's `quotes` with where the chunk came from, the `retrieved` sources in
 rank order and their `retrieved_ids`, the guard `verdicts` and the `flagged` ones, the
 `tool_log`, `retries`, token counts, the `scores` and pass/fail `assertions`, the evaluators'
 `reasons` (the judge's explanation of its scores among them), and the `trace_id`. Answers
-from `slop ask` and the web Study screen are in the answer log, read by
+from `./slop ask` and the web Study screen are in the answer log, read by
 `src/slop_academy/answer_log.py:read_answers`, with the same fields minus the scores. With
 `SLOP_TRACING=phoenix`, each trace id opens in Phoenix
 (`src/slop_academy/tracing.py:phoenix_trace_url`), which shows the prompt each model call
 received.
 
-**The sample.** `slop eval run --sample 100 --sample-seed 1` runs 100 cases picked at random
+**The sample.** `./slop eval run --sample 100 --sample-seed 1` runs 100 cases picked at random
 instead of the first 100 (on golden, 80 of the first 100 are LangChain and LangGraph cases).
 `src/slop_academy/evals/runner.py:sample_cases` ranks each case id by a hash of the seed and
 the id and keeps the lowest, in dataset order. The same seed picks the same cases on any
-machine, so the run after a fix pairs with the run before in `slop eval diff`.
+machine, so the run after a fix pairs with the run before in `./slop eval diff`.
 `--sample-offset 100` with the same seed takes the next 100 in that order instead, a held-out
 sample that shares no case with the first. The report records the size, the seed and the
 offset.
 
-**The sheet.** `slop eval sheet RUN` writes the run's rows to a YAML file under
+**The sheet.** `./slop eval sheet RUN` writes the run's rows to a YAML file under
 `data/annotations/` for reading and annotating, built by
 `src/slop_academy/evals/annotations.py:build_sheet` from `run_rows()` and, with `--answers N`,
 `answer_rows()` for the newest logged answers. Each row adds what the dataset case expected
@@ -174,7 +174,7 @@ fail:
 A category none of these catches is where a new evaluator pays. Adding one is a pydantic-evals
 `Evaluator` next to `StructureChecks`, appended to the list `_run_eval()` builds in
 `src/slop_academy/evals/runner.py`, as [the cookbook's recipe](../cookbook.md#11-add-an-evaluator)
-shows; its results then appear in every row, every summary and every `slop eval diff`.
+shows; its results then appear in every row, every summary and every `./slop eval diff`.
 
 **The statistics.** `src/slop_academy/evals/stats.py:bootstrap_mean` gives a rate with its
 interval (feed it a 0 or 1 per row for a category's share) and
@@ -251,7 +251,7 @@ pick the same one.
 
 - **A row you cannot write a note for.** Open its trace (`trace_url` in the sheet, with
   `SLOP_TRACING=phoenix`) to see the prompt the model received; run the question again with
-  `slop ask -e chain --context "..."` to list the chunks; `slop search "..."` shows where the
+  `./slop ask -e chain --context "..."` to list the chunks; `./slop search "..."` shows where the
   right chunk ranked. The failure is usually one step earlier than the answer.
 - **Counts that add up to more than the failing rows.** Several labels per row. Count rows
   with at least one label for the failure rate, and per-category shares separately.
@@ -261,7 +261,7 @@ pick the same one.
   side with the definition. The definition is usually ambiguous at the boundary, or it names
   something the model cannot see in what it was given (the retrieved chunks, the expected
   sources).
-- **A fix that moved nothing.** `slop eval diff` the two sampled runs and read the rows that
+- **A fix that moved nothing.** `./slop eval diff` the two sampled runs and read the rows that
   changed status or score; check that the runs used the same `--sample`, `--sample-seed`
   and `--sample-offset` (the report header says) so they pair up at all.
 - **Finding a category's rows in a report.** jq over `report.json`, for example
@@ -328,4 +328,4 @@ the system that holds them.
   labels on held-out rows before its counts are believed.
 - **How do `--sample` and `--sample-seed` keep a before and after run comparable?** The sample
   depends only on the seed, the offset and the case ids, so two runs with the same size, seed
-  and offset contain the same cases, and `slop eval diff` pairs them case by case.
+  and offset contain the same cases, and `./slop eval diff` pairs them case by case.

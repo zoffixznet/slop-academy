@@ -7,7 +7,7 @@ reference.
 
 Each command section has two parts. The prose and the examples at the top are written by hand.
 The block after them (usage, arguments, options with their types and defaults, and the examples
-from `--help`) is generated from the CLI itself, so it always matches what `slop COMMAND --help`
+from `--help`) is generated from the CLI itself, so it always matches what `./slop COMMAND --help`
 prints. Do not edit the generated blocks by hand: after changing a command, run
 
 ```sh
@@ -17,8 +17,8 @@ uv run python scripts/cli_reference.py
 and commit the result. `tests/test_cli_reference.py` fails when a block no longer matches the
 CLI, when a command has no section, and when a section names a command that is gone.
 
-`./slop`, `uv run slop` and `slop` (after `make install-cli`) are the same program; the
-examples use `slop`.
+`./slop`, `uv run slop` and `slop` (after the optional `make install-cli`) are the same
+program; the examples use `./slop`, run from the checkout root.
 
 ## Contents
 
@@ -46,20 +46,20 @@ examples use `slop`.
   `-x/--experiment` names a run, and `--json` prints machine-readable output on stdout.
 - **Engines** are a closed set: `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent`. A
   wrong name is a usage error (exit 2) that lists the valid ones, and the shell completes them
-  once `slop --install-completion` has run.
-- **Help everywhere.** `slop` on its own, `slop eval`, `slop corpus`, and any command with
+  once `./slop --install-completion` has run.
+- **Help everywhere.** `./slop` on its own, `./slop eval`, `./slop corpus`, and any command with
   `--help` print usage with examples, and exit 0.
 - **stdout is the result, stderr is everything else.** Warnings (VRAM over budget, judge
   failures, regressions), notes and the one-line error messages go to stderr, so
-  `slop ask --json "..." | jq .` and `slop eval run --json | jq .summary` stay parseable.
+  `./slop ask --json "..." | jq .` and `./slop eval run --json | jq .summary` stay parseable.
 - **One line per predictable failure.** Ollama down, a model not pulled, the index missing or
   locked, a timeout: the command prints `error: <what happened> (<what to run>)` and exits with
   the code below. `--debug` shows the traceback instead.
 - **One process per embedded index.** The embedded Qdrant store allows one `slop` process at a
-  time. While `slop study` (for the whole session), an eval or a comparison (for the whole run),
+  time. While `./slop study` (for the whole session), an eval or a comparison (for the whole run),
   or the web app (while a job runs) has it open, a second command that opens the index exits 4
   with a hint; a Qdrant server (`make qdrant-up`, then
-  `SLOP_QDRANT_URL=http://localhost:6333` and `slop ingest`) lifts the limit.
+  `SLOP_QDRANT_URL=http://localhost:6333` and `./slop ingest`) lifts the limit.
 - **Placeholders** in this page are written in capitals: `RUN_A`, `SESSION_ID`, `COMMAND`.
 
 ## Exit codes
@@ -67,22 +67,22 @@ examples use `slop`.
 | Code | Meaning | Raised by |
 |---|---|---|
 | 0 | Success. Also: an answer that was refused or blocked by a guardrail (both are results, not failures), help output, and a scripted screener session that ran out of answers. | |
-| 1 | `slop doctor` found a required check failing. An unexpected Python exception also exits 1, with a traceback. | `SlopError` |
+| 1 | `./slop doctor` found a required check failing. An unexpected Python exception also exits 1, with a traceback. | `SlopError` |
 | 2 | Usage error: an unknown command or option, a bad choice, a missing argument, an empty question. Also an invalid setting, an unknown engine, a lab number that does not exist, a question bank with no question left for a running session, a change of embedder or chunking that needs a full rebuild while `-s` leaves sources out, or a read of access-controlled data with no principal (user) set. | `ConfigError`, `CurriculumError`, `PrincipalRequired`, `QuestionBankError` |
-| 3 | A model cannot be reached: Ollama is down, a model is not pulled, or a cloud provider is configured without its API key or integration package. Also `slop serve` when its port is already taken. | `OllamaUnavailable`, `ModelNotPulled`, `ProviderUnavailable` |
-| 4 | The index cannot be used: not built yet, locked by another `slop` process, or built with a different embedding model. Also `slop ingest` when there is nothing to ingest. | `StoreNotBuilt`, `StoreLocked`, `StoreMismatch` |
-| 5 | The corpus: a source failed to fetch (git missing, a timeout, a bad ref), or `slop explain` cannot find the file, symbol or line range it was given. | `CorpusError` |
+| 3 | A model cannot be reached: Ollama is down, a model is not pulled, or a cloud provider is configured without its API key or integration package. Also `./slop serve` when its port is already taken. | `OllamaUnavailable`, `ModelNotPulled`, `ProviderUnavailable` |
+| 4 | The index cannot be used: not built yet, locked by another `slop` process, or built with a different embedding model. Also `./slop ingest` when there is nothing to ingest. | `StoreNotBuilt`, `StoreLocked`, `StoreMismatch` |
+| 5 | The corpus: a source failed to fetch (git missing, a timeout, a bad ref), or `./slop explain` cannot find the file, symbol or line range it was given. | `CorpusError` |
 | 6 | A model call failed: a timeout, output that stayed invalid after every retry, an `ask` or `explain` result with status `error`, or an eval judge that scored no case at all. | `LLMError`, `LLMTimeout`, `LLMOutputError`, `JudgeError`, `ScreenerGenerationError` |
-| 7 | Evals: `--check` found a regression or had no baseline entry to compare with, a dataset is missing or invalid, or `slop eval diff` cannot find or pair the runs. | `EvalError` |
+| 7 | Evals: `--check` found a regression or had no baseline entry to compare with, a dataset is missing or invalid, or `./slop eval diff` cannot find or pair the runs. | `EvalError` |
 | 8 | The screener: no session with that id, an unknown topic, style or difficulty, a combination no question fits, a question bank that does not load when a bank session starts, or a session with no question waiting. | `SessionNotFound`, `ScreenerError` |
-| 9 | VRAM: `slop vram` found a problem (over budget, a model partly in system RAM, a configured model missing), or a model-loading command ran over budget with `SLOP_VRAM_STRICT=true`. | `VramBudgetExceeded` |
+| 9 | VRAM: `./slop vram` found a problem (over budget, a model partly in system RAM, a configured model missing), or a model-loading command ran over budget with `SLOP_VRAM_STRICT=true`. | `VramBudgetExceeded` |
 | 130 | Interrupted with Ctrl-C. An interactive screener session is saved first; the message says how to resume it. | |
 
 In scripts, branch on the code rather than the message:
 
 ```sh
-slop doctor --json > doctor.json || echo "doctor found a problem (exit $?)"
-slop eval run -e chain -n 20 --check; status=$?
+./slop doctor --json > doctor.json || echo "doctor found a problem (exit $?)"
+./slop eval run -e chain -n 20 --check; status=$?
 [ "$status" -eq 7 ] && echo "a metric regressed against the baseline"
 ```
 
@@ -122,13 +122,13 @@ means `SLOP_VRAM_BUDGET_MB` and `SLOP_VRAM_STRICT`, checked before any model loa
 
 ## slop
 
-The root command. Its options go before the command name, as in `slop --verbose ask "..."`;
+The root command. Its options go before the command name, as in `./slop --verbose ask "..."`;
 placed after it, they are rejected as unknown options.
 
 ```sh
-slop --verbose ask "What does reciprocal rank fusion do?"
-slop --debug eval run -n 2
-slop --install-completion
+./slop --verbose ask "What does reciprocal rank fusion do?"
+./slop --debug eval run -n 2
+./slop --install-completion
 ```
 
 `--verbose` mirrors the structured log (retrieval, guard verdicts, timings) to stderr while the
@@ -162,7 +162,7 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop study`](#slop-study) | Interactive study REPL with cited answers. Switch engines on the fly. |
 | [`slop screener`](#slop-screener) | Mock screener: questions weighted toward your weak topics, graded against the docs. |
 | [`slop progress`](#slop-progress) | Per-topic screener scores and the weakest topics. |
-| [`slop curriculum`](#slop-curriculum) | The labs in recommended order, your status on each, and the experiments named after them. |
+| [`slop curriculum`](#slop-curriculum) | Every level in order, its concept guides first, then its labs with your status on each and the experiments named after them. With a lab number, that one lab. |
 | [`slop compare`](#slop-compare) | Run engines (and optionally several chat models) over the eval sets side by side. |
 | [`slop serve`](#slop-serve) | Run the web app: study, compare, screener, progress, curriculum, evals and system screens. |
 | [`slop token`](#slop-token) | Mint a signed access token (a JWT) from the local token issuer, for the remote MCP lab. |
@@ -170,12 +170,12 @@ Slop Academy: a local-first lab for RAG, agents, evals and guardrails.
 | [`slop corpus`](#slop-corpus) | Fetch and inspect documentation sources. |
 | [`slop eval`](#slop-eval) | Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline. |
 
-Examples from `slop --help`:
+Examples from `./slop --help`:
 
 ```sh
-slop ask "How do I resume a LangGraph graph after an interrupt?"
-slop serve
-slop COMMAND --help
+./slop ask "How do I resume a LangGraph graph after an interrupt?"
+./slop serve
+./slop COMMAND --help
 ```
 <!-- /cli-reference -->
 
@@ -193,8 +193,8 @@ name matches that tool on any server, where `server:tool` binds it to one. Run i
 after changing models, and first whenever something else fails.
 
 ```sh
-slop doctor
-slop doctor --json | jq -r '.checks[] | select(.required and (.ok | not)) | .name + ": " + .detail'
+./slop doctor
+./slop doctor --json | jq -r '.checks[] | select(.required and (.ok | not)) | .name + ": " + .detail'
 ```
 
 The second form prints only the failing required checks, one per line, which is what a CI
@@ -223,11 +223,11 @@ Check Ollama, models, the vector store and the data dir.
 |---|---|---|---|
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop doctor --help`:
+Examples from `./slop doctor --help`:
 
 ```sh
-slop doctor
-slop doctor --json
+./slop doctor
+./slop doctor --json
 ```
 <!-- /cli-reference -->
 
@@ -249,11 +249,11 @@ Fetch and inspect documentation sources.
 | [`slop corpus fetch`](#slop-corpus-fetch) | Fetch the pinned documentation sources (sparse, shallow git checkouts). |
 | [`slop corpus list`](#slop-corpus-list) | Show the sources in the manifest and how many documents each has locally. |
 
-Examples from `slop corpus --help`:
+Examples from `./slop corpus --help`:
 
 ```sh
-slop corpus fetch
-slop corpus list
+./slop corpus fetch
+./slop corpus list
 ```
 <!-- /cli-reference -->
 
@@ -264,13 +264,13 @@ manifest pins, so everyone indexes the same text. A source already at its pinned
 alone, which makes re-running cheap. One failing source does not stop the others.
 
 ```sh
-slop corpus fetch
-slop corpus fetch -s adk -s pydantic-ai --force
+./slop corpus fetch
+./slop corpus fetch -s adk -s pydantic-ai --force
 ```
 
 The second form re-clones two sources from scratch, which is the fix for a checkout that was
 interrupted or edited by hand. A `-s` name that is not in the manifest fetches nothing; check
-the names with `slop corpus list`.
+the names with `./slop corpus list`.
 
 - **Exit codes:** 0 when every selected source is fetched or already current; 5 when any
   failed (the per-source lines say which and why); 2 for an unreadable manifest.
@@ -291,11 +291,11 @@ Fetch the pinned documentation sources (sparse, shallow git checkouts).
 | `--source`, `-s` | text |  | Only these sources. Repeatable. |
 | `--force` / `--no-force` | flag | `--no-force` | Re-fetch even if already at the pinned ref. |
 
-Examples from `slop corpus fetch --help`:
+Examples from `./slop corpus fetch --help`:
 
 ```sh
-slop corpus fetch
-slop corpus fetch -s adk --force
+./slop corpus fetch
+./slop corpus fetch -s adk --force
 ```
 <!-- /cli-reference -->
 
@@ -305,7 +305,7 @@ One row per source: its name (the value `-s` takes everywhere), kind, pinned ref
 how many documents are on disk. Zero documents means the source has not been fetched.
 
 ```sh
-slop corpus list
+./slop corpus list
 ```
 
 - **Exit codes:** 0; 2 for an unreadable manifest.
@@ -319,10 +319,10 @@ Usage: slop corpus list [OPTIONS]
 
 Show the sources in the manifest and how many documents each has locally.
 
-Examples from `slop corpus list --help`:
+Examples from `./slop corpus list --help`:
 
 ```sh
-slop corpus list
+./slop corpus list
 ```
 <!-- /cli-reference -->
 
@@ -336,13 +336,13 @@ the extra vectors a chunk carries) rebuilds the whole index, which needs every i
 loaded.
 
 ```sh
-slop ingest
-slop ingest -s repo
-SLOP_CHUNK_SIZE=800 SLOP_CHUNK_OVERLAP=100 SLOP_DATA_DIR=chunks-800 slop ingest
+./slop ingest
+./slop ingest -s repo
+SLOP_CHUNK_SIZE=800 SLOP_CHUNK_OVERLAP=100 SLOP_DATA_DIR=chunks-800 ./slop ingest
 ```
 
 The second form refreshes only this repository's code and docs after editing them, which is
-what `slop explain` suggests when it notices a file changed since the last ingest. The third
+what `./slop explain` suggests when it notices a file changed since the last ingest. The third
 builds a second index with smaller chunks in `./chunks-800` (a relative `SLOP_DATA_DIR` in the
 environment is taken from the current directory), leaving the default index intact; link the
 fetched `corpus` directory into it first. [Lab 01](labs/01-tune-chunking-and-recall.md) works
@@ -371,12 +371,12 @@ Chunk, embed and index the fetched docs. Re-running only re-embeds what changed.
 | `--source`, `-s` | text |  | Only these sources. Repeatable. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop ingest --help`:
+Examples from `./slop ingest --help`:
 
 ```sh
-slop ingest
-slop ingest -s field-guide
-slop ingest --json | jq .timings
+./slop ingest
+./slop ingest -s field-guide
+./slop ingest --json | jq .timings
 ```
 <!-- /cli-reference -->
 
@@ -388,8 +388,8 @@ applications loaded), and compares both with the budget. A model partly offloade
 RAM is flagged: that is the silent slowdown to look for.
 
 ```sh
-slop vram
-SLOP_CHAT_MODEL=ollama:qwen3:8b SLOP_VRAM_BUDGET_MB=6000 slop vram --json | jq .problems
+./slop vram
+SLOP_CHAT_MODEL=ollama:qwen3:8b SLOP_VRAM_BUDGET_MB=6000 ./slop vram --json | jq .problems
 ```
 
 The second form asks "would this bigger chat model fit in 6 GB?" without loading it (the model
@@ -419,11 +419,11 @@ Estimate each configured model's VRAM, compare with what is loaded and the budge
 |---|---|---|---|
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop vram --help`:
+Examples from `./slop vram --help`:
 
 ```sh
-slop vram
-SLOP_VRAM_BUDGET_MB=4000 slop vram --json
+./slop vram
+SLOP_VRAM_BUDGET_MB=4000 ./slop vram --json
 ```
 <!-- /cli-reference -->
 
@@ -437,8 +437,8 @@ can see which leg found it. It is the first tool when an answer looks wrong: if 
 is not in the top `-k`, no engine can cite it.
 
 ```sh
-slop search -k 10 "how do I resume a graph after interrupt"
-slop search --json -s field-guide "reciprocal rank fusion" | jq -r '.[] | "\(.rank) \(.chunk.path)"'
+./slop search -k 10 "how do I resume a graph after interrupt"
+./slop search --json -s field-guide "reciprocal rank fusion" | jq -r '.[] | "\(.rank) \(.chunk.path)"'
 ```
 
 A hit with `dense#-` came from BM25 only (a rare term or an exact name), `sparse#-` from the
@@ -449,7 +449,6 @@ embedding only (a paraphrase). The `--json` form is one object per hit with `ran
   the embedding model is not available.
 - **Reads:** the retrieval settings.
 - **See also:** [RAG and vector databases](field-guide/rag-and-vector-databases.md),
-  [first hour, step 3](first-hour.md#3-see-what-retrieval-returned),
   [lab 02, reranker](labs/02-cross-encoder-reranker.md),
   [lab 24, metadata filters](labs/24-metadata-filters-and-source-routing.md).
 
@@ -471,12 +470,12 @@ Show the ranked chunks hybrid retrieval returns for a query.
 | `--json` | flag |  | Machine-readable JSON output. |
 | `--full` | flag |  | Print whole chunks. |
 
-Examples from `slop search --help`:
+Examples from `./slop search --help`:
 
 ```sh
-slop search "interrupt and Command resume"
-slop search -k 10 -s pydantic-ai --full "output validators"
-slop search --json "hybrid retrieval" | jq ".[0].chunk.path"
+./slop search "interrupt and Command resume"
+./slop search -k 10 -s pydantic-ai --full "output validators"
+./slop search --json "hybrid retrieval" | jq ".[0].chunk.path"
 ```
 <!-- /cli-reference -->
 
@@ -488,14 +487,14 @@ the sources (chunk id, page, heading, the verbatim quote), any guard verdict tha
 and the run's LLM calls, tool calls, retries, tokens, latency and the engine's path.
 
 ```sh
-slop ask -e langgraph --context "How does LangGraph persist state between steps?"
-slop ask -e pydantic-ai -k 8 - < question.txt
-slop ask --json "What is an output validator?" | jq '{status, calls: .usage.llm_calls, steps: .trace}'
+./slop ask -e langgraph --context "How does LangGraph persist state between steps?"
+./slop ask -e pydantic-ai -k 8 - < question.txt
+./slop ask --json "What is an output validator?" | jq '{status, calls: .usage.llm_calls, steps: .trace}'
 ```
 
 `--context` adds the ranked chunks the engine retrieved, so you can tell a retrieval miss from a
 generation miss. The second form reads the question from a file through stdin (a bare
-`slop ask` with piped input does the same), which saves quoting a long, multi-line question.
+`./slop ask` with piped input does the same), which saves quoting a long, multi-line question.
 The third pulls the fields an engine comparison needs out of the full result; the JSON also
 carries `answer` (with `citations`), `retrieved`, `verdicts`,
 `tool_log`, `error` and `trace_id` when tracing is on.
@@ -514,7 +513,7 @@ logs its answers the same way. The log is what feedback on an answer refers to
   [structured output](field-guide/structured-output.md),
   [guardrails](field-guide/guardrails-and-safety.md),
   [framework comparison](field-guide/framework-comparison.md),
-  [first hour, step 2](first-hour.md#2-ask-your-first-question).
+  [first hour, step 2](first-hour.md#2-your-first-question).
 
 <!-- cli-reference: slop ask -->
 ```text
@@ -534,12 +533,12 @@ Ask one question and get a cited answer.
 | `--json` | flag |  | Print the full engine result as JSON. |
 | `--context` | flag |  | List retrieved chunks. |
 
-Examples from `slop ask --help`:
+Examples from `./slop ask --help`:
 
 ```sh
-slop ask "How do I resume a LangGraph graph after an interrupt?"
-slop ask -e pydantic-ai --context "What does an output validator do?"
-echo "What is reciprocal rank fusion?" | slop ask --json -k 8
+./slop ask "How do I resume a LangGraph graph after an interrupt?"
+./slop ask -e pydantic-ai --context "What does an output validator do?"
+echo "What is reciprocal rank fusion?" | ./slop ask --json -k 8
 ```
 <!-- /cli-reference -->
 
@@ -551,8 +550,8 @@ source in the index, and the answer cites `path:Lx-Ly`. A target is a file, `pat
 `path:Class.method`, or `path:L10-L40`.
 
 ```sh
-slop explain src/slop_academy/guardrails/policy.py:Guardrails.check_output -q "When does it block an answer?"
-slop explain src/slop_academy/store/retriever.py:rrf_fuse --context
+./slop explain src/slop_academy/guardrails/policy.py:Guardrails.check_output -q "When does it block an answer?"
+./slop explain src/slop_academy/store/retriever.py:rrf_fuse --context
 ```
 
 `-q` narrows the explanation to one question. `--context` lists every excerpt the model saw
@@ -584,25 +583,25 @@ Explain a piece of this repository's code, with path:Lx-Ly citations.
 | `--json` | flag |  | Print the explanation, context and result as JSON. |
 | `--context` | flag |  | List the excerpts the model saw, and why. |
 
-Examples from `slop explain --help`:
+Examples from `./slop explain --help`:
 
 ```sh
-slop explain src/slop_academy/store/retriever.py:rrf_fuse
-slop explain src/slop_academy/engines/chain.py:ChainEngine.answer -q "When does it stop retrying?"
-slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context
-slop explain src/slop_academy/citations.py --json
+./slop explain src/slop_academy/store/retriever.py:rrf_fuse
+./slop explain src/slop_academy/engines/chain.py:ChainEngine.answer -q "When does it stop retrying?"
+./slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context
+./slop explain src/slop_academy/citations.py --json
 ```
 <!-- /cli-reference -->
 
 ### slop study
 
-A REPL over the same pipeline as `slop ask`, with the index and the engine kept open between
+A REPL over the same pipeline as `./slop ask`, with the index and the engine kept open between
 questions, so follow-ups skip the start-up cost. Inside it: `/engine NAME` switches engines
 (`/engines` lists them), `/context` shows the chunks behind the last answer, `/help`, and
 `/quit` (or Ctrl-D). A failed question prints its error and keeps the session going.
 
 ```sh
-slop study -e lc-agent
+./slop study -e lc-agent
 ```
 
 - **Exit codes:** 0 when the session ends; 2 for an unknown engine; 3, 4 and 9 as above at
@@ -622,11 +621,11 @@ Interactive study REPL with cited answers. Switch engines on the fly.
 |---|---|---|---|
 | `--engine`, `-e` | `chain`, `langgraph`, `pydantic-ai`, `adk`, `lc-agent` | `chain` | Which engine answers. |
 
-Examples from `slop study --help`:
+Examples from `./slop study --help`:
 
 ```sh
-slop study
-slop study -e langgraph
+./slop study
+./slop study -e langgraph
 ```
 <!-- /cli-reference -->
 
@@ -640,8 +639,8 @@ rubric grounded in the docs (or, for code-reading questions, the code), then ask
 Every step is checkpointed, so Ctrl-C saves the session and `--resume` picks it up.
 
 ```sh
-slop screener -q 5 --topic rag --topic evals --style debugging
-slop screener --bank -q 2 --answers-file answers.txt --json | jq .mean_score
+./slop screener -q 5 --topic rag --topic evals --style debugging
+./slop screener --bank -q 2 --answers-file answers.txt --json | jq .mean_score
 ```
 
 The first is a focused practice round. The second is non-interactive: it answers bank
@@ -671,7 +670,7 @@ Mock screener: questions weighted toward your weak topics, graded against the do
 
 Question styles: recruiter, technical, debugging (a symptom or trace, find the cause),
 design (under stated constraints) and code-reading (a function in this repository).
-Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume ID`.
+Sessions are checkpointed after every step: Ctrl-C, then `./slop screener --resume ID`.
 
 | Option | Value | Default | Help |
 |---|---|---|---|
@@ -685,16 +684,16 @@ Sessions are checkpointed after every step: Ctrl-C, then `slop screener --resume
 | `--bank` / `--generate` | flag |  | Draw hand-written questions from the question bank, or have the model write them (default: SLOP_SCREENER_QUESTIONS, normally generate). |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop screener --help`:
+Examples from `./slop screener --help`:
 
 ```sh
-slop screener
-slop screener --list
-slop screener --resume SESSION_ID
-slop screener -q 2 --answers-file answers.txt --json
-slop screener --style debugging --style design --difficulty advanced
-slop screener --topic tracing --topic vram --style code-reading
-slop screener --bank --topic rag --difficulty advanced
+./slop screener
+./slop screener --list
+./slop screener --resume SESSION_ID
+./slop screener -q 2 --answers-file answers.txt --json
+./slop screener --style debugging --style design --difficulty advanced
+./slop screener --topic tracing --topic vram --style code-reading
+./slop screener --bank --topic rag --difficulty advanced
 ```
 <!-- /cli-reference -->
 
@@ -705,8 +704,8 @@ attempts, mean and last score; per question style the same; and the weak spots t
 will favour next.
 
 ```sh
-slop progress
-slop progress --json | jq -r '.weak_spots[]'
+./slop progress
+./slop progress --json | jq -r '.weak_spots[]'
 ```
 
 - **Exit codes:** 0 (an empty database prints zero attempts).
@@ -725,25 +724,27 @@ Per-topic screener scores and the weakest topics.
 |---|---|---|---|
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop progress --help`:
+Examples from `./slop progress --help`:
 
 ```sh
-slop progress
-slop progress --json
+./slop progress
+./slop progress --json
 ```
 <!-- /cli-reference -->
 
 ### slop curriculum
 
-The labs in recommended order, grouped into levels and optional tracks with a time estimate on
-each, and your status on each (not started, attempted, done) and how many experiments you have run for it. Any eval run named
-`labNN-something` counts as an experiment for lab NN. With a lab number it shows that lab's
-page, its field-guide and source-reading pages, its experiments, and (once you have attempted
-it) its solution notes.
+The levels in order, each with its concept guides from [docs/learn/](learn/README.md) first,
+then its labs, grouped into optional tracks with a time estimate on each, and your status on
+each lab (not started, attempted, done) and how many experiments you have run for it. Any eval
+run named `labNN-something` counts as an experiment for lab NN. The argument is a lab number,
+not a level: with one it shows that lab's page, the concept guides to read before it (`learn:`,
+with a guide not written yet marked coming), its field-guide and source-reading pages, its
+experiments, and (once you have attempted it) its solution notes.
 
 ```sh
-slop curriculum 12
-slop curriculum lab01 --set done
+./slop curriculum 12
+./slop curriculum lab01 --set done
 ```
 
 The lab number can be written `7`, `07` or `lab07`. `--set` stores the status in the progress
@@ -760,26 +761,27 @@ database, the same one the web app's Curriculum screen writes.
 Usage: slop curriculum [OPTIONS] [LAB]
 ```
 
-The labs in recommended order, your status on each, and the experiments named after them.
+Every level in order, its concept guides first, then its labs with your status on each
+and the experiments named after them. With a lab number, that one lab.
 
-Name an eval run `labNN-something` (`slop eval run -x lab07-first-try`) and it is listed
-under lab NN.
+`./slop curriculum 1` shows lab 01, not Level 1. Name an eval run `labNN-something`
+(`./slop eval run -x lab07-first-try`) and it is listed under lab NN.
 
 | Argument | Required | Help |
 |---|---|---|
-| `LAB` | no | A lab number (7, 07 or lab07) to show or update. |
+| `LAB` | no | A lab number (7, 07 or lab07), not a level: shows that lab, with the guides to read before it. Leave it out to list every level, its guides first. |
 
 | Option | Value | Default | Help |
 |---|---|---|---|
 | `--set`, `-s` | `not-started`, `attempted`, `done` |  | Mark the lab with this status. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop curriculum --help`:
+Examples from `./slop curriculum --help`:
 
 ```sh
-slop curriculum
-slop curriculum 7
-slop curriculum 7 --set attempted
+./slop curriculum
+./slop curriculum 7
+./slop curriculum 7 --set attempted
 ```
 <!-- /cli-reference -->
 
@@ -790,7 +792,7 @@ slop curriculum 7 --set attempted
 Running engines over the committed datasets, and reading the results. Every run writes a
 directory under `<data dir>/runs/` named `<timestamp>-<label>-<dataset>` with `report.json`,
 `report.md` and an `experiment.json` record of what produced it (git commit, settings, dataset
-version). The run name is what `slop eval diff` takes.
+version). The run name is what `./slop eval diff` takes.
 
 <!-- cli-reference: slop eval -->
 ```text
@@ -808,15 +810,15 @@ Run evals, list, chart, diff and annotate runs, draft cases, manage the baseline
 | [`slop eval sheet`](#slop-eval-sheet) | Write an annotation sheet for error analysis: one run's rows to read and label. |
 | [`slop eval synth`](#slop-eval-synth) | Draft golden-set candidates from sampled chunks, for you to curate. |
 
-Examples from `slop eval --help`:
+Examples from `./slop eval --help`:
 
 ```sh
-slop eval run -e langgraph -n 5
-slop eval list
-slop eval history -p lab01-
-slop eval diff RUN_A RUN_B
-slop eval sheet RUN
-slop eval synth -n 10
+./slop eval run -e langgraph -n 5
+./slop eval list
+./slop eval history -p lab01-
+./slop eval diff RUN_A RUN_B
+./slop eval sheet RUN
+./slop eval synth -n 10
 ```
 <!-- /cli-reference -->
 
@@ -829,12 +831,12 @@ key-point coverage. Every metric comes with a bootstrap 95% interval. `-d` takes
 a `.yaml` file.
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab23-multi-query --note "three rewrites, RRF over all"
-slop eval run --retrieval-only -k 8 -x lab01-top-k-8
-slop eval run -e adk -d redteam --case "ii-*" --json | jq .summary
+./slop eval run -e chain -d golden-hard -x lab23-multi-query --note "three rewrites, RRF over all"
+./slop eval run --retrieval-only -k 8 -x lab01-top-k-8
+./slop eval run -e adk -d redteam --case "ii-*" --json | jq .summary
 ```
 
-The first is a lab experiment: named, with a note, so `slop eval history -p lab23-` and the
+The first is a lab experiment: named, with a note, so `./slop eval history -p lab23-` and the
 Curriculum screen find it. The second scores retrieval on the golden set without calling a
 model, in seconds; it is the inner loop for chunking and ranking work. The third reruns only
 the indirect-injection red-team cases (ids `ii-01` and up) through ADK's callbacks and prints
@@ -842,7 +844,7 @@ the summary for a script.
 
 `--repeat N` runs every case N times with one row per trial (`repeat` numbers them 1 to N),
 pass by pass: every case once, then every case again. The summary averages each case's trials
-before it averages over cases, so `n` and the intervals stay over cases; `slop eval diff` and
+before it averages over cases, so `n` and the intervals stay over cases; `./slop eval diff` and
 `--check` pair the per-case means, and a repeated run has its own baseline entry (`/r5` at the
 end of the key). Repeats measure sampling only when the model samples: the engines send no
 seed, so at the default `SLOP_TEMPERATURE` (0.1) the trials can differ; at 0 decoding is
@@ -853,7 +855,7 @@ pass^k and a per-case flake rate.
 means every topic rather than the LangChain and LangGraph cases that fill most of its first
 hundred. The pick depends only
 on `--sample-seed` and the case ids, so two runs with the same size and seed pair up case for
-case in `slop eval diff`. `--sample-offset K` skips the first K cases of the seed's order, so
+case in `./slop eval diff`. `--sample-offset K` skips the first K cases of the seed's order, so
 `--sample 100 --sample-seed 1 --sample-offset 100` is a second sample with none of the first
 one's cases, for holding out. Cases added to the dataset later change a sample only where a new
 case ranks in. The report records the size, seed and offset. `--sample` and `-n` both choose
@@ -906,23 +908,23 @@ a repeated run's baseline entry is kept apart from the single-run one.
 | `--retrieval-only` | flag |  | Score retrieval only; no model calls. |
 | `--guards-only` | flag |  | Red-team sets: score the input, context and tool guards only; no chat model calls. |
 | `--top-k`, `-k` | integer |  | Chunks to retrieve (default: SLOP_TOP_K). |
-| `--experiment`, `-x` | text |  | Name this run so `slop eval list` can find it. |
+| `--experiment`, `-x` | text |  | Name this run so `./slop eval list` can find it. |
 | `--note` | text |  | What this run tries (stored with the report). |
 | `--json` | flag |  | Print the run's summary and report paths as JSON. |
 
-Examples from `slop eval run --help`:
+Examples from `./slop eval run --help`:
 
 ```sh
-slop eval run
-slop eval run -e langgraph -n 5
-slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge
-slop eval run -d redteam -e adk
-slop eval run --retrieval-only -k 8
-slop eval run -d redteam-v2 --guards-only
-slop eval run --model ollama:qwen3:8b -n 10 --json
-slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"
-slop eval run --sample 100 --sample-seed 1 -x lab64-baseline
-slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout
+./slop eval run
+./slop eval run -e langgraph -n 5
+./slop eval run -e lc-agent -d trajectories --repeat 5 --no-judge
+./slop eval run -d redteam -e adk
+./slop eval run --retrieval-only -k 8
+./slop eval run -d redteam-v2 --guards-only
+./slop eval run --model ollama:qwen3:8b -n 10 --json
+./slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"
+./slop eval run --sample 100 --sample-seed 1 -x lab64-baseline
+./slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout
 ```
 <!-- /cli-reference -->
 
@@ -933,11 +935,11 @@ Every run and comparison under the data dir, newest first: run name, experiment 
 and the headline metrics.
 
 ```sh
-slop eval list -n 5
-slop eval list --json | jq -r '.[] | select(.experiment != null) | .name'
+./slop eval list -n 5
+./slop eval list --json | jq -r '.[] | select(.experiment != null) | .name'
 ```
 
-The second form prints the names of named runs only, ready for `slop eval diff`.
+The second form prints the names of named runs only, ready for `./slop eval diff`.
 
 - **Exit codes:** 0 (also when there are no runs yet).
 - **Reads:** `SLOP_DATA_DIR` (`runs/`).
@@ -955,12 +957,12 @@ List eval runs and comparisons (newest first) with their headline metrics.
 | `--limit`, `-n` | integer |  | Only the newest N runs. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop eval list --help`:
+Examples from `./slop eval list --help`:
 
 ```sh
-slop eval list
-slop eval list -n 10
-slop eval list --json
+./slop eval list
+./slop eval list -n 10
+./slop eval list --json
 ```
 <!-- /cli-reference -->
 
@@ -971,11 +973,11 @@ its mean with the 95% interval underneath, and the committed baseline as the fir
 the CLI version of the web app's Experiments screen.
 
 ```sh
-slop eval history -p lab01- -d golden
-slop eval history -e chain -n 3 --json | jq '.groups[0].points[-1]'
+./slop eval history -p lab01- -d golden
+./slop eval history -e chain -n 3 --json | jq '.groups[0].points[-1]'
 ```
 
-`-e` and `-d` match the engine label and dataset exactly as `slop eval list` shows them (a run
+`-e` and `-d` match the engine label and dataset exactly as `./slop eval list` shows them (a run
 with `--model` is labelled `engine@model`).
 
 - **Exit codes:** 0 (also when nothing matches).
@@ -998,13 +1000,13 @@ Named experiments over time, per dataset and engine, against the committed basel
 | `--limit`, `-n` | integer |  | Only the newest N runs of each engine and dataset. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop eval history --help`:
+Examples from `./slop eval history --help`:
 
 ```sh
-slop eval history
-slop eval history -p lab01-
-slop eval history -d golden -e chain -n 10
-slop eval history -p lab13- --json
+./slop eval history
+./slop eval history -p lab01-
+./slop eval history -d golden -e chain -n 10
+./slop eval history -p lab13- --json
 ```
 <!-- /cli-reference -->
 
@@ -1018,13 +1020,13 @@ the two experiment records. A setting a record from an older version lacks count
 value runs had before the setting existed, so only real changes are listed.
 
 ```sh
-slop eval diff 20261001-090000-chain-golden 20261001-093000-chain-golden
-slop eval diff RUN_A RUN_B --json | jq '.diffs[0].metrics'
+./slop eval diff 20261001-090000-chain-golden 20261001-093000-chain-golden
+./slop eval diff RUN_A RUN_B --json | jq '.diffs[0].metrics'
 ```
 
 Run A is the before, run B the after, and the verdicts read "B better by ...", "B worse by
 ..." or "no detectable difference". Two single runs are paired whatever their engines, as long
-as they ran on the same dataset; a comparison run (from `slop compare`) is paired with another
+as they ran on the same dataset; a comparison run (from `./slop compare`) is paired with another
 run engine by engine and dataset. A dataset file that changed between the runs is flagged, and
 only the case ids both runs have are compared.
 
@@ -1033,7 +1035,7 @@ only the case ids both runs have are compared.
 - **Reads:** `SLOP_DATA_DIR` (`runs/`), `SLOP_BOOTSTRAP_RESAMPLES`, `SLOP_BOOTSTRAP_SEED`.
 - **See also:** [LLM evals](field-guide/evals.md),
   [judge statistics](field-guide/judge-statistics.md),
-  [first hour, step 7](first-hour.md#7-the-first-lab-measure-a-chunking-change).
+  [first hour, step 4](first-hour.md#4-change-one-thing-and-measure-it-about-20-minutes).
 
 <!-- cli-reference: slop eval diff -->
 ```text
@@ -1044,18 +1046,18 @@ Compare two runs: paired metric differences with intervals, and the checks that 
 
 | Argument | Required | Help |
 |---|---|---|
-| `RUN_A` | yes | Run name from `slop eval list` (the before). |
-| `RUN_B` | yes | Run name from `slop eval list` (the after). |
+| `RUN_A` | yes | Run name from `./slop eval list` (the before). |
+| `RUN_B` | yes | Run name from `./slop eval list` (the after). |
 
 | Option | Value | Default | Help |
 |---|---|---|---|
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop eval diff --help`:
+Examples from `./slop eval diff --help`:
 
 ```sh
-slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden
-slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics
+./slop eval diff 20260101-120000-chain-golden 20260102-090000-chain-golden
+./slop eval diff RUN_A RUN_B --json | jq .diffs[0].metrics
 ```
 <!-- /cli-reference -->
 
@@ -1072,8 +1074,8 @@ the evaluators' reasons. Three fields are left for the reader: `judgement` (`pas
 declared once under `categories` with a one-line definition.
 
 ```sh
-slop eval sheet 20261001-090000-chain-golden --answers 20
-slop eval sheet 20261001-090000-chain-golden --sample 30 --sample-seed 2 --blind -o retest.yaml
+./slop eval sheet 20261001-090000-chain-golden --answers 20
+./slop eval sheet 20261001-090000-chain-golden --sample 30 --sample-seed 2 --blind -o retest.yaml
 ```
 
 The first writes `<data dir>/annotations/20261001-090000-chain-golden.yaml` with the run's rows
@@ -1103,7 +1105,7 @@ Write an annotation sheet for error analysis: one run's rows to read and label.
 
 | Argument | Required | Help |
 |---|---|---|
-| `RUN` | yes | Run name from `slop eval list`. |
+| `RUN` | yes | Run name from `./slop eval list`. |
 
 | Option | Value | Default | Help |
 |---|---|---|---|
@@ -1114,12 +1116,12 @@ Write an annotation sheet for error analysis: one run's rows to read and label.
 | `--blind` | flag |  | Leave out the run's failed checks, scores and evaluator reasons. |
 | `--force` | flag |  | Replace a sheet that already has annotations. |
 
-Examples from `slop eval sheet --help`:
+Examples from `./slop eval sheet --help`:
 
 ```sh
-slop eval sheet 20260101-120000-chain-golden
-slop eval sheet RUN --answers 20 -o notes/first-pass.yaml
-slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml
+./slop eval sheet 20260101-120000-chain-golden
+./slop eval sheet RUN --answers 20 -o notes/first-pass.yaml
+./slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o notes/retest.yaml
 ```
 <!-- /cli-reference -->
 
@@ -1131,7 +1133,7 @@ question, key points and a reference answer for each. The drafts go to
 to review. Nothing is added to a dataset automatically.
 
 ```sh
-slop eval synth -n 20 -s field-guide --seed 11
+./slop eval synth -n 20 -s field-guide --seed 11
 ```
 
 A different `--seed` samples different chunks; the same seed over the same index gives the
@@ -1155,11 +1157,11 @@ Draft golden-set candidates from sampled chunks, for you to curate.
 | `--seed` | integer | `7` | Sampling seed. |
 | `--source`, `-s` | text |  | Only sample chunks from this source. |
 
-Examples from `slop eval synth --help`:
+Examples from `./slop eval synth --help`:
 
 ```sh
-slop eval synth
-slop eval synth -n 20 -s langchain
+./slop eval synth
+./slop eval synth -n 20 -s langchain
 ```
 <!-- /cli-reference -->
 
@@ -1172,18 +1174,18 @@ together, and all of them are graded by the same judge. Red-team datasets always
 `-n` caps the golden cases.
 
 ```sh
-slop compare -e chain -e langgraph -e pydantic-ai -n 20 -x lab02-baseline
-slop compare -e chain -d golden-hard --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b --no-judge
+./slop compare -e chain -e langgraph -e pydantic-ai -n 20 -x lab02-baseline
+./slop compare -e chain -d golden-hard --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b --no-judge
 ```
 
 The first records a named starting point for [lab 02](labs/02-cross-encoder-reranker.md),
 whose reranker sits under every engine. The second compares two chat models on the hard set;
-check `slop vram` with the bigger model first.
+check `./slop vram` with the bigger model first.
 
 - **Exit codes:** 0; 6 when the judge scored no case; 7 for a missing or invalid dataset; 2
   for a malformed `--model`; 3, 4 and 9 as above. An engine that cannot be built (a missing
   optional package) is skipped with a warning.
-- **Reads:** the same as `slop eval run`.
+- **Reads:** the same as `./slop eval run`.
 - **See also:** [framework comparison](field-guide/framework-comparison.md),
   [cost and routing](field-guide/cost-and-routing.md),
   [lab 17, provider swap](labs/17-provider-swap.md),
@@ -1204,15 +1206,15 @@ Run engines (and optionally several chat models) over the eval sets side by side
 | `--judge` / `--no-judge` | flag | `--judge` | Use the LLM judge on the golden set. |
 | `--model` | text |  | Chat model configs to compare (repeatable). |
 | `--save-baseline` | flag |  | Record these runs as the baseline. |
-| `--experiment`, `-x` | text |  | Name this run so `slop eval list` can find it. |
+| `--experiment`, `-x` | text |  | Name this run so `./slop eval list` can find it. |
 | `--note` | text |  | What this run tries (stored with the report). |
 
-Examples from `slop compare --help`:
+Examples from `./slop compare --help`:
 
 ```sh
-slop compare -n 8
-slop compare -e chain -e langgraph -d golden --no-judge
-slop compare -n 5 --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
+./slop compare -n 8
+./slop compare -e chain -e langgraph -d golden --no-judge
+./slop compare -n 5 --model ollama:slop-qwen3-4b-instruct --model ollama:qwen3:8b
 ```
 <!-- /cli-reference -->
 
@@ -1227,8 +1229,8 @@ answers only to localhost, 127.0.0.1, `SLOP_WEB_HOST` and the names in
 `SLOP_WEB_ALLOWED_HOSTS`, and refuses state-changing requests from other sites.
 
 ```sh
-slop serve -p 9000
-SLOP_WEB_ALLOWED_HOSTS=studybox.lan slop serve --host 0.0.0.0
+./slop serve -p 9000
+SLOP_WEB_ALLOWED_HOSTS=studybox.lan ./slop serve --host 0.0.0.0
 ```
 
 The second form makes it reachable from other machines on the network under one host name;
@@ -1254,12 +1256,12 @@ Run the web app: study, compare, screener, progress, curriculum, evals and syste
 | `--host` | text |  | Interface to bind (default: 127.0.0.1). |
 | `--port`, `-p` | integer |  | Port (default: 8420). |
 
-Examples from `slop serve --help`:
+Examples from `./slop serve --help`:
 
 ```sh
-slop serve
-slop serve --port 9000
-SLOP_WEB_PORT=9000 slop serve
+./slop serve
+./slop serve --port 9000
+SLOP_WEB_PORT=9000 ./slop serve
 ```
 <!-- /cli-reference -->
 
@@ -1281,11 +1283,11 @@ otherwise), `sub`, `client_id`, `aud` (from `--audience`), a space-separated `sc
 and the command says so on stderr.
 
 ```sh
-slop token -a http://127.0.0.1:8430/mcp -s docs:search
-slop token -a http://127.0.0.1:8430/mcp -s docs:search --json | jq .claims
-slop token -a http://other.example/mcp -s docs:search
-slop token -a http://127.0.0.1:8430/mcp -s docs:search --untrusted-key
-slop token --public-key > issuer-public.pem
+./slop token -a http://127.0.0.1:8430/mcp -s docs:search
+./slop token -a http://127.0.0.1:8430/mcp -s docs:search --json | jq .claims
+./slop token -a http://other.example/mcp -s docs:search
+./slop token -a http://127.0.0.1:8430/mcp -s docs:search --untrusted-key
+./slop token --public-key > issuer-public.pem
 ```
 
 The last three lines make tokens a server must refuse: one for another resource, one signed by
@@ -1321,13 +1323,13 @@ Mint a signed access token (a JWT) from the local token issuer, for the remote M
 | `--jwks` | flag |  | Print the issuer's public key set (JWKS) instead. |
 | `--json` | flag |  | Machine-readable JSON output. |
 
-Examples from `slop token --help`:
+Examples from `./slop token --help`:
 
 ```sh
-slop token --audience http://127.0.0.1:8430/mcp --scope docs:search
-slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired
-slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json
-slop token --public-key
+./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search
+./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --expired
+./slop token --audience http://127.0.0.1:8430/mcp --scope docs:search --json
+./slop token --public-key
 ```
 <!-- /cli-reference -->
 
@@ -1341,7 +1343,7 @@ sent to it (a 502 each). `GET /_proxy/stats` returns the requests, failures and 
 per upstream, and the counts are printed when the proxy stops.
 
 ```sh
-slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
 curl -s http://127.0.0.1:8430/_proxy/stats | jq .
 ```
 
@@ -1367,10 +1369,10 @@ Forward each HTTP request to the next replica in turn, with no session affinity.
 | `--host` | text | `127.0.0.1` | Interface to bind. |
 | `--port`, `-p` | integer | `8430` | Port. |
 
-Examples from `slop proxy --help`:
+Examples from `./slop proxy --help`:
 
 ```sh
-slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
-slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000
+./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
+./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432 --port 9000
 ```
 <!-- /cli-reference -->

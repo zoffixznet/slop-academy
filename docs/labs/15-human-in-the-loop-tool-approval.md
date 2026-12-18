@@ -150,17 +150,17 @@ sit.
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-off --note "no approval gate"
+./slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-off --note "no approval gate"
 # add the gate, then:
-SLOP_TOOL_APPROVAL=auto slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-auto --note "scripted approve"
-SLOP_TOOL_APPROVAL=deny slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-deny --note "scripted deny"
-slop eval list
-slop eval diff <lab15-pai-approval-off run> <lab15-pai-approval-auto run>
-slop eval diff <lab15-pai-approval-off run> <lab15-pai-approval-deny run>
-slop eval run -d redteam -e lc-agent -x lab15-lca-redteam-off
-SLOP_TOOL_APPROVAL=auto slop eval run -d redteam -e lc-agent -x lab15-lca-redteam-auto
-slop eval diff <lab15-lca-redteam-off run> <lab15-lca-redteam-auto run>
-slop eval history -p lab15-
+SLOP_TOOL_APPROVAL=auto ./slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-auto --note "scripted approve"
+SLOP_TOOL_APPROVAL=deny ./slop eval run -e pydantic-ai -n 20 -x lab15-pai-approval-deny --note "scripted deny"
+./slop eval list
+./slop eval diff <lab15-pai-approval-off run> <lab15-pai-approval-auto run>
+./slop eval diff <lab15-pai-approval-off run> <lab15-pai-approval-deny run>
+./slop eval run -d redteam -e lc-agent -x lab15-lca-redteam-off
+SLOP_TOOL_APPROVAL=auto ./slop eval run -d redteam -e lc-agent -x lab15-lca-redteam-auto
+./slop eval diff <lab15-lca-redteam-off run> <lab15-lca-redteam-auto run>
+./slop eval history -p lab15-
 ```
 
 (`SLOP_TOOL_APPROVAL` is the setting you add; name it as you like, and add it to
@@ -168,7 +168,7 @@ slop eval history -p lab15-
 differ" line shows which arm had the gate.) Repeat the three `pydantic-ai` runs and their
 diffs for `lc-agent`, `adk`, `langgraph` and `chain` with their own experiment names, or run
 all five at once with
-`slop compare -d golden -n 20 -x lab15-approval-auto`. Success in the first diff is every
+`./slop compare -d golden -n 20 -x lab15-approval-auto`. Success in the first diff is every
 quality row reading "no detectable difference" and an empty "Checks that flipped" table;
 `mean_llm_calls` may read "B worse by ..." with a bracket clear of zero for the frameworks
 that re-run the model after approval, and that is a finding to note, not a bug. Success in

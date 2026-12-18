@@ -41,6 +41,11 @@ notes exist for after you have tried.
   answers from, and the index it builds over that documentation.
 - No account and no API key. Cloud models are optional, and the few labs that want one say so.
 
+Every `slop` command in the course is written as `./slop ...` and run from the root of your
+checkout: `./slop` is a small launcher there that runs the course's command from the project's
+own environment, so nothing needs installing system-wide. `make install-cli` is optional, for
+anyone who wants a global `slop` on their PATH; with it, the `./` can be dropped.
+
 ## The words you will meet first
 
 Eight terms carry most of the course. Each links to its glossary entry.
@@ -75,14 +80,14 @@ and is time you spend reading.
 
 | Level | What you can do afterwards | Time at the keyboard |
 |---|---|---|
-| Level 0: get it running | Everything is installed, you have asked your first question and read the whole answer, and you have measured one change. | 2.2 h, plus the downloads |
-| Level 1: foundations | You can measure retrieval, tell a trustworthy answer from a confident one, calibrate a judge before believing it, say what the guardrails miss, and count a prompt's real tokens and check a model's own confidence. | 25.9 h |
-| Level 2: practitioner | You can build an agent in any of the four frameworks that calls tools reliably and pauses for a person, read a trace, and put a price on an answer. | 34.3 h for the shared part, then 7.7 h to 35.6 h for one track |
-| Level 3: advanced | You can orchestrate several agents, audit a judge for bias, run the loop that turns real feedback into test cases, and fine-tune, serve or attack a model inside the same budget. | 11.2 h for the shared part, then 26.8 h to 53.7 h for one track |
+| Level 0: get it running | Everything is installed, you have asked your first question and read the whole answer, and you have measured one change. | 3.1 h, plus the downloads |
+| Level 1: foundations | You can measure retrieval, tell a trustworthy answer from a confident one, calibrate a judge before believing it, say what the guardrails miss, and count a prompt's real tokens and check a model's own confidence. | 29.9 h |
+| Level 2: practitioner | You can build an agent in any of the four frameworks that calls tools reliably and pauses for a person, read a trace, and put a price on an answer. | 37.9 h for the shared part, then 8.2 h to 39.3 h for one track |
+| Level 3: advanced | You can orchestrate several agents, audit a judge for bias, run the loop that turns real feedback into test cases, and fine-tune, serve or attack a model inside the same budget. | 11.8 h for the shared part, then 26.8 h to 54.8 h for one track |
 | Level 4: capstone | You can take documents nobody has measured for you, decide what good enough means, build the eval set, find and fix the failure that matters, and show the result with numbers someone else can check. | 17 h |
 
-Everything, every track included, is about 404.2 h at the keyboard: fourteen weeks full time, or
-about two years of one evening a week. Nobody needs all of it: Level 1 plus one track's
+Everything, every track included, is about 421.8 h at the keyboard: fourteen weeks full time, or
+about two and a half years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.
 
@@ -96,7 +101,7 @@ the ones you are weakest on, and it raises the difficulty of a topic as you impr
 
 Use it like this: one short session before Level 1, answered honestly without looking anything
 up, so you have a baseline; one session at the end of each level or track on that section's
-topics (the learning path gives the exact command each time); and `slop progress` whenever you
+topics (the learning path gives the exact command each time); and `./slop progress` whenever you
 want to see where you stand. A low score is information, not a verdict: it tells you which labs
 to go back to.
 
@@ -105,7 +110,7 @@ to go back to.
 Most labs have reference notes under `docs/labs/solutions/`: one approach, the key code, the
 measured difference, the mistakes made along the way. They are written for after your own
 attempt. Each lab ends with checkpoint questions; answer those first, then open the notes and
-compare. The curriculum screen (`slop curriculum`) shows the link to a lab's notes only once
+compare. The curriculum screen (`./slop curriculum`) shows the link to a lab's notes only once
 you have marked the lab attempted, which is a small nudge in the right direction. Reading a
 solution first turns a lab into a tutorial, and tutorials do not stick.
 
@@ -120,16 +125,26 @@ make setup       # installs, pulls the models, fetches the docs, builds the inde
 ```
 
 `--` in the doctor's status column marks an optional check, such as a cloud API key you have
-not set; only `FAIL` needs fixing. `./slop` is the course's command; `make install-cli` lets
-you type `slop` instead.
+not set; only `FAIL` needs fixing.
 
-**Second, Level 0.** Do [your first hour](docs/first-hour.md). It walks you through asking
-a question and reading every line of the answer, looking at what retrieval returned, comparing
-engines, one screener question, the web app, and your first measured change. Stop when it
-says stop.
+**While it downloads, read.** The [concept guides](docs/learn/README.md) explain the ideas
+the course is built on, from first principles. Start with
+[What a language model actually does with your text](docs/learn/01-how-language-models-work.md),
+then the other Level 0 guides in the index.
+
+Some pages include diagrams written as Mermaid: code blocks that start with `` ```mermaid ``
+and a line such as `flowchart LR`. GitHub shows them as pictures, and so does VS Code with the
+"Markdown Preview Mermaid Support" extension; any other viewer shows them as text, which is
+still readable.
+
+**Second, Level 0.** Do [your first hour](docs/first-hour.md). It takes you from setup to
+your first question, shows you where the answer came from, and has you measure your first
+change the way every lab does.
 
 **Third, a baseline.** Take one short screener session, without looking anything up, and see
-it recorded:
+it recorded. A first session asks basic questions on the Level 1 topics. When you do not know
+an answer, say so: "I don't know" scores 0 and shows what a strong answer covers and where to
+read about it.
 
 ```sh
 ./slop screener -q 3
@@ -148,5 +163,5 @@ whose screener score is lowest.
 you choose, measured end to end and written up. It is the answer to "walk me through a
 system you built".
 
-Something not working? The first hour ends with a table of the messages you might see and what
-to do about each, and `./slop doctor` names the step that is missing.
+Something not working? The first hour's setup section has a table of the messages you might
+see and what to do about each, and `./slop doctor` names the step that is missing.

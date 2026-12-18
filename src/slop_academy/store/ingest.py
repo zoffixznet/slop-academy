@@ -85,7 +85,7 @@ def ingest_documents(
             raise ConfigError(
                 "the embedder or chunking settings changed, so the whole index must be rebuilt, "
                 f"but these indexed sources are not being loaded: {', '.join(left_out)}",
-                hint="run `slop corpus fetch`, then `slop ingest` without --source",
+                hint="run `./slop corpus fetch`, then `./slop ingest` without --source",
             )
         store.drop()
         report.rebuilt = True

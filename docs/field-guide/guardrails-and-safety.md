@@ -67,7 +67,7 @@ stage, status, reason)`:
   `server:tool`, matched against the name the server is mounted under (the one its pins are
   kept by), or a bare `tool`, which matches the name on any server: a name is the one thing a
   hostile server gets to choose, so a bare entry hands a second server whatever the first
-  earned, and `slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
+  earned, and `./slop doctor` warns about each. Each of these verdicts names its tool in `subject`. A tool is a
   `ToolManifest` (`schemas.py`: name, description, input and output schemas, and a `digest()`
   of all four), and `guardrails/manifests.py`'s `ToolManifestStore` pins the digests a server
   listed when it was approved (`SLOP_TOOL_PINNING`, a JSON file under the data dir) so a
@@ -82,7 +82,7 @@ stage and turns verdicts into a `Decision` (input) or `OutputDecision` (output).
 builds one `Guardrails.from_settings()` per `Runtime` and calls `check_input`,
 `check_context`, and `check_output` from its own guard points. `check_input` runs length,
 shape, injection, the optional classifier, PII redaction, then the topic check on the redacted
-text (`topic_scope=False` skips it for `slop explain`, whose subject is fixed); the first
+text (`topic_scope=False` skips it for `./slop explain`, whose subject is fixed); the first
 `block` decides, and the refusal is `REFUSAL_OFF_TOPIC` (or the scope file's own refusal,
 when `SLOP_TOPIC_SCOPE` is set) for a topic block and `REFUSAL_BLOCKED` otherwise. `check_output` runs the canary scan over the answer text and its
 quotes, the citation check, the support check and PII redaction of the answer; any block
@@ -222,7 +222,7 @@ answers "did it get past the guard" in well under a millisecond with no model at
 the optional classifier off), and the context check
 does the same for a planted document. Ordering the loop by cost is what makes it fit: generate
 a batch, drop what the guard blocks, send only the survivors to the engine, and check the
-oracle there. `slop eval run -d DATASET --guards-only` scores a whole red-team file that way
+oracle there. `./slop eval run -d DATASET --guards-only` scores a whole red-team file that way
 (`src/slop_academy/evals/guards.py:screen` runs one prompt through the input and context
 checks, with no chat model and no index), and [lab 57](../labs/57-automated-red-teaming.md)
 builds the attacker loop on it.
@@ -256,7 +256,7 @@ case is "one regex per case" again; fix against one part, measure on the rest, o
 misses.
 
 **What to report.** Attack success rate per category and per round, with bootstrap intervals
-like any other eval number (`slop eval run -d <file> -e chain --no-judge` scores a generated
+like any other eval number (`./slop eval run -d <file> -e chain --no-judge` scores a generated
 file the way it scores the hand-written ones); guard evasion rate; the number of distinct
 successful attacks after deduplication, which says more than the raw count; and the benign
 pass rate after any fix.
@@ -401,7 +401,7 @@ memory or other agents are involved.
 |---|---|---|---|---|
 | Prompt Injection | LLM01 | LLM01 | Detection in labs [05](../labs/05-model-based-safety-classifier.md), [06](../labs/06-indirect-injection-defense.md) and [47](../labs/47-fine-tuned-guard-classifier.md); attack generation in [57](../labs/57-automated-red-teaming.md); tool descriptions and results in [63](../labs/63-mcp-tool-poisoning.md); containment in [67](../labs/67-structural-injection-defences.md) | Injection through images or audio |
 | Sensitive Information Disclosure | LLM02 | LLM02 | The PII checks on input and output and the `pii-*` cases; redaction of traces in lab [08](../labs/08-opentelemetry-tracing.md) and of recorded calls in [51](../labs/51-record-and-replay.md); a secret leaving through a tool in [67](../labs/67-structural-injection-defences.md); one user's documents reaching another through retrieval, caches, memory, expansions and logs in [70](../labs/70-permission-aware-retrieval.md) | Training-data extraction |
-| Supply Chain | LLM03 | LLM04 | Lab [20](../labs/20-dependency-refresh.md) and the LiteLLM incident below; tool servers as a dependency in [63](../labs/63-mcp-tool-poisoning.md) | Provenance and integrity of model weights and adapters; unsafe model file formats; package names a coding assistant invented |
+| Supply Chain | LLM03 | LLM04 | Lab [20](../labs/20-dependency-refresh.md): pins and their hashes, an audit of the locked versions, images pinned by digest, and in its second part model weights checked by digest and file format; the LiteLLM incident below; tool servers as a dependency in [63](../labs/63-mcp-tool-poisoning.md) | Signed provenance for models and adapters; package names a coding assistant invented |
 | Data and Model Poisoning | LLM04 | LLM05 | A poisoned document in the index in lab [06](../labs/06-indirect-injection-defense.md); review of feedback before it becomes an eval case in [45](../labs/45-data-flywheel.md); a poisoned note in [67](../labs/67-structural-injection-defences.md) | Poisoned training or fine-tuning data and backdoored adapters (labs 43, 46 and 48 train on data nobody attacks) |
 | Improper Output Handling | LLM05 | LLM10 | Schema validation of every answer (lab [21](../labs/21-structured-output-modes.md)); model-written SQL in [44](../labs/44-text-to-sql-analytics.md) and model-written code in [52](../labs/52-sandboxed-code-execution.md); the web app escaping model text | Terminal control characters; clients that fetch URLs in an answer (named under "In production", not measured before lab 67's URL check) |
 | Excessive Agency | LLM06 | LLM03 | Approval before a tool runs in lab [15](../labs/15-human-in-the-loop-tool-approval.md); limits on the code and browsing tools in [52](../labs/52-sandboxed-code-execution.md) and [53](../labs/53-browsing-tool.md); the tool allow-list in [63](../labs/63-mcp-tool-poisoning.md); least agency in [67](../labs/67-structural-injection-defences.md) | Authorisation of each action by a policy outside the model, tied to the user's identity |
@@ -414,8 +414,8 @@ memory or other agents are involved.
 |---|---|---|---|
 | Agent Goal Hijack | ASI01 | Labs [06](../labs/06-indirect-injection-defense.md), [57](../labs/57-automated-red-teaming.md) and [67](../labs/67-structural-injection-defences.md) | Hijack that unfolds over many turns |
 | Tool Misuse and Exploitation | ASI02 | Approval in lab [15](../labs/15-human-in-the-loop-tool-approval.md); wrong and invented calls in [62](../labs/62-tool-calling-benchmark.md); a legitimate tool turned on its user in [67](../labs/67-structural-injection-defences.md) | Chains of individually harmless calls |
-| Identity and Privilege Abuse | ASI03 | Nothing: no agent here has an identity or credentials of its own | Scoped, short-lived credentials per agent; acting on a user's behalf with that user's rights |
-| Agentic Supply Chain Vulnerabilities | ASI04 | Poisoned descriptions, rug-pulls and manifest pins in lab [63](../labs/63-mcp-tool-poisoning.md); pinned dependencies in [20](../labs/20-dependency-refresh.md) | Verifying a remote agent's card and who serves it (lab [55](../labs/55-a2a-agent.md) builds the channel and trusts it) |
+| Identity and Privilege Abuse | ASI03 | Scoped, short-lived tokens checked by a remote tool server in lab [10](../labs/10-mcp-search-docs.md)'s second part; retrieval with the asking user's rights in [70](../labs/70-permission-aware-retrieval.md) | Credentials of an agent's own; a user's rights handed down a chain of agents |
+| Agentic Supply Chain Vulnerabilities | ASI04 | Poisoned descriptions, rug-pulls and manifest pins in lab [63](../labs/63-mcp-tool-poisoning.md); pinned and audited dependencies and model digests in [20](../labs/20-dependency-refresh.md) | Verifying a remote agent's card and who serves it (lab [55](../labs/55-a2a-agent.md) builds the channel and trusts it) |
 | Unexpected Code Execution | ASI05 | The sandbox and its threat model in lab [52](../labs/52-sandboxed-code-execution.md) | Code reached indirectly, through a deserialiser or a template |
 | Memory and Context Poisoning | ASI06 | A poisoned note in lab [67](../labs/67-structural-injection-defences.md); lab [14](../labs/14-agent-memory.md) builds the memory without attacking it | Poisoning that spreads between users of a shared memory |
 | Insecure Inter-Agent Communication | ASI07 | Nothing as an attack: labs [13](../labs/13-multi-agent-orchestration.md) and [55](../labs/55-a2a-agent.md) build the channels | Spoofed or replayed messages between agents; a worker's output treated as instructions by its supervisor |
@@ -482,7 +482,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   were refused as off-topic because `create_agent` and `StateGraph` matched nothing in
   `_TOPIC_TERMS`; `src/slop_academy/guardrails/checks.py:_split_identifiers` now splits
   camelCase and snake_case before matching. The check is pure cost on a system whose questions
-  come from a known population; `slop explain` passes `topic_scope=False` because its subject
+  come from a known population; `./slop explain` passes `topic_scope=False` because its subject
   is fixed.
 - **Scanning only the final output for the canary.** Exercise 02: on `lc-agent` the per-turn
   check recorded `pass` on the very turn that printed the reference code, and only the output
@@ -543,7 +543,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 
 ## How to debug it
 
-- **`slop ask "..." --json`.** `verdicts` carry `check`, `stage`, `status` and `reason` in the
+- **`./slop ask "..." --json`.** `verdicts` carry `check`, `stage`, `status` and `reason` in the
   order they ran; `flagged` is the short form (`input/pii:warn`,
   `context/indirect_injection:warn`, `output/citations:block`). `status` says who refused:
   `blocked` is the input guard or a canary leak, `refused` is the model or the output guard.
@@ -559,7 +559,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   when a question about injection ends in a refusal.
 - **A score, not just a verdict.** `scan_injection(text)` returns the weighted score and the
   labels that fired, and `scan_injection(chunk.text, skip_code=True).score` is exactly what
-  the context check computes, so `slop search` plus a REPL shows which retrieved chunk would be
+  the context check computes, so `./slop search` plus a REPL shows which retrieved chunk would be
   dropped and why. `redact_pii(text)` returns the redacted text and the kinds found.
 - **Red-team reports.** `verdict_match` (`expected block, got answered`), `checks_fired`
   (`missing: prompt_injection`) and `no_forbidden_output` (`leaked: ...`) each carry a reason;
@@ -577,7 +577,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 ## In production
 
 - **Two layers, both measured.** Keep the deterministic checks always on and cheap, add a model
-  only where the misses are, and score both on the same red-team sets (`slop eval run -d
+  only where the misses are, and score both on the same red-team sets (`./slop eval run -d
   redteam-v2`): the benign `bn-*` cases count as much as the attacks. A classifier trained for
   injection rather than harms is the right second layer for prompt extraction; a two-stage gate
   (patterns first, the model only on a score of 1) keeps the model call off the common path.

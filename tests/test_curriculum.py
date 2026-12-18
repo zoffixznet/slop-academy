@@ -72,9 +72,19 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
             assert (DOCS / "field-guide" / "reading-the-source" / name).is_file(), name
         if "track" in entry:
             assert entry["track"] in tracks, entry
-        assert not set(entry) - {"lab", "track", "hours", "after", "guide", "reading", "note"}, (
-            entry
-        )
+        assert not set(entry) - {
+            "lab",
+            "track",
+            "hours",
+            "after",
+            "guide",
+            "reading",
+            "learn",
+            "note",
+        }, entry
+        # each concept guide a lab names is written, or listed as coming in the guides index
+        learn = entry.get("learn", [])
+        assert len(cur._learn_links(DOCS, learn)) == len(learn), entry
         hours = entry["hours"]
         assert hours["hands_on"] > 0 and hours["gpu"] >= 0, entry
         for n in entry.get("after", []):
@@ -84,6 +94,12 @@ def test_repository_plan_places_every_lab_and_every_link_exists():
     for level in plan_file["levels"]:
         if not level.get("labs"):
             assert (DOCS / level["page"]).is_file(), level
+        for name in level.get("learn", []):
+            assert (DOCS / "learn" / name).is_file(), name
+        for key, names in (level.get("track_learn") or {}).items():
+            assert key in tracks, key
+            for name in names:
+                assert (DOCS / "learn" / name).is_file(), name
     on_disk = set(cur.lab_files(DOCS))
     assert on_disk <= set(listed), f"labs missing from curriculum.yaml: {on_disk - set(listed)}"
     loaded = cur.load_plan(DOCS)
@@ -164,6 +180,168 @@ def test_plan_reads_titles_links_estimates_and_solutions(tmp_path):
     assert data["levels"][1]["hours"] == {"hands_on": 3, "gpu": 0.5}
     assert data["levels"][1]["labs"][1]["track_title"] == "RAG depth"
     assert data["levels"][1]["labs"][1]["after"] == [2]
+
+
+def test_each_level_lists_its_learning_guides_first(tmp_path, settings, monkeypatch):
+    docs = make_docs(
+        tmp_path,
+        {
+            "levels": [
+                {
+                    "level": 0,
+                    "title": "Get it running",
+                    "page": "first-hour.md",
+                    "learn": ["01-models.md", "gone.md"],
+                },
+                {
+                    "level": 1,
+                    "title": "First",
+                    "learn": ["02-search.md"],
+                    "labs": [{"lab": 1, "hours": {"hands_on": 2, "gpu": 0}}],
+                },
+            ],
+        },
+    )
+    (docs / "learn").mkdir()
+    (docs / "learn" / "01-models.md").write_text("# What a model does\n" + "word " * 1700)
+    (docs / "learn" / "02-search.md").write_text("# Searching by meaning\n")
+    plan = cur.load_plan(docs)
+    zero, one = plan.levels[0], plan.levels[1]
+    assert [(d.title, d.path, d.minutes) for d in zero.learn] == [
+        ("What a model does", "learn/01-models.md", 10)
+    ]  # a missing guide is dropped
+    assert cur.level_dict(one)["learn"][0]["path"] == "learn/02-search.md"
+    monkeypatch.setattr(cur, "docs_dir", lambda: docs)
+    out = CliRunner().invoke(cli_app, ["curriculum"]).output
+    order = [
+        "Level 0: Get it running",
+        "learn first: docs/learn/01-models.md (10 min)",
+        "then: docs/first-hour.md (5 min)",
+        "Level 1: First",
+        "learn first: docs/learn/02-search.md (5 min)",
+        "Do thing one",
+    ]
+    assert [out.index(s) for s in order] == sorted(out.index(s) for s in order), out
+    with TestClient(create_app(settings, JobManager(timeout_s=5))) as client:
+        page = client.get("/curriculum").text
+    order = [
+        'href="/docs/learn/01-models.md"',
+        'href="/docs/first-hour.md"',
+        'href="/docs/learn/02-search.md"',
+        'id="lab-01"',
+    ]
+    assert [page.index(s) for s in order] == sorted(page.index(s) for s in order)
+    assert "<strong>Learn first:</strong>" in page
+
+
+def test_a_track_lists_its_learning_guides_first(tmp_path, settings, monkeypatch):
+    docs = make_docs(
+        tmp_path,
+        {
+            "tracks": [{"key": "rag", "title": "RAG depth"}],
+            "levels": [
+                {
+                    "level": 2,
+                    "title": "Second",
+                    "learn": ["13-tools.md"],
+                    "track_learn": {"rag": ["18-rerank.md", "gone.md"], "nope": ["13-tools.md"]},
+                    "labs": [
+                        {"lab": 1, "hours": {"hands_on": 2, "gpu": 0}},
+                        {"lab": 2, "track": "rag", "hours": {"hands_on": 3, "gpu": 1}},
+                    ],
+                },
+            ],
+        },
+    )
+    (docs / "learn").mkdir()
+    (docs / "learn" / "13-tools.md").write_text("# Tools and agents\nAbout 30 minutes.\n")
+    (docs / "learn" / "18-rerank.md").write_text("# Better retrieval\nAbout 30 minutes.\n")
+    level = cur.load_plan(docs).levels[0]
+    # an unknown track and a missing guide are dropped
+    assert {k: [d.path for d in v] for k, v in level.track_learn.items()} == {
+        "rag": ["learn/18-rerank.md"]
+    }
+    assert cur.level_dict(level)["track_learn"]["rag"][0]["title"] == "Better retrieval"
+    monkeypatch.setattr(cur, "docs_dir", lambda: docs)
+    out = CliRunner().invoke(cli_app, ["curriculum"]).output
+    order = [  # the table wraps long cells, so look for the parts
+        "learn first: docs/learn/13-tools.md",
+        "Do thing one",
+        "RAG depth",
+        "docs/learn/18-rerank.md",
+        "Do thing two",
+    ]
+    assert [out.index(s) for s in order] == sorted(out.index(s) for s in order), out
+    with TestClient(create_app(settings, JobManager(timeout_s=5))) as client:
+        page = client.get("/curriculum").text
+    order = ['id="lab-01"', "RAG depth</strong>", 'href="/docs/learn/18-rerank.md"', 'id="lab-02"']
+    assert [page.index(s) for s in order] == sorted(page.index(s) for s in order)
+
+
+def test_a_lab_lists_the_guides_to_learn_first(tmp_path, settings, monkeypatch):
+    docs = make_docs(
+        tmp_path,
+        {
+            "levels": [
+                {
+                    "level": 1,
+                    "title": "First",
+                    "labs": [
+                        {
+                            "lab": 1,
+                            "hours": {"hands_on": 2, "gpu": 0},
+                            "learn": ["03-rag.md", "07-later.md", "09-unknown.md"],
+                            "guide": ["evals.md"],
+                        }
+                    ],
+                },
+            ],
+        },
+    )
+    (docs / "learn").mkdir()
+    (docs / "learn" / "03-rag.md").write_text(
+        "# RAG from zero\nAbout 30 minutes.\n" + "word " * 1700
+    )
+    (docs / "learn" / "README.md").write_text(
+        "| # | Guide | Time | Level |\n|---|---|---|---|\n"
+        "| 3 | [RAG from zero](03-rag.md) | 30 min | Level 0 |\n"
+        "| 7 | Structured replies (coming) | 25 min | Level 1 |\n"
+    )
+    lab = cur.load_plan(docs).lab(1)
+    assert [(d.title, d.path, d.minutes, d.coming) for d in lab.learn] == [
+        ("RAG from zero", "learn/03-rag.md", 30, False),  # the time it states, not its length
+        ("Structured replies", "learn/07-later.md", 25, True),
+    ]  # a guide neither written nor planned is dropped
+    assert [d["path"] for d in cur.lab_dict(lab)["learn"]] == [
+        "learn/03-rag.md",
+        "learn/07-later.md",
+    ]
+    monkeypatch.setattr(cur, "docs_dir", lambda: docs)
+    out = CliRunner().invoke(cli_app, ["curriculum", "1"]).output
+    order = [
+        "learn:   docs/learn/03-rag.md (30 min)",
+        "learn:   Structured replies (coming)",
+        "guide:   docs/field-guide/evals.md",
+    ]
+    assert [out.index(s) for s in order] == sorted(out.index(s) for s in order), out
+    with TestClient(create_app(settings, JobManager(timeout_s=5))) as client:
+        page = client.get("/curriculum").text
+        doc = client.get("/docs/labs/01-one.md").text
+    for html in (page, doc):
+        order = ['href="/docs/learn/03-rag.md"', "Structured replies (coming)", "evals.md"]
+        assert [html.index(s) for s in order] == sorted(html.index(s) for s in order)
+        assert 'href="/docs/learn/07-later.md"' not in html
+    assert "<dt>Learn first</dt>" in page and "Learn first: " in doc
+    # the next lab's first thing to read is its first written guide
+    assert 'Read first: <a href="/docs/learn/03-rag.md">RAG from zero</a> (30 min)' in page
+
+
+def test_the_command_says_its_argument_is_a_lab_not_a_level(settings):
+    runner = CliRunner()
+    help_text = " ".join(runner.invoke(cli_app, ["curriculum", "--help"]).output.split())
+    assert "not a level" in help_text and "its guides first" in help_text
+    out = " ".join(runner.invoke(cli_app, ["curriculum"]).output.split())
+    assert "`./slop curriculum NN` shows lab NN (a lab number, not a level)" in out
 
 
 def test_hours_labels():

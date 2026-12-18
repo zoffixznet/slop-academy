@@ -338,14 +338,14 @@ without closing the JSON (counted as misses).
 
 ### VRAM and the screener end to end
 
-`slop vram` with `SLOP_GRADER_MODEL=ollama:slop-grader-1.7b` puts the grader at 2,202 MB
+`./slop vram` with `SLOP_GRADER_MODEL=ollama:slop-grader-1.7b` puts the grader at 2,202 MB
 (1,056 MB weights, 896 MB KV cache at 8K context, 250 MB buffers) next to the chat model's
 3,784 MB: 6,297 MB with the embedder, over the 5,000 MB budget, so the two never stay loaded
 together and the screener needs `SLOP_OLLAMA_KEEP_ALIVE=0`. `ollama ps` with the grader alone
 shows 2.16 GB, 100% on the GPU; the same weights at q8_0 take 2.89 GB and at f16 4.50 GB.
 The untuned base tag is 1.3 GB on disk against the tuned tag's 1.1 GB (Gotchas).
 
-`slop screener --bank -q 3` with the tuned grader and keep-alive 0, sampling `/api/ps` every
+`./slop screener --bank -q 3` with the tuned grader and keep-alive 0, sampling `/api/ps` every
 half second: the grader was the only model resident whenever it was loaded (2.16 GB at peak),
 and nothing was co-resident with it at any sample. The first run's session finished three
 questions with scores 0, 2 and 5; its 0 came with all five rubric points in `covered` and

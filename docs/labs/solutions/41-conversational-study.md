@@ -97,7 +97,7 @@ def rescore(self, query: str, hits: list[RetrievedChunk]) -> list[RetrievedChunk
 ```
 
 `src/slop_academy/config.py`, three settings (also added to `SETTING_KEYS` in
-`src/slop_academy/evals/experiments.py`, so `slop eval diff` lists them under "Settings that differ"):
+`src/slop_academy/evals/experiments.py`, so `./slop eval diff` lists them under "Settings that differ"):
 
 ```python
 conversation_mode: Literal["condense", "history", "both"] = "condense"
@@ -359,20 +359,20 @@ that turns accumulate per conversation id and that a malformed id is a 422;
 
 ## Measurement
 
-All runs: `slop eval run -d conversations` (10 conversations, 26 turns), the local judge, one
+All runs: `./slop eval run -d conversations` (10 conversations, 26 turns), the local judge, one
 run per flow. The standalone ceiling is `chain` on the generated copy.
 
 ```sh
-slop eval run -e chain -d conversations -x lab41-single-shot
-slop eval run -e chain -d evals/datasets/conversations-standalone.yaml -x lab41-standalone
-SLOP_CONVERSATION_MODE=condense slop eval run -e chain-conv -d conversations -x lab41-condense      # first prompt
-SLOP_CONVERSATION_MODE=history  slop eval run -e chain-conv -d conversations -x lab41-history
-SLOP_CONVERSATION_MODE=both     slop eval run -e chain-conv -d conversations -x lab41-both         # first prompt
-SLOP_CONVERSATION_MODE=condense slop eval run -e chain-conv -d conversations -x lab41-condense-v2   # rules and examples
+./slop eval run -e chain -d conversations -x lab41-single-shot
+./slop eval run -e chain -d evals/datasets/conversations-standalone.yaml -x lab41-standalone
+SLOP_CONVERSATION_MODE=condense ./slop eval run -e chain-conv -d conversations -x lab41-condense     # first prompt
+SLOP_CONVERSATION_MODE=history  ./slop eval run -e chain-conv -d conversations -x lab41-history
+SLOP_CONVERSATION_MODE=both     ./slop eval run -e chain-conv -d conversations -x lab41-both       # first prompt
+SLOP_CONVERSATION_MODE=condense ./slop eval run -e chain-conv -d conversations -x lab41-condense-v2  # rules and examples
 SLOP_CONVERSATION_MODE=condense SLOP_CONVERSATION_REUSE_MIN_SCORE=0.78 \
-  slop eval run -e chain-conv -d conversations -x lab41-condense-reuse
-slop eval diff <lab41-single-shot run> <lab41-condense-v2 run>
-slop eval diff <lab41-condense-v2 run> <lab41-condense-reuse run>
+  ./slop eval run -e chain-conv -d conversations -x lab41-condense-reuse
+./slop eval diff <lab41-single-shot run> <lab41-condense-v2 run>
+./slop eval diff <lab41-condense-v2 run> <lab41-condense-reuse run>
 ```
 
 Whole runs, mean [95% interval] over 26 turns:

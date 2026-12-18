@@ -5,7 +5,7 @@ name: golden
 description: Golden question set for the study-hall answering agents. Cases are drawn from the real LangChain,
   LangGraph, PydanticAI and Google ADK documentation shipped as the corpus and from the field guide, plus a
   handful of should_refuse cases the corpus genuinely cannot answer. The first 36 cases are the original
-  hand-written set; the rest were drafted by `slop eval synth` from sampled chunks and curated one by one
+  hand-written set; the rest were drafted by `./slop eval synth` from sampled chunks and curated one by one
   (questions rewritten to stand alone, key points checked against the excerpt, weak drafts discarded).
 cases:
 - id: lc-01

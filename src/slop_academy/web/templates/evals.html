@@ -2,7 +2,7 @@
 {% block title %}Evals - Slop Academy{% endblock %}
 {% block main %}
 <h1>Eval reports</h1>
-<p class="lede">Runs from <code>slop eval run</code> and <code>slop compare</code>, newest first. Every value in a report is a mean over cases with its 95% bootstrap interval. Tick two runs over the same dataset to see the paired difference.</p>
+<p class="lede">Runs from <code>./slop eval run</code> and <code>./slop compare</code>, newest first. Every value in a report is a mean over cases with its 95% bootstrap interval. Tick two runs over the same dataset to see the paired difference.</p>
 {% if runs %}
 <form method="get" action="/evals/diff" class="difform" id="difform">
 <div class="sheet scroll-x"><table>
@@ -22,7 +22,7 @@
 <div class="difbar"><button class="btn" type="submit">Diff the two ticked runs</button><span class="hint">Pairs cases by id; works across engines and settings on the same dataset.</span></div>
 </form>
 {% else %}
-<div class="empty"><h2>No eval reports yet</h2><p>Run one from a terminal, then reload this page:</p><pre><code>slop eval run -n 5
-slop compare -n 5</code></pre></div>
+<div class="empty"><h2>No eval reports yet</h2><p>Run one from a terminal, then reload this page:</p><pre><code>./slop eval run -n 5
+./slop compare -n 5</code></pre></div>
 {% endif %}
 {% endblock %}

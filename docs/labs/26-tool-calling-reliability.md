@@ -80,8 +80,8 @@ model's doing). Rows also keep `tool_calls`, `retries`, `llm_calls` and `trace`.
 arguments fail the framework's own validation never reaches the tool, so it is not in
 `tool_log`: PydanticAI answers it with a retry prompt in the message history, and LangChain
 with an error `ToolMessage`. Lab 12 covers how to fit other models in the budget
-(`slop vram`, derived tags in `ollama/` that pin `num_ctx` and `num_gpu`), and
-`slop eval run --model ollama:<tag>` swaps the chat model while the judge stays put.
+(`./slop vram`, derived tags in `ollama/` that pin `num_ctx` and `num_gpu`), and
+`./slop eval run --model ollama:<tag>` swaps the chat model while the judge stays put.
 
 ## Where to work
 
@@ -114,7 +114,7 @@ with an error `ToolMessage`. Lab 12 covers how to fit other models in the budget
   <model>` lists its capabilities, and a model without `tools` fails in a different and less
   interesting way. Use tags made from Modelfiles with the same `num_ctx` as the default, so
   context size is not a hidden variable.
-- One model at a time, unloaded in between (`ollama stop`), and `slop vram` after the first
+- One model at a time, unloaded in between (`ollama stop`), and `./slop vram` after the first
   load of each: a run that quietly spills to the CPU measures your patience, not the model.
 - The same model behaves differently per engine because the prompts and the forcing differ:
   pydantic-ai's validator nags, lc-agent's prompt spells out the final step, ADK hands over
@@ -122,23 +122,23 @@ with an error `ToolMessage`. Lab 12 covers how to fit other models in the budget
   so you know how much is engine and how much is model.
 - Rates over 40 cases have intervals near plus or minus 0.15. Use `bootstrap_mean()` from
   `src/slop_academy/evals/stats.py` for each rate (the runner does it for any assertion you
-  return), and compare models with `slop eval diff`, which pairs by case.
+  return), and compare models with `./slop eval diff`, which pairs by case.
 
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 40 --no-judge -x lab26-pai-default --note "default model"
-slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<smaller-model-tag> -x lab26-pai-small
-slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<other-family-tag> -x lab26-pai-other
-slop eval run -e lc-agent -n 40 --no-judge -x lab26-lca-default
-slop eval run -e adk -n 40 --no-judge -x lab26-adk-default
-slop eval list
-slop eval diff <lab26-pai-default run> <lab26-pai-small run>
-slop eval history -p lab26-
+./slop eval run -e pydantic-ai -n 40 --no-judge -x lab26-pai-default --note "default model"
+./slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<smaller-model-tag> -x lab26-pai-small
+./slop eval run -e pydantic-ai -n 40 --no-judge --model ollama:<other-family-tag> -x lab26-pai-other
+./slop eval run -e lc-agent -n 40 --no-judge -x lab26-lca-default
+./slop eval run -e adk -n 40 --no-judge -x lab26-adk-default
+./slop eval list
+./slop eval diff <lab26-pai-default run> <lab26-pai-small run>
+./slop eval history -p lab26-
 ```
 
 The run label becomes `engine@model` for a `--model` run, so those runs never share a
-baseline key with the default model's; `slop eval diff` pairs any two runs on the same
+baseline key with the default model's; `./slop eval diff` pairs any two runs on the same
 dataset by case id, so they still diff against `lab26-pai-default` and against each
 other. Success is a table with one row per engine and model and one column per assertion
 of your `ToolUse` evaluator (each a rate with its interval, which the runner computes for

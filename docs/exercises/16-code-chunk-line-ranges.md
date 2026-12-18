@@ -2,10 +2,10 @@
 
 ## The report
 
-> After re-ingesting the repo source, `slop search "slop eval run --check" -s repo` returns a
+> After re-ingesting the repo source, `./slop search "slop eval run --check" -s repo` returns a
 > hit from `src/slop_academy/cli.py` whose section is `module` and whose excerpt is nothing but
 > the `@eval_app.command(...)` decorator with its examples. The `eval_run` hit now starts at the
-> `def` line. `slop explain src/slop_academy/cli.py:eval_list` lists a separate `module` excerpt
+> `def` line. `./slop explain src/slop_academy/cli.py:eval_list` lists a separate `module` excerpt
 > before the function. Short decorators such as `@dataclass(frozen=True)` seem to have vanished
 > from the index entirely. Before the re-ingest, searching for a command's example landed on the
 > function that implements it.
@@ -35,8 +35,8 @@ With the embedding model, in a copy of your data dir (see the
 [README](README.md#keep-your-real-data-out-of-it)):
 
 ```bash
-slop ingest -s repo
-slop search "slop eval run --check" -s repo
+./slop ingest -s repo
+./slop search "slop eval run --check" -s repo
 ```
 
 Offline check (fails until fixed):
@@ -56,7 +56,7 @@ Every misplaced line is a decorator. Where does a chunk's first line come from, 
 
 <details><summary>Hint 2</summary>
 
-`slop explain` finds a symbol's lines with code of its own, and it still includes the
+`./slop explain` finds a symbol's lines with code of its own, and it still includes the
 decorator. Compare the two.
 
 </details>

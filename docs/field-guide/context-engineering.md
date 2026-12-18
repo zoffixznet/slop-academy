@@ -43,7 +43,7 @@ The levers, in the order to reach for them:
 
 **The window.** The default chat model is pinned to `PARAMETER num_ctx 8192` in
 `ollama/slop-qwen3-4b-instruct.Modelfile`, so its KV-cache footprint is predictable (the
-[VRAM budget page](vram-budget.md) has the formula and the numbers; `slop vram` shows the
+[VRAM budget page](vram-budget.md) has the formula and the numbers; `./slop vram` shows the
 estimate against `SLOP_VRAM_BUDGET_MB`). The embedding and guard models run at 2048.
 `SLOP_NUM_CTX` can override the window per request on the LangChain and ADK paths
 (`src/slop_academy/llm.py:langchain_chat_model`, `src/slop_academy/llm.py:adk_model`), which is
@@ -143,7 +143,138 @@ way: `src/slop_academy/corpus/load.py:load_document` stuffs whole documents into
 instead of retrieved chunks, within the same 8K window, to find out when retrieval is worth
 its machinery. Labs [23](../labs/23-query-rewriting-hyde-multi-query.md) and
 [28](../labs/28-graphrag-lite.md) push from the retrieval side: multi-query fusion and graph
-expansion raise the candidate count, which is context pressure by another name.
+expansion raise the candidate count, which is context pressure by another name. Lab 35's
+second part turns from fitting to reuse: it drives the conversation set turn by turn and
+measures what a timestamp, a reordered tool list, trimming and summarizing do to the prompt
+cache, then prices the same turns with cache rates ([below](#prompt-caching-across-turns)).
+
+## Prompt caching across turns
+
+**The mechanism.** A transformer's KV cache entry for a token depends on every token before
+it, so a server can reuse the cache of an earlier prompt only up to the first token where the
+new prompt differs. Everything after that point is evaluated again, even when it is identical
+to what was there before. Reuse is by prefix, never by content: moving a paragraph, editing a
+message in the middle, or changing one character near the top costs the whole rest of the
+prompt. Appending costs only what was appended. A multi-turn agent resends its whole
+conversation on every call, so the layout of that conversation decides how much of each call
+is recomputed, and it matters more as the conversation grows.
+
+**What one prompt is made of, in order.** The chat template sets the order, and the order is
+the cache's. In Qwen3's template (`ollama show --template` prints it) the system prompt's text
+comes first, then the tool list inside the same system turn, then the messages. Anthropic's
+API builds its cache prefix as tools, then system, then messages. The rule is the same either
+way: stable first, volatile last. Instructions and tool definitions, then long-lived reference
+material, then the conversation history, then the new turn. Anything that changes per request
+(the time, a request id, the user's name, today's retrieved excerpts) belongs in the newest
+message, not near the top. A turn's excerpts are fine once they sit in the history, because
+from then on they are part of the prefix.
+
+**What it is worth, measured.** A 2,087-token prompt to a 4B model (Q4_K_M) on Ollama 0.32,
+one request at a time, no tools in the request:
+
+| what changed since the previous request | prefill (`prompt_eval_ms`) | server time (`total_ms`) |
+|---|---|---|
+| nothing cached (cold) | 330 ms | 612 ms |
+| nothing: the same prompt again | 7 ms (1 token evaluated) | 138 ms |
+| a 22-token turn appended | 11 ms | 127 ms |
+| a timestamp at the top of the system prompt, changed | 321 ms | 593 ms |
+| a timestamp at the end of the system prompt, changed | 13 ms | 122 ms |
+| the slot held another prompt; this one restored from host memory | 15 ms | 306 ms |
+
+`prompt_eval_count` was the whole prompt in every row: Ollama counts the prompt it was sent,
+not what it evaluated, so reuse shows in the time and never in the count. The timestamp at the
+end of the system prompt was cheap only because nothing followed it but one user message; with
+tools in the request, the tool list comes after it and is recomputed too. The last row is the
+`llama-server` that Ollama 0.32 starts per model: it has one slot (`-np 1`) whose cache holds
+one prompt, keeps recent prompts' KV state in host memory (about 0.14 MiB per token for this
+model), and restored 296 MiB for this prompt in 191 ms, time that shows in `total_ms` and not
+in `prompt_eval_ms`. Its log is the ground truth: `cached n_tokens = N` per request is the
+reused prefix, and `prompt eval time = X ms / N tokens` the evaluated rest.
+
+**Where this repository stands.** `src/slop_academy/ollama_api.py:Generation` carries the
+server's timings (`prompt_eval_ms`, `eval_ms`, `load_ms`, `total_ms`) beside the counts, and
+`src/slop_academy/ollama_api.py:OllamaClient.chat_once` sends `tools` in the order given, so a
+reordered list is a different prompt
+(`tests/test_lab_hooks_35_cache.py:test_chat_once_sends_the_tools_in_the_order_given`).
+`ChatOllama` passes the same durations through in each reply's `response_metadata`; the `/v1`
+endpoint's `usage` has the token counts only. The answer prompt
+(`src/slop_academy/engines/common.py:system_prompt`) ends with a reference code that
+`src/slop_academy/guardrails/policy.py:Guardrails` draws once per process: stable for every
+call of a run, so the cache works inside it, and different in the next process, whose first
+call is cold. A price table entry (`src/slop_academy/evals/prices.py:Price`) may carry
+`cache_read` and `cache_write` rates; the committed table lists base rates only.
+
+**What breaks the prefix without anyone deciding to.**
+
+- A timestamp, date, request id or user name in the system prompt. Put it in the last
+  message, or leave it out.
+- Tool order. A set, a dict built from one, a registry filled in import order, an MCP
+  server's listing, tools loaded on demand by rewriting the list: each can change the order
+  between calls. Sort once and keep it. JSON key order inside a schema counts the same way.
+- Adding or removing a tool mid-session. Anthropic's write-up on Claude Code keeps every tool
+  in every request and signals modes (its plan mode) with a message instead, and defers rarely
+  used tools as stubs that load on demand without changing the cached list.
+- Editing the system prompt to deliver news (the time, changed files). Send it as a note in
+  the next user message or tool result.
+- Switching models mid-session. Caches are per model; a cheaper model on a long conversation
+  starts cold. Hand off a summary to a subagent instead.
+- A template that renders earlier turns differently once a new one arrives. Thinking models
+  whose template drops the reasoning of earlier assistant turns change those turns' text, and
+  the prefix ends there every time. Compare `prompt_eval_ms` with the tokens you appended to
+  find it.
+- Trimming the oldest turn. The message right after the system prompt changes, so every turn
+  after a trim is a miss over the whole history. Trimming a little every turn misses every
+  turn; trimming down to half the budget when a threshold is passed misses once per firing.
+- Summarizing. The summarizer's own call misses if it uses a different system prompt or no
+  tools, and the first turn after the summary misses from the summary on. Running the
+  summarize request with the conversation's exact system prompt, tools and history, the
+  instruction appended as the last message, makes the summarizer's input a cache read (the
+  Claude Code write-up calls this cache-safe forking).
+
+**How hosted providers bill it.** The rates change; copy them with a date, as the committed
+table does (`evals/prices.yaml`). The shape, as of late 2026:
+
+- Anthropic caches at explicit breakpoints (`cache_control`, at most four, or one top-level
+  `cache_control` that places a breakpoint on the last cacheable block). A cache write costs
+  1.25 times the base input rate for the default five-minute lifetime and twice the base rate
+  for one hour; a read costs a tenth of it on most models. A read refreshes the lifetime. A
+  prefix under the model's minimum (512 to 4,096 tokens depending on the model) is not cached
+  and no error says so. The usage reports `cache_creation_input_tokens`,
+  `cache_read_input_tokens` and `input_tokens` (the uncached rest), which add up to the prompt.
+- OpenAI caches automatically from 1,024 tokens. On the models in the committed table writes
+  cost nothing extra, cached input has its own lower rate, and an entry lasts minutes of
+  inactivity (up to an hour) or, with `prompt_cache_retention` set to `24h`, a day; newer
+  models charge for writes as Anthropic does. `prompt_cache_key` routes related requests to the
+  same cache. The usage reports `cached_tokens` under `input_tokens_details` (Responses) or
+  `prompt_tokens_details` (Chat Completions).
+- Gemini caches implicitly on recent models and offers explicit caches with a lifetime and an
+  hourly storage charge; the usage reports `cached_content_token_count`.
+
+Two consequences for a design. A prompt below the minimum is billed in full every time, which
+is what the first turns of a short conversation are. And a request that waits longer than the
+lifetime between turns, a user who reads the answer for ten minutes, pays the write again.
+
+**When compaction pays.** Take a conversation of K + R tokens compacted to K, at base input
+rate u per token, write rate w and read rate r. Without compaction the R tokens would have been
+cache reads on every later turn, so each later turn saves about `R × r`. The compaction costs,
+once, the summarizer's tokens S plus the rewritten prefix, about `K × w − (K + R) × r` on the
+next turn. The payback turn is that one-off cost divided by the saving per turn. With K =
+1,500, R = 4,500, a summarizer that reads 6,000 tokens from the cache and writes 300, output at
+five times the input rate, writes at 1.25u and reads at 0.1u: S is 2,100u, the one-off cost
+is 1,875u + 2,100u − 600u, about 3,400u, the saving is 450u a turn, and compaction pays back
+after about eight turns. With no cache at all the saving is 4,500u a turn and it pays back in
+under two. Cheap reads make a long prefix cheap to keep, so compaction is mostly a decision
+about the window and about the model's attention, and its cost case is weaker than the token
+count suggests. On a local server the same sum runs in milliseconds of prefill.
+
+**Measuring it.** Per call, record the prompt tokens, the reused tokens (from the provider's
+usage, `timings.cache_n` on `llama-server`, or an estimate from the prefill time on Ollama),
+the prefill time and the time to first token. The hit rate that matters is the reused share of
+prompt tokens on calls after the first, per conversation; a few points of extra misses on a
+long-running agent are a visible cost and latency change, which is why the Claude Code team
+alerts on it. [Lab 35](../labs/35-context-engineering.md)'s second part measures five layouts
+on the conversation set this way, and [lab 50](../labs/50-inference-serving.md) measured one
+shared prefix under concurrent load.
 
 ## Trade-offs and alternatives
 
@@ -202,7 +333,7 @@ to expose.
   drops them, and the support check refuses. Compaction has to keep the cited chunks verbatim
   somewhere the structuring step can reach.
 - **Raising `num_ctx` to make the overflow go away.** It moves the KV cache past the budget;
-  `slop vram` shows the estimate turning red, and the model spills to the CPU, where every
+  `./slop vram` shows the estimate turning red, and the model spills to the CPU, where every
   call is slower than the overflow was.
 - **Trusting a summary as if it were retrieved text.** The context guard
   (`src/slop_academy/guardrails/checks.py:check_context_injection`) runs on the chunks, not
@@ -212,6 +343,14 @@ to expose.
   call; a verbose docstring on a tool costs its tokens times the number of calls.
 - **Measuring on `golden`.** Its single-source questions rarely need a second search, so the
   peak stays low and a strategy looks harmless. `golden-hard` is where the loops run long.
+- **Reading `prompt_eval_count` as the tokens evaluated.** Ollama reports the whole prompt
+  whether it reused a cached prefix or not, so a layout that destroys the cache and one that
+  keeps it show the same count. The prefill time (`prompt_eval_ms`) and the server log's
+  `cached n_tokens` lines are where the difference is.
+- **Compacting for cost on a cached provider.** Trimming or summarizing rewrites the prefix,
+  and the turn after it pays full price or a write surcharge for everything it kept; with
+  reads at a tenth of the base rate, the saving takes several turns to arrive. Compact for the
+  window, and do the payback sum before claiming a saving.
 - **Overlap counted twice.** Two adjacent chunks in one context repeat their 150-character
   overlap; a context budget that counts chunks, not tokens, undercounts by that much per
   neighbour.
@@ -223,8 +362,8 @@ to expose.
   shows which cases came close; `jq '[.cases[].peak_input_tokens] | max'` is the number to
   compare with 8192 minus the answer budget. A `null` peak means no call reported its own
   count.
-- **What was sent.** `slop ask -e lc-agent --context "the question"` lists the retrieved
-  chunks; `slop search -k 10 --full "the question"` prints whole chunks with their sizes, so
+- **What was sent.** `./slop ask -e lc-agent --context "the question"` lists the retrieved
+  chunks; `./slop search -k 10 --full "the question"` prints whole chunks with their sizes, so
   the characters per chunk and the overlap are visible. With `SLOP_TRACING` on, each model
   call is a span with its prompt token count, and the [tracing page](tracing.md) shows how to
   read the sequence of calls growing; `scripts/capture_trace.py` prints the span tree for one
@@ -240,8 +379,8 @@ to expose.
   `exceed_context_size_error` that names both sizes. The server's log says more than the
   client sees.
 - **What a strategy did.** Name the runs and read the paired diff:
-  `slop eval run -e lc-agent -d golden-hard -x lab35-trim --note "trim at 6000"` and then
-  `slop eval diff RUN_A RUN_B` on `coverage`, `faithfulness`, `recall@5`, `mean_llm_calls`
+  `./slop eval run -e lc-agent -d golden-hard -x lab35-trim --note "trim at 6000"` and then
+  `./slop eval diff RUN_A RUN_B` on `coverage`, `faithfulness`, `recall@5`, `mean_llm_calls`
   and the "Path changes" table, which lists the cases whose steps changed (a summarization
   call shows up there).
 - **Tests.** `tests/test_lab_hooks_35_38.py` covers the peak semantics per engine and the
@@ -256,7 +395,9 @@ to expose.
   `evals/prices.yaml` lists base rates only). That rewards a stable prefix: system prompt and
   tool schemas first, variable text last, and no timestamp or request id near the top. Local
   servers reuse the KV cache for a repeated prefix too, which cuts prefill time rather than
-  money.
+  money. [Prompt caching across turns](#prompt-caching-across-turns) has the rules, the
+  measured costs and the payback arithmetic for compaction; alert on the cache hit rate the
+  way you alert on latency.
 - **Windows of 128K and more** make "does it fit" a cost and latency question instead of a
   correctness one, and the middle-of-context effect gets worse, not better. Retrieval stays
   worth it for the same reasons it is at 8K; what changes is that `top_k` becomes a cost knob.
@@ -316,6 +457,24 @@ to expose.
 - **How does prompt caching change what a good prompt layout is?** A stable prefix (system
   prompt, tool schemas) followed by the variable part is billed at the cached rate on hosted
   providers and reuses the KV cache locally; anything unique near the top defeats both.
+- **Why is a timestamp at the end of the system prompt still a cache miss?** In Qwen3's
+  template, as in most, the tool list follows the system prompt's text, and the history follows
+  both; a changed token there invalidates the tools and every turn after them. The time belongs
+  in the newest message.
+- **How can you tell, on Ollama, how much of a prompt was reused?** Not from
+  `prompt_eval_count`, which counts the whole prompt. The prefill time drops to a few
+  milliseconds for a reused prefix, and the `llama-server` log Ollama 0.32 writes has
+  `cached n_tokens` per request. Fit the cold prefill time against tokens to estimate the
+  evaluated part, and check it against the log.
+- **What do trimming and summarizing do to a prompt cache, and how do you limit the damage?**
+  Both rewrite early messages, so the next turn misses from the first change. Trim in steps
+  (down to half the budget when a threshold is passed) so the miss comes once per firing, and
+  run the summarizer with the conversation's own system prompt, tools and history plus the
+  instruction as the last message, so its input is a cache read.
+- **When does compaction pay for itself on a provider with cache pricing?** When the reads it
+  saves on later turns (the removed tokens times the read rate, per turn) add up to its one-off
+  cost: the summarizer's tokens plus rewriting the kept prefix at the write rate. With reads at
+  a tenth of the base rate that takes several turns; without caching it takes one or two.
 - **Is a summary trusted input?** No. The context guard scanned the chunks, not the summary a
   model wrote from them; an injected instruction can survive in paraphrase, so a summary is
   model output and gets the same suspicion as a tool result.

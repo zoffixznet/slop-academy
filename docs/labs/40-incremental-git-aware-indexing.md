@@ -36,7 +36,7 @@ documents that disappeared from a source that was loaded. `VectorStore.document_
 
 So only changed documents are embedded, but everything else is still paid for on every run:
 `run_ingest()` in `src/slop_academy/runtime.py` reads and normalises every file of every
-source, and the comparison scrolls every payload in the collection. `slop ingest --json`
+source, and the comparison scrolls every payload in the collection. `./slop ingest --json`
 reports each phase in `timings` (`load`, `compare`, `embed`, `write`), so you can see which
 one a one-line change actually spends its time in.
 
@@ -69,7 +69,7 @@ Today that is a delete and an add, with the whole file re-embedded.
   documents to ingest and paths to delete. `ingest_documents(docs, ..., sources=set())`
   ingests a subset without deleting anything that was not loaded;
   `VectorStore.document_hashes()` plus `VectorStore.delete_chunks()` remove a path.
-- `slop ingest` in `src/slop_academy/cli.py`: a `--since REV` option (the other end is
+- `./slop ingest` in `src/slop_academy/cli.py`: a `--since REV` option (the other end is
   `HEAD`, or the working tree), and a `--dry-run` that prints what would change without
   touching the index.
 - Somewhere to remember which commit the index was last brought up to date with, per source:
@@ -87,7 +87,7 @@ Today that is a delete and an add, with the whole file re-embedded.
   the two, keys and hashes, and the set of chunk ids. Everything else is optimisation.
 - Use a scratch data dir for the experiments (`SLOP_DATA_DIR=data-lab40`, with
   `data-lab40/corpus` and `data-lab40/runs` linked to the default data dir's), build it with
-  one full `slop ingest`, and note the commit. Then keep working on a branch: every commit
+  one full `./slop ingest`, and note the commit. Then keep working on a branch: every commit
   after that one is a range to ingest incrementally. A throwaway branch with a few `git mv`
   commits gives you a rename-heavy range without touching anything you keep.
 - Renames: `-M` reports a rename only above a similarity threshold, so a renamed and edited
@@ -114,12 +114,12 @@ Today that is a delete and an add, with the whole file re-embedded.
 ## Eval command
 
 ```sh
-SLOP_DATA_DIR=data-lab40 slop ingest --json
-SLOP_DATA_DIR=data-lab40 slop ingest --since <indexed commit> --dry-run
-SLOP_DATA_DIR=data-lab40 slop ingest --since <indexed commit> --json
-SLOP_DATA_DIR=data-lab40 slop eval run --retrieval-only -d golden -x lab40-incremental
-slop eval run --retrieval-only -d golden -x lab40-full
-slop eval diff <lab40-full run> <lab40-incremental run>
+SLOP_DATA_DIR=data-lab40 ./slop ingest --json
+SLOP_DATA_DIR=data-lab40 ./slop ingest --since <indexed commit> --dry-run
+SLOP_DATA_DIR=data-lab40 ./slop ingest --since <indexed commit> --json
+SLOP_DATA_DIR=data-lab40 ./slop eval run --retrieval-only -d golden -x lab40-incremental
+./slop eval run --retrieval-only -d golden -x lab40-full
+./slop eval diff <lab40-full run> <lab40-incremental run>
 ```
 
 (`--since` and `--dry-run` are what you add.) Success is a table with one row per commit
@@ -132,7 +132,7 @@ no change.
 ## Stretch goal
 
 Keep the index fresh without anyone running a command: a `post-commit` git hook, or a file
-watcher in `slop serve` that queues an incremental ingest through the same job lock the web
+watcher in `./slop serve` that queues an incremental ingest through the same job lock the web
 app uses for model work (`src/slop_academy/web/jobs.py`), so it never embeds while an
 answer is being generated. Then measure time to fresh from the commit to the first search
 that sees the change, and decide what the web app should show while the index is behind.
@@ -144,7 +144,7 @@ that sees the change, and decide what the web app should show while the index is
 2. A changed path from `git diff` is not always a document. Which three things decide
    whether the source would have loaded it?
 3. How do you prove the incremental index is identical to a full rebuild, and which phase in
-   `slop ingest --json` should a one-line change spend its time in?
+   `./slop ingest --json` should a one-line change spend its time in?
 
 ---
 

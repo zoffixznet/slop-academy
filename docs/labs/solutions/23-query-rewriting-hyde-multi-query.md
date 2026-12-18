@@ -150,7 +150,7 @@ retriever = Retriever(
 ```
 
 All three names go into `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so
-`slop eval diff` lists them under "Settings that differ".
+`./slop eval diff` lists them under "Settings that differ".
 
 Counting the cost: `--retrieval-only` rows used to report zero latency and zero LLM calls.
 `_run_retrieval_only()` in `src/slop_academy/evals/runner.py` now reads the transform's
@@ -241,15 +241,15 @@ making it below.
 All runs use the local 4B chat model at temperature 0 for the transforms, the configured
 nomic embeddings, and `top_k` 5. Retrieval-only runs cover the 35 `hm-` and `hx-` cases of
 `golden-hard` (`--case 'hm-*' --case 'hx-*'`), each diffed against a plain run made in the
-same session. The interval is the paired 95% bootstrap interval from `slop eval diff`.
+same session. The interval is the paired 95% bootstrap interval from `./slop eval diff`.
 
 ```sh
-slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-none
+./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-qt-none
 for t in rewrite hyde hyde-doc hyde-q multi multi-only; do
-  SLOP_QUERY_TRANSFORM=$t slop eval run --retrieval-only -d golden-hard \
+  SLOP_QUERY_TRANSFORM=$t ./slop eval run --retrieval-only -d golden-hard \
     --case 'hm-*' --case 'hx-*' -x lab23-qt-$t
 done
-slop eval diff <lab23-qt-none run> <lab23-qt-multi run>
+./slop eval diff <lab23-qt-none run> <lab23-qt-multi run>
 ```
 
 **The three transforms, default RRF merge** (plain: recall@5 0.49, hit@5 0.71, MRR 0.51,
@@ -350,8 +350,8 @@ second source, but five slots cannot hold the question's best chunks and the hop
 `-k 10` (`recall@10`; plain 0.56, hit@10 0.74):
 
 ```sh
-slop eval run --retrieval-only -k 10 -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-k10-none
-SLOP_QUERY_TRANSFORM=multi SLOP_QUERY_FUSION=interleave slop eval run --retrieval-only -k 10 \
+./slop eval run --retrieval-only -k 10 -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-k10-none
+SLOP_QUERY_TRANSFORM=multi SLOP_QUERY_FUSION=interleave ./slop eval run --retrieval-only -k 10 \
   -d golden-hard --case 'hm-*' --case 'hx-*' -x lab23-k10-multi-interleave
 ```
 

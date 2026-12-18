@@ -327,13 +327,13 @@ def run_eval(
     if isinstance(ds, ToolCallSet):
         raise EvalError(
             f"{ds.name} is a tool-calling benchmark (kind: toolcall): its cases offer tools "
-            "to a model directly, so no engine answers them and `slop eval run` cannot score "
+            "to a model directly, so no engine answers them and `./slop eval run` cannot score "
             "them"
         )
     if isinstance(ds, AgencySet):
         raise EvalError(
             f"{ds.name} is a set of tasks for the fixture agent (kind: agency): its cases "
-            "run against fixture tools, so no engine answers them and `slop eval run` "
+            "run against fixture tools, so no engine answers them and `./slop eval run` "
             "cannot score them"
         )
     # The guards never search, so a guards-only run leaves the retrieval scope alone: the

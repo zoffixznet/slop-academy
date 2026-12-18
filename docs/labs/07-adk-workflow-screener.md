@@ -31,7 +31,7 @@ Workflow with human-in-the-loop, and get it running under `adk web`.
   the [LangGraph reading guide](../field-guide/reading-the-source/langgraph.md) on `interrupt()`
   and checkpoints, so you can say precisely what each side persists.
 - [Mock screener](../screener.md): topics, question styles, difficulty levels and the question
-  bank. The port has to keep all of them, since `slop progress` reads the same database.
+  bank. The port has to keep all of them, since `./slop progress` reads the same database.
 - Failure modes: the screener is not scored by the evals, so it has no row in the
   [failure-modes catalogue](../field-guide/failure-modes.md). The recorded mistakes that apply
   are on the LangGraph page above and in [exercise 04](../exercises/04-screener-thread-id.md),
@@ -117,13 +117,13 @@ Named here so you know what to reuse; none of them is wired to ADK yet.
 - Find ADK 2.x's actual human-in-the-loop mechanism before assuming it maps one-to-one onto
   LangGraph's `interrupt()`/`Command(resume=...)`; the two frameworks may expose pausing and
   resuming a run differently, and the ADK docs in this project's corpus (the
-  2.0 and workflow pages of the `adk` source, fetched by `slop corpus fetch`) are searchable
-  with `slop search --source adk` once ingested.
+  2.0 and workflow pages of the `adk` source, fetched by `./slop corpus fetch`) are searchable
+  with `./slop search --source adk` once ingested.
 - A session needs some form of persistence to survive a restart, the same requirement the
   LangGraph version solves with a SQLite checkpointer; check what ADK's session service
   offers here (`InMemorySessionService` is what the study-hall engine uses today, and is
   explicitly not durable across restarts).
-- Reuse `screener/progress.py` unchanged if you can: `slop progress` should keep working
+- Reuse `screener/progress.py` unchanged if you can: `./slop progress` should keep working
   regardless of which orchestration produced the session's scores, since it only reads from
   the shared SQLite progress database.
 - Expose the new graph the same way the study-hall Workflow is exposed for `adk web`: a
@@ -133,9 +133,9 @@ Named here so you know what to reuse; none of them is wired to ADK yet.
   LangGraph `ask` node does nothing before `interrupt()`. A pause id that is unique per
   question (not per node) is what stops a resumed loop from reading question one's answer
   twice.
-- The web screener and `slop screener --resume` open the LangGraph graph. Decide early
+- The web screener and `./slop screener --resume` open the LangGraph graph. Decide early
   whether the ADK session is reachable from them (a flag on the session class) or only from
-  `adk web`, and say so in your notes; `slop screener --list` and `slop progress` will show
+  `adk web`, and say so in your notes; `./slop screener --list` and `./slop progress` will show
   sessions from either orchestration because they read the shared progress database.
 
 ## How to measure it
@@ -160,7 +160,7 @@ For a comparison that says something, pair the two orchestrations session by ses
 - Record per session: wall seconds, structured model calls (wrap the chat model and count),
   follow-ups asked, and the `(topic, style, score)` rows the session wrote. Put the paired
   differences through `paired_bootstrap()` in `src/slop_academy/evals/stats.py` and print them
-  with `fmt_interval()`, the same interval `slop eval diff` reports.
+  with `fmt_interval()`, the same interval `./slop eval diff` reports.
 - Two passes: one with the real model (four to ten sessions; expect "no detectable
   difference" on calls and seconds, and identical topic and style draws), and one with
   `DocGroundedChat`, which isolates the orchestration's own cost (session-service writes, the
@@ -171,7 +171,7 @@ For a comparison that says something, pair the two orchestrations session by ses
   by side in Phoenix.
 
 Success is: a scripted session completes and resumes through the ADK driver in the unit
-tests with no model call to peek at a pending question; `slop progress` shows the ADK session
+tests with no model call to peek at a pending question; `./slop progress` shows the ADK session
 next to the LangGraph ones; and the paired comparison reads "no detectable difference" on
 model calls, with the orchestration overhead quantified.
 
@@ -179,15 +179,15 @@ model calls, with the orchestration overhead quantified.
 
 Make the topic-weighting and scoring behavior verifiably identical between the LangGraph and
 ADK versions: seed both with the same session id and scripted answers and diff the resulting
-`slop progress` output.
+`./slop progress` output.
 
 ## Checkpoint questions
 
 1. On resume, what does LangGraph re-run, what does the ADK mechanism you used re-run, and
    why does that make "nothing expensive before the pause" a rule on both sides?
 2. Which parts of a screener session survive a process restart in each version, in which file,
-   and keyed by what? What does `slop screener --resume` find, and what does it not?
-3. Why do `slop progress` numbers not depend on the orchestration, and which inputs decide
+   and keyed by what? What does `./slop screener --resume` find, and what does it not?
+3. Why do `./slop progress` numbers not depend on the orchestration, and which inputs decide
    the topic, style and difficulty draws so that two orchestrations given the same session id
    ask the same questions?
 

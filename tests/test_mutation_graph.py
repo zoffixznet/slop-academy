@@ -14,7 +14,15 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from slop_academy.logs import LOGGER_NAME
-from slop_academy.schemas import Chunk, Citation, Grade, Question, RetrievedChunk, RubricPoint
+from slop_academy.schemas import (
+    Chunk,
+    Citation,
+    Evidence,
+    Grade,
+    Question,
+    RetrievedChunk,
+    RubricPoint,
+)
 from slop_academy.screener import graph as g
 from slop_academy.screener.progress import SessionOptions
 from slop_academy.screener.session import (
@@ -71,9 +79,9 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
     with ScreenerSession(runtime, model=chat) as session:
         sid = session.start(2, opts)
         first = session.pending(sid)
-        second = session.answer(sid, "first answer")
-        follow = session.answer(sid, "second answer")
-        done = session.answer(sid, "the reason")
+        second = session.answer(sid, "Structured output validates replies against a schema.")
+        follow = session.answer(sid, "Guardrails redact PII and block prompt injection.")
+        done = session.answer(sid, "Tracing records spans with timings per step.")
         state = session.graph.get_state(g.session_config(sid)).values
 
     assert isinstance(second, PendingPrompt) and second.question_index == 2
@@ -90,7 +98,7 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
     assert follow.previous is not None and follow.previous.score == 5
     assert isinstance(done, SessionSummary) and done.mean_score == 4.0
     assert state["done"] is True
-    assert state["clean_answer"] == "second answer"
+    assert state["clean_answer"] == "Guardrails redact PII and block prompt injection."
     assert state["question"]["topic"] == state["topic"]
     assert state["question"]["style"] == state["style"]
     # The question writer is asked with a fixed instruction after the system prompt.
@@ -124,6 +132,8 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
                 "llm_calls": 1,
                 "pii": "pass",
                 "dropped_citations": 0,
+                "dropped_points": 0,
+                "non_answer": None,
             },
         ]
         if n == 2:
@@ -140,7 +150,13 @@ def test_a_bank_session_logs_the_question_it_picked_and_makes_no_writing_call(
     bank = _fixture_bank(tmp_path)
     runtime.settings.question_bank = bank
     opts = session_options(["langgraph"], ["debugging"], "intermediate", "bank", bank)
-    run_scripted(runtime, ["an answer"], 1, model=DocGroundedChat(), options=opts)
+    run_scripted(
+        runtime,
+        ["Hybrid search fuses dense and sparse rankings."],
+        1,
+        model=DocGroundedChat(),
+        options=opts,
+    )
     events = {e["event"]: e for e in _events(caplog)}
     assert events["screener.pick_topic"] == {
         "event": "screener.pick_topic",
@@ -181,7 +197,13 @@ class _NamingChat(DocGroundedChat):
 
 def test_a_code_reading_question_that_names_its_file_is_not_given_the_reference_again(runtime):
     opts = session_options(["rag"], ["code-reading"])
-    summary = run_scripted(runtime, ["an answer"], 1, model=_NamingChat(), options=opts)
+    summary = run_scripted(
+        runtime,
+        ["A checkpointer saves graph state per thread."],
+        1,
+        model=_NamingChat(),
+        options=opts,
+    )
     prompt = summary.questions[0].prompt
     assert prompt.startswith("What does ") and prompt.endswith(".py do?")
     assert "Code:" not in prompt
@@ -385,6 +407,7 @@ def test_grade_answer_drops_ungrounded_citations_and_redacts_the_answer():
     misquoted = _grade(
         covered=[1, 3],
         missed=[2],
+        evidence=[Evidence(point=1, quote="mail"), Evidence(point=3, quote="Mail")],
         citations=[
             Citation(chunk_id=c1.id, quote="the state of each thread"),
             Citation(chunk_id=c2.id, quote="never written there"),
@@ -428,7 +451,9 @@ def test_grade_answer_retries_twice_by_default():
     )
     bad = _grade(covered=[7])
     chat = _Scripted([_ok(bad)] * 4)
-    out = g.grade_answer(chat, q, [_hit(c1)], "answer", topic="t", style="technical")
+    out = g.grade_answer(
+        chat, q, [_hit(c1)], "checkpoints keep thread state", topic="t", style="technical"
+    )
     assert out.llm_calls == 3 and len(chat.outs) == 1
 
 
@@ -588,7 +613,7 @@ def test_each_question_draws_its_topic_from_a_seed_of_the_session_and_its_index(
         prompts = [session.pending(sid)]
         for index in (1, 2):
             # the answer is recorded before the next pick, so the stats read now are its stats
-            prompts.append(session.answer(sid, "an answer"))
+            prompts.append(session.answer(sid, "Hybrid search fuses dense and sparse rankings."))
             topics.append(expected(sid, index))
     assert [p.topic for p in prompts] == topics
 

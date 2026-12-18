@@ -4,7 +4,7 @@ Open this only after attempting [the lab](../36-trajectory-evals.md).
 
 ## Approach
 
-The scorer works on stored rows, never on live runs: `slop eval trajectory <run>` reads a
+The scorer works on stored rows, never on live runs: `./slop eval trajectory <run>` reads a
 finished run's `report.json`, pairs each row with its case's `ExpectedTrajectory` from
 `load_trajectories()`, and scores it. Iterating on the scorer then costs nothing, and the same
 three engine runs were rescored dozens of ways (match overrides, implicit retrieval, ADK with
@@ -41,7 +41,7 @@ call's first `query_any` term as its `query` argument (the closest a loose term 
 an expected argument). Each case where the two verdicts differ gets a one-line reason.
 
 Last, `--against <run>` pairs two runs on the same set and reports each part's paired
-difference with the same interval and verdict wording `slop eval diff` uses for the answer
+difference with the same interval and verdict wording `./slop eval diff` uses for the answer
 metrics. That is what makes the trajectory scores usable as a regression check.
 
 ## The code
@@ -226,7 +226,7 @@ def paired_parts(before, after, resamples=DEFAULT_RESAMPLES, seed=DEFAULT_SEED):
     return out
 ```
 
-`src/slop_academy/cli.py`: `slop eval trajectory RUN` with `-d/--dataset` (score against
+`src/slop_academy/cli.py`: `./slop eval trajectory RUN` with `-d/--dataset` (score against
 another trajectory file with the same case ids), `--match exact|in_order|any_order` (override
 every case's mode), `--adk`, `--ignore-args/--no-ignore-args` (default on), `--implicit-retrieval`,
 `--against RUN` and `--json`. It loads the run with `load_eval_run()`, refuses a comparison
@@ -294,7 +294,7 @@ Read per engine:
 | calls | +0.08 [-0.25, +0.38], no detectable difference | +0.33 [-0.04, +0.67], no detectable difference | 0.50 fewer [-0.88, -0.17] |
 | path_ok | +0.29 [+0.12, +0.50], better | +0.46 [+0.25, +0.67], better | -0.12 [-0.25, 0.00], no detectable difference |
 
-`slop eval diff` on the same pairs, for the answer metrics: pydantic-ai against lc-agent,
+`./slop eval diff` on the same pairs, for the answer metrics: pydantic-ai against lc-agent,
 refusal correct +0.21 [+0.04, +0.38] and retries +0.79 [+0.25, +1.29] (worse), coverage
 -0.05 [-0.16, +0.08] and faithfulness -0.09 [-0.20, 0.00] with no detectable difference. adk
 against lc-agent, refusal correct +0.21 [+0.04, +0.38], latency -3.09 s [-5.29, -1.13] and
@@ -306,7 +306,7 @@ detectably better than lc-agent's while its coverage is no different.
 
 lc-agent against itself a day apart (`lab36-lc2` against `lab36-lc`): no part moved
 detectably (`calls_matched` -0.12 [-0.29, 0.00], `path_ok` -0.08 [-0.21, 0.00], `calls` -0.25
-[-0.67, +0.08]). On the answer side, `slop eval diff` called coverage worse by 0.28 [-0.50,
+[-0.67, +0.08]). On the answer side, `./slop eval diff` called coverage worse by 0.28 [-0.50,
 -0.07] and faithfulness worse by 0.12 [-0.23, -0.03]. The index was re-ingested between the
 two runs, so this is not a clean noise floor, but it is the pattern the lab's last hint
 predicts: the deterministic scores are steadier than the judged ones.
@@ -410,7 +410,7 @@ trustworthy (see ts-01 above); the trajectory side needs no model at all.
   row, a call is good when it returned an expected source. That separates "asked well, ranked
   badly" (ts-02) from "asked badly" without a hand-written term list.
 - Make `--against` a CI gate: fail when `path_ok` or `over_limit` moves the wrong way with an
-  interval that excludes zero, like `slop eval run --check` does for the answer metrics. Part 2
+  interval that excludes zero, like `./slop eval run --check` does for the answer metrics. Part 2
   below builds that gate on repeated runs, where it fails on pass rates and pass^k.
 - Score the lc-agent fallback separately: a part for "the engine had to search because the
   model did not" would turn the bad-path-right-answer cell into a number per engine.
@@ -469,7 +469,7 @@ newly failing when none does: at p = 0.9 a case passes all of five trials 59% of
 
 Parts 1 and 2 together are about 1,700 lines with the tests, so the code is on the
 `solutions/lab-36` branch: `src/slop_academy/evals/trajectory_scoring.py` (the scorer, the ADK
-adapter, the estimators and the gate), the `slop eval trajectory` command in
+adapter, the estimators and the gate), the `./slop eval trajectory` command in
 `src/slop_academy/cli.py` (after `eval synth`), `tests/test_trajectory_scoring.py` (46 tests),
 the command's section in `docs/cli.md`, and the lab's entry removed from `ADDS` in
 `tests/test_docs_commands.py`. The snippets below carry the design.
@@ -543,14 +543,14 @@ No row was a cache hit. The four runs took about 50 minutes of GPU time together
 95% bootstrap over the 24 cases.
 
 ```sh
-slop eval run -e lc-agent -d trajectories --repeat 5 -x lab36-rep-lc
-slop eval run -e pydantic-ai -d trajectories --repeat 5 -x lab36-rep-pai
-slop eval run -e adk -d trajectories --repeat 5 -x lab36-rep-adk
-SLOP_TEMPERATURE=0 slop eval run -e lc-agent -d trajectories --repeat 3 --no-judge -x lab36-rep-lc-t0
-slop eval trajectory <run> --passk
-slop eval trajectory <adk run> --passk --implicit-retrieval
-slop eval trajectory <pydantic-ai run> --passk --against <lc-agent run>
-slop eval diff <lc-agent run> <pydantic-ai run>
+./slop eval run -e lc-agent -d trajectories --repeat 5 -x lab36-rep-lc
+./slop eval run -e pydantic-ai -d trajectories --repeat 5 -x lab36-rep-pai
+./slop eval run -e adk -d trajectories --repeat 5 -x lab36-rep-adk
+SLOP_TEMPERATURE=0 ./slop eval run -e lc-agent -d trajectories --repeat 3 --no-judge -x lab36-rep-lc-t0
+./slop eval trajectory <run> --passk
+./slop eval trajectory <adk run> --passk --implicit-retrieval
+./slop eval trajectory <pydantic-ai run> --passk --against <lc-agent run>
+./slop eval diff <lc-agent run> <pydantic-ai run>
 ```
 
 #### pass^k, per engine and definition
@@ -687,7 +687,7 @@ cases pass every time, so a single run already had it right); within-case varian
 it is, decided the refusal one. On `path-answer`, one single-trial pairing in five would have
 reported a "better" the repeats do not support.
 
-`slop eval diff` on the same two repeated runs (per-case means over trials) for the judged
+`./slop eval diff` on the same two repeated runs (per-case means over trials) for the judged
 metrics: coverage -0.07 [-0.15, -0.00] and faithfulness -0.07 [-0.13, -0.02], both "B worse";
 part 1's single runs had both as no detectable difference. Trial j against trial j, coverage
 was "worse" in 2 pairings of 5 and faithfulness in 2 (trial 5 had coverage at +0.06): averaging
@@ -750,7 +750,7 @@ rather than the gate: a drop of 0.20 still left its interval touching zero.
   per-case estimate is 0.33.
 - **pass@k saturates fast on this set** (pydantic-ai's refusal pass@3 is already 1.00): with
   few flaky cases, best-of-k says very little, and pass^k is the number that moves.
-- **`slop eval diff` lists flipped checks for first trials only** on repeated runs; its tables
+- **`./slop eval diff` lists flipped checks for first trials only** on repeated runs; its tables
   of flips and status changes describe trial 1, not the run. The metric rows are per-case means.
 
 ### What to try next

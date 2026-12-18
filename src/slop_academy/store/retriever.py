@@ -124,7 +124,7 @@ def scope_filter(store: VectorStore, sources: list[str], include_paths: dict[str
     if not clauses:
         raise StoreNotBuilt(
             f"the retrieval scope ({', '.join(sources)}) matches no indexed chunk",
-            hint="run `slop ingest` for those sources",
+            hint="run `./slop ingest` for those sources",
         )
     return models.Filter(should=clauses)
 

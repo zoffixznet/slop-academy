@@ -14,7 +14,6 @@ concurrency:
 env:
   UV_VERSION: "0.12.5"
   UV_PYTHON_DOWNLOADS: never
-  FORCE_COLOR: "1"
 
 jobs:
   test:
@@ -35,9 +34,11 @@ jobs:
       - name: Lint
         run: make lint
       # Unit and API tests only: they fake every model and refuse network access. The smoke and
-      # browser suites need a running Ollama and are not run here.
+      # browser suites need a running Ollama and are not run here. Colour comes from pytest's
+      # own option: FORCE_COLOR in the environment would also colour the CLI output and the
+      # pytest runs that the tests capture and match.
       - name: Unit tests
-        run: make test
+        run: make test PYTEST_ARGS=--color=yes
 
   image:
     name: container image

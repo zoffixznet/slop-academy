@@ -249,7 +249,7 @@ router_escalate: str = "refused,error,retried,output_guard"   # validated agains
 swap_models: bool = False
 ```
 
-`Engine.missing_config()` (a classmethod returning None by default) lets `slop compare` skip the
+`Engine.missing_config()` (a classmethod returning None by default) lets `./slop compare` skip the
 router when no small model is set instead of failing the whole comparison.
 
 `ollama/optional/slop-qwen3-1.7b.Modelfile`, created by hand with `ollama create`. It sits in a
@@ -290,17 +290,17 @@ run's summary:
 | cascade | 0.34 [0.25, 0.43] | 0.56 [0.51, 0.63] | 0.92 [0.86, 0.98] | 0.72 [0.60, 0.84] | 10.23 [9.04, 11.39] | 3.81 | 9 / 54 | 109 | 834 s |
 | cascade, no retry signal | 0.33 [0.24, 0.42] | 0.56 [0.50, 0.62] | 0.92 [0.86, 0.98] | 0.73 [0.60, 0.85] | 10.04 [8.73, 11.48] | 3.67 | 14 / 49 | 99 | 845 s |
 
-`slop eval history -p lab34-` lists the same runs grouped by engine and model, next to the
+`./slop eval history -p lab34-` lists the same runs grouped by engine and model, next to the
 committed `chain/golden-hard/63` baseline. Latency is per case and includes the router's own
 swaps; the judge's swaps happen outside it (they are why the small-only run takes longer on the
-wall clock than the large-only run: two loads per case). After every run `slop vram` showed one chat model (the 4B judge, 3611 MB) plus
+wall clock than the large-only run: two loads per case). After every run `./slop vram` showed one chat model (the 4B judge, 3611 MB) plus
 the embedder (308 MB), 3919 MB of a 5000 MB budget, and the swapper's in-run peak was the same
 3919 MB: the two chat models were never resident together. That proof is in the run, not
 by hand: `ModelSwapper.check()` reads `/api/ps` after every load and raises
 `VramBudgetExceeded` over the budget. With the server's `OLLAMA_MAX_LOADED_MODELS` above 1 and
 nothing unloading them, Ollama would have kept both models loaded until `keep_alive` ran out.
 
-Paired diffs (`slop eval diff`, B minus A over the shared cases):
+Paired diffs (`./slop eval diff`, B minus A over the shared cases):
 
 | A to B | coverage | faithfulness | citations_valid | refusal_correct | latency s |
 |---|---|---|---|---|---|
@@ -372,10 +372,10 @@ slow and priced and the trade looks completely different.
   4 s after the `keep_alive: 0` request, so the swapper has to poll until the model is gone
   before loading the next one, or the budget check sees both. The swapper's `load_s` counter
   covers only the load; the unload wait shows up only in latency and wall clock.
-- `slop eval run --model ollama:slop-qwen3-1.7b` printed "the configured models need about
+- `./slop eval run --model ollama:slop-qwen3-1.7b` printed "the configured models need about
   6538 MB of VRAM, over the 5000 MB budget": the preflight adds the model under test and the
   judge as if both were resident. With `SLOP_SWAP_MODELS=1` they never are, which the after-run
-  `slop vram` and the swapper's peak confirm. `slop vram` also lists the small model with role
+  `./slop vram` and the swapper's peak confirm. `./slop vram` also lists the small model with role
   "other", because only `chat_model` and `judge_model` have roles.
 - The cascade's signals overlap. The citation retry and the output guard's grounding warning
   fire on the same weak answers, so turning one off moves the escalations to the other. Look at

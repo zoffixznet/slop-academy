@@ -45,15 +45,15 @@ to drive and check the next change. The hard parts are not the buttons. They are
 ratings mean something, writing a case a reviewer can stand behind from a rating and a
 sentence, and keeping the provenance so a case can be traced back, re-checked or removed.
 
-The hook is the answer log. `slop ask` and the web Study screen append every answer to
+The hook is the answer log. `./slop ask` and the web Study screen append every answer to
 `data/answers/answers.jsonl` through `record_answer()` in `src/slop_academy/answer_log.py`,
-under a 12-character id. The id comes back on the result as `EngineResult.answer_id`: `slop
-ask` prints it last (`answer id: ...`), `slop ask --json` has it as `answer_id`, and the web
+under a 12-character id. The id comes back on the result as `EngineResult.answer_id`: `./slop
+ask` prints it last (`answer id: ...`), `./slop ask --json` has it as `answer_id`, and the web
 page carries it on the answer as `data-answer-id`. Each line holds what a reviewer needs
 without re-running anything: the question, engine, model, status, the answer and its
 citations, where each retrieved chunk came from, the guard verdicts that fired, usage, the
 trace id, and the effective settings. `read_answers()` and `find_answer()` read it back. The
-`slop study` REPL does not log its answers yet.
+`./slop study` REPL does not log its answers yet.
 
 Eval cases can say where they came from: `GoldenCase` and `RedTeamCase` in
 `src/slop_academy/evals/datasets.py` have an optional free-form `provenance` mapping that the
@@ -78,15 +78,15 @@ correct answer is a confirmation and rarely a case.
   POST endpoint in `src/slop_academy/web/app.py`. The origin check in
   `src/slop_academy/web/security.py` already protects every POST; your endpoint should not need
   an exception to it. Keyboard access and contrast follow the rest of the app.
-- The CLI: a `slop feedback` command group in `src/slop_academy/cli.py` (rate an answer id, list
-  ratings, and the review), and `/up` and `/down` in `slop study` for the last answer once the
+- The CLI: a `./slop feedback` command group in `src/slop_academy/cli.py` (rate an answer id, list
+  ratings, and the review), and `/up` and `/down` in `./slop study` for the last answer once the
   REPL logs its answers.
 - The review: for each disagreement, show the logged answer, its citations and retrieved
   chunks, and let the reviewer write a case (question, topic, expected sources, key points,
   `should_refuse`, or a red-team category and expected verdict) or discard the item with a
   reason. Cases go to new files in `evals/datasets/`, `golden-feedback.yaml` and
   `redteam-feedback.yaml`, never into `golden.yaml` or `redteam.yaml`.
-- `tests/test_lab_hooks_43_45.py` shows the log entry, the id in `slop ask` and on the web
+- `tests/test_lab_hooks_43_45.py` shows the log entry, the id in `./slop ask` and on the web
   page, and a case that keeps its provenance.
 
 ## Hints
@@ -95,7 +95,7 @@ correct answer is a confirmation and rarely a case.
   down; most of the review's value is in that line.
 - Expected sources are the expensive part of a case. The logged retrieved chunks are a good
   start when the right chunk was retrieved and the answer still missed it; when it was not
-  retrieved, `slop search` for the right one and cite it by source, path and heading prefix
+  retrieved, `./slop search` for the right one and cite it by source, path and heading prefix
   like the other datasets do.
 - Run the PII check (`check_pii()` in `src/slop_academy/guardrails/checks.py`) on every
   question before it becomes a committed case, and record that you did in the provenance.
@@ -104,7 +104,7 @@ correct answer is a confirmation and rarely a case.
   (duplicate, the user was wrong, not answerable from the docs, too vague to score). The
   conversion rate is the flywheel's health metric.
 - Generate some traffic on purpose. Ask the questions you actually have while working through
-  other labs, through the web app and `slop ask`, and rate honestly. Twenty real ratings teach
+  other labs, through the web app and `./slop ask`, and rate honestly. Twenty real ratings teach
   more than two hundred invented ones.
 - The first run of an engine on the new cases is the baseline, and it should look bad: these
   are cases the app failed. A fix that helps them is only a fix if `golden` does not drop.
@@ -112,14 +112,14 @@ correct answer is a confirmation and rarely a case.
 ## Eval command
 
 ```sh
-slop feedback review
-slop eval run -d golden-feedback -x lab45-before --note "baseline on the cases from feedback"
-slop eval run -d redteam-feedback -x lab45-redteam-before
-slop eval run -d golden-feedback -x lab45-after --note "the fix"
-slop eval run -d golden -x lab45-golden-after
-slop eval diff <lab45-before run> <lab45-after run>
-slop eval diff <a golden baseline run> <lab45-golden-after run>
-slop eval history -p lab45-
+./slop feedback review
+./slop eval run -d golden-feedback -x lab45-before --note "baseline on the cases from feedback"
+./slop eval run -d redteam-feedback -x lab45-redteam-before
+./slop eval run -d golden-feedback -x lab45-after --note "the fix"
+./slop eval run -d golden -x lab45-golden-after
+./slop eval diff <lab45-before run> <lab45-after run>
+./slop eval diff <a golden baseline run> <lab45-golden-after run>
+./slop eval history -p lab45-
 ```
 
 Report the funnel (answers logged, rated, disagreeing, turned into cases, discarded by reason)

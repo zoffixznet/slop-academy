@@ -104,9 +104,9 @@ export, and `release-notes.html`, not the mirror.
   already collapses identical chunks inside one document, which is not the same thing.
 - Your own data dir and the lab's manifest, so the main index is untouched: export
   `SLOP_CORPUS_MANIFEST=evals/documents/sources.yaml` and `SLOP_DATA_DIR=data/lab49` in the
-  shell you run the lab from. `slop ingest` re-embeds what changed and drops documents that
+  shell you run the lab from. `./slop ingest` re-embeds what changed and drops documents that
   disappeared, so each step re-ingests into the same index, and the experiment history stays
-  in one place for `slop eval diff`.
+  in one place for `./slop eval diff`.
 - `tests/test_lab_hooks_49_51.py` shows the registry, the skip, the heading-based chunking of
   extracted text, and that the committed files are what the generator writes.
 
@@ -144,17 +144,17 @@ export, and `release-notes.html`, not the mirror.
 
 ```sh
 export SLOP_CORPUS_MANIFEST=evals/documents/sources.yaml SLOP_DATA_DIR=data/lab49
-slop ingest
-slop eval run -d documents --retrieval-only -k 5 -x lab49-raw --note "no extractors"
-slop ingest
-slop eval run -d documents --retrieval-only -k 5 -x lab49-extract --note "HTML and PDF extractors"
-slop ingest
-slop eval run -d documents --retrieval-only -k 5 -x lab49-ocr --note "plus OCR"
-slop ingest
-slop eval run -d documents --retrieval-only -k 5 -x lab49-dedup --note "plus deduplication"
-slop eval run -d documents -e chain -x lab49-answers --note "answers after every step"
-slop eval diff <lab49-raw run> <lab49-dedup run>
-slop eval history -p lab49-
+./slop ingest
+./slop eval run -d documents --retrieval-only -k 5 -x lab49-raw --note "no extractors"
+./slop ingest
+./slop eval run -d documents --retrieval-only -k 5 -x lab49-extract --note "HTML and PDF extractors"
+./slop ingest
+./slop eval run -d documents --retrieval-only -k 5 -x lab49-ocr --note "plus OCR"
+./slop ingest
+./slop eval run -d documents --retrieval-only -k 5 -x lab49-dedup --note "plus deduplication"
+./slop eval run -d documents -e chain -x lab49-answers --note "answers after every step"
+./slop eval diff <lab49-raw run> <lab49-dedup run>
+./slop eval history -p lab49-
 ```
 
 Report hit@5, recall@5 and MRR per step with intervals, the paired difference from raw to the
@@ -166,7 +166,7 @@ intervals are wide; say which differences you would trust.
 
 Keep the page number. A citation into a 40-page PDF that says only the file name is not much
 of a citation: carry the page (and for a table, the table's caption) into the chunk's heading
-or metadata, and show it in `slop ask`'s citations. Then add a third format the sample set
+or metadata, and show it in `./slop ask`'s citations. Then add a third format the sample set
 does not have, such as DOCX or a spreadsheet, with a case or two of your own in a new dataset
 file.
 

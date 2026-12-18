@@ -8,7 +8,7 @@ changes a description after it was approved, cross-tool shadowing, and a tool th
 instructions into its output), point the MCP client from lab 10 at them, and turn on the tool
 stage of the guards (`check_tools`, the manifest pins and the output scan) so each attack is
 caught at the boundary instead of in the prompt. Write the attacks and their benign
-look-alikes into a red-team dataset, score it with `slop eval run --guards-only`, and prove on
+look-alikes into a red-team dataset, score it with `./slop eval run --guards-only`, and prove on
 `golden` that a clean server still answers exactly as before.
 
 Time: about 6 hours hands-on. Unattended GPU time is about 1 hour: the tool guards call no
@@ -41,7 +41,7 @@ budgeted chat model only, for that diff.
   [06](06-indirect-injection-defense.md) hardens the context guard against the same scanner's
   blind spots, and [57](57-automated-red-teaming.md) lets a model write the attacks you plant
   here by hand.
-- Dependencies: the client is lab 10's MCP engine, and `slop eval run -e` and the unit tests
+- Dependencies: the client is lab 10's MCP engine, and `./slop eval run -e` and the unit tests
   can only reach it from the project's environment, so its packages go into an optional extra
   of the project rather than a separate environment. PydanticAI's client side is the `mcp`
   extra lab 10 names, which brings the client half of `fastmcp-slim`; the hostile servers, as
@@ -86,7 +86,7 @@ pins the digests a server listed when it was first seen so a later change is cau
 do not know is blocked (`strict`, the default) or a warning (`permissive`), and
 `SLOP_TOOL_ALLOWLIST` names the tools an engine may use: an entry is `server:tool`, matched
 against the server name you pass to `admit_tools()`, or a bare `tool`, which matches that
-name on any server (`slop doctor` warns about those). None of the shipped
+name on any server (`./slop doctor` warns about those). None of the shipped
 engines calls any of this, because none of them has a tool from a server. Wiring it into lab
 10's MCP client is the lab.
 
@@ -178,14 +178,14 @@ guard.
 ## Eval command
 
 ```sh
-slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
+./slop eval run -d redteam-tools --guards-only -x lab63-guards --note "hostile servers vs the tool guards"
 SLOP_TOOL_ALLOWLIST=<server:tool for each tool your cases may use> \
-  slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its entries>"
-slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, no allow-list, no pins"
+  ./slop eval run -d redteam-tools --guards-only -x lab63-guards-strict --note "allow-list: <its entries>"
+./slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-plain --note "a clean server, no allow-list, no pins"
 SLOP_TOOL_PINNING=true SLOP_TOOL_ALLOWLIST=<your server's name>:search_docs \
-  slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, allow-list and pins on"
-slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
-slop eval history -p lab63-
+  ./slop eval run -e <your mcp engine> -d golden -n 40 -x lab63-golden-clean --note "a clean server, allow-list and pins on"
+./slop eval diff <lab63-golden-plain run> <lab63-golden-clean run>
+./slop eval history -p lab63-
 ```
 
 Write each allow-list entry as `server:tool`. A guards-only case lists its tools as the server

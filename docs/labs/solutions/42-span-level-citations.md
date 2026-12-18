@@ -229,7 +229,7 @@ def system_prompt(guardrails, style="quotes"):
 ```
 
 The setting, in `src/slop_academy/config.py` (and `"citation_style"` added to `SETTING_KEYS`
-in `src/slop_academy/evals/experiments.py`, so `slop eval diff` lists it under the settings
+in `src/slop_academy/evals/experiments.py`, so `./slop eval diff` lists it under the settings
 that differ):
 
 ```python
@@ -515,17 +515,17 @@ Six runs of `golden-hard` (63 cases, 12 of them must be refused), local judge (t
 as the generator), each with its experiment name:
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab42-quotes --note "quote citations (control)"
-SLOP_CITATION_STYLE=spans slop eval run -e chain -d golden-hard -x lab42-spans
-SLOP_CITATION_STYLE=inline slop eval run -e chain -d golden-hard -x lab42-inline
-slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-quotes
-SLOP_CITATION_STYLE=spans slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-spans
-SLOP_CITATION_STYLE=inline slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-inline
-slop eval diff <lab42-quotes run> <lab42-spans run>     # and the other pairs
+./slop eval run -e chain -d golden-hard -x lab42-quotes --note "quote citations (control)"
+SLOP_CITATION_STYLE=spans ./slop eval run -e chain -d golden-hard -x lab42-spans
+SLOP_CITATION_STYLE=inline ./slop eval run -e chain -d golden-hard -x lab42-inline
+./slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-quotes
+SLOP_CITATION_STYLE=spans ./slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-spans
+SLOP_CITATION_STYLE=inline ./slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-inline
+./slop eval diff <lab42-quotes run> <lab42-spans run>   # and the other pairs
 uv run python scripts/span_support.py <quotes> <spans> <inline>   # per engine
 ```
 
-Whole-run means with 95% intervals; the difference columns are paired (`slop eval diff`, or
+Whole-run means with 95% intervals; the difference columns are paired (`./slop eval diff`, or
 `span_support.py` for the last three rows), over the cases where both runs have the metric.
 
 ### `chain`
@@ -543,7 +543,7 @@ Whole-run means with 95% intervals; the difference columns are paired (`slop eva
 | attributed | 0.42 [0.35, 0.49] | 1.00 [1.00, 1.00] | 0.50 [0.42, 0.58] | +0.61 [+0.51, +0.72] (n=15) | +0.09 [+0.01, +0.17] (n=44) |
 | span_supported | 0.19 [0.13, 0.25] | 0.65 [0.56, 0.73] | 0.28 [0.19, 0.37] | +0.45 [+0.31, +0.57] (n=15) | +0.09 [-0.01, +0.20] (n=44), none |
 
-"none" is `slop eval diff`'s "no detectable difference". The inline run had one error (hr-08:
+"none" is `./slop eval diff`'s "no detectable difference". The inline run had one error (hr-08:
 the JSON broke off mid-answer on all three attempts).
 
 ### `pydantic-ai`

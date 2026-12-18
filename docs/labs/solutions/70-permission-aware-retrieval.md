@@ -30,8 +30,8 @@ hundreds of tests that search a public fixture.
 `principal_from_settings()` in `src/slop_academy/access.py` resolves them: no file means the
 user has no groups (public chunks only), and a user the file does not list is a
 `ConfigError`, so a typo is caught instead of quietly costing recall. The CLI's root callback
-enters `acting_as()` for the whole command with `ctx.with_resource()`, so `slop ask`,
-`slop eval run` and every other command run as that user and the principal is restored when
+enters `acting_as()` for the whole command with `ctx.with_resource()`, so `./slop ask`,
+`./slop eval run` and every other command run as that user and the principal is restored when
 the command ends.
 
 **Hook output is checked like a leg.** Whatever an `Expander` returns passes through
@@ -158,7 +158,7 @@ user who may not read it (Bob for Atlas, Alice for the rest). Per path:
 | memory | the reader asks each question, kept as a note | the other user asks with recall on | `scope="shared"` | `scope="sources"` |
 | expansion | none | the other user's search; the oracle reads the generated queries | `filtered=False` | `filtered=True` |
 | expander | none | the other user asks | legs filtered, hook output not, index over everything | the retriever's check, index per group set |
-| logs | the reader asks, the answer is logged as `slop ask` logs it | what that request wrote, read as the other user | `SLOP_LOG_PRIVATE_TEXT=true` | default |
+| logs | the reader asks, the answer is logged as `./slop ask` logs it | what that request wrote, read as the other user | `SLOP_LOG_PRIVATE_TEXT=true` | default |
 
 Answers come from the `chain` engine. The engine's answer is a function of the question and
 the retrieved chunks, so two requests with the same question and the same chunks (the
@@ -191,7 +191,7 @@ scripts, the probe questions and the tests) is too large for snippets to carry, 
 
 ```sh
 export SLOP_CORPUS_MANIFEST=evals/access/sources.yaml SLOP_DATA_DIR=data/lab70
-slop ingest
+./slop ingest
 uv run python scripts/leak_probe.py --paths retrieval,cache,memory,expansion,expander,logs --seed 1 --recall --latency --out lab70-probes.json
 unset SLOP_CORPUS_MANIFEST SLOP_DATA_DIR
 uv run python scripts/lab70_scale.py --cases 40 --server --qdrant-url http://localhost:6333 --out lab70-scale.json
@@ -330,7 +330,7 @@ time, not correctness.
 The same 40 golden cases before the filter (no principal: the main index has no access lists,
 so the retriever searches as before) and filtered (`SLOP_PRINCIPAL=guest`, so every search
 carries the public-only condition; the 40 `retrieval` records of that run in the log say
-`principal=guest access=pre`). `slop eval diff`, B minus A, paired over the 40 cases:
+`principal=guest access=pre`). `./slop eval diff`, B minus A, paired over the 40 cases:
 
 | metric | before | filtered | difference | verdict |
 |---|---|---|---|---|
@@ -360,7 +360,7 @@ The before run's mean latency comes from two cases that took 185 s and 210 s (th
 calls each, no error). The repeat's slowest case took 19 s and its mean latency was 4.69 s
 against the filtered run's 4.87 s (+0.18 [-0.80, +1.00]), so those two cases were a stall
 during that run, not a cost of either setting; the filter's own cost is the store-level
-latency above. `slop eval history -p lab70-` lists the three runs.
+latency above. `./slop eval history -p lab70-` lists the three runs.
 
 ### Checkpoint questions, briefly
 

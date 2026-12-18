@@ -87,7 +87,7 @@ over Chat Completions and needs no `OPENAI_API_KEY` (a server started with a key
 `src/slop_academy/llm.py` already follow it, so `--model openai:<served name>` runs the
 `pydantic-ai` and `adk` engines against the new server. The LangChain engines need
 `langchain-openai`, which is not installed; `langchain-openai==1.6.2` is the release that fits
-the pinned `langchain-core`. `slop vram` and `slop doctor` only see Ollama: measure the other
+the pinned `langchain-core`. `./slop vram` and `./slop doctor` only see Ollama: measure the other
 server with `nvidia-smi`.
 
 ## Where to work
@@ -105,14 +105,14 @@ server with `nvidia-smi`.
 - A start script per server with the flags you settle on, so a run can be repeated.
   vLLM also has `vllm bench serve`; use it to cross-check your generator's numbers, not
   instead of it.
-- The quality check through `slop eval run`, below.
+- The quality check through `./slop eval run`, below.
 - `tests/test_lab_hooks_49_51.py` shows `openai:` models going to a configured server.
 
 ## Hints
 
 - One server at a time. Stop Ollama's chat model (`ollama stop slop-qwen3-4b-instruct`) before
   starting the other server and confirm with `nvidia-smi`; stop the other server before going
-  back. During `slop eval run` Ollama still loads the embedder, so the second server's share of
+  back. During `./slop eval run` Ollama still loads the embedder, so the second server's share of
   the budget is the budget minus the embedder.
 - vLLM on a shared card: set `--gpu-memory-utilization` from your budget, then check
   `nvidia-smi` after start-up. The CUDA context and CUDA graphs take memory too;
@@ -136,11 +136,11 @@ server with `nvidia-smi`.
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -d golden -n 60 --no-judge -x lab50-ollama --note "Ollama, Q4_K_M"
+./slop eval run -e pydantic-ai -d golden -n 60 --no-judge -x lab50-ollama --note "Ollama, Q4_K_M"
 ollama stop slop-qwen3-4b-instruct
-SLOP_OPENAI_BASE_URL=http://127.0.0.1:8080/v1 slop eval run -e pydantic-ai -d golden -n 60 --no-judge --model openai:qwen3-4b-instruct -x lab50-llama-server --note "llama-server, same GGUF"
-slop eval diff <lab50-ollama run> <lab50-llama-server run>
-slop eval history -p lab50-
+SLOP_OPENAI_BASE_URL=http://127.0.0.1:8080/v1 ./slop eval run -e pydantic-ai -d golden -n 60 --no-judge --model openai:qwen3-4b-instruct -x lab50-llama-server --note "llama-server, same GGUF"
+./slop eval diff <lab50-ollama run> <lab50-llama-server run>
+./slop eval history -p lab50-
 ```
 
 The load numbers come from your generator: a table per server and configuration with TTFT
@@ -152,7 +152,7 @@ diff, and which server you would run this app on and why.
 ## Stretch goal
 
 Put the second server behind the app for real: install `langchain-openai==1.6.2` in the lab's
-environment, run every engine through it, and compare `slop compare` over all engines with
+environment, run every engine through it, and compare `./slop compare` over all engines with
 Ollama. Then serve a LoRA adapter (vLLM's `--enable-lora`, or `llama-server --lora`) next to
 the base model and measure what it costs in throughput.
 

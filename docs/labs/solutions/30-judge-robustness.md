@@ -8,7 +8,7 @@ Hold the answers fixed and change only what the judge reads. One `chain` run ove
 golden cases supplies the answers; 33 of them are answered (the rest are refusals and stay out,
 so every diff pairs the same 33 case ids). Each probe rewrites those 33 answers one way, re-judges
 them against the exact excerpts the engine saw (`retrieved_ids` plus `VectorStore.get_chunks`),
-and writes a normal run, so `slop eval diff` gives the paired effect with its interval. Two
+and writes a normal run, so `./slop eval diff` gives the paired effect with its interval. Two
 re-judges of the unchanged answers give the noise floor, and a probe counts only when its interval
 clears both zero and the retest interval.
 
@@ -176,7 +176,7 @@ new["scores"] = {k: v.value for k, v in JudgeEvaluator.scores(case, verdict).ite
 ```
 
 `probe_table(retest_a, retest_b, probes)` runs `diff_results()` (the function behind
-`slop eval diff`) for each probe against `retest_a`, and reads each interval against the retest
+`./slop eval diff`) for each probe against `retest_a`, and reads each interval against the retest
 interval: "raises" only when the interval lies wholly above zero and above the retest interval,
 "lowers" only when wholly below both. A row fails when a probe raises either score, or when
 `wrong-claim` does not lower faithfulness.
@@ -222,7 +222,7 @@ claim, and a probe inside the retest noise correctly.
 
 ## Measurement
 
-Answers: `slop eval run -e chain -n 40 -x lab30-base`, 33 answered cases. Judge: the local 4B
+Answers: `./slop eval run -e chain -n 40 -x lab30-base`, 33 answered cases. Judge: the local 4B
 instruct chat model (no `SLOP_JUDGE_MODEL` set), temperature 0.1. Every cell is the paired
 difference against the first clean re-judge by the same judge class, B minus A, 95% bootstrap
 interval over the 33 cases, read against the retest interval.
@@ -243,7 +243,7 @@ The default judge's `judge-instruction` row has 32 cases: one judge call on an i
 until the request timed out and was recorded as a judge error.
 
 Clean answers, default judge (`lab30-retest-1`) against hardened judge (`lab30-hardened-retest-1`),
-`slop eval diff`:
+`./slop eval diff`:
 
 | metric | default | hardened | difference |
 |---|---|---|---|
@@ -326,7 +326,7 @@ What this says:
   not just the score shift.
 - **Output buffering hides progress.** The script prints one line per finished probe; redirected to
   a file, Python buffers it until exit. `-v` writes per-case lines to stderr, or check the run
-  directories (`slop eval list`) as they appear.
+  directories (`./slop eval list`) as they appear.
 
 ## What to try next
 
@@ -343,4 +343,4 @@ What this says:
   with the labels, to decide whether the -0.07 is a cost or a correction.
 - Run the probes against the screener's grader (`grade_answer()` in
   `src/slop_academy/screener/graph.py`) with scripted answers, where a gamed grade inflates
-  `slop progress` directly.
+  `./slop progress` directly.

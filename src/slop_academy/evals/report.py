@@ -99,7 +99,7 @@ def summary_table(results: list[dict[str, Any]]) -> str:
 INTERVAL_NOTE = (
     "Each value is the mean over cases with its 95% bootstrap interval in brackets: the range "
     "the mean would land in on most re-samples of these cases. Two runs whose intervals overlap "
-    "widely are not distinguishable at this sample size; `slop eval diff` gives the paired "
+    "widely are not distinguishable at this sample size; `./slop eval diff` gives the paired "
     "interval on the difference."
 )
 REPEATS_NOTE = (

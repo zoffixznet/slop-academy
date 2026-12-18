@@ -38,7 +38,7 @@ answer tool, a whole second answer to get it into the schema. And none of the gu
 an answer that cites real quotes but says something the quotes do not (the pydantic-ai run's
 "`resume=True`"): quote checks prove the quotes exist, not that the prose follows from them.
 
-These are single runs. To compare engines properly, run them on a dataset (`slop compare`)
+These are single runs. To compare engines properly, run them on a dataset (`./slop compare`)
 and read the intervals, as [lab 19](../../labs/19-judge-statistics.md) explains.
 
 ## Capturing your own

@@ -591,7 +591,9 @@ def test_email_matching_takes_linear_time_on_long_runs(text):
     started = time.perf_counter()
     got = checks.redact_pii(text)[0]
     checks.redact_pii_json(text)
-    assert time.perf_counter() - started < 0.5
+    # Linear time takes well under a tenth of a second here on a desktop and several times that
+    # on a busy CI runner; a pattern that backtracks over the 200,000 characters takes minutes.
+    assert time.perf_counter() - started < 3
     assert ("[EMAIL]" in got) == text.endswith("example.com")
 
 

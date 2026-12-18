@@ -2,9 +2,9 @@
 
 ## The report
 
-> I re-ingested the repo source and ran `slop explain src/slop_academy/errors.py:CorpusError`.
+> I re-ingested the repo source and ran `./slop explain src/slop_academy/errors.py:CorpusError`.
 > The explanation is fine, but it ends with "note: src/slop_academy/errors.py changed since the
-> last ingest". I have not touched that file. `slop explain src/slop_academy/errors.py:SlopError`,
+> last ingest". I have not touched that file. `./slop explain src/slop_academy/errors.py:SlopError`,
 > same file, has no note. Same pattern in `tracing.py`: `enabled` gets the note,
 > `configure_tracing` does not. Re-ingesting again changes nothing.
 
@@ -19,10 +19,10 @@ git commit -qam "Exercise 13"
 With the chat model and an index that has the repo source:
 
 ```bash
-slop ingest -s repo
-slop explain src/slop_academy/errors.py:CorpusError
-slop explain src/slop_academy/errors.py:SlopError
-slop explain --json src/slop_academy/tracing.py:enabled
+./slop ingest -s repo
+./slop explain src/slop_academy/errors.py:CorpusError
+./slop explain src/slop_academy/errors.py:SlopError
+./slop explain --json src/slop_academy/tracing.py:enabled
 ```
 
 Offline check (fails until fixed):
@@ -36,7 +36,7 @@ uv run pytest -q tests/test_explain.py::test_a_short_definition_in_an_unchanged_
 <details><summary>Hint 1</summary>
 
 The note is the `stale` field of the explanation. Find what sets it, then ask the index what it
-holds for `CorpusError`: `slop search "class CorpusError" -s repo`.
+holds for `CorpusError`: `./slop search "class CorpusError" -s repo`.
 
 </details>
 

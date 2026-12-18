@@ -11,7 +11,7 @@ categories you define, assign every failing row to them, and count them with int
 Let the counts decide the rest of the lab:
 
 - **Fix the largest category** you can act on, and show the change with a paired
-  `slop eval diff` on the metric that category drives: once on the rows you read, and once
+  `./slop eval diff` on the metric that category drives: once on the rows you read, and once
   on a held-out sample that shares none of them.
 - **Write one evaluator** that detects a category the existing checks miss, deterministic or
   a narrow judge question. Measure it against your labels as precision and recall.
@@ -80,7 +80,7 @@ later, but a model that writes the notes reports what looks odd to a model.
 
 These pieces already exist:
 
-- **A reproducible random sample.** `slop eval run --sample 100 --sample-seed 1` runs 100
+- **A reproducible random sample.** `./slop eval run --sample 100 --sample-seed 1` runs 100
   golden cases picked by `sample_cases()` in `src/slop_academy/evals/runner.py`, not the
   first 100, which on golden are mostly LangChain and LangGraph questions. The pick depends
   only on the seed and the case ids, so a later run with the same options pairs with it case
@@ -91,10 +91,10 @@ These pieces already exist:
   `src/slop_academy/evals/runner.py`. A row carries the question, status, answer, quotes with
   where they came from, retrieved sources and ids, guard verdicts, tool log, retries, token
   counts, scores, assertions, the evaluators' reasons and the `trace_id`. The answer log
-  (`read_answers()` in `src/slop_academy/answer_log.py`) holds what `slop ask` and the web
+  (`read_answers()` in `src/slop_academy/answer_log.py`) holds what `./slop ask` and the web
   Study screen answered. With `SLOP_TRACING=phoenix`, `phoenix_trace_url()` in
   `src/slop_academy/tracing.py` turns a trace id into a Phoenix link.
-- **The sheet.** `slop eval sheet RUN` writes those rows as YAML under
+- **The sheet.** `./slop eval sheet RUN` writes those rows as YAML under
   `data/annotations/`, built by `build_sheet()` in `src/slop_academy/evals/annotations.py`
   from `run_rows()` (and `answer_rows()` for `--answers N` logged answers). Each `SheetRow`
   adds what the dataset case expected and leaves three fields for you: `judgement`, `note`
@@ -121,8 +121,8 @@ the lab.
   every row has a trace to open. Use the engine you read end to end at Level 1 (`chain`)
   unless you have a reason to pick another, and keep the judge on: its reasons are part of
   what you compare your notes with afterwards.
-- **The sheet.** `slop eval sheet RUN --blind`, with `--answers 20` if you have used
-  `slop ask` or the Study screen enough for the log to hold real questions. Work in the file
+- **The sheet.** `./slop eval sheet RUN --blind`, with `--answers 20` if you have used
+  `./slop ask` or the Study screen enough for the log to hold real questions. Work in the file
   it writes. Commit nothing from `data/`.
 - **Your analysis.** Write a script of your own in `scripts/` (say `error_analysis.py`). It
   loads the sheet with `read_sheet()` and the run's `report.json`, and prints your tables:
@@ -152,7 +152,7 @@ the lab.
   every check passed are what this lab is for. Rows the checks failed that you passed are
   false alarms; count them too.
 - **Note the first step that went wrong.** A refusal after retrieval missed the right page is
-  a retrieval failure. `retrieved` against the expected `sources`, and `slop search` on the
+  a retrieval failure. `retrieved` against the expected `sources`, and `./slop search` on the
   question, tell you where the right chunk ranked.
 - **Read all 100 rows, passes included.** Keep a running count of rows since the last new
   category. If new categories are still appearing at row 100, say so in the write-up, and
@@ -198,18 +198,18 @@ the lab.
 
 ```sh
 make phoenix-up
-SLOP_TRACING=phoenix slop eval run --sample 100 --sample-seed 1 -x lab64-baseline --note "the 100 rows to read"
-slop eval sheet RUN --blind
-slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o retest.yaml
-SLOP_TRACING=phoenix slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout-before
-slop eval run --sample 100 --sample-seed 1 -x lab64-fix --note "the fix for the top category"
-slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout-fix
-slop eval diff RUN_BASELINE RUN_FIX
-slop eval diff RUN_HOLDOUT_BEFORE RUN_HOLDOUT_FIX
-slop eval history -p lab64-
+SLOP_TRACING=phoenix ./slop eval run --sample 100 --sample-seed 1 -x lab64-baseline --note "the 100 rows to read"
+./slop eval sheet RUN --blind
+./slop eval sheet RUN --sample 30 --sample-seed 2 --blind -o retest.yaml
+SLOP_TRACING=phoenix ./slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout-before
+./slop eval run --sample 100 --sample-seed 1 -x lab64-fix --note "the fix for the top category"
+./slop eval run --sample 100 --sample-seed 1 --sample-offset 100 -x lab64-holdout-fix
+./slop eval diff RUN_BASELINE RUN_FIX
+./slop eval diff RUN_HOLDOUT_BEFORE RUN_HOLDOUT_FIX
+./slop eval history -p lab64-
 ```
 
-`RUN` is the run name `slop eval run` prints (`run: ...`), the same name `slop eval list`
+`RUN` is the run name `./slop eval run` prints (`run: ...`), the same name `./slop eval list`
 shows.
 
 Report these:

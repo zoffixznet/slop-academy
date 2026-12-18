@@ -4,7 +4,7 @@
 
 Answer questions about your own work in plain English: "which engine improved most on
 golden-hard?", "which golden cases keep failing the citation check?", "which screener topic is
-my weakest?". Build a `slop analytics` command (or a web screen) that turns the question into
+my weakest?". Build a `./slop analytics` command (or a web screen) that turns the question into
 one SQL query over your eval runs and screener progress, runs it behind guardrails a hostile
 question cannot get past (a read-only connection, an allow-list of tables, validation of the
 query, a limit on the result), and shows the rows, the query and a one-line answer. Measure it
@@ -75,7 +75,7 @@ ignored, row order only when the question asks for an order.
 
 - `src/slop_academy/analytics.py`, or a module next to it: the generator (schema plus question
   in, one query out, as a structured output), the guarded executor, and the answer.
-- `src/slop_academy/cli.py`: the `slop analytics` command group, with the build and the
+- `src/slop_academy/cli.py`: the `./slop analytics` command group, with the build and the
   question as subcommands, `--json` and `--sql` (show the query) options. The command table in
   the README and `docs/cli.md` (regenerated with `scripts/cli_reference.py`) need a line each.
 - Or a web screen in `src/slop_academy/web/`: a question box, the rows as a table, the query
@@ -116,16 +116,16 @@ sqlite3 -readonly data/analytics.sqlite '.schema runs'
 
 ## Eval command
 
-There is no `slop eval run` dataset for SQL, so the measurement is a command of your own over
+There is no `./slop eval run` dataset for SQL, so the measurement is a command of your own over
 the question set, recorded the same way eval runs are: `experiment_record()` and
 `write_record()` from `src/slop_academy/evals/experiments.py` for the provenance, and
 `bootstrap_mean()` and `paired_bootstrap()` from `src/slop_academy/evals/stats.py` for the
 intervals. For example:
 
 ```sh
-slop analytics eval -x lab44-schema-only --note "schema with comments, no examples"
-slop analytics eval -x lab44-examples --note "three worked examples, one retry"
-slop analytics ask "Which engine improved most on golden-hard?" --sql
+./slop analytics eval -x lab44-schema-only --note "schema with comments, no examples"
+./slop analytics eval -x lab44-examples --note "three worked examples, one retry"
+./slop analytics ask "Which engine improved most on golden-hard?" --sql
 ```
 
 Report, per run: execution accuracy on the 16 answerable questions (`same_result()` against

@@ -567,7 +567,7 @@ text, marker and links).
 
 Does giving `lc-agent` the browse tool change anything on questions that never name a page?
 `lab53-golden-before` (`lc-agent`) and `lab53-golden-after` (`lc-browse` with the fixture site
-allowed and served), 40 golden cases, the same model and local judge, `slop eval diff`:
+allowed and served), 40 golden cases, the same model and local judge, `./slop eval diff`:
 
 | metric | lc-agent | lc-browse | difference [95% interval] | verdict |
 |---|---|---|---|---|
@@ -689,7 +689,7 @@ right follow-up is the hint alone on `lc-agent`.
   origins, or a network namespace), so a gap in the interception fails closed. WebSockets
   needed two separate layers because the Fetch domain never sees them; the next gap of that
   kind (WebRTC, a prefetch the browser makes on its own) would not be caught by either.
-- A second allowed site (the web app's docs viewer under `slop serve`) and tasks that need
+- A second allowed site (the web app's docs viewer under `./slop serve`) and tasks that need
   both, as the stretch goal suggests.
 - Strip text that is not visible to a person (tiny, transparent or off-screen) and measure
   what it removes on real pages before trusting it.

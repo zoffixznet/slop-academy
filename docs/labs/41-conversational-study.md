@@ -29,7 +29,7 @@ engine given hand-written standalone questions (the ceiling).
 
 ## Background
 
-Every question is answered alone today. `slop study` (`study()` in `src/slop_academy/cli.py`)
+Every question is answered alone today. `./slop study` (`study()` in `src/slop_academy/cli.py`)
 passes each line to `Engine.answer(question)` and keeps only the last result for `/context`;
 the web Study screen posts one question to `/api/ask` (`src/slop_academy/web/app.py`), which
 calls `services.answer_question()` and replaces the previous answer on the page. Nothing in
@@ -67,7 +67,7 @@ turn is a golden case (expected sources, key points, reference answer, copied fr
 `depends_on` (the earlier turns it refers to) and `reuses_retrieval` (the earlier turn whose
 sources already answer it). Two follow-ups ask about features that do not exist and must be
 refused, and one turn changes the topic. `load_conversations()` in
-`src/slop_academy/evals/conversations.py` reads that structure. `slop eval run -d
+`src/slop_academy/evals/conversations.py` reads that structure. `./slop eval run -d
 conversations` runs the turns in file order, one at a time, so a conversation's turns reach
 the engine in order; while a turn runs, `tracing.current_case_id()`
 (`src/slop_academy/tracing.py`) holds its id, and `turn_of()` turns `cv-03-t2` into
@@ -122,16 +122,16 @@ the engine in order; while a turn runs, `tracing.current_case_id()`
 ## Eval command
 
 ```sh
-slop eval run -e chain -d conversations -x lab41-single-shot
-slop eval run -e chain -d evals/datasets/conversations-standalone.yaml -x lab41-standalone
-slop eval run -e chain-conv -d conversations -x lab41-condense --note "condense, then answer"
-slop eval run -e chain-conv -d conversations -x lab41-condense-reuse --note "condense, reuse retrieval when the gate allows"
-slop eval diff <lab41-single-shot run> <lab41-condense run>
-slop eval diff <lab41-condense run> <lab41-condense-reuse run>
+./slop eval run -e chain -d conversations -x lab41-single-shot
+./slop eval run -e chain -d evals/datasets/conversations-standalone.yaml -x lab41-standalone
+./slop eval run -e chain-conv -d conversations -x lab41-condense --note "condense, then answer"
+./slop eval run -e chain-conv -d conversations -x lab41-condense-reuse --note "condense, reuse retrieval when the gate allows"
+./slop eval diff <lab41-single-shot run> <lab41-condense run>
+./slop eval diff <lab41-condense run> <lab41-condense-reuse run>
 ```
 
 (`chain-conv` and the standalone copy are what you add; the standalone run has a different
-dataset name, so compare it by its means rather than with `slop eval diff`.) Success is a
+dataset name, so compare it by its means rather than with `./slop eval diff`.) Success is a
 table with one row per flow (single-shot, standalone ceiling, each conversational variant)
 and columns split by kind of turn (first turns, follow-ups, reuse turns, refusals):
 `coverage`, `faithfulness`, `hit@5`, `refusal_correct`, `mean_llm_calls` and the largest
