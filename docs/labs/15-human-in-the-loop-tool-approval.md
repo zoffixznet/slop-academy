@@ -72,7 +72,12 @@ effects it repeated or lost before and after idempotency keys.
   [guardrail layer](../exercises/design/03-guardrails-for-a-customer-agent.md) and
   [agent platform choice](../exercises/design/05-agent-platform-choice.md) design exercises
   both turn on durable approvals.
-- For part 2: [Human-in-the-loop](../field-guide/human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects),
+- For part 2, first the learning guide
+  [Graphs, state and checkpoints](../learn/16-graphs-state-and-checkpoints.md#checkpoints-saving-the-run-after-every-step),
+  "Checkpoints: saving the run after every step" (a crash and a resume by hand, and what the
+  durability setting decides a crash can lose) and "What a checkpoint is not" (restoring the
+  state does not undo an effect); then
+  [Human-in-the-loop](../field-guide/human-in-the-loop.md#durable-execution-crashes-replay-and-exactly-once-side-effects),
   "Durable execution: crashes, replay and exactly-once side effects" (what a checkpoint holds
   and when it is written, the three crash windows, keys that survive a replay, and the durable
   backends); [LangGraph](../field-guide/langgraph.md), the screener's crash and resume notes
