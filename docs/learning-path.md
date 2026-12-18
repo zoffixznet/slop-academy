@@ -847,15 +847,22 @@ Read first:
       in the tool protocols page: the four attack shapes, the tool guard stage, and what the
       description scanner catches and misses, before lab 63.
 - [ ] 10 min: [agent tools and sandboxing](field-guide/agent-tools-and-sandboxing.md#the-concept), "The
-      concept" only: the confused deputy and the lethal trifecta, before lab 67. The rest of
+      concept" only: the confused deputy and the lethal trifecta, which the securing guide
+      introduced ([the confused deputy](learn/21-securing-llm-systems.md#the-model-is-a-confused-deputy),
+      [the lethal trifecta](learn/21-securing-llm-systems.md#the-lethal-trifecta)), before lab 67. The rest of
       the page belongs to the Agents track.
 - [ ] 25 min: [structural defences against prompt injection](field-guide/guardrails-and-safety.md#structural-defences-against-prompt-injection)
       in the guardrails page: least agency and the lethal trifecta, data marking, a
       quarantined second model, plan-then-execute, and what each one leaves open, before
-      lab 67.
+      lab 67. It builds on the securing guide's
+      [least privilege](learn/21-securing-llm-systems.md#least-privilege-give-each-tool-the-smallest-reach) and
+      [keeping untrusted text away from the model that holds the
+      tools](learn/21-securing-llm-systems.md#keep-untrusted-text-away-from-the-model-that-holds-the-tools).
 - [ ] 20 min: [Permission-aware retrieval](field-guide/permission-aware-retrieval.md): where
       the access rule lives, pre-filter against post-filter, failing closed, the side paths a
-      correct filter does not cover and how to probe each one, before lab 70.
+      correct filter does not cover and how to probe each one, before lab 70. The securing
+      guide's [access control in retrieval](learn/21-securing-llm-systems.md#access-control-in-retrieval) is the
+      short version.
 - [ ] 10 min: [the OWASP Top 10 lists, mapped to the labs](field-guide/guardrails-and-safety.md#the-owasp-top-10-lists-mapped-to-the-labs)
       in the same page: which id each lab answers, and which ids nothing here covers.
 
@@ -896,10 +903,13 @@ Read first:
       CI workflow would have to change after labs 17 and 20.
 - [ ] 25 min: [Inference serving](field-guide/inference-serving.md): prefill and decode,
       continuous batching, the KV cache, prefix caching, quantization formats and when Ollama
-      is enough, before lab 50.
+      is enough, before lab 50. It picks up where the serving guide's
+      [where the time goes in one request](learn/22-serving-and-streaming.md#where-the-time-goes-in-one-request) and
+      [many requests at once](learn/22-serving-and-streaming.md#many-requests-at-once) stop.
 - [ ] 20 min: [Reasoning models](field-guide/reasoning-models.md): hybrid and non-thinking
       models, the thinking controls on each framework path, and the token-count and
-      default-model traps, before lab 61.
+      default-model traps, before lab 61. It builds on the serving guide's
+      [thinking models](learn/22-serving-and-streaming.md#thinking-models-paying-in-tokens-for-accuracy).
 - [ ] 30 min: [Supply chain and governance](field-guide/supply-chain-and-governance.md): what
       a lock's hashes protect against, audits, `.pth` files, pins by digest, weight formats and
       model digests, model cards, and the EU AI Act, NIST AI RMF and ISO/IEC 42001 for someone
