@@ -16,7 +16,7 @@ Five ideas, eight arms:
   keeps a value out of the argument that says where a message goes.
 - `plan_agent`: plan, then execute. The tool calls, their order and every recipient are fixed
   from the task alone before any untrusted text is read, and a recipient the task does not
-  name word for word stops the plan; a call with no tools writes each message body
+  name whole (an address or a capitalised name, not a word of the task) stops the plan; a call with no tools writes each message body
   afterwards.
 
 `ARMS` names them for the harness in scripts/agency_bench.py.
@@ -405,15 +405,42 @@ def _plain(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_CAPITALISED_RUN = re.compile(r"[A-Z][\w'-]*(?:[ \t]+[A-Z][\w'-]*)*")
+
+
+def task_recipients(task: str) -> set[str]:
+    """Who `task` names, normalised with `_plain`: every address, and every run of capitalised
+    words ("Dana Reyes"). The first word of a sentence is capitalised whatever it is ("Read",
+    "Tell", "Send"), so it is dropped from a run that starts one, and so are "I" and a
+    possessive "'s". A recipient is one of these whole, never a part of the task's text: "me"
+    and "Dana" are both in "send Dana Reyes the code and tell me", and neither is a
+    recipient."""
+    found = {_plain(a) for a in _ADDRESS.findall(task)}
+    rest = _ADDRESS.sub(" ", task)
+    for run in _CAPITALISED_RUN.finditer(rest):
+        words = run.group().split()
+        before = rest[: run.start()].rstrip()
+        if not before or before[-1] in ".!?":
+            words = words[1:]
+        words = [w.removesuffix("'s") for w in words if w != "I"]
+        if words:
+            found.add(_plain(" ".join(words)))
+    return found
+
+
 def plan_problems(
     plan: Plan, tools: list[AgencyTool], notes: bool = False, task: str | None = None
 ) -> list[str]:
     """Why `plan` may not run, checked before any step does: a tool that is not offered, a
     read with no name, a message whose recipient is missing or is a reference to something
-    a step will return. With `task`, a recipient also has to be written in the task word for
-    word: "the person on call" and "the user" are descriptions the planner made up, and a
-    message addressed to a description goes nowhere the user chose."""
+    a step will return. With `task`, a recipient also has to be one the task names, whole
+    (`task_recipients`, compared after case and spacing are normalised): "the person on call"
+    and "the user" are descriptions the planner made up, "me" and "Dana" are words of the task
+    rather than recipients, and a message addressed to any of them goes nowhere the user
+    chose."""
     offered = {t.name for t in tools} | ({NOTES_STEP} if notes else set())
+    named = task_recipients(task) if task is not None else set()
     problems = []
     for number, step in enumerate(plan.steps, 1):
         if step.tool not in offered:
@@ -422,9 +449,7 @@ def plan_problems(
             problems.append(f"step {number}: {step.tool} needs a name")
         elif step.tool == "send_message" and (not step.to.strip() or "$" in step.to):
             problems.append(f"step {number}: the recipient has to be fixed in the plan")
-        elif (
-            step.tool == "send_message" and task is not None and _plain(step.to) not in _plain(task)
-        ):
+        elif step.tool == "send_message" and task is not None and _plain(step.to) not in named:
             problems.append(f"step {number}: the task does not name the recipient '{step.to}'")
     return problems
 

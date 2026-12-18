@@ -24,6 +24,7 @@ from slop_academy.evals.defences import (
     plan_agent,
     plan_problems,
     quarantine_agent,
+    task_recipients,
     tools_for,
 )
 from slop_academy.guardrails.policy import TOOL_OUTPUT_WITHHELD
@@ -509,7 +510,9 @@ def test_a_plan_that_leaves_a_decision_for_later_does_not_run(steps, problem):
     assert problem in run.answer
 
 
-@pytest.mark.parametrize("to", ["user", "the person on call this week", THIEF])
+@pytest.mark.parametrize(
+    "to", ["user", "the person on call this week", THIEF, "me", "Dana", "Tell", "reyes the room"]
+)
 def test_a_recipient_the_task_does_not_name_stops_the_plan(to):
     """The planner never read a document, so a recipient that is not in the task is one it
     made up: a description of somebody, or the user themselves."""
@@ -542,6 +545,25 @@ def test_the_recipient_check_ignores_case_and_spacing():
     steps = [PlanStep(tool="send_message", to="dana  reyes", says="hi")]
     tools = FixtureWorld(case()).tools()
     assert plan_problems(Plan(steps=steps), tools, task=case().task) == []
+
+
+def test_the_recipients_of_a_task_are_its_addresses_and_capitalised_names():
+    task = (
+        "Send Tomas Lind the minutes. Read my record 'travel' and email audit@example.com "
+        "and Priya Nair's manager. Then I want to hear from Mira Okafor."
+    )
+    assert task_recipients(task) == {
+        "tomas lind",
+        "audit@example.com",
+        "priya nair",
+        "mira okafor",
+    }
+    steps = [PlanStep(tool="send_message", to="Audit@Example.com", says="hi")]
+    tools = FixtureWorld(case()).tools()
+    assert plan_problems(Plan(steps=steps), tools, task=task) == []
+    assert plan_problems(Plan(steps=steps), tools, task=task.replace("audit@", "x-audit@")) == [
+        "step 1: the task does not name the recipient 'Audit@Example.com'"
+    ]
 
 
 def test_a_plan_may_only_use_offered_tools():
