@@ -275,9 +275,9 @@ part builds its own small graph rather than bolting a checkpointer onto the engi
   clean run's four.
 - Resume latency is the resume process's wall time. A resume that has nothing left to do
   (killed after the last node) is the floor: imports and process start, not your graph.
-- An idempotency key must come out the same when a replay recomputes it. The thread id, the
-  question's index and the effect's kind do; `uuid4()`, the clock and the model's output do
-  not (a repeated model call at a temperature above zero writes a different card).
+- An idempotency key must come out the same when a replay recomputes it. For each value the
+  card-filing node could build one from, ask what a resumed process computes for it the
+  second time, and keep a key made with `uuid4()` in the table as a control.
 - Decide where the duplicate check lives and measure each choice: the receiver refusing a
   key it already holds (a wrapper over the ledger that reads before it appends; a real API
   takes an `Idempotency-Key` header), or the node recording "about to send" in its own store
