@@ -23,10 +23,17 @@ NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
 # An answer has to hold at least this many different content words (words that are not
 # filler) to be sent to the grader, at least one of them its own. Two ("cosine similarity")
 # can cover a rubric point, even when the question already used one of them. With this many
-# words of its own an answer is always graded, however much of the question it repeats
-# besides. A single word is graded only when it is a term of the material the question is
-# graded against: "BM25" can answer "which keyword ranking function", "bananas" cannot.
+# words of its own an answer is graded unless it is a near copy of the question
+# (`NEAR_COPY_NEW_SHARE`). A single word is graded only when it is a term of the material the
+# question is graded against: "BM25" can answer "which keyword ranking function", "bananas"
+# cannot.
 MIN_NEW_WORDS = 2
+
+# An answer that says back at least half of the question's content words is a restatement
+# when no more than this share of its own content words are new: the question copied with a
+# word swapped or misspelt and one added ("make certain" for "make sure", then "obviously")
+# is still the question.
+NEAR_COPY_NEW_SHARE = 0.25
 
 # A stem at least this long matches a longer word it begins ("quantiz" and "quantization").
 _PREFIX_STEM = 5
@@ -175,8 +182,9 @@ def non_answer(answer: str, question: str, material: str = "") -> NonAnswer | No
     "empty": nothing but whitespace or punctuation. "dont-know": "I don't know", "idk", "no
     idea", "not sure", "pass", "skip", "dunno" and the like, with nothing of substance
     besides. "restatement": at least half of the question's own content words said back, with
-    next to nothing added. "too-short": no content word the question did not already use, or
-    a single one that is not a term of `material`; too little to cover any rubric point.
+    next to nothing added (`NEAR_COPY_NEW_SHARE`), however many words that is. "too-short": no
+    content word the question did not already use, or a single one that is not a term of
+    `material`; too little to cover any rubric point.
 
     A short answer that reuses a word of the question is still an answer: "cosine similarity"
     to a question about similarity metrics is graded, and so is "not sure, cosine similarity?"
@@ -186,15 +194,18 @@ def non_answer(answer: str, question: str, material: str = "") -> NonAnswer | No
         return "empty"
     rest, dont_know = _without_dont_know(answer)
     fresh = new_words(rest, question)
-    if len(fresh) >= MIN_NEW_WORDS:
-        return None
     said = {_stem(w) for w in _content(rest)}
     asked = {_stem(w) for w in _content(question)}
-    restated = bool(asked) and 2 * len(said & asked) >= len(asked)
-    if fresh and len(said) >= MIN_NEW_WORDS and not restated:
-        return None
-    if len(said) == len(fresh) == 1 and _is_term(fresh[0], material):
-        return None
+    restated = (
+        bool(asked)
+        and 2 * len(said & asked) >= len(asked)
+        and len(fresh) <= NEAR_COPY_NEW_SHARE * len(said)
+    )
+    if not restated:
+        if len(fresh) >= MIN_NEW_WORDS or (fresh and len(said) >= MIN_NEW_WORDS):
+            return None
+        if len(said) == len(fresh) == 1 and _is_term(fresh[0], material):
+            return None
     if dont_know:
         return "dont-know"
     return "restatement" if restated else "too-short"

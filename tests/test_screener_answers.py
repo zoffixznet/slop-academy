@@ -245,6 +245,41 @@ def test_most_of_the_question_with_a_word_added_is_still_a_restatement(reply):
 
 
 @pytest.mark.parametrize(
+    "reply",
+    [
+        # A word swapped, and one added.
+        "How does the agent make certain its final output is valid while it streams, obviously",
+        # A word misspelt, and one added.
+        "how does the agnet make sure its final output is valid while it streams exactly",
+        # The question's words in another order, and one added.
+        "While it streams, how does the agent make sure its final output is valid? Basically",
+    ],
+)
+def test_a_near_copy_of_the_question_is_a_restatement(reply):
+    assert answers.new_words(reply, QUESTION.prompt)
+    assert answers.non_answer(reply, QUESTION.prompt, C1.text + C2.text) == "restatement"
+
+
+def test_the_question_said_back_before_an_answer_of_its_own_is_graded():
+    reply = (
+        "The agent makes sure the final output is valid while streaming by using a pydantic schema"
+    )
+    assert answers.non_answer(reply, QUESTION.prompt) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("What does a reranker do to retrieved chunks?", "It reorders retrieved chunks."),
+        ("What does temperature control?", "temperature: randomness"),
+    ],
+)
+def test_a_short_answer_mostly_in_the_questions_words_is_not_a_restatement(question, reply):
+    # Half of these answers is the question's, but the other half is the answer.
+    assert answers.non_answer(reply, question) is None
+
+
+@pytest.mark.parametrize(
     ("question", "reply"),
     [
         ("Is BM25 lexical or semantic, and why does that matter?", "lexical"),
