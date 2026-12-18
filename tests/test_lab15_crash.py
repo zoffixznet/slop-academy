@@ -123,3 +123,22 @@ def test_kill_and_resume_under_sync(tmp_path, keys, point, duplicated, lost):
     # the killed node ran again on resume: its start shows up twice in the trace
     node = point.split(":")[0]
     assert read_trace(tmp_path / "trace").count(f"{node}:start#1") == 2
+
+
+_dspec = importlib.util.spec_from_file_location(
+    "lab15_crash_driver", ROOT / "scripts" / "lab15_crash_driver.py"
+)
+driver = importlib.util.module_from_spec(_dspec)
+_dspec.loader.exec_module(driver)
+
+
+def test_driver_refuses_an_out_directory_holding_an_earlier_sweep(tmp_path, monkeypatch, capsys):
+    def no_runs(*args):
+        raise AssertionError("the driver started a sweep over an earlier one")
+
+    monkeypatch.setattr(driver, "clean_reference", no_runs)
+    (tmp_path / "runs" / "none" / "clean").mkdir(parents=True)
+    with pytest.raises(SystemExit) as stop:
+        driver.main([str(tmp_path)])
+    assert stop.value.code == 2
+    assert "earlier sweep" in capsys.readouterr().err

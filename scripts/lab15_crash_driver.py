@@ -249,6 +249,11 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     keys_list = [k for k in args.keys.split(",") if k]
     modes = [m for m in args.modes.split(",") if m]
+    # Every run directory continues its thread, so an earlier sweep's finished threads and
+    # ledgers would be counted as this one's kills.
+    runs = args.out / "runs"
+    if runs.is_dir() and any(runs.iterdir()):
+        p.error(f"{runs} holds an earlier sweep; pass a new OUT directory")
     args.out.mkdir(parents=True, exist_ok=True)
 
     refs = {keys: clean_reference(args.out, keys, args.model) for keys in keys_list}
