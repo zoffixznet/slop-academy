@@ -45,7 +45,13 @@ from slop_academy.issuer import (
     TOKEN_TYPE,
     LocalIssuer,
 )
-from slop_academy.proxy import STATS_PATH, UPSTREAM_HEADER, RoundRobinProxy, parse_upstreams
+from slop_academy.proxy import (
+    DEFAULT_MAX_BODY_BYTES,
+    STATS_PATH,
+    UPSTREAM_HEADER,
+    RoundRobinProxy,
+    parse_upstreams,
+)
 
 MCP_URL = "http://127.0.0.1:8430/mcp"
 NOW = 1_800_000_000
@@ -486,6 +492,36 @@ async def test_the_stats_request_is_not_forwarded():
     assert rr.snapshot()["requests"] == 0
 
 
+async def test_a_body_over_the_cap_is_refused_and_takes_no_replicas_turn():
+    """The proxy holds a body whole before forwarding it, so the cap bounds what one request
+    can make it hold: a declared length over it, or a chunked body that grows past it."""
+    mounts = {u: httpx.ASGITransport(app=echo_app(n)) for u, n in zip(UPSTREAMS, "ab", strict=True)}
+    client = httpx.AsyncClient(mounts=mounts)
+    rr = RoundRobinProxy(UPSTREAMS, client=client, max_body_bytes=16)
+
+    async def chunked():
+        for _ in range(5):
+            yield b"x" * 5
+
+    async with front(rr) as c:
+        declared = await c.post("/mcp", content=b"x" * 17)
+        streamed = await c.post("/mcp", content=chunked())
+        at_cap = await c.post("/mcp", content=b"y" * 16)
+    assert "content-length" not in streamed.request.headers
+    assert declared.status_code == streamed.status_code == 413
+    assert declared.json() == {"error": "request_too_large", "limit_bytes": 16}
+    assert UPSTREAM_HEADER not in declared.headers
+    assert at_cap.status_code == 200
+    assert (at_cap.json()["upstream"], at_cap.json()["body"]) == ("a", "y" * 16)
+    assert rr.snapshot()["requests"] == 1
+
+
+async def test_the_default_cap_is_a_mebibyte():
+    rr = RoundRobinProxy(UPSTREAMS)
+    await rr.aclose()
+    assert rr.max_body_bytes == DEFAULT_MAX_BODY_BYTES == 1024 * 1024
+
+
 def test_upstream_urls_are_checked():
     assert parse_upstreams(["http://127.0.0.1:8431/ ", "https://b.test"]) == [
         "http://127.0.0.1:8431",
@@ -594,6 +630,20 @@ def test_the_lab_part_keeps_the_layout_and_names_what_exists():
     for name in ("LocalIssuer", "RoundRobinProxy", "Settings.auth_dir", "make qdrant-up"):
         assert name in flat, name
     assert "## Time and requirements" in text
+
+
+def test_the_hints_point_at_the_check_order_and_session_binding():
+    """Two holes a server that passes every other row can still have: a replica that reads (and
+    holds) the whole body before the token check, and a session another principal's valid
+    token can use."""
+    part = LAB.read_text().partition(PART_2)[2]
+    hints = " ".join(between(part, "### Hints\n", "\n### ").split())
+    assert "the token is checked before the body is read" in hints
+    assert "the most one request can make it hold" in hints
+    # The proxy has a cap of its own, so a large body sent through it never reaches a replica.
+    assert "to a replica directly: `./slop proxy` refuses a body over 1 MiB itself" in hints
+    assert "A session belongs to the principal that opened it" in hints
+    assert "another principal opened" in hints
 
 
 def test_the_token_flags_the_pages_use_exist():

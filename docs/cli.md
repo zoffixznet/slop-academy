@@ -858,7 +858,9 @@ on `--sample-seed` and the case ids, so two runs with the same size and seed pai
 case in `./slop eval diff`. `--sample-offset K` skips the first K cases of the seed's order, so
 `--sample 100 --sample-seed 1 --sample-offset 100` is a second sample with none of the first
 one's cases, for holding out. Cases added to the dataset later change a sample only where a new
-case ranks in. The report records the size, seed and offset. `--sample` and `-n` both choose
+case ranks in. The report records the size, seed and offset; the size is the number of cases
+that ran, and when the dataset (or what `--case` and the offset leave of it) has fewer than
+asked for, the report says how many were asked for as well. `--sample` and `-n` both choose
 which cases run, so they cannot be combined.
 
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
@@ -1339,8 +1341,9 @@ A round-robin reverse proxy on `http://127.0.0.1:8430`: each request goes to the
 in the order given, with its method, path, query, body and end-to-end headers, whatever session
 id or token it carries. Responses stream back unbuffered with an `X-Upstream` header naming the
 replica that answered. Nothing is retried, so a replica that is down costs exactly the requests
-sent to it (a 502 each). `GET /_proxy/stats` returns the requests, failures and status codes
-per upstream, and the counts are printed when the proxy stops.
+sent to it (a 502 each). A request body over 1 MiB is refused with a 413 and reaches no
+replica. `GET /_proxy/stats` returns the requests, failures and status codes per upstream, and
+the counts are printed when the proxy stops.
 
 ```sh
 ./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
