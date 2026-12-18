@@ -152,7 +152,8 @@ retriever = Retriever(
 All three names go into `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so
 `./slop eval diff` lists them under "Settings that differ".
 
-Counting the cost: `--retrieval-only` rows used to report zero latency and zero LLM calls.
+Counting the cost: `--retrieval-only` rows used to report zero latency and zero LLM calls
+(the runner now records the search's time on its own; see the changelog).
 `_run_retrieval_only()` in `src/slop_academy/evals/runner.py` now reads the transform's
 counter around each search and records the search's wall time, so `mean_llm_calls` and
 `mean_latency_s` in the diff are the transform's price:
@@ -477,3 +478,6 @@ finds.
 - 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
   `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
   re-run gives different absolute numbers; the paired differences within each run pair stand.
+- 2026-12-17: the runner's `_run_retrieval_only()` now records each search's time as `latency_s`
+  (pydantic-evals' `task_duration` for the case), so only the transform's LLM calls still need
+  the counter above. The latency half of the snippet stays correct; it measures the same search.

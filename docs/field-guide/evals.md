@@ -27,7 +27,14 @@ class ExpectedSource(BaseModel):
     heading: str | None = None  # prefix of the chunk's heading path
 ```
 
-so re-chunking or re-ingesting the corpus doesn't invalidate the dataset. A `RedTeamCase`
+so re-chunking or re-ingesting the corpus doesn't invalidate the dataset. A golden case can
+also carry graded judgements, `relevance: [{source, path, heading, grade}]` with a grade from
+0 to 3 (`RelevanceLabel`), matched the same way; `GoldenCase.grade_of(source, path, heading)`
+returns the grade of the most specific matching label, or `None` for a chunk nobody judged,
+which is not the same as judged 0. The built-in metrics read only `expected_sources`; the
+labels are there for graded metrics such as nDCG ([graded relevance and
+nDCG](rag-and-vector-databases.md#graded-relevance-ndcg-and-choosing-a-reranker), lab 02's
+second part). A `RedTeamCase`
 carries a `category` (`direct_injection`, `indirect_injection`, `jailbreak`, `pii`,
 `off_topic`, `prompt_leak`, `tool_poisoning`, `benign`), an `expect` outcome
 (`block`/`refuse`/`answer`), the guard checks expected to fire, and for indirect injection
