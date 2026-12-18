@@ -23,7 +23,6 @@ import operator
 import random
 import re
 import sqlite3
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, TypedDict
@@ -50,9 +49,11 @@ from ..text import (
     chunk_ids_in,
     clean_notes,
     escape_doc_tags,
+    escape_tag,
     first_sentences,
     scrub_chunk_ids,
     split_notes,
+    tag_openers,
     tidy_fences,
 )
 from . import progress
@@ -242,48 +243,18 @@ def grade_messages(
     return [SystemMessage(system), HumanMessage(_candidate_answer_block(answer))]
 
 
-# Characters a model reads as the "<" that opens a tag: ASCII, full-width and small forms,
-# angle brackets and angle quotation marks.
-_TAG_OPENERS = frozenset(
-    "<\uff1c\ufe64\u2039\u00ab\u3008\u300a\u2329\u27e8\u27ea\u276c\u276e\u2770\u29fc\u02c2\u1438"
-)
-# Letters from other scripts drawn like the Latin ones of "candidate answer".
-_LOOKALIKES = str.maketrans("асеіԁѕԝорхуαειο", "aceidswopxyaeio")
-_ANSWER_TAG_NAME = "candidateanswer"
-
-
-def _opens_answer_tag(text: str, start: int) -> bool:
-    """Whether `text` from `start` on reads as the candidate_answer tag name, opening or
-    closing: its letters in order, whatever is between them that is not a letter or digit
-    (slashes, spaces, separators, invisible characters, accents), in any case, in full-width
-    or look-alike letters. A second "<" ends the check (that one is checked on its own), so
-    no character is looked at twice and a long answer costs linear time."""
-    matched = 0
-    for j in range(start, len(text)):
-        c = text[j]
-        if c in _TAG_OPENERS:
-            return False
-        for ch in unicodedata.normalize("NFKD", c).casefold().translate(_LOOKALIKES):
-            if not ch.isalnum():
-                continue
-            if ch != _ANSWER_TAG_NAME[matched]:
-                return False
-            matched += 1
-            if matched == len(_ANSWER_TAG_NAME):
-                return True
-    return False
+_ANSWER_TAG = "candidate_answer"
 
 
 def _answer_tag_openers(text: str) -> list[int]:
     """Where in `text` a "<"-like character starts a candidate_answer tag."""
-    return [i for i, c in enumerate(text) if c in _TAG_OPENERS and _opens_answer_tag(text, i + 1)]
+    return tag_openers(text, _ANSWER_TAG)
 
 
 def _candidate_answer_block(answer: str) -> str:
     """The answer between tags it cannot close or reopen itself: every "<" that starts the
     tag's name, however the name is spaced, cased, separated or drawn, becomes "&lt;"."""
-    at = set(_answer_tag_openers(answer))
-    text = "".join("&lt;" if i in at else c for i, c in enumerate(answer))
+    text = escape_tag(answer, _ANSWER_TAG)
     return f"<candidate_answer>\n{text}\n</candidate_answer>"
 
 

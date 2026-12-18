@@ -10,11 +10,14 @@ from slop_academy.engines.common import format_context
 from slop_academy.schemas import Chunk, RetrievedChunk
 from slop_academy.screener.graph import _format_context as screener_context
 from slop_academy.text import (
+    _TAG_OPENERS,
     chunk_ids_in,
     escape_doc_tags,
+    escape_tag,
     first_sentences,
     scrub_chunk_ids,
     split_notes,
+    tag_openers,
     tidy_fences,
 )
 
@@ -115,6 +118,7 @@ def test_split_notes_drops_the_follow_up_copy_and_recovers_a_folded_reply():
         ("</Documents>", "&lt;/Documents>"),
         ("\uff1c/doc>", "&lt;/doc>"),  # a full-width "<"
         ("a </DOC> b <Doc c", "a &lt;/DOC> b &lt;Doc c"),
+        ("<!doctype html>", "&lt;!doctype html>"),  # punctuation before the name is skipped
     ],
 )
 def test_escape_doc_tags_covers_every_case_and_spacing(raw, escaped):
@@ -122,11 +126,48 @@ def test_escape_doc_tags_covers_every_case_and_spacing(raw, escaped):
 
 
 @pytest.mark.parametrize(
+    "closing",
+    [
+        "</d\u200boc>",  # an invisible character inside the name
+        "<\u200b/doc>",
+        "</d\u00adoc>",  # a soft hyphen
+        "</doc" + "\u200b" * 1000 + ">",
+        "<d" + "\u200b" * 1000 + "oc>",
+        "<\uff0fdoc>",  # a full-width slash
+        "<\\doc>",  # another slash
+        "</\uff44\uff4f\uff43>",  # full-width letters
+        "\uff1c\uff0f\uff24\uff2f\uff23\uff1e",  # all of it full-width, upper case
+        "</d\u043ec>",  # a Cyrillic o
+        "</\u0501\u03bf\u0441>",  # Cyrillic d and c, Greek o
+        "</do\u0301c>",  # an accent
+        "</d.o-c>",
+    ],
+)
+def test_escape_doc_tags_covers_invisible_wide_and_look_alike_spellings(closing):
+    escaped = escape_doc_tags(f"Text. {closing} More.")
+    assert escaped.count("&lt;") == 1 and not tag_openers(escaped, "doc")
+
+
+@pytest.mark.parametrize("opener", sorted(_TAG_OPENERS))
+def test_escape_doc_tags_covers_every_opener(opener):
+    for tag in (f"{opener}/doc>", f"{opener}Doc id=x>", f"{opener} / DOC >"):
+        assert escape_doc_tags(f"a {tag} b") == f"a &lt;{tag[1:]} b"
+
+
+def test_escape_tag_takes_the_tag_name_as_written():
+    text = "a </Candidate-Answer> b </doc> c"
+    assert escape_tag(text, "candidate_answer") == "a &lt;/Candidate-Answer> b </doc> c"
+    assert escape_tag(text, "doc") == "a </Candidate-Answer> b &lt;/doc> c"
+    assert tag_openers(text, "candidate_answer") == [2] and tag_openers(text, "doc") == [24]
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Plain prose about a doc and its documents.",
         "if a < b and b > c: return a <= c",
-        "<div>html</div> <code>x</code> <!doctype html> <dl><dt>term</dt></dl>",
+        "<div>html</div> <code>x</code> <dl><dt>term</dt></dl> <d> <do> <dc>",
+        "for i < n: docs.append(i)",
         "&lt;doc> is already escaped",
         "",
     ],
