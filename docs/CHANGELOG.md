@@ -5,6 +5,15 @@ project grew before its first release, grouped by area rather than by date.
 
 ## Unreleased
 
+- Mock screener grading: every score is held to the share of rubric points covered (5 times it,
+  rounded up), also when the grader marked the other points missed itself; a quote of all or
+  nearly all of a long answer counts as evidence only for a rubric point it shares a word with; a
+  one-word answer that names a term of the subject ("BM25") is graded instead of scoring 0; near
+  copies of the question are restatements; "learned", "GET", "None" and other technical terms are
+  no longer taken for filler; and replies that send the question elsewhere ("let me google that",
+  "ask someone else") score 0 without a grading call. `GradeOutcome.grader_score` keeps the
+  grader's own score. See [the mock screener](screener.md).
+
 ## 1.0.0 (2026-12-18)
 
 The first release. Slop Academy is a local-first course in AI engineering built around a working
