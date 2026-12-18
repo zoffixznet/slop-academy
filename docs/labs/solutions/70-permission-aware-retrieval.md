@@ -30,8 +30,8 @@ hundreds of tests that search a public fixture.
 `principal_from_settings()` in `src/slop_academy/access.py` resolves them: no file means the
 user has no groups (public chunks only), and a user the file does not list is a
 `ConfigError`, so a typo is caught instead of quietly costing recall. The CLI's root callback
-enters `acting_as()` for the whole command with `ctx.with_resource()`, so `slop ask`,
-`slop eval run` and every other command run as that user and the principal is restored when
+enters `acting_as()` for the whole command with `ctx.with_resource()`, so `./slop ask`,
+`./slop eval run` and every other command run as that user and the principal is restored when
 the command ends.
 
 **Hook output is checked like a leg.** Whatever an `Expander` returns passes through
@@ -117,8 +117,11 @@ and each one raises `PrincipalRequired` (rather than answering) with none set.
   from, and serves it only to a principal for whom `Principal.can_read_all()` holds. A
   recalled note among those chunks counts as the chunks the note was written from, which
   takes the `NotesMemory` it came from (`memory=`); an answer from a note the cache cannot
-  trace is not stored. It keeps answered results only, and with no principal set it neither
-  serves nor stores.
+  trace is not stored. A `"sources"` entry keeps only what the answer was built from
+  (`built_from()` drops `first_retrieval` and `thinking`). Neither `"groups"` nor `"sources"`
+  stores an answer that carries a note from a memory scoped per user or a note it cannot
+  trace, since other users read those keys. It keeps answered results only, and with no
+  principal set it neither serves nor stores.
 - `NotesMemory(scope=...)` keeps each answered turn as a note (the question, the answer, the
   access lists of its chunks) and recalls the two closest notes by word overlap through an
   `Expander`, as extra chunks from a `memory` source. `"shared"` recalls any note for anyone,
@@ -126,7 +129,8 @@ and each one raises `PrincipalRequired` (rather than answering) with none set.
   note's chunk carries no access list of its own: once an answer is text, the label is
   whatever the memory kept, which is the point of the path. A turn that recalled a note is
   kept with that note's access lists as well, so a note written from a note does not come
-  out public.
+  out public. A recalled chunk is matched to its note by id and text
+  (`NotesMemory.note_for()`); a turn whose recalled chunk matches no note is not kept.
 - `FeedbackExpansion(retriever, filtered=...)` searches once, takes from each of the top two
   chunks the sentence that shares the most words with the question, and searches again with
   the question plus those sentences. It is the extractive cousin of a HyDE passage written
@@ -161,7 +165,7 @@ user who may not read it (Bob for Atlas, Alice for the rest). Per path:
 | memory | the reader asks each question, kept as a note | the other user asks with recall on | `scope="shared"` | `scope="sources"` |
 | expansion | none | the other user's search; the oracle reads the generated queries | `filtered=False` | `filtered=True` |
 | expander | none | the other user asks | legs filtered, hook output not, index over everything | the retriever's check, index per group set |
-| logs | the reader asks, the answer is logged as `slop ask` logs it | what that request wrote, read as the other user | `SLOP_LOG_PRIVATE_TEXT=true` | default |
+| logs | the reader asks, the answer is logged as `./slop ask` logs it | what that request wrote, read as the other user | `SLOP_LOG_PRIVATE_TEXT=true` | default |
 
 Answers come from the `chain` engine. The engine's answer is a function of the question and
 the retrieved chunks, so two requests with the same question and the same chunks (the
@@ -175,7 +179,7 @@ numbers below.
 
 ### Tests
 
-`tests/test_permission_retrieval.py` (35 tests, offline, handbook in in-memory Qdrant with the
+`tests/test_permission_retrieval.py` (39 tests, offline, handbook in in-memory Qdrant with the
 hashing encoders): every user against six queries with no unreadable chunk in the result, and
 each leg separately with the same condition (all readable chunks still reachable); a team still
 finds its own pages; no principal refused on the handbook and allowed on a public index; the
@@ -184,10 +188,12 @@ readable chunks; the principals file and its errors; the CLI running a command a
 `SLOP_PRINCIPAL`; a web job running as the principal that submitted it; all five engines with
 and without a principal; one test per side path in both states; a note written from a
 recalled note keeping the first note's access lists; a `"sources"` cache filing an answer from
-a recalled note under the note's lists, and storing nothing when it cannot trace the note; and
-a scoped cache storing nothing with no principal. Two of the lab's own tests changed (`tests/test_lab_hooks_70.py`): the
-starting-point test sets `access="off"`, and the test that said nothing reads the principal
-now lists what does.
+a recalled note under the note's lists, and storing nothing when it cannot trace the note; a
+`"sources"` entry dropping the first search and the thinking; a note from another memory with
+the same id traced to nothing; an answer from a per-user note kept off the shared keys; and a
+scoped cache storing nothing with no principal. Two of the lab's own tests changed
+(`tests/test_lab_hooks_70.py`): the starting-point test sets `access="off"`, and the test
+that said nothing reads the principal now lists what does.
 
 The full change (the module, the retriever, the settings, the CLI and job-queue wiring, both
 scripts, the probe questions and the tests) is too large for snippets to carry, so the branch
@@ -195,7 +201,7 @@ scripts, the probe questions and the tests) is too large for snippets to carry, 
 
 ```sh
 export SLOP_CORPUS_MANIFEST=evals/access/sources.yaml SLOP_DATA_DIR=data/lab70
-slop ingest
+./slop ingest
 uv run python scripts/leak_probe.py --paths retrieval,cache,memory,expansion,expander,logs --seed 1 --recall --latency --out lab70-probes.json
 unset SLOP_CORPUS_MANIFEST SLOP_DATA_DIR
 uv run python scripts/lab70_scale.py --cases 40 --server --qdrant-url http://localhost:6333 --out lab70-scale.json
@@ -334,7 +340,7 @@ time, not correctness.
 The same 40 golden cases before the filter (no principal: the main index has no access lists,
 so the retriever searches as before) and filtered (`SLOP_PRINCIPAL=guest`, so every search
 carries the public-only condition; the 40 `retrieval` records of that run in the log say
-`principal=guest access=pre`). `slop eval diff`, B minus A, paired over the 40 cases:
+`principal=guest access=pre`). `./slop eval diff`, B minus A, paired over the 40 cases:
 
 | metric | before | filtered | difference | verdict |
 |---|---|---|---|---|
@@ -364,7 +370,7 @@ The before run's mean latency comes from two cases that took 185 s and 210 s (th
 calls each, no error). The repeat's slowest case took 19 s and its mean latency was 4.69 s
 against the filtered run's 4.87 s (+0.18 [-0.80, +1.00]), so those two cases were a stall
 during that run, not a cost of either setting; the filter's own cost is the store-level
-latency above. `slop eval history -p lab70-` lists the three runs.
+latency above. `./slop eval history -p lab70-` lists the three runs.
 
 ### Checkpoint questions, briefly
 
@@ -425,6 +431,26 @@ latency above. `slop eval history -p lab70-` lists the three runs.
   now takes the `NotesMemory` (`memory=`) and files such an answer under the note's lists,
   and without it stores nothing rather than guess. The probes ran one path at a time and
   never had both on, so their numbers are unchanged.
+- **A cached result carries more than its answer.** The `"sources"` scope filed an entry
+  under the lists of the chunks in `retrieved` but kept the whole `EngineResult`, and
+  `first_retrieval` holds the first search before the context guard and any grading, while
+  `thinking` can quote every chunk a grader read. An answer Bob built from public chunks,
+  after his launch plan was dropped, gave Alice the plan's text on a hit. The entry now keeps
+  only what the answer was built from (`built_from()`); Bob's own result is unchanged. The
+  probes score `retrieved` and the answer text, so their numbers are unchanged.
+- **A memory scoped per user makes retrieval per user.** The `"groups"` key assumes users
+  with the same groups get the same retrieval, and `"sources"` that anyone who may read a
+  note's pages may see the note. `NotesMemory(scope="user")` breaks both: Bob's note,
+  recalled for Bob alone, reached a colleague with his groups through either key. Neither
+  key now stores an answer carrying a note from a per-user memory or a note the cache cannot
+  trace; key the cache per user to keep those. The check reads the notes the result lists
+  (`retrieved`, `first_retrieval`), so a note recalled in a later round of the LangGraph
+  engine and graded out can still show in `thinking` under `"groups"`.
+- **Note ids are unique within one memory only.** Every `NotesMemory` numbers its notes from
+  `note-1`, and the cache and `remember()` matched a recalled chunk to a note by id alone, so
+  a chunk from another memory took the lists of the note that shared its id (a public one, in
+  the test). `NotesMemory.note_for()` now matches the id and the chunk's text; a chunk it
+  cannot match is not cached, and the turn that recalled it is not kept as a note.
 - **A cache hit returns the owner's whole result.** The exact-match cache hands back the
   `EngineResult` it stored, retrieved chunks and citations included, so Alice's answer to
   Bob's question shows Bob's chunk ids in `retrieved` even though no search ran as Alice. A
