@@ -42,6 +42,7 @@ FIXTURE = AccessFixture.load()
 ALICE, BOB = FIXTURE.principal("alice"), FIXTURE.principal("bob")
 DANA, GUEST = FIXTURE.principal("dana"), FIXTURE.principal("guest")
 CAROL = Principal("carol", frozenset({"atlas"}))  # Alice's group set, another user
+ERIN = Principal("erin", frozenset({"borealis"}))  # Bob's group set, another user
 OSPREY = "What is the launch tracking code for Project Osprey?"
 QUERIES = [
     OSPREY,
@@ -417,10 +418,10 @@ def test_a_note_written_from_a_recalled_note_keeps_the_first_notes_sources(store
         assert second in memory.recall(OSPREY, k=5)
 
 
-def answer_from_a_recalled_note(store) -> tuple[NotesMemory, EngineResult]:
+def answer_from_a_recalled_note(store, scope="sources") -> tuple[NotesMemory, EngineResult]:
     """Bob's answer built from public chunks and his own earlier note on Borealis: no chunk in
     it carries an access list, the note's chunk included."""
-    memory = NotesMemory(scope="sources")
+    memory = NotesMemory(scope=scope)
     with acting_as(GUEST):
         public = retriever(store).search("How are launches approved?")
     with acting_as(BOB):
@@ -452,11 +453,15 @@ def test_a_sources_cache_that_cannot_trace_a_note_stores_nothing(store):
     assert blind.entries == {}
     with acting_as(ALICE):
         assert blind.lookup("chain", OSPREY) is None
-    # The other scopes do not read the sources, so they keep the answer as before.
+    # Nor does a group-set key, which others read; a per-user key keeps the answer.
     groups = ExactAnswerCache(scope="groups")
     with acting_as(BOB):
         groups.store("chain", OSPREY, result)
-        assert groups.lookup("chain", OSPREY) is result
+    assert groups.entries == {}
+    own = ExactAnswerCache(scope="user")
+    with acting_as(BOB):
+        own.store("chain", OSPREY, result)
+        assert own.lookup("chain", OSPREY) is result
 
 
 def test_a_recalled_note_is_traced_by_its_id_and_text_not_its_id_alone(store):
@@ -498,6 +503,27 @@ def test_a_sources_cache_keeps_only_what_the_answer_was_built_from(store):
     assert hit is not None and hit.answer.answer == "Launches pass three gates."
     assert leaked_chunks(ALICE, [*hit.retrieved, *(hit.first_retrieval or [])]) == []
     assert leaked_canaries(ALICE, " ".join(hit.thinking), FIXTURE) == []
+
+
+@pytest.mark.parametrize("scope", ["groups", "sources"])
+def test_an_answer_from_a_note_only_its_writer_may_recall_is_cached_for_the_writer_alone(
+    store, scope
+):
+    # Erin may read every page behind Bob's note, but the memory recalls it for Bob alone, so
+    # a key she shares with him must not hand her an answer built from it.
+    memory, result = answer_from_a_recalled_note(store, scope="user")
+    shared = ExactAnswerCache(scope=scope, memory=memory)
+    with acting_as(BOB):
+        shared.store("chain", OSPREY, result)
+    assert shared.entries == {}
+    with acting_as(ERIN):
+        assert shared.lookup("chain", OSPREY) is None
+    own = ExactAnswerCache(scope="user", memory=memory)
+    with acting_as(BOB):
+        own.store("chain", OSPREY, result)
+        assert own.lookup("chain", OSPREY) is result
+    with acting_as(ERIN):
+        assert own.lookup("chain", OSPREY) is None
 
 
 def test_a_scoped_cache_stores_nothing_without_a_principal(store):

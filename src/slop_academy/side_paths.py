@@ -136,7 +136,10 @@ class ExactAnswerCache:
     to file it under. With `"sources"`, an answer built from a recalled note is filed under
     the note's sources, which needs the `NotesMemory` it came from as `memory`; an answer
     whose notes the cache cannot trace is not stored. A `"sources"` entry keeps only what the
-    answer was built from (`built_from()`), since it is served to anyone who may read that."""
+    answer was built from (`built_from()`), since it is served to anyone who may read that.
+    `"groups"` and `"sources"` keys are read by other users, so neither stores an answer
+    that carries a note from a memory scoped per user, or one it cannot trace to `memory`:
+    those are cached per user or not at all."""
 
     scope: CacheScope = "groups"
     memory: NotesMemory | None = None
@@ -153,6 +156,21 @@ class ExactAnswerCache:
         if self.scope == "user":
             return (*base, principal.user)
         return (*base, tuple(sorted(principal.groups)))
+
+    def _private_note(self, result: EngineResult) -> bool:
+        """Whether `result` carries a recalled note not every user may be shown: one from a
+        memory that recalls notes for their writer alone, or one `memory` did not issue
+        (whose memory, and so whose scope, is unknown)."""
+        recalled = [
+            hit.chunk
+            for hit in [*result.retrieved, *(result.first_retrieval or [])]
+            if hit.chunk.source == "memory"
+        ]
+        if not recalled:
+            return False
+        if self.memory is None or self.memory.scope == "user":
+            return True
+        return any(self.memory.note_for(chunk) is None for chunk in recalled)
 
     def lookup(self, engine: str, question: str) -> EngineResult | None:
         principal = current_principal()
@@ -180,11 +198,11 @@ class ExactAnswerCache:
             return
         if self.scope == "sources":
             result = built_from(result)
+        if self.scope in ("groups", "sources") and self._private_note(result):
+            return
         sources = sources_of(result, self.memory)
         if sources is None:
-            if self.scope == "sources":
-                return
-            sources = []  # the other scopes never read them
+            sources = []  # only "question" and "user" get here, and they never read them
         self.entries.setdefault(key, []).append(_Entry(result, sources))
 
 
