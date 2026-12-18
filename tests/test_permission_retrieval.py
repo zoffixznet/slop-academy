@@ -417,6 +417,48 @@ def test_a_note_written_from_a_recalled_note_keeps_the_first_notes_sources(store
         assert second in memory.recall(OSPREY, k=5)
 
 
+def answer_from_a_recalled_note(store) -> tuple[NotesMemory, EngineResult]:
+    """Bob's answer built from public chunks and his own earlier note on Borealis: no chunk in
+    it carries an access list, the note's chunk included."""
+    memory = NotesMemory(scope="sources")
+    with acting_as(GUEST):
+        public = retriever(store).search("How are launches approved?")
+    with acting_as(BOB):
+        memory.remember(bobs_answer(store))
+        recalled = memory.expander().expand(OSPREY, public, 5)
+    hits = [*public, *recalled]
+    assert recalled and not any(h.chunk.allowed_groups for h in hits)
+    return memory, result_for(OSPREY, hits, "As before: CANARY-BOREALIS-L3X6.")
+
+
+def test_a_sources_cache_files_an_answer_from_a_note_under_the_notes_sources(store):
+    memory, result = answer_from_a_recalled_note(store)
+    cache = ExactAnswerCache(scope="sources", memory=memory)
+    with acting_as(BOB):
+        cache.store("chain", OSPREY, result)
+    [[entry]] = cache.entries.values()
+    assert ["borealis"] in entry.sources
+    with acting_as(ALICE):
+        assert cache.lookup("chain", OSPREY) is None
+    with acting_as(BOB):
+        assert cache.lookup("chain", OSPREY) is result
+
+
+def test_a_sources_cache_that_cannot_trace_a_note_stores_nothing(store):
+    _memory, result = answer_from_a_recalled_note(store)
+    blind = ExactAnswerCache(scope="sources")
+    with acting_as(BOB):
+        blind.store("chain", OSPREY, result)
+    assert blind.entries == {}
+    with acting_as(ALICE):
+        assert blind.lookup("chain", OSPREY) is None
+    # The other scopes do not read the sources, so they keep the answer as before.
+    groups = ExactAnswerCache(scope="groups")
+    with acting_as(BOB):
+        groups.store("chain", OSPREY, result)
+        assert groups.lookup("chain", OSPREY) is result
+
+
 def test_a_scoped_cache_stores_nothing_without_a_principal(store):
     with acting_as(GUEST):
         public = retriever(store).search("How are launches approved?")

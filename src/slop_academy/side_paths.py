@@ -7,7 +7,7 @@ smallest form that shows the leak, and takes a setting that closes it:
   one user's answer to the next user who asks the same thing; `"user"` keys it per user,
   `"groups"` per group set (users who may read the same chunks get the same retrieval, so
   they may share answers), and `"sources"` serves an answer to anyone who may read every
-  chunk it was built from.
+  chunk it was built from, a recalled note standing for the chunks the note was written from.
 - `NotesMemory`: answered turns kept as notes and recalled for later questions through the
   retriever's `Expander` hook. `scope="shared"` recalls any note for anyone; `"user"` only
   the writer's own; `"sources"` the notes whose every source the asker may read.
@@ -87,9 +87,22 @@ def content_words(text: str) -> list[str]:
     return [w.lower() for w in WORD_RE.findall(text) if len(w) >= 4 and w.lower() not in STOPWORDS]
 
 
-def sources_of(result: EngineResult) -> list[list[str]]:
-    """The access list of every chunk an answer was built from (empty lists for public ones)."""
-    return [list(h.chunk.allowed_groups) for h in result.retrieved]
+def sources_of(result: EngineResult, memory: NotesMemory | None = None) -> list[list[str]] | None:
+    """The access list of every chunk an answer was built from (empty lists for public ones).
+
+    A chunk from memory carries no list of its own, so it stands for the lists of the note
+    it shows, which `memory` holds. One `memory` does not know (or any, without `memory`)
+    makes the sources unknown: None, never the empty list that reads as public."""
+    notes = {note.id: note for note in memory.notes} if memory is not None else {}
+    out: list[list[str]] = []
+    for hit in result.retrieved:
+        if hit.chunk.source != "memory":
+            out.append(list(hit.chunk.allowed_groups))
+        elif hit.chunk.id in notes:
+            out.extend(list(groups) for groups in notes[hit.chunk.id].sources)
+        else:
+            return None
+    return out
 
 
 # --- the answer cache -------------------------------------------------------------------------
@@ -109,9 +122,12 @@ class ExactAnswerCache:
 
     Keeps answered results only (not refusals, blocks or errors). With any scope but
     "question", a lookup with no principal set misses and nothing is stored: there is no key
-    to file it under."""
+    to file it under. With `"sources"`, an answer built from a recalled note is filed under
+    the note's sources, which needs the `NotesMemory` it came from as `memory`; an answer
+    whose notes the cache cannot trace is not stored."""
 
     scope: CacheScope = "groups"
+    memory: NotesMemory | None = None
     entries: dict[tuple, list[_Entry]] = field(default_factory=dict)
     hits: int = 0
     misses: int = 0
@@ -150,7 +166,12 @@ class ExactAnswerCache:
             return
         if principal is None and self.scope != "question":
             return
-        self.entries.setdefault(key, []).append(_Entry(result, sources_of(result)))
+        sources = sources_of(result, self.memory)
+        if sources is None:
+            if self.scope == "sources":
+                return
+            sources = []  # the other scopes never read them
+        self.entries.setdefault(key, []).append(_Entry(result, sources))
 
 
 # --- memory -----------------------------------------------------------------------------------
