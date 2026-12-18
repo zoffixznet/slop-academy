@@ -298,7 +298,8 @@ def run_eval(
 
     `sample` runs that many cases picked at random by `sample_seed`, after the first
     `sample_offset` of that seed's order (see `sample_cases()`), from the ones `case_ids`
-    selects, instead of the first `limit`; the result records them under `sample`.
+    selects, instead of the first `limit`; the result records them under `sample`, with the
+    number of cases that ran as its size and the size asked for as `requested` when fewer ran.
 
     With retrieval_only, no model is called: each case is just `rt.retriever.search()`, scored
     with the retrieval metrics. Seconds instead of minutes, for tuning chunking and ranking.
@@ -365,7 +366,11 @@ def run_eval(
     if scoped:
         result["retrieval_scope"] = ds.retrieval.model_dump()
     if sample is not None:
-        result["sample"] = {"size": sample, "seed": sample_seed, "offset": sample_offset}
+        # The cases that ran, not the size asked for: a filter or an offset can leave fewer.
+        ran = len({row["id"] for row in result["cases"]})
+        result["sample"] = {"size": ran, "seed": sample_seed, "offset": sample_offset}
+        if ran != sample:
+            result["sample"]["requested"] = sample
     return result
 
 
