@@ -46,7 +46,9 @@ LONG_ANSWER_WORDS = 20
 WHOLE_ANSWER_SHARE = 0.8
 
 # Function words and the vocabulary of not knowing: none of them, on their own, says anything
-# about the question's subject.
+# about the question's subject. A word that is also a technical term ("learned" embeddings, an
+# HTTP "GET", Python's "None", a forward "pass") is not here: it is filler only inside a phrase
+# of `_DONT_KNOW` ("I haven't learned this", "I don't get it", "pass").
 _FILLER_WORDS = """
 a an the and or but if then so of to in on at by for with from as into than too very
 is are was were be been being am it its this that these those there here
@@ -57,12 +59,12 @@ probably absolutely totally completely whatsoever unfortunately afraid lol haha
 think guess know knew known idea clue sure unsure remember forgot forget help say tell
 topic subject thing things stuff
 can cant cannot could couldnt would wouldnt should shouldnt will wont
-have has had havent hasnt get got
+have has had havent hasnt got
 what which who whom whose when where why how about any all some something anything
-nothing one answer question idk dunno pass skip next
-never ever heard hear learned learnt studied study yet familiar unfamiliar
+nothing one answer question idk dunno next
+never ever heard hear yet familiar unfamiliar
 blank drawing mind comes come give giving up beats clueless foggiest seen before
-none na anything everything much enough man dude repeat again later
+na anything everything much enough man dude repeat again later
 """
 _FILLER = frozenset(_FILLER_WORDS.split())
 
@@ -101,8 +103,27 @@ _DONT_KNOW = (
     "do not recall",
     "havent learned",
     "have not learned",
+    "havent learnt",
+    "have not learnt",
+    "never learned",
+    "never learnt",
+    "not learned",
+    "not learnt",
+    "didnt learn",
+    "did not learn",
+    "ive learned",
+    "ive learnt",
     "havent studied",
     "have not studied",
+    "never studied",
+    "not studied",
+    "didnt study",
+    "did not study",
+    "ive studied",
+    "dont get",
+    "do not get",
+    "didnt get",
+    "did not get",
 )
 
 _FLATTEN = str.maketrans({"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'})

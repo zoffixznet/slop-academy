@@ -167,6 +167,49 @@ def test_recall_in_a_way_of_saying_i_dont_know_is_still_not_content(reply):
     assert answers.non_answer(reply, RETRIEVAL_METRICS) == "dont-know"
 
 
+TERMS_DOCS = (
+    "SPLADE produces learned sparse vectors: term weights come from training. The health "
+    "endpoint answers GET /health. dict.get returns None for a missing key. A forward pass "
+    "runs the input through every layer."
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("Are SPLADE's term weights hand-tuned, or set some other way?", "learned"),
+        ("What kind of retrieval does SPLADE do?", "learned sparse"),
+        ("Which HTTP method does the health endpoint answer?", "GET"),
+        ("What does dict.get give back for a key it lacks?", "None"),
+        ("What runs the input through every layer of a network?", "a forward pass"),
+    ],
+)
+def test_a_word_that_is_also_a_technical_term_is_content(question, reply):
+    assert answers.non_answer(reply, question, TERMS_DOCS) is None
+
+
+def test_a_technical_term_quoted_alone_is_evidence():
+    question = "Are SPLADE's term weights hand-tuned, or set some other way?"
+    assert answers.is_evidence("learned", "Learned.", question, "the weights are learned")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I never learned this",
+        "I haven't learnt that yet",
+        "not something I've studied",
+        "I didn't study this part",
+        "I don't get it",
+        "I don't get the question, sorry",
+        "pass",
+        "skip this one",
+    ],
+)
+def test_those_words_still_say_i_dont_know_in_its_phrases(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, TERMS_DOCS) == "dont-know"
+
+
 @pytest.mark.parametrize("reply", ["", "   ", "\n\t", "...", "?!"])
 def test_an_empty_reply_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "empty"

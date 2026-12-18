@@ -139,17 +139,18 @@ with your answer. Four checks keep the score about what you wrote.
 
 - **A reply that does not attempt the question scores 0 without a grading call.** That is an
   empty reply; "I don't know" in any of its forms ("idk", "no idea", "not sure", "dunno",
-  "pass", "skip", "I give up", "never heard of it", in any case and with any punctuation); the
-  question said back, even with a word swapped, misspelt or added (most of the question's words
-  and next to nothing of your own); or a reply too short to cover anything: nothing the
-  question did not already say, or a single word that is not a term of the subject. Two words
-  are enough when one of them is yours ("cosine similarity" answers a question about similarity
-  metrics), and one is enough when it is a term from the rubric or the reference documents the
-  question is graded against ("BM25" to a question about keyword ranking functions). The
-  feedback still shows what a strong answer covers and the sources it comes from (for a bank
-  question, its hand-written model answer), so you know what to read before the topic comes
-  back. "I don't know, but I think it..." followed by an attempt is graded as usual: a guess
-  can earn credit.
+  "pass", "skip", "I give up", "never heard of it", in any case and with any punctuation; a
+  word that is filler only in such a phrase, like "learned" in "I haven't learned this", still
+  counts in "learned sparse vectors"); the question said back, even with a word swapped,
+  misspelt or added (most of the question's words and next to nothing of your own); or a reply
+  too short to cover anything: nothing the question did not already say, or a single word that
+  is not a term of the subject. Two words are enough when one of them is yours ("cosine
+  similarity" answers a question about similarity metrics), and one is enough when it is a term
+  from the rubric or the reference documents the question is graded against ("BM25" to a
+  question about keyword ranking functions). The feedback still shows what a strong answer
+  covers and the sources it comes from (for a bank question, its hand-written model answer), so
+  you know what to read before the topic comes back. "I don't know, but I think it..." followed
+  by an attempt is graded as usual: a guess can earn credit.
 - **The grader sees your answer on its own.** It arrives in a message of its own, between
   `<candidate_answer>` tags, apart from the rubric and the reference documents, and the grader
   is told that only those words count.
