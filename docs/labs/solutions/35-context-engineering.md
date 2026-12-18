@@ -360,10 +360,12 @@ def bill(prompt, reused, output, prev_prompt, minimum, rule):
     return Billed(uncached=rest, write=0, read=read, output=output)
 ```
 
-The payback of one compaction compares the turn after it with the same turn uncompacted, as in
-the field guide: the one-off cost is the summarizer plus the rewritten prompt at the write
-rate minus the longer prompt at the read rate, and each later turn saves the removed tokens at
-the read rate.
+The payback of one compaction compares the turn after it with the same turn uncompacted: the
+one-off cost is the summarizer plus the rewritten prompt at the write rate minus the longer
+prompt at the read rate, and each later turn saves the removed tokens at the read rate. That
+one-off cost already has the first turn's saving taken off, so `payback_turns()` counts the
+turns after the one that pays the miss. The field guide and the lab's hint count that turn as
+turn 1, so their payback turn is one more than the figures here.
 
 ```sh
 uv run python scripts/lab35_cache.py --excerpts lab35-excerpts.json --fetch
@@ -479,8 +481,8 @@ written, but no turn after it is long enough to be read back, so it pays writes 
 conversation too, but they carry other conversations' history, so compare them with each
 other only.
 
-**Payback** (median over the firings, in turns after the compaction; how many firings had that
-many turns left in their session):
+**Payback** (median over the firings, in turns after the turn that pays the miss; how many
+firings had that many turns left in their session):
 
 | Layout | Sonnet 4.5 | gpt-5-mini | Paid back inside the session |
 |---|---|---|---|
@@ -528,6 +530,9 @@ are what fills the window.
   same call with its own system prompt would re-evaluate the whole history, about 600 ms by the
   calibration,
   and push the conversation out of the slot.
+- Say which turn a payback count starts from. The figures here start after the turn that
+  pays the miss (the one-off cost is net of that turn's saving); the field guide's worked
+  example starts with it, so the same compaction reads one turn longer there.
 
 ### What to try next (part 2)
 
