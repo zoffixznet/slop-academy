@@ -881,9 +881,9 @@ named after it (`./slop eval run -x lab07-first-try`).
 65. [Tokens, sampling and logprobs, the model below the API](docs/labs/65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
-70. [Permission-aware retrieval and the side paths that leak across users](docs/labs/70-permission-aware-retrieval.md)
 68. [Capstone, a measured end-to-end build on a corpus you choose](docs/labs/68-capstone.md)
 69. [Agentic search without an index: grep, glob and read in a loop against one-shot RAG](docs/labs/69-agentic-search.md)
+70. [Permission-aware retrieval and the side paths that leak across users](docs/labs/70-permission-aware-retrieval.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `./slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

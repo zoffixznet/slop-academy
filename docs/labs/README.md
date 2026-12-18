@@ -137,6 +137,6 @@ lab works on each failure.
 65. [Tokens, sampling and logprobs, the model below the API](65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](67-structural-injection-defences.md)
-70. [Permission-aware retrieval and the side paths that leak across users](70-permission-aware-retrieval.md)
 68. [Capstone, a measured end-to-end build on a corpus you choose](68-capstone.md)
 69. [Agentic search without an index: grep, glob and read in a loop against one-shot RAG](69-agentic-search.md)
+70. [Permission-aware retrieval and the side paths that leak across users](70-permission-aware-retrieval.md)
