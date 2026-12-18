@@ -320,7 +320,8 @@ them.
   tokens would have been cache reads on every later turn, so each later turn saves about `R ×
   read price`, and the one-off cost is about `M × (write price − read price) + S`. The
   payback turn is the one-off cost divided by the saving per turn, counted from the
-  compaction. With reads at a tenth of the base rate it can take many turns, which is why
+  compaction: the turn that pays the miss already sends the shorter prompt, so it is turn 1
+  and it saves too. With reads at a tenth of the base rate it can take many turns, which is why
   compaction is usually a window decision rather than a cost one. On the local server do the
   same sum in milliseconds of prefill.
 - Price a write correctly for each provider. A provider without a write surcharge bills

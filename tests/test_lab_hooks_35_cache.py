@@ -254,13 +254,32 @@ def test_the_payback_example_adds_up():
     300."""
     k, r, read, write = 1500, 4500, 0.1, 1.25
     summarizer = 6000 * read + 300 * 5
-    one_off = k * write + summarizer - (k + r) * read
+    one_off = k * (write - read) + summarizer
     saving = r * read
     assert (summarizer, saving) == (2100, 450)
-    assert round(one_off, -2) == 3400 and round(one_off / saving) == 8
+    assert round(one_off, -2) == 3800 and one_off / saving == pytest.approx(8.5)
+    # Turn by turn from the compaction: the first turn pays the miss and the summarizer and
+    # already sends the shorter prompt; the running cost against not compacting turns
+    # negative on the ninth.
+    behind = [k * write + summarizer - (k + r) * read]
+    while behind[-1] > 0:
+        behind.append(behind[-1] - saving)
+    assert len(behind) == 9
     assert 7500 / 4500 < 2  # no cache: the summarizer's 7,500 against 4,500 a turn
     body = " ".join(base.section(base.read(GUIDE / "context-engineering.md"), SECTION).split())
-    assert "about 3,400u" in body and "about eight turns" in body and "under two" in body
+    assert "about 3,800u" in body and "on the ninth turn after it" in body
+    assert "8.5" in body and "under two" in body
+
+
+def test_the_guide_and_the_hint_price_compaction_the_same_way():
+    """Both count the payback turn from the compaction, with the turn that pays the miss as the
+    first turn that saves; a one-off cost net of that turn's saving would be a turn short."""
+    guide = " ".join(base.section(base.read(GUIDE / "context-engineering.md"), SECTION).split())
+    hints = part("Hints")
+    assert "`K × (w − r) + S`" in guide and "(K + R) × r" not in guide
+    assert "`M × (write price − read price) + S`" in hints
+    for text in (guide, hints):
+        assert "counted from the compaction" in text
 
 
 def test_the_low_budget_hint_fires_on_the_third_turn_not_the_second():

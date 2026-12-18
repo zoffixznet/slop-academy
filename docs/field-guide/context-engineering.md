@@ -256,16 +256,19 @@ lifetime between turns, a user who reads the answer for ten minutes, pays the wr
 
 **When compaction pays.** Take a conversation of K + R tokens compacted to K, at base input
 rate u per token, write rate w and read rate r. Without compaction the R tokens would have been
-cache reads on every later turn, so each later turn saves about `R × r`. The compaction costs,
-once, the summarizer's tokens S plus the rewritten prefix, about `K × w − (K + R) × r` on the
-next turn. The payback turn is that one-off cost divided by the saving per turn. With K =
-1,500, R = 4,500, a summarizer that reads 6,000 tokens from the cache and writes 300, output at
-five times the input rate, writes at 1.25u and reads at 0.1u: S is 2,100u, the one-off cost
-is 1,875u + 2,100u − 600u, about 3,400u, the saving is 450u a turn, and compaction pays back
-after about eight turns. With no cache at all the saving is 4,500u a turn and it pays back in
-under two. Cheap reads make a long prefix cheap to keep, so compaction is mostly a decision
-about the window and about the model's attention, and its cost case is weaker than the token
-count suggests. On a local server the same sum runs in milliseconds of prefill.
+cache reads on every later turn, so each later turn saves about `R × r`, starting with the
+first one. The compaction costs, once, the summarizer's tokens S plus a miss: that first turn
+writes the K tokens of the new prompt instead of reading them, about `K × (w − r)`. The
+payback turn, counted from the compaction, is the one-off cost `K × (w − r) + S` divided by
+the saving per turn. With K = 1,500, R = 4,500, a summarizer that reads 6,000 tokens from the
+cache and writes 300, output at five times the input rate, writes at 1.25u and reads at 0.1u:
+S is 2,100u, the one-off cost is 1,725u + 2,100u, about 3,800u, the saving is 450u a turn,
+and compaction pays back on the ninth turn after it (3,825u over 450u is 8.5). With no cache
+at all writes and reads both cost u, so the one-off cost is the summarizer alone (7,500u, its
+6,000 tokens read uncached), the saving is 4,500u a turn and it pays back in under two.
+Cheap reads make a long prefix cheap to keep, so compaction is mostly a decision about the
+window and about the model's attention, and its cost case is weaker than the token count
+suggests. On a local server the same sum runs in milliseconds of prefill.
 
 **Measuring it.** Per call, record the prompt tokens, the reused tokens (from the provider's
 usage, `timings.cache_n` on `llama-server`, or an estimate from the prefill time on Ollama),
