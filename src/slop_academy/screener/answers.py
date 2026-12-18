@@ -4,7 +4,8 @@ Before grading: `non_answer()` recognises a reply that does not attempt the ques
 "I don't know" and its variants, the question said back, or too few words to cover anything),
 and the screener scores it 0 without a model call. After grading: `quote_in_answer()` and
 `is_evidence()` decide whether a quote the grader gave for a covered rubric point really is
-the candidate's own words, so a point the answer never covered cannot be counted as covered.
+the candidate's own words and points at the part of the answer that covers that point, so a
+point the answer never covered cannot be counted as covered.
 
 Matching works on words: case, whitespace, punctuation and apostrophes are ignored, so
 "I don't know." and "i dont know" compare equal, and a quote matches only whole words of the
@@ -25,6 +26,13 @@ NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
 # the question already used one of them. With this many words of its own an answer is always
 # graded, however much of the question it repeats besides.
 MIN_NEW_WORDS = 2
+
+# A quote of all or nearly all (this share of the words) of an answer longer than
+# `LONG_ANSWER_WORDS` words does not show which part covers a point: it counts only for a
+# point it shares a content word with that the question did not already use. A shorter
+# answer can be one statement that covers a point by itself, so all of it is a fair quote.
+LONG_ANSWER_WORDS = 20
+WHOLE_ANSWER_SHARE = 0.8
 
 # Function words and the vocabulary of not knowing: none of them, on their own, says anything
 # about the question's subject.
@@ -189,14 +197,33 @@ def _said_in_question(quote: str, question: str) -> bool:
     return any(asked[i : i + len(said)] == said for i in range(len(asked) - len(said) + 1))
 
 
-def is_evidence(quote: str, answer: str, question: str) -> bool:
+def _addresses(quote: str, answer: str, question: str, point: str) -> bool:
+    """Whether `quote` is specific enough to stand for `point`: a part of the answer, or all of
+    an answer short enough to be one statement, or else a quote that shares a content word
+    with the point beyond the question's own."""
+    said = words(answer)
+    if len(said) <= LONG_ANSWER_WORDS or len(words(quote)) < WHOLE_ANSWER_SHARE * len(said):
+        return True
+    asked = {_stem(w) for w in words(question)}
+    point_stems = {_stem(w) for w in _content(point)} - asked
+    return any(_stem(w) in point_stems for w in _content(quote))
+
+
+def is_evidence(quote: str, answer: str, question: str, point: str | None = None) -> bool:
     """Whether `quote` can show that the answer covered a rubric point: it appears in the
-    answer, it holds a content word (a quote of filler alone shows nothing), and it is not a
-    phrase lifted from the question.
+    answer, it holds a content word (a quote of filler alone shows nothing), it is not a
+    phrase lifted from the question, and, given the rubric `point`, it addresses that point.
 
     A quote made only of the question's vocabulary still counts when it puts those words
     together in a way the question did not: a debugging or design question describes a whole
-    scenario, and a correct answer ("no chunks are retrieved") is often built from its terms."""
+    scenario, and a correct answer ("no chunks are retrieved") is often built from its terms.
+
+    A quote of all or nearly all of a long answer does not address a point by itself (it
+    would count for every point alike): it counts only when it shares a word with the point
+    that the question did not use. A short answer quoted whole, "cosine similarity" or one
+    sentence, is fine (`LONG_ANSWER_WORDS`)."""
     if not quote_in_answer(quote, answer) or not _content(quote):
+        return False
+    if point is not None and not _addresses(quote, answer, question, point):
         return False
     return bool(new_words(quote, question)) or not _said_in_question(quote, question)

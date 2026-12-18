@@ -152,9 +152,13 @@ with your answer. Four checks keep the score about what you wrote.
 - **Every covered point needs a quote from your answer.** For each rubric point it counts as
   covered, the grade has to quote the words of your answer that cover it. A quote that is not
   in your answer (compared ignoring case, whitespace and punctuation), or that holds nothing
-  but a phrase lifted from the question, does not count: the grade is sent back to the grader to fix,
-  and a point still without a quote after the retries is moved to missed. The feedback names
-  the points that were not counted.
+  but a phrase lifted from the question, does not count. Neither does a quote of all or nearly
+  all of an answer longer than 20 words, unless it shares a word with the rubric point that the
+  question did not already use: quoted whole, a long answer would count for every point alike,
+  so the grader has to point at the part that covers each one. A shorter answer (one sentence,
+  or "cosine similarity") can be quoted whole. A grade with a quote that does not count is sent
+  back to the grader to fix, and a point still without a quote after the retries is moved to
+  missed. The feedback names the points that were not counted.
 - **The score follows the points covered.** It is never more than 5 times the share of rubric
   points still covered, rounded up: one point of three allows a 2, four of five a 4, all of
   them a 5, and an answer with no covered point scores 0. That holds whether the grader marked

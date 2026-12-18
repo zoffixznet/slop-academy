@@ -475,6 +475,57 @@ def test_a_quote_made_only_of_the_questions_words_is_not_evidence():
     assert not answers.quote_in_answer("valid by", reply.replace(",", " and"))
 
 
+LONG_REPLY = (
+    "It streams every token to the client as soon as it arrives, keeps the partial chunks in a "
+    "buffer until the turn is over, and then the user sees the complete reply in the chat window."
+)
+
+
+def test_all_of_a_long_answer_is_evidence_only_for_a_point_it_shares_a_word_with():
+    """Quoted whole, a long answer would count for every point alike. It counts only for the
+    point it shares a word with beyond the question's own (buffering partial chunks)."""
+    points = [p.point for p in QUESTION.rubric]
+    assert len(answers.words(LONG_REPLY)) > answers.LONG_ANSWER_WORDS
+    assert [answers.is_evidence(LONG_REPLY, LONG_REPLY, QUESTION.prompt, p) for p in points] == [
+        False,
+        True,
+        False,
+    ]
+    # Nearly all of it is the same as all of it.
+    most = LONG_REPLY.removesuffix(" in the chat window.")
+    assert not answers.is_evidence(most, LONG_REPLY, QUESTION.prompt, points[0])
+    # Without a point to compare with, only the older checks apply.
+    assert answers.is_evidence(LONG_REPLY, LONG_REPLY, QUESTION.prompt)
+
+
+def test_a_part_of_a_long_answer_or_all_of_a_short_one_can_stand_for_a_point():
+    reply = LONG_REPLY + " Before that it checks the result with pydantic."
+    point = QUESTION.rubric[0].point  # validates the final output against a schema
+    # A part of the answer, in its own words: no word shared with the point is needed.
+    assert answers.is_evidence("checks the result with pydantic", reply, QUESTION.prompt, point)
+    # A short answer is often one statement that covers the point by itself.
+    short = "It checks the result with pydantic before it shows it."
+    assert answers.is_evidence(short, short, QUESTION.prompt, point)
+    assert answers.is_evidence("Cosine similarity.", "Cosine similarity.", SIMILARITY, "cosine")
+
+
+def test_a_grade_that_quotes_a_whole_long_answer_for_every_point_keeps_only_the_right_one():
+    claimed = _grade(
+        evidence=[Evidence(point=n, quote=LONG_REPLY) for n in (1, 2, 3)],
+        covered=[1, 2, 3],
+        missed=[],
+        score=5,
+        summary="Complete.",
+    )
+    chat = StubbornGrader(claimed)
+    out = g.grade_answer(chat, QUESTION, RETRIEVED, LONG_REPLY, topic="adk", style="technical")
+    assert out.llm_calls == 3
+    sent_back = chat.prompts[1][-1].content
+    assert "rubric points [1, 3]" in sent_back and "not the whole answer" in sent_back
+    assert out.grade.covered == [2] and out.grade.missed == [1, 3] and out.dropped_points == 2
+    assert out.grade.score == 2
+
+
 SCENARIO = Question(
     topic="rag",
     style="debugging",
