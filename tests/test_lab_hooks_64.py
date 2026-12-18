@@ -132,6 +132,20 @@ def test_a_sample_is_drawn_from_the_cases_the_case_filter_keeps(runtime, tmp_pat
     assert all(r["id"].startswith("b-0") for r in result["cases"])
 
 
+def test_the_sample_records_the_cases_that_ran_not_the_size_asked_for(runtime, tmp_path):
+    path = redteam_set(tmp_path, n=6)
+    whole = run_eval(runtime, "chain", str(path), guards_only=True, sample=10, sample_seed=2)
+    assert len(whole["cases"]) == 6
+    assert whole["sample"] == {"size": 6, "seed": 2, "offset": 0, "requested": 10}
+    assert "- sample: 6 cases picked by seed 2 (10 asked for)" in render_run(whole)
+    rest = run_eval(
+        runtime, "chain", str(path), guards_only=True, sample=4, sample_seed=2, sample_offset=4
+    )
+    assert len(rest["cases"]) == 2
+    assert (rest["sample"]["size"], rest["sample"]["requested"]) == (2, 4)
+    assert "- sample: 2 cases picked by seed 2, after the first 4 (4 asked for)" in render_run(rest)
+
+
 def test_sample_and_limit_together_are_refused(runtime, tmp_path):
     with pytest.raises(EvalError, match="--sample and --limit"):
         run_eval(runtime, "chain", str(redteam_set(tmp_path)), guards_only=True, sample=3, limit=2)

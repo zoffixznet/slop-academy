@@ -841,7 +841,9 @@ on `--sample-seed` and the case ids, so two runs with the same size and seed pai
 case in `slop eval diff`. `--sample-offset K` skips the first K cases of the seed's order, so
 `--sample 100 --sample-seed 1 --sample-offset 100` is a second sample with none of the first
 one's cases, for holding out. Cases added to the dataset later change a sample only where a new
-case ranks in. The report records the size, seed and offset. `--sample` and `-n` both choose
+case ranks in. The report records the size, seed and offset; the size is the number of cases
+that ran, and when the dataset (or what `--case` and the offset leave of it) has fewer than
+asked for, the report says how many were asked for as well. `--sample` and `-n` both choose
 which cases run, so they cannot be combined.
 
 - **Exit codes:** 0; 7 when `--check` finds a metric whose drop against `evals/baseline.json`
