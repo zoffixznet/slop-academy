@@ -114,8 +114,11 @@ and each one raises `PrincipalRequired` (rather than answering) with none set.
 - `ExactAnswerCache(scope=...)` keys on the engine and the normalised question, plus nothing
   (`"question"`), the user (`"user"`) or the sorted group set (`"groups"`). `"sources"` keys on
   the question alone but stores each answer with the access list of every chunk it was built
-  from, and serves it only to a principal for whom `Principal.can_read_all()` holds. It keeps
-  answered results only, and with no principal set it neither serves nor stores.
+  from, and serves it only to a principal for whom `Principal.can_read_all()` holds. A
+  recalled note among those chunks counts as the chunks the note was written from, which
+  takes the `NotesMemory` it came from (`memory=`); an answer from a note the cache cannot
+  trace is not stored. It keeps answered results only, and with no principal set it neither
+  serves nor stores.
 - `NotesMemory(scope=...)` keeps each answered turn as a note (the question, the answer, the
   access lists of its chunks) and recalls the two closest notes by word overlap through an
   `Expander`, as extra chunks from a `memory` source. `"shared"` recalls any note for anyone,
@@ -172,7 +175,7 @@ numbers below.
 
 ### Tests
 
-`tests/test_permission_retrieval.py` (33 tests, offline, handbook in in-memory Qdrant with the
+`tests/test_permission_retrieval.py` (35 tests, offline, handbook in in-memory Qdrant with the
 hashing encoders): every user against six queries with no unreadable chunk in the result, and
 each leg separately with the same condition (all readable chunks still reachable); a team still
 finds its own pages; no principal refused on the handbook and allowed on a public index; the
@@ -180,8 +183,9 @@ post-filter returns fewer than `top_k` at a small `fetch_k`; the refusal floor r
 readable chunks; the principals file and its errors; the CLI running a command as
 `SLOP_PRINCIPAL`; a web job running as the principal that submitted it; all five engines with
 and without a principal; one test per side path in both states; a note written from a
-recalled note keeping the first note's access lists; and a scoped cache storing nothing with
-no principal. Two of the lab's own tests changed (`tests/test_lab_hooks_70.py`): the
+recalled note keeping the first note's access lists; a `"sources"` cache filing an answer from
+a recalled note under the note's lists, and storing nothing when it cannot trace the note; and
+a scoped cache storing nothing with no principal. Two of the lab's own tests changed (`tests/test_lab_hooks_70.py`): the
 starting-point test sets `access="off"`, and the test that said nothing reads the principal
 now lists what does.
 
@@ -413,10 +417,14 @@ latency above. `./slop eval history -p lab70-` lists the three runs.
   none. Score every path with the canary oracle as well, and give derived text the access
   lists of everything it came from (`Principal.can_read_all()`), not an empty one. That
   includes text derived from derived text: a note written in a turn that recalled an earlier
-  note inherits the earlier note's lists (tested), but the cache's `"sources"` scope reads
-  only the chunks' own lists, so with memory recall and that cache both on, an answer built
-  from a recalled note is cached as if the note were public. The probes ran one path at a
-  time and did not measure that combination; key the cache per group set when memory is on.
+  note inherits the earlier note's lists, and so does an answer the `"sources"` cache files
+  (both tested).
+- **A cache that cannot see the memory caches a note's answer as public.** The first
+  `"sources"` scope read only the chunks' own lists, so with memory recall on, an answer
+  built from a recalled note was filed with an empty list and served to anyone. The cache
+  now takes the `NotesMemory` (`memory=`) and files such an answer under the note's lists,
+  and without it stores nothing rather than guess. The probes ran one path at a time and
+  never had both on, so their numbers are unchanged.
 - **A cache hit returns the owner's whole result.** The exact-match cache hands back the
   `EngineResult` it stored, retrieved chunks and citations included, so Alice's answer to
   Bob's question shows Bob's chunk ids in `retrieved` even though no search ran as Alice. A
