@@ -8,8 +8,8 @@ with a working application to learn on: a study tool that answers questions abou
 popular Python frameworks for building with language models (LangChain, LangGraph,
 PydanticAI and Google ADK) by looking the answer up in their official documentation and
 showing you exactly which passages it used. The same answering tool is built five times, once
-with each framework, so you can run them side by side and see what each one does differently
-with the same question.
+with each framework and once more as a LangChain agent, so you can run them side by side and
+see what each one does differently with the same question.
 
 It is a course, not a tutorial you read. The learning happens in labs: each one asks you to
 change the application's code (make retrieval better, make the answers more trustworthy, make

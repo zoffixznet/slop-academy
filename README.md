@@ -2,9 +2,9 @@
 
 A local-first training lab for AI engineering. A study tool answers questions about LangChain,
 LangGraph, PydanticAI, Google ADK, RAG and evals from a retrieval index over their official docs,
-with citations you can check. The same answering agent is built five times, once per framework,
-behind one interface, so the implementations can be run side by side through the same guardrails
-and the same eval harness.
+with citations you can check. The same answering agent is built five times, once per framework
+and once more as a LangChain agent, behind one interface, so the implementations can be run side
+by side through the same guardrails and the same eval harness.
 
 Everything runs on local models through Ollama. No API key is needed; cloud providers are optional.
 
