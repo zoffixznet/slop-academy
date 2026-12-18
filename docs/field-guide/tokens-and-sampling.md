@@ -68,7 +68,7 @@ Sampling for the engines' chat model comes from five settings:
   `sampling`, so a sweep over the engines' sampler keeps one judge. The names carry a
   `sampling_` prefix because `SLOP_TOP_K` is retrieval's top-k and `SLOP_BOOTSTRAP_SEED` the
   eval intervals' seed. All three are recorded in every experiment record
-  (`src/slop_academy/evals/experiments.py:SETTING_KEYS`), so `slop eval diff` lists a
+  (`src/slop_academy/evals/experiments.py:SETTING_KEYS`), so `./slop eval diff` lists a
   sampling change between two runs.
 
 What reaches the server depends on the path:
@@ -163,7 +163,7 @@ tool-calling engines get no such constraint: the call is text the server parses 
   `prompt_tokens` from `chat_once()` against `count_tokens()` of the parts shows where they go.
 - **Treating `num_predict` 0 as "prompt only".** Ollama reads it as no limit and generates
   until the model stops or the context fills. Use 1 to evaluate a prompt and get its count.
-- **Mixing up the two top-ks and the two seeds.** `SLOP_TOP_K` (and `slop eval run -k`) is how
+- **Mixing up the two top-ks and the two seeds.** `SLOP_TOP_K` (and `./slop eval run -k`) is how
   many chunks retrieval returns; `SLOP_SAMPLING_TOP_K` is the sampler's. `SLOP_SAMPLING_SEED`
   seeds the model's draw, `SLOP_BOOTSTRAP_SEED` the resampling behind the eval intervals.
 - **Comparing engines with their sampling unequal.** Left unset, the PydanticAI engine samples
@@ -197,7 +197,7 @@ tool-calling engines get no such constraint: the call is text the server parses 
   request body: the `options` on `/api/chat`, the top-level fields on `/v1`.
 - `llm.settings_ignored` in `<data dir>/logs/slop.log` names every sampling option a path
   dropped.
-- `slop eval diff` prints the settings that differ between two named runs before the metrics.
+- `./slop eval diff` prints the settings that differ between two named runs before the metrics.
   If a sampling setting you changed is not there, it did not reach the run.
 - To check that you render the template the way the server does, render it yourself (`jinja2`
   is a project dependency), send it raw with `generate()` and compare `prompt_tokens` with a

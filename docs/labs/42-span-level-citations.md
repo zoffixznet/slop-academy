@@ -105,11 +105,11 @@ runs a whole eval with it.
 ## Eval command
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab42-quotes
-slop eval run -e chain -d golden-hard -x lab42-spans --note "sentence spans, inline markers"
-slop eval diff <lab42-quotes run> <lab42-spans run>
-slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-spans
-slop eval history -p lab42-
+./slop eval run -e chain -d golden-hard -x lab42-quotes
+./slop eval run -e chain -d golden-hard -x lab42-spans --note "sentence spans, inline markers"
+./slop eval diff <lab42-quotes run> <lab42-spans run>
+./slop eval run -e pydantic-ai -d golden-hard -x lab42-pai-spans
+./slop eval history -p lab42-
 ```
 
 Success is a table for `chain` and one tool-calling engine, quotes against spans:

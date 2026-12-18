@@ -42,7 +42,7 @@ check against what the server reports as resident is part of the plan, not a dia
 
 - Single stream, an 8B model at 4-bit on a card of this class generates somewhere around 60
   tokens a second and prefills a few thousand tokens a second; four busy slots share the card
-  at perhaps 40 tokens a second each. Measure both on the real card with `slop compare
+  at perhaps 40 tokens a second each. Measure both on the real card with `./slop compare
   --model`-style runs before promising anything.
 - A request: 3,000-token prefill at about 1 s (0.6 s when the shared system prompt is a cached
   prefix, which needs the system prompt first and the retrieved chunks after it), then a

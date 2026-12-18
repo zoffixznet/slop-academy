@@ -51,7 +51,7 @@ under `data/corpus/langchain/src/oss/langgraph/` once fetched), `pydantic-ai`, `
 `Retriever.search(query, k, source)` in `src/slop_academy/store/retriever.py` already takes
 a filter: one source name or a list of them, turned into a Qdrant `FieldCondition` with
 `MatchValue` or `MatchAny` by `source_filter()` and applied to the dense and the sparse
-search alike. `slop search -s adk "..."` shows a filtered search from the command line.
+search alike. `./slop search -s adk "..."` shows a filtered search from the command line.
 
 The `router` hook on the same class takes a `SourceRouter` (`route(query) -> list[str] |
 None`). When it is set and the caller gave no explicit source, the retriever asks it and
@@ -93,7 +93,7 @@ indexes `source`, `path` and `doc_hash`); the embedded store scans either way. T
   about this repository's own code want `repo` plus whichever framework it wraps.
 - A hard filter is all or nothing. A soft alternative searches twice (filtered and
   unfiltered) and fuses, or lets the router abstain below a confidence threshold. Compare a
-  hard and a soft version on the same cases; the per-case table in `slop eval diff` shows
+  hard and a soft version on the same cases; the per-case table in `./slop eval diff` shows
   which questions a hard filter broke.
 - Expect the effect to be small on the main golden set: when the question names the
   framework, the unfiltered search already finds it. Look for gains where wording is
@@ -105,18 +105,18 @@ indexes `source`, `path` and `doc_hash`); the embedded store scans either way. T
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -x lab24-route-none
-SLOP_ROUTER=rules slop eval run --retrieval-only -x lab24-route-rules
-SLOP_ROUTER=llm slop eval run --retrieval-only -x lab24-route-llm
-slop eval list
-slop eval diff <lab24-route-none run> <lab24-route-rules run>
-slop eval run --retrieval-only -d golden-hard -x lab24-route-none-hard
-SLOP_ROUTER=llm slop eval run --retrieval-only -d golden-hard -x lab24-route-llm-hard
-slop eval diff <lab24-route-none-hard run> <lab24-route-llm-hard run>
-slop eval run -e chain -n 40 -x lab24-chain-none
-SLOP_ROUTER=llm slop eval run -e chain -n 40 -x lab24-chain-llm
-slop eval diff <lab24-chain-none run> <lab24-chain-llm run>
-slop eval history -p lab24-
+./slop eval run --retrieval-only -x lab24-route-none
+SLOP_ROUTER=rules ./slop eval run --retrieval-only -x lab24-route-rules
+SLOP_ROUTER=llm ./slop eval run --retrieval-only -x lab24-route-llm
+./slop eval list
+./slop eval diff <lab24-route-none run> <lab24-route-rules run>
+./slop eval run --retrieval-only -d golden-hard -x lab24-route-none-hard
+SLOP_ROUTER=llm ./slop eval run --retrieval-only -d golden-hard -x lab24-route-llm-hard
+./slop eval diff <lab24-route-none-hard run> <lab24-route-llm-hard run>
+./slop eval run -e chain -n 40 -x lab24-chain-none
+SLOP_ROUTER=llm ./slop eval run -e chain -n 40 -x lab24-chain-llm
+./slop eval diff <lab24-chain-none run> <lab24-chain-llm run>
+./slop eval history -p lab24-
 ```
 
 (`SLOP_ROUTER` is the setting you add, recorded through `SETTING_KEYS` so the diff names
@@ -134,7 +134,7 @@ that still does not clear zero there is a real "no effect".
 Add a `framework` payload field at ingest (derived from source and path, so LangGraph pages
 get their own value), index it on the server path, and route on it instead of `source`.
 Re-ingest, re-run the diffs and check that the `langgraph` and `langchain` questions are now
-separable. Then give `slop search` a repeatable `-s` so the list filter is reachable from
+separable. Then give `./slop search` a repeatable `-s` so the list filter is reachable from
 the command line.
 
 ## Checkpoint questions

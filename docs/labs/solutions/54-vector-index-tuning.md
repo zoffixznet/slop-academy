@@ -4,7 +4,7 @@ Open this only after attempting [the lab](../54-vector-index-tuning.md).
 
 ## Approach
 
-One ingest into a Qdrant server, then everything else from the stored vectors. `slop ingest`
+One ingest into a Qdrant server, then everything else from the stored vectors. `./slop ingest`
 with `SLOP_QDRANT_URL` set builds the `docs` collection (8731 chunks, 768 dimensions) with
 Qdrant's defaults; a script copies it once per configuration into `docs-<name>` (vectors,
 payloads and the collection metadata, so the eval accepts each copy) and measures every copy
@@ -83,7 +83,7 @@ and in `VectorStore.ensure()`, one more keyword on `create_collection`:
 
 `src/slop_academy/evals/experiments.py`: add `"collection"` and the eleven `qdrant_*` index
 settings to `SETTING_KEYS`. Without that, two runs against `docs` and `docs-m4` record
-identical settings and `slop eval diff` has nothing to show under "Settings that differ".
+identical settings and `./slop eval diff` has nothing to show under "Settings that differ".
 (`qdrant_url` stays out: the allowlist test refuses anything that looks like a URL or key.)
 
 Tests (`tests/test_lab_hooks_52_54.py`): rescoring and oversampling from the environment become
@@ -192,16 +192,16 @@ Commands, against a server on its default port:
 ```sh
 make qdrant-up
 export SLOP_QDRANT_URL=http://localhost:6333
-slop ingest
+./slop ingest
 uv run python scripts/lab54_index_sweep.py embed --out lab54-queries.json   # needs the embedder
 uv run python scripts/lab54_index_sweep.py sweep --queries lab54-queries.json --drop --out lab54-sweep.json
 uv run python scripts/lab54_index_sweep.py memory --queries lab54-queries.json --points 100000
-SLOP_QDRANT_EXACT=true slop eval run -d golden --retrieval-only -x lab54-exact
-SLOP_COLLECTION=docs-m4 SLOP_QDRANT_HNSW_EF=8 slop eval run -d golden --retrieval-only -x lab54-m4-ef8
-SLOP_COLLECTION=docs-binary SLOP_QDRANT_RESCORE=false slop eval run -d golden --retrieval-only -x lab54-binary
+SLOP_QDRANT_EXACT=true ./slop eval run -d golden --retrieval-only -x lab54-exact
+SLOP_COLLECTION=docs-m4 SLOP_QDRANT_HNSW_EF=8 ./slop eval run -d golden --retrieval-only -x lab54-m4-ef8
+SLOP_COLLECTION=docs-binary SLOP_QDRANT_RESCORE=false ./slop eval run -d golden --retrieval-only -x lab54-binary
 SLOP_COLLECTION=docs-binary SLOP_QDRANT_RESCORE=true SLOP_QDRANT_OVERSAMPLING=4 \
-  slop eval run -d golden --retrieval-only -x lab54-binary-os4
-slop eval diff <lab54-exact run> <lab54-binary run>
+  ./slop eval run -d golden --retrieval-only -x lab54-binary-os4
+./slop eval diff <lab54-exact run> <lab54-binary run>
 ```
 
 The `sweep` and `memory` subcommands take `--container` (default `slop-qdrant`, the name
@@ -308,7 +308,7 @@ What it shows:
 ### End to end on `golden`
 
 Retrieval-only runs over the full golden set (254 cases with expected sources, top-k 5,
-fetch-k 20), all against the same server, each paired with `slop eval diff` against
+fetch-k 20), all against the same server, each paired with `./slop eval diff` against
 `lab54-exact` (run `20261029-152505-retrieval@k5-golden`: `docs` with `SLOP_QDRANT_EXACT=true`;
 hit@5 0.87 [0.83, 0.91], recall@5 0.86 [0.82, 0.90], MRR 0.73 [0.69, 0.78]). B minus A, paired,
 95% intervals:

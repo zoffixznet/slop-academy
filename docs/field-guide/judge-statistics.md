@@ -74,7 +74,7 @@ per-case differences over the shared case ids;
 `src/slop_academy/evals/stats.py:unpaired_bootstrap` exists for runs that share no case ids and
 is wider on the same data
 (`tests/test_stats.py:test_paired_bootstrap_detects_a_consistent_shift_the_unpaired_one_misses`).
-`slop eval diff RUN_A RUN_B` (`src/slop_academy/evals/report.py:diff_results`) applies it to
+`./slop eval diff RUN_A RUN_B` (`src/slop_academy/evals/report.py:diff_results`) applies it to
 every quality metric plus latency and calls, then lists the checks that flipped, the status
 changes, the per-case score moves of `src/slop_academy/evals/report.py:PER_CASE_SCORE_DELTA`
 (0.25, one step of the judge's 1-5 scale) or more, and the path changes. The regression check
@@ -113,7 +113,7 @@ without running an engine
 (`tests/test_lab_hooks.py:test_report_rows_keep_the_context_ids_and_the_store_returns_those_chunks`).
 `src/slop_academy/evals/runner.py:write_run` and
 `src/slop_academy/evals/experiments.py:experiment_record` turn re-judged rows into a run
-directory that `slop eval list` and `slop eval diff` understand.
+directory that `./slop eval list` and `./slop eval diff` understand.
 `src/slop_academy/evals/judge.py:JudgeEvaluator.instructions` and
 `src/slop_academy/evals/judge.py:JudgeEvaluator.prompt` are the two places a subclass changes
 what the judge reads (a hardened rubric, the answer fenced off as untrusted data), and
@@ -153,7 +153,7 @@ waste, and the expected `outcome` (answered, refused, or blocked before any tool
 kinds: 7 `ts-` single-source, 6 `tc-` cross-framework, 3 `tr-` repository-code, 4 `tn-`
 unanswerable, 4 `tb-` blocked. `src/slop_academy/evals/trajectories.py:load_trajectories`
 reads it with the trajectories validated (`src/slop_academy/evals/trajectories.py:TrajectoryCase`
-keeps `outcome` in step with `should_refuse`), and `slop eval run -d trajectories` runs it
+keeps `outcome` in step with `should_refuse`), and `./slop eval run -d trajectories` runs it
 like any golden set, storing each row's `tool_log` (`src/slop_academy/schemas.py:ToolCall`:
 tool, arguments, `ok` or `rejected`, hits, and `by`, which is `engine` for a search the
 engine ran on the model's behalf) and `trace`.
@@ -181,7 +181,7 @@ correct content, re-judges them, reports each as a paired difference next to the
 test-retest noise, then hardens the judge through `instructions()` and `prompt()` and shows
 which manipulations the hardening closes. [Lab 29](../labs/29-screener-grader-consistency.md)
 does the same for the screener's grader: test-retest, the effect of difficulty and style on
-an identical answer, and how large a change in a topic's mean `slop progress` should
+an identical answer, and how large a change in a topic's mean `./slop progress` should
 believe. [Lab 36](../labs/36-trajectory-evals.md) builds the trajectory evaluator for the
 three tool-calling engines, runs the same comparison through ADK's evaluator, and uses the
 scores to find a right answer by a bad path and a good path to a wrong answer; its second
@@ -249,7 +249,7 @@ leaves it out. The environment: a simulated user or a live tool adds its own var
 it when the system is what is measured. An answer cache removes all three, since every trial
 after the first is a hit.
 
-**Where this repo has it.** `slop eval run --repeat N`
+**Where this repo has it.** `./slop eval run --repeat N`
 (`src/slop_academy/evals/runner.py:run_eval` with `repeats=N`) runs every case N times, pass
 by pass, so identical prompts never run back to back on the server's prompt cache, and keeps
 one row per trial numbered by `repeat`. `src/slop_academy/evals/runner.py:aggregate` averages
@@ -372,10 +372,10 @@ written to expose.
 - **What the judge was thinking.** `jq '.cases[] | {id, f: .scores.faithfulness, why: .reasons.faithfulness}'`
   and the same for `coverage` next to the `answer` text, for a dozen cases: count how often
   the reason describes something the answer does not say. There is no filter for optimism.
-- **Whether a change is real.** `slop eval diff RUN_A RUN_B`: the paired verdict per metric,
+- **Whether a change is real.** `./slop eval diff RUN_A RUN_B`: the paired verdict per metric,
   "Checks that flipped", "Status changes" and "Score changes of 0.25 or more" with the case
   inputs, then the settings that differ and a warning when the dataset hash changed.
-  `slop eval history -p lab19-` lines a lab's named runs up against the baseline over time.
+  `./slop eval history -p lab19-` lines a lab's named runs up against the baseline over time.
 - **Bootstrap noise itself.** Re-run a report with another `SLOP_BOOTSTRAP_SEED` and compare
   the brackets; they should move in the third decimal. If they move more, the sample is too
   small for the bootstrap, not only for the conclusion.
@@ -401,7 +401,7 @@ written to expose.
 
 ## In production
 
-- **A gate is a paired test with a sample size.** `slop eval run --check` exits 7 on a
+- **A gate is a paired test with a sample size.** `./slop eval run --check` exits 7 on a
   metric whose whole interval dropped; the gate's power is set by the case count, so a gate
   on ten cases passes almost everything and one on hundreds takes an hour of judge time.
   Decide the smallest regression the gate must catch and size the set from the interval

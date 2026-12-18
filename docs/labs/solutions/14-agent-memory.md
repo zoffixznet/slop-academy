@@ -7,7 +7,7 @@ Open this only after attempting [the lab](../14-agent-memory.md).
 The screener already had two kinds of state. `ScreenerState` is one session wide and
 checkpointed per thread; `progress.sqlite` crosses sessions but only as an aggregate (attempts
 and mean score per topic), so in the default generate mode the question prompt was written and
-never read back (only bank mode, `slop screener --bank`, reads asked prompts back through
+never read back (only bank mode, `./slop screener --bank`, reads asked prompts back through
 `asked_counts()` in `src/slop_academy/screener/bank.py`), and the missed rubric points died with
 the session. The third kind, long-term memory, goes where the
 lab's hook already points: a LangGraph `BaseStore` compiled into the graph and handed to any
@@ -128,7 +128,7 @@ def topic_weights(stats, memory, topics=TOPIC_NAMES) -> dict[str, float]:
     return progress.topic_weights(stats, topics, topic_boosts(memory))
 ```
 
-`read(settings)` returns `{}` when memory is off or the file does not exist, so `slop
+`read(settings)` returns `{}` when memory is off or the file does not exist, so `./slop
 progress` never creates the database.
 
 `src/slop_academy/screener/progress.py`: `weighted_topic_choice(stats, rng, topics)` keeps
@@ -282,7 +282,7 @@ answer too), and a script over the sessions afterwards.
 Two details make the arms comparable. The sessions were driven through `run_scripted()` with a
 fixed session id per session index (`session.uuid` swapped for a stub returning
 `uuid.UUID(int=...)`), so both arms draw their topics from the same `topic_seed()` and differ
-only where memory moved the weights; `slop screener -q 3 --answers-file answers.txt --json`
+only where memory moved the weights; `./slop screener -q 3 --answers-file answers.txt --json`
 does the same with random ids. And before each session the three `weak_spots` from
 `progress_overview()` and the full weight table from `memory.topic_weights()` were written to
 `snap-N.json`, so the pickup rate has something to be measured against and the picker's
@@ -381,9 +381,9 @@ lab's second check is two `chain` runs on the first ten golden cases, memory off
 their paired diff (B minus A):
 
 ```sh
-SLOP_SCREENER_MEMORY=false slop eval run -e chain -n 10 -x lab14-memory-before --note "..."
-SLOP_SCREENER_MEMORY=true  slop eval run -e chain -n 10 -x lab14-memory-after  --note "..."
-slop eval diff <before run> <after run>
+SLOP_SCREENER_MEMORY=false ./slop eval run -e chain -n 10 -x lab14-memory-before --note "..."
+SLOP_SCREENER_MEMORY=true  ./slop eval run -e chain -n 10 -x lab14-memory-after  --note "..."
+./slop eval diff <before run> <after run>
 ```
 
 | metric | memory off | memory on | difference |
@@ -450,7 +450,7 @@ session that is affordable, and the scripts above do not care how many there are
   back in the memory arm and one without, and which check sent them is not in the log.
   Logging the problem list on each retry inside `_structured_call` is a two-line change worth
   making before the next run.
-- Read-only commands must not create the database. `slop progress` goes through
+- Read-only commands must not create the database. `./slop progress` goes through
   `memory.read()`, which checks `memory_db.exists()` first; `open_store()` creates the file
   and runs the migrations.
 
@@ -468,7 +468,7 @@ session that is affordable, and the scripts above do not care how many there are
 - Port it to the ADK screener from lab 07: an `InMemoryMemoryService` (or a persistent one)
   on the `Runner`, `add_session_to_memory` from an `after_agent_callback`, and the
   `preload_memory` tool in place of the prompt block.
-- Per-user memory is already namespaced; a `--user` option on `slop screener` and a user
+- Per-user memory is already namespaced; a `--user` option on `./slop screener` and a user
   column in `progress.sqlite` would make the two databases agree on who the candidate is.
 
 ## Changelog

@@ -61,7 +61,8 @@ def test_grade_messages_are_what_grade_answer_sends():
     assert [type(m) for m in messages] == [SystemMessage, HumanMessage]
     assert q.prompt in messages[0].content and "1. names interrupt()" in messages[0].content
     assert f'<doc id="{c1.id}"' in messages[0].content
-    assert messages[1].content == "Candidate's answer:\n\nit calls interrupt()"
+    # The answer alone, delimited, apart from the reference documents in the system message.
+    assert messages[1].content == "<candidate_answer>\nit calls interrupt()\n</candidate_answer>"
 
     chat = DocGroundedChat()
     g.grade_answer(
@@ -93,7 +94,12 @@ def test_a_grader_model_grades_while_the_chat_model_asks(runtime, monkeypatch):
     )
     runtime.settings = runtime.settings.model_copy(update={"grader_model": "ollama:tuned-grader"})
     assert str(runtime.settings.grader) == "ollama:tuned-grader"
-    summary = run_scripted(runtime, answers=["an answer"], questions=1, model=asker)
+    summary = run_scripted(
+        runtime,
+        answers=["Hybrid search fuses dense and sparse rankings."],
+        questions=1,
+        model=asker,
+    )
     assert asker.calls == 1 and grader.calls == 1  # one question written, one answer graded
     turn = graded_turns(runtime.settings, summary.session_id)[0]
     assert turn.grade.score == 5

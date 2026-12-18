@@ -177,7 +177,7 @@ return rt
 ```
 
 `src/slop_academy/evals/experiments.py`: `"answer_cache"`, `"cache_threshold"` and
-`"cache_verify"` added to `SETTING_KEYS`, so `slop eval diff` lists them under the settings
+`"cache_verify"` added to `SETTING_KEYS`, so `./slop eval diff` lists them under the settings
 that differ.
 
 `src/slop_academy/engines/base.py`, one change to `_cached`: a miss also pays for the lookup.
@@ -208,16 +208,16 @@ build the right cache.
 `chain` on all 63 cases of `cache-paraphrases`, local judge, one run per configuration:
 
 ```sh
-slop eval run -e chain -d cache-paraphrases -x lab27-off --note "no cache"
+./slop eval run -e chain -d cache-paraphrases -x lab27-off --note "no cache"
 SLOP_ANSWER_CACHE=exact SLOP_CACHE_LOG=exact.jsonl \
-    slop eval run -e chain -d cache-paraphrases -x lab27-exact
+    ./slop eval run -e chain -d cache-paraphrases -x lab27-exact
 SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.90 SLOP_CACHE_LOG=sem090.jsonl \
-    slop eval run -e chain -d cache-paraphrases -x lab27-semantic-090
+    ./slop eval run -e chain -d cache-paraphrases -x lab27-semantic-090
 SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.85 \
-    slop eval run -e chain -d cache-paraphrases -x lab27-semantic-085
+    ./slop eval run -e chain -d cache-paraphrases -x lab27-semantic-085
 SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.85 SLOP_CACHE_VERIFY=true \
-    slop eval run -e chain -d cache-paraphrases -x lab27-semantic-085-verify
-slop eval diff <lab27-off run> <each of the others>
+    ./slop eval run -e chain -d cache-paraphrases -x lab27-semantic-085-verify
+./slop eval diff <lab27-off run> <each of the others>
 ```
 
 **Choosing the threshold offline.** The no-cache run's rows say which answers would have been

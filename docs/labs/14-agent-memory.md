@@ -30,7 +30,7 @@ weak-topic pickup.
   checkpointer (what a checkpoint holds, pending writes) and where the store handed to
   `compile()` ends up.
 - [Mock screener](../screener.md): topics, question styles, difficulty levels and the question
-  bank; `slop progress` reads the same database your memory must not disturb.
+  bank; `./slop progress` reads the same database your memory must not disturb.
 - [Exercise 04](../exercises/04-screener-thread-id.md): a new session opens on an old one's
   checkpoint. A cross-session memory must not bring that back by another route.
 - Failure modes: the screener is not scored by the evals, so it has no row in the
@@ -48,7 +48,7 @@ weak-topic pickup.
 The screener (`src/slop_academy/screener/graph.py`) has two kinds of state today.
 Short-term state is `ScreenerState`, the graph's TypedDict: topic, retrieved chunks, the
 question, the grade, `history`. It is checkpointed by a `SqliteSaver` keyed by
-`thread_id = session_id` (`session_config()`), which is what lets `slop screener --resume`
+`thread_id = session_id` (`session_config()`), which is what lets `./slop screener --resume`
 continue after a Ctrl-C. It is also exactly one session wide: a new session is a new thread
 with an empty state, and the `missed` rubric points in each `history` entry die with it.
 
@@ -59,7 +59,7 @@ weak and unseen topics come up more often (`topic_weight()`: untried 3.0, tried 
 point under 5). In the default mode, where the model writes each question, the prompt text is
 written but never read back, so nothing stops session three from asking session one's
 question again, and `generate_question` never hears what the candidate got wrong last time.
-Only the question-bank mode (`slop screener --bank`) reads it, through `asked_counts()` in
+Only the question-bank mode (`./slop screener --bank`) reads it, through `asked_counts()` in
 `src/slop_academy/screener/bank.py`, to prefer the bank questions answered least often.
 
 The hook for long-term memory is already there: `build_graph(settings, store=None)` compiles
@@ -117,25 +117,25 @@ run plus a small script of your own over `progress.sqlite` and the checkpoints:
 
 ```sh
 export SLOP_DATA_DIR=~/slop-memory-before   # a fresh data dir per arm; ingest once each
-slop screener -q 3 --answers-file answers.txt --json   # repeat three times
-slop progress --json
+./slop screener -q 3 --answers-file answers.txt --json  # repeat three times
+./slop progress --json
 # your metric script: repeat-question rate, weak-topic pickup, missed-point follow-ups
 ```
 
 Run three sessions with the same scripted answers before the change and three after, from
 identical data directories, and compute: repeat-question rate (prompts in session N
 near-duplicating any prompt from the sessions before it, over all prompts in N), weak-topic
-pickup (questions in session N on the three `weak_spots` reported by `slop progress` just
+pickup (questions in session N on the three `weak_spots` reported by `./slop progress` just
 before N started), and missed-point follow-up (questions whose rubric covers a point missed
 earlier). Success is a repeat rate that drops toward zero and a pickup rate that rises,
 with the same mean scores from the same answers. The engines share the model factories,
 retriever and guardrails with the screener, so prove you did not disturb them:
 
 ```sh
-slop eval run -e chain -n 10 -x lab14-memory-before --note "before the screener store"
-slop eval run -e chain -n 10 -x lab14-memory-after --note "screener store wired in"
-slop eval diff <lab14-memory-before run> <lab14-memory-after run>
-slop eval history -p lab14-
+./slop eval run -e chain -n 10 -x lab14-memory-before --note "before the screener store"
+./slop eval run -e chain -n 10 -x lab14-memory-after --note "screener store wired in"
+./slop eval diff <lab14-memory-before run> <lab14-memory-after run>
+./slop eval history -p lab14-
 ```
 
 Every row should read "no detectable difference", with empty "Checks that flipped" and

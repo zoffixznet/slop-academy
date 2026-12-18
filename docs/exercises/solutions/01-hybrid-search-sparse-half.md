@@ -2,12 +2,12 @@
 
 ## Diagnosis path
 
-1. **Look at the ranks, not just the order.** `slop search` prints `(dense#N sparse#M)` for
+1. **Look at the ranks, not just the order.** `./slop search` prints `(dense#N sparse#M)` for
    every hit. With the defect every hit reads `sparse#-`, for every query, including queries
    that are nothing but an identifier. Hybrid retrieval is RRF over two lists (dense and BM25);
    one of the two is empty every time. That explains the report: dense embeddings are weak on
    exact identifiers, which is precisely what the keyword half is for.
-2. **Ask the logs.** `slop --debug search "interrupt_before"` prints a DEBUG record from
+2. **Ask the logs.** `./slop --debug search "interrupt_before"` prints a DEBUG record from
    `slop.retrieval`: `sparse search unavailable, using dense only: '<' not supported between
    instances of 'NoneType' and 'int'` (with a Qdrant server the error text differs, the record
    does not). The same line is in `logs/slop.log` under the data dir, once per search, but at

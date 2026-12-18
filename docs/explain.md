@@ -1,14 +1,14 @@
 # Explaining the code: `slop explain`
 
-`slop explain` explains a piece of this repository's own code, or answers a question about
+`./slop explain` explains a piece of this repository's own code, or answers a question about
 it, with citations down to the line. It reads from the `repo` corpus source, so run
-`slop ingest -s repo` once first.
+`./slop ingest -s repo` once first.
 
 ```bash
-slop explain src/slop_academy/store/retriever.py:rrf_fuse
-slop explain src/slop_academy/engines/chain.py:ChainEngine.answer -q "When does it stop retrying?"
-slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context
-slop explain src/slop_academy/citations.py --json
+./slop explain src/slop_academy/store/retriever.py:rrf_fuse
+./slop explain src/slop_academy/engines/chain.py:ChainEngine.answer -q "When does it stop retrying?"
+./slop explain src/slop_academy/corpus/chunk.py:L120-L160 --context
+./slop explain src/slop_academy/citations.py --json
 ```
 
 ## What you can point it at

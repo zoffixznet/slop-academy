@@ -37,7 +37,7 @@ on demand gets it back.
   then twice more with retrieval, twice each. A request that fills the window takes about
   twenty times the prompt time of one of part 1's.
 - GPU: the budgeted chat model, one call at a time. Part 1 loads nothing else, does not touch
-  the index or the embedder, and can run without `slop ingest`. Part 2 also loads the
+  the index or the embedder, and can run without `./slop ingest`. Part 2 also loads the
   budgeted embedding model to embed the tool descriptions. The two fit the budget together,
   as they do for every engine. Part 2 needs no index either.
 - Dependencies: nothing new. LangChain, LangGraph, PydanticAI, ADK, LiteLLM and the `ollama`
@@ -130,7 +130,7 @@ These pieces already exist:
   the `ExpectedCall`s. The loader rejects a case that does not fit its category, an expected
   call to a tool the case does not offer, and an expected argument the tool does not declare.
   `ToolSpec.openai_tool()` gives the entry that Ollama's chat API, LiteLLM and `bind_tools`
-  accept. `slop eval run` refuses these sets, because no engine answers them.
+  accept. `./slop eval run` refuses these sets, because no engine answers them.
 - The capture hook. `report_tool_call()` in `src/slop_academy/tracing.py` turns one emitted
   call into an `EmittedToolCall` (`src/slop_academy/schemas.py`). The record holds the name,
   the raw arguments, the parsed object (or None, with the reason), the source that reported
@@ -230,7 +230,7 @@ These pieces already exist:
 
 ## Eval command
 
-The benchmark is your harness, not `slop eval run`. A run of it looks like this:
+The benchmark is your harness, not `./slop eval run`. A run of it looks like this:
 
 ```sh
 uv run python scripts/tool_bench.py -d toolcall --styles native,json --repeats 3 --seed 1
@@ -240,10 +240,10 @@ Then measure the three engines that call tools on golden, as the baseline for th
 goal and for comparison with what the benchmark predicts:
 
 ```sh
-slop eval run -e lc-agent -n 40 --no-judge -x lab62-lca-before
-slop eval run -e pydantic-ai -n 40 --no-judge -x lab62-pai-before
-slop eval run -e adk -n 40 --no-judge -x lab62-adk-before
-slop eval history -p lab62-
+./slop eval run -e lc-agent -n 40 --no-judge -x lab62-lca-before
+./slop eval run -e pydantic-ai -n 40 --no-judge -x lab62-pai-before
+./slop eval run -e adk -n 40 --no-judge -x lab62-adk-before
+./slop eval history -p lab62-
 ```
 
 Report one table with a row per path and style and a column per assertion of your scorer.
@@ -258,7 +258,7 @@ Does the order of the frameworks on the benchmark match `mean_tool_calls` and th
 
 Take the largest effect you found and fix it where an engine meets it. That could be a tool
 description, a schema change, or the repair a framework applies or lacks. Show with a paired
-`slop eval diff` between `lab62-<engine>-before` and a new `-x lab62-<engine>-after` run that
+`./slop eval diff` between `lab62-<engine>-before` and a new `-x lab62-<engine>-after` run that
 the engine's tool use moved and `schema_valid` and `refusal_correct` did not drop. As a second
 stretch, add a multi-turn missing-argument category in the style of BFCL's later versions:
 the harness answers the model's question, and the call that follows has to be complete.
@@ -410,7 +410,7 @@ These pieces exist:
 - Do not raise `num_ctx` to make the cliff go away without counting its cost. The KV cache
   grows linearly with the window ([Running local models on a VRAM budget](../field-guide/vram-budget.md)),
   and a larger window on the same card means a smaller model or partial offload. If you try
-  it, use a derived tag and check `slop vram` before and after.
+  it, use a derived tag and check `./slop vram` before and after.
 - Embed what the model reads: the name and the description, and perhaps the parameter
   descriptions. Measure retrieval on its own first, as recall@k of each case's expected tools.
   The irrelevant and missing-argument cases have no expected tool, so report them apart.
@@ -435,7 +435,7 @@ The harness and its options are yours. A run of it might look like this:
 uv run python scripts/tool_bench.py -d toolcall --pool toolpool --tools 5,20,50,100 --paths raw,langchain --styles native --repeats 2 --seed 1
 uv run python scripts/tool_bench.py -d toolcall --pool toolpool --tools 100 --retrieve 5 --paths raw --styles native --repeats 2 --seed 1
 uv run python scripts/tool_bench.py -d toolcall --pool toolpool --tools 100 --retrieve 5 --search-tool --paths raw --styles native --repeats 2 --seed 1
-slop vram
+./slop vram
 ```
 
 Success is one table per path with a row per tool count (5, 20, 50, 100) and columns for

@@ -9,14 +9,14 @@ index b54f83f..de7fe14 100644
 +@eval_app.command(
 +    "rm",
 +    epilog=examples(
-+        "slop eval rm 20260101-120000-chain-golden",
-+        "slop eval rm RUN_A RUN_B",
++        "./slop eval rm 20260101-120000-chain-golden",
++        "./slop eval rm RUN_A RUN_B",
 +    ),
 +)
 +def eval_rm(
-+    runs: Annotated[list[str], typer.Argument(help="Run names from `slop eval list`.")],
++    runs: Annotated[list[str], typer.Argument(help="Run names from `./slop eval list`.")],
 +) -> None:
-+    """Delete eval runs you no longer want in `slop eval list` and the Experiments screen."""
++    """Delete eval runs you no longer want in `./slop eval list` and the Experiments screen."""
 +    from .services import delete_eval_run
 +
 +    s = settings()
@@ -25,9 +25,9 @@ index b54f83f..de7fe14 100644
 +        console.print(f"deleted {name}", markup=False)
 +
 +
- @eval_app.command("synth", epilog=examples("slop eval synth", "slop eval synth -n 20 -s langchain"))
- def eval_synth(
-     n: Annotated[
+ @eval_app.command(
+     "synth", epilog=examples("./slop eval synth", "./slop eval synth -n 20 -s langchain")
+ )
 diff --git a/src/slop_academy/services.py b/src/slop_academy/services.py
 index 6a88672..3f96c9b 100644
 --- a/src/slop_academy/services.py

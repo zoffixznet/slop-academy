@@ -6,7 +6,7 @@ Open this only after attempting [the lab](../01-tune-chunking-and-recall.md).
 
 The question is empirical, so the solution is a procedure rather than code: index the same
 corpus at three chunk sizes, score retrieval on the full golden set with no model calls, and
-read the paired differences. `slop eval run --retrieval-only` takes seconds per setting
+read the paired differences. `./slop eval run --retrieval-only` takes seconds per setting
 because only the query embeddings and the sparse encoding run; the index build is the slow
 part (every chunk is embedded again).
 
@@ -22,17 +22,17 @@ In place, the loop is:
 
 ```sh
 export SLOP_CHUNK_SIZE=600 SLOP_CHUNK_OVERLAP=75
-slop ingest                                   # the collection records its chunking; a change rebuilds it
-slop eval run --retrieval-only -x lab01-chunk600 --note "chunk_size=600 overlap=75"
+./slop ingest                                 # the collection records its chunking; a change rebuilds it
+./slop eval run --retrieval-only -x lab01-chunk600 --note "chunk_size=600 overlap=75"
 # ... the same for 1200/150 and 2000/250, then
-slop eval list
-slop eval diff <chunk1200 run> <chunk600 run>
-slop eval diff <chunk1200 run> <chunk2000 run>
+./slop eval list
+./slop eval diff <chunk1200 run> <chunk600 run>
+./slop eval diff <chunk1200 run> <chunk2000 run>
 ```
 
 To keep the default index untouched, give each setting its own data dir that shares the
 fetched corpus (`SLOP_DATA_DIR=./data-chunk600`, with `corpus` symlinked to the real one) and
-copy the run directories into `data/runs/` afterwards so `slop eval diff` sees both. That is
+copy the run directories into `data/runs/` afterwards so `./slop eval diff` sees both. That is
 what the measurement below did.
 
 ## Measurement
@@ -48,7 +48,7 @@ first thing that changes:
 | chunk1200 (default) | 6038 | 0.88 [0.84, 0.92] | 0.88 [0.84, 0.91] | 0.73 [0.69, 0.78] |
 | chunk2000 | 4565 | 0.89 [0.85, 0.93] | 0.88 [0.84, 0.92] | 0.72 [0.68, 0.77] |
 
-Paired against the default (`slop eval diff <chunk1200 run> <other run>`, B minus A):
+Paired against the default (`./slop eval diff <chunk1200 run> <other run>`, B minus A):
 
 | metric | chunk600 | chunk2000 |
 |---|---|---|
@@ -75,7 +75,7 @@ show a paired gain over the whole set.
 ## Gotchas
 
 - `VectorStore.matches_build()` compares the chunking settings the collection was built with
-  against the current ones, so `slop ingest` after a change rebuilds everything rather than
+  against the current ones, so `./slop ingest` after a change rebuilds everything rather than
   skipping "unchanged" documents whose chunks would otherwise be stale. Budget a full re-embed
   per setting.
 - The golden cases name a page and a heading, not a chunk, so the metrics survive re-chunking;
@@ -83,7 +83,7 @@ show a paired gain over the whole set.
 - `--retrieval-only` scores the first retriever call only, and every engine shares it, so a
   retrieval win here transfers to all five engines. It says nothing about citation quality:
   larger chunks give the model more to quote from but also more to get wrong, which only a run
-  with the model shows (`slop eval run -e chain -n 40` at the chosen size).
+  with the model shows (`./slop eval run -e chain -n 40` at the chosen size).
 - Keep `top_k` and `fetch_k` fixed while comparing chunk sizes; they are separate knobs with
   their own trade-off (the lab's stretch goal).
 

@@ -129,7 +129,7 @@ OpenAI-compatible server unchanged; the native path is Ollama-only.
 five minutes) keeps a model loaded between calls so the next request skips the load;
 `src/slop_academy/ollama_api.py:OllamaClient.loaded` reads `/api/ps` and
 `src/slop_academy/ollama_api.py:OllamaClient.unload` sends `keep_alive: 0` to free the memory
-now. `slop vram` (`src/slop_academy/vram.py:collect`) puts the estimate, the loaded set and
+now. `./slop vram` (`src/slop_academy/vram.py:collect`) puts the estimate, the loaded set and
 `SLOP_VRAM_BUDGET_MB` (5000) side by side, and `src/slop_academy/vram.py:preflight` checks the
 plan before every command that loads a model.
 
@@ -166,7 +166,7 @@ key from `src/slop_academy/llm.py:KEY_ENV`. `SLOP_OPENAI_BASE_URL`
 OpenAI-compatible server instead: a chat-completions client for each framework (LangChain's
 `ChatOpenAI` with `base_url`; PydanticAI's `pydantic_ai/models/openai/_chat_model.py:OpenAIChatModel` with
 a `pydantic_ai/providers/openai.py:OpenAIProvider` given a `base_url`; LiteLLM's `openai/`
-prefix with `api_base`), with no API key needed. `slop vram` still only knows about Ollama's
+prefix with `api_base`), with no API key needed. `./slop vram` still only knows about Ollama's
 models, so a second server's memory is yours to account for.
 [Lab 50](../labs/50-inference-serving.md) uses that setting to benchmark vLLM or
 `llama-server` against Ollama under concurrent load, one server on the GPU at a time.
@@ -218,7 +218,7 @@ servers invites.
 
 - **Raising `OLLAMA_NUM_PARALLEL` without re-budgeting.** Each slot gets its own `num_ctx` of
   KV cache: at 4 slots the chat model's 1.1 GB of cache becomes 4.5 GB, and the model no
-  longer fits the 5 GB budget. `slop vram` estimates one slot, so it reports the old number.
+  longer fits the 5 GB budget. `./slop vram` estimates one slot, so it reports the old number.
   Lower `num_ctx`, quantize the KV cache, or keep one slot.
 - **Expecting a speed-up from parallelism the app never asks for.** The eval runner and the
   web worker send one request at a time, so extra slots hold memory and change nothing. Batching
@@ -255,7 +255,7 @@ servers invites.
 
 ## How to debug it
 
-- **What is loaded and where.** `slop vram`, or `ollama ps`: a model whose `size_vram` is
+- **What is loaded and where.** `./slop vram`, or `ollama ps`: a model whose `size_vram` is
   below its `size` is partly in system RAM and will be several times slower. `nvidia-smi` shows
   every process on the card, including servers Ollama does not know about.
 - **What Ollama started.** The server log (`journalctl -u ollama` on a systemd install) prints
@@ -277,7 +277,7 @@ servers invites.
   reports TTFT, TPOT, ITL and throughput against any OpenAI-compatible server, Ollama's `/v1`
   included; `--dataset-name prefix_repetition` exercises the prefix cache. Repeat at
   concurrency 1, 2, 4 and 8 and plot throughput against p95 latency.
-- **From the app's side.** `slop eval run -x serve-...` and `slop eval diff` compare latency
+- **From the app's side.** `./slop eval run -x serve-...` and `./slop eval diff` compare latency
   per case with a paired interval between two server configurations, on the app's real
   prompts; the tracing spans split each case's time into retrieval, model calls and guards.
 
@@ -328,8 +328,8 @@ servers invites.
   as a timestamp or per-request id, would defeat it.
 - **What happens to VRAM when `OLLAMA_NUM_PARALLEL` goes from 1 to 4?** Each slot gets its
   own `num_ctx` of KV cache, so the chat model's cache term counts four times, about 4.5 GB
-  instead of 1.1 GB at 8K, and the budget no longer holds; `slop vram` still estimates one slot.
-- **Why does more parallelism not speed up `slop eval run` here?** The runner sends one case
+  instead of 1.1 GB at 8K, and the budget no longer holds; `./slop vram` still estimates one slot.
+- **Why does more parallelism not speed up `./slop eval run` here?** The runner sends one case
   at a time and the web app has one worker, so nothing overlaps; batching only helps when
   requests are in flight together.
 - **Which is the better trade for many long requests: Q4 weights or a `q8_0` KV cache?**

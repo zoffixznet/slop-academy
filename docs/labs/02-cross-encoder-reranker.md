@@ -15,7 +15,7 @@ real cross-encoder, and measure whether it improves ranking quality over plain R
   the embedding model and the CPU. Part 2 makes no chat-model call: retrieval-only runs of a
   few minutes each, about 20 minutes in all, plus the second reranker, which needs about
   1.5 GB of VRAM next to the embedding model if it is a 0.6B decoder reranker on the GPU, or
-  runs slowly on the CPU. It loads outside Ollama, so `slop vram` does not see it: check
+  runs slowly on the CPU. It loads outside Ollama, so `./slop vram` does not see it: check
   `nvidia-smi` before you load it and never load it next to the chat model.
 - Dependencies: part 1 needs nothing beyond `fastembed`, which is already pinned. Part 2's
   second reranker may need transformers or sentence-transformers and torch, installed in an
@@ -26,7 +26,7 @@ real cross-encoder, and measure whether it improves ranking quality over plain R
 `Retriever._search()` runs a dense and a sparse search over `fetch_k` candidates each, fuses
 the two rankings with reciprocal rank fusion (`rrf_fuse()`, `RRF_K` 60) and cuts the result to
 `top_k`. Each `RetrievedChunk` (`src/slop_academy/schemas.py`) keeps the fused `score`, its
-`rank`, and its `dense_score`, `dense_rank` and `sparse_rank`, which `slop search` prints. A
+`rank`, and its `dense_score`, `dense_rank` and `sparse_rank`, which `./slop search` prints. A
 cross-encoder scores each `(query, candidate)` pair jointly (a dense embedding scores query
 and document independently), which is usually more accurate but too slow to run over the
 whole corpus, so it only makes sense as a second pass over a small candidate pool. The
@@ -82,7 +82,7 @@ These hooks, settings and modules exist today; nothing below is solved.
 - `src/slop_academy/config.py`: a setting, empty by default, that names the reranker model,
   the way `guard_classifier` and `guard_model` make the safety classifier optional. Add it to
   `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` so the experiment record shows
-  which runs had it and `slop eval diff` lists it under "Settings that differ".
+  which runs had it and `./slop eval diff` lists it under "Settings that differ".
 - `src/slop_academy/store/embeddings.py`: `FastEmbedBM25` shows how this repository loads a
   fastembed model (`default_model_cache()`, `FASTEMBED_CACHE_PATH`, the error raised when the
   model is not cached); a fastembed cross-encoder fits the same pattern.
@@ -95,13 +95,13 @@ These hooks, settings and modules exist today; nothing below is solved.
   The first use downloads the model into the fastembed cache; do that once before an eval run
   or the first case pays for it.
 - Decide what `score` means after reranking. Replacing the RRF score with the cross-encoder's
-  makes `slop search` and the web inspector show the number the final order came from. Those
+  makes `./slop search` and the web inspector show the number the final order came from. Those
   scores are raw logits (negative is normal) and only their order matters, so never compare
   them with a run without the reranker. Keep `dense_rank` and `sparse_rank` on the hit so the
   hybrid ranking stays visible.
 - `fetch_k` is the real knob once a reranker is in: it can only promote something RRF already
   ranked in the top `fetch_k`. Raising it costs cross-encoder time linearly.
-- Measure latency, not just quality: `slop search` for one query, the `latency s` row of a diff
+- Measure latency, not just quality: `./slop search` for one query, the `latency s` row of a diff
   of two retrieval-only runs (each row times the search, the rerank included), and the same
   row of a diff with the model in the loop. Scoring 20 candidates on the CPU costs a fraction of a
   second per question, on every question.
@@ -115,18 +115,18 @@ These hooks, settings and modules exist today; nothing below is solved.
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -x lab02-rrf --note "RRF only, fetch_k 20"
-SLOP_RERANKER=<model name> slop eval run --retrieval-only -x lab02-rerank --note "cross-encoder over fetch_k 20"
-slop eval diff <lab02-rrf run> <lab02-rerank run>
+./slop eval run --retrieval-only -x lab02-rrf --note "RRF only, fetch_k 20"
+SLOP_RERANKER=<model name> ./slop eval run --retrieval-only -x lab02-rerank --note "cross-encoder over fetch_k 20"
+./slop eval diff <lab02-rrf run> <lab02-rerank run>
 # the hard set, where recall@5 needs both sources of a multi-hop case:
-slop eval run --retrieval-only -d golden-hard -x lab02-hard-rrf
-SLOP_RERANKER=<model name> slop eval run --retrieval-only -d golden-hard -x lab02-hard-rerank
-slop eval diff <lab02-hard-rrf run> <lab02-hard-rerank run>
+./slop eval run --retrieval-only -d golden-hard -x lab02-hard-rrf
+SLOP_RERANKER=<model name> ./slop eval run --retrieval-only -d golden-hard -x lab02-hard-rerank
+./slop eval diff <lab02-hard-rrf run> <lab02-hard-rerank run>
 # end to end, with the citation check and the judge in the loop:
-slop eval run -e chain -n 40 -x lab02-chain-rrf
-SLOP_RERANKER=<model name> slop eval run -e chain -n 40 -x lab02-chain-rerank
-slop eval diff <lab02-chain-rrf run> <lab02-chain-rerank run>
-slop eval history -p lab02-
+./slop eval run -e chain -n 40 -x lab02-chain-rrf
+SLOP_RERANKER=<model name> ./slop eval run -e chain -n 40 -x lab02-chain-rerank
+./slop eval diff <lab02-chain-rrf run> <lab02-chain-rerank run>
+./slop eval history -p lab02-
 ```
 
 (`SLOP_RERANKER` is the setting you add; name it as you like.) Success is a table of `hit@5`,
@@ -139,8 +139,8 @@ paying for another judged run.
 ## Stretch goal
 
 Make the reranker configurable (on or off, which model) and compare configurations.
-`slop compare` varies engines and chat models (`--model`), not retriever settings, so either
-script one run per setting and `slop eval diff` them, or add a repeatable option for the
+`./slop compare` varies engines and chat models (`--model`), not retriever settings, so either
+script one run per setting and `./slop eval diff` them, or add a repeatable option for the
 reranker the way `--model` repeats. Then `fetch_k` 40 with the reranker (was the pool or the
 reranker the limit?), a larger cross-encoder, and a confidence gate that reranks only when the
 fused scores are close, so the CPU is spent where the order was uncertain.
@@ -185,7 +185,7 @@ label, or `None` when nobody judged the chunk; judged 0 and unjudged are differe
 The dataset loader validates the grades and rejects two labels for the same target. Nothing
 reads the labels yet: `RetrievalMetrics` still scores `expected_sources`, and no evaluator
 computes nDCG. A retrieval-only run now records each search's time as `latency_s` (the
-reranker's pass included), so `slop eval diff` has a `latency s` row for two retrieval-only
+reranker's pass included), so `./slop eval diff` has a `latency s` row for two retrieval-only
 runs; the first query of a run also pays for loading the reranker.
 
 Rerankers moved a long way since `ms-marco-MiniLM` (2021). Current small ones include
@@ -252,16 +252,16 @@ model goes anywhere near a product.
 
 ```sh
 # the pool: the three systems' top 10 over your 30 labelled questions
-slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf
-SLOP_RERANKER=<MiniLM model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm
-SLOP_RERANKER=<second model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second
+./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf
+SLOP_RERANKER=<MiniLM model> ./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm
+SLOP_RERANKER=<second model> ./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second
 # label the union, add the labels to the dataset, add the evaluator, then the measured runs:
-slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf-scored
-SLOP_RERANKER=<MiniLM model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm-scored
-SLOP_RERANKER=<second model> slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second-scored
-slop eval diff <lab02g-rrf-scored run> <lab02g-minilm-scored run>
-slop eval diff <lab02g-minilm-scored run> <lab02g-second-scored run>
-slop eval history -p lab02g-
+./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-rrf-scored
+SLOP_RERANKER=<MiniLM model> ./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-minilm-scored
+SLOP_RERANKER=<second model> ./slop eval run --retrieval-only -d <your graded set> -k 10 -x lab02g-second-scored
+./slop eval diff <lab02g-rrf-scored run> <lab02g-minilm-scored run>
+./slop eval diff <lab02g-minilm-scored run> <lab02g-second-scored run>
+./slop eval history -p lab02g-
 ```
 
 (`SLOP_RERANKER` is part 1's setting; the dataset and the nDCG scores are what you add.)

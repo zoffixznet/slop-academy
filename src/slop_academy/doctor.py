@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,15 @@ def shown_path(path: Path) -> str:
     except (OSError, ValueError):
         return str(path)
     return f"./{rel.as_posix()}" if rel.parts else "."
+
+
+_USERINFO = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]+@")
+
+
+def without_credentials(text: str) -> str:
+    """`text` with the user name and password taken out of every URL in it:
+    `http://user:pass@host` reads `http://***@host`, so a report can be pasted anywhere."""
+    return _USERINFO.sub(r"\1***@", text)
 
 
 def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
@@ -119,6 +129,10 @@ def run_checks(settings: Settings, check_store: bool = True) -> list[Check]:
     # Optional cloud keys: informational.
     for key, present in cloud_keys_present().items():
         checks.append(Check(key, present, "set" if present else "not set (optional)", False))
+    # The URLs in the details (Ollama, the guard server, the ones in error messages) may carry
+    # credentials; the report is printed, logged and pasted into bug reports.
+    for check in checks:
+        check.detail = without_credentials(check.detail)
     return checks
 
 
@@ -230,7 +244,7 @@ def _index_embedder_check(settings: Settings) -> Check | None:
             f"({', '.join(legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
             f"{settings.vector_config}, which needs the "
             f"{', '.join(n for n in config.leg_names if n not in legs)} leg(s) "
-            "(run `slop ingest` to rebuild, or build one index per vector config in its own "
+            "(run `./slop ingest` to rebuild, or build one index per vector config in its own "
             "data dir)",
         )
     extra = f" + {', '.join(legs)}" if legs else ""
@@ -241,13 +255,17 @@ def _store_check(settings: Settings) -> Check:
     from .store.qdrant import open_client  # local import: qdrant-client is slow to import
 
     if not settings.qdrant_url and not settings.qdrant_dir.exists():
-        return Check("vector store", False, "not built: run `slop corpus fetch` then `slop ingest`")
+        return Check(
+            "vector store", False, "not built: run `./slop corpus fetch` then `./slop ingest`"
+        )
     try:
         client = open_client(settings)
         try:
             name = settings.collection_name()
             if not client.collection_exists(name):
-                return Check("vector store", False, f"collection {name} missing: run `slop ingest`")
+                return Check(
+                    "vector store", False, f"collection {name} missing: run `./slop ingest`"
+                )
             count = client.count(name).count
             return Check("vector store", count > 0, f"{name}: {count} chunks")
         finally:

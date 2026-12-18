@@ -269,7 +269,7 @@ one of the 14 `chain` runs retrieved the same chunk ids for every case, so all o
 in the generation.
 
 The two `pydantic-ai` runs at temperature 1.0 (top-p unset, which `/v1` fills in as 1.0,
-against top-p 0.8; one run each): `slop eval diff` names `sampling_top_p: None -> 0.8` as the
+against top-p 0.8; one run each): `./slop eval diff` names `sampling_top_p: None -> 0.8` as the
 only setting that changed and finds no detectable difference on any metric, `citations_valid`
 0.00 [-0.21, 0.21], `schema_valid` -0.05 [-0.15, 0.00] (one case ran into the 120-second
 timeout at top-p 0.8, the pair's only failure), latency -0.25 s [-1.71, 1.32]. All 20 answers
@@ -452,7 +452,7 @@ embedder were the only models loaded.
   blocks of whatever reports are there. A second census after more runs gave 3.37, 3.53, 4.16
   and 2.14 where the table has 3.35, 3.54, 4.10 and 2.12; the prose, code and non-English rows
   came back identical.
-- `slop eval run` with `SLOP_SAMPLING_SEED` does not give reproducible runs (see above). If a
+- `./slop eval run` with `SLOP_SAMPLING_SEED` does not give reproducible runs (see above). If a
   test needs a reproducible answer, it needs a fixed prompt as well as a seed, and greedy
   decoding gets closer than a seed at 0.7.
 - The logprobs Ollama returns are the model's distribution before the schema's mask, so a
@@ -496,7 +496,7 @@ embedder were the only models loaded.
 - Put `refused` (or a short `decision` field) first in the `Answer` schema and repeat the
   stretch: the probability is then read before the model has committed in prose. Measure
   whether it separates right from wrong cases (AUROC, or accuracy against coverage as a
-  threshold moves) and run a paired `slop eval diff` on golden, since the field order may
+  threshold moves) and run a paired `./slop eval diff` on golden, since the field order may
   change the answers too.
 - Agreement as the confidence: five answers per case at temperature 0.7 and the share that
   refuse, on the same 123 cases, against the one-token classifier and the tempered logprob.

@@ -2,9 +2,9 @@
 
 ## The report
 
-> `slop vram` said my configured models fit the budget with room to spare, so I raised
+> `./slop vram` said my configured models fit the budget with room to spare, so I raised
 > `SLOP_NUM_CTX` to use the headroom. Now Ollama keeps part of the chat model in system RAM,
-> answers take several times longer, and `slop vram` flags the model as partly offloaded, while
+> answers take several times longer, and `./slop vram` flags the model as partly offloaded, while
 > its own estimate still says the total fits. For the chat model, the loaded size is always
 > bigger than the estimate, and the gap grows with the context length.
 
@@ -20,8 +20,8 @@ With Ollama running, load the chat model with one question, then compare the est
 is loaded:
 
 ```bash
-slop ask "What is reciprocal rank fusion?" >/dev/null
-slop vram
+./slop ask "What is reciprocal rank fusion?" >/dev/null
+./slop vram
 ```
 
 Offline, from the same `/api/show` payload the tests use, at two context lengths:
@@ -64,5 +64,5 @@ page](../field-guide/vram-budget.md) has the formula.
 
 - the offline check and `make test` pass;
 - the snippet prints 576 and 1152 MB for the fixture model;
-- on your own setup, `slop vram`'s estimate for the loaded chat model is close to what Ollama
+- on your own setup, `./slop vram`'s estimate for the loaded chat model is close to what Ollama
   reports as loaded.

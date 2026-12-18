@@ -271,7 +271,12 @@ def test_the_screener_blames_the_grader_server_when_grading_fails(runtime, monke
         update={"grader_model": "openai:qwen3-4b-instruct", "openai_base_url": LOCAL}
     )
     with pytest.raises(ProviderUnavailable, match="OpenAI-compatible"):
-        run_scripted(runtime, answers=["an answer"], questions=1, model=DocGroundedChat())
+        run_scripted(
+            runtime,
+            answers=["Hybrid search fuses dense and sparse rankings."],
+            questions=1,
+            model=DocGroundedChat(),
+        )
     ollama = llm.classify_error(httpx.ConnectError("connection refused"), Settings())
     assert "Ollama" in str(ollama)
 

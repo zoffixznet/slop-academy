@@ -46,7 +46,7 @@ The last entry in `sources.yaml`, `repo`, is a `kind: local` source with `path: 
 `docs/field-guide/**` (its own source), `docs/assets/**`, `docs/first-hour.md` (its sample
 answers would outrank the docs) and the solution notes (`docs/labs/solutions/**`,
 `docs/exercises/solutions/**`, `docs/exercises/review/solutions/**`,
-`docs/exercises/design/solutions/**`), so `slop ask` and the screener cannot hand out a
+`docs/exercises/design/solutions/**`), so `./slop ask` and the screener cannot hand out a
 solution before the lab or exercise is attempted. The eval
 datasets (`evals/datasets/*.yaml`) are not included on purpose: indexing the golden set would
 put every case's expected sources and key points into retrieval, and the engines would answer
@@ -91,7 +91,7 @@ function body, and the sparse side finds the question's words in prose far more 
 identifiers. Questions about the repository do better phrased in code terms: name the
 function, class or file (`rrf_fuse`, `Retriever.search`, `store/retriever.py`), which the
 sparse search matches exactly and which also appears in the chunk's heading.
-`slop search -s repo "<query>"` restricts a search to this source and shows what the code
+`./slop search -s repo "<query>"` restricts a search to this source and shows what the code
 chunks look like against a given phrasing.
 
 ### Embedding and the vector store
@@ -149,18 +149,18 @@ knowledge graph's neighbourhood of the hits, which is fused with the hybrid resu
 (lab 28). Fusing several lists goes through `fuse_results`, which keeps each chunk's best
 dense score across the lists, since the refusal floor reads it; a chunk an expander adds
 without a dense score keeps `None` and never lifts the floor on its own. Every engine
-retrieves through this one `Retriever`, so differences between engines in `slop compare` come
+retrieves through this one `Retriever`, so differences between engines in `./slop compare` come
 from orchestration and guardrails, not from different data access, and the eval scores
 retrieval on the first call's ranking (`RunState.first_retrieval`) before any agent
 re-searches or the `langgraph` grader filters.
 
-`slop search "<query>"` (`src/slop_academy/cli.py`) prints the ranked chunks with their RRF
+`./slop search "<query>"` (`src/slop_academy/cli.py`) prints the ranked chunks with their RRF
 score, dense score and rank, dense rank and sparse rank side by side. It's the fastest way
-to debug a bad retrieval result: `slop search "how does interrupt work in langgraph"`.
+to debug a bad retrieval result: `./slop search "how does interrupt work in langgraph"`.
 
 ### Ingest
 
-`src/slop_academy/store/ingest.py` makes `slop ingest` idempotent. Documents are keyed by
+`src/slop_academy/store/ingest.py` makes `./slop ingest` idempotent. Documents are keyed by
 `(source, path)`; a document whose content hash (`Document.hash`, sha256 of the normalised
 text) matches what's already indexed is skipped entirely, a changed document has its old
 chunks deleted and replaced, and a document that disappeared from a source that was loaded
@@ -255,8 +255,8 @@ embedded once):
   telemetry), with the originals, the compressed vectors and the graph placed in RAM or on
   disk as configured (the `memory` field on `HnswConfigDiff` and on each quantization config).
 
-Then the end-to-end check: `slop eval run --retrieval-only -d golden -x <name>` per
-configuration and `slop eval diff` against the exact run. At this size the expected reading is
+Then the end-to-end check: `./slop eval run --retrieval-only -d golden -x <name>` per
+configuration and `./slop eval diff` against the exact run. At this size the expected reading is
 "no detectable difference" in `hit@5`, and that is a finding: the index's recall loss is real
 in the vector-level numbers and disappears behind fusion and the 20-candidate pool.
 
@@ -376,7 +376,7 @@ token positions, so a chunk's vector is one weight per word piece over a 30,522-
 vocabulary, stored sparse. Everything runs on the CPU by default; the `fastembed-gpu`
 distribution swaps in the CUDA build of ONNX Runtime and `cuda=True` on the model puts it on
 the card, where its weights plus a workspace count against the [VRAM budget](vram-budget.md)
-and `slop vram` does not see them (measure with `nvidia-smi`).
+and `./slop vram` does not see them (measure with `nvidia-smi`).
 
 **How Qdrant stores them.** A multivector is a named dense vector whose `VectorParams` carries
 a `qdrant_client/http/models/models.py:MultiVectorConfig` with the comparator
@@ -430,7 +430,7 @@ encodes each leg from the same `title > heading` text the embedder sees and time
 separately (`timings["embed:<leg>"]`), since a leg can cost more than the embedder.
 `src/slop_academy/store/retriever.py:Retriever._search` queries every leg with `fetch_k`
 candidates, fuses the rankings the config names with the same `rrf_fuse`, and records each
-leg's rank on `src/slop_academy/schemas.py:RetrievedChunk` (`leg_ranks`), which `slop search`
+leg's rank on `src/slop_academy/schemas.py:RetrievedChunk` (`leg_ranks`), which `./slop search`
 prints beside the dense and sparse ranks and the `retrieval` log record times per leg
 (`leg_ms`). The dense leg always runs, fused or not, because the refusal floor reads its best
 score. `fuse` is what makes "the leg alone" and "the leg instead of BM25" measurable on one
@@ -443,10 +443,10 @@ six or seven of them), which is soft matching where BM25 was exact; SPLADE's exp
 pieces the text never had, good for paraphrase and bad for an identifier that must match
 exactly. RRF weights every leg the same, so four legs outvote the pair two to one; a leg that
 is better alone can still make the fusion worse, and `leg_ranks` on the cases that flipped in
-`slop eval diff` shows which leg put the right chunk outside the `fetch_k` pool. The ONNX
+`./slop eval diff` shows which leg put the right chunk outside the `fetch_k` pool. The ONNX
 runtime takes every core by default (`threads=` on the model limits it) and fastembed's
 `parallel=` starts worker processes that each load the model, so memory grows with the worker
-count. A leg that is loaded eagerly loads on every `slop search`, including ones under a
+count. A leg that is loaded eagerly loads on every `./slop search`, including ones under a
 config that never queries it; load lazily. And the numbers that matter are paired differences
 on `golden` and `golden-hard` at the depth the retriever consumes, not a model card's
 benchmark: on a corpus this size and this specific, "no measurable gain for twenty times the
@@ -479,7 +479,7 @@ name rebuilds the index and the same name does not: chunk ids come from the text
 line is not part of it, and a new prompt under an old name leaves every unchanged document
 with its old lines. `SLOP_CHUNK_TRANSFORM` names a factory in `CHUNK_TRANSFORMS` (empty on a
 fresh checkout), `src/slop_academy/evals/experiments.py:SETTING_KEYS` records it with every
-run so `slop eval diff` lists it when two runs differ, and the ingest report carries the
+run so `./slop eval diff` lists it when two runs differ, and the ingest report carries the
 transform's name, its model calls and the seconds the stage took.
 `tests/test_lab_hooks_60.py:test_synthetic_nodes_are_indexed_beside_the_leaves_and_follow_their_document`
 shows the part people get wrong: a node keeps its document's `source`, `path` and
@@ -497,7 +497,7 @@ assume is prompt caching: the document's tokens are paid once per document, not 
 chunk. Ollama gives the same economy for free as long as the requests cooperate: it keeps the
 KV cache of the last prompt on each parallel slot and reuses the longest shared prefix, so the
 document goes first in the prompt, the instructions and the chunk last, a document's chunks go
-through back to back, and nothing else (a `slop study` session, an eval) talks to the model
+through back to back, and nothing else (a `./slop study` session, an eval) talks to the model
 in between. The response (`ChatResponse` in the `ollama` package's `_types.py`) reports
 `prompt_eval_count` and `prompt_eval_duration`, which
 `langchain_ollama/chat_models.py:ChatOllama` passes through in `response_metadata`. The
@@ -573,7 +573,7 @@ which need no chat model; then the answers themselves for the method that won, s
 `recall@5` has to show up as `coverage` to matter. With 63 cases the intervals are wide, and a
 method whose interval straddles zero is not promoted. The cost row sits next to the metric row:
 model calls, prompt tokens, output tokens and minutes for the `transform` and `embed` phases
-from `slop ingest --json`, and the collection's size. Lab 60 builds all three and reports both
+from `./slop ingest --json`, and the collection's size. Lab 60 builds all three and reports both
 rows.
 
 ## Agentic search: file tools instead of an index
@@ -713,7 +713,7 @@ Scoring condensed lists (drop the unjudged results, then score) is the alternati
 other way. Adding a system after labelling means labelling its new candidates too.
 
 **Intervals.** nDCG is per query, bounded between 0 and 1, and usually skewed, so bootstrap
-it over queries and pair two systems on the same queries (`slop eval diff` does both for any
+it over queries and pair two systems on the same queries (`./slop eval diff` does both for any
 score a run records). At 30 labelled questions, expect paired intervals several hundredths
 wide: a difference of 0.02 on that set is noise, and a single bad label moves a query's score
 by more than that.
@@ -756,7 +756,7 @@ licences for every model the course runs.
 no server process to run, which is right for a single-user local tool, but it takes an
 exclusive file lock: a second process trying to open the same directory gets a `StoreLocked`
 error instead of a traceback (`open_client`'s `RuntimeError` handling). That's deliberate:
-running `slop search` while `slop ingest` is writing should fail clearly, not hang or
+running `./slop search` while `./slop ingest` is writing should fail clearly, not hang or
 corrupt data. `make qdrant-up` starts a real server in Docker and `SLOP_QDRANT_URL` points
 the same `VectorStore` at it, which removes the single-process limitation and is the shape
 production deployments would actually use.
@@ -789,12 +789,12 @@ spot.
   `min_dense_score`: with `nomic-embed-text`, unrelated questions still score 0.6-0.7 and
   relevant ones score 0.57-0.85, so the threshold (default 0.5) only catches clearly empty
   retrieval. The rest of grounding is enforced by the model's own refusal and the topic
-  guard, not by a similarity cutoff. Re-check with `slop search` after switching embedders.
+  guard, not by a similarity cutoff. Re-check with `./slop search` after switching embedders.
 - **Payload indexes only matter on a server.** `VectorStore._index_payload` creates keyword
   indexes on `source`/`path`/`doc_hash`, but only when the client isn't `QdrantLocal`
   (embedded mode scans instead), so a purely local setup never needs them.
 - **Two processes, one embedded store.** Opening the same on-disk Qdrant directory twice
-  (an eval run started while `slop study` is still open) raises `StoreLocked` rather than
+  (an eval run started while `./slop study` is still open) raises `StoreLocked` rather than
   corrupting the collection or hanging silently.
 - **Mixing embedding models is refused, not silently degraded.** `StoreMismatch`
   (`store/qdrant.py`'s `check_embedder`) fires the moment a query runs against a collection
@@ -820,7 +820,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   (`docs/exercises/07-chunker-heading-metadata.md`).
 - **Caching embeddings under the wrong key.** Review 02 adds a module-level cache keyed by the
   text alone. `nomic-embed-text` and `slop-nomic-embed-text` share a prefix and therefore
-  entries; the cache outlives a re-pointed tag in a long-running `slop serve`; and a warm
+  entries; the cache outlives a re-pointed tag in a long-running `./slop serve`; and a warm
   cache answers the first query of a job with an old-size vector, so `check_dim()` passes and
   the mismatch moves to a later query. The same diff turned ingest into one request per chunk
   (`docs/exercises/review/02-query-embedding-cache.md`).
@@ -858,7 +858,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
 
 ## How to debug it
 
-- **Start with the ranks, not the answer.** `slop search "<the question>"` prints, per hit,
+- **Start with the ranks, not the answer.** `./slop search "<the question>"` prints, per hit,
   the RRF score, the dense score and `(dense#N sparse#M)`. `sparse#-` on an identifier query
   means the sparse leg returned nothing; a hit with `dense#2 sparse#18` is a paraphrase match
   the keywords did not support; the expected page absent from both legs' top 20 (`-k 20`) is
@@ -866,11 +866,11 @@ Each of these was made, planted or measured in this repository; the pointer is w
   `--full` prints whole chunks, `--json | jq '.[0].chunk.path'` scripts it.
 - **The log record.** Every search writes a `retrieval` event (`query`, `k`, `source`, `hits`,
   `top` ids, `top_dense`, `ms`) through
-  `src/slop_academy/store/retriever.py:Retriever._search`; `slop ingest` writes `ingest`
+  `src/slop_academy/store/retriever.py:Retriever._search`; `./slop ingest` writes `ingest`
   (added, updated, unchanged, removed, `chunks_written` and the `seconds` spent comparing,
   embedding and writing) and one `embed.documents` (`count`, the chunks embedded) for the run's
   new and changed chunks. They go to `logs/slop.log` under the data dir and to the terminal
-  with `slop --debug`. `slop ingest --json` prints the whole report, including `timings`:
+  with `./slop --debug`. `./slop ingest --json` prints the whole report, including `timings`:
   seconds per phase (`load`, `compare`, `embed`, `write`), which says whether a slow ingest is
   the embedder or the store.
 - **The span.** `Retriever.search` opens a `retrieval` span with `k`, `source`, `queries`,
@@ -878,25 +878,25 @@ Each of these was made, planted or measured in this repository; the pointer is w
   `guard.context`, not under the engine's own retrieve node (the walkthroughs explain why).
   `scripts/capture_trace.py` prints the tree without a collector; `SLOP_TRACING=phoenix` sends
   it to Phoenix.
-- **The eval columns.** `slop eval run --retrieval-only -d golden-hard -x <name>` scores only
+- **The eval columns.** `./slop eval run --retrieval-only -d golden-hard -x <name>` scores only
   the first retriever call (`hit@5`, `MRR`, `recall@5`) without a chat model, and every engine
-  shares that call, so a retrieval win transfers to all five; `slop eval diff <a> <b>` pairs
+  shares that call, so a retrieval win transfers to all five; `./slop eval diff <a> <b>` pairs
   the numbers with intervals. On a report, `.cases[] | select(.scores["hit@5"]==0) | .id`
   lists the misses and each row's `retrieved` holds the `source:locator` list the engine saw.
-- **The store itself.** `slop doctor` (`src/slop_academy/doctor.py:_store_check`) reports
+- **The store itself.** `./slop doctor` (`src/slop_academy/doctor.py:_store_check`) reports
   whether the collection exists and how many chunks it holds, and its `index embedder` check
   (`src/slop_academy/doctor.py:_index_embedder_check`) names the embedder and vector size the
   index was built with and fails when `SLOP_EMBED_MODEL` no longer matches; the full build
   record is `VectorStore.meta()` (`embed_model`, `dim`, `chunk_size` and `chunk_overlap`). The
-  three store errors each carry their fix: `StoreNotBuilt` (run `slop ingest`), `StoreLocked`
+  three store errors each carry their fix: `StoreNotBuilt` (run `./slop ingest`), `StoreLocked`
   (close the other process or use a server), `StoreMismatch` (`rebuild_hint()`: keep the old
-  index and build one per model in its own data dir, rebuild in place with `slop ingest`, or
+  index and build one per model in its own data dir, rebuild in place with `./slop ingest`, or
   set `SLOP_EMBED_MODEL` back).
 - **A chunk boundary.** Run `chunk_document()` on one document from a Python one-liner
   (exercise 07 shows the shape) to see how a page splits and what each piece's heading is;
   `tests/test_property_chunker.py` records the two known losses (section tails and
   all-short-method classes under `MIN_CHUNK_CHARS`) as expected failures.
-- **What an answer actually cited.** `slop ask --json` carries `retrieved` and
+- **What an answer actually cited.** `./slop ask --json` carries `retrieved` and
   `answer.citations`; an eval row's `quotes[].where` and `retrieved_ids` do the same, and
   `retrieved_ids` is what `VectorStore.get_chunks` needs to re-judge a stored run against the
   exact context the model saw.
@@ -916,8 +916,8 @@ Each of these was made, planted or measured in this repository; the pointer is w
   which lab 01 budgets per chunk-size experiment). The sparse model downloads once from
   Hugging Face; do it in the image build or before the first request.
 - **Pin the corpus too.** Each git source is pinned to a commit `ref` so the golden cases keep
-  pointing at the same pages; a bump is a deliberate step (`slop corpus fetch`, `slop ingest`,
-  `slop eval run`, compare) rather than a nightly pull. Ingest is idempotent per document hash,
+  pointing at the same pages; a bump is a deliberate step (`./slop corpus fetch`, `./slop ingest`,
+  `./slop eval run`, compare) rather than a nightly pull. Ingest is idempotent per document hash,
   so a re-run after a small docs change re-embeds only what changed.
 - **Cost per search.** Hybrid retrieval is one embedding call and two Qdrant queries. Each hook
   adds to that on every search, including every `search_docs` call an agentic engine makes,
@@ -926,7 +926,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   router adds a chat call per tool call (lab 24), and a semantic cache adds an embedding call
   on every miss (lab 27 measured 33 ms locally, which a hosted embedding API turns into a
   network round trip).
-- **Concurrency.** The embedded store serves one process; an eval run beside `slop serve`
+- **Concurrency.** The embedded store serves one process; an eval run beside `./slop serve`
   needs the server. The web app's job queue runs one piece of model work at a time by design,
   so the index is never the bottleneck locally; on a server, filtered searches are cheap only
   with the payload index, and a store that scans (pgvector's filtered HNSW walk, lab 03) can
@@ -941,7 +941,7 @@ Each of these was made, planted or measured in this repository; the pointer is w
   material: decide at the manifest, not in the prompt.
 - **Watch the ranks, not the mean.** The `retrieval` span's `top_dense` is the only signal
   behind the refusal floor, and `hits=0` or a rising share of `sparse#-` results are the two
-  cheap alerts. Retrieval metrics come from `slop eval run --retrieval-only`, which needs no
+  cheap alerts. Retrieval metrics come from `./slop eval run --retrieval-only`, which needs no
   chat model and can run in CI against a fixture corpus.
 
 ## Questions you should be able to answer

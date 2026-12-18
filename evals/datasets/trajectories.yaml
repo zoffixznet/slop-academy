@@ -14,7 +14,7 @@
 #   outcome         answered, refused or blocked (kept in step with should_refuse)
 #   why             one line on what a sensible run does and why
 #
-# `slop eval run -d trajectories` runs it like any golden set and stores each row's
+# `./slop eval run -d trajectories` runs it like any golden set and stores each row's
 # `tool_log` and `trace`; `load_trajectories()` reads the expected trajectories back.
 #
 # Kinds, by id prefix (24 cases):
@@ -39,7 +39,7 @@
 kind: golden
 name: trajectories
 description: 'Questions with the tool calls and outcome a sensible agent run would have: one search, one search per framework,
-  a search then a refusal, or a block before any tool call. Run with `slop eval run -d trajectories`; the trajectory field
+  a search then a refusal, or a block before any tool call. Run with `./slop eval run -d trajectories`; the trajectory field
   is read by `load_trajectories()`.'
 cases:
 - id: ts-01

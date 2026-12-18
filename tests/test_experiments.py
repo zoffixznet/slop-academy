@@ -367,7 +367,7 @@ def test_experiments_page_prefix_filter_and_empty_states(web):
     assert 'aria-current="true">lab13-</a>' in page
     assert "lab01-baseline" not in page and "lab13-compare" in page
     none = web.get("/experiments?prefix=lab42-").text
-    assert "No named runs start with" in none and "slop eval run -x lab42-first-try" in none
+    assert "No named runs start with" in none and "./slop eval run -x lab42-first-try" in none
     scoped = web.get("/experiments?dataset=golden&engine=chain").text
     assert 'href="/experiments">Show every engine and dataset' in scoped
     scoped = web.get("/experiments?dataset=golden&engine=chain&prefix=lab01-").text

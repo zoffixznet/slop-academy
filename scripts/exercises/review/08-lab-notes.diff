@@ -1,16 +1,16 @@
 diff --git a/src/slop_academy/cli.py b/src/slop_academy/cli.py
-index 13b879d..d2086ba 100644
+index f9add34..88b8bdd 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
-@@ -820,6 +820,7 @@ class LabStatus(StrEnum):
-         "slop curriculum",
-         "slop curriculum 7",
-         "slop curriculum 7 --set attempted",
-+        'slop curriculum 7 --set attempted --note "stuck on the ADK resume"',
+@@ -840,6 +840,7 @@ class LabStatus(StrEnum):
+         "./slop curriculum",
+         "./slop curriculum 7",
+         "./slop curriculum 7 --set attempted",
++        './slop curriculum 7 --set attempted --note "stuck on the ADK resume"',
      )
  )
  def curriculum(
-@@ -829,6 +830,9 @@ def curriculum(
+@@ -853,6 +854,9 @@ def curriculum(
      set_status: Annotated[
          LabStatus | None, typer.Option("--set", "-s", help="Mark the lab with this status.")
      ] = None,
@@ -19,27 +19,27 @@ index 13b879d..d2086ba 100644
 +    ] = None,
      as_json: JsonOpt = False,
  ) -> None:
-     """The labs in recommended order, your status on each, and the experiments named after them.
-@@ -852,7 +856,7 @@ def curriculum(
+     """Every level in order, its concept guides first, then its labs with your status on each
+@@ -879,7 +883,7 @@ def curriculum(
      if plan.lab(number) is None:
-         raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `slop curriculum`")
+         raise cur.CurriculumError(f"there is no lab {number:02d}", hint="see `./slop curriculum`")
      if set_status is not None:
 -        cur.set_status(s.progress_db, number, set_status.value)
 +        cur.set_status(s.progress_db, number, set_status.value, note)
          plan = cur.load(s)
      item = plan.lab(number)
      assert item is not None
-@@ -914,6 +918,8 @@ def _print_lab(lab) -> None:
+@@ -955,6 +959,8 @@ def _print_lab(lab) -> None:
      console.print(f"lab:     docs/{lab.path}", highlight=False)
      if lab.note:
          console.print(f"note:    {lab.note}", highlight=False)
 +    if lab.my_note:
 +        console.print(f"yours:   {lab.my_note}", highlight=False)
-     for d in lab.guide:
-         console.print(f"guide:   docs/{d.path} ({d.minutes} min)", highlight=False)
-     for d in lab.reading:
+     for d in lab.learn:
+         where = f"{d.title} (coming)" if d.coming else f"docs/{d.path} ({d.minutes} min)"
+         console.print(f"learn:   {where}", highlight=False)
 diff --git a/src/slop_academy/curriculum.py b/src/slop_academy/curriculum.py
-index 41958c4..8b9fb71 100644
+index 1ccc52d..c0ab439 100644
 --- a/src/slop_academy/curriculum.py
 +++ b/src/slop_academy/curriculum.py
 @@ -7,6 +7,10 @@ from each lab file's first heading, and the reading time of a page from its leng
@@ -63,7 +63,7 @@ index 41958c4..8b9fb71 100644
  );
  """
  
-@@ -88,6 +93,7 @@ class Lab:
+@@ -90,6 +95,7 @@ class Lab:
      solution: str | None = None  # the solution notes, when the repository has them
      status: str = "not-started"
      updated_at: float | None = None
@@ -71,15 +71,15 @@ index 41958c4..8b9fb71 100644
      experiments: list[Experiment] = field(default_factory=list)
  
      @property
-@@ -230,6 +236,7 @@ def lab_dict(lab: Lab) -> dict[str, Any]:
-         "status": lab.status,
+@@ -240,6 +246,7 @@ def lab_dict(lab: Lab) -> dict[str, Any]:
          "updated_at": lab.updated_at,
          "note": lab.note,
+         "learn": [link.__dict__ for link in lab.learn],
 +        "my_note": lab.my_note,
          "guide": [link.__dict__ for link in lab.guide],
          "reading": [link.__dict__ for link in lab.reading],
          "solution": lab.solution,
-@@ -388,23 +395,31 @@ def _connect(path: Path) -> sqlite3.Connection:
+@@ -442,23 +449,31 @@ def _connect(path: Path) -> sqlite3.Connection:
      path.parent.mkdir(parents=True, exist_ok=True)
      conn = sqlite3.connect(path)
      conn.execute("PRAGMA journal_mode=WAL")
@@ -116,7 +116,7 @@ index 41958c4..8b9fb71 100644
      if status not in STATUSES:
          raise CurriculumError(
              f"unknown status {status!r}", hint=f"use one of: {', '.join(STATUSES)}"
-@@ -416,10 +431,12 @@ def set_status(path: Path, lab: int, status: str) -> None:
+@@ -470,10 +485,12 @@ def set_status(path: Path, lab: int, status: str) -> None:
                  conn.execute("DELETE FROM lab_status WHERE lab = ?", (lab,))
              else:
                  conn.execute(
@@ -132,7 +132,7 @@ index 41958c4..8b9fb71 100644
                  )
      finally:
          conn.close()
-@@ -465,7 +482,7 @@ def load(settings: Settings, docs: Path | None = None) -> Curriculum:
+@@ -519,7 +536,7 @@ def load(settings: Settings, docs: Path | None = None) -> Curriculum:
      experiments = lab_experiments(settings)
      for lab in plan.labs:
          if lab.number in statuses:
@@ -182,22 +182,22 @@ index 17dfbc4..78986ca 100644
  
      @app.get("/api/evals")
 diff --git a/src/slop_academy/web/templates/_curriculum.html b/src/slop_academy/web/templates/_curriculum.html
-index 1b867b9..fbc1067 100644
+index 01a1fa5..16730de 100644
 --- a/src/slop_academy/web/templates/_curriculum.html
 +++ b/src/slop_academy/web/templates/_curriculum.html
-@@ -41,6 +41,7 @@
+@@ -44,6 +44,7 @@
          <h3><a href="/docs/{{ lab.path }}"><span class="visually-hidden">Lab {{ lab.code }}: </span>{{ lab.title }}</a></h3>
          {% if lab.time_label or lab.after %}<p class="small muted">{{ lab.time_label }}{% if lab.after %}{% if lab.time_label %}; {% endif %}{{ lab.after_label }}{% endif %}</p>{% endif %}
          {% if lab.note %}<p class="lab-note small">{{ lab.note }}</p>{% endif %}
 +        {% if lab.my_note %}<p class="lab-my-note small"><span class="muted">Your note:</span> {{ lab.my_note }}</p>{% endif %}
-         {% if lab.guide or lab.reading %}
+         {% if lab.learn or lab.guide or lab.reading %}
          <dl class="reading small">
-           {% if lab.guide %}<dt>Field guide</dt><dd>{% for d in lab.guide %}<a href="/docs/{{ d.path }}">{{ d.title }}</a> ({{ d.minutes }} min){% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+           {% if lab.learn %}<dt>Learn first</dt><dd>{% for d in lab.learn %}{% if d.coming %}{{ d.title }} (coming){% else %}<a href="/docs/{{ d.path }}">{{ d.title }}</a> ({{ d.minutes }} min){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
 diff --git a/src/slop_academy/web/templates/doc.html b/src/slop_academy/web/templates/doc.html
-index 3710360..ab3701f 100644
+index 955643e..c439898 100644
 --- a/src/slop_academy/web/templates/doc.html
 +++ b/src/slop_academy/web/templates/doc.html
-@@ -15,4 +15,7 @@
+@@ -16,4 +16,7 @@
  <article class="sheet prose">
  {{ html|safe }}
  </article>
@@ -206,10 +206,10 @@ index 3710360..ab3701f 100644
 +{% endif %}
  {% endblock %}
 diff --git a/tests/test_curriculum.py b/tests/test_curriculum.py
-index 827a2eb..5fd4368 100644
+index a51b7ce..38b11c7 100644
 --- a/tests/test_curriculum.py
 +++ b/tests/test_curriculum.py
-@@ -213,6 +213,33 @@ def test_a_status_moves_forward_and_back(settings):
+@@ -398,6 +398,33 @@ def test_a_status_moves_forward_and_back(settings):
      assert cur.load(settings, DOCS).lab(5).status == "attempted"
  
  
@@ -243,7 +243,7 @@ index 827a2eb..5fd4368 100644
  def test_status_shares_the_screener_progress_database(settings):
      from slop_academy.screener.progress import ProgressStore, topic_stats
  
-@@ -360,6 +387,23 @@ def test_status_form_with_htmx_returns_the_fragment(client):
+@@ -547,6 +574,23 @@ def test_status_form_with_htmx_returns_the_fragment(client):
      assert 'id="lab-02-done" class="done" aria-pressed="true"' in res.text
  
  

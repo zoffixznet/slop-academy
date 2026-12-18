@@ -353,10 +353,10 @@ are different questions once the format changes what the model says.
 
 ### Quality: the pydantic-ai engine on golden, paired
 
-`slop eval run -e pydantic-ai -d golden -n 60 --no-judge`, Ollama against `llama-server`
+`./slop eval run -e pydantic-ai -d golden -n 60 --no-judge`, Ollama against `llama-server`
 over `SLOP_OPENAI_BASE_URL` with `--model openai:qwen3-4b-instruct`, the embedder on Ollama
 throughout (llama-server 3,806 MiB plus the embedder's 532 MiB for Q4_K_M, 4,180 plus 532
-for Q5_K_M: inside the budget with 300 MiB to spare). `slop eval diff` against the Ollama
+for Q5_K_M: inside the budget with 300 MiB to spare). `./slop eval diff` against the Ollama
 run `lab50-ollama`:
 
 | metric | Ollama Q4_K_M | llama-server, same GGUF | difference | llama-server Q5_K_M | difference |
@@ -475,7 +475,7 @@ when the embedder lives elsewhere.
 - **The host prompt cache as a feature, not a confound.** With `LLAMA_CACHE_RAM=4096` and the
   app's real traffic (an eval run: the tool loop re-sends a growing conversation, retries
   re-send the first exchange), the cache is exactly what the inference-serving field-guide
-  page says pays off at one request at a time. Measure it on `slop eval run` latency with a
+  page says pays off at one request at a time. Measure it on `./slop eval run` latency with a
   paired diff against the cache-off run, and watch the server's anonymous memory while it
   runs.
 - **Ollama with more slots.** `OLLAMA_NUM_PARALLEL=4` with `OLLAMA_KV_CACHE_TYPE=q8_0` and a
@@ -495,7 +495,7 @@ when the embedder lives elsewhere.
   n-gram lookup should accept several tokens per step. Measure TPOT at one client, and check
   the paired eval diff is zero (it should be: the target model verifies every token).
 - **The stretch goal.** `langchain-openai==1.6.2` in the lab environment puts every engine
-  behind `SLOP_OPENAI_BASE_URL`; `slop compare` over all engines through `llama-server` against
+  behind `SLOP_OPENAI_BASE_URL`; `./slop compare` over all engines through `llama-server` against
   Ollama would show whether the LangChain engines (constrained JSON decoding through
   `with_structured_output`) behave the same on a server whose grammar engine is the same
   llama.cpp code.

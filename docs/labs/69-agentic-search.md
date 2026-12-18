@@ -19,7 +19,7 @@ corpus and this model, or would grep in a loop do?
   slow one: it reads more text per question.
 - GPU: the budgeted chat model, one call at a time, and the embedding model for the two arms
   that search the index. The file arm needs neither the index nor the embedder, so it runs
-  before `slop ingest` too.
+  before `./slop ingest` too.
 - Dependencies: nothing new to install. The tools are plain Python over `CorpusFiles`: a
   regular-expression search (read "Hints" before you settle on `re`), the corpus's own glob
   rules for patterns. LangChain 1.5.2 ships a
@@ -36,7 +36,7 @@ corpus and this model, or would grep in a loop do?
 - [Context engineering](../field-guide/context-engineering.md): "The concept" and "Trade-offs
   and alternatives". An 8K window holds about three capped reads and a grep listing.
 - [Evals](../field-guide/evals.md): "Paired differences" and the experiment records that
-  `slop eval diff` compares, for three arms on the same cases.
+  `./slop eval diff` compares, for three arms on the same cases.
 - Reading the source: [LangChain](../field-guide/reading-the-source/langchain.md), for
   `create_agent`'s tool loop and the middleware the engine stacks.
 - Related labs: [40](40-incremental-git-aware-indexing.md) keeps the index fresh instead,
@@ -91,7 +91,7 @@ These pieces already exist:
 - The eval report rows (`src/slop_academy/evals/runner.py`) carry, for every case,
   `retrieved` (each item `source:locator`), `tool_log`, `tool_calls`, `llm_calls`,
   `peak_input_tokens`, `latency_s`, `status` and `error`. That is everything the measurement
-  needs beyond what `slop eval diff` already compares.
+  needs beyond what `./slop eval diff` already compares.
 
 ## Where to work
 
@@ -163,10 +163,10 @@ These pieces already exist:
   repeated calls. Many of the model calls a run spends can go to calls it has already made.
 - The freshness arm edits real files. Edit the repository's own files (a field-guide page, a
   constant in `src/`), never the fetched checkouts in the data directory, and put them back
-  with `git restore` afterwards. Do not run `slop ingest` between the edit and the three runs.
+  with `git restore` afterwards. Do not run `./slop ingest` between the edit and the three runs.
   The index is supposed to be stale.
 - Paired differences need the same cases in every arm. Run the same `-n` or the same set,
-  and compare with `slop eval diff`. Golden-hard has 63 cases; an interval of about plus or
+  and compare with `./slop eval diff`. Golden-hard has 63 cases; an interval of about plus or
   minus 0.1 on a rate is what you can resolve.
 
 ## Eval command
@@ -174,25 +174,25 @@ These pieces already exist:
 The three arms on the hard set, the code questions included, and on 40 golden cases:
 
 ```sh
-slop eval run -e lc-agent -d golden-hard -x lab69-index-hard
-slop eval run -e lc-files -d golden-hard -x lab69-files-hard
-slop eval run -e lc-hybrid -d golden-hard -x lab69-hybrid-hard
-slop eval run -e lc-agent -n 40 -x lab69-index
-slop eval run -e lc-files -n 40 -x lab69-files
-slop eval run -e lc-hybrid -n 40 -x lab69-hybrid
-slop eval diff <lab69-index-hard run> <lab69-files-hard run>
-slop eval diff <lab69-index-hard run> <lab69-hybrid-hard run>
-slop eval diff <lab69-index run> <lab69-files run>
-slop eval diff <lab69-index run> <lab69-hybrid run>
-slop eval history -p lab69-
+./slop eval run -e lc-agent -d golden-hard -x lab69-index-hard
+./slop eval run -e lc-files -d golden-hard -x lab69-files-hard
+./slop eval run -e lc-hybrid -d golden-hard -x lab69-hybrid-hard
+./slop eval run -e lc-agent -n 40 -x lab69-index
+./slop eval run -e lc-files -n 40 -x lab69-files
+./slop eval run -e lc-hybrid -n 40 -x lab69-hybrid
+./slop eval diff <lab69-index-hard run> <lab69-files-hard run>
+./slop eval diff <lab69-index-hard run> <lab69-hybrid-hard run>
+./slop eval diff <lab69-index run> <lab69-files run>
+./slop eval diff <lab69-index run> <lab69-hybrid run>
+./slop eval history -p lab69-
 ```
 
 Then edit the files your freshness set names, leave the index alone, and run:
 
 ```sh
-slop eval run -e lc-agent -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-index
-slop eval run -e lc-files -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-files
-slop eval run -e lc-hybrid -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-hybrid
+./slop eval run -e lc-agent -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-index
+./slop eval run -e lc-files -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-files
+./slop eval run -e lc-hybrid -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-hybrid
 ```
 
 Report one table per set with a row per arm: `coverage`, `faithfulness` and
@@ -208,7 +208,7 @@ which tool supplied the citation when both were called.
 
 Make the hybrid choose instead of offering both tools and hoping. Write a router that sends a
 question naming an identifier, a file or a setting to the file tools and everything else to
-the index, and show with a paired `slop eval diff` against `lab69-hybrid-hard` (a new
+the index, and show with a paired `./slop eval diff` against `lab69-hybrid-hard` (a new
 `-x lab69-routed-hard` run) whether it keeps the hybrid's coverage at the index arm's cost.
 As a second stretch, put the same tools on the `pydantic-ai` engine and see whether the
 framework moves the file arm's numbers.

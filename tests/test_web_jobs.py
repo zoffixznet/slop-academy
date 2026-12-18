@@ -107,7 +107,7 @@ def test_predictable_failures_carry_the_fix(jobs):
 def test_fix_command_prefers_the_hint():
     assert fix_command(ModelNotPulled("x", hint="run `make models-cpu`")) == "make models-cpu"
     assert fix_command(ModelNotPulled("x")) == "make models"
-    assert fix_command(StoreNotBuilt("x")) == "slop corpus fetch && slop ingest"
+    assert fix_command(StoreNotBuilt("x")) == "./slop corpus fetch && ./slop ingest"
     assert fix_command(SlopError("x", hint="no command here")) is None
 
 
@@ -279,12 +279,12 @@ def raw_client(settings):
 
 def test_predictable_errors_on_the_api_are_json_with_a_fix(raw_client, monkeypatch):
     def not_built(s):
-        raise StoreNotBuilt("the vector store has not been built", hint="run `slop ingest`")
+        raise StoreNotBuilt("the vector store has not been built", hint="run `./slop ingest`")
 
     monkeypatch.setattr("slop_academy.services.list_eval_runs", not_built)
     res = raw_client.get("/api/evals")
     assert res.status_code == 503
-    assert res.json() == {"error": "the vector store has not been built", "fix": "slop ingest"}
+    assert res.json() == {"error": "the vector store has not been built", "fix": "./slop ingest"}
 
 
 def test_unexpected_errors_are_500_without_a_traceback(raw_client, monkeypatch):
@@ -298,7 +298,7 @@ def test_unexpected_errors_are_500_without_a_traceback(raw_client, monkeypatch):
     page = raw_client.get("/evals")
     assert page.status_code == 500
     assert "unexpected error: RuntimeError" in page.text and "secret internals" not in page.text
-    assert "slop doctor" in page.text
+    assert "./slop doctor" in page.text
 
 
 def test_read_only_endpoints(client, settings):

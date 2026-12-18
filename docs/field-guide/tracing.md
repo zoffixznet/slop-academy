@@ -239,7 +239,7 @@ Start at `engine.answer`:
    (`citations`, next to `retrieved` in `source:locator` form); a cited id that appears in no
    `retrieval` span of the trace was invented by the model, which the output guard already
    turned into a refusal. The expected source missing from every `chunk_ids` list is a
-   retrieval miss, reproducible with `slop search "<the question>"`. A `top_dense` just
+   retrieval miss, reproducible with `./slop search "<the question>"`. A `top_dense` just
    above the floor says the hits were weak even if present.
 3. `guard.context.dropped` above zero: a chunk was removed for looking like an injection and
    the model never saw it. The `verdicts` attribute says which check fired.
@@ -343,7 +343,7 @@ Each of these was made here and fixed; the tests named are the ones that now pin
   engine runs, and the comment at each site says why.
 - **Caching a failed lookup.** The first version of `phoenix_trace_url()` cached whatever
   the project lookup returned, including `None` when Phoenix had not yet received a span or
-  was down, so a long-running `slop serve` linked every trace to the projects list until it
+  was down, so a long-running `./slop serve` linked every trace to the projects list until it
   restarted. Only a found id is cached now; a failed lookup is remembered for
   `LOOKUP_RETRY_S` (30 s) so that a Phoenix that is down does not cost every answer render a
   blocking request (`test_a_failed_project_lookup_is_retried_after_a_pause`).
@@ -389,7 +389,7 @@ Each of these was made here and fixed; the tests named are the ones that now pin
 
 When the tracing itself is the problem, in the order the symptoms usually appear:
 
-- **No traces arrive.** `slop --verbose` prints `event=tracing.on mode=phoenix
+- **No traces arrive.** `./slop --verbose` prints `event=tracing.on mode=phoenix
   endpoint=http://localhost:6006/v1/traces` at startup when tracing is configured; without
   that line `SLOP_TRACING` is not set where the process reads it. Both front ends read `.env`
   from the app's home (`src/slop_academy/config.py:slop_home`: `SLOP_HOME`, else the source
@@ -453,17 +453,17 @@ When the tracing itself is the problem, in the order the symptoms usually appear
   and a `PHOENIX_SECRET` on the container at least, and the OTLP exporter configured with
   the matching credentials; the default setup sends none.
 - **The last spans of a CLI run are flushed at exit.** `BatchSpanProcessor` buffers spans
-  and exports them from a background thread, so `slop ask` returns before its spans have
+  and exports them from a background thread, so `./slop ask` returns before its spans have
   left the process. `_root` registers `shutdown_tracing` with `atexit`, which calls
   `force_flush(timeout_millis=5000)`; `run_eval` also flushes explicitly at the end of a
   run. A process killed hard loses the tail of its trace. Tests use a `SimpleSpanProcessor`
   so assertions see spans immediately.
 - **A collector that is down is silent.** Nothing in the app may fail because Phoenix
   stopped, so the exporter's error logging is suppressed and the batch is dropped. If traces
-  are missing, check with `slop --verbose` for the `event=tracing.on mode=phoenix
+  are missing, check with `./slop --verbose` for the `event=tracing.on mode=phoenix
   endpoint=...` line and `docker ps` for `slop-phoenix`.
 - **The Phoenix project id is cached per process.** A Phoenix restarted with an empty data
-  directory assigns new ids; a long-running `slop serve` keeps linking to the old one until
+  directory assigns new ids; a long-running `./slop serve` keeps linking to the old one until
   it restarts (or `forget_project_ids()` is called).
 - **The judge is traced too.** `Agent.instrument_all` covers every PydanticAI agent in the
   process, including the eval judge, whose run happens after the case's `engine.answer` has

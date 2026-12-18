@@ -3,13 +3,13 @@ index b54f83f..87dce40 100644
 --- a/src/slop_academy/cli.py
 +++ b/src/slop_academy/cli.py
 @@ -1048,6 +1048,7 @@ def refuse_baseline_from_broken_judge(results: list[dict]) -> None:
-         "slop eval run -d redteam -e adk",
-         "slop eval run --retrieval-only -k 8",
-         "slop eval run -d redteam-v2 --guards-only",
-+        "slop eval run -d golden-hard -j 8",
-         "slop eval run --model ollama:qwen3:8b -n 10 --json",
-         'slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
-         "slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
+         "./slop eval run -d redteam -e adk",
+         "./slop eval run --retrieval-only -k 8",
+         "./slop eval run -d redteam-v2 --guards-only",
++        "./slop eval run -d golden-hard -j 8",
+         "./slop eval run --model ollama:qwen3:8b -n 10 --json",
+         './slop eval run -x reranker-v1 --note "cross-encoder on top of RRF"',
+         "./slop eval run --sample 100 --sample-seed 1 -x lab64-baseline",
 @@ -1107,6 +1108,12 @@ def eval_run(
          ),
      ] = False,

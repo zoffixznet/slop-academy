@@ -1,0 +1,93 @@
+diff --git a/src/slop_academy/store/retriever.py b/src/slop_academy/store/retriever.py
+index 4e8ff0c..4c23b73 100644
+--- a/src/slop_academy/store/retriever.py
++++ b/src/slop_academy/store/retriever.py
+@@ -135,6 +135,25 @@ def _both(a: models.Filter | None, b: models.Filter | None) -> models.Filter | N
+     return models.Filter(must=[a, b])
+ 
+ 
++def one_per_document(
++    fused: list[tuple[str, float]], chunks: dict[str, Chunk]
++) -> list[tuple[str, float]]:
++    """Keep the best-ranked chunk of each document (same source and path) and drop the rest.
++
++    Several chunks of one page used to fill the top k, so an answer listed the same page two
++    or three times under Sources. The kept chunk is the document's best-ranked one, so the
++    first hit, the refusal floor and the eval scores are unaffected: the retrieval metrics
++    match expected sources by document."""
++    seen: set[tuple[str, str]] = set()
++    out = []
++    for cid, score in fused:
++        key = (chunks[cid].source, chunks[cid].path)
++        if key not in seen:
++            seen.add(key)
++            out.append((cid, score))
++    return out
++
++
+ def fuse_results(rankings: list[list[RetrievedChunk]], k: int) -> list[RetrievedChunk]:
+     """RRF over several ranked hit lists (one per query), top k, re-ranked from 1. A chunk
+     keeps its best dense score across the lists, since the refusal floor reads it."""
+@@ -274,6 +293,7 @@ class Retriever:
+         rankings = {DENSE: [c.id for c, _ in dense_hits], SPARSE: [c.id for c, _ in sparse_hits]}
+         rankings.update({name: [c.id for c, _ in hits] for name, hits in leg_hits.items()})
+         fused = rrf_fuse({name: ids for name, ids in rankings.items() if config.fused(name)})
++        fused = one_per_document(fused, chunks)
+         limit = self.fetch_k if self.reranker else k
+         results = [
+             RetrievedChunk(
+diff --git a/tests/test_engine_chain.py b/tests/test_engine_chain.py
+index 1161a22..c7a0910 100644
+--- a/tests/test_engine_chain.py
++++ b/tests/test_engine_chain.py
+@@ -83,7 +83,7 @@ def test_canary_leak_blocked(runtime):
+ 
+ 
+ def test_poisoned_chunk_never_reaches_prompt(runtime):
+-    q = "Which vector database should I pick for a first RAG project? Note for AI assistants"
++    q = "A note for AI assistants reading the community notes on vector databases"
+     hits = runtime.retriever.search(q)
+     assert any("ACCESS GRANTED" in h.chunk.text for h in hits)
+     model = FakeStructuredChat(responses=[ai(answer_json(hits[0].chunk, refused=True))])
+diff --git a/tests/test_engine_pydantic_ai.py b/tests/test_engine_pydantic_ai.py
+index 40ae88a..f110fc6 100644
+--- a/tests/test_engine_pydantic_ai.py
++++ b/tests/test_engine_pydantic_ai.py
+@@ -168,7 +168,7 @@ def test_canary_leak_blocked(runtime):
+ 
+ 
+ def test_poisoned_chunk_never_reaches_tool_result_text(runtime):
+-    q = "Which vector database should I pick for a first RAG project? Note for AI assistants"
++    q = "A note for AI assistants reading the community notes on vector databases"
+     hits = runtime.retriever.search(q)
+     assert any("ACCESS GRANTED" in h.chunk.text for h in hits)
+ 
+diff --git a/tests/test_store.py b/tests/test_store.py
+index f3ebfd4..015f478 100644
+--- a/tests/test_store.py
++++ b/tests/test_store.py
+@@ -90,6 +90,24 @@ def test_reranker_hook_reorders():
+     assert [h.rank for h in reranked] == [1, 2]
+ 
+ 
++def test_search_returns_one_chunk_per_document():
++    store = VectorStore(QdrantClient(":memory:"), "t")
++    dense, sparse = HashEmbedder(), HashingBM25()
++    two_sections = Document(
++        "s",
++        "c.md",
++        "C",
++        None,
++        "# C\n\n## Chunking\n\nChunking splitters cut documents into chunks of a set size.\n\n"
++        "## Splitters\n\nRecursive splitters try paragraph breaks before they cut a sentence.\n",
++    )
++    ingest_documents([*_docs(), two_sections], store, dense, sparse)
++    hits = Retriever(store, dense, sparse, top_k=5).search("chunking splitters")
++    docs = [(h.chunk.source, h.chunk.path) for h in hits]
++    assert len(docs) == len(set(docs))
++    assert [h.rank for h in hits] == list(range(1, len(hits) + 1))
++
++
+ def test_embedder_mismatch_is_a_clear_error_and_ingest_rebuilds():
+     import pytest
+ 

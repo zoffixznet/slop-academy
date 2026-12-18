@@ -59,14 +59,14 @@ question, the `answer` text, the cited chunk ids (`citations`, with their `quote
 rebuild an `EngineResult` with exactly that context, change one thing, and call the judge.
 `write_run()` in `src/slop_academy/evals/runner.py` and `experiment_record()` in
 `src/slop_academy/evals/experiments.py` turn the re-judged rows into a run directory that
-`slop eval list` and `slop eval diff` understand. Lab 19 builds the same re-judging script
+`./slop eval list` and `./slop eval diff` understand. Lab 19 builds the same re-judging script
 for a different purpose; if you did it, extend that one.
 
 **A second judge needs either a cloud key or a second local model.** The cloud route is one
 key and one variable: `GOOGLE_API_KEY` with `SLOP_JUDGE_MODEL=google:gemini-2.5-flash` (the
 free tier is enough for a few hundred verdicts), or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`
 with an `anthropic:` or `openai:` model. The local route is a model from a different family
-that fits your VRAM budget on its own (check it with `slop vram` before relying on it). Run
+that fits your VRAM budget on its own (check it with `./slop vram` before relying on it). Run
 it only after the chat model has unloaded: two chat models resident at once will not fit a
 small budget. Without either, you can still do the verbosity and position audits with one
 judge; self-preference needs two.
@@ -117,23 +117,23 @@ judge; self-preference needs two.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x lab22-gen-local --note "generator: local model"
-slop eval run -e chain -n 40 --no-judge --model google:gemini-2.5-flash -x lab22-gen-cloud \
+./slop eval run -e chain -n 40 --no-judge -x lab22-gen-local --note "generator: local model"
+./slop eval run -e chain -n 40 --no-judge --model google:gemini-2.5-flash -x lab22-gen-cloud \
     --note "generator: cloud model"
 # your script re-judges a stored run with one perturbation and one judge per call:
 uv run python scripts/<your re-judge script> <lab22-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x lab22-retest-1
 uv run python scripts/<your re-judge script> <lab22-gen-local run> --judge ollama:slop-qwen3-4b-instruct -x lab22-retest-2
 uv run python scripts/<your re-judge script> <lab22-gen-local run> --pad restate -x lab22-verbose
 uv run python scripts/<your re-judge script> <lab22-gen-local run> --reverse excerpts -x lab22-order
-slop eval list
-slop eval diff <lab22-retest-1 run> <lab22-retest-2 run>   # the noise floor
-slop eval diff <lab22-retest-1 run> <lab22-verbose run>    # verbosity
-slop eval history -p lab22-
+./slop eval list
+./slop eval diff <lab22-retest-1 run> <lab22-retest-2 run>  # the noise floor
+./slop eval diff <lab22-retest-1 run> <lab22-verbose run>   # verbosity
+./slop eval history -p lab22-
 ```
 
 Write each re-judged run with its own experiment record (`experiment_record()` with the
-name, and the perturbation and judge in the note), so `slop eval list` and the Experiments
-screen show what each run is and `slop eval history -p lab22-` charts them together.
+name, and the perturbation and judge in the note), so `./slop eval list` and the Experiments
+screen show what each run is and `./slop eval history -p lab22-` charts them together.
 Success is a table with one row per bias and one column per judge: the paired difference on
 `coverage` and `faithfulness` with its interval, next to the test-retest interval, and a
 verdict ("no detectable bias" when the interval contains zero). Every diff in it must show

@@ -217,7 +217,7 @@ quote-in-prose scores 0.93 and 0.98: the judge reads a pasted excerpt as good su
 
 ### Agreement
 
-**Test-retest.** The retest sheet is `slop eval sheet ... --sample 30 --sample-seed 2 --blind
+**Test-retest.** The retest sheet is `./slop eval sheet ... --sample 30 --sample-seed 2 --blind
 -o retest.yaml`, filled in a later session without opening the first sheet or its notes.
 
 | | yes in first | yes in retest | both | first only | retest only | raw | kappa [95% CI] |
@@ -318,7 +318,7 @@ for character") did not tell the model which part was wrong, so it changed nothi
 **The metric.** Named before the run: `citations_valid`, which a blanked quote fails by
 definition, with `not_blocked`, `refusal_correct`, coverage and faithfulness as guards.
 
-**On the rows read** (`slop eval diff 20261119-150256-chain-golden 20261119-181912-chain-golden`,
+**On the rows read** (`./slop eval diff 20261119-150256-chain-golden 20261119-181912-chain-golden`,
 100 shared cases, paired):
 
 | metric | before | after | difference [95% CI] |
@@ -341,7 +341,7 @@ the feedback. Two rows out of 100 are inside the noise of the interval, but the 
 worth watching: feedback that offers "quote that part alone" can also be answered by dropping
 the citation.
 
-**On the held-out sample** (`slop eval diff 20261119-152522-chain-golden
+**On the held-out sample** (`./slop eval diff 20261119-152522-chain-golden
 20261119-184505-chain-golden`, 100 shared cases, paired):
 
 | metric | before | after | difference [95% CI] |
@@ -480,7 +480,7 @@ paraphrase is not the main reason quotes fail (see the fix above).
   quoted and the chunk contains, but a chunk with planted instructions that the model quotes
   gets them said twice, the second time outside the delimiters. This solution did not run the
   indirect-injection red-team cases against it; do that before keeping such feedback.
-- **`clean_prose` only exists in runs made after the evaluator.** `slop eval diff` against
+- **`clean_prose` only exists in runs made after the evaluator.** `./slop eval diff` against
   the baseline shows it as "not comparable"; score the baseline's stored answers with
   `prose_citation_problems()` and pair them by hand, as above.
 - **A small model and a yes-or-no field.** Asked for `applies: true/false`, the labeller wrote

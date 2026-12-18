@@ -10,7 +10,7 @@ the scorers the evals already use (valid citations, a correct refusal, coverage 
 points). Compile with BootstrapFewShot and MIPROv2 on a training slice of `golden`, export
 the compiled instructions and demonstrations into a prompt file, and run that file through
 the unchanged `chain` engine with `SLOP_ANSWER_PROMPT`. Measure the compiled prompt against
-the hand-written one as a paired `slop eval diff` on cases the optimizer never saw, with
+the hand-written one as a paired `./slop eval diff` on cases the optimizer never saw, with
 prompt size and latency next to the quality metrics, and report what the compilation cost in
 model calls and minutes.
 
@@ -22,7 +22,7 @@ model calls and minutes.
 - GPU: the budgeted chat model only. DSPy talks to the same Ollama server and the same tag, so
   nothing new is loaded, and its compile loops run one call at a time against a server that
   answers one request at a time. The embedder is resident while you build training examples
-  from the retriever. Run `slop vram` first and `ollama ps` after the first compile.
+  from the retriever. Run `./slop vram` first and `ollama ps` after the first compile.
 - Dependencies: DSPy, pinned, as an optional extra so the base install does not change:
   `uv add --optional dspy dspy==3.4.1 optuna==5.0.0`, then `uv sync --extra dspy`. MIPROv2
   imports `optuna` for its search, and DSPy declares it only as its own `optuna` extra, so
@@ -41,7 +41,7 @@ model calls and minutes.
   "What a small local model can absorb" and "The cost of compilation", and in the
   trade-offs "When hand-tuning wins".
 - [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
-  `slop eval list` and `slop eval diff`"; in "Common mistakes" the entries "Comparing two
+  `./slop eval list` and `./slop eval diff`"; in "Common mistakes" the entries "Comparing two
   bare means" and "Comparing runs over different cases". A compiled prompt is one more A/B.
 - [Judge statistics](../field-guide/judge-statistics.md): "Sampling noise" and "Paired
   differences", for how many held-out cases a difference of the size you hope for needs.
@@ -99,7 +99,7 @@ suffixes (`SEARCH_FIRST`, `FINAL_STEP_HINT`, `TOOL_INSTRUCTION`) and their outpu
 `chain` still constrains decoding to the `Answer` schema, whatever the prompt says. The
 experiment record names the prompt: `answer_prompt_version()` in
 `src/slop_academy/evals/experiments.py` stores the file's path relative to the checkout and a
-hash of its text under `answer_prompt` in `SETTING_KEYS`, so `slop eval diff` lists it among
+hash of its text under `answer_prompt` in `SETTING_KEYS`, so `./slop eval diff` lists it among
 the settings that differ, and an edit to a file a run already used shows up as a different
 hash. The scorers a metric can reuse are `citation_problems()` in
 `src/slop_academy/citations.py` (every quote verbatim in its chunk, every id retrieved),
@@ -143,7 +143,7 @@ DSPy's adapter; the number that counts is the engine's, on cases the optimizer n
   demonstrations as worked examples in the engine's own format, the engine's rules the
   optimizer did not touch, and the `Reference code: {canary}` line. One file per variant,
   under a directory of your own, never edited after a run used it.
-- The engine run: `SLOP_ANSWER_PROMPT=<file> slop eval run -e chain ...`. Nothing in the
+- The engine run: `SLOP_ANSWER_PROMPT=<file> ./slop eval run -e chain ...`. Nothing in the
   engines changes; `effective_settings()` records the file and its hash.
 - Tests: the metric on canned predictions (a valid citation, a quote the chunk does not
   contain, a refusal where the case expects an answer); the exporter (the file keeps
@@ -190,17 +190,17 @@ DSPy's adapter; the number that counts is the engine's, on cases the optimizer n
 ## Eval command
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab58-hand-hard --note "built-in prompt"
-slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-hand-golden --note "built-in prompt, held-out slice"
-SLOP_ANSWER_PROMPT=prompts/lab58-mipro-zs.md slop eval run -e chain -d golden-hard -x lab58-mipro-zs-hard \
+./slop eval run -e chain -d golden-hard -x lab58-hand-hard --note "built-in prompt"
+./slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-hand-golden --note "built-in prompt, held-out slice"
+SLOP_ANSWER_PROMPT=prompts/lab58-mipro-zs.md ./slop eval run -e chain -d golden-hard -x lab58-mipro-zs-hard \
     --note "MIPROv2 light, zero-shot, trained on lc-* and ref-*; calls and minutes here"
-SLOP_ANSWER_PROMPT=prompts/lab58-bfs.md slop eval run -e chain -d golden-hard -x lab58-bfs-hard \
+SLOP_ANSWER_PROMPT=prompts/lab58-bfs.md ./slop eval run -e chain -d golden-hard -x lab58-bfs-hard \
     --note "BootstrapFewShot, two trimmed demonstrations; calls and minutes here"
-slop eval diff <lab58-hand-hard run> <lab58-mipro-zs-hard run>
-slop eval diff <lab58-hand-hard run> <lab58-bfs-hard run>
-SLOP_ANSWER_PROMPT=prompts/lab58-best.md slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-best-golden
-slop eval diff <lab58-hand-golden run> <lab58-best-golden run>
-slop eval history -p lab58-
+./slop eval diff <lab58-hand-hard run> <lab58-mipro-zs-hard run>
+./slop eval diff <lab58-hand-hard run> <lab58-bfs-hard run>
+SLOP_ANSWER_PROMPT=prompts/lab58-best.md ./slop eval run -e chain --case 'lg-*' --case 'pai-*' -x lab58-best-golden
+./slop eval diff <lab58-hand-golden run> <lab58-best-golden run>
+./slop eval history -p lab58-
 ```
 
 Report, per variant, `citations_valid`, `refusal_correct`, `faithfulness` and `coverage` with

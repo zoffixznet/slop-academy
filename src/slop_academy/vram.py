@@ -236,7 +236,7 @@ def preflight(settings: Settings, warn=None) -> VramReport | None:
     if over:
         msg = (
             f"the configured models need about {report.estimate_mb:.0f} MB of VRAM, over the "
-            f"{report.budget_mb} MB budget (see `slop vram`)"
+            f"{report.budget_mb} MB budget (see `./slop vram`)"
         )
         if settings.vram_strict:
             raise VramBudgetExceeded(msg, hint="pick smaller models or a smaller num_ctx")

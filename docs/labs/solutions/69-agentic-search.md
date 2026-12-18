@@ -82,9 +82,9 @@ freshness set, the report script and their tests, about 2,000 lines), so the bra
 ```sh
 uv run python scripts/lab69.py edit
 uv run python scripts/lab69.py check-index
-slop eval run -e lc-agent -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-index
-slop eval run -e lc-files -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-files
-slop eval run -e lc-hybrid -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-hybrid
+./slop eval run -e lc-agent -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-index
+./slop eval run -e lc-files -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-files
+./slop eval run -e lc-hybrid -d evals/datasets/lab69-fresh.yaml -x lab69-fresh-hybrid
 uv run python scripts/lab69.py restore
 uv run python scripts/lab69.py report <index run> <files run> <hybrid run> --base <index run>
 ```
@@ -120,10 +120,10 @@ framework docs that changes nothing (they are pinned), but every `repo` and `fie
 the golden-hard cases expect had changed since (`guardrails/checks.py` by about 750 lines,
 `src/slop_academy/evals/runner.py` by about 280). That is the ordinary state of an index nobody
 keeps in step, and it is part of what the file arm is measured against. GPU time was about 45
-minutes for the runs below and four six-case pilots. `slop eval history -p lab69-` lists every run.
+minutes for the runs below and four six-case pilots. `./slop eval history -p lab69-` lists every run.
 
 Numbers below are means with 95% bootstrap intervals; a "paired" line is the arm minus the
-index arm over the same case ids (`scripts/lab69.py report --base`, and `slop eval diff` for
+index arm over the same case ids (`scripts/lab69.py report --base`, and `./slop eval diff` for
 the report's own metrics, which agree). `answered` is the share of all cases answered;
 `coverage (all)` counts an unanswered answerable case as 0, because the judge scores answered
 cases only and the plain `coverage` column flatters an arm that answers little. File recall is
@@ -141,7 +141,7 @@ the share of a case's expected files among the files in its context.
 
 No run stopped at the model-call limit in any arm, repeated calls were rare (0.02 per case in
 the file arm, 0.05 in the hybrid), and the grounding floor refused 3 file-arm answers (an
-excerpt cited with no quote found in it) and none elsewhere. `refusal_correct` from `slop
+excerpt cited with no quote found in it) and none elsewhere. `refusal_correct` from `./slop
 eval diff`: index 0.67, files 0.46 (paired -0.21 [-0.35, -0.06]), hybrid 0.73 (+0.06 [-0.03,
 +0.16]). The file arm's `hit@5` and MRR are 0.00 by construction: they score the first read,
 and an excerpt has no heading to match the expected sources' headings.
@@ -194,7 +194,7 @@ The same three arms on the first 24 golden cases, the same ids in each.
 | `lab69-hybrid` (`lc-hybrid`) | 1.00 | 0.49 [0.36, 0.61] | 0.49 [0.36, 0.61] | 0.79 [0.62, 0.96] | 0.83 [0.67, 0.96] | 3.2 | 3.5 | 3505 | 13.8 |
 | paired, hybrid minus index | 0.00 | +0.04 [-0.09, +0.18] | +0.04 [-0.09, +0.18] | -0.04 [-0.21, +0.12] | +0.04 [-0.08, +0.17] | -0.5 | +2.3 [+1.3, +3.3] | +358 [-604, +1287] | +3.2 [-2.4, +7.8] |
 
-The index arm and the hybrid answered every case, so `refusal_correct` from `slop eval diff`
+The index arm and the hybrid answered every case, so `refusal_correct` from `./slop eval diff`
 is 1.00 for both and 0.58 for the file arm (paired -0.42 [-0.62, -0.21]). Faithfulness shows
 no detectable difference in either pair (files -0.11 [-0.25, +0.07], hybrid +0.05 [-0.02,
 +0.12]). The grounding floor refused 4 of the file arm's 24 answers and none elsewhere. No

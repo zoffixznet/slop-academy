@@ -101,7 +101,7 @@ and paired diffs.
   a metric the run could not compute, or a rise in errored cases. The fallbacks for old
   baselines without per-case values (the baseline mean above the run's interval, then
   `src/slop_academy/evals/report.py:REGRESSION_TOLERANCE`) are the fixed-tolerance design the
-  exercise asks you to argue against. `slop eval run --check` exits 7 on a regression, and
+  exercise asks you to argue against. `./slop eval run --check` exits 7 on a regression, and
   exits with an error, not a pass, when no baseline entry matches.
 - **The statistics.** `src/slop_academy/evals/stats.py:paired_bootstrap` pairs case ids so
   case difficulty cancels; `src/slop_academy/evals/stats.py:bootstrap_mean` gives every
@@ -120,9 +120,9 @@ and paired diffs.
   the name, note, git state (`src/slop_academy/evals/experiments.py:git_state`, with a dirty
   flag), the settings that change what a run measures
   (`src/slop_academy/evals/experiments.py:SETTING_KEYS`) and each dataset's content hash
-  (`src/slop_academy/evals/experiments.py:dataset_version`); `slop eval diff` lists the
+  (`src/slop_academy/evals/experiments.py:dataset_version`); `./slop eval diff` lists the
   settings that differ and warns when the dataset changed.
-- **The tiers that need no model.** `slop eval run --retrieval-only` uses
+- **The tiers that need no model.** `./slop eval run --retrieval-only` uses
   `src/slop_academy/evals/runner.py:_run_retrieval_only` and costs only query embeddings;
   `src/slop_academy/evals/evaluators.py:RetrievalMetrics`,
   `src/slop_academy/evals/evaluators.py:StructureChecks` and

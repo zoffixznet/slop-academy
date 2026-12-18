@@ -5,18 +5,18 @@ Diff: `scripts/exercises/review/01-doctor-settings.diff` (`src/slop_academy/cli.
 
 ## The pull request
 
-> **Show the effective settings in `slop doctor`**
+> **Show the effective settings in `./slop doctor`**
 >
 > When someone opens an issue we usually spend two or three rounds finding out what their
 > configuration actually is, because a value can come from the environment, `.env` or
 > `slop.toml`. This puts the merged result in front of them:
 >
-> - `slop doctor --json` gains a `settings` object with every setting after merging.
-> - `slop doctor --settings` prints the same thing as a second table.
+> - `./slop doctor --json` gains a `settings` object with every setting after merging.
+> - `./slop doctor --settings` prints the same thing as a second table.
 > - Every command logs the effective settings once, at debug level, so a log excerpt says which
 >   configuration produced it.
 >
-> Once this is in, the issue template can just say "paste the output of `slop doctor --json`".
+> Once this is in, the issue template can just say "paste the output of `./slop doctor --json`".
 > Tests cover the new helper and the JSON output.
 
 ## Check it out

@@ -16,7 +16,7 @@ refusal text, the step-name constants and `_merge_chunks()` all come from `langg
 and `RunState`, `citation_problems()`, `format_context()`, `retry_feedback()` and
 `system_prompt()` are the shared ones. A later change to a prompt or a budget therefore lands
 in both engines at once. The step names passed to `RunState.step()` are the original's node
-names, so `slop eval diff` between the two engines reads as a behavioural diff.
+names, so `./slop eval diff` between the two engines reads as a behavioural diff.
 
 The decisions came first, written down as a table before any code: every `GraphState`
 field, which node writes it, which node reads it, and whether it has to survive a cycle.
@@ -286,7 +286,7 @@ replies and records every request:
 
 Final runs, all on the same code and index: the original twice and the port once on the full
 golden-hard set (63 cases) and on the first 60 golden cases, judged by the local judge,
-interleaved original, port, original (`slop eval history -p lab31-final` lists them).
+interleaved original, port, original (`./slop eval history -p lab31-final` lists them).
 
 | dataset | original | original rerun | port |
 |---|---|---|---|

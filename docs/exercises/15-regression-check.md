@@ -2,12 +2,12 @@
 
 ## The report
 
-> Our nightly job runs `slop eval run --retrieval-only -d golden-hard --check` and fails the
+> Our nightly job runs `./slop eval run --retrieval-only -d golden-hard --check` and fails the
 > build on a non-zero exit. The night after a retrieval fix was merged it went red with exit 7:
 >
 > `regression: retrieval@k5/golden-hard/63 hit@5: 0.71 -> 0.80 (change +0.03 to +0.14)`
 >
-> Every number in that line says the run got better, and `slop eval diff` between the baseline
+> Every number in that line says the run got better, and `./slop eval diff` between the baseline
 > run and this one says "better" too. Runs that change nothing still pass.
 
 ## Reproduce
@@ -25,9 +25,9 @@ and check the healthy run against it:
 
 ```bash
 git apply scripts/exercises/01-hybrid-search-sparse-half.patch
-slop eval run --retrieval-only -d golden-hard --save-baseline -x hunt-15-weak
+./slop eval run --retrieval-only -d golden-hard --save-baseline -x hunt-15-weak
 git apply -R scripts/exercises/01-hybrid-search-sparse-half.patch
-slop eval run --retrieval-only -d golden-hard --check -x hunt-15
+./slop eval run --retrieval-only -d golden-hard --check -x hunt-15
 echo "exit $?"
 git checkout evals/baseline.json
 ```

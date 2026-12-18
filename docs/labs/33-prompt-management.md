@@ -19,7 +19,7 @@ noise.
   the final output for the canary"; a prompt version that loses the placeholder turns the
   check off everywhere.
 - [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
-  `slop eval list` and `slop eval diff`", then in "Common mistakes" the entries "Comparing
+  `./slop eval list` and `./slop eval diff`", then in "Common mistakes" the entries "Comparing
   two bare means" and "Comparing runs over different cases", the two ways an A/B lies.
 - The [chain walkthrough](../field-guide/walkthroughs/chain.md), "The prompt the model saw":
   the text `v1` has to reproduce byte for byte.
@@ -53,9 +53,9 @@ The canary matters: `check_canary()` in `src/slop_academy/guardrails/checks.py` 
 answer that repeats it, which is how a prompt leak is caught. A prompt file has to keep the
 `{canary}` placeholder, and a version without it silently turns the check off.
 
-The experiment tooling is in place: `slop eval run -x <name> --note "..."` stores an
+The experiment tooling is in place: `./slop eval run -x <name> --note "..."` stores an
 `experiment.json` with the git commit, a dirty flag, the dataset version and the effective
-settings (`SETTING_KEYS` in `src/slop_academy/evals/experiments.py`), and `slop eval diff`
+settings (`SETTING_KEYS` in `src/slop_academy/evals/experiments.py`), and `./slop eval diff`
 prints the paired difference per metric with its interval, the checks that flipped, the
 status changes, the path changes and the settings that differ between the two records. A
 prompt edited in a dirty tree shows up only as `dirty: true`: the record cannot tell two
@@ -104,14 +104,14 @@ sizes, and lab 19 how many cases a difference of a given size needs.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 80 -x lab33-answer-v1 --note "prompts moved to files, v1"
-SLOP_PROMPT_ANSWER=v2 slop eval run -e chain -n 80 -x lab33-answer-v2 \
+./slop eval run -e chain -n 80 -x lab33-answer-v1 --note "prompts moved to files, v1"
+SLOP_PROMPT_ANSWER=v2 ./slop eval run -e chain -n 80 -x lab33-answer-v2 \
     --note "v2: quotes copied verbatim, one example"
-slop eval diff <lab33-answer-v1 run> <lab33-answer-v2 run>
-slop eval run -e chain -d golden-hard -x lab33-hard-v1
-SLOP_PROMPT_ANSWER=v2 slop eval run -e chain -d golden-hard -x lab33-hard-v2
-slop eval diff <lab33-hard-v1 run> <lab33-hard-v2 run>
-slop eval history -p lab33-
+./slop eval diff <lab33-answer-v1 run> <lab33-answer-v2 run>
+./slop eval run -e chain -d golden-hard -x lab33-hard-v1
+SLOP_PROMPT_ANSWER=v2 ./slop eval run -e chain -d golden-hard -x lab33-hard-v2
+./slop eval diff <lab33-hard-v1 run> <lab33-hard-v2 run>
+./slop eval history -p lab33-
 ```
 
 (`SLOP_PROMPT_ANSWER` is the setting you add.) Success is a pure-move diff with no detectable
@@ -123,9 +123,9 @@ real answer would need.
 ## Stretch goal
 
 Put every engine's prompts and the judge rubric behind the registry and run the same `v1`
-versus `v2` A/B across all engines with `slop compare` and two named experiments: does one
+versus `v2` A/B across all engines with `./slop compare` and two named experiments: does one
 prompt version win everywhere, or does the best prompt depend on the framework? Then add
-`slop prompts list` and `slop prompts show NAME[@VERSION]`, and a test that fails when a
+`./slop prompts list` and `./slop prompts show NAME[@VERSION]`, and a test that fails when a
 prompt version used by a stored baseline is edited.
 
 ## Checkpoint questions

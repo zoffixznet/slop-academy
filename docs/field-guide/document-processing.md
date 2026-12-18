@@ -156,7 +156,7 @@ characters before a chunk is printed. A new extractor that keeps hidden HTML tex
 invisible text layer feeds this guard text that no human reader of the page ever saw.
 
 **What it looks like on the real corpus.** On the three upstream sources at the commits pinned
-when this page was written (`slop corpus list`), default settings turn 251 pages into 4,928
+when this page was written (`./slop corpus list`), default settings turn 251 pages into 4,928
 chunks. 72 of those pages contain Markdown tables; 237 chunks carry table rows, and 48 of those
 continue a table without its header row, because the size splitter cut a long table between
 rows. 11 chunk texts appear in more than one document (setup steps repeated across pages,
@@ -281,8 +281,8 @@ Converting every format to Markdown first is what keeps one chunker and one set 
 
 ## How to debug it
 
-- **What was loaded.** `slop corpus list` shows each source, its pinned ref and how many
-  documents it yields. `slop ingest --json` reports documents per source, chunks written and
+- **What was loaded.** `./slop corpus list` shows each source, its pinned ref and how many
+  documents it yields. `./slop ingest --json` reports documents per source, chunks written and
   deleted, whether the collection was rebuilt, and seconds per phase. In
   `<data dir>/logs/slop.log`, a `corpus.load` record per source carries `status` and the
   document count; `status="missing"` means the source directory was never fetched.
@@ -302,12 +302,12 @@ Converting every format to Markdown first is what keeps one chunker and one set 
   EOF
   ```
 
-- **What retrieval returns.** `slop search -k 10 --full "the question"` prints whole chunks
+- **What retrieval returns.** `./slop search -k 10 --full "the question"` prints whole chunks
   with their headings, so a table fragment without its header, a duplicate pair or a chunk of
   JSX debris is visible; `-s langchain` narrows to one source.
 - **Whether a change helped.** Re-ingest into a separate data directory, then score retrieval
-  without a chat model: `slop eval run --retrieval-only -d golden -x chunk-tables` and compare
-  `hit@5`, `recall@5` and `mrr` with `slop eval diff` against the run before the change.
+  without a chat model: `./slop eval run --retrieval-only -d golden -x chunk-tables` and compare
+  `hit@5`, `recall@5` and `mrr` with `./slop eval diff` against the run before the change.
   `golden-hard` has multi-hop cases that need two chunks at once, which is where chunk
   boundaries matter most.
 - **Health numbers per document.** Characters per page, the share of alphabetic characters,

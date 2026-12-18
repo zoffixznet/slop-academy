@@ -22,7 +22,7 @@ and a set of constraints, which is the part of the job that does not show up in 
 | 06 | [Cost-bounded serving on a fixed GPU](06-serving-on-a-fixed-gpu.md) | 18 GB of VRAM, ten concurrent users, no spill to CPU | the VRAM estimate, the derived model tags, the single-worker queue | [note](solutions/06-serving-on-a-fixed-gpu.md) |
 
 They are independent; 01 and 06 share the most ground, and 02 is the one to do first if you
-have not run `slop eval diff` yet.
+have not run `./slop eval diff` yet.
 
 ## How to do one
 

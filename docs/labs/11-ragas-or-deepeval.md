@@ -84,8 +84,8 @@ line up against the ones already produced here.
   `scripts/lab11_*.py` does not exist yet. `pyproject.toml` pins a specific LangChain line, and
   the other library may pin another; the place for a dependency the app
   itself does not need is the `dev` dependency group, or a separate environment.
-- `slop eval run --case` selects cases by id (globs work), so the exact cases you scored
-  elsewhere can be re-run here, and `slop eval history -p lab11-` charts every run you name
+- `./slop eval run --case` selects cases by id (globs work), so the exact cases you scored
+  elsewhere can be re-run here, and `./slop eval history -p lab11-` charts every run you name
   after this lab.
 
 ## Hints
@@ -97,7 +97,7 @@ line up against the ones already produced here.
   under test, expect the same self-preference concern the evals field guide page describes
   for this project's own `JudgeEvaluator`; keep the judge model separate if the comparison is
   meant to say something about model quality rather than judge behavior.
-- Keep the case set small while you're getting the integration right (`--limit` on `slop eval
+- Keep the case set small while you're getting the integration right (`--limit` on `./slop eval
   run` is the equivalent lever on this project's side); RAGAS/DeepEval runs against a local
   model can be slow per case.
 - Both libraries are dependencies you add for this lab only; keep them out of
@@ -116,7 +116,7 @@ line up against the ones already produced here.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 15 -x lab11-chain-n15 --note "project-side numbers for the comparison"
+./slop eval run -e chain -n 15 -x lab11-chain-n15 --note "project-side numbers for the comparison"
 ```
 
 then your RAGAS/DeepEval script over the same 15 cases, scoring the answers from that run's
@@ -130,7 +130,7 @@ Success is a table where every row names what each metric asks, the two columns 
 intervals computed the same way, and the disagreements are explained case by case (a
 paraphrased quote the project's citation check dropped, a key point the judge credited that
 the answer never stated, a multi-hop case where `recall@5` and a judged context recall part
-ways). `slop eval history -p lab11-` keeps the project-side runs comparable as you repeat
+ways). `./slop eval history -p lab11-` keeps the project-side runs comparable as you repeat
 this on more cases or another engine.
 
 ## Stretch goal

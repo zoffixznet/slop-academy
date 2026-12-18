@@ -50,7 +50,7 @@ and query latency per leg. End with a recommendation you can defend from the tab
 
 - [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Embedding and the
   vector store" and "Retrieval" under "Where this repo uses it", then "Common mistakes" and
-  "How to debug it" for reading `slop search --json` and the retrieval-only eval.
+  "How to debug it" for reading `./slop search --json` and the retrieval-only eval.
 - [RAG and vector databases](../field-guide/rag-and-vector-databases.md#multi-vector-and-learned-sparse-retrieval):
   "Multi-vector and learned sparse retrieval", for what late interaction and learned sparse
   vectors are, how Qdrant stores them, what they cost at this corpus size and the vector
@@ -127,13 +127,13 @@ against the hybrid baseline on the same case ids.
   legs rebuilds. `ingest_documents()`
   in `src/slop_academy/store/ingest.py` encodes each leg and times it (`timings["embed:<leg>"]`).
   `Retriever._search()` fuses whatever the config names and records each leg's rank on
-  `RetrievedChunk.leg_ranks` (`src/slop_academy/schemas.py`); `slop search` prints them and the
+  `RetrievedChunk.leg_ranks` (`src/slop_academy/schemas.py`); `./slop search` prints them and the
   `retrieval` log record carries `leg_ms` per leg.
 - Your legs: a module of your own in `src/slop_academy/store/` (say `late_interaction.py` and
   `learned_sparse.py`) with a ColBERT leg over `LateInteractionTextEmbedding` and a SPLADE leg
   over `SparseTextEmbedding`. Decide the cache dir the way `FastEmbedBM25` in
   `src/slop_academy/store/embeddings.py` does, the batch size, the thread count, and whether
-  the model is loaded lazily (a `slop search` that never touches a leg should not load it).
+  the model is loaded lazily (a `./slop search` that never touches a leg should not load it).
 - Your configs: entries in `VECTOR_CONFIGS` for each configuration you measure, named so the
   experiment names read well (`colbert`, `splade`, `colbert-only`, ...), with `fuse` doing
   the "alone" and "instead of BM25" variants. Each index lives in its own data dir, as in lab
@@ -162,7 +162,7 @@ against the hybrid baseline on the same case ids.
   pickles them into `storage.sqlite`), and the count of stored token vectors (sum the lengths
   of what the leg produced). Compare each with the dense leg's 27 MB. Opening a half-gigabyte
   collection takes seconds; note that time too.
-- Latency per leg is in the log: `slop --verbose search "<query>"` prints the `retrieval` record
+- Latency per leg is in the log: `./slop --verbose search "<query>"` prints the `retrieval` record
   with `ms` and `leg_ms`. The embedded store's MaxSim is a matrix product per candidate, so it
   scales with the collection and with the number of query tokens; the sparse legs are inverted
   index lookups. Warm the models before timing (the first call loads them).
@@ -171,11 +171,11 @@ against the hybrid baseline on the same case ids.
   leg is still queried for the refusal floor, which costs one embedder call you can subtract.
 - The pool is `fetch_k` (20) per leg. A leg whose top 20 is good but whose top 5 is not can
   still lift the fusion; a leg whose top 5 is good but whose next 15 are noise can lower it.
-  Read `leg_ranks` on the cases that flipped in `slop eval diff` before you blame a model.
+  Read `leg_ranks` on the cases that flipped in `./slop eval diff` before you blame a model.
 - The runs of each data dir live under its own `runs/`. Link or copy the run directories into
-  one `runs/` before `slop eval diff`, or keep every retrieval-only run in the default data dir
+  one `runs/` before `./slop eval diff`, or keep every retrieval-only run in the default data dir
   by pointing only `SLOP_QDRANT_URL` elsewhere (a Qdrant server, one collection per config).
-- Exact identifiers are where the three legs disagree most. Try `slop search` on
+- Exact identifiers are where the three legs disagree most. Try `./slop search` on
   `OLLAMA_KV_CACHE_TYPE`, `before_tool_callback` and `interrupt_before` under each config and
   look at which leg put the right chunk where: SPLADE sees word pieces (`kv`, `##_`, `cache`),
   BM25 sees the whole token, ColBERT sees both and the context.
@@ -186,24 +186,24 @@ against the hybrid baseline on the same case ids.
 ## Eval command
 
 ```sh
-slop eval run -d golden --retrieval-only -x lab59-hybrid --note "baseline, dense + BM25"
-slop eval run -d golden-hard --retrieval-only -x lab59-hybrid-hard
-SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert slop ingest
-SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert slop eval run -d golden --retrieval-only -x lab59-colbert
-SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert-only slop eval run -d golden --retrieval-only -x lab59-colbert-only
-SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert slop eval run -d golden-hard --retrieval-only -x lab59-colbert-hard
-SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade slop ingest
-SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade slop eval run -d golden --retrieval-only -x lab59-splade
-SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade slop eval run -d golden-hard --retrieval-only -x lab59-splade-hard
-slop eval diff <lab59-hybrid run> <lab59-colbert run>
-slop eval diff <lab59-hybrid-hard run> <lab59-splade-hard run>
-slop eval history -p lab59-
+./slop eval run -d golden --retrieval-only -x lab59-hybrid --note "baseline, dense + BM25"
+./slop eval run -d golden-hard --retrieval-only -x lab59-hybrid-hard
+SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert ./slop ingest
+SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert ./slop eval run -d golden --retrieval-only -x lab59-colbert
+SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert-only ./slop eval run -d golden --retrieval-only -x lab59-colbert-only
+SLOP_DATA_DIR=data-colbert SLOP_VECTOR_CONFIG=colbert ./slop eval run -d golden-hard --retrieval-only -x lab59-colbert-hard
+SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade ./slop ingest
+SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade ./slop eval run -d golden --retrieval-only -x lab59-splade
+SLOP_DATA_DIR=data-splade SLOP_VECTOR_CONFIG=splade ./slop eval run -d golden-hard --retrieval-only -x lab59-splade-hard
+./slop eval diff <lab59-hybrid run> <lab59-colbert run>
+./slop eval diff <lab59-hybrid-hard run> <lab59-splade-hard run>
+./slop eval history -p lab59-
 ```
 
 Success is a table with one row per configuration: the legs fused, `hit@5`, `recall@5` and
 `mrr` on both datasets with the paired difference against `lab59-hybrid`, ingest seconds per
 leg (and the placement, CPU or GPU, they were measured with), index size on disk and resident
-memory, and query latency per leg. The settings section of each `slop eval diff` should show
+memory, and query latency per leg. The settings section of each `./slop eval diff` should show
 `vector_config` as the only change. Add one paragraph on which configuration you would ship
 for this corpus and why, and one on where the answer would change (a corpus ten times the
 size, a server with the multivectors on disk, a GPU for the query side).

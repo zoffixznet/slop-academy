@@ -273,7 +273,7 @@ def build_sheet(
     if kind != "run":
         raise EvalError(
             f"{run} is a comparison of several engines; a sheet is made from one run",
-            hint="run the engine you want to read on its own with `slop eval run`",
+            hint="run the engine you want to read on its own with `./slop eval run`",
         )
     result = results[0]
     rows = run_rows(result, settings, blind=blind)

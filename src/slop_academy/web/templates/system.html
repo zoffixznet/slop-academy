@@ -2,7 +2,7 @@
 {% block title %}System - Slop Academy{% endblock %}
 {% block main %}
 <h1>System</h1>
-<p class="lede">The same checks as <code>slop doctor</code>, and the models the Ollama server has in VRAM right now against the budget.</p>
+<p class="lede">The same checks as <code>./slop doctor</code>, and the models the Ollama server has in VRAM right now against the budget.</p>
 <div class="stack">
 <section class="sheet"><h2>VRAM budget</h2><div id="vram" hx-get="/partials/vram" hx-trigger="load, every 5s">Measuring</div></section>
 <section class="sheet scroll-x"><h2>Checks</h2><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>

@@ -7,7 +7,7 @@ Diff: `scripts/exercises/review/02-query-embedding-cache.diff`
 
 > **Cache embeddings across requests**
 >
-> Every engine in `slop compare` embeds the same question again, so does every eval run over the
+> Every engine in `./slop compare` embeds the same question again, so does every eval run over the
 > same dataset, and the web app re-embeds a question each time you re-ask it from the history.
 > One embedding call is cheap, but on a busy GPU they queue behind generation.
 >
@@ -16,7 +16,7 @@ Diff: `scripts/exercises/review/02-query-embedding-cache.diff`
 > the encoder instance would always start empty. Documents go through the same path, so
 > re-ingesting content that did not change does not call the model again.
 >
-> With this, a five-engine `slop compare` over 20 golden cases made about 20 query embedding
+> With this, a five-engine `./slop compare` over 20 golden cases made about 20 query embedding
 > calls instead of about 100.
 
 ## Check it out

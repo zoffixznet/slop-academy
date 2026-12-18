@@ -2,7 +2,7 @@
 
 ## Diagnosis path
 
-1. **Find where the level comes from.** `slop progress` calls `topic_stats()`, which takes the
+1. **Find where the level comes from.** `./slop progress` calls `topic_stats()`, which takes the
    level from `topic_levels()` in `src/slop_academy/screener/progress.py`. That reads every
    answer as `(topic, difficulty, score)` in insertion order and hands each topic's history to
    `next_level()`. The database has the right rows (`sqlite3 progress.sqlite "SELECT topic,

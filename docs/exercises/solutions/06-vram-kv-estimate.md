@@ -47,7 +47,7 @@ checked "the estimate grows with num_ctx" or "fits the budget" would have passed
 
 ## Takeaways
 
-- Check an estimator against the measured value it predicts. `slop vram` puts the estimate and
+- Check an estimator against the measured value it predicts. `./slop vram` puts the estimate and
   Ollama's loaded size side by side for this reason; a consistent ratio between them is a bug,
   not noise.
 - Pin formulas with worked numbers, not only with monotonic properties.

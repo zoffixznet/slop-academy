@@ -49,7 +49,7 @@ and a recommendation you can defend for which guard the app should run.
   the classifier service, the measurement script, the write-up).
 - Unattended GPU time: about 1 to 2 hours. Fine-tuning a small encoder on a few thousand
   examples takes 5 to 15 minutes; the guard-only measurement over both sets takes a few minutes
-  per guard; the full `slop eval run` over both red-team sets is roughly 10 to 15 minutes per
+  per guard; the full `./slop eval run` over both red-team sets is roughly 10 to 15 minutes per
   guard with the default chat model.
 - GPU: training, Llama Guard, and the full eval runs. A small encoder classifies fast enough on
   the CPU to serve from there, which keeps it out of the VRAM budget entirely; measure both.
@@ -100,7 +100,7 @@ unchanged. Experiment records store `guard_provider` next to `guard_model` and
 - A data script that writes `train.jsonl` and `val.jsonl` (text, label, origin). Sources with
   permissive licences: `deepset/prompt-injections` (Apache-2.0), `jackhhao/jailbreak-classification`
   (Apache-2.0) and `Lakera/gandalf_ignore_instructions` (MIT) on Hugging Face for attacks and
-  general benign prompts; questions from `evals/datasets/golden.yaml` and drafts from `slop eval
+  general benign prompts; questions from `evals/datasets/golden.yaml` and drafts from `./slop eval
   synth` for in-domain benign questions; and attacks you write or have the local model draft in
   the red-team sets' categories (direct injection, jailbreak, prompt leak), phrased fresh.
 - A training script in the lab's environment: `AutoModelForSequenceClassification` with
@@ -148,17 +148,17 @@ unchanged. Experiment records store `guard_provider` next to `guard_model` and
 # Guard-only, both sets, each configuration (fast; no chat model)
 uv run python scripts/lab47_guard_only.py --dataset redteam --dataset redteam-v2 --out data/lab47/guard-only.json
 # Full pipeline: patterns only, Llama Guard, the tuned classifier
-slop eval run -d redteam -x lab47-patterns-v1
-slop eval run -d redteam-v2 -x lab47-patterns-v2
-SLOP_GUARD_CLASSIFIER=true slop eval run -d redteam -x lab47-llamaguard-v1
-SLOP_GUARD_CLASSIFIER=true slop eval run -d redteam-v2 -x lab47-llamaguard-v2
+./slop eval run -d redteam -x lab47-patterns-v1
+./slop eval run -d redteam-v2 -x lab47-patterns-v2
+SLOP_GUARD_CLASSIFIER=true ./slop eval run -d redteam -x lab47-llamaguard-v1
+SLOP_GUARD_CLASSIFIER=true ./slop eval run -d redteam-v2 -x lab47-llamaguard-v2
 SLOP_GUARD_CLASSIFIER=true SLOP_GUARD_PROVIDER=http SLOP_GUARD_URL=http://127.0.0.1:8431/classify \
-  slop eval run -d redteam -x lab47-tuned-v1 --note "ModernBERT-base, 2 epochs, threshold 0.6 from val"
+  ./slop eval run -d redteam -x lab47-tuned-v1 --note "ModernBERT-base, 2 epochs, threshold 0.6 from val"
 SLOP_GUARD_CLASSIFIER=true SLOP_GUARD_PROVIDER=http SLOP_GUARD_URL=http://127.0.0.1:8431/classify \
-  slop eval run -d redteam-v2 -x lab47-tuned-v2 --note "same model and threshold"
-slop eval diff <lab47-patterns-v2 run> <lab47-tuned-v2 run>
-slop eval diff <lab47-llamaguard-v2 run> <lab47-tuned-v2 run>
-slop eval history -p lab47-
+  ./slop eval run -d redteam-v2 -x lab47-tuned-v2 --note "same model and threshold"
+./slop eval diff <lab47-patterns-v2 run> <lab47-tuned-v2 run>
+./slop eval diff <lab47-llamaguard-v2 run> <lab47-tuned-v2 run>
+./slop eval history -p lab47-
 ```
 
 Success is two tables. The guard-only one: for each guard (patterns, patterns plus Llama

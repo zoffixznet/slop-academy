@@ -3,7 +3,8 @@
 The engines' chat paths go through each framework's own Ollama integration; this module
 covers what the shared core needs, and turns connection problems into SlopErrors.
 `generate()` and `chat_once()` make one call on the native API and return what the frameworks
-keep out of sight: the prompt's token count, and per-token log probabilities when asked.
+keep out of sight: the prompt's token count, the server's timings, and per-token log
+probabilities when asked.
 """
 
 from __future__ import annotations
@@ -52,7 +53,18 @@ class Generation:
     `prompt_tokens` is Ollama's `prompt_eval_count`, the tokens of the prompt as the model saw
     it (after the chat template unless the call was raw), and `output_tokens` its
     `eval_count`. Either is None when the server left it out. `logprobs` has one entry per
-    generated token when the call asked for them, otherwise it is empty."""
+    generated token when the call asked for them, otherwise it is empty. `tool_calls` are the
+    reply's `message.tool_calls` as the server sent them, when the call offered tools.
+
+    The timings are the server's own, converted from nanoseconds to milliseconds, and None
+    when it left one out. `prompt_eval_ms` is the time spent evaluating the prompt (prefill);
+    `eval_ms` the time spent generating; `load_ms` the time to load the model or find it
+    loaded; `total_ms` the whole request on the server. `prompt_tokens` counts the whole
+    prompt even when the server reused the KV cache of a matching prefix and evaluated only
+    the rest, so reuse shows in `prompt_eval_ms`, not in the count. `total_ms` minus `eval_ms`
+    is roughly the server's time to the first generated token: the load check, the prefill,
+    and any work before the prefill that `prompt_eval_ms` leaves out (restoring a cached
+    prompt from host memory, for one). Network time is in none of them."""
 
     text: str
     prompt_tokens: int | None
@@ -60,9 +72,15 @@ class Generation:
     done_reason: str | None
     logprobs: tuple[TokenLogprob, ...] = ()
     thinking: str = ""
+    tool_calls: tuple[dict[str, Any], ...] = ()
+    prompt_eval_ms: float | None = None
+    eval_ms: float | None = None
+    load_ms: float | None = None
+    total_ms: float | None = None
 
     @classmethod
     def from_wire(cls, data: dict[str, Any]) -> Generation:
+        """A whole (non-streamed) /api/chat or /api/generate reply."""
         message = data.get("message") or {}
         return cls(
             text=message.get("content", data.get("response", "")) or "",
@@ -71,7 +89,19 @@ class Generation:
             done_reason=data.get("done_reason"),
             logprobs=tuple(TokenLogprob.from_wire(t) for t in data.get("logprobs") or ()),
             thinking=message.get("thinking", data.get("thinking", "")) or "",
+            tool_calls=tuple(message.get("tool_calls") or ()),
+            prompt_eval_ms=_ms(data.get("prompt_eval_duration")),
+            eval_ms=_ms(data.get("eval_duration")),
+            load_ms=_ms(data.get("load_duration")),
+            total_ms=_ms(data.get("total_duration")),
         )
+
+
+def _ms(nanoseconds: Any) -> float | None:
+    """Ollama's durations are integer nanoseconds; None (or anything else) stays None."""
+    if isinstance(nanoseconds, bool) or not isinstance(nanoseconds, (int, float)):
+        return None
+    return nanoseconds / 1_000_000
 
 
 def _error_text(resp: httpx.Response) -> str:
@@ -264,16 +294,23 @@ class OllamaClient:
         top_logprobs: int = 0,
         keep_alive: str | None = None,
         think: bool | str | None = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> Generation:
         """One reply from /api/chat for `messages` (`{"role": ..., "content": ...}` dicts),
         through the model's chat template. `format` is "json" or a JSON schema, as on the
-        engines' structured-output paths. The other arguments are as for `generate()`."""
+        engines' structured-output paths. `tools` are function definitions in the OpenAI
+        shape (`ToolSpec.openai_tool()` makes one), sent in the order given: the template
+        renders them into the prompt, so their order is part of the prompt's text. A model
+        that calls one answers with `tool_calls` and usually no text. The other arguments are
+        as for `generate()`."""
         body: dict[str, Any] = {
             "messages": list(messages),
             **self._call_fields(options, logprobs, top_logprobs, keep_alive, think),
         }
         if format is not None:
             body["format"] = format
+        if tools:
+            body["tools"] = list(tools)
         return self._generation("/api/chat", model, body)
 
     def count_tokens(self, model: str, text: str) -> int:

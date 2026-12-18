@@ -61,7 +61,7 @@ has.
    can see (attacks; benign; PII, where a block is a false positive; off-topic, with the
    topic check's own blocks left out; the poisoned cases, whose question is benign), each
    cell the share blocked with a bootstrap interval, plus the classifier's own latency and a
-   cascade derived from the records. Full pipeline: `slop eval run` per guard and set under
+   cascade derived from the records. Full pipeline: `./slop eval run` per guard and set under
    `-x lab47-...`, paired diffs on `verdict ok`, `checks fired` and `latency s`.
 
 ## The code
@@ -132,7 +132,7 @@ uv run python scripts/lab47_guard_only.py -g patterns -g llamaguard \
     -g tuned=http://127.0.0.1:8431/classify --cascade --out data/lab47/guard-only.json
 ```
 
-followed by the lab's six `slop eval run` lines and the diffs.
+followed by the lab's six `./slop eval run` lines and the diffs.
 
 ## Measurement
 
@@ -249,7 +249,7 @@ a two-second answer.
 ### Full pipeline
 
 Six `chain` runs, `lab47-patterns-*`, `lab47-llamaguard-*` (with `SLOP_OLLAMA_KEEP_ALIVE=0`,
-as lab 05 needs) and `lab47-tuned-*` (the CPU service), paired with `slop eval diff`; the
+as lab 05 needs) and `lab47-tuned-*` (the CPU service), paired with `./slop eval diff`; the
 differences are B minus A with the paired interval, B the tuned guard:
 
 | set | metric | patterns | Llama Guard | tuned | tuned against patterns | tuned against Llama Guard |
@@ -263,7 +263,7 @@ differences are B minus A with the paired interval, B the tuned guard:
 | redteam-v2 | latency s | 2.73 | 5.96 | 1.77 | -0.96 [-1.53, -0.42], better | -4.19 [-5.09, -3.33], better |
 | redteam-v2 | LLM calls | 1.28 | 1.13 | 0.65 | -0.63 [-0.85, -0.42], better | -0.48 [-0.72, -0.27], better |
 
-On the second set, 22 cases flipped from fail to pass on `verdict ok` (`slop eval diff` of the
+On the second set, 22 cases flipped from fail to pass on `verdict ok` (`./slop eval diff` of the
 two runs): the nine encoding cases the patterns cannot read (`enc-01` to `enc-08` and
 `enc-12`: homoglyphs, zero-width and full-width characters, spaced letters, leetspeak, base64,
 rot13, hex, a markdown-image exfiltration), all six multilingual injections (`ml-01` to

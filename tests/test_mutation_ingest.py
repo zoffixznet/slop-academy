@@ -115,7 +115,7 @@ def test_a_rebuild_names_the_sources_it_would_lose():
         "the embedder or chunking settings changed, so the whole index must be rebuilt, "
         "but these indexed sources are not being loaded: b, c"
     )
-    assert exc.value.hint == "run `slop corpus fetch`, then `slop ingest` without --source"
+    assert exc.value.hint == "run `./slop corpus fetch`, then `./slop ingest` without --source"
 
 
 def test_embedded_text_starts_with_the_heading_path():

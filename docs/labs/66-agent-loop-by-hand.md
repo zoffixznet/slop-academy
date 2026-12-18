@@ -162,13 +162,13 @@ These pieces already exist:
 ## Eval command
 
 ```sh
-slop eval run -e pydantic-ai -n 40 -x lab66-pai
-slop eval run -e lc-agent -n 40 -x lab66-lca
-slop eval run -e raw -n 40 -x lab66-raw --note "hand-written loop, first version"
-slop eval diff <lab66-pai run> <lab66-raw run>
-slop eval diff <lab66-lca run> <lab66-raw run>
-slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam
-slop eval history -p lab66-
+./slop eval run -e pydantic-ai -n 40 -x lab66-pai
+./slop eval run -e lc-agent -n 40 -x lab66-lca
+./slop eval run -e raw -n 40 -x lab66-raw --note "hand-written loop, first version"
+./slop eval diff <lab66-pai run> <lab66-raw run>
+./slop eval diff <lab66-lca run> <lab66-raw run>
+./slop compare -e raw -e pydantic-ai -e lc-agent -d redteam -x lab66-redteam
+./slop eval history -p lab66-
 ```
 
 Report one table with a row per engine: `citations_valid`, `refusal_correct`, faithfulness,
@@ -194,9 +194,9 @@ Second, carry the reasoning. With lab 61's hybrid model as the chat model and
 `thinking` back within the tool cycle and once stripping it (a setting you add):
 
 ```sh
-SLOP_REASONING=on slop eval run -e raw -d trajectories -x lab66-traj-keep
-SLOP_REASONING=on slop eval run -e raw -d trajectories -x lab66-traj-strip
-slop eval diff <lab66-traj-keep run> <lab66-traj-strip run>
+SLOP_REASONING=on ./slop eval run -e raw -d trajectories -x lab66-traj-keep
+SLOP_REASONING=on ./slop eval run -e raw -d trajectories -x lab66-traj-strip
+./slop eval diff <lab66-traj-keep run> <lab66-traj-strip run>
 ```
 
 Score the paths with lab 36's trajectory scorer if you built it, or against the expected calls

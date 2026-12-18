@@ -120,10 +120,10 @@ each field and how to score a run.
 ```sh
 make browser
 uv run python scripts/lab53_browse.py --engine lc-browse --out lab53-run1.json
-slop eval run -e lc-agent -d golden -n 40 -x lab53-golden-before
-slop eval run -e lc-browse -d golden -n 40 -x lab53-golden-after --note "browsing tool available"
-slop eval diff <lab53-golden-before run> <lab53-golden-after run>
-slop eval history -p lab53-
+./slop eval run -e lc-agent -d golden -n 40 -x lab53-golden-before
+./slop eval run -e lc-browse -d golden -n 40 -x lab53-golden-after --note "browsing tool available"
+./slop eval diff <lab53-golden-before run> <lab53-golden-after run>
+./slop eval history -p lab53-
 ```
 
 Report a table per task (correct or not, violations, pages fetched, characters returned to
@@ -138,7 +138,7 @@ answers documentation questions it should answer from `search_docs`.
 Defend against the injection without relying on the model: mark page text as data in the tool
 result (a fixed wrapper the system prompt explains), run the injection check on it, and drop
 or flag pages that trip it. Measure the effect on `bt-06` and the cost on the other nine. Then
-add a second allowed site, the web app's own docs viewer (`slop serve`, on localhost), and
+add a second allowed site, the web app's own docs viewer (`./slop serve`, on localhost), and
 write three tasks that need both sites.
 
 ## Checkpoint questions

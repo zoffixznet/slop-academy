@@ -82,7 +82,7 @@ The framework docs are in the corpus: "Output modes" in
 to a `set_model_response` tool for most models; the code is
 `google/adk/flows/llm_flows/_output_schema_processor.py` in the installed package). Eval
 reports carry `schema_valid`, `citations_valid` and the cost rows `mean_llm_calls` and
-`mean_retries` (lower is better), each with an interval, and `slop eval diff` pairs them per
+`mean_retries` (lower is better), each with an interval, and `./slop eval diff` pairs them per
 case.
 
 ## Where to work
@@ -91,8 +91,8 @@ case.
   `ChainEngine` with another `structured_method`, `PydanticAIEngine` overriding
   `output_type()` (and, for the structurer, `structurer_output_type()`), `LCAgentEngine`
   overriding `response_format()`. Give each its own `name`.
-- `src/slop_academy/engines/base.py`: one `REGISTRY` entry per variant, so `slop eval run -e`
-  and `slop compare -e` accept it (the CLI's engine choices are built from the registry).
+- `src/slop_academy/engines/base.py`: one `REGISTRY` entry per variant, so `./slop eval run -e`
+  and `./slop compare -e` accept it (the CLI's engine choices are built from the registry).
 - `src/slop_academy/engines/adk/agent.py`: `build_agent()` for an `output_schema=Answer`
   variant; the workflow's `validate` node then receives what ADK made of the schema.
 - `tests/test_lab_hooks.py` shows each override taking effect with a fake model;
@@ -133,16 +133,16 @@ case.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x lab21-chain-schema --note "json_schema (default)"
-slop eval run -e chain-fc -n 40 --no-judge -x lab21-chain-fc --note "function_calling"
-slop eval run -e chain-json -n 40 --no-judge -x lab21-chain-json --note "json_mode"
-slop eval run -e pydantic-ai -n 40 --no-judge -x lab21-pai-tool --note "[ToolOutput, str]"
-slop eval run -e pydantic-ai-native -n 40 --no-judge -x lab21-pai-native --note "NativeOutput"
-slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x lab21-pai-prompted --note "PromptedOutput"
-slop eval list
-slop eval diff <lab21-chain-schema run> <lab21-chain-fc run>
-slop eval diff <lab21-pai-tool run> <lab21-pai-prompted run>
-slop eval history -p lab21-
+./slop eval run -e chain -n 40 --no-judge -x lab21-chain-schema --note "json_schema (default)"
+./slop eval run -e chain-fc -n 40 --no-judge -x lab21-chain-fc --note "function_calling"
+./slop eval run -e chain-json -n 40 --no-judge -x lab21-chain-json --note "json_mode"
+./slop eval run -e pydantic-ai -n 40 --no-judge -x lab21-pai-tool --note "[ToolOutput, str]"
+./slop eval run -e pydantic-ai-native -n 40 --no-judge -x lab21-pai-native --note "NativeOutput"
+./slop eval run -e pydantic-ai-prompted -n 40 --no-judge -x lab21-pai-prompted --note "PromptedOutput"
+./slop eval list
+./slop eval diff <lab21-chain-schema run> <lab21-chain-fc run>
+./slop eval diff <lab21-pai-tool run> <lab21-pai-prompted run>
+./slop eval history -p lab21-
 ```
 
 Success is a table, one row per mode and framework, of first-try validity, `schema_valid`,

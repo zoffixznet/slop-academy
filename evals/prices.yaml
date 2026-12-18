@@ -8,7 +8,9 @@
 # (`sources`); check them before quoting a projection, and update the date with the numbers.
 # Only the base rate is listed: batch discounts, cached-input rates and the higher rate some
 # models charge above a long-prompt threshold (gemini-2.5-pro above 200K tokens) are left
-# out, since every prompt in this project fits in an 8K context.
+# out, since every prompt in this project fits in an 8K context. An entry may add
+# `cache_read` (input served from the provider's prompt cache) and `cache_write` (input
+# written to it, where writes cost extra), also per million tokens, in a table of your own.
 as_of: "2026-10-22"
 currency: USD
 unit: per million tokens

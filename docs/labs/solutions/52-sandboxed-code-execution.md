@@ -421,11 +421,11 @@ tool (`lab52-before`), `lc-code` as first written (`lab52-after`), and `lc-code`
 and the empty-output message (`lab52-after-echo`).
 
 ```sh
-slop eval run -e lc-agent -d compute -x lab52-before --note "no code tool"
-slop eval run -e lc-code -d compute -x lab52-after --note "run_python in the sandbox"
-slop eval run -e lc-code -d compute -x lab52-after-echo --note "run_python prints a final bare expression; empty output is flagged"
-slop eval diff 20261029-133638-lc-agent-compute 20261029-133753-lc-code-compute
-slop eval diff 20261029-133638-lc-agent-compute 20261029-154139-lc-code-compute
+./slop eval run -e lc-agent -d compute -x lab52-before --note "no code tool"
+./slop eval run -e lc-code -d compute -x lab52-after --note "run_python in the sandbox"
+./slop eval run -e lc-code -d compute -x lab52-after-echo --note "run_python prints a final bare expression; empty output is flagged"
+./slop eval diff 20261029-133638-lc-agent-compute 20261029-133753-lc-code-compute
+./slop eval diff 20261029-133638-lc-agent-compute 20261029-154139-lc-code-compute
 ```
 
 The judge's `coverage` is close to useless here, as the lab warns: it gives credit on 1 of 12
@@ -447,7 +447,7 @@ bootstrap over the 12 cases, 10,000 resamples:
 | `lab52-after-echo`: echo and empty-output message | 0.63 | **+0.46 [+0.04, +0.83], better** |
 
 The echo run against the first `lc-code` run, the one change between them: +0.54 [+0.25,
-+0.79]. From `slop eval diff` for the echo run against `lab52-before`, the other rows with a
++0.79]. From `./slop eval diff` for the echo run against `lab52-before`, the other rows with a
 direction: latency +2.91 s [+0.95, +5.54] and LLM calls +1.00 [+0.42, +1.67] (the tool round
 trip), and MRR -0.20 [-0.39, -0.03] (with the tool in the prompt the model's first search query
 probably matches the formula's chunk less well; retrieval is not what this set measures, but it is a
@@ -494,9 +494,9 @@ second commit is for.
 which does not matter here):
 
 ```sh
-slop eval run -e lc-agent -d golden -n 40 -x lab52-golden-before
-slop eval run -e lc-code -d golden -n 40 -x lab52-golden-after --note "the tool on questions that need no code"
-slop eval diff 20261029-134601-lc-agent-golden 20261029-135808-lc-code-golden
+./slop eval run -e lc-agent -d golden -n 40 -x lab52-golden-before
+./slop eval run -e lc-code -d golden -n 40 -x lab52-golden-after --note "the tool on questions that need no code"
+./slop eval diff 20261029-134601-lc-agent-golden 20261029-135808-lc-code-golden
 ```
 
 | metric | lc-agent | lc-code | difference |

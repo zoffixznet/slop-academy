@@ -3,7 +3,7 @@
 ## The report
 
 > I re-ingested after updating, and now every documentation result has a blank section.
-> `slop search` prints the source and path but no heading, the excerpts the model sees carry the
+> `./slop search` prints the source and path but no heading, the excerpts the model sees carry the
 > page title where the section used to be, and the retrieval eval fell well below the baseline.
 > Results from this repository's own code still show their `Class.method` headings. The ingest
 > also re-embedded the whole corpus, though the docs had not changed.
@@ -31,9 +31,9 @@ With the embedding model, in a copy of your data dir (see the
 long as a first ingest):
 
 ```bash
-slop ingest
-slop search "interrupt and Command resume"
-slop eval run --retrieval-only -d golden -x hunt-07
+./slop ingest
+./slop search "interrupt and Command resume"
+./slop eval run --retrieval-only -d golden -x hunt-07
 ```
 
 Offline check (fails until fixed):

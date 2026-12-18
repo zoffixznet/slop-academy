@@ -61,7 +61,7 @@ chat model, and the guard model only when `guard_classifier` is on.
 the judge goes through the PydanticAI `/v1` path and the guard and embedder send no context
 option, so they load at their Modelfile's `num_ctx` and are estimated at it.
 
-`slop vram` (`src/slop_academy/cli.py:vram`) prints a table of every configured model's
+`./slop vram` (`src/slop_academy/cli.py:vram`) prints a table of every configured model's
 estimate (weights, KV cache, buffers) next to what's actually loaded, flags any model that's
 partially offloaded to system RAM (`ModelEstimate.offloaded`, shown as `(+N MB in RAM)` in the
 loaded column), lists other models Ollama has resident that are not in the plan, and exits with
@@ -118,7 +118,7 @@ every five seconds from `/partials/vram`; `/api/system` carries it as JSON).
 - **Smaller or more heavily quantized models** reduce weights linearly-ish with parameter
   count and roughly linearly with quantization bits, at some quality cost that's model- and
   task-dependent; the only way to know if it's an acceptable cost for a given use case is to
-  measure it (`slop compare --model`).
+  measure it (`./slop compare --model`).
 - **`num_ctx`** trades context length directly for KV-cache size; halving it roughly halves
   the KV-cache term in the formula above, which matters most for models with many layers or
   many KV heads.
@@ -126,7 +126,7 @@ every five seconds from `/partials/vram`; `/api/system` carries it as JSON).
   CPU. It buys headroom under a tight budget, but every token now crosses the PCIe bus for
   the CPU-resident layers, cutting throughput sharply and loading the CPU; measured
   differences of several times slower are typical, not an edge case, and worth confirming
-  with `slop vram` plus a manual `tokens/s` measurement rather than assuming. `num_gpu`
+  with `./slop vram` plus a manual `tokens/s` measurement rather than assuming. `num_gpu`
   counts layers, not bytes: the estimate still prices the whole model, and `size` minus
   `size_vram` on `/api/ps` is what actually landed in system RAM.
 - **KV-cache quantization** (`OLLAMA_KV_CACHE_TYPE=q8_0` or `q4_0`, needs
@@ -155,13 +155,13 @@ every five seconds from `/partials/vram`; `/api/system` carries it as JSON).
 
 The numbers below are one example comparison against a 5 GB budget for everything this
 project loads. Re-run
-`slop vram` and your own throughput measurement on your own hardware before trusting any of
+`./slop vram` and your own throughput measurement on your own hardware before trusting any of
 these; they illustrate the shape of the trade-off, not a portable benchmark.
 
 | Model config (Ollama) | VRAM | Speed |
 |---|---|---|
 | `qwen3:4b-instruct` (Q4_K_M, non-thinking), `num_gpu 99`, `num_ctx 8192` | 3.9 GB | ~6200 tok/s prompt (2.9k-token prompt), ~144 tok/s generation |
-| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB (`slop vram` estimates 0.3 GB: weights plus a fixed encoder overhead) | |
+| `nomic-embed-text`, `num_gpu 99`, `num_ctx 2048` | 0.5 GB (`./slop vram` estimates 0.3 GB: weights plus a fixed encoder overhead) | |
 | `qwen3-embedding:0.6b`, `num_ctx 2048` | 2.2 GB (does not fit next to the chat model) | |
 | `qwen3:8b`, full GPU, `num_ctx 8192` | 6.1 GB (over budget) | |
 | `qwen3:8b`, 28 of 36 layers on GPU | 4.8 GB | ~31 tok/s, heavy CPU load |
@@ -175,7 +175,7 @@ fits fully on the GPU, and pins CPU usage high for the duration of every call. T
 fully-GPU-resident `qwen3:4b-instruct` gives up some model capacity for a large, consistent
 speed advantage and zero CPU load. Which trade to make depends entirely on whether the task
 is latency-sensitive, how much the extra model capacity actually moves the eval numbers
-(`slop compare --model`), and whether the machine has CPU headroom to spare. Lab 12 works
+(`./slop compare --model`), and whether the machine has CPU headroom to spare. Lab 12 works
 through this comparison directly; its [solution notes](../labs/solutions/12-vram-budget-bigger-model.md)
 record one run of it: halving the context freed 0.69 GB (close to the estimate's KV-cache
 term), the 8B model with 24 of 36 layers on the GPU sat at 4.18 GB of VRAM with 2.39 GB in
@@ -216,7 +216,7 @@ cloud provider:
   is a small LRU; a gateway in front of several single-model servers is the usual shape at
   scale, and model routing (lab 34) moves from "unload one, load the other" to "send the
   request to the right server".
-- **The check turns into monitoring.** `slop vram` is a point-in-time report; a service
+- **The check turns into monitoring.** `./slop vram` is a point-in-time report; a service
   exports what `/api/ps` or the GPU driver reports (resident bytes, offloaded layers, cache
   utilization) as metrics and alerts on a model that loaded partly in RAM, because that
   failure is silent and only shows up as latency.
@@ -248,7 +248,7 @@ Each of these happened here, in the code or in a review exercise built from a re
   Ollama's OpenAI-compatible endpoint has no such fields. A setting that is ignored is worse
   than one that is missing; the factory now logs `llm.settings_ignored` for that path.
 - **"Using the headroom" by raising `num_ctx` per request.** The exercise 06 report starts
-  this way: `slop vram` said the plan fit, the user raised the context, and the KV cache grew
+  this way: `./slop vram` said the plan fit, the user raised the context, and the KV cache grew
   past the plan. The Modelfile's context is the budgeted one; a per-request override that
   exceeds it changes the footprint for every call that carries it.
 - **Concurrency that multiplies the KV cache.** A pull request that ran eval cases four at a
@@ -257,15 +257,15 @@ Each of these happened here, in the code or in a review exercise built from a re
   evidence that the budget had been broken; the quiet alternative, the server queueing the
   requests, inflates every case's `latency_s` with time spent waiting. Review exercise
   [05](../exercises/review/05-concurrent-eval-cases.md) walks through both.
-- **Two chat models resident at once.** Comparing models (`slop compare --model`, lab 12,
+- **Two chat models resident at once.** Comparing models (`./slop compare --model`, lab 12,
   lab 34) is where this happens: the judge is the default chat model, so a judged run of a
   second chat model keeps both loaded. The lab 12 run used `--no-judge`, `keep_alive` 0 and an
   explicit stop between tags; lab 34 asks for an assertion on the sum of `size_vram` over the
-  loaded models inside the run, not a glance at `slop vram` beforehand, because `keep_alive`
+  loaded models inside the run, not a glance at `./slop vram` beforehand, because `keep_alive`
   expiry is not a guarantee.
 - **Quoting the estimate as the measurement.** The embedding model's footprint was given as
   0.3 GB in one place (the estimate) and 0.5 GB in another (what `/api/ps` reports). Docs now
-  quote the measured figure and name the estimate next to it, which is also how the `slop
+  quote the measured figure and name the estimate next to it, which is also how the `./slop
   vram` table is laid out: a consistent gap between the two columns is a bug in the
   estimator, not noise.
 - **A bigger model that thinks.** Swapping `qwen3:8b` in for the 4B instruct model brings a
@@ -277,7 +277,7 @@ Each of these happened here, in the code or in a review exercise built from a re
 
 ## How to debug it
 
-- **`slop vram`, then `slop vram --json`.** The table has the estimate per model and the
+- **`./slop vram`, then `./slop vram --json`.** The table has the estimate per model and the
   loaded size next to it; `(+N MB in RAM)` on a loaded model is partial offload, a `problems`
   list and exit code 9 mean the plan or the loaded set is over budget, and the `other` rows
   are models Ollama holds that are not in the plan (another application's, or a tag from an
@@ -286,19 +286,19 @@ Each of these happened here, in the code or in a review exercise built from a re
   `size` is the offload test `ModelEstimate.offloaded` applies. The Ollama server log says how
   many layers it placed on the GPU when a model loads, which is the other way to catch a
   partial placement.
-- **`slop --verbose`** prints the preflight line on every model-loading command:
+- **`./slop --verbose`** prints the preflight line on every model-loading command:
   `event=vram.preflight estimate_mb=... loaded_mb=... budget_mb=... over=...` (`over` compares
   the estimate, not `loaded_mb`, with the budget), and
   `event=llm.settings_ignored path="pydantic-ai /v1" ...` when a context or keep-alive setting
   will not reach that path. `SLOP_VRAM_STRICT=true` turns the warning into the error, which is
   the setting to use in a script that must not start a run over budget.
-- **`slop doctor`** names the `make models` target for any budgeted tag that is missing, and
+- **`./slop doctor`** names the `make models` target for any budgeted tag that is missing, and
   with `SLOP_OLLAMA_DEVICE=cpu` adds a `cpu-only placement` check that fails when any model
   is on the GPU.
 - **In the web app**, the System screen's VRAM panel refreshes every five seconds, and a job
   whose preflight warned carries a `warning` event in its progress log before the first step.
 - **In an eval**, a latency column that jumped several-fold between two runs with no code
-  change is the usual symptom of a model that stopped fitting. `slop eval diff` lists the
+  change is the usual symptom of a model that stopped fitting. `./slop eval diff` lists the
   settings that differ between the runs (`chat_model`, `num_ctx`, `judge_model` and the guard
   settings are all in the experiment record), so a context or model change shows up next to
   the latency row.
@@ -375,7 +375,7 @@ Each of these happened here, in the code or in a review exercise built from a re
 - **How do you compare two chat models inside one budget?** One at a time: a short
   `keep_alive` or an explicit unload between them, the judge either not run (`--no-judge`) or
   on a provider that costs no VRAM, and an assertion on the sum of `size_vram` during the run
-  rather than a glance at `slop vram` before it. Measured generation speed needs several
+  rather than a glance at `./slop vram` before it. Measured generation speed needs several
   warm answers, not one.
 - **What does `offloaded` mean on a model and how is it computed?** The model is loaded
   but part of it sits in system RAM: `size_vram` from `/api/ps` is below 99% of `size`.

@@ -9,11 +9,11 @@ Diff: `scripts/exercises/review/09-delete-eval-runs.diff`
 > **Delete eval runs from the Experiments screen**
 >
 > A lab produces a lot of throwaway runs: a typo in a setting, a run stopped after three
-> cases, a smoke run named like a real one. They stay in `slop eval list`, on the Experiments
+> cases, a smoke run named like a real one. They stay in `./slop eval list`, on the Experiments
 > charts and under the lab on the Curriculum screen forever, and the only way to get rid of
 > them is to find the directory under the data dir and delete it by hand.
 >
-> This adds `slop eval rm RUN...` and a Delete button on each row of the history tables. Both
+> This adds `./slop eval rm RUN...` and a Delete button on each row of the history tables. Both
 > go through one service function that removes the run's directory. The committed baseline is
 > not touched: it keeps its own copy of the numbers.
 >

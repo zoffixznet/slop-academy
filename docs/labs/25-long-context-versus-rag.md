@@ -109,17 +109,17 @@ the same page.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 -x lab25-rag --note "top-5 chunks"
-slop eval run -e long-context -n 40 -x lab25-pages --note "whole pages of the top hits, to 7K tokens"
-slop eval list
-slop eval diff <lab25-rag run> <lab25-pages run>
-slop eval run -e chain -d coverage -x lab25-rag-cov
-slop eval run -e long-context -d coverage -x lab25-pages-cov
-slop eval diff <lab25-rag-cov run> <lab25-pages-cov run>
-slop eval run -e chain -d golden-hard --case 'hm-*' -x lab25-rag-hm
-slop eval run -e long-context -d golden-hard --case 'hm-*' -x lab25-pages-hm
-slop eval diff <lab25-rag-hm run> <lab25-pages-hm run>
-slop eval history -p lab25-
+./slop eval run -e chain -n 40 -x lab25-rag --note "top-5 chunks"
+./slop eval run -e long-context -n 40 -x lab25-pages --note "whole pages of the top hits, to 7K tokens"
+./slop eval list
+./slop eval diff <lab25-rag run> <lab25-pages run>
+./slop eval run -e chain -d coverage -x lab25-rag-cov
+./slop eval run -e long-context -d coverage -x lab25-pages-cov
+./slop eval diff <lab25-rag-cov run> <lab25-pages-cov run>
+./slop eval run -e chain -d golden-hard --case 'hm-*' -x lab25-rag-hm
+./slop eval run -e long-context -d golden-hard --case 'hm-*' -x lab25-pages-hm
+./slop eval diff <lab25-rag-hm run> <lab25-pages-hm run>
+./slop eval history -p lab25-
 ```
 
 Success is three paired diffs whose `coverage`, `faithfulness` and `citations_valid` rows

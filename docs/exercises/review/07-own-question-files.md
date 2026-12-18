@@ -44,7 +44,7 @@ point at places to look (not at answers; not every one of them leads to a proble
 1. What does `yaml.Loader` construct that `yaml.safe_load` does not? Who writes the files it now reads?
 2. Run the anchors test against the old loader. What does it prove?
 3. Who calls `cached_bank`, and who calls `load_bank`? Which processes live long enough for the difference to matter?
-4. A user adds a question file, or fixes a question, while `slop serve` is running, then starts a bank session. Walk through `session_options` and `pick_from_bank`.
+4. A user adds a question file, or fixes a question, while `./slop serve` is running, then starts a bank session. Walk through `session_options` and `pick_from_bank`.
 5. Put one question with a typo in its topic into a directory and start a session. What does the user read, and what would they try first?
 6. Which of the description's claims did you check, and how?
 

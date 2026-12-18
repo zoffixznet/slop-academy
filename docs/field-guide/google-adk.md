@@ -281,7 +281,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   `output_guard`, `finalize`, plus `model_guard_blocked`, `tool_guard_blocked` and
   `canary_leak_replaced` when a callback intervened.
   `tests/test_engine_adk.py:test_workflow_trace_shows_the_node_path` pins the happy path.
-  `slop ask -e adk --json` prints it with the verdicts, `tool_log`, `llm_calls` (counted in
+  `./slop ask -e adk --json` prints it with the verdicts, `tool_log`, `llm_calls` (counted in
   `after_model_callback`), `retries` and the token counts from `usage_metadata`.
 - **Which guard spoke.** `verdicts` carry `stage`, `check`, `status` and `reason`; `flagged` in
   a report row or on the `engine.answer` span is the short form (`input/pii:warn`,

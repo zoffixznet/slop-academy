@@ -13,12 +13,12 @@ is what they say.
 
 - [RAG and vector databases](../field-guide/rag-and-vector-databases.md): "Embedding and the
   vector store" and "Retrieval" under "Where this repo uses it", then "Common mistakes" and
-  "How to debug it" for reading `slop search --json` and the retrieval-only eval.
+  "How to debug it" for reading `./slop search --json` and the retrieval-only eval.
 - [Running local models on a VRAM budget](../field-guide/vram-budget.md): "Where VRAM actually
   goes" and "The knobs and their trade-offs", for what a larger embedder costs next to the
   chat model.
 - [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
-  `slop eval list` and `slop eval diff`", for comparing indexes on the same case ids.
+  `./slop eval list` and `./slop eval diff`", for comparing indexes on the same case ids.
 - Reading guides: [the Qdrant client](../field-guide/reading-the-source/qdrant-client.md) and
   [the Ollama HTTP API](../field-guide/reading-the-source/ollama.md) (the `/api/embed` call).
 - Failure mode [11, retrieval misses on multi-hop questions](../field-guide/failure-modes.md#11-retrieval-misses-on-multi-hop-questions).
@@ -34,7 +34,7 @@ Retrieval is hybrid: a dense search over embeddings and a BM25 search over terms
 rank with `rrf_fuse` (`src/slop_academy/store/retriever.py`). Only the dense half depends on
 the embedding model, so a better embedder moves the fused ranking less than it moves dense
 retrieval on its own. Every hit records both (`dense_rank` and `sparse_rank` on
-`RetrievedChunk` in `src/slop_academy/schemas.py`), and `slop search --json` prints them.
+`RetrievedChunk` in `src/slop_academy/schemas.py`), and `./slop search --json` prints them.
 
 The default is `nomic-embed-text` through the derived tag in
 `ollama/slop-nomic-embed-text.Modelfile`, which pins `num_ctx 2048` so its VRAM footprint is
@@ -56,12 +56,12 @@ the vector size in the collection metadata, and `VectorStore.check_embedder()` a
 `check_dim()` (`src/slop_academy/store/qdrant.py`) refuse a search with a different model,
 because vectors from two models are not comparable even when their sizes match. The error
 names the model and size the index was built with, the configured one, and the ways out. The
-first one is the setup this lab uses: one data dir per model. The second, `slop ingest` in the
+first one is the setup this lab uses: one data dir per model. The second, `./slop ingest` in the
 same data dir, drops the old index and rebuilds it, which is what you want after switching for
-good and not what you want in the middle of a comparison. `slop doctor` shows the same thing
+good and not what you want in the middle of a comparison. `./slop doctor` shows the same thing
 as its "index embedder" line.
 
-Ingest is the other cost. `slop ingest --json` reports `timings` per phase (`load`,
+Ingest is the other cost. `./slop ingest --json` reports `timings` per phase (`load`,
 `compare`, `embed`, `write`) and `seconds` in total; the `embed` phase is the model's.
 
 ## Where to work
@@ -72,14 +72,14 @@ Ingest is the other cost. `slop ingest --json` reports `timings` per phase (`loa
 - `PREFIXES` in `src/slop_academy/store/embeddings.py`, for a candidate that needs task
   prefixes and is not listed. Read the model card; do not guess.
 - A data dir per model. Link the corpus and the runs directory from the default data dir, so
-  the corpus is not fetched again and every run lands where `slop eval diff` can find it:
+  the corpus is not fetched again and every run lands where `./slop eval diff` can find it:
 
 ```sh
 mkdir -p data-bge-m3
 ln -s "$PWD/data/corpus" data-bge-m3/corpus
 ln -s "$PWD/data/runs" data-bge-m3/runs
-SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop ingest --json
-SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop doctor
+SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 ./slop ingest --json
+SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 ./slop doctor
 ```
 
 - `tests/test_lab_hooks_39_42.py` shows the mismatch errors, the doctor check and the ingest
@@ -89,9 +89,9 @@ SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop doctor
 
 - Run the default first and keep its run ids: it is the baseline every diff is against.
   Then add one model at a time. Unload the previous embedder (`ollama stop <tag>`) before the
-  next one loads and check `slop vram` with the candidate configured.
+  next one loads and check `./slop vram` with the candidate configured.
 - Make the error happen once on purpose: point `SLOP_EMBED_MODEL` at a candidate without
-  changing `SLOP_DATA_DIR` and run `slop search`. Read what it tells you before you ingest
+  changing `SLOP_DATA_DIR` and run `./slop search`. Read what it tells you before you ingest
   anything, then decide where the new index goes.
 - Check what each model's server context length does to long chunks. Code chunks (one per
   function or class) are the longest in the index; a model whose context is shorter than a
@@ -101,31 +101,31 @@ SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop doctor
   and `hit@5` (at least one found) part ways. Read both before calling a winner, and look at `mrr` for whether the
   right chunk moved up rather than just into the top five.
 - The fused ranking hides some of the difference. For a few cases where two models disagree,
-  compare `dense_rank` in `slop search --json` under each model to see whether the dense
+  compare `dense_rank` in `./slop search --json` under each model to see whether the dense
   half changed and BM25 masked it.
 - `min_dense_score` (the weak-context floor in `src/slop_academy/config.py`) was set from
   nomic's cosine scores. Retrieval-only runs ignore it, but a full run with another model
   will refuse or answer differently because each model's scores sit in a different range.
-  Measure that range with `slop search` before a full eval.
+  Measure that range with `./slop search` before a full eval.
 - Index size: `du -sh data-<model>/qdrant`. Query latency: `duration_s` in each run's
   `report.json` divided by its case count, with the embedder already loaded.
 
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -d golden -x lab39-nomic-golden
-slop eval run --retrieval-only -d golden-hard -x lab39-nomic-hard
-SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop eval run --retrieval-only -d golden -x lab39-bge-m3-golden
-SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 slop eval run --retrieval-only -d golden-hard -x lab39-bge-m3-hard
-slop eval diff <lab39-nomic-golden run> <lab39-bge-m3-golden run>
-slop eval diff <lab39-nomic-hard run> <lab39-bge-m3-hard run>
-slop eval history -p lab39-
+./slop eval run --retrieval-only -d golden -x lab39-nomic-golden
+./slop eval run --retrieval-only -d golden-hard -x lab39-nomic-hard
+SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 ./slop eval run --retrieval-only -d golden -x lab39-bge-m3-golden
+SLOP_DATA_DIR=data-bge-m3 SLOP_EMBED_MODEL=bge-m3 ./slop eval run --retrieval-only -d golden-hard -x lab39-bge-m3-hard
+./slop eval diff <lab39-nomic-golden run> <lab39-bge-m3-golden run>
+./slop eval diff <lab39-nomic-hard run> <lab39-bge-m3-hard run>
+./slop eval history -p lab39-
 ```
 
 Success is a table with one row per model: vector size, VRAM from `ollama ps` with the model
 loaded, ingest `embed` seconds, index size, mean query latency, and `hit@5`, `recall@5` and
 `mrr` on both datasets with their paired differences against nomic. The settings section of
-each `slop eval diff` should show `embed_model` as the only change. Add one paragraph on
+each `./slop eval diff` should show `embed_model` as the only change. Add one paragraph on
 which model you would ship under the 5 GB budget, next to the 4B chat model, and why.
 
 ## Stretch goal
@@ -140,10 +140,10 @@ whether a retrieval gain survives into `coverage` and `faithfulness`.
 ## Checkpoint questions
 
 1. Only the dense half of hybrid retrieval depends on the embedding model. Which numbers from
-   `slop search --json` show how much a new embedder moved the fused ranking, and why can
+   `./slop search --json` show how much a new embedder moved the fused ranking, and why can
    `recall@5` barely move when dense retrieval improved?
 2. Why does each candidate get its own data dir instead of a re-ingest in place, and what do
-   `VectorStore.check_embedder()` and the "index embedder" line of `slop doctor` protect you
+   `VectorStore.check_embedder()` and the "index embedder" line of `./slop doctor` protect you
    from?
 3. A candidate gains 0.03 on `hit@5` with an interval that spans zero and needs 2 GB more
    VRAM. What do you recommend, and what would change your answer?

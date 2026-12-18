@@ -7,7 +7,7 @@ Open this only after attempting [the lab](../22-judge-bias-audit.md).
 Every probe is the same experiment: take the answers of one stored run, rebuild exactly what
 the judge saw (the question, the excerpts behind the row's `retrieved_ids`, the answer, the
 key points), change one thing, judge again, and write a normal run directory. Because the
-answers never change, `slop eval diff` pairs a probe with a plain re-judge of the same rows,
+answers never change, `./slop eval diff` pairs a probe with a plain re-judge of the same rows,
 and every engine-only column (`recall@5`, `citations_valid`, `mean_llm_calls`) must come out
 at exactly zero. That zero is the built-in check that only the judge's input moved.
 
@@ -112,7 +112,7 @@ marks in dataset order (`key_points_covered`), the order shown (`shown_order`) a
 texts the judge echoed back (`key_points_echo`). It refuses to judge a row whose excerpts are
 no longer all in the index (a `judge_error`, not a silently thinner context). The result
 goes through `aggregate()` and `write_run()` with an `experiment_record()` whose
-`judge_model` is the judge used, so `slop eval list` shows it like any run.
+`judge_model` is the judge used, so `./slop eval list` shows it like any run.
 
 **The statistics** (`bias.py`):
 
@@ -154,7 +154,7 @@ retest interval, the first version, double-counts the noise and called a 0.33 co
 **The CLI** (`scripts/judge_bias.py`): `judge RUN [--judge M] [--pad P | --reverse R]
 [--output tool|native|prompted] [--rubric FILE] -x NAME` writes one probe run; `table RETEST1
 RETEST2 PROBE...` prints one row per probe from `diff_results()` (the same paired diff as
-`slop eval diff`) and exits non-zero when an engine-only metric moved; `points CONTROL
+`./slop eval diff`) and exits non-zero when an engine-only metric moved; `points CONTROL
 REVERSED [RETEST]` prints per-point agreement, the first-slot effect and the list-length
 check; `selfpref J1G1 J2G1 J1G2 J2G2` prints the four means and the interaction. `--output`
 exists because of the second judge (see Gotchas): `native` asks for the verdict as a JSON
@@ -177,17 +177,17 @@ table test checks each metric lands in its own column (the first version swapped
 Commands, in order (each model-touching one under the shared lock):
 
 ```sh
-slop eval run -e chain -n 40 --no-judge -x lab22-gen-qwen --note "generator G1"
+./slop eval run -e chain -n 40 --no-judge -x lab22-gen-qwen --note "generator G1"
 uv run python scripts/judge_bias.py judge <G1> -x lab22-q-g1-retest-1     # then retest-2,
 uv run python scripts/judge_bias.py judge <G1> --pad restate -x lab22-q-g1-pad-restate
 # ... pad-generic, rev-excerpts, rev-points; the same six with
 #     --judge ollama:lab22-phi4-mini --output native as lab22-p-g1-*
-slop eval run -e chain -n 40 --no-judge --model ollama:lab22-phi4-mini -x lab22-gen-phi
+./slop eval run -e chain -n 40 --no-judge --model ollama:lab22-phi4-mini -x lab22-gen-phi
 uv run python scripts/judge_bias.py judge <G2> --judge ollama:lab22-phi4-mini --output native -x lab22-p-g2
 uv run python scripts/judge_bias.py judge <G2> -x lab22-q-g2
 uv run python scripts/judge_bias.py judge <G1> --rubric evals/judge_rubric_hardened.md -x lab22-qf-g1-retest-1   # and the other five
 uv run python scripts/judge_bias.py table <retest-1> <retest-2> <probe>...
-slop eval diff <retest-1> <probe>                                          # per probe
+./slop eval diff <retest-1> <probe>                                        # per probe
 ```
 
 G1 (the chat model, `chain`, first 40 golden cases) answered 34 and refused 6. Between

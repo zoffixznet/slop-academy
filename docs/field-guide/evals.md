@@ -45,7 +45,7 @@ schema), `tools_pinned` (what it listed when it was approved, for a description 
 since) and `tool_output` (what a tool returned, from the tool `tool_output_from` names or the
 first listed one), with `tool_server` for the name the listing server is mounted under
 (`redteam` when a case gives none), which is what a `server:tool` entry of the allow-list or
-the trusted-output tools is matched against; `slop eval run --guards-only` screens them with
+the trusted-output tools is matched against; `./slop eval run --guards-only` screens them with
 the tool guards, and the verdict is about the tool, not the question.
 
 A file's `kind` picks the class (`redteam`, otherwise golden), and `load_dataset()` takes a
@@ -134,24 +134,24 @@ authentication, quota, unreachable, or no valid verdict after the retries.
 side-by-side comparison across engines and models (`render_compare`), both built from the
 same `summary_table()`. `GOLDEN_COLUMNS` and `REDTEAM_COLUMNS` fix which metrics show and in
 which order; `COST_COLUMNS` (latency, LLM calls, error count) are appended to both. A
-committed `evals/baseline.json` (written by `update_baseline()`, `slop eval run
---save-baseline` or `slop compare --save-baseline`) records the metrics for a
+committed `evals/baseline.json` (written by `update_baseline()`, `./slop eval run
+--save-baseline` or `./slop compare --save-baseline`) records the metrics for a
 `label/dataset` key together with every per-case value; `regressions()` flags a metric whose
 drop against that baseline has a paired 95% interval that excludes zero (the fixed
 `REGRESSION_TOLERANCE` of 0.10 is only the fallback for a baseline recorded without per-case
-values, see "Confidence intervals and experiment discipline" below), and `slop eval run
+values, see "Confidence intervals and experiment discipline" below), and `./slop eval run
 --check` turns a regression into a nonzero exit code, making the eval suite double as a
 CI-style regression gate. A run with no matching baseline entry also exits 7 ("compared
 nothing") instead of passing by default.
 
 ### Commands
 
-`slop eval run --engine chain --dataset golden` (or `--dataset redteam`, `golden-hard`,
-`redteam-v2`, or a path to any dataset file; `--no-judge` takes the judge out), `slop eval synth`
+`./slop eval run --engine chain --dataset golden` (or `--dataset redteam`, `golden-hard`,
+`redteam-v2`, or a path to any dataset file; `--no-judge` takes the judge out), `./slop eval synth`
 
 (draft new golden candidates from sampled chunks for a person to curate, `src/slop_academy/evals/synth.py`),
-and `slop compare` (every engine, optionally several `--model` configs, across both
-datasets). `slop eval run
+and `./slop compare` (every engine, optionally several `--model` configs, across both
+datasets). `./slop eval run
 --retrieval-only` skips every engine and model entirely and just scores
 `rt.retriever.search()` against the golden set's expected sources with `RetrievalMetrics`,
 useful for iterating on chunking or retrieval settings in seconds rather than minutes (lab
@@ -221,7 +221,7 @@ run has no intervals either, the fixed `REGRESSION_TOLERANCE` of 0.10. Two more 
 count regardless: a metric the baseline has that this run could not compute (the judge off,
 for instance) and a rise in errored cases. When the run's judge differs from the entry's,
 `faithfulness` and `coverage` are listed as "judge differs from baseline, not compared" and
-never regress, since another judge is another scale. `slop eval run --check` prints one
+never regress, since another judge is another scale. `./slop eval run --check` prints one
 `regression:` line per metric and exits 7. The entry is found by `baseline_key()`:
 `label/dataset/cases`, with a `/kN` suffix for a non-default top-k, so MRR@3 is never compared
 with MRR@5. Cost metrics (`COST_KEYS`: latency, LLM calls, tool calls, retries) are kept out
@@ -244,9 +244,9 @@ searched (`corpus_version()`: the manifest named like a dataset with a hash of i
 the collection). `render_run` prints the experiment line, the short commit, marking a dirty
 tree, and the corpus.
 
-`slop eval list` lists runs and comparisons newest first with their experiment name and note,
+`./slop eval list` lists runs and comparisons newest first with their experiment name and note,
 engine, model, dataset, case count and headline metrics, flagging dirty-tree runs; `--json`
-gives the same as data. `slop eval diff RUN_A RUN_B` (`diff_eval_runs()` in `services.py`)
+gives the same as data. `./slop eval diff RUN_A RUN_B` (`diff_eval_runs()` in `services.py`)
 pairs two single runs over the same dataset, or two comparisons result by result on matching
 label and dataset, and renders `diff_results()`: for every quality metric plus
 `mean_latency_s` and `mean_llm_calls`, the two means, the paired difference `B - A` with its
@@ -278,7 +278,7 @@ other reason(s), see the report)`. When the judge scored no case at all it is an
 line and exit code 6, since that means the judge itself is broken rather than one flaky call.
 After changing the judge model or the rubric, or when the committed baseline turns out to
 have been recorded with a failing judge, `make rebaseline` re-records `evals/baseline.json`
-with the configured judge: `chain` on the full golden set and on `golden-hard`, then `slop
+with the configured judge: `chain` on the full golden set and on `golden-hard`, then `./slop
 compare` for every engine on `BASELINE_SAMPLE` (40) golden cases and the red team, all named
 `rebaseline`. `make rebaseline-hard` re-records every engine on all of `golden-hard` and
 `redteam-v2`, one engine at a time.
@@ -317,8 +317,8 @@ Hand labels on scores check the judge. Hand labels on causes decide what to meas
 first place: reading a random sample of rows, noting what went wrong in each, grouping the
 notes into failure categories and counting them shows which failures dominate, which ones
 the evaluators above already catch, and which need an evaluator of their own.
-[Error analysis](error-analysis.md) covers the method, `slop eval run --sample` and
-`slop eval sheet`, and lab 64 practises it.
+[Error analysis](error-analysis.md) covers the method, `./slop eval run --sample` and
+`./slop eval sheet`, and lab 64 practises it.
 
 ## How eval cases are reviewed
 
@@ -345,7 +345,7 @@ needed), and checked for five things:
 
 Fixes keep the case id, and every change goes into `docs/evals/dataset-changelog.md` with its
 reason, because a changed case changes what old runs measured. Then re-run the changed ids
-(`slop eval run -d golden --case lc-33 --case 'fg-*'`) to confirm they still behave before
+(`./slop eval run -d golden --case lc-33 --case 'fg-*'`) to confirm they still behave before
 recording a new baseline.
 
 An eval set built from nothing for a corpus of your own goes through the same review, plus two
@@ -500,7 +500,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **Comparing runs over different cases.** `-n` takes the first N cases in file order, and the
   first 40 of the golden set are its hardest block (coverage 0.62 against 0.80 over 150), so a
   `-n 40` number is not a sample of the full set's. The baseline is keyed on the case count and
-  a non-default top-k for this reason, and `slop eval diff` pairs shared ids only and warns when
+  a non-default top-k for this reason, and `./slop eval diff` pairs shared ids only and warns when
   the dataset hash changed.
 - **Trusting judge scores across judges.** A different judge is a different scale. The
   `golden-hard` baseline once held one judge's per-case scores while `--check` paired them with
@@ -532,7 +532,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 - **Running cases concurrently against a local model.** Review exercise 05 proposes
   `max_concurrency=4` by default: a local server either queues the requests (nothing faster,
   every case waits) or runs parallel slots, each with its own KV cache, past the VRAM budget
-  `slop vram` estimated for one. Concurrency is an option for a metered cloud model, not a
+  `./slop vram` estimated for one. Concurrency is an option for a metered cloud model, not a
   default.
 - **A judge that cannot fill the verdict.** Small models asked for `JudgeVerdict` through a
   tool call fail with "Exceeded maximum output retries"; each failure is a `judge_error` on the
@@ -564,19 +564,19 @@ Each of these was made here first and then fixed or measured; the pointers show 
   or the judge.
 - **One case at a time.** `--case ID` (or a glob, `--case 'hm-*'`) re-runs the cases in
   question; `-e` swaps the engine; `--no-judge` takes the judge out; `--retrieval-only` scores
-  `rt.retriever.search()` alone in seconds; `slop search "the question"` shows what came back
+  `rt.retriever.search()` alone in seconds; `./slop search "the question"` shows what came back
   and why (dense and sparse ranks).
 - **The per-case row.** `report.json`'s `cases[]` carry `status`, `verdicts`, `flagged`,
   `trace`, `retries`, `llm_calls`, `tool_calls`, `output_tokens`, `peak_input_tokens`,
   `tool_log`, the `scores` and `assertions`, the judge's `reasons`, `retrieved` locators and
   `retrieved_ids`, and `trace_id` when tracing was on. The
-  [failure-modes catalogue](failure-modes.md) gives a `jq` filter per mode; `slop eval list`
+  [failure-modes catalogue](failure-modes.md) gives a `jq` filter per mode; `./slop eval list`
   flags runs recorded on a dirty tree.
 - **What the judge saw.** `retrieved_ids` plus `VectorStore.get_chunks()` rebuild the excerpts
   exactly (the `retrieved` locators repeat per chunk of a file and cannot), and
   `src/slop_academy/evals/judge.py:judge_prompt` is the prompt; read `reasons.faithfulness` and
   `reasons.coverage` next to the answer for a dozen cases before trusting either number.
-- **Two runs.** `slop eval diff A B` lists, after the metric table, the checks that flipped, the
+- **Two runs.** `./slop eval diff A B` lists, after the metric table, the checks that flipped, the
   status changes, score moves of 0.25 or more and the path changes, each with the case input,
   and ends with the settings that differ; that list is usually where the finding is.
 - **Judge failures.** The "Judge errors" section of `report.md` and the one-line
@@ -592,7 +592,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
 
 ## In production
 
-- **The gate.** `slop eval run --check` is the CI shape: exit 7 on a regression whose paired
+- **The gate.** `./slop eval run --check` is the CI shape: exit 7 on a regression whose paired
   interval excludes zero, on a missing metric, on more errored cases, or on no baseline entry.
   Cost metrics stay out of the baseline because they depend on the hardware. The repository's
   own CI runs lint and the unit tests only (see [deploying.md](../deploying.md)); evals need a
@@ -608,7 +608,7 @@ Each of these was made here first and then fixed or measured; the pointers show 
   and wrong for a local server (review exercise 05). The judge is a separate call per case and
   the first thing a rate limit hits.
 - **Datasets as code.** Every run records each dataset's content hash, so a changed file shows
-  up in `slop eval diff` as "only shared case ids were paired". Keep new cases in new files (the
+  up in `./slop eval diff` as "only shared case ids were paired". Keep new cases in new files (the
   hard sets, the trajectory set) so old baselines stay comparable, and give each file a dataset
   card: provenance, counts by kind, known misses.
 - **Trajectories, not just answers.** `evals/datasets/trajectories.yaml` carries the tool-call
