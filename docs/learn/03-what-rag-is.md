@@ -407,7 +407,8 @@ Before you change chunking, write down what you expect. Then measure.
 An answer is **grounded** when every claim in it is supported by the passages the model was
 given, rather than by what it remembers. You cannot make a model grounded, but you can ask for
 it in a form your code can check. This script sends three passages and asks for JSON that names
-the passage behind each claim and quotes it word for word:
+the passage behind each claim and quotes it word for word. Save it as `grounded.py`; it takes
+the question as its argument:
 
 ```python
 import json
@@ -446,8 +447,11 @@ prompt = f"{RULES}\n\n{passages}\n\nQuestion: {question}"
 print(json.dumps(ask_json(prompt), indent=2))
 ```
 
-Asked "What happens to code that ran before interrupt() when the graph resumes?", it cites `p3`
-and quotes it:
+```sh
+python3 grounded.py "What happens to code that ran before interrupt() when the graph resumes?"
+```
+
+It cites `p3` and quotes it:
 
 ```json
 {

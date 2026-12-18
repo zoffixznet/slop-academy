@@ -3,8 +3,9 @@
 *Level 3, about 30 minutes. Read it after [Tools and agents: letting the model decide what to do
 next](13-tool-calling-and-the-agent-loop.md), [Graphs, state and checkpoints: workflows that
 branch, pause and resume](16-graphs-state-and-checkpoints.md) and [Memory is just text you choose
-to send again](19-memory-and-context-management.md): it assumes you know the agent loop and its
-limits, what a reducer is, and why a smaller context gives better answers.* The experiment calls
+to send again](19-memory-and-context-management.md) (Level 2 of the RAG depth and Agents tracks;
+read it now if your track left it out): it assumes you know the agent loop and its limits, what
+a reducer is, and why a smaller context gives better answers.* The experiment calls
 the course's chat model, `slop-qwen3-4b-instruct`, through Ollama, using only Python's standard
 library; your numbers will differ from the ones shown, but not their shape. The arithmetic
 snippet near the end runs offline. Save the files in one new folder and run each with

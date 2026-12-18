@@ -297,6 +297,37 @@ def test_learning_guides_come_first_and_match_the_curriculum():
     assert not wrong, "\n".join(wrong)
 
 
+def test_the_guide_index_names_the_level_and_tracks_of_each_guide():
+    """docs/learn/README.md's Level column says where curriculum.yaml puts each guide:
+    "Level N" for a level's core, or "Level N, " and the tracks that list it ("RAG depth and
+    Agents"), so the index and the path send a reader to the same place."""
+    titles = [t["title"] for t in plan()["tracks"]]
+    keys = {t["key"]: t["title"] for t in plan()["tracks"]}
+    expected = {}
+    for lv in plan()["levels"]:
+        for name in lv.get("learn") or []:
+            expected[name] = f"Level {lv['level']}"
+        tracks: dict[str, list[str]] = {}
+        for key, names in (lv.get("track_learn") or {}).items():
+            for name in names:
+                tracks.setdefault(name, []).append(keys[key])
+        for name, found in tracks.items():
+            found.sort(key=titles.index)
+            joined = found[0] if len(found) == 1 else ", ".join(found[:-1]) + " and " + found[-1]
+            expected.setdefault(name, f"Level {lv['level']}, {joined}")
+    index = (DOCS / "learn" / "README.md").read_text(encoding="utf-8")
+    rows = re.findall(
+        r"^\| \d+ \| \[[^\]]+\]\(([\w-]+\.md)\) \| [^|]+ \| ([^|]+?) \|$", index, re.M
+    )
+    assert sorted(name for name, _ in rows) == sorted(expected)
+    wrong = [
+        f"{name}: {level!r}, expected {expected[name]!r}"
+        for name, level in rows
+        if level != expected[name]
+    ]
+    assert not wrong, "\n".join(wrong)
+
+
 def test_every_lab_appears_exactly_once():
     labs = [u.number for u in all_units() if u.kind == "lab"]
     assert len(labs) == len(set(labs)), "a lab is listed twice"

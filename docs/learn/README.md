@@ -24,7 +24,7 @@ level's guides come first in that level: read them before its reading and labs.
 | 16 | [Graphs, state and checkpoints: workflows that branch, pause and resume](16-graphs-state-and-checkpoints.md) | 30 min | Level 2 |
 | 17 | [Seeing inside a run: traces and spans](17-tracing-and-observability.md) | 25 min | Level 2 |
 | 18 | [When first-pass search is not enough: reranking, query rewriting and filters](18-better-retrieval.md) | 30 min | Level 2, RAG depth |
-| 19 | [Memory is just text you choose to send again](19-memory-and-context-management.md) | 30 min | Level 2, Agents |
+| 19 | [Memory is just text you choose to send again](19-memory-and-context-management.md) | 30 min | Level 2, RAG depth and Agents |
 | 20 | [Can you trust the grader? Agreement, bias and noise in LLM judges](20-judging-the-judge.md) | 25 min | Level 2, Evals |
 | 21 | [Designing so that injection cannot hurt: trust boundaries, least privilege and sandboxes](21-securing-llm-systems.md) | 30 min | Level 2, Safety |
 | 22 | [From one prompt to many users: latency, streaming and serving](22-serving-and-streaming.md) | 35 min | Level 2, Serving |
