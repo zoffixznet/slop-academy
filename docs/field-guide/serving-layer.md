@@ -1,6 +1,6 @@
 # The serving layer: a web app over the same engines
 
-`slop serve` runs a small FastAPI app (`src/slop_academy/web/`) with the screens listed in
+`./slop serve` runs a small FastAPI app (`src/slop_academy/web/`) with the screens listed in
 `NAV` in `src/slop_academy/web/app.py`: Study, Compare, Screener, Progress, Curriculum, Evals,
 Experiments and System. It adds no new AI logic. The CLI and the web app are both thin layers over
 `src/slop_academy/services.py` and the modules behind it, so an answer, a comparison or a
@@ -168,10 +168,10 @@ What changes when the app serves more than one person on one machine:
   result by default; lab 16 wires every framework's token stream into it and lab 09 exposes
   an OpenAI-compatible endpoint. Streamed text is shown before the output guard has run, so
   the page needs a way to retract or mark an answer the guard later rejects.
-- **Health and shutdown.** Readiness is `slop doctor`'s checks (Ollama reachable, models
+- **Health and shutdown.** Readiness is `./slop doctor`'s checks (Ollama reachable, models
   present, index built), liveness is the process answering at all; the System screen and
   `/api/system` are the local versions. Graceful shutdown cancels the queue and the running
-  job; `slop serve` gives open requests three seconds (uvicorn's `timeout_graceful_shutdown`),
+  job; `./slop serve` gives open requests three seconds (uvicorn's `timeout_graceful_shutdown`),
   because an event stream on a running job only ends with the job and would otherwise keep
   the server up until the model finished. A deployment that kills the process mid-generation
   loses that job's
@@ -202,13 +202,13 @@ Each of these happened here or is the subject of a review exercise built from a 
   that pinned the protection was edited to pin its removal, which is the moment a reviewer
   should stop.
 - **Settings dumped where secrets live.** Review exercise
-  [01](../exercises/review/01-doctor-settings.md) prints every setting in `slop doctor --json`
+  [01](../exercises/review/01-doctor-settings.md) prints every setting in `./slop doctor --json`
   and logs them on every command; `Settings` holds a Qdrant API key, and the log file handler
   is at `DEBUG` unconditionally, so the key lands in the output people are asked to paste into
   bug reports. List safe fields, or mask by name, and test that a sentinel never appears.
 - **Concurrency added next to the queue.** Review exercise
   [05](../exercises/review/05-concurrent-eval-cases.md) runs eval cases four at a time; an eval
-  in a terminal next to `slop serve` then does exactly what the single worker exists to
+  in a terminal next to `./slop serve` then does exactly what the single worker exists to
   prevent, and the latency column stops meaning what it did.
 - **Treating a blocked question as an error.** The guard's refusal is a result with verdicts,
   not an exception; rendering it as a failure would hide the one thing the user needs to see,

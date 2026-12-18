@@ -9,7 +9,7 @@ new `images` source whose document paths are the images' repository paths. Every
 that (chunking, the embedder, BM25, citations, ingest's change detection) is the pipeline that
 already exists. The work is in four places:
 
-- a `.png` extractor that is registered only while `slop ingest` runs, so a question can never
+- a `.png` extractor that is registered only while `./slop ingest` runs, so a question can never
   make the vision model load next to the chat model;
 - three ways to write the text (`SLOP_IMAGE_TEXT`): `alt` uses what the README already says
   about the image (its alt or link text and the bold-named bullet for that screen), `vision`
@@ -27,7 +27,7 @@ walkthroughs), rendered to PNG by a small Playwright script, with six new cases 
 
 The best measured configuration is `SLOP_IMAGE_TEXT=both` with prompt v2 and 960 px tiles: 0.75
 hit@5 against the alt text's 0.25, with no detectable change on `golden`. The default stays
-`alt`, so a plain `slop ingest` never needs a vision model; the tile size (960) and the prompt
+`alt`, so a plain `./slop ingest` never needs a vision model; the tile size (960) and the prompt
 (v2) default to what measured best.
 
 ## The code
@@ -51,7 +51,7 @@ def image_cache_dir(self) -> Path:
     return self.data_path / "image-descriptions"
 ```
 
-Add all five to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so `slop eval diff`
+Add all five to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`, so `./slop eval diff`
 lists them under "Settings that differ". They are index-time settings, so set them on the
 `eval run` as well as on the `ingest`, or the record says something the index does not.
 
@@ -331,7 +331,7 @@ picks the prompt.
 
 All runs are retrieval-only (`top_k` 5, `fetch_k` 20) over the 28 `multimodal` cases (22
 screens, 6 diagrams) against the full index (every other source too, so the README, the cli
-reference and the field guide compete with the images). Each variant is `slop ingest --source
+reference and the field guide compete with the images). Each variant is `./slop ingest --source
 images` with the settings below, then a run with the same settings. The vision model is
 `qwen3-vl:2b-instruct` at `num_ctx` 4096 in every vision run.
 
@@ -347,7 +347,7 @@ images` with the settings below, then a run with the same settings. The vision m
 | `lab56-both-v2` | alt plus the above | 0.75 [0.57, 0.89] | 0.58 [0.42, 0.74] |
 
 Recall@5 equals hit@5 throughout (one expected source per case). Paired differences from
-`slop eval diff` (B minus A):
+`./slop eval diff` (B minus A):
 
 | A | B | hit@5 | MRR |
 |---|---|---|---|
@@ -377,7 +377,7 @@ The vision text wins on what is written on the screen and on the diagrams, which
 caption at all. Of the 21 cases the alt variant missed, 14 had a field-guide chunk and 5 a
 README chunk in their top 5: the prose about a screen really is the near miss. With both, 7
 misses remain. In those, the top 5 is text about the same feature: the code and docs that
-handle cloud keys for the API-key question, `vram.py` and the `slop vram` reference for the
+handle cloud keys for the API-key question, `vram.py` and the `./slop vram` reference for the
 models table, the evals and judge pages for the per-case scores, `screener/graph.py` and the
 walkthrough for the screener graph's loop. A better description alone will not fix those.
 
@@ -399,7 +399,7 @@ a second. No cloud key is needed for any of this.
 
 Read against their images, the descriptions are mostly accurate transcriptions. Prompt v1
 produced almost no description of the layout: no bar, no highlight, no chart. On the System
-screen the model misread `slop doctor` as `sloop doctor` and `ollama:slop-nomic-embed-text` as
+screen the model misread `./slop doctor` as `sloop doctor` and `ollama:slop-nomic-embed-text` as
 `ollamas: sloop-…` (two misreads, no invented controls). Prompt v2's paragraph added what v1
 left out (a blue bar for 4002 of 5000 MB, the selected nav item highlighted in yellow) and one
 invented element on the Study screen ("a list of relevant tools" for the engine chips). On the
@@ -433,7 +433,7 @@ model gets right.
   registry ships empty" test still holds.
 - A failed description is a skipped file. The loader catches any extractor error and logs
   `corpus.skip`. If the vision model is not pulled, the ingest reports fewer documents rather
-  than failing, and a re-ingest then removes those images' old chunks. Check `slop ingest`'s
+  than failing, and a re-ingest then removes those images' old chunks. Check `./slop ingest`'s
   document count (11 here) after changing vision settings.
 - Index settings that the index does not record. `SLOP_IMAGE_TEXT`, the tile size and the
   prompt decide what the index holds, but the eval run only records what is set when the eval
@@ -453,7 +453,7 @@ model gets right.
 
 ## What to try next
 
-- Teach `slop vram` about the vision model (an `image` role in its table, estimated from
+- Teach `./slop vram` about the vision model (an `image` role in its table, estimated from
   `/api/show` like the others) so the budget check covers ingest as well as answering.
 - One chunk per tile instead of one document per image, with the tile's pixel range as
   metadata, so a citation can point at the part of a long page that answered.

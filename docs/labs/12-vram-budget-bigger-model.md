@@ -54,7 +54,7 @@ else for the room it needs.
   `qwen3:8b` variant and a reduced-context variant of the existing chat model both follow
   this same shape.
 - `src/slop_academy/config.py`: `chat_model`, `num_ctx`, `vram_budget_mb`, `vram_strict`.
-- `src/slop_academy/vram.py`: `estimate_model()`/`collect()`/`build_report()`, what `slop
+- `src/slop_academy/vram.py`: `estimate_model()`/`collect()`/`build_report()`, what `./slop
   vram` uses to compare a configuration's estimate against what's actually loaded.
 - `src/slop_academy/cli.py`: `vram` command, and `compare`'s `--model` option (repeatable),
   for measuring quality across configurations.
@@ -87,10 +87,10 @@ else for the room it needs.
   `ollama_keep_alive` (`SLOP_OLLAMA_KEEP_ALIVE`; the `/v1` path the `pydantic-ai` engine and
   the judge use takes no keep-alive and follows the server's `OLLAMA_KEEP_ALIVE` instead) and
   `ollama_device`.
-- CLI: `slop vram --json` for the estimate and what is loaded; `--model` on `slop eval run`
-  and `slop compare` (repeatable on `compare`, which unloads each model before loading the
+- CLI: `./slop vram --json` for the estimate and what is loaded; `--model` on `./slop eval run`
+  and `./slop compare` (repeatable on `compare`, which unloads each model before loading the
   next) overrides the chat model and never the judge; `--no-judge` scores schema, citations,
-  refusal and retrieval only; `slop doctor` checks that a tag exists.
+  refusal and retrieval only; `./slop doctor` checks that a tag exists.
 - Eval rows: `latency_s`, `output_tokens` and `input_tokens` per case give tokens per second
   per answer; the `Models` table in `report.md` records which model answered, and the baseline
   key includes the `--model`, so a `--check` on a variant needs its own entry.
@@ -100,8 +100,8 @@ else for the room it needs.
 - Create each variant as its own derived Ollama tag (`ollama create <name> -f
   <file>`, the same mechanism `make models` uses for the committed Modelfiles) so each
   configuration is addressable by name (`ollama:<name>`) without touching the defaults.
-- `slop vram` compares the *configured* estimate against what's *actually loaded*
-  (`/api/ps`'s `size_vram`); run it right after loading each variant (a single `slop ask`
+- `./slop vram` compares the *configured* estimate against what's *actually loaded*
+  (`/api/ps`'s `size_vram`); run it right after loading each variant (a single `./slop ask`
   is enough to load the model) to see both numbers and whether anything reports as offloaded
   to system RAM (`ModelEstimate.offloaded`).
 - Measure generation speed with a fixed prompt and repeated runs, not a single call: local
@@ -110,7 +110,7 @@ else for the room it needs.
   distinguishes "slower but still GPU-bound" from "CPU-bound," which the VRAM budget page's
   worked example numbers illustrate.
 - KV-cache quantization needs both `OLLAMA_KV_CACHE_TYPE` (`q8_0` or `q4_0`) and
-  `OLLAMA_FLASH_ATTENTION=1` set on the Ollama server, not just on the client side; `slop
+  `OLLAMA_FLASH_ATTENTION=1` set on the Ollama server, not just on the client side; `./slop
   vram`'s estimate already accounts for this through `kv_bytes_per_element()` reading
   `OLLAMA_KV_CACHE_TYPE` from the environment, so a mismatch between what the server is
   actually doing and what you measure is worth double-checking there first.
@@ -118,7 +118,7 @@ else for the room it needs.
   call on the paths that honour it, and a local judge loads next to the model under test on
   every judged case, which is why the judged comparison below uses a cloud judge.
 - Separate load time from generation time. A run with `keep_alive` 0 reloads the model on
-  every call, so its `latency_s` is not generation speed; one warm `slop ask` before the
+  every call, so its `latency_s` is not generation speed; one warm `./slop ask` before the
   measurement, or a run with the model resident, is.
 
 ## Eval command
@@ -127,13 +127,13 @@ One named run per configuration, without the judge, so that nothing but the mode
 is resident:
 
 ```sh
-SLOP_OLLAMA_KEEP_ALIVE=0 slop eval run -e chain -n 10 --no-judge --model ollama:slop-qwen3-4b-instruct -x lab12-4b-default --note "4B, num_ctx 8192, fully resident"
-SLOP_OLLAMA_KEEP_ALIVE=0 slop eval run -e chain -n 10 --no-judge --model ollama:<your-reduced-context-tag> -x lab12-4b-ctx4096 --note "4B, num_ctx 4096"
-SLOP_OLLAMA_KEEP_ALIVE=0 slop eval run -e chain -n 10 --no-judge --model ollama:<your-partial-offload-qwen3-8b-tag> -x lab12-8b-offload --note "8B, partial offload"
-slop eval list
-slop eval diff <lab12-4b-default run> <lab12-4b-ctx4096 run>
-slop eval diff <lab12-4b-default run> <lab12-8b-offload run>
-slop eval history -p lab12-
+SLOP_OLLAMA_KEEP_ALIVE=0 ./slop eval run -e chain -n 10 --no-judge --model ollama:slop-qwen3-4b-instruct -x lab12-4b-default --note "4B, num_ctx 8192, fully resident"
+SLOP_OLLAMA_KEEP_ALIVE=0 ./slop eval run -e chain -n 10 --no-judge --model ollama:<your-reduced-context-tag> -x lab12-4b-ctx4096 --note "4B, num_ctx 4096"
+SLOP_OLLAMA_KEEP_ALIVE=0 ./slop eval run -e chain -n 10 --no-judge --model ollama:<your-partial-offload-qwen3-8b-tag> -x lab12-8b-offload --note "8B, partial offload"
+./slop eval list
+./slop eval diff <lab12-4b-default run> <lab12-4b-ctx4096 run>
+./slop eval diff <lab12-4b-default run> <lab12-8b-offload run>
+./slop eval history -p lab12-
 ```
 
 Each diff pairs the variant against the default on the same cases: `citations ok`, `refusal
@@ -146,19 +146,19 @@ For a judged comparison, keep the judge off the GPU:
 
 ```sh
 SLOP_JUDGE_MODEL=google:gemini-2.5-flash \
-slop compare --engine chain --dataset golden --limit 10 -x lab12-judged \
+./slop compare --engine chain --dataset golden --limit 10 -x lab12-judged \
     --model ollama:slop-qwen3-4b-instruct \
     --model ollama:<your-partial-offload-qwen3-8b-tag> \
     --model ollama:<your-reduced-context-tag>
 ```
 
-`slop compare` unloads each chat model before loading the next, but a local judge would load
+`./slop compare` unloads each chat model before loading the next, but a local judge would load
 next to the model under test on every judged case, so two chat models would be resident at
 once. Use a cloud judge as above (see "Choosing a judge" in the README), or add `--no-judge`
 and compare retrieval, refusal and latency only.
 
 Compare the summary table's `faithful`/`coverage`/`mean_latency_s` columns across
-configurations, alongside your own VRAM (`slop vram --json` while each variant is loaded)
+configurations, alongside your own VRAM (`./slop vram --json` while each variant is loaded)
 and tokens/s measurements for each. Write the result as one table per configuration: VRAM
 estimated and measured, whether anything is offloaded, tokens per second from repeated warm
 calls, CPU load, and the paired quality and latency differences against the default with
@@ -172,7 +172,7 @@ bigger model at all.
 
 ## Checkpoint questions
 
-1. Why do `slop vram`'s estimate and `/api/ps`'s `size_vram` disagree for a partially
+1. Why do `./slop vram`'s estimate and `/api/ps`'s `size_vram` disagree for a partially
    offloaded model, where is the rest of the model, and which of the two numbers is the budget
    check about?
 2. Why must two chat models never be resident during a comparison, which setting unloads a

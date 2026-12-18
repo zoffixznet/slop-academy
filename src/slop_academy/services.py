@@ -180,7 +180,7 @@ def list_eval_runs(settings: Settings) -> list[RunInfo]:
 def _run_dir(settings: Settings, name: str) -> Path:
     path = (settings.runs_dir / name).resolve()
     if path.parent != settings.runs_dir.resolve() or not path.is_dir():
-        raise EvalError(f"no eval run named {name!r}", hint="see `slop eval list`")
+        raise EvalError(f"no eval run named {name!r}", hint="see `./slop eval list`")
     return path
 
 

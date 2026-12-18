@@ -19,7 +19,7 @@ commit.
 
 | Piece | Listens on | Authentication |
 |---|---|---|
-| `slop serve` (web app and JSON API) | `127.0.0.1:8420` by default | none |
+| `./slop serve` (web app and JSON API) | `127.0.0.1:8420` by default | none |
 | `make dev-server` | `127.0.0.1:8420` | none |
 | `make qdrant-up` | `127.0.0.1:6333` | none |
 | `make adk-web` (the ADK dev UI) | `127.0.0.1:8000` | none |
@@ -33,7 +33,7 @@ and curriculum status, read traces. Keep them on localhost.
 
 ## Localhost binding
 
-`slop serve` binds to `127.0.0.1` unless you pass `--host` or set `SLOP_WEB_HOST`. Binding to
+`./slop serve` binds to `127.0.0.1` unless you pass `--host` or set `SLOP_WEB_HOST`. Binding to
 `0.0.0.0` or `::` prints a warning that the app now listens on every interface. The container
 image has to listen on all interfaces inside the container, so the compose file publishes the
 port on `127.0.0.1` only, and the image runs as an unprivileged user.
@@ -104,7 +104,7 @@ exploitable flaw in the way this project uses it.
 - Use the repository host's private vulnerability reporting (on GitHub: the **Security** tab,
   **Report a vulnerability**). If that is not available, open an issue asking for a private
   contact and leave the details out of it.
-- Include the commit you tested, how you ran the app (`slop serve`, `make dev-server` or the
+- Include the commit you tested, how you ran the app (`./slop serve`, `make dev-server` or the
   container stack, and any `SLOP_WEB_*` settings), the requests or steps that show the
   problem, and what an attacker gains.
 - Please give the maintainer a reasonable chance to fix it before publishing.

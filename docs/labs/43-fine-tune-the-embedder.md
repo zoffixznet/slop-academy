@@ -53,7 +53,7 @@ The pairs come from three places already in the repo:
   your current index already has.
 - Paraphrases. `evals/datasets/cache-paraphrases.yaml` (lab 27) rewords sixteen golden
   questions; the `cp-` cases keep their seed's expected sources.
-- Synthetic questions. `slop eval synth` samples chunks and has the chat model write a question
+- Synthetic questions. `./slop eval synth` samples chunks and has the chat model write a question
   for each one, saved next to the excerpt it came from. A draft is a ready-made pair, and
   `--seed` gives you a different sample each time. Read a few: a question the excerpt does not
   answer is a wrong pair.
@@ -102,8 +102,8 @@ your baseline index; it names both models and suggests a data dir per model.
 mkdir -p data-tuned
 ln -s "$PWD/data/corpus" data-tuned/corpus
 ln -s "$PWD/data/runs" data-tuned/runs
-SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft slop ingest --json
-SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft slop doctor
+SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft ./slop ingest --json
+SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft ./slop doctor
 ```
 
 - `tests/test_lab_hooks_43_45.py` registers a fake provider, builds and queries an index with
@@ -113,7 +113,7 @@ SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/
 
 - Write the split down as a dataset file, not a list in your head: a `golden-heldout.yaml`
   with the held-out cases (in your data dir, or in `evals/datasets/` if you mean to keep it),
-  so `slop eval run -d <path>` measures exactly those cases before and after.
+  so `./slop eval run -d <path>` measures exactly those cases before and after.
 - Start from the model you serve today. nomic-embed-text's weights are on Hugging Face as
   `nomic-ai/nomic-embed-text-v1.5` (it needs `trust_remote_code=True`) and expect the
   `search_query: ` and `search_document: ` prefixes; train with them. For the CPU route, a
@@ -127,7 +127,7 @@ SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/
   forget what it knew; the held-out cases and `golden-hard` tell you when.
 - Normalise the output vectors. The store uses cosine distance, and a model trained with a
   dot-product loss can produce vectors of uneven length.
-- Fine-tuning moves the dense half only. Look at `dense_rank` in `slop search --json` for a few
+- Fine-tuning moves the dense half only. Look at `dense_rank` in `./slop search --json` for a few
   held-out questions under both models before you read the fused metrics.
 - The experiment record keeps `SLOP_EMBED_MODEL` but not the provider; say which provider and
   which training run in `--note`.
@@ -135,13 +135,13 @@ SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -d golden-heldout.yaml -x lab43-base-heldout
-slop eval run --retrieval-only -d golden-hard -x lab43-base-hard
-SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft slop eval run --retrieval-only -d golden-heldout.yaml -x lab43-tuned-heldout --note "MNRL, 2 epochs, 640 pairs"
-SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft slop eval run --retrieval-only -d golden-hard -x lab43-tuned-hard
-slop eval diff <lab43-base-heldout run> <lab43-tuned-heldout run>
-slop eval diff <lab43-base-hard run> <lab43-tuned-hard run>
-slop eval history -p lab43-
+./slop eval run --retrieval-only -d golden-heldout.yaml -x lab43-base-heldout
+./slop eval run --retrieval-only -d golden-hard -x lab43-base-hard
+SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft ./slop eval run --retrieval-only -d golden-heldout.yaml -x lab43-tuned-heldout --note "MNRL, 2 epochs, 640 pairs"
+SLOP_DATA_DIR=data-tuned SLOP_EMBED_PROVIDER=tuned SLOP_EMBED_MODEL=data/models/nomic-ft ./slop eval run --retrieval-only -d golden-hard -x lab43-tuned-hard
+./slop eval diff <lab43-base-heldout run> <lab43-tuned-heldout run>
+./slop eval diff <lab43-base-hard run> <lab43-tuned-hard run>
+./slop eval history -p lab43-
 ```
 
 Success is a paired difference on `hit@5`, `recall@5` and `mrr` for the held-out cases and for

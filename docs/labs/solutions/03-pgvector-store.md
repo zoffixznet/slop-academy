@@ -36,9 +36,9 @@ clause (a single name goes in as a one-element list).
 Choosing. `SLOP_STORE_BACKEND=qdrant|pgvector` (default `qdrant`) and `SLOP_PG_DSN`
 (default `postgresql://slop:slop@localhost:5432/slop`, which is what `make pgvector-up`
 creates), read by one factory, `store/backend.py:open_store(settings)`. `build_runtime()` and
-`slop doctor` go through it; nothing else in the code base knows two backends exist.
+`./slop doctor` go through it; nothing else in the code base knows two backends exist.
 
-One more caller to convert on the current code: `slop explain` (`src/slop_academy/explain.py`)
+One more caller to convert on the current code: `./slop explain` (`src/slop_academy/explain.py`)
 reads the store with Qdrant filters of its own, `iter_payloads(["doc_hash"], flt)` on a source
 and a path and `all_chunks(source_filter(source))`. Give those two methods plain arguments in
 the seam (`iter_payloads(fields, source=None, path=None)`, `all_chunks(source=None)`) and have
@@ -169,7 +169,7 @@ EXISTS vector`, sets `hnsw.iterative_scan = strict_order` (ignored on pgvector b
 turns `psycopg.OperationalError` into a `ConfigError` that names host, port and database but
 never the password. `exists()` is `to_regclass('docs_chunks') IS NOT NULL`; `meta()` raises
 `StoreNotBuilt` when the tables are missing, which is what the retriever's first
-`check_embedder` turns into the usual "run `slop ingest`" message.
+`check_embedder` turns into the usual "run `./slop ingest`" message.
 
 `src/slop_academy/store/backend.py`:
 
@@ -187,7 +187,7 @@ def open_store(settings: Settings, create: bool = False) -> VectorStore:
 `pg_dsn: str = "postgresql://slop:slop@localhost:5432/slop"`, next to `qdrant_url`.
 `src/slop_academy/runtime.py`: `Runtime` keeps `store` and drops `client`; `build_runtime()`
 takes `store=` (tests pass an in-memory `QdrantStore`) and otherwise calls `open_store()`;
-`close()` calls `store.close()`. `slop doctor` reports `docs: 6038 chunks (pgvector)` through
+`close()` calls `store.close()`. `./slop doctor` reports `docs: 6038 chunks (pgvector)` through
 the same factory. `"store_backend"` joins `SETTING_KEYS` in
 `src/slop_academy/evals/experiments.py`, so an eval diff lists it under the settings that
 differ. `make pgvector-up` runs
@@ -206,16 +206,16 @@ record.
 ## Measurement
 
 The swap is proved the same way lab 01 and lab 02 were: a retrieval-only run over the full
-golden set on each backend, then `slop eval diff` between them. Both indexes hold the same
+golden set on each backend, then `./slop eval diff` between them. Both indexes hold the same
 corpus at the same chunking (1200/150) and the same embedding model, so every difference in
 the diff is the store.
 
 ```sh
 make pgvector-up
 export SLOP_STORE_BACKEND=pgvector
-slop ingest
-slop eval run --retrieval-only -x lab03-pgvector-retrieval --note "pgvector store, retrieval only"
-slop eval diff <qdrant retrieval run> <pgvector retrieval run>
+./slop ingest
+./slop eval run --retrieval-only -x lab03-pgvector-retrieval --note "pgvector store, retrieval only"
+./slop eval diff <qdrant retrieval run> <pgvector retrieval run>
 ```
 
 The paired diff over 254 cases (B minus A, Qdrant to pgvector). The Qdrant side is the
@@ -327,7 +327,7 @@ the lab's question, and it says the swap preserved retrieval.
 - 2026-10-22: brought the seam up to the current store and retriever: `get_chunks()` joins the
   abstract methods (stored runs are re-judged through it), the source filter takes one name or
   a list (`Sources`, `source_filter()`, `MatchAny`; the SQL uses `= ANY(%s)`), and
-  `slop explain`'s two filtered reads are listed as callers to convert. Named the runs behind
+  `./slop explain`'s two filtered reads are listed as callers to convert. Named the runs behind
   the measurements and said which ones are not among the recorded runs. Added the link to the
   lab.
 - 2026-10-22: cited the module under `src/slop_academy/evals/` by its full path; a bare

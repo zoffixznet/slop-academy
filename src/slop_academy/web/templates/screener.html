@@ -8,7 +8,7 @@
     <p class="summary rich" data-verdict>{{ g.summary|code }}</p>
   </div>
   <div class="pts">
-    <div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li class="rich">{{ p.text|code }}{% if p.source %} {{ cite_chip(p.source, key ~ "-src-" ~ p.source, "Show the source") }}{% endif %}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
+    <div class="hit"><h3>Covered</h3><ul>{% for p in g.covered %}<li class="rich">{{ p.text|code }}{% if p.source %} {{ cite_chip(p.source, key ~ "-src-" ~ p.source, "Show the source") }}{% endif %}{% if p.evidence %}<br><span class="muted small" data-evidence>You said: <q>{{ p.evidence }}</q></span>{% endif %}</li>{% else %}<li>Nothing from the rubric yet.</li>{% endfor %}</ul></div>
     <div class="miss"><h3>Missed</h3><ul>{% for p in g.missed %}<li class="rich">{{ p.text|code }}{% if p.source %} {{ cite_chip(p.source, key ~ "-src-" ~ p.source, "Show the source") }}{% endif %}</li>{% else %}<li>Nothing missed.</li>{% endfor %}</ul></div>
   </div>
   {% if g.sources %}<div class="sources">{% for s in g.sources %}{{ source_card(key ~ "-src-" ~ s.n, s.n, s, s.quote, s.chunk_id) }}{% endfor %}</div>{% endif %}

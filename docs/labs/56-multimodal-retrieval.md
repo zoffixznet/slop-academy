@@ -78,7 +78,7 @@ source `images` and the image's repository path (`docs/assets/system.png`) with 
 card explains the convention. Nothing in the index has that source yet, so every case scores
 zero until you build it. `ingest_documents()` in `src/slop_academy/store/ingest.py` takes any
 list of `Document`s and a `sources` set, and leaves every source not in that set alone. A
-retrieval-only run (`slop eval run --retrieval-only`) scores the cases with no chat model.
+retrieval-only run (`./slop eval run --retrieval-only`) scores the cases with no chat model.
 
 Watch three things while you work. First, a tall full-page screenshot becomes thousands of
 image tokens: a 1280 by 8589 capture came to about 4,000 prompt tokens, and at `num_ctx` 4096
@@ -116,13 +116,13 @@ as the descriptions: `make screenshots` changes the image bytes, and with them i
 
 - Write the description prompt for retrieval, not for a person. Ask for the screen's name, its
   panels and controls, the visible headings and labels copied exactly, and what the user can
-  do there. Then look at what the embedder sees with `slop search --source images --full`.
+  do there. Then look at what the embedder sees with `./slop search --source images --full`.
 - Tile tall images. Split a full-page capture into overlapping viewport-sized pieces, describe
   each, and either join the descriptions into one document or index the tiles separately with
   the same path. Count image tokens with the `prompt_eval_count` Ollama returns.
 - Keep the VRAM plan explicit. Describe at ingest time, when only the embedder is resident,
-  and never at question time next to the chat model. Run `slop vram` before and `ollama ps`
-  after, and note that `slop vram` does not know your vision model unless you teach it.
+  and never at question time next to the chat model. Run `./slop vram` before and `ollama ps`
+  after, and note that `./slop vram` does not know your vision model unless you teach it.
 - Small vision models invent text. Read every description once against its image and count
   the invented labels. A description that names a button the screen does not have will
   retrieve on questions it should not.
@@ -134,15 +134,15 @@ as the descriptions: `make screenshots` changes the image bytes, and with them i
 ## Eval command
 
 ```sh
-slop eval run -d multimodal --retrieval-only -x lab56-before --note "no images source"
-slop ingest --source images
-slop eval run -d multimodal --retrieval-only -x lab56-alt --note "alt text and nearby prose"
-slop eval run -d multimodal --retrieval-only -x lab56-vlm --note "qwen3-vl:2b, prompt v1"
-slop eval run -d multimodal --retrieval-only -x lab56-vlm-tiles --note "tall captures tiled"
-slop eval diff <lab56-alt run> <lab56-vlm run>
-slop eval run -d golden --retrieval-only -x lab56-golden-after
-slop eval diff <a golden retrieval-only run before the images> <lab56-golden-after run>
-slop eval history -p lab56-
+./slop eval run -d multimodal --retrieval-only -x lab56-before --note "no images source"
+./slop ingest --source images
+./slop eval run -d multimodal --retrieval-only -x lab56-alt --note "alt text and nearby prose"
+./slop eval run -d multimodal --retrieval-only -x lab56-vlm --note "qwen3-vl:2b, prompt v1"
+./slop eval run -d multimodal --retrieval-only -x lab56-vlm-tiles --note "tall captures tiled"
+./slop eval diff <lab56-alt run> <lab56-vlm run>
+./slop eval run -d golden --retrieval-only -x lab56-golden-after
+./slop eval diff <a golden retrieval-only run before the images> <lab56-golden-after run>
+./slop eval history -p lab56-
 ```
 
 Report `hit@5` and MRR for each variant with their intervals, and the paired difference

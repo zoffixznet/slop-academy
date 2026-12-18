@@ -146,7 +146,7 @@ if soft:
 hits = rankings[0] if len(rankings) == 1 else fuse_results(rankings, k)
 ```
 
-An explicit `source` from the caller (`slop search -s adk`) still wins and is never
+An explicit `source` from the caller (`./slop search -s adk`) still wins and is never
 softened; soft mode only applies to what the router decided.
 
 `scripts/route_accuracy.py` loads each dataset, calls `router.route(case.question)` and

@@ -36,7 +36,7 @@ model call, and a thread whose `next` names a node but whose `interrupts` is emp
 or a timeout inside `grade`) is continued with `graph.invoke(None, config)`, which re-runs
 the cut-off node. `run_interactive()` treats a `KeyboardInterrupt` while waiting for input as
 a normal pause, because the checkpoint that produced the prompt is already on disk;
-`run_scripted()` and `slop screener --answers-file` play the human from a list, which is how
+`run_scripted()` and `./slop screener --answers-file` play the human from a list, which is how
 the unit and smoke tests drive it; and the web app's
 `src/slop_academy/web/app.py:create_app.screener_job` runs each `start` and `answer` as its
 own job that opens a fresh `ScreenerSession` over the same checkpoint file, the shape a
@@ -190,7 +190,7 @@ Each of these was made here first; the pointers show the fix.
   `.interrupts`, which is exactly what `pending()` branches on; `get_state_history` gives every
   step. `src/slop_academy/screener/session.py:session_view` reads all of it without a model:
   `build_graph(settings)` compiles the graph from settings alone, and `get_state` needs no run
-  context. `slop screener --list` and `slop screener --resume <id>` are the CLI's view of the
+  context. `./slop screener --list` and `./slop screener --resume <id>` are the CLI's view of the
   same.
 - **The checkpoint file.** It is plain SQLite under the data directory: one thread per session
   (`select thread_id, count(*) from checkpoints group by thread_id`); a thread with no rows is
@@ -203,9 +203,9 @@ Each of these was made here first; the pointers show the fix.
   id and the step (`start`, `answer`, `continue`); the resume re-running the interrupted node
   is visible as that node's span appearing again under the `answer` step. The
   [screener walkthrough](walkthroughs/screener.md) reads one session across three traces.
-- **The approval diff.** For lab 15, `slop eval diff <approval-off> <approval-auto>` must read
+- **The approval diff.** For lab 15, `./slop eval diff <approval-off> <approval-auto>` must read
   "no detectable difference" on every quality row with an empty "Checks that flipped" table;
-  `slop eval diff <approval-off> <approval-deny>` must show every answered case moved to
+  `./slop eval diff <approval-off> <approval-deny>` must show every answered case moved to
   refused or blocked in "Status changes" and none to error. `.cases[] | select(.status=="error")
   | .error` finds a denial that was mishandled.
 - **Tests with fakes.** `tests/test_screener.py:test_interrupt_then_resume_in_a_fresh_graph_object_continues_the_session`

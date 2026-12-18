@@ -5,9 +5,9 @@ Diff: `scripts/exercises/review/10-explain-wider-window.diff`
 
 ## The pull request
 
-> **Give `slop explain` room for whole modules**
+> **Give `./slop explain` room for whole modules**
 >
-> `slop explain src/slop_academy/screener/graph.py` shows the first few chunks and lists the
+> `./slop explain src/slop_academy/screener/graph.py` shows the first few chunks and lists the
 > rest as "not shown (too long to include)", and the explanation is about a third of the
 > module. Same for any class over a couple of hundred lines. The 7,000-character budget was
 > sized for the engines' 8K window, but explain is a different kind of call: one question,
@@ -45,7 +45,7 @@ point at places to look (not at answers; not every one of them leads to a proble
 1. Where is the chat model's context length set, and what does the README say about passing a larger `num_ctx` per request? What happens on the server when a request asks for a different one?
 2. Estimate the KV cache of the default chat model at 8K and at 16K with the formula in the VRAM field guide. Where does the difference go on a shared GPU?
 3. Set `SLOP_NUM_CTX=4096` and read the code that picks the window. Does it do what the new comment says?
-4. Which corpus sources can `slop explain` read from (look at its options), and what does the `repo` source include besides Python files?
+4. Which corpus sources can `./slop explain` read from (look at its options), and what does the `repo` source include besides Python files?
 5. What does `check_context_injection` already skip so that documentation about attacks survives it?
 6. What would a test of the guard's removal have had to set up?
 

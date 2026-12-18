@@ -17,7 +17,7 @@ The stretch goals (SFT on the chosen side, KTO, the 4B) are not built.
    100 of the remaining questions, again spread over the topics, are answered four times each
    by the base tag through `chain` at temperature 0.8. That is on-policy data: the answers
    come from the model being tuned, not from the 4B. Every answer goes to the answer log like
-   any `slop ask`, and the rating goes to `ratings.jsonl` in a feedback directory, one line
+   any `./slop ask`, and the rating goes to `ratings.jsonl` in a feedback directory, one line
    per answer, `who: ai:judge`. The pair builder reads only those two files, so human ratings
    in the same store would be used the same way (a person's rating outranks the judge's on
    the same answer).
@@ -59,11 +59,11 @@ The stretch goals (SFT on the chosen side, KTO, the 4B) are not built.
 6. **Six judged runs, one chat model at a time.** The judge stays the default 4B for both
    models, which is what makes the diff fair, but two chat models and the embedder do not fit
    the budget together, and the judge is called through Ollama's OpenAI-compatible endpoint,
-   which takes no keep-alive. `scripts/lab48_eval.py` is `slop eval run` with a case hook
+   which takes no keep-alive. `scripts/lab48_eval.py` is `./slop eval run` with a case hook
    that unloads the judge before each case and the model under test after it, and records
    what Ollama holds at both points (`vram.jsonl` next to the report). Base and tuned on the
    40 held-out questions, on the first 120 cases of `golden` and on `redteam`, each pair
-   compared with `slop eval diff`.
+   compared with `./slop eval diff`.
 
 ## The code
 
@@ -170,7 +170,7 @@ questions whole. After training, the merge happens on the CPU in bf16, never on 
 4-bit weights.
 
 The eval wrapper (`scripts/lab48_eval.py`) is `run_eval` plus `write_run` with the
-experiment record, as `slop eval run` does, and one case hook:
+experiment record, as `./slop eval run` does, and one case hook:
 
 ```python
 def before_case(self, case_id, question):
@@ -267,7 +267,7 @@ rule behind them.
 ### The paired runs
 
 Six runs through `scripts/lab48_eval.py`, the 4B judge on every golden run, each pair
-compared with `slop eval diff`; in all three diffs the only setting that differs is
+compared with `./slop eval diff`; in all three diffs the only setting that differs is
 `chat_model`. Differences are the tuned model minus the base, with the paired 95% interval.
 
 | set (cases) | metric | base | DPO | difference | verdict |
@@ -365,7 +365,7 @@ point change.
   is gone (three seconds at most here), and record what is resident: without `vram.jsonl` the
   run would have looked fine.
 - The judge goes through Ollama's OpenAI-compatible endpoint, which takes no keep-alive, so it
-  stays resident after scoring a case. `slop eval run --model` keeps the judge on the 4B (which
+  stays resident after scoring a case. `./slop eval run --model` keeps the judge on the 4B (which
   is what makes the comparison fair) and so needs the swap for two chat models to fit.
 - A judge call that times out (120 seconds, on a busy card) raised out of the rating loop and
   stopped the whole sampling phase. Rate each answer on its own, skip the failures and give

@@ -14,7 +14,7 @@
    match instead of costing a retry. That explains the dashboard: fewer quotes were rejected,
    so fewer retries, and the citation-validity rate went up. The check got more lenient, and the
    metric that measures the check reported the leniency as an improvement.
-4. **Confirm in an eval.** With the defect, expect `slop eval diff` against the reference to show
+4. **Confirm in an eval.** With the defect, expect `./slop eval diff` against the reference to show
    fewer retries and fewer `citations` warnings without a matching rise in faithfulness: more
    quotes are accepted, but the judge reads the actual excerpts and is not fooled by them.
 

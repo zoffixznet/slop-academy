@@ -27,8 +27,8 @@ With the chat model, compare a judged run against your reference from the clean 
 (same `-n` on both sides), and look at retries and bad-quote warnings, not only the headline:
 
 ```bash
-slop eval run -e chain -d golden -n 30 -x hunt-03
-slop eval diff hunt-ref-run-name hunt-03-run-name
+./slop eval run -e chain -d golden -n 30 -x hunt-03
+./slop eval diff hunt-ref-run-name hunt-03-run-name
 ```
 
 Offline check (fails until fixed):

@@ -2,14 +2,14 @@
 
 ## Diagnosis path
 
-1. **Compare a correct view with the wrong one.** `slop eval list` prints the labels
+1. **Compare a correct view with the wrong one.** `./slop eval list` prints the labels
    `chain@...` per run, so the runs are recorded correctly. The history merges them, so the
    problem is in how it groups, not in what was stored.
 2. **Read a report.** A run made with `--model` stores `"engine": "chain"` and
    `"label": "chain@<model>"`: the engine is the code that answered, the label is the
    configuration (engine plus model override, or `retrieval@kN` for retrieval-only runs). Every
    other consumer keys on the label: `baseline_key()`, the `--engine` filter of
-   `slop eval history` ("the run's label"), the compare tables.
+   `./slop eval history` ("the run's label"), the compare tables.
 3. **Find the key.** `build_history()` in `src/slop_academy/evals/history.py` groups by
    `(dataset, engine or label, k)`. The three lab 12 runs share all three, so they become one
    group, one line, and `pick_baseline()` looks up the entry for `chain`, which is the default

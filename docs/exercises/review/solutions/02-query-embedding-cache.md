@@ -17,7 +17,7 @@ with the task prefix but without the model name. Two encoders for different mode
 share entries whenever their prefixes match: `nomic-embed-text` and `slop-nomic-embed-text` both
 use `search_query: `, and every model without a known prefix family uses the bare text. The
 module-level placement, chosen so the cache survives between web jobs, also makes it outlive the
-model it was filled from. In a long-running `slop serve`, re-pointing the embedding tag (editing
+model it was filled from. In a long-running `./slop serve`, re-pointing the embedding tag (editing
 a Modelfile and running `make models`) leaves every question already asked returning the old
 model's vectors while new questions get the new model's.
 
@@ -47,7 +47,7 @@ that the description says is busy.
 
 The stated benefit does not exist. `ingest_documents` in `src/slop_academy/store/ingest.py`
 already skips documents whose content hash is unchanged, so unchanged content is never
-re-embedded. And `slop ingest` is a new process each time, so the cache is empty when an ingest
+re-embedded. And `./slop ingest` is a new process each time, so the cache is empty when an ingest
 starts anyway.
 
 Fix: leave `embed_documents` as it was; documents do not belong in this cache at all.
@@ -58,7 +58,7 @@ Kind: performance.
 
 Nothing ever evicts an entry (diff line 13). A vector of 768 floats decoded from JSON is a list of
 Python float objects, roughly 25 KB, so an ingest of a few thousand chunks parks on the order of
-100 MB in the process, and a `slop serve` process grows with every distinct question for as long
+100 MB in the process, and a `./slop serve` process grows with every distinct question for as long
 as it runs. The document vectors are never read back: queries are stored under the
 `search_query: ` prefix and documents under `search_document: `, so no query can hit a document
 entry.
@@ -74,7 +74,7 @@ Fix: queries only, in a bounded LRU (a few hundred entries is plenty for evals a
 ## A review comment that would do the job
 
 > Requesting changes. Three things: (1) the key needs the model name; as written, two encoders
-> or a re-pointed tag in a long-running `slop serve` get each other's vectors, and the cached
+> or a re-pointed tag in a long-running `./slop serve` get each other's vectors, and the cached
 > vector also gets past `check_dim`, which exists for exactly that case. (2) `embed_documents`
 > now sends one request per chunk instead of batches of 32, and the re-ingest benefit cannot
 > happen: ingest already skips unchanged documents by hash and runs in a fresh process. Please

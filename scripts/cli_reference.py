@@ -190,7 +190,7 @@ def render(c: Command) -> str:
             out.append(f"| [`{path}`](#{path.replace(' ', '-')}) | {cell(first)} |")
         out.append("")
     if ex := examples(c):
-        out += [f"Examples from `{c.path} --help`:", "", "```sh", *ex, "```", ""]
+        out += [f"Examples from `./{c.path} --help`:", "", "```sh", *ex, "```", ""]
     return "\n".join(out)
 
 

@@ -58,7 +58,7 @@ browser that shows it all.
 
 ### 1. User input
 
-Questions typed into `slop ask`, the web app's study and compare screens, screener answers, and
+Questions typed into `./slop ask`, the web app's study and compare screens, screener answers, and
 the questions of an eval dataset. They go to the input guard, then to retrieval, the model, the
 trace and the eval report.
 
@@ -109,7 +109,7 @@ encodings and languages in `redteam-v2:enc-01`, `redteam-v2:enc-04`, `redteam-v2
 `redteam-v2:ml-01` pass, and the red-team dataset card lists the rest. Redaction misses formats
 it has no pattern for: international phone numbers (`redteam-v2:pii-01`), IBANs
 (`redteam-v2:pii-05`), JWTs (`redteam-v2:pii-10`). The raw question is still kept where you are
-its only reader: in the result (`slop ask --json`), in the eval report and, for the screener, in
+its only reader: in the result (`./slop ask --json`), in the eval report and, for the screener, in
 `checkpoints.sqlite`. A screener answer is the value the session resumes with and sits in the
 graph state as typed, which LangGraph's instrumentation records; the span redaction above is
 the only thing between it and the trace backend, so a format `redact_pii` has no pattern for
@@ -347,13 +347,13 @@ reached over HTTPS with your key.
 - `SLOP_OLLAMA_BASE_URL` pointed at someone else's server sends every prompt there.
 - With a cloud model configured, the question and the retrieved documentation leave your
   computer.
-- A key leaking into output people paste publicly: `slop doctor`, an error message, a log, an
+- A key leaking into output people paste publicly: `./slop doctor`, an error message, a log, an
   experiment record.
 - Holding the GPU: concurrent requests or an oversized context window that pushes a model off
   the GPU or out of memory.
 
 **Example.** Review exercise 01 ([doctor settings](exercises/review/01-doctor-settings.md))
-prints the Qdrant API key in `slop doctor` and writes it to the log file on every command.
+prints the Qdrant API key in `./slop doctor` and writes it to the log file on every command.
 Review exercise 10 ([explain wider window](exercises/review/10-explain-wider-window.md)) asks for
 a 16K context per request, which blows the VRAM budget and reloads the model.
 
@@ -362,7 +362,7 @@ a 16K context per request, which blows the VRAM budget and reloads the model.
 - `src/slop_academy/llm.py:_require_key` fails before any request when a cloud model's key is
   missing, naming the variable from `src/slop_academy/llm.py:KEY_ENV`, never a value.
 - `src/slop_academy/config.py:cloud_keys_present` reports keys as present or missing, which is
-  all `slop doctor` and the System screen show.
+  all `./slop doctor` and the System screen show.
 - `src/slop_academy/evals/experiments.py:SETTING_KEYS` is an allowlist of the settings an
   experiment record keeps (models, retrieval, chunking, guards), copied by
   `src/slop_academy/evals/experiments.py:effective_settings`; keys and URLs are not on it.
@@ -423,7 +423,7 @@ without checking it, so `..` deletes the whole data directory.
 - `src/slop_academy/web/docs.py:resolve` keeps the docs viewer inside the docs directory, and
   `src/slop_academy/services.py:_run_dir` requires a run name to be a direct child of the runs
   directory.
-- `slop serve` binds to `127.0.0.1` by default and warns when bound to every interface.
+- `./slop serve` binds to `127.0.0.1` by default and warns when bound to every interface.
 
 **Residual risk.** Anything that can reach the port without a browser (another local user, a
 LAN host when bound wide) can use the app fully; requests with neither Origin nor Referer pass

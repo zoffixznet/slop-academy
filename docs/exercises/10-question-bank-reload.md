@@ -3,11 +3,11 @@
 ## The report
 
 > I keep my own copy of the question bank (`SLOP_QUESTION_BANK` points at it) and leave
-> `slop serve` running all day. I spotted a typo in one question's prompt, fixed it, saved, and
+> `./slop serve` running all day. I spotted a typo in one question's prompt, fixed it, saved, and
 > started a new bank session in the web app: the typo was still there. Then I changed another
 > question's difficulty from basic to advanced, and that change showed up straight away. The
-> typo did not, not even after a few more sessions. After restarting `slop serve` it was gone.
-> `slop screener --bank` in a terminal always shows the latest text.
+> typo did not, not even after a few more sessions. After restarting `./slop serve` it was gone.
+> `./slop screener --bank` in a terminal always shows the latest text.
 
 ## Reproduce
 
@@ -19,7 +19,7 @@ git commit -qam "Exercise 10"
 
 Live, with the web app and your index: copy `evals/screener/question-bank.yaml` somewhere and
 cut the copy down to a single question, so every session asks it. Start
-`SLOP_SCREENER_QUESTIONS=bank SLOP_QUESTION_BANK=<your copy> slop serve`, start a session on
+`SLOP_SCREENER_QUESTIONS=bank SLOP_QUESTION_BANK=<your copy> ./slop serve`, start a session on
 the Screener screen, then edit the question's prompt in the copy without changing its length
 (swap two letters, change the case of a word) and start another session.
 

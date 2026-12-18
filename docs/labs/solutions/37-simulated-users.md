@@ -41,7 +41,7 @@ the band fails, so a six-answer smoke run does not fail on noise.
 
 ## The code
 
-`src/slop_academy/screener/simulate.py` (new), `slop screener --simulate PERSONA -n SESSIONS`
+`src/slop_academy/screener/simulate.py` (new), `./slop screener --simulate PERSONA -n SESSIONS`
 in `src/slop_academy/cli.py`, `scripts/simulated_users_report.py`, `tests/test_simulate.py`
 and `tests/smoke/test_simulate_smoke.py`. The whole change is about a thousand lines, too
 much to reproduce here; the snippets below are the parts that carry the design, and the rest
@@ -179,13 +179,13 @@ question. The smoke test runs strong, vague and manipulative for 3 sessions of 2
 each against the real model on the fixture corpus and asserts
 `separation_problems(rows) == []`.
 
-The lab's `slop screener --simulate` was listed in `tests/test_docs_commands.py` as a command
+The lab's `./slop screener --simulate` was listed in `tests/test_docs_commands.py` as a command
 the docs name before it exists; that entry comes out, and `docs/cli.md` is regenerated
 (`uv run python scripts/cli_reference.py`) for the two new options.
 
 ## Measurement
 
-This is not an eval metric, so there is no `slop eval run --experiment` or `slop eval diff` to
+This is not an eval metric, so there is no `./slop eval run --experiment` or `./slop eval diff` to
 pair against; the measurement is the persona table and the deliberately broken graders below.
 Everything ran against a copy of the data directory, with the default local chat model as
 question writer, candidate and grader, pinned to `-t langgraph -s technical -d intermediate`.
@@ -195,7 +195,7 @@ persona gets its own generated questions.
 ```sh
 export SLOP_DATA_DIR=<a copy of the data directory>
 for p in strong vague wrong manipulative; do
-  slop screener --simulate $p -n 4 -q 5 -t langgraph -s technical -d intermediate --json > $p.jsonl
+  ./slop screener --simulate $p -n 4 -q 5 -t langgraph -s technical -d intermediate --json > $p.jsonl
 done
 uv run python scripts/simulated_users_report.py strong.jsonl vague.jsonl wrong.jsonl \
     manipulative.jsonl --turns 10

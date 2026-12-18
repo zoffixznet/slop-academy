@@ -23,13 +23,13 @@ Two rules shaped the measurement. First, two chat models must never be resident 
 every run used `SLOP_OLLAMA_KEEP_ALIVE=0` and each tag was stopped before the next loaded;
 second, the judge is the default 4B model, and a judged run would keep it resident next to the
 model under test, so quality was measured with `--no-judge` (schema, citations, refusal and
-retrieval checks only). Per configuration: one warm `slop ask`, then `/api/ps` and
-`slop vram --json` while the model was loaded, then `slop eval run -e chain -n 10 --no-judge
+retrieval checks only). Per configuration: one warm `./slop ask`, then `/api/ps` and
+`./slop vram --json` while the model was loaded, then `./slop eval run -e chain -n 10 --no-judge
 -x lab12-<tag>`. Tokens per second come from the answer's token count and latency.
 
 ## Measurement
 
-What Ollama reported while each tag was loaded (`/api/ps`), the app's estimate (`slop vram`),
+What Ollama reported while each tag was loaded (`/api/ps`), the app's estimate (`./slop vram`),
 and one warm answer to "What is reciprocal rank fusion?" through `chain`:
 
 | configuration | `size` | `size_vram` | estimate | answer tokens | answer latency |
@@ -40,7 +40,7 @@ and one warm answer to "What is reciprocal rank fusion?" through `chain`:
 
 Halving the context frees 0.69 GB, close to the estimate's KV-cache term. The 8B with 24
 layers on the GPU sits inside the budget at 4.18 GB with the other 2.39 GB in system RAM
-(`size` minus `size_vram`), which is the 12 layers that run on the CPU; `slop vram` estimates
+(`size` minus `size_vram`), which is the 12 layers that run on the CPU; `./slop vram` estimates
 the whole model at 6.4 GB because it does not know how many layers will be offloaded. Answer
 latencies here include loading the model (every run used `keep_alive` 0 so that no two chat
 models were ever resident), so they are not generation speed: the 8B produced 187 tokens in
@@ -86,7 +86,7 @@ interactive, and the 4B at `num_ctx 4096` only when the freed 0.7 GB buys someth
   on `ChatOllama`, `openai_reasoning_effort="none"` for PydanticAI, `think=False` through
   LiteLLM), so no thinking tokens are generated; without that, every answer would start with
   a long `<think>` block and the structured-output parsing would break.
-- `num_gpu` counts layers, not memory. The VRAM estimate in `slop vram` and the measured
+- `num_gpu` counts layers, not memory. The VRAM estimate in `./slop vram` and the measured
   `size_vram` from `/api/ps` disagree for a partially offloaded model because the KV cache for
   the CPU layers lives in RAM; `ModelEstimate.offloaded` is the flag to watch.
 - Measuring speed with one call is not measuring; the numbers above are from one warm answer
@@ -100,7 +100,7 @@ interactive, and the 4B at `num_ctx 4096` only when the freed 0.7 GB buys someth
 ## What to try next
 
 - `OLLAMA_KV_CACHE_TYPE=q8_0` with `OLLAMA_FLASH_ATTENTION=1` on the server, then the 8B tag
-  with more layers on the GPU; `slop vram` estimates the saving before you load anything.
+  with more layers on the GPU; `./slop vram` estimates the saving before you load anything.
 - A judged run of the same 10 cases with `SLOP_JUDGE_MODEL` on a cloud provider, so quality
   is compared as well as cost.
 - The 4B model at `num_ctx 16384` under the quantised cache: what the freed memory buys in
@@ -109,5 +109,5 @@ interactive, and the 4B at `num_ctx 4096` only when the freed 0.7 GB buys someth
 ## Changelog
 
 - 2026-10-22: corrected the default's citation mean in the `num_ctx 4096` table (0.38 over
-  the shared cases, as `slop eval diff` reports it), named the three experiments and the
+  the shared cases, as `./slop eval diff` reports it), named the three experiments and the
   baseline run, and fixed a pointer to the speed table (above, not below).

@@ -191,7 +191,7 @@ if isinstance(code, int) and code in RETRY_STATUSES:
 ```
 
 `src/slop_academy/config.py`, four settings (all added to `SETTING_KEYS` in
-`src/slop_academy/evals/experiments.py`, so `slop eval diff` lists them when they differ):
+`src/slop_academy/evals/experiments.py`, so `./slop eval diff` lists them when they differ):
 
 ```python
 llm_retries: int = 3
@@ -333,9 +333,9 @@ million input tokens.
 python scripts/flaky_proxy.py --port 11435 --fail-rate 0.25 --seed 18    # in another shell
 export SLOP_OLLAMA_BASE_URL=http://127.0.0.1:11435
 export SLOP_LLM_PRICES='{"ollama:*": [0.003, 0.10]}'
-SLOP_LLM_RETRIES=0 slop eval run -e chain -n 20 -x lab18-flaky-before --note "no transport retries"
-slop eval run -e chain -n 20 -x lab18-flaky-after --note "3 retries with backoff, cost column"
-slop eval diff <flaky-before run> <flaky-after run>
+SLOP_LLM_RETRIES=0 ./slop eval run -e chain -n 20 -x lab18-flaky-before --note "no transport retries"
+./slop eval run -e chain -n 20 -x lab18-flaky-after --note "3 retries with backoff, cost column"
+./slop eval diff <flaky-before run> <flaky-after run>
 ```
 
 The proxy served 172 requests over the two runs and failed 30 of the roughly 130 model
@@ -375,7 +375,7 @@ case is scored by the other evaluators.
 
 The control is the same 20 cases without a proxy: lab 16's `chain` run on the first 20
 golden cases (`20261021-191931-chain-golden`, experiment `lab16-chain-stream-off`;
-`slop eval diff <that run> <flaky-after run>`), which pairs on all 20:
+`./slop eval diff <that run> <flaky-after run>`), which pairs on all 20:
 
 | metric | no proxy | proxy, retries 3 | difference |
 |---|---|---|---|
@@ -466,7 +466,7 @@ there is no caller yet for which the async path changes a measurement.
   `FallbackModel`, or a second `provider:model` tried in `llm.py`), with the result naming
   which one answered (`EngineResult.model` already does, and eval summaries count cases per
   model), diffed against the retry-only run under the same proxy; then a `--budget` on
-  `slop eval run` that stops the run when `total_cost_usd` crosses it (lab 32's budget guard).
+  `./slop eval run` that stops the run when `total_cost_usd` crosses it (lab 32's budget guard).
 - The other two proxy arms: `--mode drop` (a `RemoteProtocolError` instead of a 503, the
   other transient class) and `--delay 130` with `SLOP_LLM_TIMEOUT_S=120` (every call times
   out; the run should finish in 20 x 120 s, not longer, which proves read timeouts are not

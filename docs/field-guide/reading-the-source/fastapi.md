@@ -118,7 +118,7 @@ Put a breakpoint in `ServerErrorMiddleware.__call__` and run one test from
 `tests/test_web.py`; walk down the stack with `up`/`down` and name each frame's middleware.
 Then print `app.middleware_stack` after the first request, following `.app` attributes, and
 compare it with the order the `add_middleware` calls in `create_app` suggest. Finally run
-`slop serve`, open a job's event stream with `curl -N`, press Ctrl-C after one event, and watch
+`./slop serve`, open a job's event stream with `curl -N`, press Ctrl-C after one event, and watch
 the app log to see how long the server takes to stop the stream.
 
 ## Where this repo meets it

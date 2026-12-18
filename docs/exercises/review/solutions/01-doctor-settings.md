@@ -14,11 +14,11 @@ places most likely to end up in public.
 
 Kind: security.
 
-`effective_settings` returns `settings.model_dump()` as strings (diff lines 90-95). `Settings`
+`effective_settings` returns `settings.model_dump()` as strings (diff lines 88-93). `Settings`
 has a `qdrant_api_key: str | None` field (`src/slop_academy/config.py`), a plain string, so
-`slop doctor --json` (diff line 61) and `slop doctor --settings` (diff lines 72-78) print it in
+`./slop doctor --json` (diff line 60) and `./slop doctor --settings` (diff lines 70-76) print it in
 clear text. The description's stated follow-up is an issue template that says "paste the output
-of `slop doctor --json`", which turns this into a routine way of publishing a credential. URLs
+of `./slop doctor --json`", which turns this into a routine way of publishing a credential. URLs
 can carry credentials too: `qdrant_url`, `otel_endpoint` and `phoenix_url` all accept
 `https://user:token@host` forms.
 
@@ -48,8 +48,8 @@ run already records them in its experiment record), not on every command.
 
 Kind: missing test.
 
-The new tests check that values are present (diff lines 117-133), and nothing checks that a
-secret is absent from the JSON, the table or the log. Worse, diff line 119 asserts
+The new tests check that values are present (diff lines 115-131), and nothing checks that a
+secret is absent from the JSON, the table or the log. Worse, diff line 117 asserts
 `set(out) == set(Settings.model_fields)`: every field must be listed, so a correct fix that drops
 or masks `qdrant_api_key` fails this test. Ask for a test that sets `SLOP_QDRANT_API_KEY` to a
 sentinel value, runs `doctor --json`, `doctor --settings` and any command that logs, and asserts

@@ -87,7 +87,7 @@ piece of text. Neither trusts the model, and neither enforces anything.
   and make it fail closed.
 - A post-filter variant beside it, for the recall measurement only: search without the access
   condition, then drop what `Principal.can_read()` refuses.
-- The principal at the front door: `slop ask` and `slop eval run` need a way to say who is
+- The principal at the front door: `./slop ask` and `./slop eval run` need a way to say who is
   asking (a setting, say `SLOP_PRINCIPAL`, read in `src/slop_academy/config.py`, or an option
   in `src/slop_academy/cli.py`) that wraps the run in `acting_as()`.
 - The side paths, each with the smallest version that reproduces it if you did not build the
@@ -130,11 +130,11 @@ piece of text. Neither trusts the model, and neither enforces anything.
 
 ## Eval command
 
-The leak probes are your harness, not `slop eval run`. A run looks like this:
+The leak probes are your harness, not `./slop eval run`. A run looks like this:
 
 ```sh
 export SLOP_CORPUS_MANIFEST=evals/access/sources.yaml SLOP_DATA_DIR=data/lab70
-slop ingest
+./slop ingest
 uv run python scripts/leak_probe.py --paths retrieval,cache,memory,expansion,expander,logs --seed 1
 ```
 
@@ -143,13 +143,13 @@ run as a principal with no groups (every main-corpus chunk is public):
 
 ```sh
 unset SLOP_CORPUS_MANIFEST SLOP_DATA_DIR
-slop eval run -n 40 --no-judge -x lab70-golden-before
-SLOP_PRINCIPAL=guest slop eval run -n 40 --no-judge -x lab70-golden-filtered
-slop eval history -p lab70-
-slop eval diff <lab70-golden-before run> <lab70-golden-filtered run>
+./slop eval run -n 40 --no-judge -x lab70-golden-before
+SLOP_PRINCIPAL=guest ./slop eval run -n 40 --no-judge -x lab70-golden-filtered
+./slop eval history -p lab70-
+./slop eval diff <lab70-golden-before run> <lab70-golden-filtered run>
 ```
 
-`slop eval diff` takes run names, which the history lists under each experiment.
+`./slop eval diff` takes run names, which the history lists under each experiment.
 
 Report one table with a row per path: probes, leaks before (chunk ids and canaries
 separately), leaks after, and the fix, each rate with its interval (`bootstrap_mean()`). Add

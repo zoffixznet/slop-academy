@@ -85,7 +85,7 @@ modes is graded by one judge in one mode. Each engine keeps the thinking its mod
 call to `EngineResult.thinking`, eval rows record `thinking_chars`
 (`src/slop_academy/evals/runner.py`), and the `engine.answer` span carries the mode, the counts
 and the redacted text (`src/slop_academy/engines/base.py`). `reasoning` is part of every
-experiment record, so `slop eval diff` names it when two runs differ.
+experiment record, so `./slop eval diff` names it when two runs differ.
 
 Two measured facts shape how you read the numbers. First, `qwen3:1.7b` asked "What is
 17 * 23? Answer with the number only." with thinking on spent 960 to 1,730 tokens recomputing
@@ -133,7 +133,7 @@ account of where thinking pays on retrieval-grounded questions with a small mode
 
 ## Hints
 
-- Prove the model thinks before you measure anything. `slop ask --json` on one question with
+- Prove the model thinks before you measure anything. `./slop ask --json` on one question with
   `SLOP_REASONING=on` should show non-empty `thinking`; zero means the flag did not go out,
   or the model is a non-thinking build.
 - Thinking is screened like the answer. A run whose thinking restates the system prompt's
@@ -159,28 +159,28 @@ account of where thinking pays on retrieval-grounded questions with a small mode
   check against `eval_count` at the end. Get the model's template with `ollama show
   --template <tag>`. The continuation prompt ends with the assistant turn you started, your
   partial thinking, a short closing sentence and `</think>`, then a blank line.
-- Read some thinking. `jq -r '.thinking[0]'` on a few `slop ask --json` outputs per kind tells
+- Read some thinking. `jq -r '.thinking[0]'` on a few `./slop ask --json` outputs per kind tells
   you more about why a mode won or lost than any average: repetition, a right first idea
   talked out of, a refusal reasoned away.
-- Keep the VRAM plan explicit: `slop vram` before the first run, `ollama ps` after, one chat
+- Keep the VRAM plan explicit: `./slop vram` before the first run, `ollama ps` after, one chat
   model resident. Thinking does not change the weights, only how full the context gets.
 
 ## Eval command
 
 ```sh
 export SLOP_CHAT_MODEL=ollama:slop-qwen3-4b
-SLOP_REASONING=off slop eval run -d golden-hard -x lab61-hard-off --note "qwen3:4b-q4_K_M hybrid, thinking off, t=0.1"
-SLOP_REASONING=on slop eval run -d golden-hard -x lab61-hard-on --note "thinking on, t=0.1"
-SLOP_REASONING=on SLOP_TEMPERATURE=0.6 slop eval run -d golden-hard -x lab61-hard-on-t06 --note "thinking on, t=0.6"
-SLOP_REASONING=on SLOP_THINKING_BUDGET=512 slop eval run -d golden-hard -x lab61-hard-budget512 --note "stop and continue at 512"
-SLOP_REASONING=off slop eval run -d golden-hard -e pydantic-ai -x lab61-hard-off-pai
-SLOP_REASONING=on slop eval run -d golden-hard -e pydantic-ai -x lab61-hard-on-pai
-SLOP_REASONING=off slop eval run -d golden -n 60 -x lab61-golden-off
-SLOP_REASONING=on slop eval run -d golden -n 60 -x lab61-golden-on
-slop eval diff <lab61-hard-off run> <lab61-hard-on run>
-slop eval diff <lab61-hard-on run> <lab61-hard-budget512 run>
-slop eval diff <lab61-golden-off run> <lab61-golden-on run>
-slop eval history -p lab61-
+SLOP_REASONING=off ./slop eval run -d golden-hard -x lab61-hard-off --note "qwen3:4b-q4_K_M hybrid, thinking off, t=0.1"
+SLOP_REASONING=on ./slop eval run -d golden-hard -x lab61-hard-on --note "thinking on, t=0.1"
+SLOP_REASONING=on SLOP_TEMPERATURE=0.6 ./slop eval run -d golden-hard -x lab61-hard-on-t06 --note "thinking on, t=0.6"
+SLOP_REASONING=on SLOP_THINKING_BUDGET=512 ./slop eval run -d golden-hard -x lab61-hard-budget512 --note "stop and continue at 512"
+SLOP_REASONING=off ./slop eval run -d golden-hard -e pydantic-ai -x lab61-hard-off-pai
+SLOP_REASONING=on ./slop eval run -d golden-hard -e pydantic-ai -x lab61-hard-on-pai
+SLOP_REASONING=off ./slop eval run -d golden -n 60 -x lab61-golden-off
+SLOP_REASONING=on ./slop eval run -d golden -n 60 -x lab61-golden-on
+./slop eval diff <lab61-hard-off run> <lab61-hard-on run>
+./slop eval diff <lab61-hard-on run> <lab61-hard-budget512 run>
+./slop eval diff <lab61-golden-off run> <lab61-golden-on run>
+./slop eval history -p lab61-
 ```
 
 Report faithfulness, coverage and `refusal_correct` for each mode with their intervals, and

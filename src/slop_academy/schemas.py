@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # --- corpus / retrieval ------------------------------------------------------
 
@@ -270,15 +270,41 @@ class Question(BaseModel):
     rubric: list[RubricPoint] = Field(description="3 to 5 key points a strong answer covers")
 
 
+class Evidence(BaseModel):
+    point: int = Field(description="the number of a rubric point listed in covered")
+    quote: str = Field(
+        description="the words in the candidate's answer that cover that point, copied exactly"
+    )
+
+
+def _require_evidence(schema: dict[str, Any]) -> None:
+    # Stored grades from before evidence existed load with an empty list (the default), but
+    # the schema a grader model is constrained by lists it as required: with constrained
+    # decoding an optional field tends to be skipped.
+    required = schema.setdefault("required", [])
+    if "evidence" not in required:
+        required.insert(0, "evidence")
+
+
 class Grade(BaseModel):
     """The grader's structured verdict. Rubric points are referenced by their number in the
     question's rubric, so the points (and the chunks that ground them) stay structured instead
-    of being retyped, chunk ids and all, into prose."""
+    of being retyped, chunk ids and all, into prose.
 
-    score: int = Field(ge=0, le=5, description="0 (nothing useful) to 5 (complete and precise)")
-    summary: str = Field(description="the verdict in one or two short sentences")
+    `evidence` comes first so the grader quotes the candidate's own words before it decides
+    what they covered and what the answer scores; a covered point whose quote is not in the
+    answer is dropped after the call, and the score follows the points that remain."""
+
+    model_config = ConfigDict(json_schema_extra=_require_evidence)
+
+    evidence: list[Evidence] = Field(
+        default_factory=list,
+        description="for every covered point, the words in the candidate's answer that cover it",
+    )
     covered: list[int] = Field(description="numbers of the rubric points the answer covered")
     missed: list[int] = Field(description="numbers of the rubric points the answer missed")
+    score: int = Field(ge=0, le=5, description="0 (nothing useful) to 5 (complete and precise)")
+    summary: str = Field(description="the verdict in one or two short sentences")
     feedback: str = Field(description="grader notes: why this score, in a few sentences")
     model_answer: str = Field(description="a concise strong answer grounded in the docs")
     citations: list[Citation] = Field(default_factory=list)

@@ -16,7 +16,7 @@ Kind: silent behaviour change.
 
 `_connect` looks for the `my_note` column and, when the table exists without it, drops the
 table and recreates it empty (diff lines 86-90). Every existing user has that table: it is
-created the first time anyone marks a lab. So the first `slop curriculum`, the first visit to
+created the first time anyone marks a lab. So the first `./slop curriculum`, the first visit to
 the Curriculum screen, or opening any lab page in the docs viewer after upgrading (anything
 that calls `read_statuses`) wipes the user's whole record of which labs are attempted and done. The
 comment calls the data "quick to set again", which is true for one lab and not for a month of

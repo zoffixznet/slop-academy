@@ -177,7 +177,7 @@ class _Recording:
 
     def respond(self, prompt: PendingPrompt, turns) -> str:
         self.seen.append((prompt.kind, len(turns)))
-        return f"answer to {prompt.kind} {prompt.question_index}"
+        return f"{prompt.kind} {prompt.question_index}: dense and sparse rankings get fused"
 
 
 def test_run_driven_feeds_every_prompt_and_keeps_the_turns(runtime):
@@ -185,7 +185,10 @@ def test_run_driven_feeds_every_prompt_and_keeps_the_turns(runtime):
     out = run_driven(runtime, responder, questions=2, model=DocGroundedChat())
     assert isinstance(out.summary, SessionSummary)
     assert len(out.grades) == 2 and all(g.score == 4 for g in out.grades)
-    assert [t.reply for t in out.turns] == ["answer to question 1", "answer to question 2"]
+    assert [t.reply for t in out.turns] == [
+        "question 1: dense and sparse rankings get fused",
+        "question 2: dense and sparse rankings get fused",
+    ]
     assert responder.seen == [("question", 0), ("question", 1)]
     assert out.turns[1].prompt.previous is not None  # the second prompt carries grade one
 
@@ -202,7 +205,12 @@ def test_follow_ups_go_to_the_responder_too(runtime):
         "follow_up": "And what happens on resume?",
     }
     model = DocGroundedChat(grades=[follow])
-    out = run_driven(runtime, ScriptedResponder(["main answer", "follow-up reply"]), 1, model=model)
+    out = run_driven(
+        runtime,
+        ScriptedResponder(["Checkpoints keep each thread's state.", "follow-up reply"]),
+        1,
+        model=model,
+    )
     assert [t.prompt.kind for t in out.turns] == ["question", "follow_up"]
     assert out.grades[0].follow_up_answer == "follow-up reply"
 

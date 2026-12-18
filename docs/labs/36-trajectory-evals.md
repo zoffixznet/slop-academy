@@ -82,7 +82,7 @@ run's calls from a result or a stored row and drops the engine's own searches by
 term from `query_any` appearing in the query), a `match` mode, a `max_tool_calls` past which
 calls are waste, and the expected `outcome` (answered, refused, or blocked before any tool
 call). Its dataset card explains the five kinds of case. `load_dataset()` ignores the
-trajectory, so `slop eval run -d trajectories` runs the file like any golden set;
+trajectory, so `./slop eval run -d trajectories` runs the file like any golden set;
 `load_trajectories()` reads it back with the trajectories checked.
 
 ADK has trajectory scoring built in. `TrajectoryEvaluator`
@@ -113,7 +113,7 @@ rewrite, retrieve again).
   separately (the expected calls matched under the case's `match` mode, calls over
   `max_tool_calls`, rejected calls, the outcome), and one that scores a stored run directory.
 - Either an evaluator in `src/slop_academy/evals/evaluators.py` that `run_eval` uses when the
-  dataset has trajectories, or a `slop eval trajectory <run>` command in
+  dataset has trajectories, or a `./slop eval trajectory <run>` command in
   `src/slop_academy/cli.py` that scores a finished run. The second needs no new runs to
   iterate on the scorer.
 - An adapter from a row's `tool_log` to ADK `Invocation` objects for the comparison with
@@ -148,15 +148,15 @@ rewrite, retrieve again).
 ## Eval command
 
 ```sh
-slop eval run -e lc-agent -d trajectories -x lab36-lc
-slop eval run -e pydantic-ai -d trajectories -x lab36-pai
-slop eval run -e adk -d trajectories -x lab36-adk
-slop eval trajectory <lab36-lc run>
-slop eval trajectory <lab36-lc run> --adk --match in_order
-slop eval history -p lab36-
+./slop eval run -e lc-agent -d trajectories -x lab36-lc
+./slop eval run -e pydantic-ai -d trajectories -x lab36-pai
+./slop eval run -e adk -d trajectories -x lab36-adk
+./slop eval trajectory <lab36-lc run>
+./slop eval trajectory <lab36-lc run> --adk --match in_order
+./slop eval history -p lab36-
 ```
 
-(`slop eval trajectory` and its options are what you add, or the equivalent evaluator inside
+(`./slop eval trajectory` and its options are what you add, or the equivalent evaluator inside
 the eval run.) Success is a table per engine with the share of cases whose expected calls
 matched, the mean calls over `max_tool_calls`, the outcome accuracy, and the blocked cases
 that reached a tool (which should be zero), each with an interval over cases; the case-by-case
@@ -207,12 +207,12 @@ cases in four always pass and the rest never do has the same pass@1 and a pass^1
 The field-guide section in "Before you start" has the estimators, the flake rate and the
 variance split.
 
-`slop eval run --repeat N` (`run_eval(repeats=N)` in `src/slop_academy/evals/runner.py`) runs
+`./slop eval run --repeat N` (`run_eval(repeats=N)` in `src/slop_academy/evals/runner.py`) runs
 every selected case N times and keeps one row per trial, with `repeat` from 1 to N and
 `repeats` on the run. The trials go pass by pass: every case once, then every case again. The
 summary averages each case's trials before it averages over cases (`aggregate()`), so its
 intervals are still over the 24 cases, and `trials_by_case()` in
-`src/slop_academy/evals/report.py` groups a run's rows by case. `slop eval diff` pairs two
+`src/slop_academy/evals/report.py` groups a run's rows by case. `./slop eval diff` pairs two
 repeated runs by each case's mean over its trials and lists flips for first trials only. A
 repeated run gets its own baseline entry (`/r5` at the end of the key). Nothing in the
 repository computes pass^k, a flake rate, the variance split or a gate on repeats: those are
@@ -236,8 +236,8 @@ you installed one in an earlier lab, turns every trial after the first into a hi
   (`bootstrap_mean()` over the per-case estimates, never over trials).
 - The flake rate per case, the share of flaky cases with its n, and the variance split, in
   the same module.
-- An option on your `slop eval trajectory` command (`--passk`) that prints the table for a
-  repeated run, and a gate option that exits 7 like `slop eval run --check` when the rule you
+- An option on your `./slop eval trajectory` command (`--passk`) that prints the table for a
+  repeated run, and a gate option that exits 7 like `./slop eval run --check` when the rule you
   choose fails.
 - Tests with hand-built trial rows: a case that always passes, one that never does, one that
   passes 3 of 5 (work its pass^2 and pass^5 out by hand first), a crashed trial, and a
@@ -287,14 +287,14 @@ you installed one in an earlier lab, turns every trial after the first into a hi
 ### Measurement
 
 ```sh
-slop eval run -e lc-agent -d trajectories --repeat 5 -x lab36-rep-lc
-slop eval run -e pydantic-ai -d trajectories --repeat 5 -x lab36-rep-pai
-slop eval run -e adk -d trajectories --repeat 5 -x lab36-rep-adk
-SLOP_TEMPERATURE=0 slop eval run -e lc-agent -d trajectories --repeat 3 --no-judge -x lab36-rep-lc-t0
-slop eval trajectory <lab36-rep-lc run> --passk
-slop eval trajectory <lab36-rep-pai run> --passk --against <lab36-rep-lc run>
-slop eval diff <lab36-rep-lc run> <lab36-rep-pai run>
-slop eval history -p lab36-rep-
+./slop eval run -e lc-agent -d trajectories --repeat 5 -x lab36-rep-lc
+./slop eval run -e pydantic-ai -d trajectories --repeat 5 -x lab36-rep-pai
+./slop eval run -e adk -d trajectories --repeat 5 -x lab36-rep-adk
+SLOP_TEMPERATURE=0 ./slop eval run -e lc-agent -d trajectories --repeat 3 --no-judge -x lab36-rep-lc-t0
+./slop eval trajectory <lab36-rep-lc run> --passk
+./slop eval trajectory <lab36-rep-pai run> --passk --against <lab36-rep-lc run>
+./slop eval diff <lab36-rep-lc run> <lab36-rep-pai run>
+./slop eval history -p lab36-rep-
 ```
 
 (`--passk`, the gate and repeated runs in `--against` are what you add.) Success is, per

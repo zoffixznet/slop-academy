@@ -158,11 +158,11 @@ def test_predictable_failures_show_the_fix(client, monkeypatch):
     assert "not reachable" in done["error"] and done["fix"] == "ollama serve"
 
     def unbuilt(*a, **k):
-        raise StoreNotBuilt("the vector store has not been built", hint="run `slop ingest`")
+        raise StoreNotBuilt("the vector store has not been built", hint="run `./slop ingest`")
 
     monkeypatch.setattr("slop_academy.services.answer_question", unbuilt)
     done = wait(client, client.post("/api/ask", json={"question": "What is RAG?"}).json()["id"])
-    assert done["fix"] == "slop ingest"
+    assert done["fix"] == "./slop ingest"
     assert client.get("/").status_code == 200  # the server keeps serving
 
 
@@ -222,6 +222,7 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
         "rubric": [{"point": "interrupt() pauses", "chunk_id": top.id}],
     }
     grade = {
+        "evidence": [{"point": 1, "quote": "used interrupt()"}],
         "score": 4,
         "summary": "Solid and specific.",
         "covered": [1],
@@ -261,6 +262,8 @@ def test_screener_session_resumes_from_the_checkpoint(client, settings, runtime,
     assert "<summary>Model answer</summary>" in page
     assert 'aria-controls="fb1-src-1"' in page and 'id="fb1-src-1"' in page
     assert "<mark>" in page and "chunk_id" not in page
+    # The covered point shows the words of the answer that cover it.
+    assert "data-evidence>You said: <q>used interrupt()</q>" in page
     assert (
         client.post(f"/api/screener/sessions/{sid}/answer", json={"text": "again"}).status_code
         == 409
@@ -293,7 +296,7 @@ def test_a_grade_without_a_model_answer_has_no_model_answer_fold(client, runtime
         "covered": [],
         "missed": [1],
         "feedback": "No mechanism named.",
-        "model_answer": "No idea.",
+        "model_answer": "I would restart the whole server.",
         "citations": [],
         "follow_up": None,
     }
@@ -304,11 +307,56 @@ def test_a_grade_without_a_model_answer_has_no_model_answer_fold(client, runtime
     ).json()
     sid = started["session_id"]
     assert wait(client, started["job"]["id"])["status"] == "done"
-    answered = client.post(f"/api/screener/sessions/{sid}/answer", json={"text": "No idea."}).json()
+    answered = client.post(
+        f"/api/screener/sessions/{sid}/answer", json={"text": "I would restart the whole server."}
+    ).json()
     assert wait(client, answered["job"]["id"])["status"] == "done"
     page = client.get(f"/screener/{sid}").text
     assert "Session complete" in page and "Nothing useful." in page
     assert "Model answer" not in page
+
+
+def test_i_dont_know_scores_zero_without_the_grader_and_shows_what_to_read(
+    client, runtime, monkeypatch
+):
+    """The reply that once scored 5/5: no grading call, 0, every point missed, and the model
+    answer and its sources still shown so the learner knows what to read."""
+    from fakes import FakeStructuredChat, ai
+    from slop_academy.screener.progress import ProgressStore
+    from slop_academy.screener.topics import get_topic
+
+    monkeypatch.setattr(
+        "slop_academy.screener.progress.weighted_topic_choice",
+        lambda stats, rng, topics=None: "langgraph",
+    )
+    topic = get_topic("langgraph")
+    top = runtime.retriever.search(topic.hint, source=topic.source)[0].chunk
+    question = {
+        "topic": "langgraph",
+        "style": "technical",
+        "prompt": "How does a graph pause for a human and resume later?",
+        "rubric": [{"point": "interrupt() pauses the run", "chunk_id": top.id}],
+    }
+    # Only the question is scripted: a grading call would find no response and fail the job.
+    chat = FakeStructuredChat(responses=[ai(question)])
+    monkeypatch.setattr("slop_academy.screener.graph.langchain_chat_model", lambda *a, **k: chat)
+    started = client.post("/api/screener/sessions", json={"questions": 1}).json()
+    sid = started["session_id"]
+    assert wait(client, started["job"]["id"])["status"] == "done"
+    # No graded answer yet, so the session was opened with a newcomer's defaults.
+    opened = ProgressStore(runtime.settings.progress_db).get_session(sid).options
+    assert (opened.styles, opened.difficulty) == (("technical",), "basic")
+    assert opened.topics == ("rag", "evals", "structured-output", "guardrails")
+    answered = client.post(
+        f"/api/screener/sessions/{sid}/answer", json={"text": "I don't know"}
+    ).json()
+    assert wait(client, answered["job"]["id"])["status"] == "done"
+    page = client.get(f"/screener/{sid}").text
+    assert "Session complete" in page and "0<small>/5</small>" in page
+    assert "You said you don&#39;t know, so this scores 0." in page
+    assert "Nothing from the rubric yet." in page
+    assert "<summary>Model answer</summary>" in page and "interrupt() pauses the run" in page
+    assert 'id="fb1-src-1"' in page
 
 
 def test_evals_pages_show_reports_and_baseline_diff(client, settings, monkeypatch):

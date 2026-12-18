@@ -26,11 +26,11 @@ VRAM field guide (2 x 36 layers x 8 KV heads x 128 head dim x 2 bytes, per token
 pair over the default 5 GB budget, on a GPU shared with other applications, and Ollama either
 spills layers to the CPU (slow and CPU-heavy, the configuration the budget exists to avoid) or
 fails to load. And because every other caller (the engines, the screener, the judge) asks for
-the Modelfile's 8K, alternating `slop explain` with anything else reloads the model each time
+the Modelfile's 8K, alternating `./slop explain` with anything else reloads the model each time
 the window changes, which costs seconds per switch.
 
 The test (diff lines 67-80) asserts the new window is requested, which is the problem stated
-as a requirement. Nothing in the suite can see VRAM; `slop vram` and the smoke suite's loaded
+as a requirement. Nothing in the suite can see VRAM; `./slop vram` and the smoke suite's loaded
 model check are the places this would show.
 
 Fix: keep explain inside the configured window and spend it better: trim the target to the
@@ -46,7 +46,7 @@ Kind: security.
 The diff removes the `check_context` call on related excerpts (diff lines 31-44). The
 reasoning ("everything here is this repository's own code") is wrong twice.
 
-- `slop explain` takes `--source`, and any source in the manifest can be explained, including
+- `./slop explain` takes `--source`, and any source in the manifest can be explained, including
   the upstream documentation sources fetched from other projects' repositories. Related
   excerpts come from the index for that source, by search. That is the textbook path for
   indirect prompt injection: text the user did not write, retrieved and placed in front of the

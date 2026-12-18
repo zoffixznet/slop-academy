@@ -52,7 +52,7 @@ class CrossEncoderReranker:
 ```
 
 `scores()` is split out so a unit test can subclass it with a fake scorer and never load the
-model. The cross-encoder's score replaces the RRF score on each hit, so what `slop search` and
+model. The cross-encoder's score replaces the RRF score on each hit, so what `./slop search` and
 the web inspector print is the number the final order came from; the dense and sparse ranks
 stay on the hit for comparison.
 
@@ -70,7 +70,7 @@ retriever = Retriever(store, dense, sparse, top_k=settings.top_k, fetch_k=settin
 ```
 
 Add `"reranker"` to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` so the
-experiment record shows which runs had it on; `slop eval diff` then lists it under "Settings
+experiment record shows which runs had it on; `./slop eval diff` then lists it under "Settings
 that differ".
 
 Tests (`tests/test_rerank.py`): a `WordScorer(CrossEncoderReranker)` that scores a passage by
@@ -82,7 +82,7 @@ as `None`.
 ## Measurement
 
 Two retrieval-only runs over the full golden set (254 cases with expected sources), fetch-k
-20, top-k 5 (experiments `lab02-rrf` and `lab02-rerank`), then `slop eval diff` between them
+20, top-k 5 (experiments `lab02-rrf` and `lab02-rerank`), then `./slop eval diff` between them
 (B minus A, paired):
 
 | metric | RRF only | cross-encoder | difference |

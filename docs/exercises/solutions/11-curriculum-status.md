@@ -5,7 +5,7 @@
 1. **Watch the row.** After `--set attempted` the `lab_status` table has `4|attempted|<time>`.
    After `--set done` it has exactly the same row, time included. The write ran without an
    error and changed nothing.
-2. **Find the write.** `slop curriculum` calls `set_status()` in `src/slop_academy/curriculum.py`.
+2. **Find the write.** `./slop curriculum` calls `set_status()` in `src/slop_academy/curriculum.py`.
    `not-started` deletes the row; every other status runs one statement:
    `INSERT OR IGNORE INTO lab_status (lab, status, updated_at) VALUES (?, ?, ?)`.
 3. **Read the conflict clause.** `lab` is the primary key. `OR IGNORE` tells SQLite to skip the

@@ -5,7 +5,7 @@
 Know what a run costs before you start it and stop it when it costs more than you allowed.
 Account for every token a run spends (the engine's calls, its retries, the judge), roll the
 counts up per run and per named experiment, project the spend of a run onto every model in
-the committed price table, and add a budget guard to `slop eval run` that refuses a run
+the committed price table, and add a budget guard to `./slop eval run` that refuses a run
 whose projection is over a limit and stops one whose actual spend crosses it. Show the
 accounting is right by checking the totals against an independent count.
 
@@ -16,7 +16,7 @@ accounting is right by checking the totals against an independent count.
   and in "Common mistakes" the entries "Leaving the judge out", "Paths that report nothing
   count as zero", "Pricing a mixed run at one rate" and "A price table without a date".
 - [LLM evals](../field-guide/evals.md): "Report and baseline" and "Experiment records,
-  `slop eval list` and `slop eval diff`" for where the counts you roll up are stored, and in
+  `./slop eval list` and `./slop eval diff`" for where the counts you roll up are stored, and in
   "Common mistakes" the entry "A crashed case dropping out of the means" (what a stopped run
   does to every mean).
 - [Tracing with OpenTelemetry](../field-guide/tracing.md): "How to read a trace" for the
@@ -64,7 +64,7 @@ What is not counted: the judge (`JudgeEvaluator` in `src/slop_academy/evals/judg
 PydanticAI agent per case and drops its `usage`), the optional guard classifier
 (`SafetyClassifier` in `src/slop_academy/guardrails/policy.py` posts to Ollama's `/api/chat`
 itself), the query embeddings, and
-`slop eval synth`. With a cloud judge the judge is most of the bill.
+`./slop eval synth`. With a cloud judge the judge is most of the bill.
 
 `evals/prices.yaml` is a committed table of list prices per million tokens, keyed by
 `provider:model` (with `ollama:*` at zero), with the date the numbers were copied and the
@@ -77,7 +77,7 @@ returns a model's `Price` or `None` when the table does not know it.
 case: an exception from either ends that case as a crashed row with the exception's message,
 and the run goes on to the next case. Named experiments (`-x`, `--note`) write an
 `experiment.json` next to each report (`src/slop_academy/evals/experiments.py`), and
-`slop eval list` reads them back through `list_eval_runs()` in `src/slop_academy/services.py`.
+`./slop eval list` reads them back through `list_eval_runs()` in `src/slop_academy/services.py`.
 Lab 18 adds a cost column; this lab builds the accounting and the guard that column needs.
 
 ## Where to work
@@ -91,8 +91,8 @@ Lab 18 adds a cost column; this lab builds the accounting and the guard that col
 - `src/slop_academy/cli.py` (`eval_run`): a `--budget` option (or a setting), the pre-flight
   projection and the `case_hook` that enforces it; a new `SlopError` subclass in
   `src/slop_academy/errors.py` with its own exit code for a refused run.
-- `src/slop_academy/evals/report.py`: cost lines in the run report; `slop eval list` or a new
-  `slop eval cost` command for the per-experiment view.
+- `src/slop_academy/evals/report.py`: cost lines in the run report; `./slop eval list` or a new
+  `./slop eval cost` command for the per-experiment view.
 - `src/slop_academy/config.py` and `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`
   for any new setting, so the experiment record shows the budget a run ran under.
 - `tests/test_lab_hooks_31_34.py` shows the hook and the price table in tests; add yours next
@@ -131,14 +131,14 @@ Lab 18 adds a cost column; this lab builds the accounting and the guard that col
 ## Eval command
 
 ```sh
-slop eval run -e langgraph -n 30 -x lab32-accounting --note "engine and judge tokens"
-slop eval cost lab32-accounting                       # the command you add, or eval list
-slop eval cost lab32-accounting --project google:gemini-2.5-flash \
+./slop eval run -e langgraph -n 30 -x lab32-accounting --note "engine and judge tokens"
+./slop eval cost lab32-accounting                     # the command you add, or eval list
+./slop eval cost lab32-accounting --project google:gemini-2.5-flash \
     --project anthropic:claude-haiku-4-5 --project openai:gpt-5-mini
-slop eval run -e langgraph -n 30 --budget 0.05 -x lab32-guard --note "pre-flight refusal"
-SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval run -e chain -n 30 --budget 0.02 \
+./slop eval run -e langgraph -n 30 --budget 0.05 -x lab32-guard --note "pre-flight refusal"
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash ./slop eval run -e chain -n 30 --budget 0.02 \
     -x lab32-guard-cloud --note "stopped in flight"
-slop eval history -p lab32-
+./slop eval history -p lab32-
 ```
 
 (The command and option names are yours.) Success is a table per experiment: tokens in and
@@ -154,7 +154,7 @@ Model the local side too: measure the energy a local run uses (GPU power from `n
 --query-gpu=power.draw` sampled during the run, times its duration) and add an electricity
 price as a setting, so `ollama:*` gets a real per-run cost and the projection can answer
 "at what volume does the cloud model become cheaper than the local one?". Then use the cost
-per case as a metric in `slop eval diff`, so a change that keeps quality but doubles the
+per case as a metric in `./slop eval diff`, so a change that keeps quality but doubles the
 judge's tokens shows up as a regression.
 
 ## Checkpoint questions
@@ -163,7 +163,7 @@ judge's tokens shows up as a regression.
    that number a bound on, and what must the report say next to it?
 2. The judge runs after `after_case`. What are the two ways to keep an in-flight budget honest
    about it, and what does a stopped run have to carry in its report and experiment record so
-   `slop eval diff` is not fooled?
+   `./slop eval diff` is not fooled?
 3. Why is a projection onto another provider's model an estimate even with exact token
    counts, and which two things would you measure to give it a stated error?
 

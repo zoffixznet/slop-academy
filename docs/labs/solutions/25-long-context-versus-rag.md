@@ -26,7 +26,7 @@ try the next), and where the best page sits is a second knob (first, last next t
 question, or in the middle). Both are settings, so each variant is a named experiment with
 the setting recorded in `experiment.json`. Every page's fate is a step on the run (`page
 langchain/src/oss/langgraph/interrupts.mdx window 6/14 chunks ~5880t`), which is what the
-per-case table of `slop eval diff` shows when two runs took different paths.
+per-case table of `./slop eval diff` shows when two runs took different paths.
 
 The hybrid of the stretch goal is one more setting: send whole pages only when the hits sit
 on at most two pages and those pages fit whole, and the plain top-5 chunks otherwise.
@@ -47,7 +47,7 @@ long_context_hybrid: bool = False
 long_context_keep_hits: bool = False
 ```
 
-Add the five names to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` (so `slop eval
+Add the five names to `SETTING_KEYS` in `src/slop_academy/evals/experiments.py` (so `./slop eval
 diff` lists them under "Settings that differ") and register the engine in
 `src/slop_academy/engines/base.py`:
 
@@ -298,7 +298,7 @@ call.
 
 `chain` against `long-context` with its defaults (6,000 estimated tokens of pages, window
 cut, best page first), same commit, same local model as generator and judge, paired by case
-id with `slop eval diff`:
+id with `./slop eval diff`:
 
 | dataset | metric | chain | long-context | difference (B minus A) |
 |---|---|---|---|---|
@@ -315,7 +315,7 @@ id with `slop eval diff`:
 
 `hit@5`, `recall@5` and MRR are identical in every pair (difference exactly 0): both engines
 score the same first retrieval, which is the point of the two `set_retrieved()` calls. The
-quality rows are judged on the cases both runs answered (33 of 40 on golden), as `slop eval
+quality rows are judged on the cases both runs answered (33 of 40 on golden), as `./slop eval
 diff` reports them.
 
 The cost line, from the report rows (input tokens as the server counted them, summed over
@@ -495,7 +495,7 @@ than any window, and as the selector in front of either.
   (+0.00), which is the "keeps the wins of RAG" half of the stretch goal and none of the
   other half.
 - Identical prompts still produce a significant-looking difference. On the multi-hop set
-  the hybrid's first prompt was `chain`'s for every case, and `slop eval diff` still said
+  the hybrid's first prompt was `chain`'s for every case, and `./slop eval diff` still said
   "B worse by 0.12 [-0.23, -0.02]" on coverage. Fifteen cases, a sampling temperature of
   0.1, retries that diverge and a judge that scores a reworded answer differently are enough
   to push a paired interval off zero. At n = 15, one excluded zero in a dozen rows is what
