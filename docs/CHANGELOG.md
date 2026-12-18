@@ -19,6 +19,8 @@ project grew before its first release, grouped by area rather than by date.
 - Lab 02 solution notes: part 2's reranker latencies, search time and peak memory are re-measured
   (quality numbers unchanged); bge-reranker-v2-m3 now takes about 18 times MiniLM's time per
   question rather than about ten.
+- Retrieved text in the answer, explain and screener prompts can no longer close or open its own
+  `<doc>` block with a differently cased or spaced tag (`</DOC>`, `< /doc>`, `<Doc ...>`).
 
 ## 1.0.0 (2026-12-18)
 
