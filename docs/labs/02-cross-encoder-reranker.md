@@ -220,7 +220,9 @@ model goes anywhere near a product.
 - Pool before you label. Run RRF alone, the MiniLM reranker and the second reranker at
   `-k 10` over the 30 questions first, then label the union of their top 10 per question;
   label only one run's top 10 and the other systems are penalised for every chunk they bring
-  up that nobody judged. With three systems the union is often 15 to 20 chunks per question.
+  up that nobody judged. A run's `top` names each chunk by its section, so several chunks of
+  one section are one line to label; with three systems the union is often 7 to 15 sections
+  per question.
 - Write the rubric down before the first label, with one example per grade from this corpus,
   and label from the sheet without the system names on it. Label a few questions twice a day
   apart; the disagreement is your own label noise.
