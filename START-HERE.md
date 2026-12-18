@@ -139,7 +139,9 @@ still readable.
 
 **Second, Level 0.** Do [your first hour](docs/first-hour.md). It takes you from setup to
 your first question, shows you where the answer came from, and has you measure your first
-change the way every lab does.
+change the way every lab does. The rest of Level 0 on
+[the learning path](docs/learning-path.md#level-0-get-it-running) is a short read on what fits
+on your GPU and on `./slop explain`, then the baseline below.
 
 **Third, a baseline.** Take one short screener session, without looking anything up, and see
 it recorded. A first session asks basic questions on the Level 1 topics. When you do not know
