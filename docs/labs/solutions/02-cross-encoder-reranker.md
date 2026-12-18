@@ -228,8 +228,8 @@ the second table say how they were taken and which numbers changed.
 | system | nDCG@5 | nDCG@10 | MRR (top 10) | hit@5 | judged top 10 | rerank s/query | peak RSS |
 |---|---|---|---|---|---|---|---|
 | RRF alone | 0.64 [0.56, 0.70] | 0.73 [0.65, 0.79] | 0.71 [0.58, 0.85] | 0.87 [0.73, 0.97] | 1.00 | none (search 0.13 s) | 0.66 GB |
-| MiniLM-L-6 | 0.74 [0.68, 0.80] | 0.81 [0.75, 0.86] | 0.77 [0.64, 0.89] | 0.90 [0.77, 1.00] | 1.00 | 0.60 to 0.69 | 1.95 GB |
-| bge-reranker-v2-m3 | 0.71 [0.65, 0.76] | 0.80 [0.75, 0.85] | 0.82 [0.70, 0.93] | 0.93 [0.83, 1.00] | 1.00 | 10.3 to 11.4 | 6.79 GB |
+| MiniLM-L-6 | 0.74 [0.68, 0.80] | 0.81 [0.75, 0.86] | 0.77 [0.64, 0.89] | 0.90 [0.77, 1.00] | 1.00 | 0.40 | 1.95 GB |
+| bge-reranker-v2-m3 | 0.71 [0.65, 0.76] | 0.80 [0.75, 0.85] | 0.82 [0.70, 0.93] | 0.93 [0.83, 1.00] | 1.00 | 7.5 | 6.79 GB |
 
 Paired differences (`./slop eval diff`, B minus A):
 
@@ -240,27 +240,26 @@ Paired differences (`./slop eval diff`, B minus A):
 | bge minus RRF | +0.07 [-0.01, +0.16], no detectable difference | +0.07 [-0.01, +0.17], no detectable difference | +0.11 [-0.03, +0.25], no detectable difference | +0.07 [+0.00, +0.17], no detectable difference |
 
 The rerank column is the time to score one question's 20 candidates, timed apart from the eval
-runs on the saved candidates: load the model, one untimed warm-up pass over five questions,
-then three timed passes over all 30. That was done twice, and the column gives the median of
-each set's 90 timings. Neither reranker uses the GPU; both ran on a recent 24-core laptop
-processor, with ONNX Runtime spreading each call over every core. The CPU was shared with
-other jobs during the timing, and a model that uses every core slows down when
-anything else runs: one pass's mean ranged from 0.52 to 0.95 s for MiniLM and from 9.9 to
-13.1 s for bge-reranker-v2-m3. The least loaded eval run, bge's warm-up, took about 6.7 s a
-question for the rerank once its first query (17 s, download and model load included) is left
-out, close to the first measurement. Read the column as a ratio, bge at roughly fifteen times
-MiniLM's time, more than as a latency to plan around.
+runs on the saved candidates. Each timing set loaded the model, ran one untimed warm-up pass
+over five questions, then three timed passes over all 30. The column is the median of the
+mean times of three passes that had the machine to themselves: 0.40, 0.40 and 0.41 s for
+MiniLM, all from one set, and 7.3, 7.5 and 7.5 s for bge-reranker-v2-m3, from two sets,
+because other work started partway through both. Neither reranker uses the GPU; both ran on a
+recent 24-core laptop processor, with ONNX Runtime spreading each call over every core, so
+anything else running slows them down. Passes that overlapped other work averaged 0.52 to
+0.95 s for MiniLM and 9.5 to 13.1 s for bge-reranker-v2-m3.
 
 What changed from the first measurement: the RRF search took a median 0.13 s a question, not
-0.17 s, and the rerank column was first a run's mean `latency_s` minus that 0.17 s, 0.66 s for
-MiniLM and 6.98 s for bge-reranker-v2-m3, with bge at about ten times MiniLM's time instead
-of fifteen.
+0.17 s. The rerank column was first a run's mean `latency_s` minus that 0.17 s: 0.66 s for
+MiniLM, now 0.40 s, and 6.98 s for bge-reranker-v2-m3, now 7.5 s. So bge-reranker-v2-m3 now
+takes about 18 times MiniLM's rerank time, not about ten times.
 
 Peak RSS is the whole `slop` process (`/usr/bin/time -v`), so a reranker's own share is the
 difference from RRF's 0.66 GB: about 1.3 GB for MiniLM and 6.1 GB for bge-reranker-v2-m3. RRF
-and MiniLM measured the same as before. bge-reranker-v2-m3 changed: it peaked at 6.79 GB, not
-the 7.13 GB first reported, and its warm-up run, which put the model in the cache and loaded it
-for the first time, peaked at the same 6.79 GB, not the 7.9 GB the first pool run reached. The
+and MiniLM measured the same as before. bge-reranker-v2-m3 changed: both of its re-run eval
+runs peaked at 6.79 GB, not the 7.13 GB first reported, including the warm-up run that loaded
+the model first. The 7.9 GB the first pool run reached is not comparable: that run was the
+model's first use and downloaded it, while the re-run found it already in the cache. The
 re-run had a 9 GB memory cap with no swap; the first runs had an 8 GB cap.
 
 What this shows:
@@ -272,11 +271,11 @@ What this shows:
   place of repeats and near misses.
 - The newer model, about 25 times larger, is not better here. bge-reranker-v2-m3 has the best MRR and
   hit@5 of the three but no detectable gain on either. Its nDCG@5 is 0.03 below MiniLM's, with
-  an interval that only just excludes 0, and it costs about fifteen times the rerank time (ten
-  times in the first measurement) and about five times the memory. "MiniLM and bge are indistinguishable" is the honest reading on nDCG@10 and MRR.
-  To separate a 0.05 MRR difference with this spread (an interval about ±0.10 wide at 30
-  questions) would take about 120 questions. bge against RRF on nDCG@5 (+0.07, ±0.085) would
-  need about 45.
+  an interval that only just excludes 0, and it costs about 18 times the rerank time (about ten
+  times in the first measurement) and about five times the memory. "MiniLM and bge are
+  indistinguishable" is the honest reading on nDCG@10 and MRR. To separate a 0.05 MRR
+  difference with this spread (an interval about ±0.10 wide at 30 questions) would take about
+  120 questions. bge against RRF on nDCG@5 (+0.07, ±0.085) would need about 45.
 - The judged fraction is 1.00 for all three only because all three were pooled. With labels
   from RRF's top 10 alone, the same rankings give RRF 0.69 nDCG@5 (instead of 0.64), MiniLM 0.75
   and bge 0.72, with only 77% and 78% of the rerankers' top 10 judged. The ideal ordering loses
@@ -327,10 +326,11 @@ cc-by-nc-4.0, so "runs in the same library" says nothing about "may ship".
 - With a memory cap, give the ONNX model room. A 30-question run at `fetch_k` 20 peaked at
   6.8 GB in the re-run; the first runs peaked at 7.1 to 7.9 GB, and their 8 GB cap was barely
   enough.
-- Time a CPU reranker on an otherwise idle CPU, and time several passes. ONNX Runtime spreads
-  each call over every core, so it slows down as soon as other work needs a core: on a
-  shared CPU, the slowest pass over the same 30 questions took up to 1.8 times as long as the
-  fastest.
+- Time a CPU reranker on an otherwise idle machine, and time several passes. ONNX Runtime
+  spreads each call over every core, so it slows down as soon as other work needs a core: a
+  pass over the same 30 questions that overlapped other work took up to 2.4 times as long as
+  one that had the machine to itself (MiniLM 0.95 s against 0.40 s, bge-reranker-v2-m3 13.1 s
+  against 7.3 s).
 
 ## Changelog
 
@@ -344,7 +344,8 @@ cc-by-nc-4.0, so "runs in the same library" says nothing about "may ship".
 - 2026-11-20: added part 2 (graded relevance, nDCG and a second reranker), with its own runs
   over `golden-graded`; part 1's tables are unchanged.
 - 2026-12-18: re-measured part 2. Every quality number, interval and paired difference came
-  out the same. Changed: the RRF search time (0.17 to 0.13 s), the rerank times (now medians of
-  timed passes after a warm-up: MiniLM 0.66 to 0.60-0.69 s, bge-reranker-v2-m3 6.98 to
-  10.3-11.4 s on a shared CPU), bge-reranker-v2-m3's peak RSS (7.13 to 6.79 GB, and 7.9 to 6.79 GB
-  for the run that loaded it first) and its time against MiniLM (ten to about fifteen times).
+  out the same. Changed: the RRF search time (0.17 to 0.13 s), the rerank times (now timed
+  apart from the eval runs, as the median of three timed passes after a warm-up that had the
+  machine to themselves: MiniLM 0.66 to 0.40 s, bge-reranker-v2-m3 6.98 to 7.5 s, so about 18
+  times MiniLM's time instead of about ten) and bge-reranker-v2-m3's peak RSS (7.13 to
+  6.79 GB).
