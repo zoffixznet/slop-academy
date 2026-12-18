@@ -17,6 +17,7 @@ needs no model and no vector store.
 
 from __future__ import annotations
 
+import html
 import math
 import operator
 import random
@@ -303,10 +304,11 @@ def _format_context(chunks: list[RetrievedChunk]) -> str:
         c = r.chunk
         text = escape_doc_tags(c.text)
         # Code chunks carry their file and line range, so a code-reading question can name it.
-        where = f' path="{c.locator}"' if c.line_start is not None else ""
+        path = html.escape(c.locator, quote=True)
+        where = f' path="{path}"' if c.line_start is not None else ""
+        section = html.escape(c.heading or c.title, quote=True)
         parts.append(
-            f'<doc id="{c.id}" source="{c.source}" section="{c.heading or c.title}"{where}>\n'
-            f"{text}\n</doc>"
+            f'<doc id="{c.id}" source="{c.source}" section="{section}"{where}>\n{text}\n</doc>'
         )
     parts.append("</documents>")
     return "\n".join(parts)
