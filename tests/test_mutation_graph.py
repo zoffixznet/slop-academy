@@ -129,6 +129,7 @@ def test_every_node_logs_its_event_and_a_follow_up_is_asked_for_the_right_questi
                 "event": "screener.grade",
                 "topic": p.topic,
                 "score": score,
+                "grader_score": score,
                 "llm_calls": 1,
                 "pii": "pass",
                 "dropped_citations": 0,

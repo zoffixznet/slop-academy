@@ -236,7 +236,10 @@ scored 2 or more (control: 5 violations, 6 junk grades). Median of three reaches
 agreement on these 40 items at three times the calls, but its baseline was already 0.94, and
 it does not fix the failure that matters: a grader that gives a 5 to "it depends" five times
 out of six will give it a 5 as the median too. The capped rule fixes that for free, so it is
-the one to keep; it is opt-in so the original grader stays the control.
+the one to keep; it is opt-in so the original grader stays the control. The screener has
+since adopted a ceiling of its own (see the changelog): to rerun this measurement, record
+`outcome.grader_score` as the control's score, because `outcome.grade.score` is already held
+to the covered points.
 
 How many answers `./slop progress` needs: with the grader's own score the retest SD is 0.70, so
 a topic needs about 4 answers in each period before a one-point change in its mean is outside
@@ -297,6 +300,10 @@ so in practice the topic's own spread of scores, not 0.41, is the `s` to put in
 
 ## Changelog
 
+- 2026-12-18: `grade_answer()` now holds every score to 5 times the share of rubric points
+  covered, rounded up (one point of four allows a 2, where `coverage_score()` above gives a
+  1), and reports the grader's own number as `GradeOutcome.grader_score`. The measurements
+  here predate it and score the grader's own number.
 - 2026-10-22: the screener gained the question bank, which supplies the fixed rubric and
   model answer this measurement had to write with the chat model; the gotcha and the next
   steps say so.

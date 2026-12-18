@@ -135,28 +135,43 @@ attempts and mean score per question style. `./slop progress --json` has the sam
 ## How an answer is graded
 
 The grader is a language model, and a grader can be generous in ways that have nothing to do
-with your answer. Three checks keep the score about what you wrote.
+with your answer. Four checks keep the score about what you wrote.
 
 - **A reply that does not attempt the question scores 0 without a grading call.** That is an
   empty reply; "I don't know" in any of its forms ("idk", "no idea", "not sure", "dunno",
-  "pass", "skip", "I give up", "never heard of it", in any case and with any punctuation);
-  the question said back; or a reply too short to cover anything: a single content word, or
-  nothing the question did not already say. Two words are enough when one of them is yours
-  ("cosine similarity" answers a question about similarity metrics). The feedback still shows what a
-  strong answer covers and the sources it comes from (for a bank question, its hand-written
-  model answer), so you know what to read before the topic comes back. "I don't know, but I
-  think it..." followed by an attempt is graded as usual: a guess can earn credit.
+  "pass", "skip", "I give up", "never heard of it", "let me google that", "ask someone else",
+  "no clue mate", in any case and with any punctuation; a word that is filler only in such a
+  phrase, like "learned" in "I haven't learned this", still counts in "learned sparse
+  vectors"); the question said back, even with a word swapped, misspelt or added (most of the
+  question's words and next to nothing of your own, unless a word you added is a term from the
+  rubric or the reference documents: the question said back in a sentence that ends in "BM25"
+  is an answer); or a reply too short to cover anything:
+  nothing the question did not already say, or a single word that is not a term of the subject.
+  Two words are enough when one of them is yours ("cosine similarity" answers a question about
+  similarity metrics), and one is enough when it is a term from the rubric or the reference
+  documents the question is graded against ("BM25" to a question about keyword ranking
+  functions). The feedback still shows what a strong answer covers and the sources it comes
+  from (for a bank question, its hand-written model answer), so you know what to read before
+  the topic comes back. "I don't know, but I think it..." followed by an attempt is graded as
+  usual: a guess can earn credit.
 - **The grader sees your answer on its own.** It arrives in a message of its own, between
   `<candidate_answer>` tags, apart from the rubric and the reference documents, and the grader
   is told that only those words count.
 - **Every covered point needs a quote from your answer.** For each rubric point it counts as
   covered, the grade has to quote the words of your answer that cover it. A quote that is not
   in your answer (compared ignoring case, whitespace and punctuation), or that holds nothing
-  but a phrase lifted from the question, does not count: the grade is sent back to the grader to fix,
-  and a point still without a quote after the retries is moved to missed. When points are dropped,
-  the score is held to what the remaining points allow (5 times the share of rubric points
-  still covered, rounded up), and an answer with no covered point scores 0. The feedback names
-  the points that were not counted.
+  but a phrase lifted from the question, does not count. Neither does a quote of all or nearly
+  all of an answer longer than 20 words, unless it shares a word with the rubric point that the
+  question did not already use: quoted whole, a long answer would count for every point alike,
+  so the grader has to point at the part that covers each one. A shorter answer (one sentence,
+  or "cosine similarity") can be quoted whole. A grade with a quote that does not count is sent
+  back to the grader to fix, and a point still without a quote after the retries is moved to
+  missed. The feedback names the points that were not counted.
+- **The score follows the points covered.** It is never more than 5 times the share of rubric
+  points still covered, rounded up: one point of three allows a 2, four of five a 4, all of
+  them a 5, and an answer with no covered point scores 0. That holds whether the grader marked
+  the other points missed itself or the quote check dropped them. Below that ceiling the
+  grader's own score stands, so a complete answer the level rule holds to 3 stays a 3.
 
 Each covered point is shown with the words it was credited for (`you said: "..."` in the
 terminal, "You said:" in the web app), so you can check the grader's reading of your answer

@@ -121,10 +121,12 @@ are however long the candidate takes to type.)
    (`src/slop_academy/screener/graph.py:_invalid_rubric_numbers`), and a quote from the answer
    for every covered point (`src/slop_academy/screener/graph.py:_unsupported_points`). The
    reply passed first time. `src/slop_academy/screener/graph.py:_keep_supported` moves any
-   covered point still without a quote from the answer to missed and lets the score follow
-   the points that remain, and `src/slop_academy/screener/graph.py:_tidy_grade` normalises the
-   rest: each rubric point in exactly one of covered or missed, chunk ids scrubbed from the
-   prose. Score 3 of 5, points 1 and 4 covered, 2, 3 and 5 missed.
+   covered point still without a quote from the answer to missed and holds the score to what
+   the covered points allow (`src/slop_academy/screener/graph.py:_supported_score`), and
+   `src/slop_academy/screener/graph.py:_tidy_grade` normalises the rest: each rubric point in
+   exactly one of covered or missed, chunk ids scrubbed from the prose. The grader gave 3 of 5
+   with points 1 and 4 covered and 2, 3 and 5 missed; two points of five allow at most a 2
+   (5 x 2/5), so the recorded score is 2.
 7. **`route_after_grade`** found a `follow_up` in the grade ("What happens if a node performs
    a database write before calling interrupt(), and that write is not idempotent?") and routed
    to **`follow_up_ask`**, which interrupts again.
@@ -152,7 +154,7 @@ LangGraph implements the pause with an exception) and that the result carries
 `__interrupt__` (it does). Neither fact is in the five chunks it was given, and it then
 asserted something wrong of its own ("`interrupt()` returns a Command object"). The rubric
 itself has a duplicate (points 2 and 5 both say "idempotent"). The candidate's follow-up reply
-covered the idempotency point, but follow-ups are not graded, so the score stays 3.
+covered the idempotency point, but follow-ups are not graded, so the score stays 2.
 
 None of this is a bug in the graph. It is what grounding a grader in a handful of retrieved
 chunks buys and costs: it cannot invent rubric points from nowhere, and it also cannot credit

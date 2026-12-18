@@ -167,6 +167,97 @@ def test_recall_in_a_way_of_saying_i_dont_know_is_still_not_content(reply):
     assert answers.non_answer(reply, RETRIEVAL_METRICS) == "dont-know"
 
 
+TERMS_DOCS = (
+    "SPLADE produces learned sparse vectors: term weights come from training. The health "
+    "endpoint answers GET /health. dict.get returns None for a missing key. A forward pass "
+    "runs the input through every layer."
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("Are SPLADE's term weights hand-tuned, or set some other way?", "learned"),
+        ("What kind of retrieval does SPLADE do?", "learned sparse"),
+        ("Which HTTP method does the health endpoint answer?", "GET"),
+        ("What does dict.get give back for a key it lacks?", "None"),
+        ("What runs the input through every layer of a network?", "a forward pass"),
+    ],
+)
+def test_a_word_that_is_also_a_technical_term_is_content(question, reply):
+    assert answers.non_answer(reply, question, TERMS_DOCS) is None
+
+
+def test_a_technical_term_quoted_alone_is_evidence():
+    question = "Are SPLADE's term weights hand-tuned, or set some other way?"
+    assert answers.is_evidence("learned", "Learned.", question, "the weights are learned")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I never learned this",
+        "I haven't learnt that yet",
+        "not something I've studied",
+        "I didn't study this part",
+        "I don't get it",
+        "I don't get the question, sorry",
+        "pass",
+        "skip this one",
+    ],
+)
+def test_those_words_still_say_i_dont_know_in_its_phrases(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, TERMS_DOCS) == "dont-know"
+
+
+# Every word of an answer, so a one-word reply is judged as if it named a term of the subject.
+EVERYTHING = (
+    "let me google that ask someone else no clue mate sorry bro search look up the internet "
+    "chatgpt good question tough one comment move next see whatever"
+)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Let me google that",
+        "I'd just google it",
+        "ask someone else",
+        "Ask somebody else, mate",
+        "no clue mate",
+        "No idea, sorry bro.",
+        "ask ChatGPT",
+        "I would look it up",
+        "search me",
+        "you tell me",
+        "next question please",
+        "Let's move on",
+        "no comment",
+        "not a clue, buddy",
+    ],
+)
+def test_sending_the_question_elsewhere_is_a_non_answer(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) == "dont-know"
+
+
+@pytest.mark.parametrize("reply", ["good question, mate", "Tough one!", "let me see", "meh"])
+def test_padding_alone_is_too_short(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) == "too-short"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Let me think: it buffers the chunks and checks a schema at the end.",
+        "Good question. It retries with the validation error until the output parses.",
+        "Ask the model again with the validation error.",
+        "Google's ADK validates the final output with a pydantic schema.",
+    ],
+)
+def test_an_answer_that_uses_those_words_is_still_graded(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) is None
+
+
 @pytest.mark.parametrize("reply", ["", "   ", "\n\t", "...", "?!"])
 def test_an_empty_reply_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "empty"
@@ -216,12 +307,20 @@ def test_a_short_guess_after_i_dont_know_is_graded_like_the_guess_alone(reply):
     assert answers.non_answer(reply, SIMILARITY) is None
 
 
+SIMILARITY_DOCS = "Cosine similarity compares the angle between two embedding vectors."
+
+
 @pytest.mark.parametrize(
     "reply",
-    ["I don't know what a similarity metric is", "no idea, cosine?", "not sure, similarity"],
+    ["I don't know what a similarity metric is", "no idea, bananas?", "not sure, similarity"],
 )
 def test_i_dont_know_with_too_little_besides_is_still_a_non_answer(reply):
-    assert answers.non_answer(reply, SIMILARITY) == "dont-know"
+    assert answers.non_answer(reply, SIMILARITY, SIMILARITY_DOCS) == "dont-know"
+
+
+def test_a_one_word_guess_after_i_dont_know_is_graded_when_it_names_a_term():
+    assert answers.non_answer("no idea, cosine?", SIMILARITY, SIMILARITY_DOCS) is None
+    assert answers.non_answer("no idea, cosine?", SIMILARITY) == "dont-know"
 
 
 @pytest.mark.parametrize(
@@ -234,6 +333,59 @@ def test_i_dont_know_with_too_little_besides_is_still_a_non_answer(reply):
 )
 def test_most_of_the_question_with_a_word_added_is_still_a_restatement(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "restatement"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # A word swapped, and one added.
+        "How does the agent make certain its final output is valid while it streams, obviously",
+        # A word misspelt, and one added.
+        "how does the agnet make sure its final output is valid while it streams exactly",
+        # The question's words in another order, and one added.
+        "While it streams, how does the agent make sure its final output is valid? Basically",
+    ],
+)
+def test_a_near_copy_of_the_question_is_a_restatement(reply):
+    assert answers.new_words(reply, QUESTION.prompt)
+    assert answers.non_answer(reply, QUESTION.prompt, C1.text + C2.text) == "restatement"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # One new word, and it is the answer.
+        "Most search engines use the keyword ranking function BM25 by default.",
+        # Two new words in a sentence of the question's, both terms of the subject.
+        "By default most search engines use Okapi BM25 as their keyword ranking function.",
+    ],
+)
+def test_the_question_said_back_around_a_term_of_the_material_is_an_answer(reply):
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) is None
+    # Without the material the added words could be anything: still a restatement.
+    assert answers.non_answer(reply, KEYWORD) == "restatement"
+    # A word off the material does not make the question an answer.
+    off = reply.replace("BM25", "bananas").replace("Okapi", "obviously")
+    assert answers.non_answer(off, KEYWORD, KEYWORD_DOCS) == "restatement"
+
+
+def test_the_question_said_back_before_an_answer_of_its_own_is_graded():
+    reply = (
+        "The agent makes sure the final output is valid while streaming by using a pydantic schema"
+    )
+    assert answers.non_answer(reply, QUESTION.prompt) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "reply"),
+    [
+        ("What does a reranker do to retrieved chunks?", "It reorders retrieved chunks."),
+        ("What does temperature control?", "temperature: randomness"),
+    ],
+)
+def test_a_short_answer_mostly_in_the_questions_words_is_not_a_restatement(question, reply):
+    # Half of these answers is the question's, but the other half is the answer.
+    assert answers.non_answer(reply, question) is None
 
 
 @pytest.mark.parametrize(
@@ -250,7 +402,48 @@ def test_one_content_word_is_too_short_whoever_said_it_first(question, reply):
 
 @pytest.mark.parametrize("reply", ["schemas", "It validates.", "yes"])
 def test_a_reply_too_short_to_cover_a_point_is_a_non_answer(reply):
+    # With no material to tell a term from any other word, one word is too short.
     assert answers.non_answer(reply, QUESTION.prompt) == "too-short"
+
+
+KEYWORD = "Which keyword ranking function do most search engines use by default?"
+KEYWORD_DOCS = (
+    "Names BM25. Okapi BM25 scores a document by term frequency, saturated, and inverse "
+    "document frequency, normalised by document length. Quantization shrinks the index."
+)
+
+
+@pytest.mark.parametrize("reply", ["BM25", "bm25.", "BM25, I think", "Okapi?", "quantized"])
+def test_a_one_word_answer_that_names_a_term_of_the_material_is_graded(reply):
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) is None
+
+
+@pytest.mark.parametrize("reply", ["bananas", "yes", "ranking", "keyword", "mate", "frequent"])
+def test_a_one_word_answer_off_the_material_or_out_of_the_question_is_too_short(reply):
+    # "ranking" and "keyword" are the question's own words; "frequent" is too short a stem to
+    # match "frequency" by its beginning.
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) == "too-short"
+
+
+def test_a_correct_one_word_answer_is_graded_and_scores():
+    question = Question(
+        topic="rag",
+        style="technical",
+        prompt=KEYWORD,
+        rubric=[RubricPoint(point="names BM25", chunk_id="c1")],
+    )
+    graded = _grade(
+        evidence=[Evidence(point=1, quote="BM25")],
+        covered=[1],
+        missed=[],
+        score=5,
+        model_answer="BM25, which scores term frequency against document frequency.",
+    )
+    out = g.grade_answer(
+        StubbornGrader(graded), question, RETRIEVED, "BM25", topic="rag", style="technical"
+    )
+    assert out.non_answer is None and out.llm_calls == 1
+    assert out.grade.covered == [1] and out.grade.score == 5
 
 
 @pytest.mark.parametrize(
@@ -266,7 +459,7 @@ def test_an_attempt_goes_to_the_grader(reply):
     assert answers.non_answer(reply, QUESTION.prompt) is None
 
 
-@pytest.mark.parametrize("reply", ["I don't know", "  ", QUESTION.prompt, "schemas"])
+@pytest.mark.parametrize("reply", ["I don't know", "  ", QUESTION.prompt, "bananas"])
 def test_a_non_answer_scores_zero_without_the_grader_and_still_shows_what_to_read(reply):
     out = g.grade_answer(NoGrader(), QUESTION, RETRIEVED, reply, topic="adk", style="technical")
     assert out.llm_calls == 0 and out.non_answer is not None
@@ -284,12 +477,12 @@ def test_the_non_answer_summary_says_why():
         reply: g.grade_answer(
             NoGrader(), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
         ).grade.summary
-        for reply in ("idk", "", QUESTION.prompt, "schemas")
+        for reply in ("idk", "", QUESTION.prompt, "bananas")
     }
     assert said["idk"] == "You said you don't know, so this scores 0."
     assert said[""] == "No answer was given, so this scores 0."
     assert "repeats the question" in said[QUESTION.prompt]
-    assert "too short" in said["schemas"]
+    assert "too short" in said["bananas"]
 
 
 # -- the grader grades only the answer ---------------------------------------------------------
@@ -415,26 +608,55 @@ def test_the_score_follows_the_points_that_survive():
     assert [(e.point, e.quote) for e in out.grade.evidence] == [(2, "buffers partial chunks")]
 
 
-def test_with_nothing_dropped_the_graders_score_stands_unless_nothing_is_covered():
+def test_the_score_follows_the_points_covered_even_when_none_is_dropped():
+    """A grader that marks one point of three covered, quotes it properly and drops nothing
+    still cannot give 5: the score is held to what one point of three allows."""
     reply = "It buffers partial chunks until the turn is over."
     judged = _grade(
         evidence=[Evidence(point=2, quote="buffers partial chunks")],
         covered=[2],
         missed=[1, 3],
-        score=3,
+        score=5,
+        summary="Excellent.",
+    )
+    out = g.grade_answer(
+        StubbornGrader(judged), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
+    )
+    assert out.llm_calls == 1 and out.dropped_points == 0
+    assert out.grade.covered == [2] and out.grade.score == 2  # at most ceil(5 / 3)
+    assert out.grade.summary == "Your answer covers 1 of 3 rubric points."
+    assert out.grader_score == 5
+
+
+def test_below_the_cap_the_graders_score_stands_unless_nothing_is_covered():
+    reply = "It buffers partial chunks until the turn is over."
+    judged = _grade(
+        evidence=[Evidence(point=2, quote="buffers partial chunks")],
+        covered=[2],
+        missed=[1, 3],
+        score=1,
         summary="Partly there.",
     )
     out = g.grade_answer(
         StubbornGrader(judged), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
     )
-    assert (out.grade.score, out.grade.summary, out.dropped_points) == (3, "Partly there.", 0)
+    assert (out.grade.score, out.grade.summary, out.dropped_points) == (1, "Partly there.", 0)
     # Credit with no rubric point covered is credit the answer's words do not back up.
     generous = _grade(score=2, summary="Some idea.")
     out = g.grade_answer(
         StubbornGrader(generous), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
     )
-    assert out.llm_calls == 1 and out.grade.score == 0
+    assert out.llm_calls == 1 and out.grade.score == 0 and out.grader_score == 2
     assert out.grade.summary == "Your answer covers none of the rubric points."
+
+
+@pytest.mark.parametrize(
+    ("covered", "points", "cap"),
+    [(0, 3, 0), (1, 3, 2), (2, 3, 4), (3, 3, 5), (1, 4, 2), (3, 4, 4), (2, 5, 2), (4, 5, 4)],
+)
+def test_the_cap_is_five_times_the_share_covered_rounded_up(covered, points, cap):
+    assert g._supported_score(5, covered, points) == cap
+    assert g._supported_score(1, covered, points) == min(1, cap)
 
 
 def test_a_quote_made_only_of_the_questions_words_is_not_evidence():
@@ -444,6 +666,57 @@ def test_a_quote_made_only_of_the_questions_words_is_not_evidence():
     assert answers.is_evidence("checking it with a schema", reply, QUESTION.prompt)
     assert not answers.quote_in_answer("", reply)
     assert not answers.quote_in_answer("valid by", reply.replace(",", " and"))
+
+
+LONG_REPLY = (
+    "It streams every token to the client as soon as it arrives, keeps the partial chunks in a "
+    "buffer until the turn is over, and then the user sees the complete reply in the chat window."
+)
+
+
+def test_all_of_a_long_answer_is_evidence_only_for_a_point_it_shares_a_word_with():
+    """Quoted whole, a long answer would count for every point alike. It counts only for the
+    point it shares a word with beyond the question's own (buffering partial chunks)."""
+    points = [p.point for p in QUESTION.rubric]
+    assert len(answers.words(LONG_REPLY)) > answers.LONG_ANSWER_WORDS
+    assert [answers.is_evidence(LONG_REPLY, LONG_REPLY, QUESTION.prompt, p) for p in points] == [
+        False,
+        True,
+        False,
+    ]
+    # Nearly all of it is the same as all of it.
+    most = LONG_REPLY.removesuffix(" in the chat window.")
+    assert not answers.is_evidence(most, LONG_REPLY, QUESTION.prompt, points[0])
+    # Without a point to compare with, only the older checks apply.
+    assert answers.is_evidence(LONG_REPLY, LONG_REPLY, QUESTION.prompt)
+
+
+def test_a_part_of_a_long_answer_or_all_of_a_short_one_can_stand_for_a_point():
+    reply = LONG_REPLY + " Before that it checks the result with pydantic."
+    point = QUESTION.rubric[0].point  # validates the final output against a schema
+    # A part of the answer, in its own words: no word shared with the point is needed.
+    assert answers.is_evidence("checks the result with pydantic", reply, QUESTION.prompt, point)
+    # A short answer is often one statement that covers the point by itself.
+    short = "It checks the result with pydantic before it shows it."
+    assert answers.is_evidence(short, short, QUESTION.prompt, point)
+    assert answers.is_evidence("Cosine similarity.", "Cosine similarity.", SIMILARITY, "cosine")
+
+
+def test_a_grade_that_quotes_a_whole_long_answer_for_every_point_keeps_only_the_right_one():
+    claimed = _grade(
+        evidence=[Evidence(point=n, quote=LONG_REPLY) for n in (1, 2, 3)],
+        covered=[1, 2, 3],
+        missed=[],
+        score=5,
+        summary="Complete.",
+    )
+    chat = StubbornGrader(claimed)
+    out = g.grade_answer(chat, QUESTION, RETRIEVED, LONG_REPLY, topic="adk", style="technical")
+    assert out.llm_calls == 3
+    sent_back = chat.prompts[1][-1].content
+    assert "rubric points [1, 3]" in sent_back and "not the whole answer" in sent_back
+    assert out.grade.covered == [2] and out.grade.missed == [1, 3] and out.dropped_points == 2
+    assert out.grade.score == 2
 
 
 SCENARIO = Question(

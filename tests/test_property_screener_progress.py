@@ -313,8 +313,11 @@ def test_grading_retries_bad_numbers_and_scores_and_stores_a_valid_grade(replies
     assert out.llm_calls == chat.calls == (first_ok + 1 if first_ok is not None else retries + 1)
     used = tried[first_ok] if first_ok is not None else [r for r in tried if valid_schema(r)][-1]
     covered = {n for n in used["covered"] if 1 <= n <= 3} - set(used["missed"])
-    # An answer with no rubric point covered scores 0, whatever score the grader gave.
-    assert out.grade.score == (used["score"] if covered else 0) and 0 <= out.grade.score <= 5
+    # The score never exceeds the share of rubric points covered (5 times it, rounded up), so
+    # an answer with no rubric point covered scores 0, whatever score the grader gave.
+    cap = -(-5 * len(covered) // 3)
+    assert out.grade.score == min(used["score"], cap) and 0 <= out.grade.score <= 5
+    assert out.grader_score == used["score"]
     assert sorted(out.grade.covered + out.grade.missed) == [1, 2, 3]
     assert not set(out.grade.covered) & set(out.grade.missed)
 

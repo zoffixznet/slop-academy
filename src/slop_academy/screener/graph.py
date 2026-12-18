@@ -365,41 +365,45 @@ def _covered(grade: Grade, points: int) -> list[int]:
     return sorted({n for n in grade.covered if 1 <= n <= points} - set(grade.missed))
 
 
-def _evidence_for(grade: Grade, answer: str, question: str) -> dict[int, str]:
+def _evidence_for(grade: Grade, answer: str, question: Question) -> dict[int, str]:
     """Each rubric point with a quote that really is the candidate's: the first quote the
-    grader gave for it that appears in the answer and says more than the question did."""
+    grader gave for it that appears in the answer, says more than the question did, and
+    points at the part of the answer that covers that point (`answers.is_evidence`)."""
+    rubric = [p.point for p in question.rubric]
     found: dict[int, str] = {}
     for e in grade.evidence:
-        if e.point not in found and is_evidence(e.quote, answer, question):
+        point = rubric[e.point - 1] if 1 <= e.point <= len(rubric) else ""
+        if e.point not in found and is_evidence(e.quote, answer, question.prompt, point):
             found[e.point] = e.quote.strip()
     return found
 
 
-def _supported(grade: Grade, answer: str, question: str, points: int) -> list[int]:
+def _supported(grade: Grade, answer: str, question: Question) -> list[int]:
     """The covered points the candidate's own words back up."""
     quoted = _evidence_for(grade, answer, question)
-    return [n for n in _covered(grade, points) if n in quoted]
+    return [n for n in _covered(grade, len(question.rubric)) if n in quoted]
 
 
-def _unsupported_points(grade: Grade, answer: str, question: str, points: int) -> list[str]:
-    backed = set(_supported(grade, answer, question, points))
-    missing = [n for n in _covered(grade, points) if n not in backed]
+def _unsupported_points(grade: Grade, answer: str, question: Question) -> list[str]:
+    backed = set(_supported(grade, answer, question))
+    missing = [n for n in _covered(grade, len(question.rubric)) if n not in backed]
     if not missing:
         return []
     return [
         f"rubric points {missing} are in covered, but evidence has no quote for them that "
-        "appears in the candidate's answer; for each, copy the words from the answer that "
-        "cover it character for character, or move the point to missed"
+        "appears in the candidate's answer and shows that point; for each, copy only the "
+        "words from the answer that cover that point, character for character (not the whole "
+        "answer when only part of it covers the point), or move the point to missed"
     ]
 
 
-def _echoed_answer(grade: Grade, answer: str, points: int, question: str = "") -> list[str]:
+def _echoed_answer(grade: Grade, answer: str, question: Question) -> list[str]:
     """A small grader sometimes copies the candidate's reply into model_answer, most often a
     short one ("no idea"), and the candidate is then shown their own words as the strong
     answer. A reply whose own words cover every rubric point is a strong answer, so it may
     stand as the model answer: grading one (a test-retest of the grader feeds it its own model
     answer) costs no retries and keeps the model answer."""
-    if len(_supported(grade, answer, question, points)) == points:
+    if len(_supported(grade, answer, question)) == len(question.rubric):
         return []
     words = _words(grade.model_answer)
     if words and words == _words(answer):
@@ -483,6 +487,9 @@ class GradeOutcome:
     pii_status: str
     # Covered points dropped because the answer holds no words that cover them.
     dropped_points: int = 0
+    # The score the grader gave, before it was held to the points the answer's words cover;
+    # None when the grader was not called.
+    grader_score: int | None = None
     # Why the answer was scored 0 without the grader, or None when the grader saw it.
     non_answer: NonAnswer | None = None
 
@@ -539,16 +546,15 @@ def _score_cap(covered: int, points: int) -> int:
     return math.ceil(5 * covered / points)
 
 
-def _supported_score(score: int, kept: int, dropped: int, points: int) -> int:
+def _supported_score(score: int, kept: int, points: int) -> int:
     """The grader's score once its covered points are checked: 0 when the answer's own words
-    cover no point; held to what the remaining points allow when some were dropped; the
-    grader's own score otherwise (a 3 for two points of five is the grader's judgement, not a
-    claim the check can refute)."""
+    cover no point, and never more than the points they do cover allow (`_score_cap`), whether
+    the grader marked the others missed itself or the check dropped them. Below the cap the
+    grader's own score stands: a 2 for four points of five is the grader's judgement (the
+    level rule, a mistake it found), not a claim the check can refute."""
     if kept == 0:
         return 0
-    if dropped:
-        return min(score, _score_cap(kept, points))
-    return score
+    return min(score, _score_cap(kept, points))
 
 
 def _keep_supported(grade: Grade, answer: str, question: Question) -> tuple[Grade, int]:
@@ -557,14 +563,14 @@ def _keep_supported(grade: Grade, answer: str, question: Question) -> tuple[Grad
     (`_supported_score`). Returns the new grade and how many covered points were dropped."""
     points = len(question.rubric)
     claimed = _covered(grade, points)
-    quoted = _evidence_for(grade, answer, question.prompt)
+    quoted = _evidence_for(grade, answer, question)
     kept = [n for n in claimed if n in quoted]
     dropped = [n for n in claimed if n not in quoted]
     update: dict[str, Any] = {
         "covered": kept,
         "missed": sorted(set(grade.missed) | set(dropped)),
         "evidence": [Evidence(point=n, quote=quoted[n]) for n in kept],
-        "score": _supported_score(grade.score, len(kept), len(dropped), points),
+        "score": _supported_score(grade.score, len(kept), points),
     }
     if dropped:
         one = len(dropped) == 1
@@ -603,14 +609,16 @@ def grade_answer(
     The answer goes through PII redaction before it reaches the prompt. A reply that does not
     attempt the question (`answers.non_answer`) scores 0 without calling the grader. After the
     retries, citations that name an unknown chunk or misquote one are dropped, covered points
-    without a quote from the answer become missed (and the score follows the points that
-    remain), and the rubric numbers are tidied, exactly as in a live session.
+    without a quote from the answer become missed, the score is held to what the covered points
+    that remain allow (the grader's own score stays in `GradeOutcome.grader_score`), and the
+    rubric numbers are tidied, exactly as in a live session.
     """
     # The candidate's typed answer goes through PII redaction before it ever reaches a
     # grading prompt, the same as any other untrusted input.
     redacted, pii_verdict = check_pii(answer, "input")
     points = len(question.rubric)
-    reason = non_answer(redacted, question.prompt)
+    material = " ".join([p.point for p in question.rubric] + [r.chunk.text for r in retrieved])
+    reason = non_answer(redacted, question.prompt, material)
     if reason is not None:
         by_id = {r.chunk.id: r.chunk for r in retrieved}
         grade_obj = _tidy_grade(non_answer_grade(question, retrieved, reason), points, set(by_id))
@@ -624,13 +632,13 @@ def grade_answer(
         lambda g: [
             *_invalid_grade_citations(g, retrieved),
             *_invalid_rubric_numbers(g, points),
-            *_unsupported_points(g, redacted, question.prompt, points),
-            *_echoed_answer(g, redacted, points, question.prompt),
+            *_unsupported_points(g, redacted, question),
+            *_echoed_answer(g, redacted, question),
         ],
         max_retries,
     )
     # Still a copy of a reply that missed a point after the retries: show no model answer.
-    if _echoed_answer(grade_obj, redacted, points, question.prompt):
+    if _echoed_answer(grade_obj, redacted, question):
         grade_obj = grade_obj.model_copy(update={"model_answer": ""})
     by_id = {r.chunk.id: r.chunk for r in retrieved}
     kept = [
@@ -641,10 +649,17 @@ def grade_answer(
     dropped = len(grade_obj.citations) - len(kept)
     if dropped:
         grade_obj = grade_obj.model_copy(update={"citations": kept})
+    grader_score = grade_obj.score
     grade_obj, dropped_points = _keep_supported(grade_obj, redacted, question)
     grade_obj = _tidy_grade(grade_obj, points, set(by_id))
     return GradeOutcome(
-        grade_obj, redacted, calls, dropped, pii_verdict.status, dropped_points=dropped_points
+        grade_obj,
+        redacted,
+        calls,
+        dropped,
+        pii_verdict.status,
+        dropped_points=dropped_points,
+        grader_score=grader_score,
     )
 
 
@@ -1054,6 +1069,7 @@ def _build_graph_def() -> StateGraph:
             "screener.grade",
             topic=state["topic"],
             score=grade_obj.score,
+            grader_score=graded.grader_score,
             llm_calls=graded.llm_calls,
             pii=graded.pii_status,
             dropped_citations=graded.dropped_citations,
