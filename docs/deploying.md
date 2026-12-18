@@ -22,7 +22,7 @@ given commit. This page explains the pieces, how they connect, and what they do 
 | [`.dockerignore`](../.dockerignore) | An allow-list: only `pyproject.toml`, `uv.lock`, `README.md`, `Makefile`, `src/`, `evals/` and `docs/` reach the build. Your `.env`, `slop.toml`, data dir and virtualenv never do, so no key or index ends up in an image layer |
 | [`docker-compose.yml`](../docker-compose.yml) | Three services: `app` (the image above, running the web app), `qdrant` (the vector store as a server) and `phoenix` (trace collector and UI). Every published port is bound to 127.0.0.1 |
 | [`docker-compose.host-network.yml`](../docker-compose.host-network.yml) | Linux override that puts `app` on the host's network so it reaches an Ollama listening on 127.0.0.1. See [below](#reaching-ollama-on-the-host) |
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Lint and the unit suite on every push and pull request (except pushes to the `solutions/` branches), plus an image build that runs `slop --help` and `slop doctor --json` inside the container |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Lint and the unit suite on every push and pull request, plus an image build that runs `slop --help` and `slop doctor --json` inside the container |
 
 Ollama is deliberately not in the stack. It owns the GPU and is usually shared with other
 applications (see the VRAM budget section of the README), so it keeps running on the host
