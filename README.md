@@ -252,9 +252,9 @@ The field guide in `docs/field-guide/` walks through each row in detail.
 
 Settings come from environment variables (prefix `SLOP_`), then a `.env` file, then a
 `slop.toml` (same names, lowercase, no prefix). `.env.example` lists them with their defaults
-(an example value where the default is unset), except `SLOP_HOME` and `SLOP_CORPUS_MANIFEST`,
-which are read from the environment only, and the two screener bank settings, which the table
-below covers.
+(an example value where the default is unset), except `SLOP_HOME`, `SLOP_CORPUS_MANIFEST` and
+the crash-injection pair `SLOP_CRASH_AT` and `SLOP_CRASH_TRACE`, which are read from the
+environment only, and the two screener bank settings, which the table below covers.
 
 `.env`, `slop.toml` and the default data dir live in the app's home directory, so `slop` behaves
 the same from any working directory. The home is `SLOP_HOME` if set; otherwise the checkout root
@@ -311,6 +311,7 @@ to the home.
 | `SLOP_PHOENIX_URL` / `SLOP_OTEL_ENDPOINT` | `http://localhost:6006` / unset | Where Phoenix runs (its `/v1/traces` is the default endpoint) / an explicit collector endpoint |
 | `SLOP_TRACE_PROJECT` | `slop-academy` | The project name traces are filed under |
 | `SLOP_CORPUS_MANIFEST` | packaged `sources.yaml` | Alternative list of documentation sources (environment variable only; `.env` and `slop.toml` don't set it) |
+| `SLOP_CRASH_AT` / `SLOP_CRASH_TRACE` | unset / unset | Crash injection for kill-and-resume tests (environment variable only): the process kills itself with SIGKILL at each `crash_point()` named in `SLOP_CRASH_AT` (comma separated, `name#3` for the third hit), and `SLOP_CRASH_TRACE` names a file every point reached is appended to; see `src/slop_academy/faults.py` and lab 15's second part |
 
 Cloud providers are switched on by pointing a `*_MODEL` setting at them and setting
 `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The matching integration packages

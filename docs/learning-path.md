@@ -276,7 +276,8 @@ Read first:
       call tools; the A2A, benchmarking, many-tools and tool-poisoning sections belong to
       Level 3, and the remote MCP section to lab 10's second part.
 - [ ] 20 min: [Human-in-the-loop](field-guide/human-in-the-loop.md): interrupts, approvals
-      and resumption in every framework, and what re-runs on resume.
+      and resumption in every framework, and what re-runs on resume; the durable-execution
+      section belongs to lab 15's second part.
 - [ ] 35 min: [Tracing with OpenTelemetry](field-guide/tracing.md), then `make phoenix-up`
       (or `scripts/capture_trace.py`) and capture your own trace for a question from your
       weakest screener topic.
@@ -320,8 +321,9 @@ Labs, in order:
       How each framework gets an object out of a small model, measured.
 - [ ] [Lab 26: tool-calling reliability across models](labs/26-tool-calling-reliability.md): 3 h hands-on, 2 h GPU; after lab 21.
       How often each model calls `search_docs` correctly: the number every agent lab rests on.
-- [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md): 5 h hands-on, 1 h GPU; after lab 26.
-      Pause, persist and resume in four frameworks, with a scripted approver for the evals.
+- [ ] [Lab 15: human-in-the-loop tool approval in every framework](labs/15-human-in-the-loop-tool-approval.md): 8 h hands-on, 2 h GPU; after lab 26.
+      Pause, persist and resume in four frameworks, with a scripted approver for the evals;
+      then kill a checkpointed agent at every step and keep its side effects exactly-once.
 - [ ] [Lab 08: use traces to find and fix a real inefficiency](labs/08-opentelemetry-tracing.md): 3 h hands-on, 1 h GPU; after lab 01.
       Point at the span that took the most time and the call that sent the largest prompt.
 - [ ] [Lab 32: a cost model: token accounting, projected spend and a budget guard](labs/32-cost-model.md): 3 h hands-on, 1 h GPU; after lab 04.
@@ -348,7 +350,7 @@ Screener:
 - [ ] 20 min: `./slop screener -q 3 --style code-reading`: the questions come from this
       repository's own functions, so the walkthroughs are fair game.
 
-**Time:** 24 h of labs plus 8 h of unattended GPU time, 9.1 h of reading, 4 h of exercises and 0.8 h of screener sessions: about 37.9 h at the keyboard.
+**Time:** 27 h of labs plus 9 h of unattended GPU time, 9.1 h of reading, 4 h of exercises and 0.8 h of screener sessions: about 40.9 h at the keyboard.
 
 ### RAG depth, Level 2
 
@@ -621,7 +623,7 @@ Screener:
 after the change and a `./slop eval diff` between them, and a screener session on the track's
 topics you were not surprised by.
 
-**Level 2 in total:** 114 h of labs plus 37 h of unattended GPU time, 18.9 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 163.2 h at the keyboard.
+**Level 2 in total:** 117 h of labs plus 38 h of unattended GPU time, 18.9 h of reading, 27 h of exercises and 3.3 h of screener sessions: about 166.2 h at the keyboard.
 
 ## Level 3: advanced
 
@@ -1013,12 +1015,12 @@ table above.
 |---|---|---|---|---|
 | Level 0 | 3.1 h | 0.5 h | 1 day | 2 evenings |
 | Level 1 | 29.9 h | 3.2 h | 5 days | 10 evenings |
-| Level 2, everyone | 37.9 h | 8 h | 7 days | 13 evenings (about 3 months) |
-| Level 2, everyone plus Agents | 77.2 h | 16 h | 13 days | 26 evenings (about 6 months) |
+| Level 2, everyone | 40.9 h | 9 h | 7 days | 14 evenings (about 3 months) |
+| Level 2, everyone plus Agents | 80.2 h | 17 h | 14 days | 27 evenings (about 6 months) |
 | Level 3, everyone | 11.8 h | 3 h | 2 days | 4 evenings |
 | Level 3, everyone plus RAG depth | 66.7 h | 28 h | 12 days | 23 evenings (about 5 months) |
 | Level 4 | 17 h | 1.5 h | 3 days | 6 evenings |
-| Everything | 426.2 h | 110.8 h | 72 days (about 14 weeks) | 143 evenings (about 33 months) |
+| Everything | 429.2 h | 111.8 h | 72 days (about 14 weeks) | 144 evenings (about 33 months) |
 
 Neither pace is a schedule. The "one evening a week" column is there to show that Level 1
 plus one track's Level 2 part is a few months of evenings, not a year's, and that the whole

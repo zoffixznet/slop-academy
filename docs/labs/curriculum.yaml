@@ -172,7 +172,7 @@ levels:
         guide: [tool-protocols.md, structured-output.md, pydantic-ai.md, langchain.md]
         reading: [pydantic-ai.md, langchain.md]
       - lab: 15
-        hours: {hands_on: 5, gpu: 1}
+        hours: {hands_on: 8, gpu: 2}
         learn: [15-why-frameworks.md, 16-graphs-state-and-checkpoints.md]
         after: [26]
         guide: [human-in-the-loop.md, langgraph.md, langchain.md, pydantic-ai.md, google-adk.md]
