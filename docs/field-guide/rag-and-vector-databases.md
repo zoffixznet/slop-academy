@@ -708,9 +708,11 @@ one per chunk if each chunk does. Mixing them gives nDCG above 1 or a ceiling be
 baseline's top 10 and a new reranker that brings up a relevant chunk nobody saw is penalised
 for it. TREC's answer is pooling: label the union of the top k from every system being
 compared, then score each system against that pool. Report the judged fraction of each run's
-top k next to its nDCG; a run with unjudged results in its top k has a lower-bound score.
-Scoring condensed lists (drop the unjudged results, then score) is the alternative, biased the
-other way. Adding a system after labelling means labelling its new candidates too.
+top k next to its nDCG. A run with unjudged results in its top k usually scores too low, but
+not always: judging one of them relevant adds its gain to the run but can also raise the ideal, so
+the score is not a strict lower bound. Scoring condensed lists (drop the unjudged results,
+then score) is the alternative, biased the other way. Adding a system after labelling means
+labelling its new candidates too.
 
 **Intervals.** nDCG is per query, bounded between 0 and 1, and usually skewed, so bootstrap
 it over queries and pair two systems on the same queries (`./slop eval diff` does both for any
