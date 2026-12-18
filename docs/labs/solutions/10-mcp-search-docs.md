@@ -18,11 +18,11 @@ The consumer is PydanticAI again, which is the point: the `mcp-agent` engine is 
 `pydantic-ai` engine with the native `@agent.tool` replaced by `MCPToolset`, mounted
 in-process over fastmcp's in-memory transport, with everything else (prompt, output types,
 validator, structuring fallback, guards) shared. An eval diff between the two engines then
-measures the protocol boundary and nothing else. `slop mcp` serves the same server object over
+measures the protocol boundary and nothing else. `./slop mcp` serves the same server object over
 stdio (what MCP clients spawn) or HTTP, for any other client.
 
 In-process rather than a subprocess was forced, not chosen: the embedded Qdrant store is
-single-occupancy, so a stdio server spawned by `slop ask` or `slop eval run` cannot open the
+single-occupancy, so a stdio server spawned by `./slop ask` or `./slop eval run` cannot open the
 index the parent already holds (see Gotchas). The stdio path is measured separately, from a
 process that holds nothing.
 
@@ -96,7 +96,7 @@ feedback (PydanticAI's `MCPToolset` does so by default, `tool_error_behavior="re
 print to stdout; the app's logs already go to the log file and, with `--verbose`, to stderr.
 
 ```python
-@app.command(epilog=examples("slop mcp", "slop mcp --http --port 8421"))
+@app.command(epilog=examples("./slop mcp", "./slop mcp --http --port 8421"))
 def mcp(http: bool = False, host: str = "127.0.0.1", port: int = 8421) -> None:
     """Serve search_docs as an MCP server: stdio by default (for clients that spawn it), or HTTP."""
     with build_runtime(settings()) as rt:
@@ -108,14 +108,16 @@ def mcp(http: bool = False, host: str = "127.0.0.1", port: int = 8421) -> None:
             server.run(transport="stdio", show_banner=False)
 ```
 
-A client config for an MCP host is then `{"mcpServers": {"slop": {"command": "slop",
-"args": ["mcp"]}}}`, and the lab's "minimal client script" is five lines of fastmcp:
+A client config for an MCP host is then `{"mcpServers": {"slop": {"command":
+"/path/to/slop-academy/slop", "args": ["mcp"]}}}`, with the full path to the checkout's
+launcher: the host starts the server from its own working directory, where `./slop` is not
+found. The lab's "minimal client script" is five lines of fastmcp, run from the checkout root:
 
 ```python
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
-async with Client(StdioTransport(command="slop", args=["mcp"])) as client:
+async with Client(StdioTransport(command="./slop", args=["mcp"])) as client:
     result = await client.call_tool("search_docs", {"query": "interrupt and Command resume"})
     print([h["chunk"]["id"] for h in result.structured_content["hits"]])  # the ranking
     print(result.content[0].text)                                          # the <documents> block
@@ -213,7 +215,7 @@ def _agent_loop() -> asyncio.AbstractEventLoop:
 the result already mapped (the structured content, as a dict), the hook does what the native
 tool did inline, and what it returns is what the model sees. Register the engine in
 `engines/base.py` (`"mcp-agent": "slop_academy.engines.mcp_agent:MCPAgentEngine"`) and it is
-available to `slop ask`, `slop eval run`, `slop compare`, the web app and the smoke suite.
+available to `./slop ask`, `./slop eval run`, `./slop compare`, the web app and the smoke suite.
 
 Tests (`tests/test_mcp.py`, in-memory everything): the tool is listed with a `query` string
 schema; the server's hits are the retriever's own ranking, id for id and score for score, and
@@ -234,7 +236,7 @@ and the stretch goal asks another (does an agent on MCP tools score like the nat
 
 **Ranking fidelity.** The lab's own test, over every golden question instead of one fixed
 query: `Retriever.search()` in the process, the server mounted in-process, and the server as a
-`slop mcp` subprocess over stdio, each asked the same 258 questions, comparing the chunk ids in
+`./slop mcp` subprocess over stdio, each asked the same 258 questions, comparing the chunk ids in
 order. One warm-up call per path, then the wall clock around each call.
 
 ```python
@@ -257,14 +259,14 @@ async def rankings(client):
 native = {cid: [h.chunk.id for h in rt.retriever.search(q)] for cid, q in questions}
 inproc = asyncio.run(rankings(Client(build_server(rt))))
 # From a second process that holds no index (the embedded store is single-occupancy):
-stdio = asyncio.run(rankings(Client(StdioTransport(command="slop", args=["mcp"]))))
+stdio = asyncio.run(rankings(Client(StdioTransport(command="./slop", args=["mcp"]))))
 ```
 
 | path | identical to the native ranking | per call, median | p95 |
 |---|---|---|---|
 | `Retriever.search()` in the process | (reference) | 108 ms | 120 ms |
 | server in-process (fastmcp in-memory transport) | 257 of 258 | 109 ms | 124 ms |
-| server over stdio (`slop mcp` subprocess) | 257 of 258 | 112 ms | 136 ms |
+| server over stdio (`./slop mcp` subprocess) | 257 of 258 | 112 ms | 136 ms |
 
 The per-call time is mostly embedding the query, which is why the protocol's share is small:
 about 1 ms in-process, and 4 ms at the median and 16 ms at p95 over stdio for serializing five
@@ -285,10 +287,10 @@ judge: the `pydantic-ai` engine with its native tool as A, `mcp-agent` as B, so 
 variable is where `search_docs` comes from.
 
 ```sh
-slop eval run -e pydantic-ai -n 40 -x lab10-native --note "native search_docs tool"
-slop eval run -e mcp-agent -n 40 -x lab10-mcp --note "search_docs over MCP, in-process"
-slop eval list
-slop eval diff <lab10-native run> <lab10-mcp run>
+./slop eval run -e pydantic-ai -n 40 -x lab10-native --note "native search_docs tool"
+./slop eval run -e mcp-agent -n 40 -x lab10-mcp --note "search_docs over MCP, in-process"
+./slop eval list
+./slop eval diff <lab10-native run> <lab10-mcp run>
 ```
 
 The paired diff (B minus A, means over the shared cases):
@@ -335,16 +337,16 @@ in-process) sits three orders of magnitude below the interval.
   the two engines' prompts identical.
 - The context guard runs twice and only one of the runs can see anything. The server drops the
   injected chunk and records a `warn`; the client's `set_retrieved()` then checks clean chunks
-  and records a `pass`. Without carrying the server's verdict across, `slop ask` and the eval
+  and records a `pass`. Without carrying the server's verdict across, `./slop ask` and the eval
   report would show no sign that an injected chunk was ever retrieved.
 - Compare the server with what the native tool returns, not with the raw retriever. The lab's
-  "same ids and ranking" check against `slop search` passes on every question but one, and the
+  "same ids and ranking" check against `./slop search` passes on every question but one, and the
   one is the context guard doing its job (badly, on `fg-07`: it drops a chunk that describes
-  injection). `slop search` prints the unguarded ranking; the engines never see it.
-- The embedded Qdrant store is single-occupancy. A stdio server spawned from inside `slop ask`
-  or `slop eval run` fails with "the vector store is in use by another slop process", because
+  injection). `./slop search` prints the unguarded ranking; the engines never see it.
+- The embedded Qdrant store is single-occupancy. A stdio server spawned from inside `./slop ask`
+  or `./slop eval run` fails with "the vector store is in use by another slop process", because
   the parent already opened it. In-process mounting avoids it; for a real subprocess, run
-  `slop mcp --http` from a separate shell and point the client at the URL, or run a Qdrant
+  `./slop mcp --http` from a separate shell and point the client at the URL, or run a Qdrant
   server (`make qdrant-up`, `SLOP_QDRANT_URL`) so several processes can share the index.
 - Over stdio, stdout is the wire. `show_banner=False` matters, and so does never printing from
   the tool handler; the app's logs go to a file and to stderr only with `--verbose`.
@@ -368,7 +370,7 @@ in-process) sits three orders of magnitude below the interval.
 ## What to try next
 
 - The second framework: ADK's `McpToolset` with `StreamableHTTPConnectionParams` against
-  `slop mcp --http` (the stdio variant hits the store lock from inside the ADK engine), then
+  `./slop mcp --http` (the stdio variant hits the store lock from inside the ADK engine), then
   the same eval diff against `adk`.
 - The stretch goal's second half: expose `check_input` as a second tool and build an agent
   whose every tool is an MCP tool, then diff it against `pydantic-ai` on the golden set.
@@ -430,7 +432,7 @@ Four decisions carry the rest:
 Each tool declares its scope where it is registered (`TOOL_SCOPES`, mirrored into the tool's
 `_meta`), and a test fails if a listed tool has none, so a tool cannot ship without a decision
 about who may call it. The replicas run against the Qdrant server (the embedded index admits
-one process), behind `slop proxy`.
+one process), behind `./slop proxy`.
 
 ### The code
 
@@ -439,7 +441,7 @@ About 1,500 lines with the tests and the script, on the `solutions/lab-10` branc
 `ServerStats` counter the tool bumps just before `Retriever.search()`, which is how the
 measurement proves a refused request never reached the retriever);
 `src/slop_academy/mcp_http.py` (the verifier, the guard, the inner scope check and
-`build_http_app()`); `slop mcp` with `--http`, `--port`, `--resource`, `--stateless` and
+`build_http_app()`); `./slop mcp` with `--http`, `--port`, `--resource`, `--stateless` and
 `--allow-origin`, documented in `docs/cli.md`; `tests/test_mcp_http.py`; and
 `scripts/lab10_remote.py`. The branch pins `fastmcp-slim[server]==4.1.3` (part 1's pin, on
 `mcp` 2.3.0), and drops master's test that `src/` verifies no token and serves no MCP.
@@ -493,7 +495,7 @@ await self.app(scope, _replay(body, receive), send)       # the body was read; h
 The guard logs which check failed with `sub`, `client_id` and `jti`, never the token.
 `build_http_app(rt, config, keys)` builds part 1's server, adds the inner `ScopeMiddleware`,
 takes `server.http_app(path=config.path, stateless_http=config.stateless)` and wraps it.
-`slop mcp --http` loads the issuer's public key set from `<data dir>/auth/jwks.json`.
+`./slop mcp --http` loads the issuer's public key set from `<data dir>/auth/jwks.json`.
 
 Tests (`tests/test_mcp_http.py`, 26, in-process through Starlette's `TestClient`, which runs
 the lifespan the session manager needs): one per row of the rejection table with the status,
@@ -508,15 +510,15 @@ ASGI level showing that no body message is read before the token holds and that 
 at the first chunk past the cap; and a handshake session opened by one principal refused (404)
 to a token for another subject and to one for another client, then served to its opener.
 
-`scripts/lab10_remote.py` starts two `slop mcp --http` replicas and `slop proxy` as
+`scripts/lab10_remote.py` starts two `./slop mcp --http` replicas and `./slop proxy` as
 subprocesses, runs the tables and writes them as JSON; `--parts` picks which.
 
 ### Measurement
 
 ```sh
 make qdrant-up
-SLOP_QDRANT_URL=http://localhost:6333 slop ingest
-slop token --public-key > /dev/null
+SLOP_QDRANT_URL=http://localhost:6333 ./slop ingest
+./slop token --public-key > /dev/null
 SLOP_QDRANT_URL=http://localhost:6333 uv run python scripts/lab10_remote.py --out lab10-remote.json
 ```
 
@@ -529,9 +531,9 @@ native tools see (the retriever's hits after the context guard).
 |---|---|---|---|
 | `Retriever.search()` in the process, then the context guard | (reference) | 35.7 ms | 39.4 ms |
 | server in-process (fastmcp in-memory transport) | 258 of 258 | 36.2 ms | 40.4 ms |
-| server over stdio (`slop mcp` subprocess) | 258 of 258 | 38.2 ms | 41.9 ms |
-| HTTP to one replica (`slop mcp --http`) | 258 of 258 | 39.6 ms | 42.9 ms |
-| HTTP through `slop proxy` to two replicas | 258 of 258 | 41.3 ms | 44.8 ms |
+| server over stdio (`./slop mcp` subprocess) | 258 of 258 | 38.2 ms | 41.9 ms |
+| HTTP to one replica (`./slop mcp --http`) | 258 of 258 | 39.6 ms | 42.9 ms |
+| HTTP through `./slop proxy` to two replicas | 258 of 258 | 41.3 ms | 44.8 ms |
 
 Verifying one token on its own (3,000 times, same process) took 36 µs.
 
@@ -636,7 +638,7 @@ The two requests in each modern cell beyond its 50 calls ran no search.
 - Read the body after the token. The first version of the guard read it first (to find the
   tool's scope for the challenge), which let a caller with no token make a replica buffer
   whatever it sent.
-- The proxy buffers too. `slop proxy` reads a body whole before forwarding it, so the
+- The proxy buffers too. `./slop proxy` reads a body whole before forwarding it, so the
   replicas' cap protected the replicas and not the front door; the proxy now refuses a body
   over 1 MiB with a 413 of its own (no `X-Upstream`). The "body over the cap" row above was
   measured before that, so on a rerun through the proxy it is the proxy's 413, both
@@ -659,7 +661,7 @@ The two requests in each modern cell beyond its 50 calls ran no search.
   it from the 401, the eval diff over HTTP through the proxy, and the step-up round trips.
 - Serve the key set at the issuer's JWKS URL and let the replicas fetch and cache it, then
   rotate the key and measure how long a replica keeps accepting the old one.
-- Put a TLS-terminating proxy with a real host name in front (`slop proxy` speaks plain HTTP
+- Put a TLS-terminating proxy with a real host name in front (`./slop proxy` speaks plain HTTP
   only), and check that the audience, the metadata `resource` and the `Host` allow-list all
   move together.
 - Rate-limit refused requests per client address, so a client that keeps sending bad tokens
