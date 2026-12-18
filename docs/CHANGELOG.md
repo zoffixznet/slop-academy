@@ -32,6 +32,9 @@ project grew before its first release, grouped by area rather than by date.
   `<Doc ...>`, an invisible character inside the name, full-width letters or brackets), the same
   way the screener's candidate answer is escaped; a heading or file path in the screener's
   context can no longer end its doc tag's attribute either.
+- Lab 70 solution notes: the permission-aware cache scopes an answer by the memory notes it
+  recalled as well as its chunks, keeps only what a sources-scoped answer was built from, keeps
+  answers from per-user notes off keys other users read, and traces a note by its id and text.
 
 ## 1.0.0 (2026-12-18)
 
