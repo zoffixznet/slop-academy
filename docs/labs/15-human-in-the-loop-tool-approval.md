@@ -333,4 +333,4 @@ the window between the effect and the record of it, or only moves it.
 
 ---
 
-Solution notes: [solutions/15-human-in-the-loop-tool-approval.md](solutions/15-human-in-the-loop-tool-approval.md). Open them only after attempting the lab.
+Solution notes: [solutions/15-human-in-the-loop-tool-approval.md](solutions/15-human-in-the-loop-tool-approval.md), with part 2's under [their own heading](solutions/15-human-in-the-loop-tool-approval.md#part-2-durable-execution-under-real-crashes). Open them only after attempting the lab.
