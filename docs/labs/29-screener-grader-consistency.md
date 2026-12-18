@@ -52,8 +52,11 @@ retrieved documents, interrupts for the answer, and grades it with one structure
 answer). That grade step is `grade_answer()`, callable on its own: give it the chat model, a
 `Question`, the retrieved chunks, the answer text, and the topic, style and difficulty, and
 it returns a `GradeOutcome` with the `Grade`, the PII-redacted answer the grader saw, the
-model calls used and the citations it dropped. Calling it twice with the same arguments is a
-test-retest; changing only `difficulty` or `style` changes only the grading rule.
+model calls used, the citations it dropped and `grader_score`, the score the grader itself
+gave. The `Grade`'s `score` is that number held to the rubric points the answer's own words
+cover: never more than 5 times the share covered, rounded up, and 0 with none covered.
+Calling it twice with the same arguments is a test-retest; changing only `difficulty` or
+`style` changes only the grading rule.
 
 `graded_turns(settings, session_id)` in `src/slop_academy/screener/session.py` reads a
 session's checkpoint history and returns every graded turn as a `GradedTurn`: the question
@@ -74,8 +77,8 @@ a topic's difficulty level. Run this lab against a copy of your data directory
 - A script under `scripts/` that collects turns with `graded_turns()`, builds the answers to
   grade, calls `grade_answer()` with `langchain_chat_model(settings.chat, settings)` from
   `src/slop_academy/llm.py`, and writes every grade (turn, answer kind, repeat, style,
-  difficulty, score, covered, missed) to a JSONL file so the statistics can be recomputed
-  without regrading.
+  difficulty, score, grader_score, covered, missed) to a JSONL file so the statistics can be
+  recomputed without regrading.
 - A second small script, or a function in the first, that reads the JSONL and prints the
   tables.
 - If you change the grader (the stretch goal), the place is `grade_answer()` and the prompt
@@ -122,10 +125,12 @@ a topic's difficulty level. Run this lab against a copy of your data directory
 - Style: the same answer graded under `technical` and under `recruiter` or `design` should
   move by what the style rule asks for, not at random. Pick turns whose question makes sense
   under both styles, or the comparison measures your question choice.
-- Consistency inside one grade: the score should rise with the fraction of rubric points
-  marked covered. Compute the rank correlation between `score` and `len(covered) /
-  rubric size` across all grades, and look at grades where they disagree (a 5 with two
-  points missed).
+- Consistency inside one grade: the grader's score should rise with the fraction of rubric
+  points marked covered. `score` cannot rise above what the covered points allow, so measure
+  the grader on `grader_score`: compute the rank correlation between `grader_score` and
+  `len(covered) / rubric size` across all grades, and look at grades where they disagree (a
+  5 with two points missed, which the ceiling lowers; a 1 with every point covered, which it
+  leaves alone).
 - Use the noise floor. If two grades of the same answer differ by a standard deviation `s`,
   a topic mean over `n` answers moves by about `s / sqrt(n)` from noise alone; say how many
   answers a topic needs before a one-point change in `./slop progress` is real.
@@ -155,13 +160,14 @@ answers per topic `./slop progress` needs before a change is meaningful.
 
 ## Stretch goal
 
-Make the grader consistent and show it with the same measurements: derive the score from
-the covered rubric points instead of asking for it (a fixed mapping, with the level rule as
-a cap), or grade three times and take the median. The grader already quotes the answer for
-each covered point before it scores, and a covered point without a quote is dropped
-afterwards; `grade_answer()` reports how many in `dropped_points`, so count how often the
-check fires before and after your change. Compare cost (calls per grade) against the
-agreement gained, and keep whichever buys the most agreement per call.
+Make the grader consistent and show it with the same measurements: derive the score from the
+covered rubric points instead of asking for it (a fixed mapping, with the level rule as a cap),
+or grade three times and take the median. The ceiling `grade_answer()` applies only lowers a
+score; a derived score also lifts a stingy one, so compare both against `grader_score`. The
+grader already quotes the answer for each covered point before it scores, and a covered point
+without a quote is dropped afterwards; `grade_answer()` reports how many in `dropped_points`,
+so count how often the check fires before and after your change. Compare cost (calls per grade)
+against the agreement gained, and keep whichever buys the most agreement per call.
 
 ## Checkpoint questions
 
@@ -170,9 +176,9 @@ agreement gained, and keep whichever buys the most agreement per call.
    what does `SLOP_TEMPERATURE=0` remove from that figure and what does it leave?
 2. Why does grading bank questions separate grader noise from question noise, and what does
    a generated-question session mix into the retest that the bank does not?
-3. A grade reads score 5 with two of four rubric points missed. Which of the grader's own
-   outputs disagree, which would you derive from the other, and what does the level rule do
-   to that mapping at `advanced`?
+3. The grader returns score 5 with two of four rubric points missed. Which of its own
+   outputs disagree, what score does `grade_answer()` record, which would you derive from the
+   other, and what does the level rule do to that mapping at `advanced`?
 
 ---
 

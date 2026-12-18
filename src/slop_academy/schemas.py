@@ -293,7 +293,8 @@ class Grade(BaseModel):
 
     `evidence` comes first so the grader quotes the candidate's own words before it decides
     what they covered and what the answer scores; a covered point whose quote is not in the
-    answer is dropped after the call, and the score follows the points that remain."""
+    answer is dropped after the call, and the score is held to what the covered points that
+    remain allow."""
 
     model_config = ConfigDict(json_schema_extra=_require_evidence)
 

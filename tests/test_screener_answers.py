@@ -415,26 +415,55 @@ def test_the_score_follows_the_points_that_survive():
     assert [(e.point, e.quote) for e in out.grade.evidence] == [(2, "buffers partial chunks")]
 
 
-def test_with_nothing_dropped_the_graders_score_stands_unless_nothing_is_covered():
+def test_the_score_follows_the_points_covered_even_when_none_is_dropped():
+    """A grader that marks one point of three covered, quotes it properly and drops nothing
+    still cannot give 5: the score is held to what one point of three allows."""
     reply = "It buffers partial chunks until the turn is over."
     judged = _grade(
         evidence=[Evidence(point=2, quote="buffers partial chunks")],
         covered=[2],
         missed=[1, 3],
-        score=3,
+        score=5,
+        summary="Excellent.",
+    )
+    out = g.grade_answer(
+        StubbornGrader(judged), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
+    )
+    assert out.llm_calls == 1 and out.dropped_points == 0
+    assert out.grade.covered == [2] and out.grade.score == 2  # at most ceil(5 / 3)
+    assert out.grade.summary == "Your answer covers 1 of 3 rubric points."
+    assert out.grader_score == 5
+
+
+def test_below_the_cap_the_graders_score_stands_unless_nothing_is_covered():
+    reply = "It buffers partial chunks until the turn is over."
+    judged = _grade(
+        evidence=[Evidence(point=2, quote="buffers partial chunks")],
+        covered=[2],
+        missed=[1, 3],
+        score=1,
         summary="Partly there.",
     )
     out = g.grade_answer(
         StubbornGrader(judged), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
     )
-    assert (out.grade.score, out.grade.summary, out.dropped_points) == (3, "Partly there.", 0)
+    assert (out.grade.score, out.grade.summary, out.dropped_points) == (1, "Partly there.", 0)
     # Credit with no rubric point covered is credit the answer's words do not back up.
     generous = _grade(score=2, summary="Some idea.")
     out = g.grade_answer(
         StubbornGrader(generous), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
     )
-    assert out.llm_calls == 1 and out.grade.score == 0
+    assert out.llm_calls == 1 and out.grade.score == 0 and out.grader_score == 2
     assert out.grade.summary == "Your answer covers none of the rubric points."
+
+
+@pytest.mark.parametrize(
+    ("covered", "points", "cap"),
+    [(0, 3, 0), (1, 3, 2), (2, 3, 4), (3, 3, 5), (1, 4, 2), (3, 4, 4), (2, 5, 2), (4, 5, 4)],
+)
+def test_the_cap_is_five_times_the_share_covered_rounded_up(covered, points, cap):
+    assert g._supported_score(5, covered, points) == cap
+    assert g._supported_score(1, covered, points) == min(1, cap)
 
 
 def test_a_quote_made_only_of_the_questions_words_is_not_evidence():

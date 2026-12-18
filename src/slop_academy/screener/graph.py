@@ -483,6 +483,9 @@ class GradeOutcome:
     pii_status: str
     # Covered points dropped because the answer holds no words that cover them.
     dropped_points: int = 0
+    # The score the grader gave, before it was held to the points the answer's words cover;
+    # None when the grader was not called.
+    grader_score: int | None = None
     # Why the answer was scored 0 without the grader, or None when the grader saw it.
     non_answer: NonAnswer | None = None
 
@@ -539,16 +542,15 @@ def _score_cap(covered: int, points: int) -> int:
     return math.ceil(5 * covered / points)
 
 
-def _supported_score(score: int, kept: int, dropped: int, points: int) -> int:
+def _supported_score(score: int, kept: int, points: int) -> int:
     """The grader's score once its covered points are checked: 0 when the answer's own words
-    cover no point; held to what the remaining points allow when some were dropped; the
-    grader's own score otherwise (a 3 for two points of five is the grader's judgement, not a
-    claim the check can refute)."""
+    cover no point, and never more than the points they do cover allow (`_score_cap`), whether
+    the grader marked the others missed itself or the check dropped them. Below the cap the
+    grader's own score stands: a 2 for four points of five is the grader's judgement (the
+    level rule, a mistake it found), not a claim the check can refute."""
     if kept == 0:
         return 0
-    if dropped:
-        return min(score, _score_cap(kept, points))
-    return score
+    return min(score, _score_cap(kept, points))
 
 
 def _keep_supported(grade: Grade, answer: str, question: Question) -> tuple[Grade, int]:
@@ -564,7 +566,7 @@ def _keep_supported(grade: Grade, answer: str, question: Question) -> tuple[Grad
         "covered": kept,
         "missed": sorted(set(grade.missed) | set(dropped)),
         "evidence": [Evidence(point=n, quote=quoted[n]) for n in kept],
-        "score": _supported_score(grade.score, len(kept), len(dropped), points),
+        "score": _supported_score(grade.score, len(kept), points),
     }
     if dropped:
         one = len(dropped) == 1
@@ -603,8 +605,9 @@ def grade_answer(
     The answer goes through PII redaction before it reaches the prompt. A reply that does not
     attempt the question (`answers.non_answer`) scores 0 without calling the grader. After the
     retries, citations that name an unknown chunk or misquote one are dropped, covered points
-    without a quote from the answer become missed (and the score follows the points that
-    remain), and the rubric numbers are tidied, exactly as in a live session.
+    without a quote from the answer become missed, the score is held to what the covered points
+    that remain allow (the grader's own score stays in `GradeOutcome.grader_score`), and the
+    rubric numbers are tidied, exactly as in a live session.
     """
     # The candidate's typed answer goes through PII redaction before it ever reaches a
     # grading prompt, the same as any other untrusted input.
@@ -641,10 +644,17 @@ def grade_answer(
     dropped = len(grade_obj.citations) - len(kept)
     if dropped:
         grade_obj = grade_obj.model_copy(update={"citations": kept})
+    grader_score = grade_obj.score
     grade_obj, dropped_points = _keep_supported(grade_obj, redacted, question)
     grade_obj = _tidy_grade(grade_obj, points, set(by_id))
     return GradeOutcome(
-        grade_obj, redacted, calls, dropped, pii_verdict.status, dropped_points=dropped_points
+        grade_obj,
+        redacted,
+        calls,
+        dropped,
+        pii_verdict.status,
+        dropped_points=dropped_points,
+        grader_score=grader_score,
     )
 
 
@@ -1054,6 +1064,7 @@ def _build_graph_def() -> StateGraph:
             "screener.grade",
             topic=state["topic"],
             score=grade_obj.score,
+            grader_score=graded.grader_score,
             llm_calls=graded.llm_calls,
             pii=graded.pii_status,
             dropped_citations=graded.dropped_citations,

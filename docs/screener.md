@@ -135,7 +135,7 @@ attempts and mean score per question style. `./slop progress --json` has the sam
 ## How an answer is graded
 
 The grader is a language model, and a grader can be generous in ways that have nothing to do
-with your answer. Three checks keep the score about what you wrote.
+with your answer. Four checks keep the score about what you wrote.
 
 - **A reply that does not attempt the question scores 0 without a grading call.** That is an
   empty reply; "I don't know" in any of its forms ("idk", "no idea", "not sure", "dunno",
@@ -153,10 +153,13 @@ with your answer. Three checks keep the score about what you wrote.
   covered, the grade has to quote the words of your answer that cover it. A quote that is not
   in your answer (compared ignoring case, whitespace and punctuation), or that holds nothing
   but a phrase lifted from the question, does not count: the grade is sent back to the grader to fix,
-  and a point still without a quote after the retries is moved to missed. When points are dropped,
-  the score is held to what the remaining points allow (5 times the share of rubric points
-  still covered, rounded up), and an answer with no covered point scores 0. The feedback names
+  and a point still without a quote after the retries is moved to missed. The feedback names
   the points that were not counted.
+- **The score follows the points covered.** It is never more than 5 times the share of rubric
+  points still covered, rounded up: one point of three allows a 2, four of five a 4, all of
+  them a 5, and an answer with no covered point scores 0. That holds whether the grader marked
+  the other points missed itself or the quote check dropped them. Below that ceiling the
+  grader's own score stands, so a complete answer the level rule holds to 3 stays a 3.
 
 Each covered point is shown with the words it was credited for (`you said: "..."` in the
 terminal, "You said:" in the web app), so you can check the grader's reading of your answer
