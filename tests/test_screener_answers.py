@@ -205,6 +205,25 @@ def test_a_short_answer_that_reuses_a_word_of_the_question_is_graded(question, r
     assert answers.non_answer(reply, question) is None
 
 
+SIMILARITY = "Which similarity metric is commonly used to compare embeddings?"
+
+
+@pytest.mark.parametrize(
+    "reply", ["Not sure, cosine similarity?", "I don't know, maybe cosine similarity"]
+)
+def test_a_short_guess_after_i_dont_know_is_graded_like_the_guess_alone(reply):
+    assert answers.non_answer("cosine similarity", SIMILARITY) is None
+    assert answers.non_answer(reply, SIMILARITY) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["I don't know what a similarity metric is", "no idea, cosine?", "not sure, similarity"],
+)
+def test_i_dont_know_with_too_little_besides_is_still_a_non_answer(reply):
+    assert answers.non_answer(reply, SIMILARITY) == "dont-know"
+
+
 @pytest.mark.parametrize(
     "reply",
     [

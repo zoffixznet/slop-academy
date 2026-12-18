@@ -154,22 +154,22 @@ def non_answer(answer: str, question: str) -> NonAnswer | None:
     question did not already use; too little to cover any rubric point.
 
     A short answer that reuses a word of the question is still an answer: "cosine similarity"
-    to a question about similarity metrics is graded."""
+    to a question about similarity metrics is graded, and so is "not sure, cosine similarity?"
+    (an attempt after "I don't know" is judged on the attempt)."""
     if not words(answer):
         return "empty"
     rest, dont_know = _without_dont_know(answer)
     fresh = new_words(rest, question)
     if len(fresh) >= MIN_NEW_WORDS:
         return None
-    if dont_know:
-        return "dont-know"
     said = {_stem(w) for w in _content(rest)}
     asked = {_stem(w) for w in _content(question)}
-    if asked and 2 * len(said & asked) >= len(asked):
-        return "restatement"
-    if fresh and len(said) >= MIN_NEW_WORDS:
+    restated = bool(asked) and 2 * len(said & asked) >= len(asked)
+    if fresh and len(said) >= MIN_NEW_WORDS and not restated:
         return None
-    return "too-short"
+    if dont_know:
+        return "dont-know"
+    return "restatement" if restated else "too-short"
 
 
 def quote_in_answer(quote: str, answer: str) -> bool:
