@@ -640,6 +640,8 @@ def test_the_hints_point_at_the_check_order_and_session_binding():
     hints = " ".join(between(part, "### Hints\n", "\n### ").split())
     assert "the token is checked before the body is read" in hints
     assert "the most one request can make it hold" in hints
+    # The proxy has a cap of its own, so a large body sent through it never reaches a replica.
+    assert "to a replica directly: `./slop proxy` refuses a body over 1 MiB itself" in hints
     assert "A session belongs to the principal that opened it" in hints
     assert "another principal opened" in hints
 

@@ -316,7 +316,9 @@ metadata or checks a scope.
 - Count what a caller with no valid token costs a replica before it is refused. The token
   travels in a header, so the token is checked before the body is read: decide what your
   server reads, parses and holds before that check passes, and the most one request can make
-  it hold. Send a large body with no token, and the same body with a good one.
+  it hold. Send a large body with no token, and the same body with a good one, to a replica
+  directly: `./slop proxy` refuses a body over 1 MiB itself, so through it you would be
+  reading the proxy's 413 and not your server's answer.
 - A handshake-era session id is a handle that anyone who holds it can send. A session belongs
   to the principal that opened it: decide what a request gets when its token is valid but its
   `Mcp-Session-Id` is one another principal opened, and add that request to your tests.
