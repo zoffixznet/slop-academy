@@ -45,10 +45,17 @@ CONCEPT_SECTIONS = frozenset(
 # Their closing sections are a reading list and exercises in this repository.
 LEARN_GUIDES = "docs/learn/"
 LEARN_SKIPPED_SECTIONS = frozenset({"Try it here", "Go deeper"})
-# Text that points into the repository: its paths, its command, its settings, its labs.
+# Text that points into the repository: its paths, its command, its settings, its labs, and
+# the parts of the study application it is built around (its engines, its study agent, the
+# search tool and the citation fields they share). A field-guide section that explains an
+# idea through those parts is about this codebase, whatever its heading says.
 _REPO_DETAIL = re.compile(
-    r"src/slop_academy|\btests/|\bscripts/|`slop\b|\./slop\b|\bSLOP_[A-Z]"
-    r"|\bthis (?:repo|repository|codebase)\b|\b[Ll]abs? \d",
+    r"slop_academy|\btests/|\bscripts/|`slop\b|\./slop\b|\bSLOP_[A-Z]"
+    r"|\bthis (?:repo|repository|codebase|project)\b|\b[Ll]abs? \d"
+    r"|\bsearch_docs\b|\bchunk_ids?\b|\bstudy (?:agent|app)\b|\bGotchas\b"
+    r"|\b(?:the|this|each|every|all|both|three|four|other) engines?\b"
+    r"|\b(?:ADK|LangChain|LangGraph|PydanticAI|Pydantic AI|baseline|hand-rolled) engine\b"
+    r"|\bmechanical (?:citation )?check\b",
 )
 
 # A learner's first session: the topics Level 1 of the learning path covers, asked as direct

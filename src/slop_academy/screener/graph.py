@@ -64,7 +64,14 @@ from .bank import (
 )
 from .progress import SessionOptions
 from .styles import STYLE_NAMES, get_style, level_ask_rule, level_grade_rule
-from .topics import REPO_SOURCE, TOPIC_NAMES, Topic, get_topic, is_concept
+from .topics import (
+    FIELD_GUIDE_SOURCE,
+    REPO_SOURCE,
+    TOPIC_NAMES,
+    Topic,
+    get_topic,
+    is_concept,
+)
 
 log = get_logger("screener")
 
@@ -632,28 +639,65 @@ def _corpus_sources() -> list[str] | None:
         return None
 
 
+# How far below the best match a chunk's similarity to the topic may fall before it counts as
+# being about something else, and how few chunks a question is written from before weaker
+# matches are let back in.
+OFF_TOPIC_MARGIN = 0.1
+MIN_CONCEPT_CHUNKS = 3
+
+
+def _on_topic(hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
+    """The fused hits that are about the topic. Fusing rankings by position puts the best
+    chunk of every search near the top, including the best of a search that found nothing
+    relevant (a topic the framework documentation never covers still has a first hit there).
+    So a chunk stays only when its similarity to the topic is within `OFF_TOPIC_MARGIN` of
+    the best one's; the others, and chunks only the keyword search found, come back in fused
+    order only to reach `MIN_CONCEPT_CHUNKS`, and only while they are within twice the
+    margin or unscored."""
+    best = max((h.dense_score for h in hits if h.dense_score is not None), default=None)
+    if best is None:
+        return hits
+    close = [
+        h for h in hits if h.dense_score is not None and h.dense_score >= best - OFF_TOPIC_MARGIN
+    ]
+    for h in hits:
+        if len(close) >= MIN_CONCEPT_CHUNKS:
+            break
+        near = h.dense_score is None or h.dense_score >= best - 2 * OFF_TOPIC_MARGIN
+        if h not in close and near:
+            close.append(h)
+    return close
+
+
 def _concept_hits(rt: Runtime, topic: Topic) -> list[RetrievedChunk]:
     """The topic's documentation for a question about the concept: the best matches among
     concept material only (`topics.is_concept`), so no question is written from this
     repository's code, pages or "Where this repo uses it" sections.
 
-    A topic with a source of its own searches that source. Any other searches every source
-    but the repository, and the repository's learning guides separately (they share its
-    source with the code, which would crowd them out of one search), and the two rankings
-    are fused. Falls back to the plain search, minus source code, when the index holds no
-    concept material for the topic (a partial ingest), so the session still gets a question."""
+    A topic with a source of its own searches that source. Any other runs up to three
+    searches and fuses their rankings: the framework documentation, the field guide, and the
+    repository's learning guides. Each is searched apart because most of a field-guide page
+    and nearly all of the repository source describe this codebase: in one shared search
+    those chunks fill the candidates, are then filtered out, and leave next to nothing to
+    write a question from. Falls back to the plain search, minus source code, when the index
+    holds no concept material for the topic (a partial ingest), so the session still gets a
+    question."""
     k, top_k = rt.retriever.fetch_k, rt.retriever.top_k
     if topic.source:
         rankings = [rt.retriever.search(topic.hint, k=k, source=topic.source)]
     else:
         names = _corpus_sources()
-        others = [n for n in names or [] if n != REPO_SOURCE] or None
+        own = (REPO_SOURCE, FIELD_GUIDE_SOURCE)
+        others = [n for n in names or [] if n not in own] or None
         rankings = [rt.retriever.search(topic.hint, k=k, source=others)]
-        if names is not None and REPO_SOURCE in names:
-            rankings.append(rt.retriever.search(topic.hint, k=k, source=REPO_SOURCE))
+        if names is not None and others:
+            rankings += [rt.retriever.search(topic.hint, k=k, source=n) for n in own if n in names]
     concept = [kept for hits in rankings if (kept := [h for h in hits if is_concept(h.chunk)])]
     if concept:
-        return fuse_results(concept, top_k) if len(concept) > 1 else concept[0][:top_k]
+        if len(concept) == 1:
+            return concept[0][:top_k]
+        kept = _on_topic(fuse_results(concept, sum(len(c) for c in concept)))[:top_k]
+        return [h.model_copy(update={"rank": i}) for i, h in enumerate(kept, start=1)]
     log_event(log, "screener.retrieve_fallback", topic=topic.name, reason="no concept material")
     hits = rt.retriever.search(topic.hint, source=topic.source)
     return [h for h in hits if not _is_code(h)] or hits

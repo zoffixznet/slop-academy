@@ -505,6 +505,108 @@ def test_not_concept_material(chunk):
     assert not is_concept(chunk)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Prompted JSON with post-hoc validation (the ADK engine's approach) needs no decoding "
+        "support.",
+        "Tool calling reuses the mechanism the model already uses for `search_docs`.",
+        "A framework still doesn't know what a valid `chunk_id` is for this request.",
+        "That is exactly why the mechanical citation check exists.",
+        "Every engine streams the same events, so the study agent can switch between them.",
+        "It silently drops fields that aren't marked required (see Gotchas).",
+        "In this project the judge runs on a second model.",
+    ],
+)
+def test_a_field_guide_section_that_explains_through_this_application_is_not_concept(text):
+    chunk = _chunk("field-guide", "structured-output.md", "Output > In production", text)
+    assert not is_concept(chunk)
+    plain = "Constrained decoding guarantees the shape of the output at the token level."
+    assert is_concept(
+        _chunk("field-guide", "structured-output.md", "Output > In production", plain)
+    )
+    # A search engine, or an engine in a framework's own documentation, is not this one's.
+    assert is_concept(_chunk("langchain", "retrievers.mdx", "Retrievers", "A search engine API."))
+
+
+class _SourceSearch:
+    """A retriever that returns a fixed ranking per source filter and records the searches."""
+
+    fetch_k, top_k = 20, 5
+
+    def __init__(self, by_source: dict[str, list[RetrievedChunk]]):
+        self.by_source = by_source
+        self.asked: list = []
+
+    def search(self, query, k=None, source=None):
+        self.asked.append(source)
+        names = [source] if isinstance(source, str) else list(source or self.by_source)
+        hits = [h for n in names for h in self.by_source.get(n, [])]
+        return sorted(hits, key=lambda h: -(h.dense_score or 0.0))[: k or self.top_k]
+
+
+class _SearchOnly:
+    def __init__(self, retriever):
+        self.retriever = retriever
+
+
+def _hit(source: str, path: str, heading: str, dense: float | None, text: str = "Plain prose."):
+    chunk = _chunk(source, path, heading, text)
+    return RetrievedChunk(chunk=chunk, score=dense or 0.0, rank=1, dense_score=dense)
+
+
+def test_framework_docs_are_not_crowded_out_by_the_field_guides_repo_sections(monkeypatch):
+    """The field guide's page on a topic ranks first with every section, most of them about
+    this repository. Searched together with the framework documentation, those sections took
+    every candidate slot and the question was written from the two that survived the filter."""
+    guide = [
+        _hit("field-guide", "structured-output.md", f"Output > Where this repo uses it {i}", 0.9)
+        for i in range(20)
+    ] + [_hit("field-guide", "structured-output.md", "Output > The concept", 0.72)]
+    docs = [
+        _hit("pydantic-ai", "docs/output.md", f"Output modes {i}", 0.7 - i / 100) for i in range(6)
+    ]
+    retriever = _SourceSearch({"field-guide": guide, "pydantic-ai": docs, "repo": []})
+    monkeypatch.setattr(g, "_corpus_sources", lambda: ["repo", "field-guide", "pydantic-ai"])
+    hits = g._concept_hits(_SearchOnly(retriever), get_topic("structured-output"))
+    assert retriever.asked == [["pydantic-ai"], "repo", "field-guide"]
+    assert len(hits) == 5 and all(is_concept(h.chunk) for h in hits)
+    assert sum(h.chunk.source == "pydantic-ai" for h in hits) >= 4
+
+
+def test_a_search_with_nothing_on_the_topic_adds_nothing(monkeypatch):
+    """The framework documentation says nothing about VRAM, but its search still has a best
+    hit. Fusing by position would put it next to the field guide's; its similarity to the
+    topic gives it away."""
+    guide = [
+        _hit("field-guide", "vram-budget.md", "VRAM > The concept", 0.79),
+        _hit("field-guide", "vram-budget.md", "VRAM > In production", 0.77),
+        _hit("field-guide", "vram-budget.md", "VRAM > The concept > Where it goes", 0.75),
+    ]
+    docs = [
+        _hit("pydantic-ai", "docs/models/anthropic.md", "Task budgets", 0.64),
+        _hit("pydantic-ai", "docs/capabilities/on-demand.md", "Runtime state", 0.63),
+        _hit("pydantic-ai", "docs/models/anthropic.md", "Cache point limits", None),
+    ]
+    retriever = _SourceSearch({"field-guide": guide, "pydantic-ai": docs})
+    monkeypatch.setattr(g, "_corpus_sources", lambda: ["repo", "field-guide", "pydantic-ai"])
+    hits = g._concept_hits(_SearchOnly(retriever), get_topic("vram"))
+    assert {h.chunk.source for h in hits} == {"field-guide"} and len(hits) == 3
+    assert [h.rank for h in hits] == [1, 2, 3]
+
+
+def test_weaker_matches_come_back_only_to_reach_the_minimum():
+    best = _hit("field-guide", "tracing.md", "Tracing > The concept", 0.8)
+    near = _hit("pydantic-ai", "docs/logfire.md", "Logfire", 0.65)
+    keyword_only = _hit("pydantic-ai", "docs/otel.md", "OpenTelemetry", None)
+    far = _hit("pydantic-ai", "docs/version-policy.md", "Version policy", 0.5)
+    assert g._on_topic([best, far, near, keyword_only]) == [best, near, keyword_only]
+    close = [_hit("langchain", "a.mdx", f"A{i}", 0.75) for i in range(3)]
+    assert g._on_topic([best, far, near, keyword_only, *close]) == [best, *close]
+    unscored = [keyword_only, keyword_only]
+    assert g._on_topic(unscored) == unscored
+
+
 def test_concept_questions_are_told_to_ask_about_the_concept():
     assert g.CONCEPT_RULE in g._question_system_prompt("rag", "technical", "ctx", "basic")
     assert g.CONCEPT_RULE not in g._question_system_prompt("rag", "code-reading", "ctx", "basic")

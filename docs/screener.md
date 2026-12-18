@@ -43,7 +43,11 @@ question is written from concept material only: the framework documentation, the
 [learning guides](learn/README.md), and the field guide's concept, trade-off and production
 sections. The repository's own source code, its other pages and the field guide's "Where this
 repo uses it" sections are left out, and so is any passage that names a repository path, a
-`./slop` command, a setting or a lab. When your index holds no concept material for a topic (a
+`./slop` command, a setting, a lab, or a part of the study application (its engines, its
+study agent, its search tool). The framework documentation, the field guide and the learning
+guides are searched separately, and a passage much less similar to the topic than the best
+match is dropped, so a topic the frameworks say nothing about is asked from the field guide
+alone. When your index holds no concept material for a topic (a
 partial ingest), the question is written from an ordinary search instead, still without source
 code.
 

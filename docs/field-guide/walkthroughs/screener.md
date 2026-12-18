@@ -83,8 +83,9 @@ are however long the candidate takes to type.)
    documentation, the learning guides and the field guide's concept sections, never the
    repository's code or its "Where this repo uses it" sections, so the question is about the
    technology rather than this codebase. For a topic with no corpus source of its own, the
-   learning guides are searched separately and the two rankings fused
-   (`src/slop_academy/screener/graph.py:_concept_hits`).
+   framework documentation, the field guide and the learning guides are searched separately,
+   the rankings are fused, and chunks far less similar to the hint than the best one are
+   dropped (`src/slop_academy/screener/graph.py:_concept_hits`).
    The `retrieval` and `guard.context` spans sit beside the graph spans, not inside `retrieve`,
    for the reason given in the [LangGraph walkthrough](langgraph.md#the-trace). Five chunks:
    the field guide's LangGraph concept section and four LangChain docs pages (interrupts,
