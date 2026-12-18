@@ -258,7 +258,12 @@ def test_the_levels_and_their_groups():
 
 
 def is_learning_guide(u: Unit) -> bool:
-    return u.kind == "reading" and any(t.startswith("learn/") for t, _ in u.links)
+    """An item that assigns whole guides. Other items may point into a guide's section."""
+    return (
+        u.kind == "reading"
+        and bool(u.links)
+        and all(t.startswith("learn/") and not anchor for t, anchor in u.links)
+    )
 
 
 def test_learning_guides_come_first_and_match_the_curriculum():

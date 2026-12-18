@@ -99,10 +99,14 @@ Then:
 
 - [ ] [Your first hour](first-hour.md): 1 h hands-on, 0.5 h GPU. The downloads and the
       first index build are most of the GPU time; `./slop doctor` says when they are done.
-- [ ] 30 min: [Sharing the GPU with other applications](../README.md#sharing-the-gpu-with-other-applications)
-      in the README, then `./slop vram` once, so you know what fits before running evals for an
-      hour; and [Explaining the code](explain.md), so `./slop explain` is at hand when a lab
-      points at a function.
+- [ ] 30 min: [The GPU, the CPU and the model that half
+      fits](learn/12-running-models-locally.md#the-gpu-the-cpu-and-the-model-that-half-fits)
+      and [Loading, keeping and juggling
+      models](learn/12-running-models-locally.md#loading-keeping-and-juggling-models) in the
+      guide on running models locally (Level 1 reads all of it), then `./slop vram` once, so you
+      know what fits next to whatever else uses the GPU before running evals for an hour; and
+      [Explaining the code](explain.md), so `./slop explain` is at hand when a lab points at a
+      function.
 - [ ] 10 min: [the mock screener](screener.md), then the baseline session:
       `./slop screener -q 3`, and `./slop progress` to see it recorded.
 
