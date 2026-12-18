@@ -632,6 +632,18 @@ def test_the_lab_part_keeps_the_layout_and_names_what_exists():
     assert "## Time and requirements" in text
 
 
+def test_the_hints_point_at_the_check_order_and_session_binding():
+    """Two holes a server that passes every other row can still have: a replica that reads (and
+    holds) the whole body before the token check, and a session another principal's valid
+    token can use."""
+    part = LAB.read_text().partition(PART_2)[2]
+    hints = " ".join(between(part, "### Hints\n", "\n### ").split())
+    assert "the token is checked before the body is read" in hints
+    assert "the most one request can make it hold" in hints
+    assert "A session belongs to the principal that opened it" in hints
+    assert "another principal opened" in hints
+
+
 def test_the_token_flags_the_pages_use_exist():
     flags = {p.opts[0] for p in get_command(app).commands["token"].params if p.opts}
     for page in (LAB, GUIDE, ROOT / "docs" / "cli.md"):

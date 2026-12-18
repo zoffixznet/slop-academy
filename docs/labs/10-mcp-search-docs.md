@@ -313,6 +313,13 @@ metadata or checks a scope.
   have to send is a check a client can skip; keep a second check inside the protocol.
 - Turn the Origin and Host checks on and test them: a foreign `Origin` is refused, a request
   with no `Origin` (every non-browser client) is not.
+- Count what a caller with no valid token costs a replica before it is refused. The token
+  travels in a header, so the token is checked before the body is read: decide what your
+  server reads, parses and holds before that check passes, and the most one request can make
+  it hold. Send a large body with no token, and the same body with a good one.
+- A handshake-era session id is a handle that anyone who holds it can send. A session belongs
+  to the principal that opened it: decide what a request gets when its token is valid but its
+  `Mcp-Session-Id` is one another principal opened, and add that request to your tests.
 - For the replica runs, drive one client in each era: the SDK client's default mode (modern)
   and `mode="legacy"` (the handshake). Run the replicas with and without the stateless switch.
   Only one cell should fail; if a modern client fails against stateful replicas, something in
