@@ -13,6 +13,9 @@ project grew before its first release, grouped by area rather than by date.
   "None" and other technical terms are no longer taken for filler; and replies that send the
   question elsewhere ("let me google that", "ask someone else") score 0 without a grading call.
   `GradeOutcome.grader_score` keeps the grader's own score. See [the mock screener](screener.md).
+- Learning guides: the [guide index](learn/README.md) lists both tracks (RAG depth and Agents)
+  that read the memory guide, the multi-agent guide says where its memory prerequisite is taught,
+  and the RAG guide shows the command that runs its grounding script.
 
 ## 1.0.0 (2026-12-18)
 
