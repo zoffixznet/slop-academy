@@ -12,8 +12,11 @@ Every request is forwarded once, to the next upstream, with its method, path, qu
 end-to-end headers. The response streams back as it arrives (a Server-Sent Events reply is not
 buffered) with an `X-Upstream` header naming the replica that answered. Nothing is retried: a
 POST that may have reached a replica is not safe to send twice, so an unreachable or failing
-upstream is a 502 for that request and the next request goes to the next replica.
-`GET /_proxy/stats` reports how many requests each upstream took and how many failed.
+upstream is a 502 for that request and the next request goes to the next replica. A body is
+read whole before it is forwarded, so one over `max_body_bytes` (1 MiB unless set) is refused
+with a 413 and reaches no replica: a declared length over the cap before anything is read, an
+undeclared one as soon as the bytes read pass it. `GET /_proxy/stats` reports how many
+requests each upstream took and how many failed.
 """
 
 from __future__ import annotations
@@ -40,6 +43,9 @@ STATS_PATH = "/_proxy/stats"
 UPSTREAM_HEADER = "x-upstream"
 DEFAULT_PORT = 8430
 DEFAULT_TIMEOUT_S = 60.0
+# The proxy holds each request body in memory before forwarding it, so the cap is what one
+# request can make it hold. A tool call's JSON-RPC body is a few hundred bytes.
+DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 # Hop-by-hop headers (RFC 9110 section 7.6.1) belong to one connection and are never forwarded.
 # `host` is set from the upstream URL; `content-length` is recomputed from the body.
 HOP_BY_HOP = frozenset(
@@ -100,8 +106,10 @@ class RoundRobinProxy:
         *,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
+        max_body_bytes: int = DEFAULT_MAX_BODY_BYTES,
     ) -> None:
         self.upstreams = parse_upstreams(upstreams)
+        self.max_body_bytes = max_body_bytes
         self.stats = {u: UpstreamStats(u) for u in self.upstreams}
         self._next = itertools.cycle(self.upstreams)
         self._own_client = client is None
@@ -144,7 +152,30 @@ class RoundRobinProxy:
     async def _stats(self, request: Request) -> Response:
         return JSONResponse(self.snapshot())
 
+    async def _body(self, request: Request) -> bytes | None:
+        """The request body, or None when it is over `max_body_bytes`: a declared length is
+        checked before anything is read, and the bytes are counted as they arrive, since a
+        chunked request declares no length."""
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > self.max_body_bytes:
+            return None
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > self.max_body_bytes:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+
     async def _forward(self, request: Request) -> Response:
+        # Read before picking a replica: a refused request takes nobody's turn.
+        body = await self._body(request)
+        if body is None:
+            return JSONResponse(
+                {"error": "request_too_large", "limit_bytes": self.max_body_bytes},
+                status_code=413,
+            )
         upstream = next(self._next)
         stats = self.stats[upstream]
         stats.requests += 1
@@ -162,9 +193,7 @@ class RoundRobinProxy:
         if "host" in request.headers:
             headers.append(("x-forwarded-host", request.headers["host"]))
         headers.append(("x-forwarded-proto", request.url.scheme))
-        outgoing = self.client.build_request(
-            request.method, url, headers=headers, content=await request.body()
-        )
+        outgoing = self.client.build_request(request.method, url, headers=headers, content=body)
         try:
             reply = await self.client.send(outgoing, stream=True)
         except httpx.HTTPError as exc:
