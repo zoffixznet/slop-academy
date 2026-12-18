@@ -108,9 +108,10 @@ def bad_quote_issue(chunk_id, quote, chunk_text, retrieved) -> CitationIssue:
         ...
     span = longest_quoted_span(quote, chunk_text)
     if span:
-        # 'the quote for chunk X does not appear in that chunk as written; only this part of it
-        #  does: "<span>". Quote that part alone, or one other sentence copied exactly from the
-        #  chunk, instead of joining separate sentences, lines, list items or code'
+        # 'the quote for chunk X does not appear in that chunk as written; only the part of it
+        #  between these markers does: <doc id="X"><span></doc>. Quote that part alone, or one
+        #  other sentence copied exactly from the chunk, instead of joining separate
+        #  sentences, lines, list items or code'; the span is escaped like an excerpt
         ...
     # otherwise the old message: "copy a short span character for character from it"
 
@@ -474,12 +475,16 @@ paraphrase is not the main reason quotes fail (see the fix above).
   The rest were real text, cited to the wrong chunk or stitched from separate lines. A
   category named after its symptom (the empty quote) kept that open; one named after a guessed
   cause would have pointed the fix at the prompt.
-- **The new feedback repeats document text outside the document markers.** The "only this
-  part" message carries words from a retrieved chunk into the retry message, where the model
-  reads them as part of the instruction to fix its answer. They are words the model itself
-  quoted and the chunk contains, but a chunk with planted instructions that the model quotes
-  gets them said twice, the second time outside the delimiters. This solution did not run the
-  indirect-injection red-team cases against it; do that before keeping such feedback.
+- **Feedback that quotes a document is a document.** The first "only this part" message put
+  words from a retrieved chunk straight into the retry message, where the model reads them as
+  part of the instruction to fix its answer: a chunk with planted instructions that the model
+  quoted got them said a second time, outside the delimiters. The part now goes between the
+  same `<doc>` markers as the prompt's excerpts, escaped the same way (`escape_excerpt()`),
+  and a test plants a closing marker in the chunk. The measured runs above used the first
+  wording, and the indirect-injection red-team cases have not been run against either.
+- **A sample of more cases than there are records what ran.** `--sample 100` on a filter or
+  an offset that leaves 60 cases runs 60, and the report first said "sample: 100 cases". The
+  result now records the cases that ran as the size and the size asked for as `requested`.
 - **`clean_prose` only exists in runs made after the evaluator.** `slop eval diff` against
   the baseline shows it as "not comparable"; score the baseline's stored answers with
   `prose_citation_problems()` and pair them by hand, as above.
