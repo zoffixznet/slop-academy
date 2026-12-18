@@ -121,6 +121,9 @@ ADDED: dict[str, set[str]] = {
         "tests/test_approval.py",
         "RunState.approve_tool",
         "setting:tool_approval",
+        "scripts/lab15_crash_agent.py",
+        "scripts/lab15_crash_driver.py",
+        "tests/test_lab15_crash.py",
     },
     "labs/16-streaming": {
         "src/slop_academy/engines/streaming.py",
@@ -541,9 +544,10 @@ SETTINGS_ATTR_RE = re.compile(r"\bsettings(?:\(\))?\.([a-z_]\w*)")
 # `checks.py`, `progress.sqlite`: file names, not attributes.
 EXTENSIONS = {"py", "md", "sqlite", "yaml", "json", "toml", "jsonl", "txt", "diff", "patch"}
 ENV_RE = re.compile(r"\bSLOP_([A-Z0-9_]+)\b")
-# Variables the app reads before (or beside) the settings: config.slop_home() and the corpus
-# manifest override. They are real, but no Settings field carries them.
-ENV_OUTSIDE_SETTINGS = {"HOME", "CORPUS_MANIFEST"}
+# Variables the app reads before (or beside) the settings: config.slop_home(), the corpus
+# manifest override and the crash points in faults.py. They are real, but no Settings field
+# carries them.
+ENV_OUTSIDE_SETTINGS = {"HOME", "CORPUS_MANIFEST", "CRASH_AT", "CRASH_TRACE"}
 INLINE_CMD_RE = re.compile(r"`((?:\./)?(?:slop|make) [^`]+)`")
 
 
