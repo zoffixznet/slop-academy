@@ -175,7 +175,16 @@ cross-encoder with one current small reranker, recording each model's licence. C
 Read [Graded relevance, nDCG and choosing a
 reranker](../field-guide/rag-and-vector-databases.md#graded-relevance-ndcg-and-choosing-a-reranker)
 first: the formula, why the ideal ordering comes from the labels and not from the run,
-pooling and unjudged results, and the reranker families with their licences.
+pooling and unjudged results, and the reranker families with their licences. The learning
+guides cover what this part builds on: [retrieval metrics, worked by
+hand](../learn/08-evals-from-scratch.md#retrieval-metrics-worked-by-hand) for the binary
+`hit@k` and MRR that nDCG grades, [comparing two runs question by
+question](../learn/09-statistics-for-evals.md#comparing-two-runs-look-at-the-differences-question-by-question)
+and [how many questions a change
+needs](../learn/09-statistics-for-evals.md#how-many-questions-a-change-needs) for the paired
+intervals, and [the ceiling: a reranker only sees the
+pool](../learn/18-better-retrieval.md#the-ceiling-a-reranker-only-sees-the-pool) for what
+`fetch_k` allows any reranker.
 
 A golden case can carry graded labels. `relevance` is a list of `RelevanceLabel` (`source`,
 `path`, an optional `heading` prefix, and a `grade` from 0 to 3) in
@@ -280,7 +289,9 @@ many questions would separate them.
 Agree with yourself, then with a model. Relabel ten questions a week later and report how
 often your grades changed. Then have the budgeted chat model grade the same pool with your
 rubric (a judge prompt that returns 0, 1 or 2 per chunk), measure its agreement with your
-labels (exact agreement and Cohen's kappa), and score the three systems with its labels: do
+labels (exact agreement and Cohen's kappa; [agreement with
+you](../learn/20-judging-the-judge.md#agreement-with-you-why-percent-agreement-flatters) works
+kappa by hand), and score the three systems with its labels: do
 they put the systems in the same order? Then try the decoder reranker's instruction: one
 written for this corpus against the default, on the same pool.
 
