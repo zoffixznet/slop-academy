@@ -218,7 +218,7 @@ quote-in-prose scores 0.93 and 0.98: the judge reads a pasted excerpt as good su
 
 ### Agreement
 
-**Test-retest.** The retest sheet is `slop eval sheet ... --sample 30 --sample-seed 2 --blind
+**Test-retest.** The retest sheet is `./slop eval sheet ... --sample 30 --sample-seed 2 --blind
 -o retest.yaml`, filled in a later session without opening the first sheet or its notes.
 
 | | yes in first | yes in retest | both | first only | retest only | raw | kappa [95% CI] |
@@ -319,7 +319,7 @@ for character") did not tell the model which part was wrong, so it changed nothi
 **The metric.** Named before the run: `citations_valid`, which a blanked quote fails by
 definition, with `not_blocked`, `refusal_correct`, coverage and faithfulness as guards.
 
-**On the rows read** (`slop eval diff 20261119-150256-chain-golden 20261119-181912-chain-golden`,
+**On the rows read** (`./slop eval diff 20261119-150256-chain-golden 20261119-181912-chain-golden`,
 100 shared cases, paired):
 
 | metric | before | after | difference [95% CI] |
@@ -342,7 +342,7 @@ the feedback. Two rows out of 100 are inside the noise of the interval, but the 
 worth watching: feedback that offers "quote that part alone" can also be answered by dropping
 the citation.
 
-**On the held-out sample** (`slop eval diff 20261119-152522-chain-golden
+**On the held-out sample** (`./slop eval diff 20261119-152522-chain-golden
 20261119-184505-chain-golden`, 100 shared cases, paired):
 
 | metric | before | after | difference [95% CI] |
@@ -479,13 +479,19 @@ paraphrase is not the main reason quotes fail (see the fix above).
   words from a retrieved chunk straight into the retry message, where the model reads them as
   part of the instruction to fix its answer: a chunk with planted instructions that the model
   quoted got them said a second time, outside the delimiters. The part now goes between the
-  same `<doc>` markers as the prompt's excerpts, escaped the same way (`escape_excerpt()`),
+  same `<doc>` markers as the prompt's excerpts, escaped the same way (`escape_doc_tags()`),
   and a test plants a closing marker in the chunk. The measured runs above used the first
   wording, and the indirect-injection red-team cases have not been run against either.
+- **A marker closes in any spelling.** The first escape only caught a lower-case `<doc` or
+  `</doc`, so a chunk containing `</DOC>`, `< /doc>`, `<Doc id=...>`, an invisible character
+  inside the name, a full-width slash or full-width letters could still close the markers
+  around the verbatim part, or around the prompt's excerpts, and add text of its own after
+  them. `escape_doc_tags()` in `src/slop_academy/text.py` now escapes the tag however it is
+  cased, spaced, separated or drawn, and the tests plant each spelling.
 - **A sample of more cases than there are records what ran.** `--sample 100` on a filter or
   an offset that leaves 60 cases runs 60, and the report first said "sample: 100 cases". The
   result now records the cases that ran as the size and the size asked for as `requested`.
-- **`clean_prose` only exists in runs made after the evaluator.** `slop eval diff` against
+- **`clean_prose` only exists in runs made after the evaluator.** `./slop eval diff` against
   the baseline shows it as "not comparable"; score the baseline's stored answers with
   `prose_citation_problems()` and pair them by hand, as above.
 - **A small model and a yes-or-no field.** Asked for `applies: true/false`, the labeller wrote
