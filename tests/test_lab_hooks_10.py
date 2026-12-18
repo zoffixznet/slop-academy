@@ -45,7 +45,13 @@ from slop_academy.issuer import (
     TOKEN_TYPE,
     LocalIssuer,
 )
-from slop_academy.proxy import STATS_PATH, UPSTREAM_HEADER, RoundRobinProxy, parse_upstreams
+from slop_academy.proxy import (
+    DEFAULT_MAX_BODY_BYTES,
+    STATS_PATH,
+    UPSTREAM_HEADER,
+    RoundRobinProxy,
+    parse_upstreams,
+)
 
 MCP_URL = "http://127.0.0.1:8430/mcp"
 NOW = 1_800_000_000
@@ -484,6 +490,36 @@ async def test_the_stats_request_is_not_forwarded():
         await c.get(STATS_PATH)
         await c.get(STATS_PATH)
     assert rr.snapshot()["requests"] == 0
+
+
+async def test_a_body_over_the_cap_is_refused_and_takes_no_replicas_turn():
+    """The proxy holds a body whole before forwarding it, so the cap bounds what one request
+    can make it hold: a declared length over it, or a chunked body that grows past it."""
+    mounts = {u: httpx.ASGITransport(app=echo_app(n)) for u, n in zip(UPSTREAMS, "ab", strict=True)}
+    client = httpx.AsyncClient(mounts=mounts)
+    rr = RoundRobinProxy(UPSTREAMS, client=client, max_body_bytes=16)
+
+    async def chunked():
+        for _ in range(5):
+            yield b"x" * 5
+
+    async with front(rr) as c:
+        declared = await c.post("/mcp", content=b"x" * 17)
+        streamed = await c.post("/mcp", content=chunked())
+        at_cap = await c.post("/mcp", content=b"y" * 16)
+    assert "content-length" not in streamed.request.headers
+    assert declared.status_code == streamed.status_code == 413
+    assert declared.json() == {"error": "request_too_large", "limit_bytes": 16}
+    assert UPSTREAM_HEADER not in declared.headers
+    assert at_cap.status_code == 200
+    assert (at_cap.json()["upstream"], at_cap.json()["body"]) == ("a", "y" * 16)
+    assert rr.snapshot()["requests"] == 1
+
+
+async def test_the_default_cap_is_a_mebibyte():
+    rr = RoundRobinProxy(UPSTREAMS)
+    await rr.aclose()
+    assert rr.max_body_bytes == DEFAULT_MAX_BODY_BYTES == 1024 * 1024
 
 
 def test_upstream_urls_are_checked():

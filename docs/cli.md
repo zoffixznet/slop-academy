@@ -1339,8 +1339,9 @@ A round-robin reverse proxy on `http://127.0.0.1:8430`: each request goes to the
 in the order given, with its method, path, query, body and end-to-end headers, whatever session
 id or token it carries. Responses stream back unbuffered with an `X-Upstream` header naming the
 replica that answered. Nothing is retried, so a replica that is down costs exactly the requests
-sent to it (a 502 each). `GET /_proxy/stats` returns the requests, failures and status codes
-per upstream, and the counts are printed when the proxy stops.
+sent to it (a 502 each). A request body over 1 MiB is refused with a 413 and reaches no
+replica. `GET /_proxy/stats` returns the requests, failures and status codes per upstream, and
+the counts are printed when the proxy stops.
 
 ```sh
 ./slop proxy http://127.0.0.1:8431 http://127.0.0.1:8432
