@@ -304,7 +304,9 @@ compatible one (what PydanticAI uses) for the first two rows.
 - Cap output tokens for the PydanticAI Ollama model (`max_tokens` in the model settings),
   rerun `pydantic-ai-native` on all 40 cases and see whether it fails fast like
   `ProviderStrategy` instead of hanging; then catch `StructuredOutputValidationError` in
-  `lc-agent` so `ProviderStrategy` failures become retries.
+  `lc-agent` so `ProviderStrategy` failures become retries. (2026-12-18: the PydanticAI path on
+  Ollama now sends `max_tokens=2048`, like the LangChain path's `num_predict`, so the cap is in
+  place; the measured runs above predate it, and the rerun is what is left.)
 - Test the explanation for the ADK result: give `pydantic-ai-native` the retrieve-first prompt
   (excerpts in the question, search only for follow-ups) and see whether a schema plus a tool
   then works, as it does in ADK.

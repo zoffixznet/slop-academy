@@ -328,11 +328,14 @@ def pydantic_ai_model(
                 model=spec.name,
                 **ignored,
             )
+        # max_tokens is the same output cap as num_predict in langchain_chat_model(): without
+        # it /v1 has no limit and a reply that never ends runs until llm_timeout_s. The Ollama
+        # profile sends it as `max_tokens`, the field Ollama reads, not `max_completion_tokens`.
+        model_settings = OpenAIChatModelSettings(
+            temperature=settings.temperature, timeout=settings.llm_timeout_s, max_tokens=2048
+        )
         # `thinking=False` is silently dropped for Ollama profiles; reasoning_effort is
         # forwarded as-is and Ollama turns it into `think` ("none" is false).
-        model_settings = OpenAIChatModelSettings(
-            temperature=settings.temperature, timeout=settings.llm_timeout_s
-        )
         effort = openai_reasoning_effort(reasoning)
         if effort is not None:
             model_settings["openai_reasoning_effort"] = effort

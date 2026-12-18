@@ -39,6 +39,9 @@ project grew before its first release, grouped by area rather than by date.
   says what the rest of Level 0 holds and that the whole path at one evening a week is nearly
   three years, both pages say the fifth build of the answering tool is a LangChain agent, and the
   numbered lab lists put lab 70 last so the numbers shown match the labs.
+- PydanticAI models on Ollama (the `pydantic-ai` engine and the eval judge) cap each reply at
+  2,048 tokens, the LangChain path's `num_predict`, so a reply that never ends stops there
+  instead of running until the 120 s request timeout.
 
 ## 1.0.0 (2026-12-18)
 

@@ -1,5 +1,6 @@
-"""Unit tests for the PydanticAI engine. Fakes only: FunctionModel scripts every response,
-so no test touches the network or Ollama (conftest also sets ALLOW_MODEL_REQUESTS = False)."""
+"""Unit tests for the PydanticAI engine. Fakes only: FunctionModel scripts every response, or
+a recording httpx transport answers the model's requests, so no test touches the network or
+Ollama (conftest also sets ALLOW_MODEL_REQUESTS = False)."""
 
 from __future__ import annotations
 
@@ -295,3 +296,59 @@ def test_a_structuring_attempt_that_fails_validation_still_counts_its_calls(runt
     # two for the main agent, two for the failed structuring attempt, one for the second
     assert result.usage.llm_calls == 5
     assert result.usage.retries == 1
+
+
+def test_every_model_request_on_the_ollama_path_carries_the_langchain_output_cap(
+    runtime, monkeypatch
+):
+    """The engine's own Ollama model, its HTTP answered by a recording transport: a search, a
+    prose draft, then the structuring call. Each request carries `max_tokens` (the field Ollama's /v1 reads) set to
+    the LangChain path's `num_predict`, so no reply can run on until the client timeout."""
+    import json
+
+    import httpx
+    import pydantic_ai.models
+
+    from fakes import answer_json
+    from slop_academy import llm
+    from test_lab_hooks_49_51 import Recorder
+
+    monkeypatch.setattr(pydantic_ai.models, "ALLOW_MODEL_REQUESTS", True)
+    chunk = top_chunk(runtime)
+    search = {
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "search_docs", "arguments": json.dumps({"query": Q})},
+    }
+    replies = [
+        {"role": "assistant", "content": None, "tool_calls": [search]},
+        {"role": "assistant", "content": "Validators run after parsing."},
+        {"role": "assistant", "content": json.dumps(answer_json(chunk))},
+    ]
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        message = replies[len(recorder.requests) - 1]
+        finish = "tool_calls" if message.get("tool_calls") else "stop"
+        return httpx.Response(
+            200,
+            json={
+                "id": f"cmpl-{len(recorder.requests)}",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "slop-qwen3-4b-instruct",
+                "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            },
+        )
+
+    recorder = Recorder(respond)
+    with llm.model_transport(recorder):
+        result = build_engine("pydantic-ai", runtime).answer(Q)
+
+    assert result.status == "answered", result.error
+    assert "structure_answer" in result.trace
+    bodies = [json.loads(r.content) for r in recorder.requests]
+    assert len(bodies) == len(replies)
+    cap = llm.langchain_chat_model(runtime.settings.chat, runtime.settings).num_predict
+    assert [b.get("max_tokens") for b in bodies] == [cap] * len(replies)
+    assert not any("max_completion_tokens" in b for b in bodies)
