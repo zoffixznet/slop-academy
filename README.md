@@ -110,9 +110,9 @@ make models           # pulls the base models and creates the budgeted tags from
 
 New here? [START-HERE.md](START-HERE.md) is the entry point, and
 [docs/first-hour.md](docs/first-hour.md), Level 0 of the learning path, walks through the first
-hour: setup, the first `./slop ask` read line by line, `./slop search`, `./slop compare` on one
-question, a screener round, the web app's screens, and lab 01 measured with `./slop eval run`,
-`./slop eval list` and `./slop eval diff`.
+hour: setup, the first `./slop ask` read line by line, the passages the model was shown on the
+web app's Study screen, and lab 01 measured with `./slop eval run`, `./slop eval list` and
+`./slop eval diff`.
 
 Every `slop` command in these docs is written as `./slop ...` and run from the checkout root.
 `./slop` is a small launcher that runs the CLI from the project's virtualenv and always uses
