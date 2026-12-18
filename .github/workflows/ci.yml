@@ -2,6 +2,12 @@ name: ci
 
 on:
   push:
+    # Solution branches keep the code each lab was solved on, so they fail checks added
+    # since; they are reference material, not code waiting to merge.
+    branches-ignore:
+      - "solutions/**"
+    tags:
+      - "v*"
   pull_request:
 
 permissions:
