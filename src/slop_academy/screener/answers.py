@@ -45,10 +45,10 @@ _PREFIX_STEM = 5
 LONG_ANSWER_WORDS = 20
 WHOLE_ANSWER_SHARE = 0.8
 
-# Function words and the vocabulary of not knowing: none of them, on their own, says anything
-# about the question's subject. A word that is also a technical term ("learned" embeddings, an
-# HTTP "GET", Python's "None", a forward "pass") is not here: it is filler only inside a phrase
-# of `_DONT_KNOW` ("I haven't learned this", "I don't get it", "pass").
+# Function words, chat ("mate", "bro") and the vocabulary of not knowing: none of them, on
+# their own, says anything about the question's subject. A word that is also a technical term
+# ("learned" embeddings, an HTTP "GET", Python's "None", a forward "pass") is not here: it is
+# filler only inside a phrase of `_DONT_KNOW` ("I haven't learned this", "I don't get it").
 _FILLER_WORDS = """
 a an the and or but if then so of to in on at by for with from as into than too very
 is are was were be been being am it its this that these those there here
@@ -65,13 +65,16 @@ nothing one answer question idk dunno next
 never ever heard hear yet familiar unfamiliar
 blank drawing mind comes come give giving up beats clueless foggiest seen before
 na anything everything much enough man dude repeat again later
+mate bro bruh buddy pal fam lmao meh nah eh oops whatever
+someone somebody anyone anybody everyone everybody nobody else
+ill youre youve thats whats theres lets see
 """
 _FILLER = frozenset(_FILLER_WORDS.split())
 
-# Phrases that say "I don't know" (or "skip this"), after normalisation. Their words are taken
-# out of an answer before its content words are counted, so a phrase may hold a word that is
-# content anywhere else: "recall" is filler in "I can't recall" and a retrieval metric in
-# "precision and recall".
+# Phrases that say "I don't know" (or "skip this", or "look it up somewhere else"), after
+# normalisation. Their words are taken out of an answer before its content words are counted,
+# so a phrase may hold a word that is content anywhere else: "recall" is filler in "I can't
+# recall" and a retrieval metric in "precision and recall".
 _DONT_KNOW = (
     "idk",
     "dunno",
@@ -124,7 +127,35 @@ _DONT_KNOW = (
     "do not get",
     "didnt get",
     "did not get",
+    # Sending the question elsewhere is not answering it.
+    "let me google",
+    "google it",
+    "google that",
+    "google this",
+    "would google",
+    "id google",
+    "just google",
+    "ask google",
+    "ask chatgpt",
+    "ask someone",
+    "ask somebody",
+    "ask anyone",
+    "ask the internet",
+    "look it up",
+    "look that up",
+    "search me",
+    "rtfm",
+    "you tell me",
+    "next question",
+    "move on",
+    "no comment",
+    "not a clue",
 )
+
+# Phrases that say nothing about the subject without saying "I don't know" either: taken out
+# like `_DONT_KNOW` before content words are counted, so "good question, mate" is too short
+# and "Good question!" before the question said back is a restatement.
+_PADDING = ("good question", "tough one", "hard one", "tricky one", "let me")
 
 _FLATTEN = str.maketrans({"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'})
 
@@ -173,14 +204,14 @@ def new_words(text: str, question: str) -> list[str]:
 
 
 def _without_dont_know(text: str) -> tuple[str, bool]:
-    """The words of `text` with every phrase of `_DONT_KNOW` taken out, and whether there was
-    one."""
+    """The words of `text` with every phrase of `_DONT_KNOW` and `_PADDING` taken out, and
+    whether there was one of `_DONT_KNOW`."""
     padded = f" {' '.join(words(text))} "
     found = False
-    for phrase in _DONT_KNOW:
+    for phrase in (*_DONT_KNOW, *_PADDING):
         while f" {phrase} " in padded:
             padded = padded.replace(f" {phrase} ", " ")
-            found = True
+            found = found or phrase in _DONT_KNOW
     return padded.strip(), found
 
 

@@ -210,6 +210,54 @@ def test_those_words_still_say_i_dont_know_in_its_phrases(reply):
     assert answers.non_answer(reply, QUESTION.prompt, TERMS_DOCS) == "dont-know"
 
 
+# Every word of an answer, so a one-word reply is judged as if it named a term of the subject.
+EVERYTHING = (
+    "let me google that ask someone else no clue mate sorry bro search look up the internet "
+    "chatgpt good question tough one comment move next see whatever"
+)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Let me google that",
+        "I'd just google it",
+        "ask someone else",
+        "Ask somebody else, mate",
+        "no clue mate",
+        "No idea, sorry bro.",
+        "ask ChatGPT",
+        "I would look it up",
+        "search me",
+        "you tell me",
+        "next question please",
+        "Let's move on",
+        "no comment",
+        "not a clue, buddy",
+    ],
+)
+def test_sending_the_question_elsewhere_is_a_non_answer(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) == "dont-know"
+
+
+@pytest.mark.parametrize("reply", ["good question, mate", "Tough one!", "let me see", "meh"])
+def test_padding_alone_is_too_short(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) == "too-short"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Let me think: it buffers the chunks and checks a schema at the end.",
+        "Good question. It retries with the validation error until the output parses.",
+        "Ask the model again with the validation error.",
+        "Google's ADK validates the final output with a pydantic schema.",
+    ],
+)
+def test_an_answer_that_uses_those_words_is_still_graded(reply):
+    assert answers.non_answer(reply, QUESTION.prompt, EVERYTHING) is None
+
+
 @pytest.mark.parametrize("reply", ["", "   ", "\n\t", "...", "?!"])
 def test_an_empty_reply_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "empty"
