@@ -99,7 +99,10 @@ def test_the_evaluator_reports_ndcg_judged_fraction_and_hit_at_5_for_a_deeper_ru
     )
     result = run_eval(runtime, "chain", graded, retrieval_only=True)
     labelled, plain = result["cases"]
-    assert {"ndcg@5", "ndcg@10", "judged@10"} <= set(labelled["scores"])
+    # A top-5 run reports only the cuts it ranked, and names the judged fraction after them.
+    assert runtime.settings.top_k == 5
+    assert {"ndcg@5", "judged@5"} <= set(labelled["scores"])
+    assert not {"ndcg@10", "judged@10"} & set(labelled["scores"])
     assert labelled["scores"]["ndcg@5"] == 1.0
     assert not [k for k in plain["scores"] if k.startswith(("ndcg", "judged"))]
     assert "ndcg@5" in result["summary"]
@@ -107,7 +110,10 @@ def test_the_evaluator_reports_ndcg_judged_fraction_and_hit_at_5_for_a_deeper_ru
     runtime.retriever.top_k = 10
     runtime.settings.top_k = 10
     deeper = run_eval(runtime, "chain", graded, retrieval_only=True)
-    assert {"hit@10", "hit@5"} <= set(deeper["cases"][0]["scores"])
+    assert {"hit@10", "hit@5", "ndcg@5", "ndcg@10", "judged@10"} <= set(
+        deeper["cases"][0]["scores"]
+    )
+    assert "judged@5" not in deeper["cases"][0]["scores"]
 
 
 def test_the_evaluator_ignores_a_case_without_labels():

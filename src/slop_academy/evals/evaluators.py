@@ -103,7 +103,9 @@ def ndcg_at_k(gains: list[int | None], grades: list[int], k: int) -> float | Non
 class GradedRelevance(Evaluator):
     """`ndcg@5` and `ndcg@10` for a case with graded labels (nothing for one without), the
     judged fraction of the top 10, and `hit@5` from the same ranking when the run's own top-k
-    is not 5 (RetrievalMetrics names its keys after the run's k)."""
+    is not 5 (RetrievalMetrics names its keys after the run's k). A cut deeper than the run's
+    top-k is left out, and the judged fraction is named after the depth the run retrieved, so
+    a `-k 5` run reports `ndcg@5` and `judged@5`, never a 10 it did not rank."""
 
     run_k: int = 5
     ks: tuple[int, ...] = (5, 10)
@@ -117,10 +119,12 @@ class GradedRelevance(Evaluator):
         grades = [label.grade for label in case.relevance]
         out: dict[str, float] = {}
         for k in self.ks:
+            if k > self.run_k:
+                continue
             value = ndcg_at_k(gains, grades, k)
             if value is not None:
                 out[f"ndcg@{k}"] = round(value, 4)
-        deepest = max(self.ks)
+        deepest = min(max(self.ks), self.run_k)
         top = gains[:deepest]
         out[f"judged@{deepest}"] = sum(g is not None for g in top) / len(top) if top else 0.0
         if self.run_k != 5 and case.expected_sources:
