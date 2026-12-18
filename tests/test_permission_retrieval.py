@@ -459,6 +459,25 @@ def test_a_sources_cache_that_cannot_trace_a_note_stores_nothing(store):
         assert groups.lookup("chain", OSPREY) is result
 
 
+def test_a_recalled_note_is_traced_by_its_id_and_text_not_its_id_alone(store):
+    # Every memory numbers its notes from note-1, so the chunk recalled from Bob's memory has
+    # the id of the first note in any other memory, a public note here. Matched by id alone,
+    # Bob's answer from his Borealis note would take that public note's lists.
+    other = NotesMemory(scope="sources")
+    with acting_as(GUEST):
+        public = retriever(store).search("How are launches approved?")
+        other.remember(result_for("How are launches?", public, "Launches pass three gates."))
+    _bobs, result = answer_from_a_recalled_note(store)
+    assert {n.id for n in other.notes} & {h.chunk.id for h in result.retrieved}
+    cache = ExactAnswerCache(scope="sources", memory=other)
+    with acting_as(BOB):
+        cache.store("chain", OSPREY, result)
+        assert other.remember(result) is None
+    assert cache.entries == {} and len(other.notes) == 1
+    with acting_as(ALICE):
+        assert cache.lookup("chain", OSPREY) is None
+
+
 def test_a_sources_cache_keeps_only_what_the_answer_was_built_from(store):
     # Bob's run read his launch plan and answered from public chunks alone (the context guard
     # or a grader dropped the plan): the result still carries that first search and thinking

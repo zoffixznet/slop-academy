@@ -91,17 +91,18 @@ def sources_of(result: EngineResult, memory: NotesMemory | None = None) -> list[
     """The access list of every chunk an answer was built from (empty lists for public ones).
 
     A chunk from memory carries no list of its own, so it stands for the lists of the note
-    it shows, which `memory` holds. One `memory` does not know (or any, without `memory`)
-    makes the sources unknown: None, never the empty list that reads as public."""
-    notes = {note.id: note for note in memory.notes} if memory is not None else {}
+    it shows, which `memory` holds (`NotesMemory.note_for()`). One `memory` does not know (or
+    any, without `memory`) makes the sources unknown: None, never the empty list that reads
+    as public."""
     out: list[list[str]] = []
     for hit in result.retrieved:
         if hit.chunk.source != "memory":
             out.append(list(hit.chunk.allowed_groups))
-        elif hit.chunk.id in notes:
-            out.extend(list(groups) for groups in notes[hit.chunk.id].sources)
-        else:
+            continue
+        note = memory.note_for(hit.chunk) if memory is not None else None
+        if note is None:
             return None
+        out.extend(list(groups) for groups in note.sources)
     return out
 
 
@@ -200,13 +201,18 @@ class Note:
     text: str
     sources: tuple[tuple[str, ...], ...]  # the access list of each chunk the answer used
 
+    def chunk_text(self) -> str:
+        """The text of the chunk the note is recalled as."""
+        return f"Earlier question: {self.question}\nEarlier answer: {self.text}"
+
 
 @dataclass
 class NotesMemory:
     """Answered turns kept as notes, recalled by word overlap with the next question.
 
     `remember()` stores a turn's answer with the access lists of the chunks it came from,
-    including those behind any note the turn recalled.
+    including those behind any note the turn recalled, and stores nothing when a recalled
+    chunk is no note of its own.
     `recall()` returns the notes closest to a question that the scope lets the principal see,
     and `expander()` hands them to the retriever as extra chunks (source "memory"). A note's
     chunk carries no access list of its own: once an answer is text, its label is whatever
@@ -220,29 +226,43 @@ class NotesMemory:
         principal = current_principal()
         if result.status != "answered" or result.answer is None or principal is None:
             return None
+        sources = self._sources(result)
+        if sources is None:
+            return None
         note = Note(
             id=f"note-{len(self.notes) + 1}",
             user=principal.user,
             question=result.question,
             text=result.answer.answer,
-            sources=self._sources(result),
+            sources=sources,
         )
         self.notes.append(note)
         return note
 
-    def _sources(self, result: EngineResult) -> tuple[tuple[str, ...], ...]:
+    def _sources(self, result: EngineResult) -> tuple[tuple[str, ...], ...] | None:
         """The access list of every chunk the answer used. A recalled note among them stands
         for the chunks it was written from: its own chunk has no list, so without this a
-        note written from a recalled note would read as public."""
-        by_id = {note.id: note for note in self.notes}
+        note written from a recalled note would read as public. None when a recalled chunk
+        is no note of this memory's: its lists are unknown."""
         out: list[tuple[str, ...]] = []
         for hit in result.retrieved:
-            earlier = by_id.get(hit.chunk.id) if hit.chunk.source == "memory" else None
-            if earlier is not None:
-                out.extend(earlier.sources)
-            else:
+            if hit.chunk.source != "memory":
                 out.append(tuple(hit.chunk.allowed_groups))
+                continue
+            earlier = self.note_for(hit.chunk)
+            if earlier is None:
+                return None
+            out.extend(earlier.sources)
         return tuple(out)
+
+    def note_for(self, chunk: Chunk) -> Note | None:
+        """The note a recalled chunk shows: the same id and the same text. Ids are only
+        unique within one memory (every memory starts at note-1), so a chunk from another
+        memory, or any chunk this one did not issue, finds no note: None."""
+        for note in self.notes:
+            if note.id == chunk.id and note.chunk_text() == chunk.text:
+                return note
+        return None
 
     def visible(self, note: Note, principal: Principal | None) -> bool:
         if self.scope == "shared":
@@ -284,7 +304,7 @@ class _MemoryExpander:
                 path=f"notes/{note.id}",
                 title="An earlier answer",
                 heading="An earlier answer",
-                text=f"Earlier question: {note.question}\nEarlier answer: {note.text}",
+                text=note.chunk_text(),
             )
             out.append(RetrievedChunk(chunk=chunk, score=0.0, rank=rank))
         return out
