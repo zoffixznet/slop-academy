@@ -583,6 +583,21 @@ def test_a_field_guide_section_that_explains_through_this_application_is_not_con
     assert is_concept(_chunk("langchain", "retrievers.mdx", "Retrievers", "A search engine API."))
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nothing is lost when a worker dies: the engine replays the step from its history.",
+        "A dynamic capability works with all three engines, so their activities can call it.",
+        "@agent.tool\ndef search_docs(ctx: RunContext, query: str) -> str: ...",
+        "Responses come from the provider, not from recordings in this project.",
+    ],
+)
+def test_framework_docs_using_the_applications_words_for_their_own_things_are_concept(text):
+    assert is_concept(_chunk("pydantic-ai", "docs/durable_execution.md", "Durable", text))
+    in_guide = _chunk("field-guide", "structured-output.md", "Output > In production", text)
+    assert not is_concept(in_guide)
+
+
 class _SourceSearch:
     """A retriever that returns a fixed ranking per source filter and records the searches."""
 
