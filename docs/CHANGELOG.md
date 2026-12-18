@@ -74,6 +74,14 @@ section here, newest first, and this summary becomes the history before the firs
 - More topics, question styles with their own rubrics (debugging a trace, designing under
   constraints, reading a real function in this repository), adaptive difficulty, and a
   hand-written question bank alongside generated questions.
+- Grades stay about what you wrote: "I don't know", an empty reply, the question said back or
+  a reply too short to cover a point scores 0 without a grading call; the grader sees the
+  answer apart from the reference material and has to quote it for every point it counts, and
+  a point without a quote from the answer is dropped.
+- Concept questions: every style but code-reading is written from framework documentation,
+  the learning guides and the field guide's concept sections, never from the repository's own
+  code or pages, and a first session starts with basic technical questions on the Level 1
+  topics.
 
 ### Web app
 

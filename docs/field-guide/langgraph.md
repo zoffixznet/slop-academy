@@ -166,7 +166,9 @@ from a list of answers, no human involved, for `--answers-file` and for tests.
 feedback-fed retry shape used everywhere else in this codebase, validating that every rubric
 point's `chunk_id` and every grading citation actually comes from the retrieved chunks
 (`_invalid_rubric_points`, `_invalid_grade_citations`), and that the grade's covered and
-missed rubric point numbers exist and do not overlap (`_invalid_rubric_numbers`). When the
+missed rubric point numbers exist and do not overlap (`_invalid_rubric_numbers`), and that
+every covered point comes with a quote found in the candidate's answer
+(`_unsupported_points`). When the
 retries run out it returns the last schema-valid object rather than failing, and the callers
 strip whatever is still ungrounded (`_tidy_grade`), the way the study-hall output guard cleans
 an answer; `ScreenerGenerationError` is raised only when no attempt ever parsed. The

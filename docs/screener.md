@@ -3,8 +3,8 @@
 `./slop screener` (and the Screener screen in the web app) runs a practice interview: it picks a
 topic and a question style, retrieves material for the topic, writes a question with a rubric
 grounded in that material, grades your typed answer against the rubric, and records the score.
-This page explains what it asks, how each kind of question is graded, and how difficulty
-adapts to your answers.
+This page explains what it asks, how each kind of question is graded, how the grade is kept to
+what you actually wrote, and how difficulty adapts to your answers.
 
 ## Topics
 
@@ -37,6 +37,19 @@ and topics with a low mean score, come up more often.
 Each style has its own instructions for writing the question, for what its 3 to 5 rubric points
 should name, and for how the grader judges an answer. They live in
 `src/slop_academy/screener/styles.py`.
+
+Every style but code-reading asks about the concept, the way an interviewer would, so its
+question is written from concept material only: the framework documentation, the
+[learning guides](learn/README.md), and the field guide's concept, trade-off and production
+sections. The repository's own source code, its other pages and the field guide's "Where this
+repo uses it" sections are left out, and so is any passage that names a repository path, a
+`./slop` command, a setting, a lab, or a part of the study application (its engines, its
+study agent, its search tool). The framework documentation, the field guide and the learning
+guides are searched separately, and a passage much less similar to the topic than the best
+match is dropped, so a topic the frameworks say nothing about is asked from the field guide
+alone. When your index holds no concept material for a topic (a
+partial ingest), the question is written from an ordinary search instead, still without source
+code.
 
 ### recruiter
 
@@ -119,6 +132,36 @@ and moves with your answers:
 attempts and mean score per question style. `./slop progress --json` has the same data under
 `levels` and `styles`.
 
+## How an answer is graded
+
+The grader is a language model, and a grader can be generous in ways that have nothing to do
+with your answer. Three checks keep the score about what you wrote.
+
+- **A reply that does not attempt the question scores 0 without a grading call.** That is an
+  empty reply; "I don't know" in any of its forms ("idk", "no idea", "not sure", "dunno",
+  "pass", "skip", "I give up", "never heard of it", in any case and with any punctuation);
+  the question said back; or a reply too short to cover anything: a single content word, or
+  nothing the question did not already say. Two words are enough when one of them is yours
+  ("cosine similarity" answers a question about similarity metrics). The feedback still shows what a
+  strong answer covers and the sources it comes from (for a bank question, its hand-written
+  model answer), so you know what to read before the topic comes back. "I don't know, but I
+  think it..." followed by an attempt is graded as usual: a guess can earn credit.
+- **The grader sees your answer on its own.** It arrives in a message of its own, between
+  `<candidate_answer>` tags, apart from the rubric and the reference documents, and the grader
+  is told that only those words count.
+- **Every covered point needs a quote from your answer.** For each rubric point it counts as
+  covered, the grade has to quote the words of your answer that cover it. A quote that is not
+  in your answer (compared ignoring case, whitespace and punctuation), or that holds nothing
+  but a phrase lifted from the question, does not count: the grade is sent back to the grader to fix,
+  and a point still without a quote after the retries is moved to missed. When points are dropped,
+  the score is held to what the remaining points allow (5 times the share of rubric points
+  still covered, rounded up), and an answer with no covered point scores 0. The feedback names
+  the points that were not counted.
+
+Each covered point is shown with the words it was credited for (`you said: "..."` in the
+terminal, "You said:" in the web app), so you can check the grader's reading of your answer
+yourself.
+
 ## Choosing what to practice
 
 ```bash
@@ -128,6 +171,13 @@ attempts and mean score per question style. `./slop progress --json` has the sam
 ./slop screener --style code-reading --difficulty advanced
 ./slop screener -q 2 --answers-file answers.txt --json # scripted answers, separated by ---
 ```
+
+Your first session (no graded answer in your progress yet) starts at the basics: `basic`
+technical questions on the four Level 1 topics, `rag`, `evals`, `structured-output` and
+`guardrails`, and the screener says so when it starts. Whatever you choose yourself is kept:
+`--topic`, `--style` or a fixed `--difficulty` replaces the matching default, and a scripted run
+(`--answers-file`) gets exactly the options it was given. The web app opens a first session the
+same way. From the second session on, nothing is filled in for you.
 
 Within a session, the style changes from one question to the next (styles you have answered
 less often, or less well, come up more). A session's restrictions are saved with it, so

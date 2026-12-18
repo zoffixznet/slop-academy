@@ -130,11 +130,14 @@ class ShapeChat(FakeMessagesListChatModel):
             else:
                 m = _ANSWER.search(text)
                 score, follow = (int(m.group(1)), m.group(2) == "1") if m else (3, False)
+                # Any credit at all covers point 1, quoting the words of the answer that hold
+                # the score: an answer with no covered point scores 0 whatever the grader says.
                 payload = {
+                    "evidence": [{"point": 1, "quote": m.group(0)}] if m and score else [],
                     "score": score,
                     "summary": f"Scored {score}.",
-                    "covered": [1] if score >= 3 else [],
-                    "missed": [2] if score >= 3 else [1, 2],
+                    "covered": [1] if score >= 1 else [],
+                    "missed": [2] if score >= 1 else [1, 2],
                     "feedback": f"Scored {score} out of 5.",
                     "model_answer": "A concise answer.",
                     "citations": [],

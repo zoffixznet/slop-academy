@@ -69,7 +69,9 @@ Exercises:
 The screener:
 
 - Take one short session before Level 1 (`./slop screener -q 3`) and answer honestly without
-  looking anything up: it is a baseline, and `./slop progress` keeps it. Each section below
+  looking anything up: it is a baseline, and `./slop progress` keeps it. A first session asks
+  basic questions on the Level 1 topics, and "I don't know" is a fine answer: it scores 0
+  and shows what to read. Each section below
   ends with a session on its topics; the screener weights later questions toward the topics
   and styles you scored lowest on, so the sessions get harder where they should.
 - [screener.md](screener.md) explains the topics, the five question styles and how the
