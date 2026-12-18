@@ -87,7 +87,7 @@ and is time you spend reading.
 | Level 4: capstone | You can take documents nobody has measured for you, decide what good enough means, build the eval set, find and fix the failure that matters, and show the result with numbers someone else can check. | 17 h |
 
 Everything, every track included, is about 429.2 h at the keyboard: fourteen weeks full time, or
-about two and a half years of one evening a week. Nobody needs all of it: Level 1 plus one track's
+nearly three years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.
 
