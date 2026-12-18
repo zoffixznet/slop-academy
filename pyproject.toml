@@ -1,6 +1,6 @@
 [project]
 name = "slop-academy"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local-first training lab for AI engineering: one RAG study agent built in LangChain, LangGraph, PydanticAI and Google ADK, with guardrails and evals."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

@@ -1,10 +1,35 @@
 # Changelog
 
-No version has been tagged yet, so everything below is unreleased. This page summarises how the
-project grew, grouped by area rather than by date. Once releases start, each one gets its own
-section here, newest first, and this summary becomes the history before the first release.
+Each release has its own section here, newest first. The 1.0.0 section also records how the
+project grew before its first release, grouped by area rather than by date.
 
 ## Unreleased
+
+## 1.0.0 (2026-12-18)
+
+The first release. Slop Academy is a local-first course in AI engineering built around a working
+application: a study tool that answers questions about LangChain, LangGraph, PydanticAI, Google
+ADK, RAG and evals from a retrieval index over their official docs, with citations you can check,
+on local models through Ollama and with no API key needed. It contains:
+
+- 70 hands-on labs in five levels, from a first measured result at Level 0 to a capstone at
+  Level 4, with tracks for RAG depth, agents, evals, safety and serving, laid out in a
+  [learning path](learning-path.md) with time estimates; debugging, code review and design
+  exercises; solution notes; and a mock screener that records your progress.
+- 25 [learning guides](learn/README.md) that teach each concept from first principles before
+  the labs rely on it.
+- A [field guide](field-guide/README.md) with a page per technology and per topic, source reading
+  guides into the installed packages, and traced walkthroughs of the code.
+- An eval harness: golden, hard and red-team datasets, an LLM judge with a written rubric,
+  retrieval metrics, bootstrap intervals, paired comparisons, named experiments and baselines.
+- Guardrails shared by every engine: prompt-injection and topic checks, PII redaction, a canary
+  for system-prompt leaks, citation grounding, and an optional model-based safety classifier.
+- The same answering agent built five times, once per framework path (LangChain LCEL,
+  LangGraph, PydanticAI, Google ADK and a LangChain agent), behind one interface.
+- A web app with Study, Compare, Screener, Progress, Curriculum, Evals, Experiments and System
+  screens over the same services as the CLI.
+
+The entries below describe how the project grew up to this release.
 
 ### Foundations: settings, corpus, retrieval and the CLI
 
