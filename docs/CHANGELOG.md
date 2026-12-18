@@ -32,6 +32,10 @@ project grew before its first release, grouped by area rather than by date.
   `<Doc ...>`, an invisible character inside the name, full-width letters or brackets), the same
   way the screener's candidate answer is escaped; a heading or file path in the screener's
   context can no longer end its doc tag's attribute either.
+- Getting started: the README describes what [the first hour](first-hour.md) covers, START-HERE
+  says what the rest of Level 0 holds and that the whole path at one evening a week is nearly
+  three years, both pages say the fifth build of the answering tool is a LangChain agent, and the
+  numbered lab lists put lab 70 last so the numbers shown match the labs.
 
 ## 1.0.0 (2026-12-18)
 
