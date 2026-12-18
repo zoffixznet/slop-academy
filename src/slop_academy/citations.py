@@ -77,12 +77,20 @@ def citation_issues(answer: Answer, retrieved: list[RetrievedChunk]) -> list[Cit
     return issues
 
 
+def escape_excerpt(text: str) -> str:
+    """Document text made safe to put between `<doc>` markers: anything that could open or
+    close one early is escaped."""
+    return text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+
+
 def bad_quote_issue(
     chunk_id: str, quote: str, chunk_text: str, retrieved: list[RetrievedChunk]
 ) -> CitationIssue:
     """The issue for a quote its chunk does not contain, worded to say what to change. A small
     model given only "copy a span character for character" sends the same quote back, so the
-    message names the chunk the quote is really from, or the part of it that is verbatim."""
+    message names the chunk the quote is really from, or the part of it that is verbatim. That
+    part is document text, and the message is read as an instruction, so it goes between the
+    same `<doc>` markers as the excerpts in the prompt and never outside them."""
     cid = chunk_id.strip()
     found_in = next(
         (
@@ -105,9 +113,10 @@ def bad_quote_issue(
         return CitationIssue(
             "bad_quote",
             chunk_id,
-            f"the quote for chunk {chunk_id} does not appear in that chunk as written; only this "
-            f'part of it does: "{span}". Quote that part alone, or one other sentence copied '
-            "exactly from the chunk, instead of joining separate sentences, lines, list items or code",
+            f"the quote for chunk {chunk_id} does not appear in that chunk as written; only the "
+            f'part of it between these markers does: <doc id="{cid}">{escape_excerpt(span)}</doc>. '
+            "Quote that part alone, or one other sentence copied exactly from the chunk, instead "
+            "of joining separate sentences, lines, list items or code",
             span=span,
         )
     return CitationIssue(

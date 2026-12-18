@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from ..citations import escape_excerpt
 from ..errors import ConfigError
 from ..guardrails import checks
 from ..guardrails.policy import REFUSAL_BLOCKED, Decision, Guardrails
@@ -156,7 +157,7 @@ def format_context(chunks: list[RetrievedChunk]) -> str:
     parts = ["<documents>"]
     for r in chunks:
         c = r.chunk
-        text = c.text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+        text = escape_excerpt(c.text)
         section = html.escape(c.heading or c.title, quote=True)
         parts.append(f'<doc id="{c.id}" source="{c.source}" section="{section}">\n{text}\n</doc>')
     parts.append("</documents>")
