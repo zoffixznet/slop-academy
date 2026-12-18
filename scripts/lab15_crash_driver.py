@@ -5,9 +5,10 @@ effects a clean run makes. Then for each durability mode and each point (`--asyn
 times under `async`, which races the checkpoint write against the next step), in a directory
 of its own: run the agent with `SLOP_CRASH_AT` set to the point, check it died of the kill,
 run it again with the variable cleared (the resume, timed), and tally the ledger against the
-clean run's effects. Model calls come from the trace: every `model#n` line is a call that
-returned, in the killed run or the resume. Last, `--clean-runs` untraced clean runs per mode
-time what each mode costs when nothing crashes.
+clean run's effects, taking the `--keys` variants in turn so each point's variants run close
+together. Model calls come from the trace: every `model#n` line is a call that returned, in
+the killed run or the resume. Last, `--clean-runs` untraced clean runs per mode time what each
+mode costs when nothing crashes.
 
 Writes OUT/results.jsonl (one line per kill), OUT/clean.jsonl and OUT/summary.md.
 
@@ -27,6 +28,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -134,6 +136,27 @@ def clean_timing(out: Path, keys: str, model: str, mode: str, n: int) -> dict[st
         "seconds": round(seconds, 3),
         "graph_seconds": last_run(d)["graph_seconds"],
     }
+
+
+def job_order(
+    keys_list: list[str], modes: list[str], refs: dict[str, dict[str, Any]], async_repeats: int
+) -> list[tuple[str, str, str, int]]:
+    """Every kill to run, as (keys, mode, point, repeat), with the keys variants taken in turn.
+
+    The resume-time comparison pairs the variants by kill point. Run one variant's sweep after
+    the other's and a change in the machine's load during the sweep lands on one of them, which
+    that comparison reads as the cost of the keys; in turn, the variants of a point run close
+    together and share whatever the machine was doing."""
+    per_keys = [
+        [
+            (keys, mode, point, rep)
+            for mode in modes
+            for point in refs[keys]["points"]
+            for rep in range(async_repeats if mode == "async" else 1)
+        ]
+        for keys in keys_list
+    ]
+    return [job for turn in zip_longest(*per_keys) for job in turn if job is not None]
 
 
 def fmt(iv: Any, digits: int = 2) -> str:
@@ -257,13 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     refs = {keys: clean_reference(args.out, keys, args.model) for keys in keys_list}
-    jobs = [
-        (keys, mode, point, rep)
-        for keys in keys_list
-        for mode in modes
-        for point in refs[keys]["points"]
-        for rep in range(args.async_repeats if mode == "async" else 1)
-    ]
+    jobs = job_order(keys_list, modes, refs, args.async_repeats)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(
             pool.map(

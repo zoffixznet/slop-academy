@@ -142,3 +142,17 @@ def test_driver_refuses_an_out_directory_holding_an_earlier_sweep(tmp_path, monk
         driver.main([str(tmp_path)])
     assert stop.value.code == 2
     assert "earlier sweep" in capsys.readouterr().err
+
+
+def test_driver_takes_the_keys_variants_in_turn():
+    refs = {"none": {"points": ["a#1", "b#1"]}, "receiver": {"points": ["a#1", "b#1"]}}
+    jobs = driver.job_order(["none", "receiver"], ["sync", "async"], refs, 2)
+    assert [job[0] for job in jobs] == ["none", "receiver"] * 6
+    assert jobs[:2] == [("none", "sync", "a#1", 0), ("receiver", "sync", "a#1", 0)]
+    assert sorted(jobs) == sorted(
+        (keys, mode, point, rep)
+        for keys in refs
+        for mode in ("sync", "async")
+        for point in refs[keys]["points"]
+        for rep in range(2 if mode == "async" else 1)
+    )
