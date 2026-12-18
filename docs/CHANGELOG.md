@@ -24,8 +24,9 @@ project grew before its first release, grouped by area rather than by date.
 - Lab 10 hints that a session belongs to the principal that opened it and that the token is
   checked before the body is read; lab 35 and the context-engineering field guide page count
   the compaction payback the same way.
-- Solution notes for labs 10, 35 and 67 cover the proxy's body cap, the turn lab 35's payback
-  figures count from and lab 67's whole-recipient check.
+- Solution notes for labs 10, 35, 64 and 67 cover the proxy's body cap, the turn lab 35's payback
+  figures count from, lab 64's quote feedback kept inside the doc markers and lab 67's
+  whole-recipient check.
 - Retrieved text in the answer, explain and screener prompts can no longer close or open its own
   `<doc>` block with a tag that is cased, spaced or drawn differently (`</DOC>`, `< /doc>`,
   `<Doc ...>`, an invisible character inside the name, full-width letters or brackets), the same
