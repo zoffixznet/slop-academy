@@ -48,19 +48,21 @@ LEARN_SKIPPED_SECTIONS = frozenset({"Try it here", "Go deeper"})
 # Text that points into the repository: its paths, its command, its settings, its labs.
 _REPO_DETAIL = re.compile(
     r"slop_academy|\btests/|\bscripts/|`slop\b|\./slop\b|\bSLOP_[A-Z]"
-    r"|\bthis (?:repo|repository|codebase)\b|\b[Ll]abs? \d",
+    r"|\bthis\s+(?:repo|repository|codebase)\b|\b[Ll]abs?\s+\d",
 )
 # The parts of the study application the repository's own pages are built around: its
-# engines, its study agent, the search tool and the citation fields they share. A field-guide
+# engines (by name, in backticks, or as "the engines" and the like, across a line break too),
+# its study agent, the search tool and the citation fields they share. A field-guide
 # or learning-guide section that explains an idea through those parts is about this codebase,
 # whatever its heading says. Framework documentation is not checked for them: it uses the
 # same words for its own things (a durable execution engine, an example tool named
 # search_docs, the framework itself as "this project").
 _APP_DETAIL = re.compile(
-    r"\bthis project\b|\bsearch_docs\b|\bchunk_ids?\b|\bstudy (?:agent|app)\b|\bGotchas\b"
-    r"|\b(?:the|this|each|every|all|both|three|four|other) engines?\b"
-    r"|\b(?:ADK|LangChain|LangGraph|PydanticAI|Pydantic AI|baseline|hand-rolled) engine\b"
-    r"|\bmechanical (?:citation )?check\b",
+    r"\bthis\s+project\b|\bsearch_docs\b|\bchunk_ids?\b|\bstudy\s+(?:agent|app)\b|\bGotchas\b"
+    r"|\b(?:the|this|each|every|all|both|two|three|four|five|other|agent|agentic|across"
+    r"|between|tool-using|tool-calling)\s+engines?\b|<engine>|`[\w-]+`\s+engines?\b"
+    r"|\b(?:ADK|LangChain|LangGraph|PydanticAI|Pydantic\s+AI|baseline|hand-rolled)\s+engine\b"
+    r"|\bmechanical\s+(?:citation\s+)?check\b",
 )
 
 # A learner's first session: the topics Level 1 of the learning path covers, asked as direct

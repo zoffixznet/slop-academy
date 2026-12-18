@@ -586,6 +586,26 @@ def test_a_field_guide_section_that_explains_through_this_application_is_not_con
 @pytest.mark.parametrize(
     "text",
     [
+        "A local judge is free, slow and shares the GPU with the\nengines, so it runs after them.",
+        "For the `chain` engine tokens are the only thing there is.",
+        "The `adk` engine always retrieves before the first turn.",
+        "For the agent engines here, events are the more informative stream.",
+        "Run `--check` against the `<engine>/redteam/47` baseline entries.",
+    ],
+)
+def test_the_applications_engines_named_any_way_mark_a_field_guide_section(text):
+    chunk = _chunk("field-guide", "streaming.md", "Streaming > The concept", text)
+    assert not is_concept(chunk)
+
+
+def test_an_engine_in_general_is_still_a_concept():
+    text = "A general workflow engine adds durable execution across machine failures."
+    assert is_concept(_chunk("field-guide", "langgraph.md", "LangGraph > The concept", text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
         "Nothing is lost when a worker dies: the engine replays the step from its history.",
         "A dynamic capability works with all three engines, so their activities can call it.",
         "@agent.tool\ndef search_docs(ctx: RunContext, query: str) -> str: ...",
