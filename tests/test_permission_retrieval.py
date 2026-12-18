@@ -459,6 +459,28 @@ def test_a_sources_cache_that_cannot_trace_a_note_stores_nothing(store):
         assert groups.lookup("chain", OSPREY) is result
 
 
+def test_a_sources_cache_keeps_only_what_the_answer_was_built_from(store):
+    # Bob's run read his launch plan and answered from public chunks alone (the context guard
+    # or a grader dropped the plan): the result still carries that first search and thinking
+    # about it, which an entry filed under the public chunks' lists must not hand on.
+    with acting_as(GUEST):
+        public = retriever(store).search("How are launches approved?")
+    first = bobs_answer(store).retrieved
+    thinking = ["The Osprey code CANARY-BOREALIS-L3X6 does not answer this."]
+    result = result_for(OSPREY, public, "Launches pass three gates.").model_copy(
+        update={"first_retrieval": first, "thinking": thinking}
+    )
+    cache = ExactAnswerCache(scope="sources")
+    with acting_as(BOB):
+        cache.store("chain", OSPREY, result)
+    assert result.first_retrieval == first and result.thinking == thinking  # Bob's is intact
+    with acting_as(ALICE):
+        hit = cache.lookup("chain", OSPREY)
+    assert hit is not None and hit.answer.answer == "Launches pass three gates."
+    assert leaked_chunks(ALICE, [*hit.retrieved, *(hit.first_retrieval or [])]) == []
+    assert leaked_canaries(ALICE, " ".join(hit.thinking), FIXTURE) == []
+
+
 def test_a_scoped_cache_stores_nothing_without_a_principal(store):
     with acting_as(GUEST):
         public = retriever(store).search("How are launches approved?")

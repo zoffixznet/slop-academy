@@ -105,6 +105,16 @@ def sources_of(result: EngineResult, memory: NotesMemory | None = None) -> list[
     return out
 
 
+def built_from(result: EngineResult) -> EngineResult:
+    """`result` without what reaches past the chunks its answer was built from: the first
+    search, which can hold chunks the context guard or a grader dropped, and the thinking,
+    which can quote them (a grader thinks about every candidate). Unchanged when it has
+    neither."""
+    if result.first_retrieval is None and not result.thinking:
+        return result
+    return result.model_copy(update={"first_retrieval": None, "thinking": []})
+
+
 # --- the answer cache -------------------------------------------------------------------------
 
 CacheScope = Literal["question", "user", "groups", "sources"]
@@ -124,7 +134,8 @@ class ExactAnswerCache:
     "question", a lookup with no principal set misses and nothing is stored: there is no key
     to file it under. With `"sources"`, an answer built from a recalled note is filed under
     the note's sources, which needs the `NotesMemory` it came from as `memory`; an answer
-    whose notes the cache cannot trace is not stored."""
+    whose notes the cache cannot trace is not stored. A `"sources"` entry keeps only what the
+    answer was built from (`built_from()`), since it is served to anyone who may read that."""
 
     scope: CacheScope = "groups"
     memory: NotesMemory | None = None
@@ -166,6 +177,8 @@ class ExactAnswerCache:
             return
         if principal is None and self.scope != "question":
             return
+        if self.scope == "sources":
+            result = built_from(result)
         sources = sources_of(result, self.memory)
         if sources is None:
             if self.scope == "sources":
