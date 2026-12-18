@@ -351,6 +351,24 @@ def test_a_near_copy_of_the_question_is_a_restatement(reply):
     assert answers.non_answer(reply, QUESTION.prompt, C1.text + C2.text) == "restatement"
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # One new word, and it is the answer.
+        "Most search engines use the keyword ranking function BM25 by default.",
+        # Two new words in a sentence of the question's, both terms of the subject.
+        "By default most search engines use Okapi BM25 as their keyword ranking function.",
+    ],
+)
+def test_the_question_said_back_around_a_term_of_the_material_is_an_answer(reply):
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) is None
+    # Without the material the added words could be anything: still a restatement.
+    assert answers.non_answer(reply, KEYWORD) == "restatement"
+    # A word off the material does not make the question an answer.
+    off = reply.replace("BM25", "bananas").replace("Okapi", "obviously")
+    assert answers.non_answer(off, KEYWORD, KEYWORD_DOCS) == "restatement"
+
+
 def test_the_question_said_back_before_an_answer_of_its_own_is_graded():
     reply = (
         "The agent makes sure the final output is valid while streaming by using a pydantic schema"

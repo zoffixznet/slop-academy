@@ -32,7 +32,9 @@ MIN_NEW_WORDS = 2
 # An answer that says back at least half of the question's content words is a restatement
 # when no more than this share of its own content words are new: the question copied with a
 # word swapped or misspelt and one added ("make certain" for "make sure", then "obviously")
-# is still the question.
+# is still the question. A new word that is a term of the material the question is graded
+# against makes it an answer all the same: the question said back in a full sentence that
+# ends in "BM25" says what the bare "BM25" says.
 NEAR_COPY_NEW_SHARE = 0.25
 
 # A stem at least this long matches a longer word it begins ("quantiz" and "quantization").
@@ -234,7 +236,8 @@ def non_answer(answer: str, question: str, material: str = "") -> NonAnswer | No
     "empty": nothing but whitespace or punctuation. "dont-know": "I don't know", "idk", "no
     idea", "not sure", "pass", "skip", "dunno" and the like, with nothing of substance
     besides. "restatement": at least half of the question's own content words said back, with
-    next to nothing added (`NEAR_COPY_NEW_SHARE`), however many words that is. "too-short": no
+    next to nothing added (`NEAR_COPY_NEW_SHARE`), however many words that is, and no added
+    word a term of `material`. "too-short": no
     content word the question did not already use, or a single one that is not a term of
     `material`; too little to cover any rubric point.
 
@@ -252,6 +255,7 @@ def non_answer(answer: str, question: str, material: str = "") -> NonAnswer | No
         bool(asked)
         and 2 * len(said & asked) >= len(asked)
         and len(fresh) <= NEAR_COPY_NEW_SHARE * len(said)
+        and not (material and any(_is_term(w, material) for w in fresh))
     )
     if not restated:
         if len(fresh) >= MIN_NEW_WORDS or (fresh and len(said) >= MIN_NEW_WORDS):

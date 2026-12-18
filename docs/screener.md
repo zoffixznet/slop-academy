@@ -143,7 +143,9 @@ with your answer. Four checks keep the score about what you wrote.
   "no clue mate", in any case and with any punctuation; a word that is filler only in such a
   phrase, like "learned" in "I haven't learned this", still counts in "learned sparse
   vectors"); the question said back, even with a word swapped, misspelt or added (most of the
-  question's words and next to nothing of your own); or a reply too short to cover anything:
+  question's words and next to nothing of your own, unless a word you added is a term from the
+  rubric or the reference documents: the question said back in a sentence that ends in "BM25"
+  is an answer); or a reply too short to cover anything:
   nothing the question did not already say, or a single word that is not a term of the subject.
   Two words are enough when one of them is yours ("cosine similarity" answers a question about
   similarity metrics), and one is enough when it is a term from the rubric or the reference
