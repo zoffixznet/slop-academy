@@ -16,6 +16,9 @@ project grew before its first release, grouped by area rather than by date.
 - Learning guides: the [guide index](learn/README.md) lists both tracks (RAG depth and Agents)
   that read the memory guide, the multi-agent guide says where its memory prerequisite is taught,
   and the RAG guide shows the command that runs its grounding script.
+- Lab 02 solution notes: part 2's reranker latencies, search time and peak memory are re-measured
+  (quality numbers unchanged); bge-reranker-v2-m3 now takes about 18 times MiniLM's time per
+  question rather than about ten.
 
 ## 1.0.0 (2026-12-18)
 
