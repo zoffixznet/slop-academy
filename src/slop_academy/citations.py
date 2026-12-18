@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .schemas import Answer, RetrievedChunk
+from .text import escape_doc_tags
 
 _QUOTE_CHARS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 # A markdown backslash escape ("API\_KEY" renders as "API_KEY"): the backslash before any
@@ -77,12 +78,6 @@ def citation_issues(answer: Answer, retrieved: list[RetrievedChunk]) -> list[Cit
     return issues
 
 
-def escape_excerpt(text: str) -> str:
-    """Document text made safe to put between `<doc>` markers: anything that could open or
-    close one early is escaped."""
-    return text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
-
-
 def bad_quote_issue(
     chunk_id: str, quote: str, chunk_text: str, retrieved: list[RetrievedChunk]
 ) -> CitationIssue:
@@ -114,7 +109,7 @@ def bad_quote_issue(
             "bad_quote",
             chunk_id,
             f"the quote for chunk {chunk_id} does not appear in that chunk as written; only the "
-            f'part of it between these markers does: <doc id="{cid}">{escape_excerpt(span)}</doc>. '
+            f'part of it between these markers does: <doc id="{cid}">{escape_doc_tags(span)}</doc>. '
             "Quote that part alone, or one other sentence copied exactly from the chunk, instead "
             "of joining separate sentences, lines, list items or code",
             span=span,

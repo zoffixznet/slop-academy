@@ -9,11 +9,15 @@ app, so the same text reads the same everywhere.
 - `first_sentences`: a short verdict out of a longer paragraph.
 - `strip_controls`: model-written and retrieved text is printed to a terminal; an escape
   sequence in it could move the cursor, retitle the window or hide a link.
+- `escape_tag` and `escape_doc_tags`: text that goes into a prompt between tags (retrieved
+  documents between `<doc>` markers, a candidate's answer between `<candidate_answer>` ones)
+  must not close its own block or open a new one, however the tag is cased, spaced or drawn.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # An opening fence: up to three spaces, then 3+ backticks (info string without backticks) or
 # 3+ tildes. A closing fence is the same character, at least as long, with nothing after it.
@@ -30,6 +34,64 @@ _TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 def strip_controls(text: str) -> str:
     """`text` without terminal control characters (tab and newline stay)."""
     return _TERMINAL_CONTROLS.sub("", text)
+
+
+# Characters a model reads as the "<" that opens a tag: ASCII, full-width and small forms,
+# angle brackets and angle quotation marks.
+_TAG_OPENERS = frozenset(
+    "<\uff1c\ufe64\u2039\u00ab\u3008\u300a\u2329\u27e8\u27ea\u276c\u276e\u2770\u29fc\u02c2\u1438"
+)
+# Letters from other scripts drawn like Latin ones (Cyrillic and Greek).
+_LOOKALIKES = str.maketrans("асеіԁѕԝорхуαειο", "aceidswopxyaeio")
+
+
+def _tag_key(name: str) -> str:
+    """The letters and digits of a tag name, in lower case: "candidate_answer" is
+    "candidateanswer"."""
+    return "".join(ch for ch in name.casefold() if ch.isalnum())
+
+
+def _starts_tag(text: str, start: int, key: str) -> bool:
+    """Whether `text` from `start` on reads as the tag name `key`, opening or closing: its
+    letters in order, whatever is between them that is not a letter or digit (slashes, spaces,
+    separators, invisible characters, accents), in any case, in full-width or look-alike
+    letters. A second "<" ends the check (that one is checked on its own), so no character is
+    looked at twice and a long text costs linear time."""
+    matched = 0
+    for j in range(start, len(text)):
+        c = text[j]
+        if c in _TAG_OPENERS:
+            return False
+        for ch in unicodedata.normalize("NFKD", c).casefold().translate(_LOOKALIKES):
+            if not ch.isalnum():
+                continue
+            if ch != key[matched]:
+                return False
+            matched += 1
+            if matched == len(key):
+                return True
+    return False
+
+
+def tag_openers(text: str, name: str) -> list[int]:
+    """Where in `text` a "<"-like character starts a tag called `name` (or one whose name
+    starts with it: "doc" also finds `<documents>`)."""
+    key = _tag_key(name)
+    return [i for i, c in enumerate(text) if c in _TAG_OPENERS and _starts_tag(text, i + 1, key)]
+
+
+def escape_tag(text: str, name: str) -> str:
+    """`text` with the "<" of every `name` tag in it written as "&lt;", however the tag is
+    spaced, cased, separated or drawn, so text placed between `name` tags cannot close its own
+    block or open another. Other text is unchanged."""
+    at = set(tag_openers(text, name))
+    return "".join("&lt;" if i in at else c for i, c in enumerate(text))
+
+
+def escape_doc_tags(text: str) -> str:
+    """Retrieved text ready to go between `<doc>` markers: no doc tag in it, nor the
+    `<documents>` wrapper's, can close its block or open another."""
+    return escape_tag(text, "doc")
 
 
 def _closes(line: str, fence: str) -> bool:
