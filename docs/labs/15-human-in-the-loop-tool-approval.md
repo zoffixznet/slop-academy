@@ -301,10 +301,12 @@ what each mode costs when nothing crashes.
 
 Success: before the keys, duplicates appear only at the kill points between an effect and
 the checkpoint that records its step (name them), with `async` adding occasional ones just
-after it and `exit` turning every kill after an effect into a duplicate; after the keys,
-duplicated and lost are zero at every kill point in every mode, while repeated model calls
-and resume time are unchanged (keys stop repeated effects, not repeated work). The clean-run
-times show what `sync` costs over `async` per step on your machine.
+after it and `exit` turning every kill after an effect into a duplicate; after the keys, with
+the duplicate check placed where it cannot lose an effect, duplicated and lost are zero at
+every kill point in every mode, while repeated model calls and resume time are unchanged
+(keys stop repeated effects, not repeated work), and the other placement's rows show the
+point where it loses one. The clean-run times show what `sync` costs over `async` per step
+on your machine.
 
 ### Stretch goal
 
