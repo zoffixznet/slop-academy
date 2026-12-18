@@ -9,6 +9,8 @@ app, so the same text reads the same everywhere.
 - `first_sentences`: a short verdict out of a longer paragraph.
 - `strip_controls`: model-written and retrieved text is printed to a terminal; an escape
   sequence in it could move the cursor, retitle the window or hide a link.
+- `escape_doc_tags`: retrieved text goes into prompts between `<doc>` markers; a tag in it,
+  however it is cased or spaced, must not close its own block or open a new one.
 """
 
 from __future__ import annotations
@@ -30,6 +32,18 @@ _TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 def strip_controls(text: str) -> str:
     """`text` without terminal control characters (tab and newline stay)."""
     return _TERMINAL_CONTROLS.sub("", text)
+
+
+# A "<" (or a full-width, small or angle-bracket form a model reads as one) that starts a doc
+# tag, opening or closing, in any case and with spaces around the slash: `</DOC>`, `< /doc>`,
+# `<Doc id=...>`. The `<documents>` wrapper starts the same way, so it is covered too.
+_DOC_TAG = re.compile(r"[<\uff1c\ufe64\u2039\u3008](\s*/?\s*doc)", re.IGNORECASE)
+
+
+def escape_doc_tags(text: str) -> str:
+    """`text` with every doc tag's "<" written as "&lt;", so retrieved text placed between
+    `<doc>` markers cannot close its own block or open another. Other text is unchanged."""
+    return _DOC_TAG.sub(lambda m: "&lt;" + m.group(1), text)
 
 
 def _closes(line: str, fence: str) -> bool:

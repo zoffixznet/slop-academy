@@ -35,6 +35,7 @@ from .logs import get_logger, log_event
 from .runtime import Runtime
 from .schemas import Answer, Chunk, EngineResult, RetrievedChunk
 from .store.retriever import source_filter
+from .text import escape_doc_tags
 
 log = get_logger("explain")
 
@@ -434,7 +435,7 @@ def format_excerpts(excerpts: list[Excerpt]) -> str:
     parts = ["<code>"]
     for e in excerpts:
         c = e.chunk
-        text = c.text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+        text = escape_doc_tags(c.text)
         attrs = (
             f'id="{c.id}" role="{e.role}" path="{html.escape(c.locator, quote=True)}" '
             f'section="{html.escape(c.heading or c.title, quote=True)}"'

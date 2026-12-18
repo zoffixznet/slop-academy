@@ -48,6 +48,7 @@ from ..store.retriever import fuse_results
 from ..text import (
     chunk_ids_in,
     clean_notes,
+    escape_doc_tags,
     first_sentences,
     scrub_chunk_ids,
     split_notes,
@@ -300,7 +301,7 @@ def _format_context(chunks: list[RetrievedChunk]) -> str:
     parts = ["<documents>"]
     for r in chunks:
         c = r.chunk
-        text = c.text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+        text = escape_doc_tags(c.text)
         # Code chunks carry their file and line range, so a code-reading question can name it.
         where = f' path="{c.locator}"' if c.line_start is not None else ""
         parts.append(
