@@ -53,3 +53,16 @@ def test_relative_doc_links_resolve():
             if not (doc.parent / target).exists():
                 broken.append(f"{doc.relative_to(ROOT)} -> {target}")
     assert not broken, "\n".join(broken)
+
+
+LAB_ITEM_RE = re.compile(r"^(\d+)\. \[[^\]]+\]\((?:docs/labs/)?(\d{2})-[\w-]+\.md\)$", re.M)
+
+
+def test_numbered_lab_lists_show_each_lab_under_its_own_number():
+    # Markdown numbers a list from its first item and counts up, ignoring the numbers written
+    # on the rest, so a lab listed out of order is shown under its neighbour's number.
+    for doc in (ROOT / "README.md", ROOT / "docs" / "labs" / "README.md"):
+        items = LAB_ITEM_RE.findall(doc.read_text(encoding="utf-8"))
+        written = [int(number) for number, _ in items]
+        linked = [int(lab) for _, lab in items]
+        assert items and written == linked == list(range(1, len(items) + 1)), doc.relative_to(ROOT)
