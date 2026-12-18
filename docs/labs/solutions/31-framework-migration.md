@@ -116,7 +116,8 @@ self.grader = Agent(self.model, output_type=NativeOutput(DocGrade),
 ```
 
 The cap goes in `extra_body` because PydanticAI sends its own `max_tokens` setting as
-`max_completion_tokens`, a field Ollama does not read.
+`max_completion_tokens`, a field Ollama does not read. (2026-12-18: true of PydanticAI 2.31.1,
+which these notes used; see "The output cap that never arrived" under Gotchas for 2.70.0.)
 
 The grading node carries the original's `_grade_node()` and `_route_grade()` together,
 including the two corner cases (ids that were never retrieved are dropped; after the last
@@ -390,7 +391,12 @@ Nothing here needs a cloud key: the chat model and the judge are the local budge
   16-token request settles it in seconds: `max_tokens: 16` came back with 16 tokens and finish
   reason `length`, `max_completion_tokens: 16` with 692 tokens and `stop`. A unit test that
   inspects the request body (`httpx.MockTransport` behind the real model) catches this; one that
-  inspects `ModelSettings` does not.
+  inspects `ModelSettings` does not. (2026-12-18: this held on PydanticAI 2.31.1, which these
+  runs used. On 2.70.0 the Ollama provider's profile sets
+  `openai_chat_supports_max_completion_tokens` to False, so `ModelSettings(max_tokens=...)` goes
+  out as `max_tokens` and the `extra_body` workaround is no longer needed. The PydanticAI path on
+  Ollama now sends `max_tokens=2048` itself, like the LangChain path's `num_predict`. The
+  measured runs above predate both.)
 - **`/v1` fills in its own sampling defaults.** Ollama's OpenAI layer sets `top_p` to 1.0 when
   the request omits it (and `temperature` to 1.0, which the project always sends), while
   `/api/chat` leaves both to the model, whose `top_p` is 0.8. Same model, same temperature,
@@ -435,6 +441,9 @@ Nothing here needs a cloud key: the chat model and the judge are the local budge
   `openai_chat_supports_max_completion_tokens: False` on the Ollama profile in
   `pydantic_ai_model()` so `max_tokens` works for every PydanticAI path, and decide whether the
   `pydantic-ai` engine should send the model's `top_p` too (that changes its baseline).
+  (2026-12-18: PydanticAI 2.70.0's Ollama profile already sets that flag, and
+  `pydantic_ai_model()` now sends `max_tokens=2048` on Ollama, like the LangChain path's
+  `num_predict`; the measured runs above predate both. The `top_p` question is still open.)
 - Measure the reasoning that thinking-off does not switch off: tokens per grading call with a
   schema and without one, and whether a non-hybrid model or a prompt-level `/no_think` removes
   it. With the budgeted Qwen3 model it is most of every grading call's output and latency.
@@ -447,3 +456,6 @@ Nothing here needs a cloud key: the chat model and the judge are the local budge
 - 2026-10-24: `golden-hard` now runs inside a retrieval scope (see
   `docs/evals/dataset-changelog.md`). The golden-hard runs here searched the whole index, so a
   re-run gives different absolute numbers; the paired differences within each run pair stand.
+- 2026-12-18: the `max_completion_tokens` gotcha and the `extra_body` workaround are marked as
+  specific to PydanticAI 2.31.1, and the factory fix under "What to try next" as done; the
+  recorded runs predate both.

@@ -378,7 +378,8 @@ refusal_correct **+0.08 [+0.02, +0.15]** (`hn-` +0.33 [+0.08, +0.58]), citations
 **-0.27 [-0.46, -0.08]** (`hx-` -0.50, `hm-` -0.43), latency **+17.5 [+15.0, +20.0]** s,
 retries +0.38 [+0.08, +0.67]. The two errored cases (`hx-20`, `hm-01`) are `LLMTimeout` after
 120 s: the PydanticAI path sends no output cap, so a call that keeps thinking runs until the
-client gives up. Same story as `chain` in a different engine: more correct refusals, no quality
+client gives up. (2026-12-18: the PydanticAI path on Ollama now sends `max_tokens=2048`, like
+the LangChain path's `num_predict`; these runs predate it.) Same story as `chain` in a different engine: more correct refusals, no quality
 gain, three to four times the latency, and here worse citations (tool-calling turns that think
 before each search lose track of which chunk said what).
 
@@ -436,7 +437,9 @@ easier set, with less room for it to help.
 - **No output cap on the PydanticAI path.** `langchain_chat_model()` sets `num_predict`; the
   PydanticAI model sends no `max_tokens`, so a call that keeps thinking runs until
   `SLOP_LLM_TIMEOUT_S` (two `LLMTimeout` cases at 120 s). The budget transport covers only the
-  LangChain engines.
+  LangChain engines. (2026-12-18: `pydantic_ai_model()` now sends `max_tokens=2048` on Ollama,
+  like the LangChain path's `num_predict`, so such a call stops at the cap instead of the
+  timeout; the measured runs above predate it.)
 - **Cutting the stream works because Ollama stops on disconnect.** Leaving the `with
   client.stream(...)` block closes the connection, and Ollama ends the generation. Reading the
   stream to the end and ignoring the rest would have cost the full thinking anyway.
@@ -478,3 +481,5 @@ easier set, with less room for it to help.
   correction to the lab page still to come, and the baseline coverage the thinking judge is
   compared with is the committed one (0.41, `chain/golden-hard/63` in `evals/baseline.json`)
   instead of 0.38.
+- 2026-12-18: the PydanticAI path's missing output cap is marked as fixed since
+  (`max_tokens=2048` on Ollama); the recorded runs predate it.
