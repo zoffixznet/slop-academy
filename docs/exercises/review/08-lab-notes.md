@@ -9,7 +9,7 @@ two templates, `tests/test_curriculum.py`).
 > **Keep a note with each lab's status**
 >
 > When I come back to a lab after a week I have forgotten where I stopped. This adds a short
-> note of your own to each lab, next to its status: `--note` on `slop curriculum`, a `note`
+> note of your own to each lab, next to its status: `--note` on `./slop curriculum`, a `note`
 > field on the status API, and the note shown under the lab on the Curriculum screen. Notes
 > survive status changes, including going back to not started.
 >

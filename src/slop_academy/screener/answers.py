@@ -1,0 +1,191 @@
+"""Deterministic checks on a candidate's answer, made without the grader.
+
+Before grading: `non_answer()` recognises a reply that does not attempt the question (empty,
+"I don't know" and its variants, the question said back, or too few words to cover anything),
+and the screener scores it 0 without a model call. After grading: `quote_in_answer()` and
+`is_evidence()` decide whether a quote the grader gave for a covered rubric point really is
+the candidate's own words, so a point the answer never covered cannot be counted as covered.
+
+Matching works on words: case, whitespace, punctuation and apostrophes are ignored, so
+"I don't know." and "i dont know" compare equal, and a quote matches only whole words of the
+answer in the same order.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Literal
+
+NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
+
+# An answer has to hold at least this many different content words (words that are not
+# filler) to be sent to the grader, at least one of them its own. One word ("embeddings")
+# cannot cover a rubric point of an open question; two ("cosine similarity") can, even when
+# the question already used one of them. With this many words of its own an answer is always
+# graded, however much of the question it repeats besides.
+MIN_NEW_WORDS = 2
+
+# Function words and the vocabulary of not knowing: none of them, on their own, says anything
+# about the question's subject.
+_FILLER_WORDS = """
+a an the and or but if then so of to in on at by for with from as into than too very
+is are was were be been being am it its this that these those there here
+i im ive id me my mine we our you your he she they them their his her
+do does did doing done dont doesnt didnt not no nor yes yeah yep nope ok okay
+um uh er erm hmm hm well just really honestly frankly actually sorry please maybe perhaps
+probably absolutely totally completely whatsoever unfortunately afraid lol haha
+think guess know knew known idea clue sure unsure remember forgot forget help say tell
+topic subject thing things stuff
+can cant cannot could couldnt would wouldnt should shouldnt will wont
+have has had havent hasnt get got
+what which who whom whose when where why how about any all some something anything
+nothing one answer question idk dunno pass skip next
+never ever heard hear learned learnt studied study yet familiar unfamiliar recall
+blank drawing mind comes come give giving up beats clueless foggiest seen before
+none na anything everything much enough man dude repeat again later
+"""
+_FILLER = frozenset(_FILLER_WORDS.split())
+
+# Phrases that say "I don't know" (or "skip this"), after normalisation.
+_DONT_KNOW = (
+    "idk",
+    "dunno",
+    "dont know",
+    "do not know",
+    "no idea",
+    "not sure",
+    "unsure",
+    "no clue",
+    "pass",
+    "skip",
+    "dont remember",
+    "do not remember",
+    "cant remember",
+    "cannot remember",
+    "no answer",
+    "give up",
+    "giving up",
+    "beats me",
+    "never heard",
+    "not familiar",
+    "unfamiliar",
+    "clueless",
+    "drawing a blank",
+    "comes to mind",
+    "cant recall",
+    "cannot recall",
+    "dont recall",
+    "do not recall",
+    "havent learned",
+    "have not learned",
+    "havent studied",
+    "have not studied",
+)
+
+_FLATTEN = str.maketrans({"‘": "'", "’": "'", "ʼ": "'", "´": "'", "`": " ", "“": '"', "”": '"'})
+
+
+def words(text: str) -> list[str]:
+    """The words of `text`: case-folded, apostrophes dropped ("don't" is "dont"), every other
+    run of punctuation or whitespace a separator."""
+    text = unicodedata.normalize("NFKC", text or "").translate(_FLATTEN).casefold()
+    text = text.replace("'", "")
+    return re.sub(r"[^\w]+", " ", text).split()
+
+
+def _stem(word: str) -> str:
+    """A rough stem, enough to see "ensures" and "ensuring" as the question's "ensure"."""
+    for suffix in ("ings", "ing", "ers", "er", "ed", "es", "s", "ly"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            word = word[: -len(suffix)]
+            break
+    if word.endswith("e") and len(word) > 3:
+        word = word[:-1]
+    return word
+
+
+def _is_content(word: str) -> bool:
+    """A word that can say something about the subject: not filler, and not a lone letter or
+    symbol ("I D K" spelled out, the pieces of a shrug emoticon). A number counts."""
+    if word in _FILLER or not any(c.isalnum() for c in word):
+        return False
+    return len(word) > 1 or word.isdigit()
+
+
+def _content(text: str) -> list[str]:
+    return [w for w in words(text) if _is_content(w)]
+
+
+def new_words(text: str, question: str) -> list[str]:
+    """The different content words of `text` that the question does not already contain, in
+    the order they first appear. A word said twice counts once."""
+    asked = {_stem(w) for w in words(question)}
+    found: dict[str, str] = {}
+    for w in _content(text):
+        stem = _stem(w)
+        if stem not in asked:
+            found.setdefault(stem, w)
+    return list(found.values())
+
+
+def _says_dont_know(text: str) -> bool:
+    padded = f" {' '.join(words(text))} "
+    return any(f" {phrase} " in padded for phrase in _DONT_KNOW)
+
+
+def non_answer(answer: str, question: str) -> NonAnswer | None:
+    """Why `answer` is not an attempt at `question`, or None when it should be graded.
+
+    "empty": nothing but whitespace or punctuation. "dont-know": "I don't know", "idk", "no
+    idea", "not sure", "pass", "skip", "dunno" and the like, with nothing of substance
+    besides. "restatement": at least half of the question's own content words said back, with
+    next to nothing added. "too-short": fewer than `MIN_NEW_WORDS` content words, or none the
+    question did not already use; too little to cover any rubric point.
+
+    A short answer that reuses a word of the question is still an answer: "cosine similarity"
+    to a question about similarity metrics is graded."""
+    if not words(answer):
+        return "empty"
+    fresh = new_words(answer, question)
+    if len(fresh) >= MIN_NEW_WORDS:
+        return None
+    if _says_dont_know(answer):
+        return "dont-know"
+    said = {_stem(w) for w in _content(answer)}
+    asked = {_stem(w) for w in _content(question)}
+    if asked and 2 * len(said & asked) >= len(asked):
+        return "restatement"
+    if fresh and len(said) >= MIN_NEW_WORDS:
+        return None
+    return "too-short"
+
+
+def quote_in_answer(quote: str, answer: str) -> bool:
+    """Whether `quote` is a run of whole words of `answer`, ignoring case, whitespace and
+    punctuation. An empty quote is never found."""
+    q = words(quote)
+    if not q:
+        return False
+    return f" {' '.join(q)} " in f" {' '.join(words(answer))} "
+
+
+def _said_in_question(quote: str, question: str) -> bool:
+    """Whether the content words of `quote` are a phrase of the question: the same words in
+    the same order, filler and word endings aside."""
+    said = [_stem(w) for w in _content(quote)]
+    asked = [_stem(w) for w in _content(question)]
+    return any(asked[i : i + len(said)] == said for i in range(len(asked) - len(said) + 1))
+
+
+def is_evidence(quote: str, answer: str, question: str) -> bool:
+    """Whether `quote` can show that the answer covered a rubric point: it appears in the
+    answer, it holds a content word (a quote of filler alone shows nothing), and it is not a
+    phrase lifted from the question.
+
+    A quote made only of the question's vocabulary still counts when it puts those words
+    together in a way the question did not: a debugging or design question describes a whole
+    scenario, and a correct answer ("no chunks are retrieved") is often built from its terms."""
+    if not quote_in_answer(quote, answer) or not _content(quote):
+        return False
+    return bool(new_words(quote, question)) or not _said_in_question(quote, question)

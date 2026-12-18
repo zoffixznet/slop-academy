@@ -3,7 +3,7 @@
 ## The report
 
 > pydantic-ai got slower and its answers stopped improving with follow-up searches.
-> `slop ask -e pydantic-ai --json` shows `"tool_calls": 0` and a trace with `fallback_search` on
+> `./slop ask -e pydantic-ai --json` shows `"tool_calls": 0` and a trace with `fallback_search` on
 > every question, where it used to call `search_docs` itself, sometimes twice. The other
 > engines are fine, and the model has not changed.
 
@@ -18,7 +18,7 @@ git commit -qam "Exercise 08"
 With the chat model:
 
 ```bash
-slop ask -e pydantic-ai --json "How do output validators work in PydanticAI?" \
+./slop ask -e pydantic-ai --json "How do output validators work in PydanticAI?" \
   | jq '{status, error, trace, tool_calls: .usage.tool_calls, llm_calls: .usage.llm_calls}'
 ```
 
@@ -51,5 +51,5 @@ in a test receives it in `AgentInfo.function_tools`: print each tool's
 ## Done when
 
 - the offline check and `make test` pass;
-- `slop ask -e pydantic-ai --json` shows `search_docs` steps and a non-zero `tool_calls` again;
+- `./slop ask -e pydantic-ai --json` shows `search_docs` steps and a non-zero `tool_calls` again;
 - you can say what the constraint was meant to enforce, and where that rule is better enforced.

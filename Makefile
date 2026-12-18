@@ -23,6 +23,8 @@ BASELINE_SAMPLE ?= 40
 # (several seconds, about half a gigabyte), and past eight the run stops getting shorter while
 # the memory keeps growing. TEST_WORKERS=0 runs everything in one process.
 TEST_WORKERS    ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$(( n < 8 ? n : 8 )))
+# Extra pytest arguments for `make test` and `make test-fast`, for example --color=yes in CI.
+PYTEST_ARGS     ?=
 PHOENIX_IMAGE   ?= arizephoenix/phoenix:version-20.23.0
 PHOENIX_DIR     := $(abspath $(or $(SLOP_DATA_DIR),data))/phoenix
 DOCKER_IMAGE    ?= slop-academy:local
@@ -58,7 +60,7 @@ deps: ## Check system tools (git, curl, make, uv, Ollama); on Linux, print and r
 install: ## Create the virtualenv and install pinned dependencies (uv sync)
 	$(UV) sync
 
-install-cli: ## Put `slop` on your PATH: link PREFIX/bin/slop to ./slop (PREFIX=~/.local)
+install-cli: ## Optional: a global `slop` on your PATH, linking PREFIX/bin/slop to ./slop (PREFIX=~/.local)
 	@mkdir -p "$(BINDIR)"
 	@target="$(BINDIR)/slop"; \
 	if [ -L "$$target" ] && [ "$$(readlink "$$target")" = "$(LAUNCHER)" ]; then \
@@ -101,10 +103,10 @@ setup: install models ## First-time bootstrap: install, models, fetch the docs, 
 	$(SLOP) doctor
 
 test: ## Run unit and API tests in parallel (no network, no Ollama; TEST_WORKERS=0 for one process)
-	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal
+	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal $(PYTEST_ARGS)
 
 test-fast: ## The unit tests minus the slow ones (git worktrees, subprocesses, property tests), in parallel
-	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e'
+	$(UV) run pytest -q -n $(TEST_WORKERS) --dist worksteal -m 'not slow and not smoke and not e2e' $(PYTEST_ARGS)
 
 coverage: ## Unit-test line and branch coverage per module: terminal table plus HTML under build/coverage/html
 	@mkdir -p build/coverage
@@ -193,7 +195,8 @@ fmt: ## Format with ruff
 # The tests that hold the docs to the code: cited paths and symbols, commands, links, page
 # structure, solution notes, reading guides. They are part of `make test` as well.
 DOCS_TESTS := $(sort $(wildcard tests/test_docs*.py tests/test_field_guide_*.py \
-              tests/test_lab_pages_*.py)) tests/test_cli_reference.py tests/test_cookbook.py \
+              tests/test_lab_pages_*.py)) tests/test_agents_md.py tests/test_cli_reference.py \
+              tests/test_cookbook.py \
               tests/test_design_exercises.py tests/test_design_rationale.py \
               tests/test_failure_modes.py tests/test_first_hour.py \
               tests/test_framework_comparison.py tests/test_framework_verdicts.py \

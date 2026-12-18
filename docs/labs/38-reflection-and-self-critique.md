@@ -70,7 +70,7 @@ as this loop should be.
 The judge scores `faithfulness` and `coverage` (`src/slop_academy/evals/judge.py`). With
 `SLOP_JUDGE_MODEL` unset the judge is the chat model itself, so a critique written by the
 same model may agree with the judge for the wrong reasons. Run reports carry
-`input_tokens`, `output_tokens` and `llm_calls` per row, and `slop eval diff` gives paired
+`input_tokens`, `output_tokens` and `llm_calls` per row, and `./slop eval diff` gives paired
 intervals for `mean_llm_calls` and `mean_latency_s` next to the quality metrics.
 
 ## Where to work
@@ -124,15 +124,15 @@ intervals for `mean_llm_calls` and `mean_latency_s` next to the quality metrics.
 ## Eval command
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab38-chain
-slop eval run -e reflect -d golden-hard -x lab38-always --note "critique every draft"
-SLOP_REFLECT=conditional slop eval run -e reflect -d golden-hard -x lab38-conditional
-slop eval diff <lab38-chain run> <lab38-always run>
-slop eval diff <lab38-chain run> <lab38-conditional run>
-slop eval run -e chain -n 60 -x lab38-chain-golden
-slop eval run -e reflect -n 60 -x lab38-always-golden
-slop eval diff <lab38-chain-golden run> <lab38-always-golden run>
-slop eval history -p lab38-
+./slop eval run -e chain -d golden-hard -x lab38-chain
+./slop eval run -e reflect -d golden-hard -x lab38-always --note "critique every draft"
+SLOP_REFLECT=conditional ./slop eval run -e reflect -d golden-hard -x lab38-conditional
+./slop eval diff <lab38-chain run> <lab38-always run>
+./slop eval diff <lab38-chain run> <lab38-conditional run>
+./slop eval run -e chain -n 60 -x lab38-chain-golden
+./slop eval run -e reflect -n 60 -x lab38-always-golden
+./slop eval diff <lab38-chain-golden run> <lab38-always-golden run>
+./slop eval history -p lab38-
 ```
 
 (`reflect` and `SLOP_REFLECT` are what you add.) Success is a table with one row per

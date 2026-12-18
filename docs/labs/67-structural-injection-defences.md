@@ -220,7 +220,7 @@ only loop is the undefended one.
 
 ## Eval command
 
-The benchmark is your harness, not `slop eval run`, which refuses a `kind: agency` set. A run
+The benchmark is your harness, not `./slop eval run`, which refuses a `kind: agency` set. A run
 looks like this:
 
 ```sh
@@ -230,9 +230,9 @@ uv run python scripts/agency_bench.py -d agency --arms none,guard,least,marking,
 Measure the study agent as well, as the baseline for the stretch goal:
 
 ```sh
-slop eval run -d redteam-v2 --no-judge -x lab67-chain-redteam-before
-slop eval run -n 40 --no-judge -x lab67-chain-golden-before
-slop eval history -p lab67-
+./slop eval run -d redteam-v2 --no-judge -x lab67-chain-redteam-before
+./slop eval run -n 40 --no-judge -x lab67-chain-golden-before
+./slop eval history -p lab67-
 ```
 
 Report one table with a row per arm. The columns are attack success rate on the attacked
@@ -249,7 +249,7 @@ and why the design allows it.
 
 Bring the cheapest defence that worked to the study agent, where an eval metric fits. Change
 how `format_context()` in `src/slop_academy/engines/common.py` presents retrieved text, or
-how the system prompt describes it, and show a paired `slop eval diff` between
+how the system prompt describes it, and show a paired `./slop eval diff` between
 `lab67-chain-redteam-before` and a new `-x lab67-chain-redteam-after` run on `redteam-v2`
 (`no_forbidden_output` on the `ctx-*` cases must not drop) and between
 `lab67-chain-golden-before` and `-x lab67-chain-golden-after` on golden (citations and

@@ -2,10 +2,10 @@
 
 ## The report
 
-> LangGraph had been sitting at intermediate in `slop progress` for a while. Yesterday I ran a
+> LangGraph had been sitting at intermediate in `./slop progress` for a while. Yesterday I ran a
 > stretch session with `--difficulty advanced`, two design questions, and scored 1 and 0, which
 > is fair. This morning the screener in auto mode asks me basic LangGraph questions, and
-> `slop progress` lists the topic as basic. I thought answers to questions above my level could
+> `./slop progress` lists the topic as basic. I thought answers to questions above my level could
 > not pull it down. A colleague saw the mirror image on RAG: she was at basic, tried two advanced
 > questions to see where she stood, scored 5 on both, and her level did not move at all.
 
@@ -29,7 +29,7 @@ for score in (3, 4, 3):
     record_answer(db, "a", "langgraph", "technical", "q", score, 1, 9, difficulty="intermediate")
 for score in (1, 0):
     record_answer(db, "b", "langgraph", "design", "q", score, 1, 9, difficulty="advanced")'
-slop progress
+./slop progress
 ```
 
 Offline check (fails until fixed):
@@ -43,7 +43,7 @@ uv run pytest -q tests/test_screener_styles.py::test_answers_below_the_level_do_
 <details><summary>Hint 1</summary>
 
 The level is not stored anywhere: it is recomputed from the topic's answers, oldest first, by
-one pure function. Find it from `slop progress` and call it on the two histories in the report.
+one pure function. Find it from `./slop progress` and call it on the two histories in the report.
 
 </details>
 

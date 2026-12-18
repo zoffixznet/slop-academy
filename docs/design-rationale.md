@@ -132,7 +132,7 @@ stack that already runs Postgres; that swap is lab 03, done behind `VectorStore`
 services (Pinecone and similar) remove the database from your machine at the cost of a network
 hop per query, an account and a bill, which does not fit a local-first tool.
 
-**Trade-off accepted.** Embedded mode allows one process at a time: running `slop study` during
+**Trade-off accepted.** Embedded mode allows one process at a time: running `./slop study` during
 an eval needs a server (`make qdrant-up`). The web app works around the lock by opening the
 index per job and closing it after, so the CLI can use the same data dir while the server is
 idle. Some code paths (the source filter, the client type in the runtime) are Qdrant-specific,
@@ -159,7 +159,7 @@ search (FastEmbed's `Qdrant/bm25` term weights, IDF applied by Qdrant at query t
 returns `fetch_k` candidates (20 by default), and reciprocal rank fusion with `k = 60` merges
 the two rankings into the top `top_k` (5). RRF uses ranks only, so the incomparable scales of
 cosine similarity and BM25 never have to be normalised. Each result keeps its dense score and
-both ranks, which `slop search` prints, so a bad ranking can be traced to the leg that caused
+both ranks, which `./slop search` prints, so a bad ranking can be traced to the leg that caused
 it. The best dense similarity also serves as a refusal floor (`SLOP_MIN_DENSE_SCORE`) for
 clearly empty retrieval.
 
@@ -241,7 +241,7 @@ syntax). The same check runs twice. Inside the engine it produces problems worde
 model, which feed the retry. In the output guard it decides the outcome: an unknown id or no
 citation at all blocks the answer, a bad quote is removed with a warning (the id still points
 at a retrieved chunk). Eval reports count any citation problem as a `citations ok` failure.
-`slop explain` reuses the check and then narrows each citation to the source lines its quote
+`./slop explain` reuses the check and then narrows each citation to the source lines its quote
 sits on.
 
 **Alternatives considered.** Trusting the model's citations (the common default) is how a demo
@@ -363,11 +363,11 @@ nothing.
 **Choice.** Every run writes an `experiment.json` next to its report: an optional name and
 note (`-x`, `--note`), the git commit and whether the tree was dirty, the effective settings
 that affect results (models, retrieval, chunking, guard configuration, retries, bootstrap
-parameters) and a content hash of each dataset used. `slop eval list` and the web Evals screen
-show the records with headline metrics; `slop eval diff` lists the settings that differ
+parameters) and a content hash of each dataset used. `./slop eval list` and the web Evals screen
+show the records with headline metrics; `./slop eval diff` lists the settings that differ
 between two runs and warns when the dataset changed (only shared case ids are paired). Runs
 named `labNN-something` are listed under lab NN on the Curriculum screen and in
-`slop curriculum`, so each lab collects its own before and after runs.
+`./slop curriculum`, so each lab collects its own before and after runs.
 
 **Alternatives considered.** An experiment tracker (MLflow, Weights & Biases, a hosted eval
 platform) does all of this and much more, at the cost of a server or an account and a
@@ -375,7 +375,7 @@ dependency the rest of the project does not need. Encoding the configuration in 
 directory's name gets unreadable fast and still misses the git state and dataset version.
 
 **Trade-off accepted.** Records are plain JSON files under the data dir: no search beyond
-`slop eval list`, no charts across many runs, no sharing between machines unless you copy the
+`./slop eval list`, no charts across many runs, no sharing between machines unless you copy the
 directory. The settings list is explicit, so a new setting that affects results has to be
 added to it, or diffs will not mention it, and given the value older runs had, or diffs
 against those runs list it as a change.
@@ -403,7 +403,7 @@ sized to fit it together, fully on the GPU: a 4B instruct model at Q4_K_M with a
 and a small embedding model. The app never uses the base tags directly. `make models` builds
 derived tags (`slop-qwen3-4b-instruct`, `slop-nomic-embed-text`) from committed Modelfiles that
 pin `num_ctx` and `num_gpu`, so the footprint is a property of the tag and is the same whichever
-framework and API path sends the request. `slop vram` estimates each configured model (weights
+framework and API path sends the request. `./slop vram` estimates each configured model (weights
 plus KV cache plus a compute allowance) from the model server's metadata, compares the plan and
 what is loaded with the budget, and flags offloaded models; commands that load models run the
 same check first and warn, or refuse when `SLOP_VRAM_STRICT` is set. A CPU-only mode exists
@@ -510,7 +510,7 @@ files are chunked per top-level definition (long classes per method) with line r
 each chunk, so answers cite `path:Lx-Ly`; markdown is chunked by heading. Only files git would
 track are read, so local config, the data dir and caches never enter the index. The eval
 datasets are excluded on purpose: indexing them would hand the engines the reference answers
-through retrieval. The field guide is a separate source. `slop explain` builds on the same
+through retrieval. The field guide is a separate source. `./slop explain` builds on the same
 chunks: it reads the target from disk, adds the definitions it calls and the code that calls it
 from the index, and cites line ranges. The golden sets include questions only the repository's
 code answers, and the screener's code-reading questions draw from the same source.
@@ -523,7 +523,7 @@ citation checkable.
 
 **Trade-off accepted.** Code chunks compete with prose for the same top five, and prose usually
 wins for "how does X work" questions; naming the function brings the code up. The index goes
-stale as the code changes until `slop ingest` runs again (`slop explain` reads the target from
+stale as the code changes until `./slop ingest` runs again (`./slop explain` reads the target from
 disk to soften this). Answers about the code are only as good as a 4B model's reading of it.
 
 **Where the code shows it.** `src/slop_academy/corpus/sources.yaml`,

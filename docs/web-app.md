@@ -1,6 +1,6 @@
 # Web app: keyboard map and accessibility
 
-Every screen of `slop serve` works with the keyboard alone, and with a screen reader. This page
+Every screen of `./slop serve` works with the keyboard alone, and with a screen reader. This page
 lists the keys, what assistive technology gets on each screen, and how the accessibility audit
 runs.
 

@@ -2,7 +2,7 @@
 
 ## The report
 
-> I finished lab 04 and ran `slop curriculum 4 --set done`. It answered "lab 04 marked
+> I finished lab 04 and ran `./slop curriculum 4 --set done`. It answered "lab 04 marked
 > attempted". The Curriculum screen still shows Attempted, and its "next lab" keeps pointing at
 > 04. Marking a lab I had never touched as done works fine. Setting 04 back to not-started and
 > then to done also works, so I have a workaround, but I'd rather not need one.
@@ -19,9 +19,9 @@ No model and no index: the status lives in the progress database, so use an empt
 
 ```bash
 export SLOP_DATA_DIR=$(mktemp -d)
-slop curriculum 4 --set attempted
-slop curriculum 4 --set done
-slop curriculum 4
+./slop curriculum 4 --set attempted
+./slop curriculum 4 --set done
+./slop curriculum 4
 ```
 
 Offline check (fails until fixed):

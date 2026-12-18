@@ -117,19 +117,19 @@ covers the retrieval pipeline.
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-hybrid
-SLOP_EXPANDER=graph slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' \
+./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-hybrid
+SLOP_EXPANDER=graph ./slop eval run --retrieval-only -d golden-hard --case 'hm-*' --case 'hx-*' \
     -x lab28-graph
-slop eval diff <lab28-hybrid run> <lab28-graph run>
+./slop eval diff <lab28-hybrid run> <lab28-graph run>
 # whole golden set, to check the graph does not hurt single-hop questions:
-slop eval run --retrieval-only -x lab28-hybrid-main
-SLOP_EXPANDER=graph slop eval run --retrieval-only -x lab28-graph-main
-slop eval diff <lab28-hybrid-main run> <lab28-graph-main run>
+./slop eval run --retrieval-only -x lab28-hybrid-main
+SLOP_EXPANDER=graph ./slop eval run --retrieval-only -x lab28-graph-main
+./slop eval diff <lab28-hybrid-main run> <lab28-graph-main run>
 # end to end on the hard cases, to see whether recall turns into coverage:
-slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-hybrid
-SLOP_EXPANDER=graph slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
-slop eval diff <lab28-chain-hybrid run> <lab28-chain-graph run>
-slop eval history -p lab28-
+./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-hybrid
+SLOP_EXPANDER=graph ./slop eval run -e chain -d golden-hard --case 'hm-*' --case 'hx-*' -x lab28-chain-graph
+./slop eval diff <lab28-chain-hybrid run> <lab28-chain-graph run>
+./slop eval history -p lab28-
 ```
 
 (`SLOP_EXPANDER` is the setting you add; name it as you like.) Success is a retrieval-only

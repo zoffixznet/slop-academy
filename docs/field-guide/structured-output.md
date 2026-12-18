@@ -283,7 +283,7 @@ citations while still looking clean in the code.
 
 ## How to debug it
 
-- **The verdicts on the result.** `slop ask -e <engine> --json "<question>" | jq '{status,
+- **The verdicts on the result.** `./slop ask -e <engine> --json "<question>" | jq '{status,
   error, trace, retries: .usage.retries, verdicts}'`. A schema failure is `status: "error"`
   with `model output failed validation after N retries: <last problem>` and an
   `output/schema:block` verdict; a citation block is `output/citations:block` with the valid
@@ -298,8 +298,8 @@ citations while still looking clean in the code.
   `tests/test_engine_chain.py:test_invalid_json_is_retried_with_feedback` shows the shape;
   with PydanticAI's `FunctionModel`, print the messages the function receives.
 - **A quote by hand.** `uv run python -c 'from slop_academy.citations import quote_in_chunk,
-  normalise_text; ...'` against the chunk text from `slop search --full`; compare
-  `normalise_text` of both sides to see what the check sees. `slop explain` reuses the same
+  normalise_text; ...'` against the chunk text from `./slop search --full`; compare
+  `normalise_text` of both sides to see what the check sees. `./slop explain` reuses the same
   check and narrows a citation to the lines its quote sits on
   (`src/slop_academy/explain.py:quote_lines`).
 - **The eval columns.** `schema_valid` and `citations_valid` per row, `retries` and

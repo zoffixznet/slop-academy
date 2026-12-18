@@ -154,7 +154,7 @@ whatever the file says.
 **The record.** `answer_prompt` is in `src/slop_academy/evals/experiments.py:SETTING_KEYS`,
 and `src/slop_academy/evals/experiments.py:answer_prompt_version` stores it as the file's
 path relative to the checkout plus the first twelve hex digits of its sha256
-(`prompts/lab58-bfs.md@3f9c...`), `None` for the built-in prompt. `slop eval diff` lists it
+(`prompts/lab58-bfs.md@3f9c...`), `None` for the built-in prompt. `./slop eval diff` lists it
 under the settings that differ (`src/slop_academy/evals/experiments.py:settings_differences`),
 and a file edited after a run used it shows as a different value, which is the one guarantee
 a prompt file needs: the record says what the engine read, not what the file says today.
@@ -294,15 +294,15 @@ have written, after a few hundred calls.
   the token counts.
 - `save()` on the compiled program writes its instruction and demonstrations as JSON; read the
   demonstrations before exporting them, one by one, against their chunks.
-- For the engine side, `slop ask -e chain --context "..."` lists the chunks the prompt
+- For the engine side, `./slop ask -e chain --context "..."` lists the chunks the prompt
   carried, `SLOP_TRACING=phoenix` shows the exact system and user messages on the span, and
   the `chain` walkthrough's "The prompt the model saw" is the shape to expect.
 - `peak_input_tokens` and `input_tokens` on each row of `report.json`, and `latency s` in
-  the summary and in `slop eval diff`, which reports latency direction-aware.
+  the summary and in `./slop eval diff`, which reports latency direction-aware.
 - A prompt file problem is a `ConfigError` with the file name and a hint: missing
   placeholder, unreadable file. A relative path that resolves somewhere unexpected is the
   home-directory anchoring; the record's `answer_prompt` value shows what was read.
-- `slop eval diff` with "Settings that differ" naming only `answer_prompt` is the check that
+- `./slop eval diff` with "Settings that differ" naming only `answer_prompt` is the check that
   the comparison is a prompt comparison.
 
 ## In production

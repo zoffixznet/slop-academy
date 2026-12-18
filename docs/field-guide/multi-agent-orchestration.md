@@ -40,8 +40,8 @@ carries the guard decisions, the usage counters and the step trace: `guard_input
 `set_retrieved()` (the context guard; its first call also fixes `first_retrieval`, the list
 the retrieval metrics score), `step()` (the names that become the row's `trace`), and
 `finish()`, `blocked()` or `schema_failure()`. `src/slop_academy/engines/base.py:REGISTRY`
-maps an engine name to `module:Class`; one entry makes a new engine a choice for `slop ask`,
-`slop eval run` and `slop compare`, and `ENGINE_NOTES` in `src/slop_academy/web/app.py` wants
+maps an engine name to `module:Class`; one entry makes a new engine a choice for `./slop ask`,
+`./slop eval run` and `./slop compare`, and `ENGINE_NOTES` in `src/slop_academy/web/app.py` wants
 a line per engine for the web chips.
 
 **The dataset that measures it.** `evals/datasets/coverage.yaml` holds six broad questions
@@ -73,7 +73,7 @@ model paraphrases more with twelve chunks to quote from.
 **What lab 31 builds.** [Lab 31](../labs/31-framework-migration.md) is orchestration in the
 other direction: the same corrective-RAG graph ported to an ADK `Workflow` or a
 `pydantic_graph` graph, with a paired diff proving it is a migration and not a rewrite. The
-"Path changes" table of `slop eval diff` (`src/slop_academy/evals/report.py:diff_results`)
+"Path changes" table of `./slop eval diff` (`src/slop_academy/evals/report.py:diff_results`)
 lists every case whose step path differs, which is a behavioural diff of the two graphs when
 the port names its steps the way the original names its nodes.
 
@@ -186,7 +186,7 @@ show where to look.
 
 ## How to debug it
 
-- **The step path.** `slop ask -e <engine> --json "<question>" | jq '.trace'` lists the nodes
+- **The step path.** `./slop ask -e <engine> --json "<question>" | jq '.trace'` lists the nodes
   in order: for the LangGraph version `input_guard`, `plan`, one `worker` per sub-question,
   `synthesize`, `generate`, `validate`, then `output_guard` or a `generate_retry` round. The
   number of `worker` steps per case is the first thing to compare between two engines.
@@ -204,7 +204,7 @@ show where to look.
   size, and the `citations` verdict reasons per case ("removed N quote(s) not found verbatim")
   the discipline cost. `.cases[] | select(.trace | index("worker")) | .id` finds the cases
   that fanned out; `.cases[] | select(.status=="error") | .error` the JSON failures.
-- **The paired diff.** `slop eval diff <chain run> <orchestrated run>` on the coverage set
+- **The paired diff.** `./slop eval diff <chain run> <orchestrated run>` on the coverage set
   should read "B better by ..." on `coverage` with both ends of the bracket above zero and
   "B worse by ..." on the cost rows; a diff that shows only the cost side means the pool
   never reached the synthesis prompt. The "Path changes" table lists every case whose step
@@ -296,7 +296,7 @@ show where to look.
   worker's `set_retrieved()`, before the pool is formed, so an injected chunk in one worker's
   hits is dropped and its verdict recorded; a remote worker's output needs the same treatment
   because it is untrusted input to the synthesis prompt.
-- **How do you prove a port of the graph behaves the same?** A paired `slop eval diff` on
+- **How do you prove a port of the graph behaves the same?** A paired `./slop eval diff` on
   `golden-hard` and `golden` whose quality rows and `mean_llm_calls` read "no detectable
   difference", whose "Path changes" table is no longer than the original-versus-rerun noise
   floor, and the original's unit tests rewritten against the port's fake with the same

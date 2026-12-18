@@ -11,7 +11,15 @@ import yaml
 from langchain_core.messages import AIMessage
 
 from slop_academy.evals.history import Group, Point
-from slop_academy.schemas import Chunk, Citation, Grade, Question, RetrievedChunk, RubricPoint
+from slop_academy.schemas import (
+    Chunk,
+    Citation,
+    Evidence,
+    Grade,
+    Question,
+    RetrievedChunk,
+    RubricPoint,
+)
 from slop_academy.screener.bank import QuestionBankError
 from slop_academy.screener.graph import grade_answer
 from slop_academy.screener.progress import SessionOptions
@@ -95,8 +103,13 @@ def test_citations_still_ungrounded_after_the_retries_are_dropped_and_counted():
 
 def test_a_grade_with_nothing_to_drop_keeps_its_citations_on_the_first_call():
     good = Citation(chunk_id="c1", quote="runs a dense and a sparse query")
+    answer = "It runs a dense and a sparse query, then merges them with RRF."
     chat = StubbornGrader(
         Grade(
+            evidence=[
+                Evidence(point=1, quote="a dense and a sparse query"),
+                Evidence(point=2, quote="merges them with RRF"),
+            ],
             score=5,
             summary="Complete.",
             covered=[1, 2],
@@ -106,7 +119,7 @@ def test_a_grade_with_nothing_to_drop_keeps_its_citations_on_the_first_call():
             citations=[good],
         )
     )
-    out = grade_answer(chat, QUESTION, RETRIEVED, "both", topic="rag", style="technical")
+    out = grade_answer(chat, QUESTION, RETRIEVED, answer, topic="rag", style="technical")
     assert (out.llm_calls, out.dropped_citations) == (1, 0)
     assert out.grade.citations == [good] and out.grade.covered == [1, 2]
 
@@ -133,8 +146,10 @@ class EchoThenAnswer(StubbornGrader):
 
 
 def test_a_model_answer_that_copies_the_reply_is_sent_back():
-    chat = EchoThenAnswer(_echo_grade("No idea."))
-    out = grade_answer(chat, QUESTION, RETRIEVED, "no idea", topic="rag", style="technical")
+    chat = EchoThenAnswer(_echo_grade("It averages the raw scores."))
+    out = grade_answer(
+        chat, QUESTION, RETRIEVED, "it averages the raw scores", topic="rag", style="technical"
+    )
     assert out.llm_calls == 2
     assert "model_answer repeats the candidate's answer" in chat.prompts[1][-1].content
     assert out.grade.model_answer == "Dense and sparse queries, fused with RRF."
@@ -165,12 +180,20 @@ def test_a_copied_reply_that_covers_every_point_stands_as_the_model_answer():
     """Grading a strong answer (a test-retest of the grader feeds it its own model answer)
     costs no retries, and the model answer it echoes is kept."""
     strong = "Hybrid search runs dense and sparse queries and fuses them with RRF."
-    grade = _echo_grade(strong).model_copy(update={"score": 5, "covered": [1, 2], "missed": []})
+    quotes = [
+        Evidence(point=1, quote="runs dense and sparse queries"),
+        Evidence(point=2, quote="fuses them with RRF"),
+    ]
+    grade = _echo_grade(strong).model_copy(
+        update={"score": 5, "covered": [1, 2], "missed": [], "evidence": quotes}
+    )
     chat = StubbornGrader(grade)
     out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
     assert out.llm_calls == 1 and out.grade.model_answer == strong
     # One point missed: the copy is not a strong answer, so it is sent back and then dropped.
-    chat = StubbornGrader(grade.model_copy(update={"score": 3, "covered": [1], "missed": [2]}))
+    chat = StubbornGrader(
+        grade.model_copy(update={"score": 3, "covered": [1], "missed": [2], "evidence": quotes[:1]})
+    )
     out = grade_answer(chat, QUESTION, RETRIEVED, strong, topic="rag", style="technical")
     assert out.llm_calls == 3 and out.grade.model_answer == ""
 
@@ -213,7 +236,13 @@ def test_a_bank_with_nothing_left_for_the_session_fails_with_a_clear_error(runti
     runtime.settings.question_bank = _bank(tmp_path / "bank.yaml", "langgraph", "debugging")
     options = SessionOptions(topics=("rag",), styles=("technical",), questions="bank")
     with pytest.raises(QuestionBankError, match="no question in the bank matches"):
-        run_scripted(runtime, ["an answer"], 1, model=DocGroundedChat(), options=options)
+        run_scripted(
+            runtime,
+            ["Hybrid search fuses dense and sparse rankings."],
+            1,
+            model=DocGroundedChat(),
+            options=options,
+        )
 
 
 def _point(**over) -> Point:

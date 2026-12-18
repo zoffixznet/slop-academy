@@ -85,7 +85,7 @@ native hook points.
 and `RecursiveCharacterTextSplitter.from_language(Language.MARKDOWN, ...)`, independent of
 which engine later answers a question. `src/slop_academy/llm.py`'s `langchain_chat_model()`
 builds `ChatOllama` for every LangChain-based engine (`chain`, `langgraph`, `lc-agent`), the
-screener graph and `slop eval synth` (at temperature 0.4 instead of the default 0.1); the
+screener graph and `./slop eval synth` (at temperature 0.4 instead of the default 0.1); the
 eval judge is a PydanticAI agent instead. The `ChatOllama` it builds carries the settings
 that matter on a local model: `num_predict=2048` (the output cap that ends a runaway
 generation), `reasoning=False` (sent as `think: false`, because Qwen3's thinking slows every
@@ -197,7 +197,7 @@ concrete comparison for the same task.
 
 ## How to debug it
 
-- **The result itself.** `slop ask -e lc-agent --json "<question>" | jq '{status, error,
+- **The result itself.** `./slop ask -e lc-agent --json "<question>" | jq '{status, error,
   trace, tool_log, usage}'`. The `trace` lists the steps in order (`input_guard`,
   `agent_turn`, `fallback_search`, `structure_answer`, `agent_turn_retry`, `output_guard`);
   `tool_log[].by == "engine"` marks a search the engine ran for the model; `usage.llm_calls`
@@ -221,7 +221,7 @@ concrete comparison for the same task.
   where the model never searched, `.cases | sort_by(-.latency_s) | .[:5][] | "\(.id)
   \(.latency_s)s calls=\(.llm_calls)"` finds the loops, and `.cases[] |
   select(.status=="error") | .error` shows the limit or schema failures.
-- **The log.** `slop --debug` prints every `engine.step` as it happens, which is what the
+- **The log.** `./slop --debug` prints every `engine.step` as it happens, which is what the
   web app streams as progress; `logs/slop.log` keeps them with the `retrieval` and
   `engine.result` records (status, calls, retries, latency) per question.
 - **A middleware in isolation.** A node-style hook is a method taking `state` and `runtime`

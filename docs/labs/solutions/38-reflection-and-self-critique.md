@@ -187,16 +187,16 @@ Tests (`tests/test_engine_reflect.py`, all with `FakeStructuredChat`):
 
 Local chat model as drafter, critic and judge (no second judge was available). The runs are
 `golden-hard` (all 63 cases) and the first 60 `golden` cases. `chain` is the baseline. The
-`reflect` configurations are paired against it with `slop eval diff`:
+`reflect` configurations are paired against it with `./slop eval diff`:
 
 ```sh
-slop eval run -e chain -d golden-hard -x lab38-chain
-slop eval run -e reflect -d golden-hard -x lab38-always-v2 --note "critique every draft, lists decide"
-SLOP_REFLECT=conditional slop eval run -e reflect -d golden-hard -x lab38-conditional
-slop eval run -e chain -n 60 -x lab38-chain-golden
-slop eval run -e reflect -n 60 -x lab38-always-v2-golden
-SLOP_REFLECT=conditional slop eval run -e reflect -n 60 -x lab38-conditional-golden
-slop eval diff <chain run> <reflect run>
+./slop eval run -e chain -d golden-hard -x lab38-chain
+./slop eval run -e reflect -d golden-hard -x lab38-always-v2 --note "critique every draft, lists decide"
+SLOP_REFLECT=conditional ./slop eval run -e reflect -d golden-hard -x lab38-conditional
+./slop eval run -e chain -n 60 -x lab38-chain-golden
+./slop eval run -e reflect -n 60 -x lab38-always-v2-golden
+SLOP_REFLECT=conditional ./slop eval run -e reflect -n 60 -x lab38-conditional-golden
+./slop eval diff <chain run> <reflect run>
 ```
 
 Paired differences are B minus A with 95% intervals. The judged metrics are over the cases both
@@ -221,7 +221,7 @@ the rows.
 | always | +0.03 [-0.02, +0.08] | +0.01 [+0.00, +0.02] | -0.04 [-0.13, +0.06] | +0.05 [+0.00, +0.12] | +0.68 [+0.52, +0.85] | -1.20 [-3.96, +0.75] | 4093 / 512 |
 | conditional | +0.03 [-0.01, +0.07] | +0.01 [+0.00, +0.02] | +0.00 [-0.10, +0.12] | +0.03 [+0.00, +0.08] | +0.18 [-0.02, +0.37] | -0.54 [-1.99, +0.41] | 3377 / 586 |
 
-`slop eval diff` calls every quality row "no detectable difference". On `golden` several lower
+`./slop eval diff` calls every quality row "no detectable difference". On `golden` several lower
 bounds sit at +0.00. Those come from the two `chain` cases that errored after their retries
 (schema failures, which also make `chain`'s mean latency on that set look slow), not from
 anything the critique did. The cost rows are real. Critiquing every draft adds 0.7 to 0.8 calls,
@@ -295,7 +295,7 @@ budget, and was not done.
   drafts, so the critic misses the cases most likely to need it.
 - **The setting is recorded for every engine.** `SETTING_KEYS` records `reflect` on the `chain`
   runs too (as `always`), even though `chain` never reads it. Name the experiments clearly, or
-  `slop eval list` makes a `chain` run look as if it reflected.
+  `./slop eval list` makes a `chain` run look as if it reflected.
 - **Input tokens grow by 1,500 to 2,100 per critiqued draft, not by a multiple per question.** The
   critique resends the excerpts, and a revision resends them again, but most drafts are never
   revised and some are never critiqued. Per question, input tokens rise 25 to 50%. Count them

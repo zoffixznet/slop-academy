@@ -12,8 +12,8 @@ retrieves.
 `ensure`, `count`, `upsert`, `delete_chunks`, `iter_payloads`, `document_hashes`,
 `get_chunks`, `all_chunks`, `dense_search` and `sparse_search`. `Retriever`
 (`src/slop_academy/store/retriever.py`), the ingest loop (`src/slop_academy/store/ingest.py`),
-`slop explain` (`src/slop_academy/explain.py`), the screener's question bank
-(`src/slop_academy/screener/bank.py`) and `slop eval synth` call them, and `get_chunks`
+`./slop explain` (`src/slop_academy/explain.py`), the screener's question bank
+(`src/slop_academy/screener/bank.py`) and `./slop eval synth` call them, and `get_chunks`
 re-reads the chunks a stored eval run saw. It is a concrete class built around
 `qdrant_client.QdrantClient`, not a formal `Protocol` (unlike `Reranker`, `DenseEncoder` and
 `SparseEncoder`, which are). Several of those methods are backend-neutral once `meta()`,
@@ -28,7 +28,7 @@ Four places know about Qdrant, and the lab has to deal with them first:
   `Retriever._search()` passes that filter to `dense_search` and `sparse_search`. Give the two
   methods a backend-neutral `source` argument and build the filter inside the store, so a
   pgvector store never receives Qdrant filter objects.
-- `iter_payloads(fields, flt)` and `all_chunks(flt)` take the same filter type. `slop
+- `iter_payloads(fields, flt)` and `all_chunks(flt)` take the same filter type. `./slop
   explain` calls both with one (a `doc_hash` lookup by source and path, and every chunk of
   one source), and the screener's question bank builds one in `_named_chunks()` to find the
   chunks a question is grounded in (by source and path).
@@ -38,10 +38,10 @@ Four places know about Qdrant, and the lab has to deal with them first:
   whatever its sparse search uses.
 - `src/slop_academy/runtime.py` types `Runtime.client` as `QdrantClient`, `close()` closes
   it, and `build_runtime()` calls `open_client()`, so both need to branch on the configured
-  backend; `slop doctor` (`src/slop_academy/doctor.py`) opens the store the same way.
+  backend; `./slop doctor` (`src/slop_academy/doctor.py`) opens the store the same way.
 
 The store's errors are shared. `StoreNotBuilt`, `StoreLocked` and `StoreMismatch` in
-`src/slop_academy/errors.py` are what the CLI, the engines and `slop doctor` report, so the
+`src/slop_academy/errors.py` are what the CLI, the engines and `./slop doctor` report, so the
 new backend raises the same ones in the same situations.
 
 ## Before you start
@@ -79,7 +79,7 @@ These hooks, settings and modules exist today; nothing below is solved.
   `src/slop_academy/screener/bank.py`: `_named_chunks()`.
 - `src/slop_academy/config.py`: `qdrant_url` and `qdrant_api_key` are the existing pattern for
   an optional external store; a backend choice and a DSN belong next to them, and in
-  `SETTING_KEYS` (`src/slop_academy/evals/experiments.py`) so `slop eval diff` lists the
+  `SETTING_KEYS` (`src/slop_academy/evals/experiments.py`) so `./slop eval diff` lists the
   backend under "Settings that differ".
 - `src/slop_academy/runtime.py`: `build_runtime()`, `Runtime.client`, `close()`;
   `src/slop_academy/doctor.py`: the store check.
@@ -112,7 +112,7 @@ These hooks, settings and modules exist today; nothing below is solved.
   ingest, so keep an equivalent safety net (a transaction per batch, an advisory lock).
 - A filtered approximate search can come back short: an HNSW scan visits a fixed number of
   candidates and filters afterwards, so a source holding a small share of the index can return
-  fewer than `fetch_k` rows. Find out what your pgvector version does about it before `slop
+  fewer than `fetch_k` rows. Find out what your pgvector version does about it before `./slop
   search -s` surprises you.
 - The network block in `tests/conftest.py` patches Python's socket layer, and psycopg talks to
   Postgres through libpq in C, below it. Mark the Postgres tests, skip them unless a DSN
@@ -122,17 +122,17 @@ These hooks, settings and modules exist today; nothing below is solved.
 ## Eval command
 
 ```sh
-slop eval run --retrieval-only -x lab03-qdrant --note "Qdrant, default chunking"
+./slop eval run --retrieval-only -x lab03-qdrant --note "Qdrant, default chunking"
 # point the runtime at Postgres (the setting you add), build the index there, score it:
-SLOP_STORE_BACKEND=pgvector slop ingest
-SLOP_STORE_BACKEND=pgvector slop eval run --retrieval-only -x lab03-pgvector --note "pgvector, same corpus and chunking"
-slop eval diff <lab03-qdrant run> <lab03-pgvector run>
-SLOP_STORE_BACKEND=pgvector slop eval run --retrieval-only -d golden-hard -x lab03-hard-pgvector
+SLOP_STORE_BACKEND=pgvector ./slop ingest
+SLOP_STORE_BACKEND=pgvector ./slop eval run --retrieval-only -x lab03-pgvector --note "pgvector, same corpus and chunking"
+./slop eval diff <lab03-qdrant run> <lab03-pgvector run>
+SLOP_STORE_BACKEND=pgvector ./slop eval run --retrieval-only -d golden-hard -x lab03-hard-pgvector
 # end to end on the same 40 cases, both backends:
-slop eval run -e chain -n 40 -x lab03-chain-qdrant
-SLOP_STORE_BACKEND=pgvector slop eval run -e chain -n 40 -x lab03-chain-pgvector
-slop eval diff <lab03-chain-qdrant run> <lab03-chain-pgvector run>
-slop eval history -p lab03-
+./slop eval run -e chain -n 40 -x lab03-chain-qdrant
+SLOP_STORE_BACKEND=pgvector ./slop eval run -e chain -n 40 -x lab03-chain-pgvector
+./slop eval diff <lab03-chain-qdrant run> <lab03-chain-pgvector run>
+./slop eval history -p lab03-
 ```
 
 (`SLOP_STORE_BACKEND` is the setting you add; name it as you like.) Success is a
@@ -159,7 +159,7 @@ same time.
 ## Checkpoint questions
 
 1. Which `VectorStore` methods can move to a shared base class unchanged, and which facts does
-   the collection metadata have to carry for `slop ingest` and the retriever to behave the
+   the collection metadata have to carry for `./slop ingest` and the retriever to behave the
    same on both backends?
 2. Why must the IDF statistics be computed over the whole collection before a source filter is
    applied, and what would change in a filtered search if they were not?

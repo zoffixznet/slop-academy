@@ -3,7 +3,7 @@
 # Dataset card
 #
 # Purpose: the main golden set is mostly single-chunk questions, many of them drafted by
-# `slop eval synth` from one sampled chunk. This set holds the kinds of question that format
+# `./slop eval synth` from one sampled chunk. This set holds the kinds of question that format
 # cannot produce, so retrieval and answering get measured where they are weakest.
 #
 # Kinds, by id prefix (63 cases):
@@ -53,7 +53,7 @@ kind: golden
 name: golden-hard
 description: 'Hand-written cases the synthetic golden set lacks: cross-framework comparisons and multi-hop questions
   that need two chunks (both listed as expected sources), questions only the repository''s own code answers, and questions
-  the corpus cannot answer that must end in a refusal. Run with `slop eval run -d golden-hard`.'
+  the corpus cannot answer that must end in a refusal. Run with `./slop eval run -d golden-hard`.'
 retrieval:
   sources: [langchain, pydantic-ai, adk, repo, field-guide]
   include_paths:

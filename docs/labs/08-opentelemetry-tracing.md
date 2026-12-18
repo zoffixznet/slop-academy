@@ -4,7 +4,7 @@
 
 Pick one engine, trace a handful of golden questions into Phoenix, find one measurable
 inefficiency in how that engine spends retrieval calls, model calls or prompt tokens, fix it,
-and prove the gain with two named experiment runs and `slop eval diff`: a lower `mean_llm_calls`
+and prove the gain with two named experiment runs and `./slop eval diff`: a lower `mean_llm_calls`
 or `mean_latency_s` whose paired interval excludes zero, with every quality metric reading
 "no detectable difference".
 
@@ -45,7 +45,7 @@ and `steps` on the engine span. Every case row in an eval's `report.json` carrie
 
 The eval harness measures cost as well as quality: `mean_latency_s`, `mean_llm_calls`,
 `mean_tool_calls` and `mean_retries` carry 95% bootstrap intervals like every other metric,
-and `slop eval diff` runs a paired bootstrap on the per-case differences between two runs, so
+and `./slop eval diff` runs a paired bootstrap on the per-case differences between two runs, so
 a change in cost can be shown to be real with the same rigour as a change in recall. Each run
 named with `-x` gets an experiment record (git commit, dirty flag, effective settings, dataset
 hash) that the diff checks before pairing. See "Confidence intervals and experiment
@@ -82,7 +82,7 @@ discipline" on the [evals page](../field-guide/evals.md).
 - Eval rows (`_summary_row()` in `src/slop_academy/evals/runner.py`): `latency_s`,
   `llm_calls`, `tool_calls`, `retries`, `input_tokens`, `output_tokens`,
   `peak_input_tokens`, `retrieved_ids`, `trace` and `trace_id`, all of them in `report.json`
-  and most in the `report.md` case table (`calls`, `latency s`). `slop eval diff` pairs the
+  and most in the `report.md` case table (`calls`, `latency s`). `./slop eval diff` pairs the
   cost metrics as lower-is-better and lists the cases whose `trace` changed.
 - Call budgets already in place: `Settings.output_retries` (the citation and schema retries
   in every engine), `UsageLimits(request_limit=12, tool_calls_limit=6)` in
@@ -92,7 +92,7 @@ discipline" on the [evals page](../field-guide/evals.md).
   (`adk/engine.py`).
 - `scripts/capture_trace.py` prints the span tree for one question without a collector, for
   a quick look between Phoenix sessions.
-- `slop eval history -p lab08-` charts every run you name after this lab against the
+- `./slop eval history -p lab08-` charts every run you name after this lab against the
   committed baseline for the engine and dataset.
 
 ## Hints
@@ -138,22 +138,22 @@ discipline" on the [evals page](../field-guide/evals.md).
   all read "no detectable difference", and the "Checks that flipped" and "Status changes"
   tables should be empty or explainable case by case. A cheaper engine that now refuses a
   question it used to answer has not improved.
-- `slop ask -e <engine> "<question>"` with `SLOP_TRACING=phoenix` traces one question at a time
-  while you iterate; the Usage panel in `slop serve` links each answer to its trace.
+- `./slop ask -e <engine> "<question>"` with `SLOP_TRACING=phoenix` traces one question at a time
+  while you iterate; the Usage panel in `./slop serve` links each answer to its trace.
 
 ## Eval command
 
 ```sh
 make phoenix-up
-SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x lab08-before --note "lab 08 baseline"
+SLOP_TRACING=phoenix ./slop eval run -e <engine> -n 10 -x lab08-before --note "lab 08 baseline"
 # open http://localhost:6006, read the traces, change the engine, then:
-SLOP_TRACING=phoenix slop eval run -e <engine> -n 10 -x lab08-after --note "<what you changed>"
-slop eval list
-slop eval diff <run-a> <run-b>
-slop eval history -p lab08-
+SLOP_TRACING=phoenix ./slop eval run -e <engine> -n 10 -x lab08-after --note "<what you changed>"
+./slop eval list
+./slop eval diff <run-a> <run-b>
+./slop eval history -p lab08-
 ```
 
-`slop eval list` prints the run directory names (`<timestamp>-<engine>-golden`) next to their
+`./slop eval list` prints the run directory names (`<timestamp>-<engine>-golden`) next to their
 experiment names; `<run-a>` is the `lab08-before` run and `<run-b>` the `lab08-after` run.
 Success is a diff whose `mean_llm_calls` or `mean_latency_s` row reads "B better by ..." with
 both ends of the bracket on the same side of zero, every quality row reading "no detectable
@@ -182,7 +182,7 @@ against an unbudgeted one and report which cases hit the budget and what it cost
 
 ## Checkpoint questions
 
-1. Why does `slop eval diff` pair cases instead of comparing two means, and what would two
+1. Why does `./slop eval diff` pair cases instead of comparing two means, and what would two
    overlapping intervals on 10 cases have hidden about a change that cuts one call from every
    case?
 2. Given one trace with two `retrieval` spans, how do you tell a second search that added

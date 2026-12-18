@@ -89,22 +89,22 @@ These hooks, settings and modules exist today; nothing below is solved.
 - The rubric names verbosity and position bias under "Known biases to avoid". If your hand
   labels disagree specifically on long, padded answers, that is the bias to chase first;
   position bias is not in play here, since this judge never compares two answers (lab 22 does).
-- Re-running `slop eval run` after a rubric change regenerates the answers, so the new run
+- Re-running `./slop eval run` after a rubric change regenerates the answers, so the new run
   compares two sets of answers as well as two rubrics. To test a rubric change on its own,
   re-judge the stored report: `report.json` keeps everything the judge needs, and a script
   that re-scores it with `build_judge_agent()` and writes a new run directory (labs 19 and 22
-  use the same script) turns rubric iteration into a paired `slop eval diff`.
+  use the same script) turns rubric iteration into a paired `./slop eval diff`.
 
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 -x lab04-judge-local --note "judge = the chat model"
+./slop eval run -e chain -n 40 -x lab04-judge-local --note "judge = the chat model"
 # hand-label fifteen of its answered cases from data/runs/<run>/report.json, then compute
 # the bias and the mean absolute error with intervals (src/slop_academy/evals/stats.py)
-SLOP_JUDGE_MODEL=google:gemini-2.5-flash slop eval run -e chain -n 40 -x lab04-judge-gemini --note "independent judge"
-slop eval diff <lab04-judge-local run> <lab04-judge-gemini run>
-slop eval run -e chain -d golden-hard -x lab04-hard-local
-slop eval history -p lab04-
+SLOP_JUDGE_MODEL=google:gemini-2.5-flash ./slop eval run -e chain -n 40 -x lab04-judge-gemini --note "independent judge"
+./slop eval diff <lab04-judge-local run> <lab04-judge-gemini run>
+./slop eval run -e chain -d golden-hard -x lab04-hard-local
+./slop eval history -p lab04-
 ```
 
 Success is a table of the judge's scores next to yours for every graded case, the bias and
@@ -119,7 +119,7 @@ or judge-model change to see whether agreement improved.
 
 Write a small script that computes agreement (mean absolute difference, a correlation
 coefficient, or Cohen's kappa on coverage) between your hand labels and the judge's scores
-across a batch of runs, so calibration becomes a number you can track with `slop eval history`
+across a batch of runs, so calibration becomes a number you can track with `./slop eval history`
 instead of an impression. Give it the re-judge mode from the hints, so a rubric change is
 scored on the same answers.
 

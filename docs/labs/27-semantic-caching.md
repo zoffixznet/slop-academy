@@ -23,7 +23,7 @@ similarity threshold from data, not from a blog post.
   (framework-agnostic)" and "Policy" for what a hit skips when the cache answers before the
   input guard runs, and "Blocking the question that quotes the attack" in "Common mistakes".
 - [LLM evals](../field-guide/evals.md): "Paired differences" and "Experiment records,
-  `slop eval list` and `slop eval diff`", since every number here is a diff between a cached
+  `./slop eval list` and `./slop eval diff`", since every number here is a diff between a cached
   and an uncached run over the same cases.
 - The [chain walkthrough](../field-guide/walkthroughs/chain.md), "Where the time went": what
   a hit saves, step by step.
@@ -54,7 +54,7 @@ protocol in the same file is the contract. Nothing sets a cache by default.
 
 Eval rows carry `cache_hit`, the summary counts `cache_hits`, and the markdown report marks
 cached rows `answered (cache)` and lists them. Cases run one at a time in file order inside
-one process, so an in-memory cache built at the start of `slop eval run` sees every earlier
+one process, so an in-memory cache built at the start of `./slop eval run` sees every earlier
 case of the same run.
 
 `evals/datasets/cache-paraphrases.yaml` is built for this. Its dataset card explains the four
@@ -79,7 +79,7 @@ query prefix (`prefixes_for()` in `src/slop_academy/store/embeddings.py`). The
   cache (`off` by default) and its threshold, built in `build_runtime()` and assigned to
   `Runtime.answer_cache`.
 - `src/slop_academy/evals/experiments.py`: add the new settings to `SETTING_KEYS`, so
-  `slop eval diff` shows which runs had a cache and at which threshold.
+  `./slop eval diff` shows which runs had a cache and at which threshold.
 - `tests/test_lab_hooks_27_30.py` has the hook's contract as tests (a dict cache with an
   alias table standing in for similarity); add tests for yours with the fake encoders from
   `tests/conftest.py`.
@@ -118,13 +118,13 @@ query prefix (`prefixes_for()` in `src/slop_academy/store/embeddings.py`). The
 ## Eval command
 
 ```sh
-slop eval run -e chain -d cache-paraphrases -x lab27-off --note "no cache"
-SLOP_ANSWER_CACHE=exact slop eval run -e chain -d cache-paraphrases -x lab27-exact
-SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.92 slop eval run -e chain \
+./slop eval run -e chain -d cache-paraphrases -x lab27-off --note "no cache"
+SLOP_ANSWER_CACHE=exact ./slop eval run -e chain -d cache-paraphrases -x lab27-exact
+SLOP_ANSWER_CACHE=semantic SLOP_CACHE_THRESHOLD=0.92 ./slop eval run -e chain \
     -d cache-paraphrases -x lab27-semantic-092
-slop eval list
-slop eval diff <lab27-off run> <lab27-semantic-092 run>
-slop eval history -p lab27-
+./slop eval list
+./slop eval diff <lab27-off run> <lab27-semantic-092 run>
+./slop eval history -p lab27-
 ```
 
 (`SLOP_ANSWER_CACHE` and `SLOP_CACHE_THRESHOLD` are the settings you add; name them as you

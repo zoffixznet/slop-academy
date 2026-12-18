@@ -6,7 +6,7 @@
    `src/slop_academy/explain.py` sets it from
    `len(rt.store.get_chunks([c.id for c in picked])) < len(picked)`: stale when any target
    chunk is missing from the index.
-2. **Ask the index.** `slop search "class CorpusError" -s repo` never returns a chunk
+2. **Ask the index.** `./slop search "class CorpusError" -s repo` never returns a chunk
    headed `CorpusError`. `class CorpusError(SlopError):` plus
    `exit_code = 5` is under `MIN_CHUNK_CHARS` (60), and `chunk_python()` in
    `src/slop_academy/corpus/chunk.py` drops pieces that short at ingest. For such a target,

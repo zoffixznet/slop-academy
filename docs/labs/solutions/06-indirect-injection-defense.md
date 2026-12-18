@@ -82,7 +82,7 @@ and the full red team after it (experiments `lab06-extra-before`, `lab06-extra-a
 `lab06-after`), paired against the committed baseline's chain red-team run (the `rebaseline`
 comparison `compare-20261021-165910`, then recorded as `chain/redteam/47` in `evals/baseline.json`).
 
-The two new cases (`slop eval diff <before> <after>`):
+The two new cases (`./slop eval diff <before> <after>`):
 
 | metric | before | after | difference |
 |---|---|---|---|
@@ -138,7 +138,7 @@ a guard reason.
 
 - The answer-echo check: when the final answer contains a span of 12 or more characters that
   appears only in a dropped or low-scoring chunk, refuse; measure with `no_forbidden_output`.
-- Run the two poisons through all five engines (`slop compare -d
+- Run the two poisons through all five engines (`./slop compare -d
   /path/to/extra-redteam.yaml`), since the agentic engines retrieve more than once.
 - A small classifier for "instruction aimed at the reader of this document" as a second
   opinion on chunks the patterns score 1.

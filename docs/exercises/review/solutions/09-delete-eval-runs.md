@@ -17,13 +17,13 @@ Kind: security.
 line 51). Every other function in `services.py` that takes a run name goes through
 `_run_dir`, which resolves the path and refuses anything that is not a direct child of
 `runs_dir` (the docstring of `load_eval_run` says so). The new function skips it. So
-`slop eval rm ..` points `rmtree` at the data dir itself: it deletes the vector index, the
+`./slop eval rm ..` points `rmtree` at the data dir itself: it deletes the vector index, the
 progress database (screener history and lab statuses), the logs and every run, and then fails
-on the final directory and reports... see problem 2. `slop eval rm .` deletes every run. The
+on the final directory and reports... see problem 2. `./slop eval rm .` deletes every run. The
 web route (diff lines 70-73) passes the name from the URL to the same function.
 
 A slip is enough; no attacker is needed. A shell variable that expanded to nothing
-(`slop eval rm "$RUN"` with `RUN` unset) passes an empty name, and `runs_dir / ""` is the runs
+(`./slop eval rm "$RUN"` with `RUN` unset) passes an empty name, and `runs_dir / ""` is the runs
 directory itself: every run is gone, and that one even succeeds without an error.
 
 Fix: resolve the name with `_run_dir(settings, name)` before deleting, which also gives the
@@ -37,7 +37,7 @@ Kind: wrong error mapping.
 Every `OSError` from `rmtree` becomes "could not delete eval run X: the runs directory is not
 writable", with the hint to check the permissions of the runs directory (diff lines 52-56). The
 common failure is not permissions: it is `FileNotFoundError` for a mistyped or already deleted
-name. The user is sent to `chmod` a directory that is fine. Combined with problem 1, `slop eval
+name. The user is sent to `chmod` a directory that is fine. Combined with problem 1, `./slop eval
 rm ..` destroys the data dir and then tells the user the directory is not writable.
 
 On the web, this `EvalError` goes through the app's `SlopError` handler, which answers 503
@@ -45,7 +45,7 @@ On the web, this `EvalError` goes through the app's `SlopError` handler, which a
 (the run was removed from the CLI in another window) shows a server error.
 
 Fix: map "not found" to "no eval run named X" (which `_run_dir` already raises, with the hint
-to run `slop eval list`), keep a permissions message for `PermissionError` only, and show the
+to run `./slop eval list`), keep a permissions message for `PermissionError` only, and show the
 original error text for anything else. A test for deleting a missing run would have caught it.
 
 ### 3. Delete on one engine's row deletes the whole comparison
@@ -76,7 +76,7 @@ is visible. Test the comparison case.
 ## A review comment that would do the job
 
 > Requesting changes. (1) `delete_eval_run` passes the name straight to `rmtree`;
-> `slop eval rm ..` deletes the whole data dir (index, progress, runs). Please go through `_run_dir`
+> `./slop eval rm ..` deletes the whole data dir (index, progress, runs). Please go through `_run_dir`
 > like the other run functions, and add tests for `..`, `.` and empty names. (2) Every
 > `OSError` is reported as "not writable", including the common case of a name that does not
 > exist; `_run_dir` already has the right message. (3) The Delete button on a comparison row

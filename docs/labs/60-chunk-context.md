@@ -15,7 +15,7 @@ what each index cost to build: model calls, tokens and minutes.
 ## Time and requirements
 
 - About 6 hours hands-on. Unattended GPU time is about 6 hours: contextual retrieval is one
-  chat-model call per chunk (the default corpus has about 9,000 chunks, and `slop doctor`
+  chat-model call per chunk (the default corpus has about 9,000 chunks, and `./slop doctor`
   prints the exact count; a second or two each when the document prefix is reused and several
   seconds when it is not), RAPTOR is one call per section and one per document, late chunking
   is one forward pass per document, and each full run on `golden-hard` takes about 20 minutes.
@@ -25,7 +25,7 @@ what each index cost to build: model calls, tokens and minutes.
   (about 270 MB of fp16 weights, plus the CUDA runtime and activations that grow with the
   window) fits the budget on its own, with the chat model unloaded; on the CPU it is acceptable
   for a one-off index build, and the query side then runs on the CPU as well. Say which you
-  chose in your notes, and check `nvidia-smi` rather than `slop vram`, which knows nothing
+  chose in your notes, and check `nvidia-smi` rather than `./slop vram`, which knows nothing
   about a PyTorch process.
 - Dependencies: nothing new for contextual retrieval and RAPTOR. Late chunking needs
   `sentence-transformers` and `einops` for nomic's model code, in a dependency group of your
@@ -151,9 +151,9 @@ goes away.
   `src/slop_academy/store/transform.py`, registered in `CHUNK_TRANSFORMS` under the name
   `SLOP_CHUNK_TRANSFORM` selects (`src/slop_academy/config.py`). Put the prompt version in the
   name (`contextual-v2`), so the index rebuilds when the prompt changes. The ingest report and
-  `slop ingest --json` carry the name, the model calls (`calls` on the transform, which you
+  `./slop ingest --json` carry the name, the model calls (`calls` on the transform, which you
   keep current) and the seconds the stage took.
-- The model: `langchain_chat_model()` in `src/slop_academy/llm.py`, built as `slop eval synth`
+- The model: `langchain_chat_model()` in `src/slop_academy/llm.py`, built as `./slop eval synth`
   builds it in `src/slop_academy/evals/synth.py`, at a low temperature. The response's
   `response_metadata` carries Ollama's `prompt_eval_count` and `prompt_eval_duration`.
 - A cache of context lines and summaries under the data dir, keyed by the document's hash,
@@ -174,7 +174,7 @@ goes away.
   for `src/slop_academy/store/retriever.py` (lab 28's hook) that replaces a summary hit with
   its children, or adds them beside it; a payload filter on `kind` when you want leaves only.
 - One index per method in one data dir: `SLOP_COLLECTION` names the collection, and the
-  runs all land in the same `runs/`, which is what `slop eval diff` reads. Link or copy the
+  runs all land in the same `runs/`, which is what `./slop eval diff` reads. Link or copy the
   fetched `corpus` directory into a fresh data dir if you would rather not touch the default
   index at all.
 - Tests: each transform against a fake chat model (`tests/fakes.py`), the cache, the span
@@ -182,7 +182,7 @@ goes away.
 
 ## Hints
 
-- Start with one source. `slop ingest -s field-guide` into a fresh collection is about 50
+- Start with one source. `./slop ingest -s field-guide` into a fresh collection is about 50
   documents and about 1,200 chunks: measure seconds per chunk and `prompt_eval_duration` per
   call there, then multiply before you commit the whole corpus to an evening. Compare the
   time of the second chunk of a document with the first: if the prefix was reused, the
@@ -206,7 +206,7 @@ goes away.
 - A summary that retrieves for everything is the tree's failure mode. Count how often summary
   nodes appear in the top five for the `hn-` cases (the ones the corpus cannot answer), and
   what their dense scores do to the refusal floor.
-- `slop eval diff` lists the settings that differ between two runs; `chunk_transform` is one
+- `./slop eval diff` lists the settings that differ between two runs; `chunk_transform` is one
   of them. Give each run a `--note` that names the prompt version and the model.
 - A context line is a model's claim about the document. Treat it like a caption from lab 56:
   it is text the injection scanner never saw and the citation check cannot reach.
@@ -214,20 +214,20 @@ goes away.
 ## Eval command
 
 ```sh
-slop eval run -d golden-hard --retrieval-only -x lab60-plain --note "default index"
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop ingest --json | jq .transform_calls
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop eval run -d golden-hard --retrieval-only -x lab60-ctx
-SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 slop ingest
-SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 slop eval run -d golden-hard --retrieval-only -x lab60-late
-SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 slop ingest
-SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 slop eval run -d golden-hard --retrieval-only -x lab60-raptor
-slop eval diff <lab60-plain run> <lab60-ctx run>
-slop eval diff <lab60-plain run> <lab60-late run>
-slop eval diff <lab60-plain run> <lab60-raptor run>
-slop eval run -d golden-hard -x lab60-plain-answers --note "chain, default index"
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop eval run -d golden-hard -x lab60-ctx-answers
-slop eval diff <lab60-plain-answers run> <lab60-ctx-answers run>
-slop eval history -p lab60-
+./slop eval run -d golden-hard --retrieval-only -x lab60-plain --note "default index"
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop ingest --json | jq .transform_calls
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop eval run -d golden-hard --retrieval-only -x lab60-ctx
+SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 ./slop ingest
+SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 ./slop eval run -d golden-hard --retrieval-only -x lab60-late
+SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 ./slop ingest
+SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 ./slop eval run -d golden-hard --retrieval-only -x lab60-raptor
+./slop eval diff <lab60-plain run> <lab60-ctx run>
+./slop eval diff <lab60-plain run> <lab60-late run>
+./slop eval diff <lab60-plain run> <lab60-raptor run>
+./slop eval run -d golden-hard -x lab60-plain-answers --note "chain, default index"
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop eval run -d golden-hard -x lab60-ctx-answers
+./slop eval diff <lab60-plain-answers run> <lab60-ctx-answers run>
+./slop eval history -p lab60-
 ```
 
 The two `late-v1` lines also need your embed provider settings

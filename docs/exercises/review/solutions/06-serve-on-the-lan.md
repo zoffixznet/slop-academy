@@ -41,7 +41,7 @@ they match and every write passes too.
 
 This does not need the LAN at all: the attacking page runs in the user's own browser, on the
 same computer, so it reaches the app over loopback. With the new default (wildcard bind, no
-allowed hosts), any web page the user visits while `slop serve` runs can drive the app. With the
+allowed hosts), any web page the user visits while `./slop serve` runs can drive the app. With the
 diff applied, a test client sending `Host: attacker.example:8420` gets 200 on
 `GET /api/curriculum` and on a `PUT` with a matching Origin; before, both were 400.
 

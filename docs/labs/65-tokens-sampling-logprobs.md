@@ -75,7 +75,7 @@ These pieces exist:
   every engine passes the result to its model factory as `sampling`. The LangChain engines and
   ADK send all three as Ollama options. The PydanticAI engine sends `top_p` and `seed` to the
   OpenAI-compatible `/v1`, which has no top-k, and logs `llm.settings_ignored` for
-  `sampling_top_k`. The judge never gets them. Experiment records name all three, so `slop
+  `sampling_top_k`. The judge never gets them. Experiment records name all three, so `./slop
   eval diff` prints a sampling change between two runs.
 - One native call. `OllamaClient` in `src/slop_academy/ollama_api.py` has `generate()` (with
   `raw` for no template), `chat_once()` (messages through the template) and `count_tokens()`
@@ -139,7 +139,7 @@ These pieces exist:
 - The template is Jinja. `jinja2` renders it with `messages` and `add_generation_prompt`.
   Tools change it completely: with tools, the system turn grows a block of JSON. Count that
   block for one tool and for five.
-- There are two top-ks. `slop eval run -k` and `SLOP_TOP_K` are retrieval's;
+- There are two top-ks. `./slop eval run -k` and `SLOP_TOP_K` are retrieval's;
   `SLOP_SAMPLING_TOP_K` is the sampler's. Same for seeds: `SLOP_SAMPLING_SEED` seeds the model,
   `SLOP_BOOTSTRAP_SEED` the intervals.
 - `SLOP_TEMPERATURE` also reaches the judge. That is why every sweep run below has
@@ -149,7 +149,7 @@ These pieces exist:
   sends before you compare them, with a recording transport inside `model_transport()` as the
   lab's tests do.
 - Two runs at the same setting are the noise floor. Run every arm twice and read the flips
-  between the twins in `slop eval diff` before you read the flips between arms. With a seed,
+  between the twins in `./slop eval diff` before you read the flips between arms. With a seed,
   the twins should match; count the ones that do not, and think about what besides the draw
   can change between two calls.
 - Pick labels that are one token each, and check with `count_tokens()`. "ANSWER" is not one
@@ -174,35 +174,35 @@ The sweep runs the `chain` engine on the first 20 golden questions, with the jud
 per arm (`-a`, `-b`):
 
 ```sh
-slop eval run -n 20 --no-judge -x lab65-t01-a --note "temperature 0.1, sampler unset"
-slop eval run -n 20 --no-judge -x lab65-t01-b
-SLOP_SAMPLING_SEED=1 slop eval run -n 20 --no-judge -x lab65-t01-seed-a
-SLOP_SAMPLING_SEED=1 slop eval run -n 20 --no-judge -x lab65-t01-seed-b
-SLOP_TEMPERATURE=0.7 slop eval run -n 20 --no-judge -x lab65-t07-a
-SLOP_TEMPERATURE=0.7 slop eval run -n 20 --no-judge -x lab65-t07-b
-SLOP_TEMPERATURE=0.7 SLOP_SAMPLING_SEED=1 slop eval run -n 20 --no-judge -x lab65-t07-seed-a
-SLOP_TEMPERATURE=0.7 SLOP_SAMPLING_SEED=1 slop eval run -n 20 --no-judge -x lab65-t07-seed-b
-SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=1.0 slop eval run -n 20 --no-judge -x lab65-t10-p10-a
-SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=1.0 slop eval run -n 20 --no-judge -x lab65-t10-p10-b
-SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 slop eval run -n 20 --no-judge -x lab65-t10-p08-a
-SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 slop eval run -n 20 --no-judge -x lab65-t10-p08-b
-SLOP_TEMPERATURE=1.5 slop eval run -n 20 --no-judge -x lab65-t15-a
-SLOP_TEMPERATURE=1.5 slop eval run -n 20 --no-judge -x lab65-t15-b
-SLOP_TEMPERATURE=1.0 slop eval run -e pydantic-ai -n 20 --no-judge -x lab65-pai-t10-unset
-SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 slop eval run -e pydantic-ai -n 20 --no-judge -x lab65-pai-t10-p08
-slop eval run -d golden-hard --no-judge -x lab65-hard-chain --note "refusal_correct to set the classifier beside"
-slop eval diff <lab65-t01-a run> <lab65-t01-b run>
-slop eval diff <lab65-t01-a run> <lab65-t15-a run>
-slop eval diff <lab65-t10-p10-a run> <lab65-t10-p08-a run>
-slop eval diff <lab65-pai-t10-unset run> <lab65-pai-t10-p08 run>
-slop eval history -p lab65-
+./slop eval run -n 20 --no-judge -x lab65-t01-a --note "temperature 0.1, sampler unset"
+./slop eval run -n 20 --no-judge -x lab65-t01-b
+SLOP_SAMPLING_SEED=1 ./slop eval run -n 20 --no-judge -x lab65-t01-seed-a
+SLOP_SAMPLING_SEED=1 ./slop eval run -n 20 --no-judge -x lab65-t01-seed-b
+SLOP_TEMPERATURE=0.7 ./slop eval run -n 20 --no-judge -x lab65-t07-a
+SLOP_TEMPERATURE=0.7 ./slop eval run -n 20 --no-judge -x lab65-t07-b
+SLOP_TEMPERATURE=0.7 SLOP_SAMPLING_SEED=1 ./slop eval run -n 20 --no-judge -x lab65-t07-seed-a
+SLOP_TEMPERATURE=0.7 SLOP_SAMPLING_SEED=1 ./slop eval run -n 20 --no-judge -x lab65-t07-seed-b
+SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=1.0 ./slop eval run -n 20 --no-judge -x lab65-t10-p10-a
+SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=1.0 ./slop eval run -n 20 --no-judge -x lab65-t10-p10-b
+SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 ./slop eval run -n 20 --no-judge -x lab65-t10-p08-a
+SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 ./slop eval run -n 20 --no-judge -x lab65-t10-p08-b
+SLOP_TEMPERATURE=1.5 ./slop eval run -n 20 --no-judge -x lab65-t15-a
+SLOP_TEMPERATURE=1.5 ./slop eval run -n 20 --no-judge -x lab65-t15-b
+SLOP_TEMPERATURE=1.0 ./slop eval run -e pydantic-ai -n 20 --no-judge -x lab65-pai-t10-unset
+SLOP_TEMPERATURE=1.0 SLOP_SAMPLING_TOP_P=0.8 ./slop eval run -e pydantic-ai -n 20 --no-judge -x lab65-pai-t10-p08
+./slop eval run -d golden-hard --no-judge -x lab65-hard-chain --note "refusal_correct to set the classifier beside"
+./slop eval diff <lab65-t01-a run> <lab65-t01-b run>
+./slop eval diff <lab65-t01-a run> <lab65-t15-a run>
+./slop eval diff <lab65-t10-p10-a run> <lab65-t10-p08-a run>
+./slop eval diff <lab65-pai-t10-unset run> <lab65-pai-t10-p08 run>
+./slop eval history -p lab65-
 ```
 
 Report four tables. The census: characters per token by kind with intervals, next to lab
 25's 3.95 to 4.5, and the real token count of a prompt the four-characters rule sizes at
 8,192. The template: the tokens it adds to a one-turn call, to the engines' system prompt and
 excerpts, and per tool definition. The sweep: for each arm, distinct answers out of 20 between
-its two runs, the flips between them in `slop eval diff`, `schema_valid`, `citations_valid` and
+its two runs, the flips between them in `./slop eval diff`, `schema_valid`, `citations_valid` and
 `refusal_correct` with intervals, and mean latency and `output_tokens`; then the paired
 differences above, saying which are clear of zero. The classifier: accuracy per class next to
 `refusal_correct` of `lab65-hard-chain` on the same cases, the reliability table with counts,

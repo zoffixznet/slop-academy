@@ -51,7 +51,7 @@ def test_embedder_mismatch_names_both_models_and_how_to_keep_the_index():
     text = str(exc.value)
     assert "built with hash:64 (64-dimensional vectors)" in text
     assert "configured embedder is hash:32" in text
-    assert "SLOP_DATA_DIR=<dir> slop ingest" in text and "rebuild" in text
+    assert "SLOP_DATA_DIR=<dir> ./slop ingest" in text and "rebuild" in text
 
 
 def test_dimension_mismatch_names_the_model_and_both_sizes():
@@ -71,7 +71,7 @@ def test_rebuild_hint_offers_the_old_model_back_only_for_ollama_tags():
         "or set SLOP_EMBED_MODEL back to slop-nomic-embed-text"
     )
     assert "SLOP_EMBED_MODEL" not in rebuild_hint("hash:64")
-    assert "or run `slop ingest`" in rebuild_hint(None)
+    assert "or run `./slop ingest`" in rebuild_hint(None)
 
 
 def _built(settings: Settings, dense) -> None:

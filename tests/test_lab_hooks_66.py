@@ -309,4 +309,4 @@ def test_the_lab_asks_for_the_engine_it_measures():
 
     assert ADDS[str(LAB.relative_to(ROOT))] == {"engine:raw"}
     block = base.section(base.read(LAB), "Eval command")
-    assert "-e raw" in block and "slop eval diff" in block
+    assert "-e raw" in block and "./slop eval diff" in block

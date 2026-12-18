@@ -87,8 +87,8 @@ takes a `reasoning` argument and turns it into its path's option, and every engi
 
 The mapping lives in two functions, `src/slop_academy/llm.py:ollama_think` and
 `src/slop_academy/llm.py:openai_reasoning_effort`. A factory's `reasoning` defaults to
-`"off"`, and only the engines pass the setting, so the eval judge (`slop eval run`), the
-screener's question writer and grader, `slop eval synth` and `slop explain` keep thinking off
+`"off"`, and only the engines pass the setting, so the eval judge (`./slop eval run`), the
+screener's question writer and grader, `./slop eval synth` and `./slop explain` keep thinking off
 whatever `SLOP_REASONING` says. A comparison of modes is then graded by the same judge. On a
 cloud or OpenAI-compatible model the setting does not reach the model. The factory logs
 `llm.settings_ignored` with the mode instead of dropping it silently.
@@ -111,7 +111,7 @@ error status) and keeps none of it. Each engine reads it this way:
   (`src/slop_academy/engines/adk/agent.py:_thinking_text`). `_response_text()` already skipped
   those parts, so a thought is never parsed as the answer.
 
-**Where it shows.** `slop ask` adds `thinking N chars` to its summary line and `--json`
+**Where it shows.** `./slop ask` adds `thinking N chars` to its summary line and `--json`
 prints the entries. Every eval row records `thinking_chars` next to `output_tokens` and
 `latency_s` (`src/slop_academy/evals/runner.py:_summary_row`). The `engine.answer` span
 carries `reasoning`, `output_tokens`, `thinking_calls`, `thinking_chars` and the thinking
@@ -119,7 +119,7 @@ itself, PII-redacted like everything else on the app's spans
 (`src/slop_academy/engines/base.py:_traced`). The frameworks' own LLM spans record the
 thinking too, as part of each reply; a span processor redacts PII in it before export
 (`src/slop_academy/tracing.py:_framework_pii_redactor`). `reasoning` is one of the settings an
-experiment record keeps (`src/slop_academy/evals/experiments.py:SETTING_KEYS`), so `slop eval
+experiment record keeps (`src/slop_academy/evals/experiments.py:SETTING_KEYS`), so `./slop eval
 diff` names it when two runs differ in it.
 
 **Token counts.** Ollama reports no separate count for thinking, and what `output_tokens`
@@ -209,7 +209,7 @@ reason.
   `langgraph` engines) Ollama counted only the answer, so the same mode can look free.
   Report `thinking_chars` and latency next to output tokens, and compare token counts only
   between runs of the same engine.
-- **Changing the judge with the model.** `slop eval run --model` keeps the configured judge,
+- **Changing the judge with the model.** `./slop eval run --model` keeps the configured judge,
   which is then a second model resident next to the first. With two 4B models that is about
   7.8 GB, over a 5 GB budget. Point `SLOP_CHAT_MODEL` at the thinking model instead: the
   judge then uses the same weights with thinking off, and stays the same across every mode
@@ -229,12 +229,12 @@ reason.
   `curl -s localhost:11434/api/chat -d '{"model": "<model>", "messages": [{"role": "user", "content": "What is 17 * 23?"}], "think": true, "stream": false}' | jq '.message | {thinking: (.thinking // "" | length), content}'`.
   Interactively, `ollama run <model> --think=true` (or `--think=false`, and `--hidethinking`
   to keep the thinking off the terminal).
-- **What did one run think?** `slop ask --json "<question>" | jq '{status, out: .usage.output_tokens, thinking: [.thinking[] | length]}'`,
+- **What did one run think?** `./slop ask --json "<question>" | jq '{status, out: .usage.output_tokens, thinking: [.thinking[] | length]}'`,
   and `jq -r '.thinking[0]'` for the text itself.
 - **Where did a run's time go?** The eval report's rows:
   `jq '.cases[] | {id, status, latency_s, output_tokens, thinking_chars}' <report.json>`.
   Pair two runs by `id` to see which cases paid for thinking and which gained from it.
-- **What did the request carry?** `slop --debug` logs each HTTP call's URL and status, not
+- **What did the request carry?** `./slop --debug` logs each HTTP call's URL and status, not
   its body. To see the body, install a transport that prints `request.content` with
   `model_transport()` in `src/slop_academy/llm.py` (the LangChain and PydanticAI paths; lab
   [51](../labs/51-record-and-replay.md) builds a recorder on it), or replay the call with
@@ -308,7 +308,7 @@ reason.
   the model has to combine them. Not on questions whose sources were never retrieved, and not
   much on single-fact lookups. On should-refuse cases (`hn-`) thinking can talk a small model
   into an answer from outside knowledge, so watch `refusal_correct`.
-- **Why compare modes with `SLOP_CHAT_MODEL` rather than `slop eval run --model`?** `--model`
+- **Why compare modes with `SLOP_CHAT_MODEL` rather than `./slop eval run --model`?** `--model`
   keeps the configured judge, a second 4B model resident next to the thinking one, over a
   5 GB budget. Setting the chat model makes the judge the same weights with thinking off, one
   model in VRAM.

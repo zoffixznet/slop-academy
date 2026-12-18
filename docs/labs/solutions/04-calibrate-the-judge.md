@@ -85,11 +85,11 @@ Two sentences in `evals/judge_rubric.md`, under "Key point coverage":
 > setting under its real name covers the point even when the key point words it differently.
 
 Re-judging the same 15 answers is the right test of that change, and it needs a tool the
-repo does not have: `slop eval run` always regenerates the answers, so a re-run compares two
+repo does not have: `./slop eval run` always regenerates the answers, so a re-run compares two
 sets of answers as well as two rubrics. A re-judge script that re-scores an existing report
-with the current rubric and judge, writing a new run that `slop eval diff` can pair with the
+with the current rubric and judge, writing a new run that `./slop eval diff` can pair with the
 old one, is the first thing to build before iterating on the rubric. Labs 19 and 22 ask for
-the same script; lab 19's reference solution builds it as a `slop eval judge <run>` command,
+the same script; lab 19's reference solution builds it as a `./slop eval judge <run>` command,
 on the `solutions/lab-19` branch.
 
 ## Gotchas
@@ -118,7 +118,7 @@ on the `solutions/lab-19` branch.
 - 2026-10-22: named the run the labels were graded against, and pointed the excerpt gotcha at
   `retrieved_ids` and `VectorStore.get_chunks()`, which newer runs carry.
 - 2026-10-22: the next step points at the re-judge script labs 19 and 22 ask for rather than a
-  `slop eval judge` command, which only lab 19's reference solution adds.
+  `./slop eval judge` command, which only lab 19's reference solution adds.
 - 2026-10-22: `pai-14`'s key points were rewritten in the datasets' second pass
   (`docs/evals/dataset-changelog.md`), so the phase list the judge was credited for is no
   longer a key point; the labels and the run stand as recorded.

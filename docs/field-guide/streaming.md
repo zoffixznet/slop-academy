@@ -202,8 +202,8 @@ hints were written against.
   shows how to read it), and `scripts/capture_trace.py` prints the span tree for one question
   without a collector.
 - **Whether the stream path changed the result.** Run the same cases with a named experiment
-  before and after wiring `stream()` (`slop eval run -e pydantic-ai -n 20 -x stream-on
-  --note "answer drains stream"`) and read `slop eval diff RUN_A RUN_B`: every quality row and
+  before and after wiring `stream()` (`./slop eval run -e pydantic-ai -n 20 -x stream-on
+  --note "answer drains stream"`) and read `./slop eval diff RUN_A RUN_B`: every quality row and
   `mean_llm_calls` should read "no detectable difference". A "B worse" on `mean_latency_s`
   means the streaming path added a call or a wait.
 - **Whether the page sees tokens.** `tests/test_web.py:FakeEngine` is a scripted engine and

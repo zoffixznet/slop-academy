@@ -374,7 +374,16 @@ def test_a_bank_session_does_not_repeat_a_question_and_follows_the_difficulty(ru
     runtime.settings.question_bank = bank
     model = DocGroundedChat()
     opts = _bank_options(bank, ["rag"], ["technical"], "advanced")
-    summary = run_scripted(runtime, ["one", "two"], 2, model=model, options=opts)
+    summary = run_scripted(
+        runtime,
+        [
+            "Hybrid search fuses dense and sparse rankings.",
+            "A checkpointer saves graph state per thread.",
+        ],
+        2,
+        model=model,
+        options=opts,
+    )
     prompts = [q.prompt for q in summary.questions]
     # advanced first, then the only other rag question rather than the same one again
     assert prompts == [
@@ -399,7 +408,13 @@ def test_bank_sessions_pause_and_resume_like_generated_ones(runtime, tmp_path):
     finally:
         session.close()
     # A fresh session object (a restart) finishes it from the checkpoint.
-    summary = run_scripted(runtime, ["no checkpointer"], 1, session_id=sid, model=model)
+    summary = run_scripted(
+        runtime,
+        ["Structured output validates replies against a schema."],
+        1,
+        session_id=sid,
+        model=model,
+    )
     assert summary.questions[0].style == "debugging"
     assert len(model.seen) == 1
 

@@ -24,7 +24,7 @@ screener session and `explain`; narrow it with `MUTATE` while working on one mod
 The framework-neutral core (the code whose behaviour is the course's subject and that has no
 model, network or vector store in it), plus the code around it whose logic is this project's
 own rather than a framework's: the engine base class, the screener graph and session, the eval
-runner, corpus loading and ingest, `slop explain` and the web app's job queue. Those run
+runner, corpus loading and ingest, `./slop explain` and the web app's job queue. Those run
 against fakes, an in-memory Qdrant and small trees on disk, so their mutants are as cheap to
 check as the core's. The engine subclasses, the web routes and the CLI are thin wiring over a
 framework, covered by behaviour tests, and are not mutated.

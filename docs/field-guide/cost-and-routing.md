@@ -49,14 +49,16 @@ baseline.
 What is not counted: the judge (`src/slop_academy/evals/judge.py:JudgeEvaluator` runs a
 PydanticAI agent per case and drops its usage), the optional guard classifier
 (`src/slop_academy/guardrails/policy.py:SafetyClassifier` calls Ollama directly), the query
-embeddings (`src/slop_academy/ollama_api.py:OllamaClient.embed`), and `slop eval synth`
+embeddings (`src/slop_academy/ollama_api.py:OllamaClient.embed`), and `./slop eval synth`
 (`src/slop_academy/evals/synth.py`). With a cloud judge the judge is most of the bill.
 
 **Prices.** `evals/prices.yaml` is a committed table of list prices per million tokens keyed
 by `provider:model` exactly as `SLOP_CHAT_MODEL` and `SLOP_JUDGE_MODEL` take them, with
 `ollama:*` at zero, an `as_of` date and the pricing page each provider's numbers came from.
 It lists base rates only: batch discounts, cached-input rates and the higher rate some models
-charge above a long-prompt threshold are left out, since every prompt here fits in 8K.
+charge above a long-prompt threshold are left out, since every prompt here fits in 8K. An entry
+may add `cache_read` and `cache_write` (per million tokens) in a table of your own; `Price`
+leaves them None when they are not given, which means unknown, not the base rate.
 `src/slop_academy/evals/prices.py:load_prices` reads and validates it,
 `src/slop_academy/evals/prices.py:PriceTable.price_for` returns a model's
 `src/slop_academy/evals/prices.py:Price` or `None`, and
@@ -91,8 +93,8 @@ and an exception from either ends that case as a crashed row while the run goes 
 **Records.** Every run writes an `experiment.json`
 (`src/slop_academy/evals/experiments.py:experiment_record`) with the effective settings in
 `src/slop_academy/evals/experiments.py:SETTING_KEYS`, the models among them, so a cost per
-named experiment can be rolled up from the reports `slop eval list` finds
-(`src/slop_academy/services.py:list_eval_runs`), and `slop eval diff` lists the settings
+named experiment can be rolled up from the reports `./slop eval list` finds
+(`src/slop_academy/services.py:list_eval_runs`), and `./slop eval diff` lists the settings
 that differ between two runs (`src/slop_academy/evals/experiments.py:settings_differences`).
 
 **Routing.** An engine builds its model once from `settings.chat_model` through the
@@ -105,22 +107,22 @@ instances of one engine over two runtimes with different settings are two models
 interface: `dataclasses.replace(rt, settings=rt.settings.model_copy(update={"chat_model": ...}))`
 and `src/slop_academy/engines/base.py:build_engine`. A router is then an `Engine` that picks
 one per question, registered in `src/slop_academy/engines/base.py:REGISTRY`, and it runs
-under `slop ask`, `slop eval run` and `slop compare` like any engine. Every
+under `./slop ask`, `./slop eval run` and `./slop compare` like any engine. Every
 `src/slop_academy/schemas.py:EngineResult` has a `model` field; when an engine leaves it
 empty, `src/slop_academy/engines/base.py:_traced` fills it from the settings after `answer()`
 returns, so a router's inner engines each report their own
 (`tests/test_lab_hooks_31_34.py:test_an_engine_can_name_the_model_it_used`). The `--model`
-override on `slop eval run` and `slop compare` swaps the chat model for one run and never
+override on `./slop eval run` and `./slop compare` swaps the chat model for one run and never
 changes the judge (`src/slop_academy/config.py:Settings.judge` falls back to the chat model
 only when `SLOP_JUDGE_MODEL` is unset).
 
 The VRAM side: `src/slop_academy/ollama_api.py:OllamaClient.loaded` is the `/api/ps` list
 with each model's `size_vram`, and `src/slop_academy/ollama_api.py:OllamaClient.unload` sends
 a request with `keep_alive: 0` that drops a chat model now
-(`tests/test_lab_hooks_31_34.py:test_unload_sends_keep_alive_zero`). `slop vram`
+(`tests/test_lab_hooks_31_34.py:test_unload_sends_keep_alive_zero`). `./slop vram`
 (`src/slop_academy/vram.py:collect`) compares estimates and loaded models with
-`SLOP_VRAM_BUDGET_MB`, and `src/slop_academy/vram.py:preflight` runs before `slop ask`,
-`slop compare` and every web job. Models stay resident for `SLOP_OLLAMA_KEEP_ALIVE` (five minutes,
+`SLOP_VRAM_BUDGET_MB`, and `src/slop_academy/vram.py:preflight` runs before `./slop ask`,
+`./slop compare` and every web job. Models stay resident for `SLOP_OLLAMA_KEEP_ALIVE` (five minutes,
 `src/slop_academy/llm.py:DEFAULT_KEEP_ALIVE`) after their last call. The [VRAM budget
 page](vram-budget.md) has the numbers: the default 4B chat model takes about 3.9 GB fully on
 the GPU, so a 5 GB budget has no room for a second chat model next to it, and the server
@@ -151,7 +153,7 @@ would a fresh one (`tests/test_cache_paraphrases.py:test_near_misses_are_other_g
 
 [Lab 32](../labs/32-cost-model.md) builds the accounting: every token a run spends, rolled
 up per run and per named experiment, projected onto every model in the price table, and a
-budget option on `slop eval run` that refuses a run whose projection is over the limit and
+budget option on `./slop eval run` that refuses a run whose projection is over the limit and
 stops one whose actual spend crosses it, with the totals checked against an independent
 count. [Lab 34](../labs/34-model-routing.md) builds two routers between a small and a larger
 local model, one deciding before answering from the question and its retrieval, one a
@@ -263,13 +265,13 @@ written to expose.
   `jq '.cases | sort_by(-(.output_tokens // 0)) | .[:5][] | {id, input_tokens, output_tokens, llm_calls, retries, model}'`
   for the expensive cases, and `jq '[.cases[] | select(.input_tokens == null)] | length'`
   for rows whose path reported nothing.
-- **What changed between two runs.** `slop eval diff RUN_A RUN_B` prints the paired
+- **What changed between two runs.** `./slop eval diff RUN_A RUN_B` prints the paired
   difference on `mean_llm_calls` and `mean_latency_s` with intervals and the settings that
-  differ, the models among them; `slop eval list` shows every run's engine and model;
-  `slop eval history -p lab32-` lines a lab's named runs up over time.
-- **What is loaded.** `slop vram` shows the budget, the estimates and `/api/ps` with each
+  differ, the models among them; `./slop eval list` shows every run's engine and model;
+  `./slop eval history -p lab32-` lines a lab's named runs up over time.
+- **What is loaded.** `./slop vram` shows the budget, the estimates and `/api/ps` with each
   model's VRAM; run it between a cascade's steps to see the swap. The `warning` event on a
-  web job and the preflight warning on `slop ask` or `slop compare` say when the plan is
+  web job and the preflight warning on `./slop ask` or `./slop compare` say when the plan is
   over budget.
 - **Why a cloud call cost more than expected.** The provider's own usage page is the
   authority; compare its daily totals with the sum of the run reports for the day, and the
@@ -314,12 +316,12 @@ written to expose.
 
 - **Which tokens does this repository count and which does it not?** The engine's calls,
   retries and structuring steps, per run and per row. Not the judge, the guard classifier,
-  the query embeddings or `slop eval synth`; with a cloud judge the uncounted part is most
+  the query embeddings or `./slop eval synth`; with a cloud judge the uncounted part is most
   of the bill.
 - **Why does every eval row carry `model`?** A router, a cascade or a fallback answers
   different cases with different models, and tokens can only be priced per model; the
   summary's `models` counts say when a run mixed.
-- **What does `--model` on `slop eval run` change, and what does it leave alone?** The chat
+- **What does `--model` on `./slop eval run` change, and what does it leave alone?** The chat
   model for that run. The judge stays at `SLOP_JUDGE_MODEL` (or the configured chat model
   when unset), so every configuration in a comparison is graded on the same scale.
 - **Why is a cascade's cost not simply the small model's?** Every escalated case pays the

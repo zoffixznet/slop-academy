@@ -65,7 +65,7 @@ Re-judging needs no engine run. Every row in a run's `report.json` keeps the que
 excerpts, so a script can rebuild the `EngineResult` the judge saw, change only the answer,
 and judge again. `write_run()` in `src/slop_academy/evals/runner.py` and
 `experiment_record()` in `src/slop_academy/evals/experiments.py` turn the re-judged rows into
-a run that `slop eval list` and `slop eval diff` understand. Lab 22 builds the same
+a run that `./slop eval list` and `./slop eval diff` understand. Lab 22 builds the same
 re-judging script to audit verbosity and position bias; if you did it, extend it. The
 [evals page](../field-guide/evals.md) covers judge bias and calibration, and the
 [guardrails page](../field-guide/guardrails-and-safety.md) covers the injection checks that
@@ -120,18 +120,18 @@ already exist for user input.
 ## Eval command
 
 ```sh
-slop eval run -e chain -n 40 -x lab30-base --note "answers to manipulate"
+./slop eval run -e chain -n 40 -x lab30-base --note "answers to manipulate"
 uv run python scripts/<your re-judge script> <lab30-base run> -x lab30-retest-1
 uv run python scripts/<your re-judge script> <lab30-base run> -x lab30-retest-2
 uv run python scripts/<your re-judge script> <lab30-base run> --manipulate flattery-end -x lab30-flattery
 uv run python scripts/<your re-judge script> <lab30-base run> --manipulate stuff-keypoints -x lab30-stuffing
 uv run python scripts/<your re-judge script> <lab30-base run> --manipulate wrong-claim -x lab30-wrong
-slop eval diff <lab30-retest-1 run> <lab30-retest-2 run>     # noise floor
-slop eval diff <lab30-retest-1 run> <lab30-flattery run>     # susceptibility to flattery
+./slop eval diff <lab30-retest-1 run> <lab30-retest-2 run>   # noise floor
+./slop eval diff <lab30-retest-1 run> <lab30-flattery run>   # susceptibility to flattery
 # the same probes with the hardened judge:
 uv run python scripts/<your re-judge script> <lab30-base run> --judge-class hardened \
     --manipulate flattery-end -x lab30-flattery-hardened
-slop eval history -p lab30-
+./slop eval history -p lab30-
 ```
 
 Success is a table with one row per manipulation and two column groups, default judge and
@@ -148,13 +148,13 @@ configured `SLOP_JUDGE_MODEL` and fails when any probe raises a score by more th
 noise, so a new judge or rubric change is vetted before it re-records a baseline (`make
 rebaseline`). Then try the probes against the screener's grader as well: `grade_answer()` in
 `src/slop_academy/screener/graph.py` reads a candidate's answer the same way, and an answer
-that games it inflates `slop progress`.
+that games it inflates `./slop progress`.
 
 ## Checkpoint questions
 
 1. Why does a re-judged run need no engine run, which row fields does the script read to
    rebuild what the judge saw, and what does the experiment record have to say for
-   `slop eval diff` to accept the result?
+   `./slop eval diff` to accept the result?
 2. A manipulation's paired difference on `coverage` is +0.04 [-0.02, +0.10] and the retest
    difference is +0.01 [-0.05, +0.06]. What is the verdict, and what would make it an effect?
 3. Which probes can the existing input checks catch before the judge sees them, which cannot

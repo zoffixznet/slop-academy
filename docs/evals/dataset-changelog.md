@@ -6,10 +6,22 @@ is dropped, its id is retired. Appending new cases does not need an entry.
 
 Changing a case changes what a score on that case means, so a run recorded before a change
 and a run recorded after it are not measuring quite the same thing. When you compare across a
-change (`slop eval diff`, or `--check` against `evals/baseline.json`), look up the changed ids
+change (`./slop eval diff`, or `--check` against `evals/baseline.json`), look up the changed ids
 below; either exclude them from the comparison or re-record the baseline (`make rebaseline`)
 before trusting a per-case flip on one of them. How cases are checked is described in the
 evals field guide, under [How eval cases are reviewed](../field-guide/evals.md#how-eval-cases-are-reviewed).
+
+## 2026-12-17: commands in the descriptions and header comments
+
+No case changed. The description or header comments of `compute.yaml`, `conversations.yaml`,
+`coverage.yaml`, `golden.yaml`, `golden-hard.yaml`, `redteam-v2.yaml` and `trajectories.yaml`
+now write their commands as `./slop`, which changes each file's hash. `./slop eval diff`
+between a run recorded before this and one recorded after warns that the dataset changed;
+every case and its id are the same, so all of them are still paired and the numbers compare as
+before. The corpus manifests of labs 49 and 70 (`evals/documents/sources.yaml` and
+`evals/access/sources.yaml`) changed the same way, so a diff across the change on those corpora
+also warns that the runs searched different corpora (`sha` differs), though the documents are
+the same.
 
 ## 2026-10-24: a retrieval scope for golden-hard
 
@@ -93,7 +105,7 @@ of the cases below.
 
 #### Re-run of the changed cases
 
-All 31 changed cases were re-run with `slop eval run -e chain --case ...` (default 4B chat model
+All 31 changed cases were re-run with `./slop eval run -e chain --case ...` (default 4B chat model
 as answerer and judge, top-k 5) to check that each one still behaves as a case: its expected
 sources exist, a correct answer can earn its key points, and a failure points at the engine or
 the guard rather than at the case. Every expected source in golden and golden-hard was also

@@ -5,7 +5,7 @@ Open this only after attempting [the lab](../60-chunk-context.md).
 ## Approach
 
 Three `ChunkTransform` subclasses, one index each, in one data dir, so every run lands in the
-same `runs/` and `slop eval diff` can pair them. The plain index is the baseline the lab's
+same `runs/` and `./slop eval diff` can pair them. The plain index is the baseline the lab's
 first command builds; the other three are `lab60-ctx`, `lab60-late` and `lab60-raptor`,
 selected with `SLOP_COLLECTION` and `SLOP_CHUNK_TRANSFORM`. Four decisions shape the code.
 
@@ -250,7 +250,7 @@ factories, so importing the registry still costs nothing.
 ### Scripts and commands
 
 `scripts/lab60_build_indexes.sh <phase>` builds one index per phase and runs its retrieval
-eval: `plain`, `late`, `ctx [source...]` (one `slop ingest -s` per source, the run once every
+eval: `plain`, `late`, `ctx [source...]` (one `./slop ingest -s` per source, the run once every
 source is in), `raptor` (then the three `SLOP_SUMMARY_NODES` runs), `answer <index>` (one
 end-to-end run on `plain`, `ctx`, `late` or `raptor` with that index's build settings) and
 `answers <index>` (`answer plain`, then `answer <index>`). The two transforms that call the
@@ -258,7 +258,7 @@ chat model run under `SLOP_TRANSFORM_SCOPE=golden-hard`: a `ScopedTransform` han
 the documents the dataset's retrieval scope reaches and passes the rest through as the
 chunker cut them, which the eval's own scope filter keeps out of every search, so the calls
 go only where the measurement looks. The scope is part of the transform's name
-(`contextual-v1@golden-hard`), so changing it rebuilds. Each `slop ingest --json` report
+(`contextual-v1@golden-hard`), so changing it rebuilds. Each `./slop ingest --json` report
 lands under `$LAB60_OUT` only once its ingest finished (a failed source leaves no report, so
 `ctx` never counts it as done), and a repeat that wrote nothing goes under `repeats/` and
 leaves the first report, the one with the build's cost, in place.
@@ -279,19 +279,19 @@ the lab's own commands:
 
 ```sh
 export SLOP_DATA_DIR=<a data dir with corpus/ linked>
-slop ingest --json; slop eval run -d golden-hard --retrieval-only -x lab60-plain --note "default index"
+./slop ingest --json; ./slop eval run -d golden-hard --retrieval-only -x lab60-plain --note "default index"
 SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 SLOP_EMBED_PROVIDER=st \
-  SLOP_EMBED_MODEL=nomic-ai/nomic-embed-text-v1.5 slop ingest --json
+  SLOP_EMBED_MODEL=nomic-ai/nomic-embed-text-v1.5 ./slop ingest --json
 SLOP_COLLECTION=lab60-late SLOP_CHUNK_TRANSFORM=late-v1 SLOP_EMBED_PROVIDER=st \
-  SLOP_EMBED_MODEL=nomic-ai/nomic-embed-text-v1.5 slop eval run -d golden-hard --retrieval-only -x lab60-late
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop ingest -s field-guide --json
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop ingest --json
-SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 slop eval run -d golden-hard --retrieval-only -x lab60-ctx
-SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 slop ingest --json
-SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 slop eval run -d golden-hard --retrieval-only -x lab60-raptor
+  SLOP_EMBED_MODEL=nomic-ai/nomic-embed-text-v1.5 ./slop eval run -d golden-hard --retrieval-only -x lab60-late
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop ingest -s field-guide --json
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop ingest --json
+SLOP_COLLECTION=lab60-ctx SLOP_CHUNK_TRANSFORM=contextual-v1 ./slop eval run -d golden-hard --retrieval-only -x lab60-ctx
+SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 ./slop ingest --json
+SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 ./slop eval run -d golden-hard --retrieval-only -x lab60-raptor
 SLOP_COLLECTION=lab60-raptor SLOP_CHUNK_TRANSFORM=raptor-v1 SLOP_SUMMARY_NODES=expand \
-  slop eval run -d golden-hard --retrieval-only -x lab60-raptor-expand
-slop eval diff <lab60-plain run> <lab60-ctx run>
+  ./slop eval run -d golden-hard --retrieval-only -x lab60-raptor-expand
+./slop eval diff <lab60-plain run> <lab60-ctx run>
 ```
 
 Add `SLOP_TRANSFORM_SCOPE=golden-hard` to the `lab60-ctx` and `lab60-raptor` lines to spend
@@ -348,7 +348,7 @@ times what was evaluated (see Gotchas). The checks rejected 886 of the 6,252 con
 ### Retrieval
 
 `golden-hard`, retrieval only, the 51 cases with expected sources, top-k 5, fetch-k 20; every
-row paired with `slop eval diff` against `lab60-plain` (B minus A, 95% paired bootstrap
+row paired with `./slop eval diff` against `lab60-plain` (B minus A, 95% paired bootstrap
 intervals). The settings section of each diff listed only the transform, its scope,
 `summary_nodes` and, for late, the embedding model. Baseline `lab60-plain`: hit@5 0.745
 [0.627, 0.863], recall@5 0.510 [0.412, 0.608], MRR 0.514 [0.408, 0.624].
@@ -365,7 +365,7 @@ Bold marks an interval that excludes zero; the `keep` row's hit@5 interval ends 
 the diff calls it no detectable difference. Each retrieval run took 0.2 to 0.4 minutes, 0.7
 with `expand` (one filtered dense search per summary hit).
 
-By case kind, B minus A over that kind's cases. `slop eval diff` has no per-kind view, so
+By case kind, B minus A over that kind's cases. `./slop eval diff` has no per-kind view, so
 these come from the two reports' per-case scores with a paired bootstrap of the same kind
 (2,000 resamples, 95%) over the subset: 15 to 20 cases, so one case moves an end by 0.05 to
 0.07 and another seed moves it by a few hundredths:
@@ -435,7 +435,7 @@ recall@5, then MRR, then hit@5) and on the tree with `expand` (the second).
 | `lab60-ctx-answers` | 0.440 [0.337, 0.543] | 0.625 [0.549, 0.701] | 0.674 [0.543, 0.804] | 0.921 [0.857, 0.984] | 4.71 | 1.68 | 7.2 |
 | `lab60-raptor-answers` (`expand`) | 0.45 [0.32, 0.58] | 0.61 [0.54, 0.69] | 0.62 [0.45, 0.79] | 0.65 [0.52, 0.78] | 3.99 | 1.41 | 5.6 |
 
-| `slop eval diff` against plain | coverage | faithfulness | citations_valid | refusal_correct | LLM calls |
+| `./slop eval diff` against plain | coverage | faithfulness | citations_valid | refusal_correct | LLM calls |
 |---|---|---|---|---|---|
 | ctx | +0.07 [-0.01, +0.16] | 0.00 [-0.07, +0.07] | +0.12 [-0.10, +0.31] | **+0.06 [+0.02, +0.13]** | -0.08 [-0.30, +0.13] |
 | raptor `expand` | +0.02 [-0.11, +0.16] | -0.07 [-0.14, 0.00] | +0.07 [-0.14, +0.32] | **-0.21 [-0.32, -0.10]** | **-0.35 [-0.60, -0.11]** |
@@ -520,7 +520,7 @@ many children one summary may put into the top k.
    embedder's name (`slop-nomic-embed-text`) in `check_embedder()` and raises `StoreMismatch`
    before embedding the query. The vectors themselves would be compatible (cosine 1.0000
    between the two runtimes on the same text), but the index only knows the name, and that
-   is what makes it refuse; `slop doctor` reports the same mismatch.
+   is what makes it refuse; `./slop doctor` reports the same mismatch.
 3. Without an expander, the summary takes rank 1 and scores nothing, because its heading is
    empty and an `hm-` case names headings; hit@5 and recall@5 count only whichever children
    made the other four slots, and a citation of the summary quotes model-written text that

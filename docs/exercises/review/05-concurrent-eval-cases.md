@@ -10,7 +10,7 @@ file, `test_eval_concurrency.py`).
 >
 > A full golden-hard run takes long enough that I mostly don't run it. pydantic-evals already
 > runs cases concurrently; we were pinning `max_concurrency=1`. This adds
-> `SLOP_EVAL_CONCURRENCY` (default 4) and `slop eval run --jobs N`.
+> `SLOP_EVAL_CONCURRENCY` (default 4) and `./slop eval run --jobs N`.
 >
 > Rows still come back in dataset order (`run_eval` sorts them), and there is a test that a
 > concurrent run gives the same rows as a sequential one. The test fixtures pin the setting to
@@ -40,7 +40,7 @@ point at places to look (not at answers; not every one of them leads to a proble
 2. What does a local Ollama server do with four requests for the same model at once? There are two possible answers, depending on its settings; work out the cost of each, in time and in VRAM.
 3. Given those two answers, what does the 40-to-15-minute measurement tell you about the server it was taken on?
 4. Which other commands call `run_eval`? What does the rest of the project (the web app's job queue, for one) say about running model work side by side?
-5. How is `latency_s` measured, and what happens to `mean_latency_s` and `slop eval diff` against older runs?
+5. How is `latency_s` measured, and what happens to `mean_latency_s` and `./slop eval diff` against older runs?
 6. Read `SETTING_KEYS` in `src/slop_academy/evals/experiments.py`. Would an experiment record show this setting?
 7. `CaseHook` is an extension point. What does a hook author now have to handle that they did not before?
 8. Delete the line the diff adds to `tests/conftest.py` and run the suite. What fails, and what were those tests protecting?

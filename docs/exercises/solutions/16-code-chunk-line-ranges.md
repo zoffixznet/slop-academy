@@ -14,7 +14,7 @@
 3. **Check what `ast` reports.** Since Python 3.8, `FunctionDef.lineno` and `ClassDef.lineno`
    are the line of `def` or `class`, not of the first decorator; the decorators carry their own
    line numbers in `decorator_list`. `_first_line()` now returns `node.lineno` alone.
-4. **Compare with `slop explain`.** `src/slop_academy/explain.py` has its own `_first_line()`,
+4. **Compare with `./slop explain`.** `src/slop_academy/explain.py` has its own `_first_line()`,
    which still takes the decorators into account. That is why explain finds the right range for
    `eval_list` and then picks up two chunks for it, the `module` piece and the function.
 
@@ -37,7 +37,7 @@ def _first_line(node: ast.stmt) -> int:
     return min([node.lineno, *[d.lineno for d in decorators]])
 ```
 
-Then remove the duplicate: let `slop explain` import the chunker's helper (or move one shared
+Then remove the duplicate: let `./slop explain` import the chunker's helper (or move one shared
 version next to `source_lines()`), so the index and explain cannot disagree about where a
 definition starts. Re-ingest the repo source afterwards; the chunk ids of every decorated
 definition change back.

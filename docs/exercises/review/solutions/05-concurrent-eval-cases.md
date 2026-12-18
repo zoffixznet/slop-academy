@@ -21,19 +21,19 @@ same model:
 - It queues them. Nothing gets faster; each case now waits for the others (see problem 2).
 - It runs them in parallel slots (`OLLAMA_NUM_PARALLEL` above 1). Each slot gets its own KV
   cache, allocated when the model loads, so the chat model's footprint grows by about three more
-  KV caches. The budgeted tags fit the 5 GB budget with one; `slop vram` estimates one; on a GPU
+  KV caches. The budgeted tags fit the 5 GB budget with one; `./slop vram` estimates one; on a GPU
   shared with other applications the extra lands on someone else's memory or pushes layers to the
   CPU.
 
 The description's measurement (40 minutes down to 15 on a local `chain` run) is itself the tell:
 that speed-up is only possible in the second case, so the model ran with several KV caches.
 
-The default also reaches a command the description does not mention: `slop compare` runs every
+The default also reaches a command the description does not mention: `./slop compare` runs every
 engine through `run_eval`, so comparisons go concurrent too. And it goes against a rule the rest
 of the project is built around: the web app's job queue runs one piece of LLM work at a time
 because "two browser tabs asking at the same time must not make the model server load a second
 copy or run two generations side by side" (docstring of `src/slop_academy/web/jobs.py`). An eval
-run in a terminal next to `slop serve` now does exactly that, four times over.
+run in a terminal next to `./slop serve` now does exactly that, four times over.
 
 Fix: default 1. Allow more only when asked (`--jobs`), and warn, or refuse under
 `SLOP_VRAM_STRICT`, when the chat or judge model is a local one.
@@ -44,7 +44,7 @@ Kind: silent behaviour change.
 
 Each row's `latency_s` is the wall-clock time of that case's answer, so with requests queued it
 includes the time spent waiting behind the other cases. `mean_latency_s` rises by up to the
-concurrency factor. `slop eval diff` always compares `mean_latency_s` (`diff_results` in
+concurrency factor. `./slop eval diff` always compares `mean_latency_s` (`diff_results` in
 `src/slop_academy/evals/report.py`) and gives it a verdict, so a diff between a sequential
 baseline and a concurrent run reports a latency regression that no code change caused, which is
 exactly the kind of evidence lab 08 asks you to trust.
@@ -93,8 +93,8 @@ serialised hook call, in the runner); a concurrency test with several cases thro
 
 > Requesting changes. Please keep the default at 1: a local Ollama either queues the requests
 > (no gain, inflated latency) or runs parallel slots with a KV cache each, which breaks the VRAM
-> budget; the 40-to-15-minute result suggests the second. `slop compare` goes concurrent too. `eval_concurrency` needs to be in `SETTING_KEYS`, since
-> it changes `mean_latency_s` and `slop eval diff` will report the difference as a regression.
+> budget; the 40-to-15-minute result suggests the second. `./slop compare` goes concurrent too. `eval_concurrency` needs to be in `SETTING_KEYS`, since
+> it changes `mean_latency_s` and `./slop eval diff` will report the difference as a regression.
 > And please drop the conftest pin: without it, the `CaseHook` order tests and the cache-hit test
 > fail, which is the suite telling us that hooks (lab 32's budget guard) and the cache measurements
 > assume sequential cases. The new test compares a single row.

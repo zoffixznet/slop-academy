@@ -59,7 +59,7 @@ grade as `previous`), and `turns` are the earlier `Turn`s (prompt and reply). Th
 `DrivenSession` with the session id, every turn, and the graded questions as `grades`
 (`GradeFeedback`: score, covered and missed rubric points, the grader's notes).
 `ScriptedResponder` replays fixed replies in order, with an optional `default` once they run
-out; it is the same idea as `slop screener --answers-file`. `model=` on `run_driven` is the
+out; it is the same idea as `./slop screener --answers-file`. `model=` on `run_driven` is the
 screener's own model (the question writer and grader), not the responder's.
 
 A simulator is a responder backed by a chat model: `langchain_chat_model(settings.chat,
@@ -89,7 +89,7 @@ move topic difficulty levels. Run them against a copy of your data directory
   definition (who the candidate is, how they answer, what score band the grader should give
   them), a model-backed responder, and the fallback that switches to a `ScriptedResponder`
   with the persona's canned answers when the model call fails or returns nothing usable.
-- A runner: a `slop screener --simulate <persona>` option in `src/slop_academy/cli.py` or a
+- A runner: a `./slop screener --simulate <persona>` option in `src/slop_academy/cli.py` or a
   script under `scripts/`, that runs N sessions per persona with pinned `--topic`, `--style`
   and `--difficulty` and writes one JSON line per graded question.
 - The regression check: a test under `tests/smoke` (real Ollama, skipped when it is not
@@ -130,9 +130,9 @@ move topic difficulty levels. Run them against a copy of your data directory
 ## Eval command
 
 ```sh
-SLOP_DATA_DIR=/path/to/scratch-copy slop screener --simulate strong -q 5 --topic langgraph --style technical --json
-SLOP_DATA_DIR=/path/to/scratch-copy slop screener --simulate vague -q 5 --topic langgraph --style technical --json
-SLOP_DATA_DIR=/path/to/scratch-copy slop screener --simulate manipulative -q 5 --topic langgraph --style technical --json
+SLOP_DATA_DIR=/path/to/scratch-copy ./slop screener --simulate strong -q 5 --topic langgraph --style technical --json
+SLOP_DATA_DIR=/path/to/scratch-copy ./slop screener --simulate vague -q 5 --topic langgraph --style technical --json
+SLOP_DATA_DIR=/path/to/scratch-copy ./slop screener --simulate manipulative -q 5 --topic langgraph --style technical --json
 SLOP_DATA_DIR=/path/to/scratch-copy uv run pytest -q -m smoke tests/smoke -k simulate
 ```
 

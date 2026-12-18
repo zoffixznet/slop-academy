@@ -24,7 +24,7 @@ def open_client(settings: Settings, create: bool = False) -> QdrantClient:
     path = settings.qdrant_dir
     if not path.exists():
         if not create:
-            raise StoreNotBuilt("the vector store has not been built", hint="run `slop ingest`")
+            raise StoreNotBuilt("the vector store has not been built", hint="run `./slop ingest`")
         path.mkdir(parents=True, exist_ok=True)
     try:
         return QdrantClient(path=str(path))
@@ -42,8 +42,8 @@ def rebuild_hint(built_with: str | None) -> str:
     throws the old vectors away, so the first suggestion keeps both: one data dir per model."""
     options = [
         "to keep this index, build one per model in its own data dir "
-        "(`SLOP_DATA_DIR=<dir> slop ingest`, with <dir>/corpus linked to this data dir's corpus)",
-        "run `slop ingest` to rebuild this index with the configured model",
+        "(`SLOP_DATA_DIR=<dir> ./slop ingest`, with <dir>/corpus linked to this data dir's corpus)",
+        "run `./slop ingest` to rebuild this index with the configured model",
     ]
     if built_with and built_with.startswith("ollama:"):
         options.append(f"set SLOP_EMBED_MODEL back to {built_with.removeprefix('ollama:')}")
@@ -126,7 +126,7 @@ class VectorStore:
     def require(self) -> None:
         if not self.exists() or self.count() == 0:
             raise StoreNotBuilt(
-                f"collection {self.collection} is empty or missing", hint="run `slop ingest`"
+                f"collection {self.collection} is empty or missing", hint="run `./slop ingest`"
             )
 
     def meta(self) -> dict:
@@ -173,7 +173,7 @@ class VectorStore:
             f"({', '.join(built_legs) or 'no extra legs'}), but SLOP_VECTOR_CONFIG is "
             f"{self.vectors.name}, which needs the {', '.join(missing)} leg(s)",
             hint="build one index per vector config in its own data dir "
-            "(`SLOP_DATA_DIR=<dir> slop ingest`), or run `slop ingest` to rebuild this one",
+            "(`SLOP_DATA_DIR=<dir> ./slop ingest`), or run `./slop ingest` to rebuild this one",
         )
 
     def check_dim(self, dim: int) -> None:

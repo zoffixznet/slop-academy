@@ -345,7 +345,7 @@ differences against the control are all +0.00. The JSON rows did not move.
 
 ### Golden: does the benchmark predict the engines?
 
-`slop eval run -e <engine> -n 40 --no-judge -x lab62-<engine>-before` on the code before the fix:
+`./slop eval run -e <engine> -n 40 --no-judge -x lab62-<engine>-before` on the code before the fix:
 
 | engine | mean_tool_calls | model searches per case | fallback_search | refusal_correct | schema_valid |
 |---|---|---|---|---|---|
@@ -365,7 +365,7 @@ difference the benchmark found (nested schemas) cannot reach any engine.
 
 The fix is in `langchain_chat_model()`, so it reaches `lc-agent` and `langgraph`. Its
 prediction for golden is "no change", because `search_docs` has a flat schema. Paired
-`slop eval diff 20261106-124536-lc-agent-golden 20261106-144315-lc-agent-golden`
+`./slop eval diff 20261106-124536-lc-agent-golden 20261106-144315-lc-agent-golden`
 (`lab62-lca-before` and `lab62-lca-after`, 40 shared cases):
 
 | metric | before | after | difference |
@@ -383,7 +383,7 @@ As predicted: the engine's tool use did not move, and `schema_valid` and `refusa
 did not drop. The latency difference is load, not the change: the GPU and CPU were shared
 with other jobs, more heavily during the before run, and the fix runs once per process and
 adds nothing per call. Seven checks flipped in both directions (citations on six cases, one
-refusal), the usual run-to-run churn of an engine at temperature 0.1. `slop eval diff` takes
+refusal), the usual run-to-run churn of an engine at temperature 0.1. `./slop eval diff` takes
 run directory names, so the experiment names are given in brackets.
 
 ### The checkpoint questions, from these runs
@@ -843,7 +843,7 @@ multi-step tasks against a native loop, is not in this solution, which has no sa
   column starts to mean something.
 - 80 and 90 tools, to place the edge, and two repeats at 50 and 70 tools, to see whether the
   one-way drift holds.
-- A derived tag with a 16,384-token window, and `slop vram` before and after, to put a price on
+- A derived tag with a 16,384-token window, and `./slop vram` before and after, to put a price on
   moving the cliff.
 - BM25 over tool names and descriptions beside the embedding, for questions that name the thing
   by a word the description does not use.
