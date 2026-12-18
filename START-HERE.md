@@ -8,8 +8,8 @@ with a working application to learn on: a study tool that answers questions abou
 popular Python frameworks for building with language models (LangChain, LangGraph,
 PydanticAI and Google ADK) by looking the answer up in their official documentation and
 showing you exactly which passages it used. The same answering tool is built five times, once
-with each framework, so you can run them side by side and see what each one does differently
-with the same question.
+with each framework and once more as a LangChain agent, so you can run them side by side and
+see what each one does differently with the same question.
 
 It is a course, not a tutorial you read. The learning happens in labs: each one asks you to
 change the application's code (make retrieval better, make the answers more trustworthy, make
@@ -87,7 +87,7 @@ and is time you spend reading.
 | Level 4: capstone | You can take documents nobody has measured for you, decide what good enough means, build the eval set, find and fix the failure that matters, and show the result with numbers someone else can check. | 17 h |
 
 Everything, every track included, is about 429.2 h at the keyboard: fourteen weeks full time, or
-about two and a half years of one evening a week. Nobody needs all of it: Level 1 plus one track's
+nearly three years of one evening a week. Nobody needs all of it: Level 1 plus one track's
 Level 2 part is a few months of evenings, and [the learning path](docs/learning-path.md) adds
 up every unit so you can see what any route costs before you start.
 
@@ -139,7 +139,9 @@ still readable.
 
 **Second, Level 0.** Do [your first hour](docs/first-hour.md). It takes you from setup to
 your first question, shows you where the answer came from, and has you measure your first
-change the way every lab does.
+change the way every lab does. The rest of Level 0 on
+[the learning path](docs/learning-path.md#level-0-get-it-running) is a short read on what fits
+on your GPU and on `./slop explain`, then the baseline below.
 
 **Third, a baseline.** Take one short screener session, without looking anything up, and see
 it recorded. A first session asks basic questions on the Level 1 topics. When you do not know

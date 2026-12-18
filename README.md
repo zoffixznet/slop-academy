@@ -2,9 +2,9 @@
 
 A local-first training lab for AI engineering. A study tool answers questions about LangChain,
 LangGraph, PydanticAI, Google ADK, RAG and evals from a retrieval index over their official docs,
-with citations you can check. The same answering agent is built five times, once per framework,
-behind one interface, so the implementations can be run side by side through the same guardrails
-and the same eval harness.
+with citations you can check. The same answering agent is built five times, once per framework
+and once more as a LangChain agent, behind one interface, so the implementations can be run side
+by side through the same guardrails and the same eval harness.
 
 Everything runs on local models through Ollama. No API key is needed; cloud providers are optional.
 
@@ -110,9 +110,9 @@ make models           # pulls the base models and creates the budgeted tags from
 
 New here? [START-HERE.md](START-HERE.md) is the entry point, and
 [docs/first-hour.md](docs/first-hour.md), Level 0 of the learning path, walks through the first
-hour: setup, the first `./slop ask` read line by line, `./slop search`, `./slop compare` on one
-question, a screener round, the web app's screens, and lab 01 measured with `./slop eval run`,
-`./slop eval list` and `./slop eval diff`.
+hour: setup, the first `./slop ask` read line by line, the passages the model was shown on the
+web app's Study screen, and lab 01 measured with `./slop eval run`, `./slop eval list` and
+`./slop eval diff`.
 
 Every `slop` command in these docs is written as `./slop ...` and run from the checkout root.
 `./slop` is a small launcher that runs the CLI from the project's virtualenv and always uses
@@ -881,9 +881,9 @@ named after it (`./slop eval run -x lab07-first-try`).
 65. [Tokens, sampling and logprobs, the model below the API](docs/labs/65-tokens-sampling-logprobs.md)
 66. [An agent loop by hand against the raw model API](docs/labs/66-agent-loop-by-hand.md)
 67. [Structural prompt-injection defences, measured on an agent that can be robbed](docs/labs/67-structural-injection-defences.md)
-70. [Permission-aware retrieval and the side paths that leak across users](docs/labs/70-permission-aware-retrieval.md)
 68. [Capstone, a measured end-to-end build on a corpus you choose](docs/labs/68-capstone.md)
 69. [Agentic search without an index: grep, glob and read in a loop against one-shot RAG](docs/labs/69-agentic-search.md)
+70. [Permission-aware retrieval and the side paths that leak across users](docs/labs/70-permission-aware-retrieval.md)
 
 Measure every lab the same way: a named experiment before the change, one after, and
 `./slop eval diff` between them (see [Experiments and intervals](#experiments-and-intervals)).

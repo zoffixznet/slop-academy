@@ -126,7 +126,8 @@ the solution.
    its hours, the labs it builds on, its field-guide pages and reading guides. An unplaced lab
    still shows up in `./slop curriculum`, but the tests fail.
 4. Add it to the section of `docs/learning-path.md` for its level and track, with the same
-   hours, to the list in `docs/labs/README.md`, and to the rows of
+   hours, to the numbered lab lists in `docs/labs/README.md` and `README.md`, in lab number
+   order (Markdown shows a list's numbers counting up from its first item), and to the rows of
    `docs/field-guide/concepts-map.md` it deepens.
 5. If its eval command names an option, command or engine the reader is asked to add, list
    it under the lab in `ADDS` in `tests/test_docs_commands.py`.

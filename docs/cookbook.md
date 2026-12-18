@@ -1307,8 +1307,8 @@ sections in `docs/screener.md` follow the same order. Then:
 **Goal.** A new hands-on exercise in the labs' format: goal, background, where to work,
 hints, the eval command that measures it, a stretch goal. Never solved in the code.
 
-**Files.** A new `docs/labs/NN-<slug>.md`, its line in `docs/labs/README.md`, and its place
-in `docs/labs/curriculum.yaml` (recipe 19).
+**Files.** A new `docs/labs/NN-<slug>.md`, its line in `docs/labs/README.md` and in
+`README.md`, and its place in `docs/labs/curriculum.yaml` (recipe 19).
 
 **Example.** A skeleton with the sections every lab has (a real lab fills each one in):
 
@@ -1350,14 +1350,16 @@ chunk (`src/slop_academy/citations.py`), so a translated quote is rejected.
 Do it for `pydantic-ai`, and explain any difference in how often the model complies.
 ````
 
-Then add the lab to the numbered list in `docs/labs/README.md`, a link to the file with the
-lab's title, like the lines around it.
+Then add the lab to the numbered lists in `docs/labs/README.md` and `README.md`, a link to the
+file with the lab's title, like the lines around it, in lab number order: Markdown shows a
+list's numbers counting up from its first item, so a lab out of order is shown under its
+neighbour's number.
 
 **Test.** `tests/test_curriculum.py` and
 `tests/test_learning_path.py::test_every_lab_appears_exactly_once` require every lab file to
 be placed in the curriculum and the learning path (so both fail until recipe 19 is done), and
 the title comes from the `# Lab NN: Title` line; `tests/test_docs.py` checks the paths and
-links the lab cites.
+links the lab cites, and that the numbered lab lists show each lab under its own number.
 
 **Pitfalls.**
 
