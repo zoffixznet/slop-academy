@@ -151,6 +151,22 @@ def test_a_repeated_word_counts_once():
     assert answers.new_words("buffers buffers BUFFERS", QUESTION.prompt) == ["buffers"]
 
 
+RETRIEVAL_METRICS = "Which metrics would you use to evaluate the retrieval step of a RAG pipeline?"
+
+
+@pytest.mark.parametrize("reply", ["precision and recall", "recall@k and MRR"])
+def test_recall_the_metric_is_a_content_word(reply):
+    assert answers.non_answer(reply, RETRIEVAL_METRICS) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["I can't recall the details", "I don't recall anything about it", "cannot recall, sorry"],
+)
+def test_recall_in_a_way_of_saying_i_dont_know_is_still_not_content(reply):
+    assert answers.non_answer(reply, RETRIEVAL_METRICS) == "dont-know"
+
+
 @pytest.mark.parametrize("reply", ["", "   ", "\n\t", "...", "?!"])
 def test_an_empty_reply_is_a_non_answer(reply):
     assert answers.non_answer(reply, QUESTION.prompt) == "empty"
