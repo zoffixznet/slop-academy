@@ -199,11 +199,12 @@ levels:
 
       - lab: 2
         track: rag
-        hours: {hands_on: 3, gpu: 1}
-        learn: [18-better-retrieval.md]
+        hours: {hands_on: 7, gpu: 1.5}
+        learn: [08-evals-from-scratch.md, 09-statistics-for-evals.md, 18-better-retrieval.md]
         after: [1]
         guide: [rag-and-vector-databases.md]
         reading: [qdrant-client.md]
+        note: Part 2 needs about an hour of relevance labelling, and its second reranker may need torch in an environment of its own.
       - lab: 23
         track: rag
         hours: {hands_on: 4, gpu: 2}
