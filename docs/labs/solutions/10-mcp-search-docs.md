@@ -636,6 +636,12 @@ The two requests in each modern cell beyond its 50 calls ran no search.
 - Read the body after the token. The first version of the guard read it first (to find the
   tool's scope for the challenge), which let a caller with no token make a replica buffer
   whatever it sent.
+- The proxy buffers too. `slop proxy` reads a body whole before forwarding it, so the
+  replicas' cap protected the replicas and not the front door; the proxy now refuses a body
+  over 1 MiB with a 413 of its own (no `X-Upstream`). The "body over the cap" row above was
+  measured before that, so on a rerun through the proxy it is the proxy's 413, both
+  replicas' "too large" counters stay at 0, and the replicas' own cap needs that row sent to
+  a replica directly.
 - The pinned SDK's Host and Origin protection is off unless asked for. The guard does its own,
   and a request with no `Origin` must pass, or every non-browser client is refused.
 - Starlette's `TestClient` runs the app's lifespan only as a context manager; without it the
