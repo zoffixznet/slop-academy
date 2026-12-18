@@ -247,6 +247,99 @@ Each of these was made here first; the pointers show the fix.
   interrupt protocol over HTTP; ADK's `api_server` exposes the session and the request-input
   flow the same way. Both are the same primitives this repository drives in-process.
 
+## Durable execution: crashes, replay and exactly-once side effects
+
+An approval pause is a crash the code planned for: the graph saves its state, raises, and
+waits. A real crash gives no warning. The kernel's OOM killer, a redeploy or a lost node
+sends SIGKILL, and no `finally`, `atexit` hook or last checkpoint write runs. Durable
+execution promises that the run continues from its last saved step. It does not promise that
+the work between that save and the crash happened once, and a tool with an effect outside the
+process (an email, a payment, a ticket) is where that difference costs money.
+
+### What is saved, and when
+
+- **LangGraph saves a checkpoint per superstep,** keyed by the `thread_id` in the config. A
+  node's writes are also saved per task as it finishes, so when one of several parallel nodes
+  dies, the siblings that finished are not re-run on resume (the "pending writes" in
+  `data/corpus/langchain/src/oss/langgraph/checkpointers.mdx`).
+- **`durability=` decides when the write happens** (`langgraph/types.py:Durability`, passed
+  to `langgraph/pregel/main.py:Pregel.invoke` or `stream`). `"sync"` writes before the next
+  step starts; `"async"`, the default, writes while the next step runs; `"exit"` writes only
+  when the graph returns, fails or interrupts. A SIGKILL is none of those, so under `"exit"` a
+  killed run leaves nothing of itself behind.
+- **Resume is `graph.invoke(None, config)` on the same thread.** It re-runs every node of the
+  step that had not been saved, from each node's first line. With no checkpoint at all (a
+  first run killed under `"exit"`), there is nothing to continue and LangGraph raises
+  `langgraph/errors.py:EmptyInputError`; the caller has to start again from the input.
+- **The functional API's `@task` saves a task's result when it completes**
+  (`langgraph/func/__init__.py:task`), and a resume replays the saved result instead of
+  calling the function again. A task that started and did not finish runs again, which is
+  why the corpus's "Idempotency" section in `functional-api.mdx` still asks for keys.
+- **PydanticAI's durable backends** route model requests and MCP calls through the backend's
+  durable steps (`data/corpus/pydantic-ai/docs/durable_execution/overview.md`). Workflow code
+  must be deterministic, because recovery replays it against the recorded steps. Under DBOS
+  your own tool functions are not wrapped; one that does I/O needs `@DBOS.step` itself.
+  DBOS runs inside your process with a SQLite or Postgres system database; Temporal needs a
+  server (`temporal server start-dev` for a local one) and a worker process; the backends page
+  lists the others and what each needs.
+
+### The three crash windows
+
+Kill a run whose node makes an effect, then resume it. Where the kill lands decides the
+outcome.
+
+| Kill lands | What the resume does | The effect |
+| --- | --- | --- |
+| Inside the node, before the effect | Re-runs the node | Happens once; work before it (model calls) is repeated |
+| After the effect, before the step's checkpoint is written | Re-runs the node | Happens twice |
+| After the checkpoint is written | Continues from the next step | Happens once |
+
+The middle row is the window. Under `"sync"` it is the rest of the node after the effect.
+Under `"async"` it reaches into the start of the next step, until the background write lands,
+so a kill there duplicates the effect only some of the time: a crash test has to repeat each
+point to see it. Under `"exit"` it reaches to the end of the run. No durability mode closes
+it, because no checkpointer can save "the effect happened" in the same instant the effect
+happens.
+
+Effects are lost rather than repeated when the run believes an effect happened that did not:
+a node that records "sent" before it sends, a write left in a buffer the kill threw away, or a
+request handed to a background thread or queue that nothing drains after the restart.
+
+### Idempotency keys that survive a replay
+
+- **Derive the key from what a replay recomputes identically:** the thread id, the step or
+  item index, the kind of effect, or a hash of the normalised arguments. A key from `uuid4()`,
+  the clock or the model's output is new on every replay (a repeated model call at a
+  temperature above zero writes different text), so it deduplicates nothing.
+- **Let the receiver keep the key.** An API that takes an `Idempotency-Key` header and
+  returns the first result for a repeat, or a unique constraint on the key in your own table,
+  closes the window from the other side: the effect and the record that it happened are one
+  atomic act there.
+- **A check in the caller only picks a failure.** Recording "about to send" before the effect
+  and "sent" after it leaves the gap between the two: a resume that skips a recorded intent
+  can lose the effect (at most once), and one that re-sends it can repeat it (at least once).
+- **An outbox moves the effect out of the node.** The node writes the request into the same
+  transaction as its state, and a dispatcher sends it with retries and the key. Delivery is at
+  least once and the receiver's check makes it count once.
+- **Exactly-once delivery across a crash is not on offer** from LangGraph, Temporal or DBOS.
+  Temporal activities and DBOS steps run at least once: a step that made its effect and died
+  before its result was recorded runs again. What all of them give you is "effectively once":
+  at-least-once execution plus an idempotent receiver.
+
+### Testing it
+
+Raise an exception and the stack unwinds, cleanups run and a checkpointer may get its last
+write in, so a test that raises proves less than it seems to. `crash_point()` in
+`src/slop_academy/faults.py` sends SIGKILL at a named point when `SLOP_CRASH_AT` names it,
+and `SLOP_CRASH_TRACE` lists every point a clean run passes, which is the list of kills to
+drive. `src/slop_academy/ledger.py:Ledger` stands in for the remote system (each append is
+synced before it returns and nothing is deduplicated), and `src/slop_academy/ledger.py:tally`
+counts duplicated, lost and unexpected effects against a clean run. Per kill point, record
+the duplicates, the losses, the model calls repeated (the resume pays for them in seconds and
+tokens even when the keys keep the effect single) and the resume time; repeat the `"async"`
+points. [Lab 15](../labs/15-human-in-the-loop-tool-approval.md) part 2 does this across the
+three durability modes, before and after the keys.
+
 ## Questions you should be able to answer
 
 - **How does `interrupt()` work, and what happens on resume?** Calling `interrupt(payload)` in
@@ -299,3 +392,24 @@ Each of these was made here first; the pointers show the fix.
   session service, an expiry for pending approvals, authentication and an audit record on the
   resume call, idempotent resume (a second answer to the same interrupt must fail cleanly),
   and the pause and resume as two requests over the job queue.
+- **What does a crash test with SIGKILL show that raising an exception in a node does not?**
+  An exception unwinds the stack, so `finally` blocks, context managers and the graph's own
+  error handling run and a checkpoint may still be written; SIGKILL stops the process between
+  two instructions with no cleanup, which is what an OOM kill or a lost node does to a run.
+- **At which kill points does a resumed LangGraph run repeat a side effect, and how do the
+  durability modes move them?** Between the effect and the checkpoint of its step, because the
+  resume re-runs the whole node. `"sync"` limits that to the rest of the node, `"async"`
+  stretches it into the start of the next step until the background write lands, and
+  `"exit"` stretches it to the end of the run.
+- **Why does an idempotency key from `uuid4()` or from the model's output not stop duplicates
+  on resume?** The replay runs the node again and computes a new key, so the second effect
+  looks new to any check; a key has to come from what a replay recomputes identically, such as
+  the thread id, the item index and the effect's kind.
+- **Where should the duplicate check live for a tool that sends email or charges a card?** In
+  the receiver, keyed by an idempotency key it stores atomically with the effect (an
+  `Idempotency-Key` header, a unique constraint); a check in the caller leaves a gap between
+  its record and the effect, so it can only choose between losing and repeating the effect.
+- **What do DBOS and Temporal need to run locally, and do they make a tool's effect
+  exactly-once?** DBOS is a library in your process with a SQLite or Postgres system
+  database; Temporal needs its server and a worker. Neither makes an effect exactly-once:
+  steps and activities run at least once, so the tool still needs a key its receiver checks.

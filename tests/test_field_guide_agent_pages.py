@@ -21,6 +21,7 @@ import pytest
 import yaml
 
 from slop_academy.config import Settings
+from test_field_guide_whole import environment_names
 from test_walkthroughs import symbol_exists
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,7 +107,7 @@ def test_corpus_pages_exist_once_fetched(page: Path):
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.stem)
 def test_named_settings_exist(page: Path):
-    fields = {name.upper() for name in Settings.model_fields}
+    fields = {name.upper() for name in Settings.model_fields} | environment_names()
     unknown = sorted(n for n in set(SETTING_RE.findall(text(page))) if n not in fields)
     assert not unknown, f"{page.name} names settings that do not exist: {unknown}"
 
