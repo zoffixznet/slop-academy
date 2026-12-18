@@ -19,6 +19,13 @@ project grew before its first release, grouped by area rather than by date.
 - Lab 02 solution notes: part 2's reranker latencies, search time and peak memory are re-measured
   (quality numbers unchanged); bge-reranker-v2-m3 now takes about 18 times MiniLM's time per
   question rather than about ten.
+- `./slop proxy` refuses a request body over 1 MiB with a 413 before forwarding it.
+- An eval run's sample line records the number of cases it ran, not the size asked for.
+- Lab 10 hints that a session belongs to the principal that opened it and that the token is
+  checked before the body is read; lab 35 and the context-engineering field guide page count
+  the compaction payback the same way.
+- Solution notes for labs 10, 35 and 67 cover the proxy's body cap, the turn lab 35's payback
+  figures count from and lab 67's whole-recipient check.
 
 ## 1.0.0 (2026-12-18)
 
