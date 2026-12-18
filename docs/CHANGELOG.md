@@ -26,6 +26,11 @@ project grew before its first release, grouped by area rather than by date.
   the compaction payback the same way.
 - Solution notes for labs 10, 35 and 67 cover the proxy's body cap, the turn lab 35's payback
   figures count from and lab 67's whole-recipient check.
+- Retrieved text in the answer, explain and screener prompts can no longer close or open its own
+  `<doc>` block with a tag that is cased, spaced or drawn differently (`</DOC>`, `< /doc>`,
+  `<Doc ...>`, an invisible character inside the name, full-width letters or brackets), the same
+  way the screener's candidate answer is escaped; a heading or file path in the screener's
+  context can no longer end its doc tag's attribute either.
 
 ## 1.0.0 (2026-12-18)
 

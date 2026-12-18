@@ -25,7 +25,7 @@ from ..schemas import (
     ToolManifest,
     Usage,
 )
-from ..text import tidy_fences
+from ..text import escape_doc_tags, tidy_fences
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -156,7 +156,7 @@ def format_context(chunks: list[RetrievedChunk]) -> str:
     parts = ["<documents>"]
     for r in chunks:
         c = r.chunk
-        text = c.text.replace("</doc", "&lt;/doc").replace("<doc", "&lt;doc")
+        text = escape_doc_tags(c.text)
         section = html.escape(c.heading or c.title, quote=True)
         parts.append(f'<doc id="{c.id}" source="{c.source}" section="{section}">\n{text}\n</doc>')
     parts.append("</documents>")
