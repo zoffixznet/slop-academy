@@ -617,7 +617,8 @@ def grade_answer(
     # grading prompt, the same as any other untrusted input.
     redacted, pii_verdict = check_pii(answer, "input")
     points = len(question.rubric)
-    reason = non_answer(redacted, question.prompt)
+    material = " ".join([p.point for p in question.rubric] + [r.chunk.text for r in retrieved])
+    reason = non_answer(redacted, question.prompt, material)
     if reason is not None:
         by_id = {r.chunk.id: r.chunk for r in retrieved}
         grade_obj = _tidy_grade(non_answer_grade(question, retrieved, reason), points, set(by_id))

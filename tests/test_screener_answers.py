@@ -216,12 +216,20 @@ def test_a_short_guess_after_i_dont_know_is_graded_like_the_guess_alone(reply):
     assert answers.non_answer(reply, SIMILARITY) is None
 
 
+SIMILARITY_DOCS = "Cosine similarity compares the angle between two embedding vectors."
+
+
 @pytest.mark.parametrize(
     "reply",
-    ["I don't know what a similarity metric is", "no idea, cosine?", "not sure, similarity"],
+    ["I don't know what a similarity metric is", "no idea, bananas?", "not sure, similarity"],
 )
 def test_i_dont_know_with_too_little_besides_is_still_a_non_answer(reply):
-    assert answers.non_answer(reply, SIMILARITY) == "dont-know"
+    assert answers.non_answer(reply, SIMILARITY, SIMILARITY_DOCS) == "dont-know"
+
+
+def test_a_one_word_guess_after_i_dont_know_is_graded_when_it_names_a_term():
+    assert answers.non_answer("no idea, cosine?", SIMILARITY, SIMILARITY_DOCS) is None
+    assert answers.non_answer("no idea, cosine?", SIMILARITY) == "dont-know"
 
 
 @pytest.mark.parametrize(
@@ -250,7 +258,48 @@ def test_one_content_word_is_too_short_whoever_said_it_first(question, reply):
 
 @pytest.mark.parametrize("reply", ["schemas", "It validates.", "yes"])
 def test_a_reply_too_short_to_cover_a_point_is_a_non_answer(reply):
+    # With no material to tell a term from any other word, one word is too short.
     assert answers.non_answer(reply, QUESTION.prompt) == "too-short"
+
+
+KEYWORD = "Which keyword ranking function do most search engines use by default?"
+KEYWORD_DOCS = (
+    "Names BM25. Okapi BM25 scores a document by term frequency, saturated, and inverse "
+    "document frequency, normalised by document length. Quantization shrinks the index."
+)
+
+
+@pytest.mark.parametrize("reply", ["BM25", "bm25.", "BM25, I think", "Okapi?", "quantized"])
+def test_a_one_word_answer_that_names_a_term_of_the_material_is_graded(reply):
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) is None
+
+
+@pytest.mark.parametrize("reply", ["bananas", "yes", "ranking", "keyword", "mate", "frequent"])
+def test_a_one_word_answer_off_the_material_or_out_of_the_question_is_too_short(reply):
+    # "ranking" and "keyword" are the question's own words; "frequent" is too short a stem to
+    # match "frequency" by its beginning.
+    assert answers.non_answer(reply, KEYWORD, KEYWORD_DOCS) == "too-short"
+
+
+def test_a_correct_one_word_answer_is_graded_and_scores():
+    question = Question(
+        topic="rag",
+        style="technical",
+        prompt=KEYWORD,
+        rubric=[RubricPoint(point="names BM25", chunk_id="c1")],
+    )
+    graded = _grade(
+        evidence=[Evidence(point=1, quote="BM25")],
+        covered=[1],
+        missed=[],
+        score=5,
+        model_answer="BM25, which scores term frequency against document frequency.",
+    )
+    out = g.grade_answer(
+        StubbornGrader(graded), question, RETRIEVED, "BM25", topic="rag", style="technical"
+    )
+    assert out.non_answer is None and out.llm_calls == 1
+    assert out.grade.covered == [1] and out.grade.score == 5
 
 
 @pytest.mark.parametrize(
@@ -266,7 +315,7 @@ def test_an_attempt_goes_to_the_grader(reply):
     assert answers.non_answer(reply, QUESTION.prompt) is None
 
 
-@pytest.mark.parametrize("reply", ["I don't know", "  ", QUESTION.prompt, "schemas"])
+@pytest.mark.parametrize("reply", ["I don't know", "  ", QUESTION.prompt, "bananas"])
 def test_a_non_answer_scores_zero_without_the_grader_and_still_shows_what_to_read(reply):
     out = g.grade_answer(NoGrader(), QUESTION, RETRIEVED, reply, topic="adk", style="technical")
     assert out.llm_calls == 0 and out.non_answer is not None
@@ -284,12 +333,12 @@ def test_the_non_answer_summary_says_why():
         reply: g.grade_answer(
             NoGrader(), QUESTION, RETRIEVED, reply, topic="adk", style="technical"
         ).grade.summary
-        for reply in ("idk", "", QUESTION.prompt, "schemas")
+        for reply in ("idk", "", QUESTION.prompt, "bananas")
     }
     assert said["idk"] == "You said you don't know, so this scores 0."
     assert said[""] == "No answer was given, so this scores 0."
     assert "repeats the question" in said[QUESTION.prompt]
-    assert "too short" in said["schemas"]
+    assert "too short" in said["bananas"]
 
 
 # -- the grader grades only the answer ---------------------------------------------------------

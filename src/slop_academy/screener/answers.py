@@ -21,11 +21,15 @@ from typing import Literal
 NonAnswer = Literal["empty", "dont-know", "restatement", "too-short"]
 
 # An answer has to hold at least this many different content words (words that are not
-# filler) to be sent to the grader, at least one of them its own. One word ("embeddings")
-# cannot cover a rubric point of an open question; two ("cosine similarity") can, even when
-# the question already used one of them. With this many words of its own an answer is always
-# graded, however much of the question it repeats besides.
+# filler) to be sent to the grader, at least one of them its own. Two ("cosine similarity")
+# can cover a rubric point, even when the question already used one of them. With this many
+# words of its own an answer is always graded, however much of the question it repeats
+# besides. A single word is graded only when it is a term of the material the question is
+# graded against: "BM25" can answer "which keyword ranking function", "bananas" cannot.
 MIN_NEW_WORDS = 2
+
+# A stem at least this long matches a longer word it begins ("quantiz" and "quantization").
+_PREFIX_STEM = 5
 
 # A quote of all or nearly all (this share of the words) of an answer longer than
 # `LONG_ANSWER_WORDS` words does not show which part covers a point: it counts only for a
@@ -152,18 +156,32 @@ def _without_dont_know(text: str) -> tuple[str, bool]:
     return padded.strip(), found
 
 
-def non_answer(answer: str, question: str) -> NonAnswer | None:
+def _is_term(word: str, material: str) -> bool:
+    """Whether `word` is a word of `material`, word endings aside."""
+    stem = _stem(word)
+    for other in {_stem(w) for w in words(material)}:
+        short, long = sorted((stem, other), key=len)
+        if short == long or (len(short) >= _PREFIX_STEM and long.startswith(short)):
+            return True
+    return False
+
+
+def non_answer(answer: str, question: str, material: str = "") -> NonAnswer | None:
     """Why `answer` is not an attempt at `question`, or None when it should be graded.
+    `material` is the text the answer is graded against (the rubric and the reference
+    documents), which tells a one-word answer that names a term of the subject from one that
+    does not.
 
     "empty": nothing but whitespace or punctuation. "dont-know": "I don't know", "idk", "no
     idea", "not sure", "pass", "skip", "dunno" and the like, with nothing of substance
     besides. "restatement": at least half of the question's own content words said back, with
-    next to nothing added. "too-short": fewer than `MIN_NEW_WORDS` content words, or none the
-    question did not already use; too little to cover any rubric point.
+    next to nothing added. "too-short": no content word the question did not already use, or
+    a single one that is not a term of `material`; too little to cover any rubric point.
 
     A short answer that reuses a word of the question is still an answer: "cosine similarity"
     to a question about similarity metrics is graded, and so is "not sure, cosine similarity?"
-    (an attempt after "I don't know" is judged on the attempt)."""
+    (an attempt after "I don't know" is judged on the attempt). So is one word that names a
+    term of the material, "BM25" to a question about keyword ranking functions."""
     if not words(answer):
         return "empty"
     rest, dont_know = _without_dont_know(answer)
@@ -174,6 +192,8 @@ def non_answer(answer: str, question: str) -> NonAnswer | None:
     asked = {_stem(w) for w in _content(question)}
     restated = bool(asked) and 2 * len(said & asked) >= len(asked)
     if fresh and len(said) >= MIN_NEW_WORDS and not restated:
+        return None
+    if len(said) == len(fresh) == 1 and _is_term(fresh[0], material):
         return None
     if dont_know:
         return "dont-know"
